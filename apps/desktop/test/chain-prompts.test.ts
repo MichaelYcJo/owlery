@@ -300,7 +300,20 @@ describe("the inspection's prompt", () => {
       "",
     ]);
     expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/feature.txt b/feature.txt\n");
-    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main` });
+    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main`, owed: [] });
+  });
+
+  it("names each finding the inspection confirms in place of a verifying round, last in the list, and says the verdict block holds a confirms line for each confirmed between the target line and the verdict, that a cleared verdict confirms each, and that one not confirmed is named in a withheld reason; and names none where none is owed (S1, S4)", () => {
+    const prompt = inspectionPrompt({ ...given, owed: ["round-2#1", "round-2#3"] });
+    const lines = prompt.shown.split("\n");
+    const at = lines.indexOf("- The issue: the work item names none, so no issue's text is among what you read");
+    expect(lines.slice(at + 1, at + 4)).toEqual([
+      "- The findings whose close you confirm in place of a verifying round, the commits after the last round being small by the count of `Small change`: `round-2#1`, `round-2#3`",
+      "",
+      `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above, then a line \`confirms: round-<N>#<n>\` for each of the findings above whose close you confirmed, then one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${DIRECTORY}/inspection.md\` and commits it. A \`cleared\` verdict confirms each of those findings, and a finding you do not confirm is named in a \`withheld\` reason. Write no file of that worktree: read its files.`,
+    ]);
+    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main`, owed: ["round-2#1", "round-2#3"] });
+    for (const none of [inspectionPrompt(given), inspectionPrompt({ ...given, owed: [] })]) expect(none.shown).not.toContain("confirm");
   });
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {

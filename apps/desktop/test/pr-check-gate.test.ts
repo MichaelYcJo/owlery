@@ -263,7 +263,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const read = git(made.repo, "rev-parse", "HEAD").trim();
     const directory = join(made.repo, "agentory/threads/1-x");
     // Before the verdict: the gate holds, and the inspection is owed on the round's commit.
-    expect(stepOwed(await standingOf(made.repo, directory, read, "main", "head"))).toEqual({ is: "inspection", round: 2, commit: read, run: 2 });
+    expect(stepOwed(await standingOf(made.repo, directory, read, "main", "head"))).toEqual({ is: "inspection", round: 2, commit: read, run: 2, owed: [] });
     write(made.repo, "agentory/threads/1-x/inspection.md", inspectionWith(git(made.repo, "show", "HEAD:agentory/threads/1-x/inspection.md"), "1-x", 2, `${read} against main`));
     commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
     const head = git(made.repo, "rev-parse", "HEAD").trim();

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
 import { PARKED_SAYS } from "../src/daemon/chain/says";
+import { CONFIRMS_OWED_LINE } from "../src/daemon/chain/prompts";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import type { RoundStanding } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
@@ -34,11 +35,12 @@ export function givenFix(prompt: string): { record: string; open: number[] } {
   return { record, open: [...open.matchAll(/\d+/gu)].map(([digits]) => Number(digits)) };
 }
 
-/** What an inspection's prompt gave: the run, the section's heading and the verdict's target line's value. */
-export function givenInspection(prompt: string): { run: number; heading: string; target: string } {
+/** What an inspection's prompt gave: the run, the section's heading, the verdict's target line's value, and the findings it owes a confirmation, as `round-<N>#<n>`. */
+export function givenInspection(prompt: string): { run: number; heading: string; target: string; owed: string[] } {
   const [, heading = ""] = /^- Your section's heading: `(.*)`$/mu.exec(prompt) ?? [];
   const [, target = ""] = /^- Your verdict's target line: `target: (.*)`$/mu.exec(prompt) ?? [];
-  return { run: Number(/^## Run (\d+)$/u.exec(heading)?.[1] ?? "0"), heading, target };
+  const owedLine = prompt.split("\n").find((line) => line.startsWith(`- ${CONFIRMS_OWED_LINE} `)) ?? "";
+  return { run: Number(/^## Run (\d+)$/u.exec(heading)?.[1] ?? "0"), heading, target, owed: [...owedLine.matchAll(/`(round-[0-9]+#[0-9]+)`/gu)].map(([, name = ""]) => name) };
 }
 
 /** The line a finding's section ends with before its close block. */
@@ -92,8 +94,8 @@ export function gateRecord(workItem: string, runs: readonly (readonly [head: str
   return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => ["```iadd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
 }
 
-/** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the two tables, and one verdict block of the target line and the verdict, `cleared` where none is given. */
-export function runSection(given: { heading: string; target: string }, verdict = "cleared"): string {
+/** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the two tables, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
+export function runSection(given: { heading: string; target: string }, verdict = "cleared", confirms: readonly string[] = []): string {
   return [
     given.heading,
     "",
@@ -111,6 +113,7 @@ export function runSection(given: { heading: string; target: string }, verdict =
     "",
     "```iadd",
     `target: ${given.target}`,
+    ...confirms.map((name) => `confirms: ${name}`),
     `Verdict: ${verdict}`,
     "```",
     "",
@@ -128,9 +131,9 @@ export function inspectionRecord(workItem: string, sections: readonly string[]):
   return [`# Inspection: ${workItem}\n`, ...sections].join("\n");
 }
 
-/** The inspection's text with one run more, as the daemon writes it (`inspection-records.ts#inspectionText`): the section an inspector answers with, its verdict `cleared` where none is given, and the daemon's lines in its block. */
-export function inspectionWith(before: string | null, workItem: string, run: number, target: string, verdict = "cleared"): string {
-  return inspectionText(before, workItem, runSection({ heading: `## Run ${String(run)}`, target }, verdict), { builtBy: ["the session"], inspectedBy: "s-2", model: "fake", version: VERSION });
+/** The inspection's text with one run more, as the daemon writes it (`inspection-records.ts#inspectionText`): the section an inspector answers with, its verdict `cleared` where none is given, a `confirms:` line for each finding given, and the daemon's lines in its block. */
+export function inspectionWith(before: string | null, workItem: string, run: number, target: string, verdict = "cleared", confirms: readonly string[] = []): string {
+  return inspectionText(before, workItem, runSection({ heading: `## Run ${String(run)}`, target }, verdict, confirms), { builtBy: ["the session"], inspectedBy: "s-2", model: "fake", version: VERSION });
 }
 
 /**
@@ -319,8 +322,8 @@ export interface Roles {
   crafterSays?: (prompt: string) => string;
   /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging and each question is answered from the tree. */
   orchestrator?: (prompt: string) => string;
-  /** The inspector's answer to an inspection's prompt. Absent, it is its run's section with the verdict `cleared`. */
-  inspector?: (given: { run: number; heading: string; target: string }, prompt: string) => string;
+  /** The inspector's answer to an inspection's prompt. Absent, it is its run's section with the verdict `cleared`, which confirms each finding the prompt owes a confirmation. */
+  inspector?: (given: { run: number; heading: string; target: string; owed: string[] }, prompt: string) => string;
 }
 
 /** An `asks:` block as a stage's answer holds one. */
@@ -378,7 +381,7 @@ export function roles(given: Roles = {}, options: FakeAdapterOptions = {}): Role
     pieces: (prompt, role) => {
       if (role?.role === "proofer") return [(given.proofer ?? proofs)(givenRound(prompt), prompt)];
       if (role?.role === "orchestrator") return [(given.orchestrator ?? judges)(prompt)];
-      if (role?.role === "inspector") return [given.inspector?.(givenInspection(prompt), prompt) ?? runSection(givenInspection(prompt))];
+      if (role?.role === "inspector") return [given.inspector?.(givenInspection(prompt), prompt) ?? runSection(givenInspection(prompt), "cleared", givenInspection(prompt).owed)];
       return [given.crafterSays?.(prompt) ?? "The fix pass is done."];
     },
     work: (cwd, prompt, role) => (role?.role === "crafter" ? (given.crafter ?? fixes)(cwd, prompt) : undefined),

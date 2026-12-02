@@ -62,7 +62,12 @@ describe("the role bundle", () => {
       "Each phase record: what it says the phase built stands in the tree",
       "**The parties against each other.**",
       "Its first line is the heading your prompt gives, `## Run <N>`",
-      "It holds no other line: Owlery adds who built the work, who inspected it, the inspecting model, its own version, and the workflow and the inspector module that produced the inspection",
+      "The block holds the `target:` line your prompt gives, unchanged, then a `confirms: round-<N>#<n>` line for each finding your prompt names whose close you confirmed, and one `Verdict:` line",
+      "A `cleared` verdict confirms each finding your prompt names. It holds no other line: Owlery adds who built the work, who inspected it, the inspecting model, its own version, and the workflow and the inspector module that produced the inspection",
+      "Read each such close as a verifying round reads one: the place the finding names, at the audited commit, against what the finding asked, and the case that holds the fix.",
+      "the two judged clauses of a small change: a case fails with the change taken out, and the change alters no format another program reads",
+      "your verdict is `withheld`, with a reason naming the finding as `round-<N>#<n>` and what does not hold: the next start then owes the verifying round",
+      "where a `confirms:` line names no finding of the last round record closed `fixed`, and where a `cleared` verdict holds no `confirms:` line for a finding your prompt names, nothing is written",
       "**A question for the person is the verdict `undecided`, with the question.**",
       "**Owlery holds that the gate passed on the audited commit's input.** The order owes your stage only where the newest run of `trail/gate.md` names a commit at which no path of the gate's input differs from the branch's head, the input being what `Check inputs` of `agentory/config.json` names, or every path outside the work item's directory where it names none.",
       "owes a new run, and the gate first where it changes a path of the gate's input",
@@ -73,12 +78,15 @@ describe("the role bundle", () => {
     for (const named of [
       "`### Claims checked by reading` or `### The parties`",
       "Owlery writes six lines more into the block, before its closing fence: `built-by:`",
+      "as its prompt gave the line, then a `confirms: round-<N>#<n>` line for each finding whose close it confirmed in place of a verifying round, and one `Verdict:` line",
+      "A `cleared` verdict confirms each of them, and one the inspector does not confirm is named in a `withheld` reason, after which the next start owes the verifying round.",
       "A `withheld` verdict stops it with the reason. What the reason names is fixed, and the chain is started again on the fixed head, in the pane's session or by Owlery's daemon.",
       "the closing records follow",
       "The closing records are `trail/gate.md`, `inspection.md` and `trail/refusals.md`",
       "The inspector then runs on the new head and appends its block, and the broad gate runs first only where the commits since its newest run changed a path of its input, which `Check inputs` of `agentory/config.json` names.",
     ]) expect(form, named).toContain(named);
     for (const gone of ["The broad gate and the inspector then run on the new head", "owes the gate and a new run", "No inspection without the broad run at HEAD"]) expect(`${form} ${definition} ${read("skills/core/SKILL.md")}`, gone).not.toContain(gone);
+    expect(read("skills/core/SKILL.md")).toContain("| No fix that no round reads | every change after the last round is read by a round, or by the inspector where it touched the work item's records alone and each finding it closed is located in those records alone, or where it is small by the count of `Small change` in `agentory/config.json` and the inspector's verdict confirms each close it made");
     expect(read("skills/core/SKILL.md")).toContain("| No inspection without the broad run at the gate's input | the inspector clears a tree that, at every path of the gate's input, is the tree the command in the repository's `Broad gate` key of `agentory/config.json` passed on, the input being what `Check inputs` of that file names |");
     for (const gone of ["pull request body", "seal mark", "the orchestrator's broad run"]) expect(form, gone).not.toContain(gone);
     expect(read("README.md")).toContain("an inspector reads the newest commit that only the closing records follow, at whose input Owlery's run of the broad gate passed, and answers with its run's section of the inspection, which Owlery completes with who built the work and who inspected it, writes and commits");

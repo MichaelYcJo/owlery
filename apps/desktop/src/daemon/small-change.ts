@@ -224,8 +224,13 @@ function configMembers(home: string | null): { members: [string, Json][] | null;
     }
     return { members: null, refusal: `${path} is there and cannot be read` };
   }
+  return membersOf(text, path);
+}
+
+/** The members of a config's text, which `path` names in a refusal, or the sentence for one that will not read. */
+function membersOf(text: string, path: string): { members: [string, Json][] | null; refusal: string | null } {
   try {
-    const parsed = parseMembers(text.replace(/^﻿/u, ""));
+    const parsed = parseMembers(text.replace(/^\uFEFF/u, ""));
     if (parsed.kind !== "object") return { members: null, refusal: `${path} holds a JSON ${typeOf(parsed)} where the config is one object of keys` };
     return { members: parsed.members, refusal: null };
   } catch (error) {
@@ -258,11 +263,32 @@ const none = (notices: string[], why: string, bound: number | null): SmallChange
  * glob git refuses or git does not list the commits, and then `why` says it.
  */
 export async function readSmallChange(worktree: string, home: string | null, item: string, commit: string, base: string): Promise<SmallChange> {
-  const { members, refusal: unread } = configMembers(home);
+  return counted(worktree, "HEAD", configMembers(home), item, commit, base);
+}
+
+/**
+ * The reading `readSmallChange` gives, of the commits the commit `head`
+ * holds that neither `commit` nor `base` holds, for the key as `head` holds
+ * the file `config`, a path from the worktree's top, whose absence reads
+ * the defaults. So the order reads the count from the branch's head and its
+ * committed config alone, whatever the worktree's checkout holds
+ * (`chain/standing.ts#standingOf`).
+ */
+export async function smallChangeAt(worktree: string, head: string, config: string, item: string, commit: string, base: string): Promise<SmallChange> {
+  const text = await printed(worktree, ["show", `${head}:${config}`]);
+  if (text !== null) return counted(worktree, head, membersOf(text, config), item, commit, base);
+  // A file the head holds that git will not print, as one past the output's bound, is a file that will not read, and never the defaults.
+  const stands = (await printed(worktree, ["cat-file", "-e", `${head}:${config}`])) !== null;
+  return counted(worktree, head, { members: null, refusal: stands ? `${config} at ${head.slice(0, 7)} is there and cannot be read` : null }, item, commit, base);
+}
+
+/** The count of the commits `head` holds that neither `commit` nor `base` holds, under the config's members as read. */
+async function counted(worktree: string, head: string, config: { members: [string, Json][] | null; refusal: string | null }, item: string, commit: string, base: string): Promise<SmallChange> {
+  const { members, refusal: unread } = config;
   if (unread !== null) return none([], `\`${SMALL_CHANGE_KEY}\` will not read, so no line is counted: ${unread}`, null);
   const { key, notices, refusal } = declared(members);
   if (key === null) return none(notices, refusal, null);
-  const listed = await printed(worktree, ["rev-list", "--reverse", "--no-merges", "HEAD", `^${commit}`, `^${base}`]);
+  const listed = await printed(worktree, ["rev-list", "--reverse", "--no-merges", head, `^${commit}`, `^${base}`]);
   if (listed === null) return none(notices, `git does not list the commits after \`${commit}\` (git exited with an error), so no line is counted`, key.lines);
   const leftOut = [`:(exclude,literal)${item}`, ...key.tests.map((glob) => `:(exclude,glob)${glob}`)];
   const paths: string[] = [];

@@ -225,11 +225,14 @@ export async function pathsOfCommit(worktree: string, commit: string): Promise<s
  * with its base there, which holds each commit of the base a merge
  * brought, they are the branch's own commits, as the pull request check's
  * rounds arm walks them
- * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). It throws
- * git's words where a name is no commit.
+ * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). With
+ * `pathspecs`, only the paths git selects by them are given, as that walk
+ * reads the broad gate's input. It throws git's words where a name is no
+ * commit and where git refuses a pathspec.
  */
-export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null): Promise<string[]> {
-  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "-z", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`])], BRANCH_OUTPUT_BYTES));
+export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null, pathspecs: readonly string[] = []): Promise<string[]> {
+  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.
+  return nulPaths(await git(worktree, ["log", "--full-history", "--format=", "--name-only", "-z", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
 }
 
 /**

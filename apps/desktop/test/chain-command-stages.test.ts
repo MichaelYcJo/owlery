@@ -35,6 +35,8 @@ import { git } from "./repositories";
 
 /** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
 const greetWork = world(() => commandWorld());
+/** The same work item in a world whose records root sets no `Small change`, so a one-line fix pass is small by the key's defaults. */
+const smallGreetWork = world(() => commandWorld("true", null));
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
@@ -67,7 +69,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const inspection = await on.said(["owed"]);
     // The inspector's stage names its model in the Owl Chain's inspector module, which the session starts the subagent on.
     expect(inspection).toMatchObject({ step: "inspection", round: 1, run: 1, commit: gate.head, target: `${gate.head ?? ""} against main`, agent: "owlery:inspector", model: "opus", from: "workflow" });
-    expect(givenInspection(read(inspection.prompt))).toEqual({ run: 1, heading: "## Run 1", target: `${gate.head ?? ""} against main` });
+    expect(givenInspection(read(inspection.prompt))).toEqual({ run: 1, heading: "## Run 1", target: `${gate.head ?? ""} against main`, owed: [] });
     expect(await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ recorded: "inspection", run: 1, verdict: "cleared", says: null, commit: gate.head });
 
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
@@ -207,6 +209,28 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
     await on.said(["inspect", answer, "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain("built-by: the session, agent-crafter\ninspected-by: agent-inspector\n");
+  });
+
+  it("prints `inspection` after a fix pass small by count, with no round 2: the gate runs, the inspector's prompt names the owed finding, `inspect` writes a verdict that confirms it, and the daemon's reader then reads the head as cleared (S12)", async () => {
+    const on = await commandOn(cleanups, { world: smallGreetWork });
+    await on.said(["start"]);
+    const first = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
+    const pass = await on.said(["owed"]);
+    const { record, open } = givenFix(read(pass.prompt));
+    const fix = commitFix(on.repo);
+    for (const finding of open) closeFinding(on.repo, record, finding, `fixed ${fix}`);
+    await on.said(["fix-pass", "--by", "agent-crafter"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate" });
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", round: 1 });
+    const given = givenInspection(read(inspection.prompt));
+    expect(given.owed).toEqual(["round-1#1"]);
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(given, "cleared", given.owed)), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain("\nconfirms: round-1#1\nVerdict: cleared\nbuilt-by: the session, agent-crafter\n");
+    expect(existsSync(join(on.repo, DIRECTORY, "trail/rounds/round-2.md"))).toBe(false);
+    expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toMatchObject({ state: "cleared" });
   });
 
   it("stops at the ceiling of rounds where a round leaves a finding open, in a run that answers `Automation` `yes` too: `owed` prints the step `ceiling`, writes no prompt and commits nothing, the person's word for that round hands its one fix pass, which `fix-pass` records on the same word, and a word for another round passes no stop (issue #246)", async () => {
