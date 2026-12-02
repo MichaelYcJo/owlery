@@ -304,13 +304,15 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  * - No round record stands: round 1, on the branch against its base.
  * - The last record holds a finding with no close block, or a decision
  *   stands `reversed`: a fix pass on that record.
- * - The last record holds a `rejected` finding; or it holds a finding owed
- *   a confirmation (`confirmationsOwed`), or a commit of the branch's own
- *   after its target changed a path outside the work item's directory
- *   (`Standing.changed`), or a merge after it whose resolution changed such
- *   a path or cannot be read (`Standing.resolved`), and the commits after
- *   that target are not small by the count of `Small change`
- *   (`Standing.count`); or it holds a finding
+ * - The last record holds a `rejected` finding, or a merge after its target
+ *   has a resolution that changed a path outside the work item's directory
+ *   or cannot be read (`Standing.resolved`), whatever the count: the count
+ *   leaves merges out, and a resolution closes no finding the inspection
+ *   could confirm in the round's place. Or the last record holds a finding
+ *   owed a confirmation (`confirmationsOwed`), or a commit of the branch's
+ *   own after its target changed a path outside the work item's directory
+ *   (`Standing.changed`), and the commits after that target are not small
+ *   by the count of `Small change` (`Standing.count`); or it holds a finding
  *   owed a confirmation, and the newest verdict block, where it names the
  *   commit the inspection is owed on or is a cleared one the head keeps,
  *   reads `cleared` or `withheld` and holds no `confirms:` line for one of
@@ -376,12 +378,14 @@ export function stepOwed(standing: Standing): Step {
     if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
     const rejected = last.findings.some((finding) => finding.close?.verdict === "rejected");
     const owed = confirmationsOwed(last, standing.recordsOnly);
-    const outside = standing.changed.some((path) => !inFolder(path, standing.directory)) || standing.resolved.length > 0;
+    const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
+    // A resolution a party wrote is read by no round and confirmed by no inspection, so it owes the round whatever the count (#536's H3).
+    const resolved = standing.resolved.length > 0;
     // A small pass and a records-only fix are the inspection's to read, so a route that takes no inspection owes the round on every fixed finding, whatever the count.
     const inspects = standing.inspection !== "none";
     const small = inspects && standing.count?.small === true;
     const fixed = inspects ? owed.length > 0 : last.findings.some((finding) => finding.close?.verdict === "fixed");
-    if (rejected || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+    if (rejected || resolved || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
   }
   const round = last?.round ?? 0;
   if (standing.inspection === "none") return { is: "reviewed", round };

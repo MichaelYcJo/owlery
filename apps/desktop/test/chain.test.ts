@@ -87,7 +87,7 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: closed, reversals: [REVERSAL] })).toMatchObject({ is: "fix-pass", round: 1, open: [] });
   });
 
-  it("is a verifying round on the commits after the last target where the last record holds a rejected finding whatever the count, or a fixed finding, a commit after its target that changed a path outside the work item's directory or a merge after it whose resolution did or cannot be read, and those commits are not small by the count of `Small change` (S2, S3)", () => {
+  it("is a verifying round on the commits after the last target where the last record holds a rejected finding or a merge after its target has a resolution that changed a path outside the work item's directory or cannot be read, whatever the count, or the record holds a fixed finding or a commit after its target changed such a path, and those commits are not small by the count of `Small change` (S2, S3)", () => {
     const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
     const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
     // No count read, and each count that is not small: two files, the bound reached, a binary file, a key that will not read.
@@ -107,6 +107,23 @@ describe("the step a chain owes", () => {
     // The round's number follows the last record's, and its range opens at that record's target as written.
     const second = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` })), round(4, closedRecord(4, `${B.slice(0, 7)}, fixes ${A}..${B}`, { 2: "rejected" }))];
     expect(stepOwed({ ...NOTHING, rounds: second })).toEqual({ is: "round", round: 5, target: `${HEAD}, fixes ${B.slice(0, 7)}..${HEAD}`, from: B.slice(0, 7) });
+  });
+
+  it("is a verifying round where a merge after the last target has a resolution a party wrote, outside the work item's directory or unread, though the commits after that target are small by count: the count leaves merges out, and the inspection confirms no close for a resolution (S8)", () => {
+    const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+    const wrote = { merge: B, paths: ["src/a.ts"], why: null };
+    const unread = { merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" };
+    // A small fix pass on a fixed finding, then the merge, as #536's S12 history: the inspection would otherwise confirm the fix alone.
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
+    const small = { ...NOTHING, rounds: fixed, count: SMALL, changed: ["feature.txt"], gateCommit: HEAD, inspected: HEAD };
+    expect(stepOwed(small)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#1"] });
+    for (const resolution of [wrote, unread]) expect(stepOwed({ ...small, resolved: [resolution] }), JSON.stringify(resolution)).toEqual(verifying);
+    // A small commit no finding names, and a records-only fix, owe no round alone and owe it beside such a merge.
+    const none = [round(1, closedRecord(1, `${A} against main`, {}))];
+    expect(stepOwed({ ...NOTHING, rounds: none, changed: ["src/a.ts"], count: SMALL, resolved: [wrote] })).toEqual(verifying);
+    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1], count: SMALL, resolved: [unread] })).toEqual(verifying);
+    // A confirmation that stands does not take the merge's place: the cleared verdict confirmed the fix, and the resolution came after it.
+    expect(stepOwed({ ...small, resolved: [wrote], verdicts: [verdict("cleared", HEAD, ["round-1#1"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual(verifying);
   });
 
   it("is a verifying round under `Inspection` `none` where the last record holds a fixed finding, a records-only fix among them, or a commit after its target changed a path outside the work item's directory, whatever the count, since no inspection confirms a close in that round's place", () => {
