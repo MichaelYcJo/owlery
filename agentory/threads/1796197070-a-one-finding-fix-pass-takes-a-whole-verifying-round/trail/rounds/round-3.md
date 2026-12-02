@@ -61,6 +61,11 @@ The fix deletes the two cases. S17's and S18's cells still hold after it, since 
 -  });
 ```
 
+```iadd
+verdict: fixed d8105591
+answer: The two cases are removed as the diff gives them: the S18 step case of "what a chain does at the step `inspection`" and the second S17 case of "a fix pass after a settlement". The alternative of a daemon case in `chain-inspection.test.ts` is not taken, as asked. The first S17 case and the S18 prompt case of `chain-prompts.test.ts` stand, and `trail/phases/merge-1-cases.md` says which cases stand and why the two went, and names the case that holds the ruling's red run and the deferral's now. Executed: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/chain.test.ts` in `apps/desktop`, 1 file and 47 cases passed; `pnpm run typecheck` exited 0. The fix removes cases and adds no mechanism.
+```
+
 ## Confirmations
 
 What matched: every hunk of `bf336b2e` keeps all three works' code. I read `git show --remerge-diff --ignore-submodules=none bf336b2e` hunk by hunk against `trail/phases/merge-1.md`'s table. `Standing` holds #536's `resolved` and its `LapsedPath[]` `sinceCleared`, #538's `unconverged`, `settlements`, `unruled` and `carried`, and this work's `recordsOnly`, `count` and `verdictCommit`. `keeps` follows #536 and drops the `cleared === inspected` shortcut, and `unconfirmedBy` calls it so (`step.ts:404-423`). The `Gate` type is #538's. The import lines and `standingOf`'s returned fields are the union. `inspectionPrompt` and `inspectionStage` take both `owed` and `carried`, and the prompt's body shows both (`prompts.ts:203-236`). `inspection-state.ts` keeps #536's filter of unread merges and then this work's line on unconfirmed findings. In `inspector.md`, the merged step 4 states the `confirms:` lines, the three verdicts, #538's clause and this work's sentence on `cleared` (`inspector.md:116-130`). The two files git merged that were edited, `chain-settlement.test.ts` and `pr-check-gate.test.ts`, take this work's three fields and `owed: []` alone. Executed: `test/chain.test.ts`, `test/chain-prompts.test.ts`, `test/pr-check-gate.test.ts` and `test/chain-settlement.test.ts` passed together, 4 files and 99 cases. `test/role-bundle-review.test.ts`, `test/inspection-state.test.ts` and `test/chain-inspection.test.ts` passed together, 3 files and 54 cases.
