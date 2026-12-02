@@ -75,8 +75,8 @@ const registerOnly = byId<HTMLInputElement>("work-item-register-only");
 // What "Open" is doing in this opening (./view/create-choice, `OpenMode`), and the choice the main process kept, read when the form opened, which a pick of one issue applies or asks about.
 let openMode: OpenMode = "free";
 let remembered: string | null = null;
-// Whether an opening of the form waits on the read of the remembered choice, so a second press opens no second form.
-let reading = false;
+// Where the read of the remembered choice stands for this opening: `read` once the main process answered, `picked` where a pick of one issue came before its answer and is applied again when it comes.
+let readState: "waiting" | "picked" | "read" = "read";
 // The form's "Issue" field (./issue-field): a pick of one issue fills the name, and "Open" stands on the question or on the remembered choice, which the hand-over's sentence and the choice's hide the name and the branch for (./view/create-choice, `openAt`). The place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view/form, `pickedForm`).
 export const issues = issueField({
   repo: () => repoField.value,
@@ -134,6 +134,7 @@ function showOpen(choose: boolean): ReturnType<typeof pickedForm> {
   let wanted = kindField.value;
   if (choose) {
     const at = openAt(offers, remembered, held.paneKinds);
+    if (readState === "waiting") readState = "picked";
     openMode = at.mode;
     wanted = at.value ?? wanted;
     rememberBox.checked = false;
@@ -170,20 +171,7 @@ function showFormMode(choose = false): void {
 
 /** Opens the "New work item" form, with `folder` as its repository where one is given. Before the daemon's `ready` the form has no kind of pane to offer, so it does not open. */
 export function openWorkItemForm(folder?: string): void {
-  if (!held.ready || workItemDialog.open || reading) return;
-  // The choice is read from the main process's file at each opening, so the form a pick of one issue asks or answers in is the one the file says now.
-  reading = true;
-  void window.owlery
-    .createChoice()
-    .catch(() => null)
-    .then((kept) => {
-      reading = false;
-      remembered = kept;
-      if (!workItemDialog.open) showWorkItemForm(folder);
-    });
-}
-
-function showWorkItemForm(folder?: string): void {
+  if (!held.ready || workItemDialog.open) return;
   // The folder stays from the last time, because the next work item is often of the same repository.
   if (folder !== undefined) repoField.value = folder;
   titleField.value = "";
@@ -205,6 +193,18 @@ function showWorkItemForm(folder?: string): void {
   destinationChoice = "pull-request";
   openMode = "free";
   rememberBox.checked = false;
+  // The choice is read from the main process's file at each opening, so the form a pick of one issue asks or answers in is the one the file says now. The form opens at once, and a pick that comes before the answer is applied again when it comes.
+  remembered = null;
+  readState = "waiting";
+  void window.owlery
+    .createChoice()
+    .catch(() => null)
+    .then((kept) => {
+      const again = readState === "picked";
+      readState = "read";
+      remembered = kept;
+      if (again && workItemDialog.open) showFormMode(true);
+    });
   showFormMode();
   workItemDialog.showModal();
   (repoField.value ? titleField : repoField).focus();
