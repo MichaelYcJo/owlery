@@ -1,0 +1,42 @@
+# Inspection: 1796195984-the-built-app-files-fail-when-the-window-navigates
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passed at a commit that only the work item's records follow | `trail/gate.md`, `run: 17e67fbc against e57c5483` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 17e67fbc..HEAD ^e57c5483` | holds: two commits follow, `4c0d2f5c` and `a1627d9a`, and each touches only paths under `agentory/threads/<item>/` (executed) |
+| The pull request body is `pr.md` above the fold and the records' own text below it | the body file the prompt names | `agentic pr-body <item> --body <file> --base e57c5483 --check` | holds: exit 0, `matches: ... is pr.md above ## From the records and the records' text below it` (executed) |
+| The four cases of `test/built-app-navigation.test.ts` pass at HEAD | `trail/phases/phase-1.md` *The boundary run*, `trail/rounds/round-1.md` *Probes* | `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/built-app-navigation.test.ts` in `apps/desktop` | holds: 4 of 4 passed in 6.8 s (executed) |
+| The case of S3, "fails the call that meets a navigation no case asked for", was seen red | `trail/phases/phase-1.md` *Each new case was seen red* | the same file with `app.reload(SHOWN, SHOWN_WHAT)` replaced by the old sequence, run in a clone at `e57c5483` (`<scratch>/inspector/at-base/`, built `dist` linked) | holds: the S3 case failed with `expected '{"code":-32000,...' to contain 'Runtime.evaluate of'`, and the S4 case "says in a failed wait ... the page loaded anew" failed too (executed) |
+| The case of S1, "reloads a page that is slow, again and again", is red against the old sequence, and "passes all ten reloads in about one run in 80" | `apps/desktop/test/built-app-navigation.test.ts:15` (the `RELOADS` comment); `trail/rounds/round-1.md` *What holds, S1* ("a likely and not a certain failure") | the same copy at the base, `-t "reloads a page that is slow"`, run repeatedly | does not hold as stated: of the 8 runs read before this report, 3 failed with `Inspected target navigated or closed` and 5 passed against the old sequence (executed). One in 80 would have shown about one pass in 80 runs, not five in eight. The case can fail against the defect, and a return of the defect passes it more often than not on this machine |
+| No call of the removed sequence stands in the two files | `frame/design.md` `## Removes` | `git grep -n "__beforeReload" -- apps/desktop/test/pane-links.test.ts apps/desktop/test/terminal-basics.test.ts` | holds: no match (executed). Both rows of `## Removes` land in `app.reload` at `pane-links.test.ts` `beforeAll` and the "stays on its own page..." case (read) |
+| A line of `trail/gate.md` names a file `failing in one run of two` | `trail/gate.md` | `grep -n "failing in one run" trail/gate.md` | none stands there (executed) |
+| Scenario 10's message names the Save's state (S5) | `trail/phases/phase-1.md` *What this phase found* | read `untilSaveAnswers` at `apps/desktop/test/terminal-basics.test.ts` | holds as read: it reads `stage-models.json`, the refusal line and Save's disabled state, each with a stated fallback. The forced failure's message is quoted in the phase record, and I did not run it again (read) |
+
+Not re-run: the other `executed` claims of the phase record's boundary run (typecheck and the `app` batch), which the broad gate at `17e67fbc` covers and which the diff since it does not reach (read).
+
+## The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | the harness gets one reload the page asks for, a message that names the call, a note where the page loaded anew, and diagnostics for scenario 10 and no fix for it; S6 and #636's second *Done when* stay with the orchestrator and a person | the diff, which changes `test/built-app.ts`, the two test files and one new test file and no product code; the issue's first *Done when* and Q1's default (b) | none. `docs/testing.md` *Waits* is not edited in the diff, which the design's `## Rule changes` leaves to the settle (read) |
+| the build | `phase-1.md`: `BuiltApp.reload`, `PortError` and the document mark stand in `built-app.ts`; seven mutants red; the boundary run passed | the diff and the tree | the comment of `built-app-navigation.test.ts:15` and the round's "likely" failure of the S1 case, against the runs above |
+| the last round | `round-1.md`: no finding, S1 to S5 held, the old sequence fails the S1 case | the tree for S2 to S5 | S1's strength: the round saw one failure of the old sequence, and the repeated runs above show it passing in most runs |
+| the changelog | the reload, the named call, the "loaded anew" note, the diagnostics and the new file; scenario 10's cause still open | the diff and the design | none; its "failed 14 times in 40, and the new reload failed none" is the design's probe 3 and 4 and is read, not re-run |
+| the orchestrator's part of the pull request body | `Part of #636`, quotes of the records | the issue (second *Done when* stays open by Q1's default) and `frame/questions.md` | the list `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* gives for `pr.md`: see the reasons below |
+
+`pr.md` against that list, line by line:
+- the `Part of` line holds against the issue (read);
+- the title's prefix owes two quote lines, the `Judgment` cell and then the `Grounds` cell, of the orchestrator's row in `frame/plan.md` *Judgments of the run*; `pr.md` quotes the `Judgment` cell and no `Grounds` cell;
+- `frame/questions.md` Q1 and Q2 both answer to `a person`, and each owes its `Question` cell and then its `Default until answered` cell; `pr.md` quotes both cells of Q1, and for Q2 only the default;
+- the row of *Judgments of the run* on the two issues #653 and #654 is no line of the list, and `pr.md` holds no other quote;
+- the attribution line stands.
+
+`config.json`'s two language keys read `English` and `English`, so no `pr.<lang>.md` is owed.
+
+The frame read against itself and HEAD: no two statements of one fact disagree, and `frame/plan.md` phase 1's Status cell holds `5261b6c3`, with `trail/phases/phase-1.md` standing. `routing.md`'s `Implementation` row reads `crafter`, and its grounds describe a diff of test files and their harness, which the diff is. `gaps.md` holds no open row on a real-path run except the ten hosted `app` jobs, which Q2 gives the orchestrator on the pull request, and scenario 10's cause, which Q1 gives a person. `agentory/parity.json` is absent, so no comparison with an original is owed. Review round 1 left no finding, and every commit after its target touches the work item's records only, so no confirmation is owed.
+
+```iadd
+target: a1627d9a against e57c5483
+Verdict: withheld reason: `pr.md` does not hold the list `skills/code-review/orchestration.md` gives it: it lacks the `Grounds` cell of the title-prefix row of `frame/plan.md` *Judgments of the run*, lacks the `Question` cell of `frame/questions.md` Q2 (only its `Default until answered` cell is quoted), and holds a quote of the row on issues #653 and #654, which no line of that list names; and the S1 case of `apps/desktop/test/built-app-navigation.test.ts` ("reloads a page that is slow, again and again") passes against the old sequence in 5 of 8 re-runs at `e57c5483`, which its own comment at line 15 ("passes all ten reloads in about one run in 80") and `trail/rounds/round-1.md` S1 do not hold
+```
