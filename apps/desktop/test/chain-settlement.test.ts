@@ -183,6 +183,8 @@ describe("what the daemon records of a settlement", () => {
 
   it("refuses, before any decision is written, a record that holds no section of a finding it closes or holds a close block under it already", () => {
     expect(refused(() => withSettlementCloses(roundRecord(HEADING(6), TARGET, [1, 2]), settled))).toBe("the round's record holds no section of finding 3");
+    // A number two sections hold names neither, so no close block is written under the wrong one.
+    expect(refused(() => withSettlementCloses(roundRecord(HEADING(6), TARGET, [1, 2, 3, 3]), settled))).toBe("the round's record holds no section of finding 3");
     expect(refused(() => withSettlementCloses(closedRecord(6, TARGET, { 1: null, 2: `fixed ${B}`, 3: null }), settled))).toBe("finding 2 of the round's record is closed already");
     // A finding left to fix is not read, so a close block under it refuses nothing.
     expect(refused(() => withSettlementCloses(closedRecord(6, TARGET, { 1: `fixed ${B}`, 2: null, 3: null }), settled))).toBe("taken");
