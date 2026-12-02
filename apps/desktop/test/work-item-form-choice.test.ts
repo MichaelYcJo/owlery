@@ -364,4 +364,30 @@ describe("the new work item form's question and remembered choice in the built a
       rmSync(CHOICE_FILE(), { recursive: true, force: true });
     }
   });
+
+  it("says that the choice could not be kept where the base's fetch is under way at Create and answers before the keep, and the work item is still made (scenario S9)", { timeout: CREATION_MS + 40_000 }, async () => {
+    // `origin` never answers, so the form's fetch of `origin/feature` is under way at Create: the daemon gives the remote ten seconds, and the creation joins that fetch. The keep's answer is held back past the ten seconds, so the answers come in the order the fetch, the keep, the creation. This is the last case, which leaves the handler as it is.
+    // `origin/feature` was pushed by the case before.
+    const unanswering = unansweringOrigin(clone);
+    mkdirSync(CHOICE_FILE());
+    await app.evaluateMain(`(electron.ipcMain.removeHandler("owlery:save-create-choice"), electron.ipcMain.handle("owlery:save-create-choice", () => new Promise((resolve) => setTimeout(() => resolve(false), 13000))), true)`);
+    try {
+      await app.click("#new-work-item");
+      await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
+      await app.until(`document.getElementById("work-item-base").value !== "" && !document.getElementById("work-item-base").disabled`, "the plan's bases");
+      await choose("work-item-base", "origin/feature");
+      await pickIssue(2);
+      expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
+      await choose("work-item-kind", "shell");
+      await app.click("#work-item-remember");
+      await created(ISSUES[2]?.title ?? "");
+      const status = await app.evaluate<string>(`document.getElementById("status").textContent`);
+      expect(status).toContain(KEEP_FAILED);
+      expect(status).toContain("could not be fetched (origin did not answer in 10 seconds)");
+      expect(unanswering.started().length).toBeGreaterThan(0);
+    } finally {
+      unanswering.stop();
+      rmSync(CHOICE_FILE(), { recursive: true, force: true });
+    }
+  });
 });
