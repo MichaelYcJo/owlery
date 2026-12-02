@@ -122,9 +122,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<string>("location.href")).toBe(own);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
 
-    // The mark is the page's own, so it is gone once the page has loaded again.
-    await app.evaluate(`void (window.__beforeReload = true, location.reload())`);
-    await app.until(`window.__beforeReload === undefined && ${SCREEN_IN_FRONT} !== undefined`, "the page loaded again, with a screen in front");
+    // The reload is one the page asks for, which the window's guard lets through, and it returns once the new page has loaded.
+    await app.reload(`${SCREEN_IN_FRONT} !== undefined`, "the page loaded again, with a screen in front");
     // A page that loaded shows no card of a link before the pointer rested on one.
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
     expect(await app.evaluate<string>("location.href")).toBe(own);
@@ -364,6 +363,30 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
   };
 
+  /**
+   * Waits as `BuiltApp.until` does on what the Save's answer does to the dialog, and where the wait runs out says the Save's state too: what `stage-models.json`
+   * holds, which the daemon writes before it answers, so a request it took shows there and one it never took does not; the dialog's refusal line; and whether
+   * Save is disabled. A failed wait then tells a request the daemon never took from an answer the window never drew (issue #636).
+   */
+  async function untilSaveAnswers(expression: string, what: string): Promise<void> {
+    try {
+      await app.until(expression, what);
+    } catch (error) {
+      const kept = ((): string => {
+        try {
+          return JSON.stringify(keptModels());
+        } catch (reading) {
+          return `unreadable (${(reading as Error).message})`;
+        }
+      })();
+      const dialog = await app
+        .evaluate<{ refusal: string | null; disabled: boolean | null }>(`({ refusal: document.getElementById("app-settings-error")?.textContent ?? null, disabled: document.getElementById("app-settings-submit")?.disabled ?? null })`)
+        .catch(() => undefined);
+      const state = dialog === undefined ? "the dialog could not be read" : `the refusal line reads ${JSON.stringify(dialog.refusal)} and Save is ${dialog.disabled === null ? "not drawn" : dialog.disabled ? "disabled" : "enabled"}`;
+      throw new Error(`${(error as Error).message}; stage-models.json holds ${kept}, ${state}`, { cause: error });
+    }
+  }
+
   it("shows a row for each stage under the editor in the Settings dialog, on the model in force, and keeps at Save what the person chose and what they returned to the default in the daemon, which a refused request leaves the dialog open over (scenario 10)", async () => {
     const choices = ["Fable", "Opus", "Sonnet", "Haiku"];
     await openStageModels();
@@ -380,7 +403,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await chooseModel("round", "sonnet");
     expect((await stageRows())[2]).toEqual(["Review rounds", "Sonnet", choices, true]);
     await app.click("#app-settings-submit");
-    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
     // The daemon writes the file before it answers, and the dialog closes at the answer.
     expect(keptModels()).toEqual({ round: "sonnet" });
 
@@ -398,7 +421,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect((await stageRows())[2]).toEqual(["Review rounds", "Opus", choices, false]);
     await chooseModel("inspection", "fable");
     await app.click("#app-settings-submit");
-    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
     expect(keptModels()).toEqual({ inspection: "fable" });
 
     // A model the daemon does not take is refused in its words, and the dialog stays open on it.
@@ -406,7 +429,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.evaluate(`void document.querySelector('#app-settings-stages [data-stage="fix-pass"] select').add(new Option("gpt", "gpt"))`);
     await chooseModel("fix-pass", "gpt");
     await app.click("#app-settings-submit");
-    await app.until(`document.getElementById("app-settings-error").textContent !== ""`, "the daemon's refusal in the Settings dialog");
+    await untilSaveAnswers(`document.getElementById("app-settings-error").textContent !== ""`, "the daemon's refusal in the Settings dialog");
     expect(await app.evaluate<string>(`document.getElementById("app-settings-error").textContent`)).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
     expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(true);
     expect(await app.evaluate<boolean>(`document.getElementById("app-settings-submit").disabled`)).toBe(false);
