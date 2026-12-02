@@ -53,6 +53,11 @@ The fix, described in sentences, since the tree holds no writer that takes a dec
    decision of that settlement or ruling.
 ```
 
+```iadd
+verdict: fixed db55cdfd
+answer: A settlement's or an inspector's ruling's commit that fails now takes the stage's own decisions back out of `decisions.md` (`daemon-record.ts#withdrawn`, `decision-record-text.ts#withoutBlock`, called from `runSettlement` and from `runRuling` where the asker is the inspection), so the stage asked again writes them once; the new daemon cases hold one decision at the head after a `commit-msg` hook refuses the commit once, for the settlement and for the ruling, and a third holds that a proofer's ruling, which the order asks no more, keeps its decision for the next commit. The writer the finding names as absent, `withoutBlock`, is added. Not done: a daemon that ends between the write and the commit still leaves the decision, since nothing removes it at the next start; and a settlement that settles every finding `fix` is still read as standing from the worktree, as the finding says no reader acts wrongly on.
+```
+
 ### 2. The settlement's grounds line is cut at 2,000 characters, so a later finding left to fix reaches the fix pass with its grounds cut or empty
 
 ```iadd
@@ -85,6 +90,11 @@ export function settlementGrounds(round: number, settled: readonly Settled[]): s
 
 Add a case to `apps/desktop/test/chain-settlement.test.ts` that writes a settlement of six findings with grounds longer than the line holds. It should cut the line as `daemon-text.ts#cutText` does, and hold that `settlementsOf` gives each finding a non-empty text of its grounds. A grounds text that holds `; round-<N>#<k>: ` of its own still misplaces the split in `groundsOf`. The fix does not reach that case.
 
+```iadd
+verdict: fixed db55cdfd
+answer: `chain/settlement.ts#settlementGrounds` cuts each finding's grounds to an even share of what `STATE_TEXT_CHARS` leaves after the names and separators, ending a cut text with `…`, so the record's cut takes no finding's name off the line. The case in `test/chain-settlement.test.ts` joins six findings of about 400 characters each, holds the line within the limit, and holds that each finding reads back with its grounds after `cutText`. A grounds text that holds `; round-<N>#<k>: ` of its own still misplaces the split in `groundsOf`, as the finding says the fix does not reach.
+```
+
 ### 3. Two operations of `## Rule changes` write one sentence into both `docs/architecture.md` and `docs/iadd.md`
 
 ```iadd
@@ -115,6 +125,11 @@ The `add` at line 175 is the new rule paragraph of `docs/architecture.md`, which
   section: Owlery가 IADD를 돌리는 방식
   from: | `undecided` 판정에 누가 먼저 답하는지 | orchestrator 에이전트이고, 그 판단은 `decisions.md`에 커밋됩니다. 처음 두 번은 orchestrator가 판단하고, 세 번째에는 회차의 상한에서처럼 체인이 멈춥니다 |
   to: | `undecided` 판정에 누가 먼저 답하는지 | orchestrator 에이전트이고, 그 판단은 `decisions.md`에 커밋됩니다. 판정의 상한 뒤에 일어나는 일은 [순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)에 있습니다 |
+```
+
+```iadd
+verdict: fixed 6f6876a5
+answer: The framer's fold: what follows the ceiling of rulings now stands in the add paragraph of `docs/architecture.md` Code runs the order, the orchestrator judges alone; the iadd rows, English and Korean, link that section in its place, and the architecture's own sentence on an undecided verdict cites the rule below as the sentence on the rounds does.
 ```
 
 ## Confirmations
