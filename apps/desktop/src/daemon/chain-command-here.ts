@@ -35,7 +35,7 @@ export interface CommandContext {
   now: () => number;
   /** How long the broad gate's command may run; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
-  /** The round the command stops at where it leaves a finding open, as the daemon's chain does; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
+  /** The round the command stops at for the person where it leaves a finding open, where the daemon's chain settles the round's open findings instead; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** What the command's input holds, to its end. `ask` alone reads it, and a run given none reads an empty input. */
   input?: () => Promise<string>;

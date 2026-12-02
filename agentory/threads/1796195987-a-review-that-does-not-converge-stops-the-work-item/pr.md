@@ -1,0 +1,10 @@
+Closes #538
+
+- "Which prefix the pull request's title takes: `feat:`, since the daemon now settles a review that does not converge, and carries an inspector's question past its ceiling to the person, where it stopped the work item before; `fix:` came closest, as the issue names the stop as a defect, but the settlement is a stage the chain did not have." (`frame/plan.md` *Judgments of the run*, the row on the title's prefix, `Judgment` cell)
+- "issue #538; `frame/design.md` *Scope*" (`frame/plan.md` *Judgments of the run*, the row on the title's prefix, `Grounds` cell)
+- "Past the ruling that may carry an inspector's question to the person, the later inspections are offered `cleared` and `withheld` alone. Where an inspector answers `undecided` all the same, is that a failed stage, which stops the chain as every failed stage does? The issue says that a failed stage, which is no question, stays a stop, and also that the inspector's ceiling no longer stops the work item; whether an inspector that asks again after its question was carried counts as the first or the second is a reading of the owner's order that no document makes, and a stop is what the owner's rule weighs most." (`frame/questions.md` Q1, `Question` cell)
+- "(a)" (`frame/questions.md` Q1, `Default until answered` cell)
+- "A round after the ceiling of rounds that leaves a finding open is settled with `defer` alone, so the rounds end there. A finding raised in that round which the code would settle, as a fix or as not holding, then reaches the heavy decision with the orchestrator's reading, since no round after it would read a fix or a rejection, though the issue's *Done when* says that a finding the judgment settles does not reach the heavy decision. Is that bound what the owner wants? It sets what an unwatched chain may spend, a value somebody has to be accountable for." (`frame/questions.md` Q2, `Question` cell)
+- "(a)" (`frame/questions.md` Q2, `Default until answered` cell)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

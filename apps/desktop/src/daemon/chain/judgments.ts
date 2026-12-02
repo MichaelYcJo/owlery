@@ -1,8 +1,10 @@
 // The orchestrator's judgments: the role it is launched as, the prompts of
 // convergence, the fold, a ruling and the route, the readings of its
 // answers, the earlier work items' costs the route's prompt is given
-// (`routeHistory`), and what is said and recorded of what it judged, the
-// fold's sentence among them, which `foldsOf` reads back for the standing.
+// (`routeHistory`, by `costsOf`, which the settlement's prompt reads too),
+// and what is said and recorded of what it judged, the sentences of
+// convergence and of the fold among them, which `convergedOf` and `foldsOf`
+// read back for the standing. The settlement stands in `settlement.ts`.
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
@@ -47,7 +49,7 @@ export function convergencePrompt(given: { round: number; worktree: string; dire
     "grounds: <why, on one line>",
     "```",
     "",
-    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` stops the chain for the person. Write no file and run no command: read the files of that worktree.",
+    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -90,9 +92,12 @@ export function foldPrompt(given: { round: number; worktree: string; directory: 
  * the phase of a build that asked, the work item's worktree, the work item's directory, the path of the record of
  * decisions where one stands, who asks and in which stage, each question
  * under its number with its grounds, its options and its default, and the
- * form of the answer.
+ * form of the answer. Where `defers` is true, which the ruling on an
+ * inspector's question past the ceiling of rulings gives, the form also
+ * offers `defer`, which carries the question to the person, with its rule
+ * and its block.
  */
-export function rulingPrompt(given: { round: number; worktree: string; directory: string; by: string; asked: ChainStageKind; asks: readonly Ask[]; decisions: boolean }): StagePrompt {
+export function rulingPrompt(given: { round: number; worktree: string; directory: string; by: string; asked: ChainStageKind; asks: readonly Ask[]; decisions: boolean; defers?: boolean }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const stage = stageName(given.asked, given.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   const during = given.asked === "build" ? `The judgment during the build of phase ${String(given.round)}` : `The judgment after review round ${String(given.round)}`;
@@ -115,7 +120,7 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
     "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `iadd` block for each question, written so:",
     "",
     "```iadd",
-    "rules: <the question's number> <default, scope, answered, chosen or step>",
+    `rules: <the question's number> <${given.defers === true ? "default, scope, answered, chosen, step or defer" : "default, scope, answered, chosen or step"}>`,
     "decided: <what was decided, on one line; a step holds no such line>",
     "does: <under step alone: what the action does, on one line>",
     "how: <under step alone: the command or the instructions that take it, on one line>",
@@ -125,9 +130,23 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
     "",
     "Owlery records each decision as one made without asking, shows a heavy one to the person first and at the top of the pull request, and leaves each step for the person while the work goes on. Write no file and run no command: read the files of that worktree.",
     "",
+    ...(given.defers === true ? DEFER_SHOWN : []),
   ].join("\n");
   return { shown, diff: "" };
 }
+
+/** What the ruling on an inspector's question past the ceiling of rulings is told of `defer`, ending with a blank line (`rulingPrompt`). */
+const DEFER_SHOWN = [
+  "The inspector has asked more questions than the ceiling of rulings, so the rule that no question waits for the person has one exception here: where neither the code nor a policy settles its question, you may carry it to the person with a `defer` in place of the rulings above. Its block holds a `grounds:` line, which says why neither settles it, and no other line:",
+  "",
+  "```iadd",
+  "rules: <the question's number> defer",
+  "grounds: <why neither the code nor a policy settles it, on one line>",
+  "```",
+  "",
+  "Owlery records it as a heavy decision, which the person reads at the top of the pull request before the merge, and the inspector's later runs answer `cleared` or `withheld` alone.",
+  "",
+];
 
 /**
  * The prompt of the judgment of a route the person left to the
@@ -226,8 +245,8 @@ function modelsShown(models: RouteModels | null): string[] {
   ];
 }
 
-/** The orchestrator's ruling on one question: a decision of its kind, with why it is costly to undo or null, or a step left for the person, with what it does and how the person takes it. `question` is the question's number in the prompt, from 1. */
-export type Ruling = { question: number; is: "default" | "scope" | "answered" | "chosen"; decided: string; grounds: string; heavy: string | null } | { question: number; is: "step"; does: string; how: string; grounds: string };
+/** The orchestrator's ruling on one question: a decision of its kind, with why it is costly to undo or null, or a step left for the person, with what it does and how the person takes it, or a `defer`, which carries the question to the person. `question` is the question's number in the prompt, from 1. */
+export type Ruling = { question: number; is: "default" | "scope" | "answered" | "chosen"; decided: string; grounds: string; heavy: string | null } | { question: number; is: "step"; does: string; how: string; grounds: string } | { question: number; is: "defer"; grounds: string };
 
 /**
  * The orchestrator's judgment of whether the rounds are converging, from
@@ -269,21 +288,27 @@ export function foldOf(answer: string, open: readonly number[]): { fold: boolean
  * The orchestrator's rulings on the questions it was given, numbered from 1
  * to `questions`, in the questions' order. It throws a `ChainStop` where the
  * reader refuses a `rules:` block, where a ruling names a number that is no
- * question's, where two name one question, and where a question has none.
+ * question's, where two name one question, where a question has none, and
+ * where a ruling is a `defer` and `defers` is not true: only the ruling on an
+ * inspector's question past the ceiling of rulings may carry a question to
+ * the person.
  */
-export function rulingsOf(answer: string, questions: number): Ruling[] {
+export function rulingsOf(answer: string, questions: number, defers = false): Ruling[] {
   const rulings = new Map<number, Ruling>();
   for (const block of blocksOf(answer, RULING_BLOCK, "its ruling")) {
     const { question: digits = "", ruling = "" } = field(block, "rules:")?.groups ?? {};
     const question = Number(digits);
     if (question > questions) throw new ChainStop(`its answer rules on question ${digits}, and it was given ${questions === 1 ? "one question" : `${String(questions)} questions`}`);
     if (rulings.has(question)) throw new ChainStop(`its answer rules on question ${digits} twice`);
+    if (ruling === "defer" && !defers) throw new ChainStop(`its answer rules on question ${digits} as \`defer\`, which only the ruling on an inspector's question past the ceiling of rulings may give`);
     const value = (key: string): string => field(block, key)?.value ?? "";
     rulings.set(
       question,
       ruling === "step"
         ? { question, is: "step", does: value("does:"), how: value("how:"), grounds: value("grounds:") }
-        : { question, is: ruling as "default" | "scope" | "answered" | "chosen", decided: value("decided:"), grounds: value("grounds:"), heavy: field(block, "heavy:")?.value ?? null },
+        : ruling === "defer"
+          ? { question, is: "defer", grounds: value("grounds:") }
+          : { question, is: ruling as "default" | "scope" | "answered" | "chosen", decided: value("decided:"), grounds: value("grounds:"), heavy: field(block, "heavy:")?.value ?? null },
     );
   }
   const asked = Array.from({ length: questions }, (_, index) => index + 1);
@@ -379,12 +404,25 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
     .sort((a, b) => last(b) - last(a))
     .slice(0, ROUTE_HISTORY_ITEMS)
     .map((held) => {
-      const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
       const branch = [...held].reverse().find(({ branch: named }) => named !== null)?.branch ?? "no branch";
-      const of = (kinds: readonly ChainStageKind[]): LedgerEntry[] => held.filter(({ chain }) => chain !== null && kinds.includes(chain.kind));
-      const counted = rounds === 0 ? "no review round" : rounds === 1 ? "1 review round" : `${String(rounds)} review rounds`;
-      return `${branch}: ${counted}; rounds, fix passes and judgments ${costLine(of(REVIEW_COSTS))}; broad gate and inspection ${costLine(of(CLOSING_COSTS))}`;
+      return `${branch}: ${costsOf(held)}`;
     });
+}
+
+/**
+ * What one work item's entries of the ledger cost, as a line of
+ * `routeHistory` gives it after the branch, and as the settlement's prompt
+ * gives the work item's own (`settlement.ts#settlementPrompt`): its review
+ * rounds, counted as the highest round of a `round` entry, the cost of its
+ * judgments of the route, rounds, fix passes, judgments and rulings, and the
+ * cost of its broad gate and inspection, each marked where a usage in it was
+ * converted. An entry that names no chain's stage counts toward neither cost.
+ */
+export function costsOf(held: readonly LedgerEntry[]): string {
+  const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
+  const of = (kinds: readonly ChainStageKind[]): LedgerEntry[] => held.filter(({ chain }) => chain !== null && kinds.includes(chain.kind));
+  const counted = rounds === 0 ? "no review round" : rounds === 1 ? "1 review round" : `${String(rounds)} review rounds`;
+  return `${counted}; rounds, fix passes and judgments ${costLine(of(REVIEW_COSTS))}; broad gate and inspection ${costLine(of(CLOSING_COSTS))}`;
 }
 
 /** How `routeJudgedSays` names each route the orchestrator may judge. */
@@ -445,7 +483,22 @@ export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decide
   });
 }
 
-/** What the daemon records of the judgment of convergence, as a decision's text. */
+/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. */
 export function convergenceDecided(round: number, converging: boolean): string {
-  return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the chain stops for the person.`;
+  return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the orchestrator settles its open findings.`;
+}
+
+/**
+ * The rounds after which a record of decisions holds the orchestrator's
+ * judgment of convergence that answered as given, each decision of the kind
+ * `route` whose `decided:` line reads as `convergenceDecided` writes it, in
+ * the record's order. The sentence an earlier build wrote for a `no`, that
+ * the chain stops for the person, is none, so the judgment after that round
+ * is asked again (`step.ts#gateBefore`).
+ */
+export function convergedOf(decisions: readonly Pick<DecisionBlock, "kind" | "decided">[], converging: boolean): number[] {
+  return decisions.flatMap(({ kind, decided }) => {
+    const round = /^The review rounds are (?:not )?converging after round ([1-9][0-9]*), /u.exec(decided)?.[1];
+    return kind === "route" && round !== undefined && decided === convergenceDecided(Number(round), converging) ? [Number(round)] : [];
+  });
 }
