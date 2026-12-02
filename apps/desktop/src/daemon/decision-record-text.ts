@@ -433,6 +433,18 @@ export function withStep(text: string, step: Omit<LeftStep, "id" | "state">): st
   ]);
 }
 
+/**
+ * The text without the decision or the step of that id, the inverse of the
+ * `withDecision` or `withStep` that appended it: the block's lines go and
+ * every other line stands, the blank line the append put above the block
+ * among them, which the next append does not repeat. It throws where the record holds no such block that the reader returns.
+ */
+export function withoutBlock(text: string, is: "decision" | "step", id: number): string {
+  const block = found(text, is === "decision" ? DECISION_BLOCK : STEP_BLOCK, id);
+  const lines = text.match(LINES_WITH_ENDS) ?? [];
+  return [...lines.slice(0, block.line - 1), ...lines.slice(block.end)].join("");
+}
+
 /** The text with the person's mark on a step that stands `left`: the state becomes `taken`. It throws, in the words the window shows, where the record holds no step of that id that the reader returns, and where the step is taken already. */
 export function withStepTaken(text: string, id: number): string {
   const block = blocksOf(text).blocks.find((each) => each.kind === STEP_BLOCK && idOf(each) === id);

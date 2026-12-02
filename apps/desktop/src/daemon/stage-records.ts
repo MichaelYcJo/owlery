@@ -32,7 +32,7 @@ import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
 import type { StageRefusals } from "./chain/answers";
-import type { Standing, Step } from "./chain/step";
+import type { Carried, Standing, Step } from "./chain/step";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -104,8 +104,11 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * the diff are what changed since the commit the newest verdict block
  * clears, where it clears and is an ancestor of the inspected commit, which a
  * later commit lapsed, and otherwise since the branch left its base, as round 1 reads it.
+ * `carried` is the questions the orchestrator carried to the person, given
+ * where the daemon's chain offers `cleared` and `withheld` alone
+ * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
  */
-export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase): Promise<{ prompt: StagePrompt; target: string }> {
+export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase, carried: readonly Carried[] | null = null): Promise<{ prompt: StagePrompt; target: string }> {
   const { worktree, directory } = place;
   const target = `${step.commit} against ${standing.base}`;
   // An inspection a later commit lapsed, which the newest verdict block names, hands the inspector the part that changed since its commit: the newest block's run is the one before this.
@@ -113,7 +116,7 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
   const { paths, text: diff } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, paths, diff });
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff });
   return { prompt, target };
 }
 
@@ -144,14 +147,16 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
  * nor the base the branch left holds, so of none of the base's commits,
  * whether a merge, a fast-forward or a rebase put it on the branch.
  *
- * It gives the verdict the section stands as.
+ * Where `offersUndecided` is false, which the daemon's chain gives past the
+ * ceiling of rulings, a verdict that reads `undecided` is refused the same
+ * way, and nothing is written. It gives the verdict the section stands as.
  */
 export async function recordVerdict(
   place: Place,
   standing: Standing,
   step: Extract<Step, { is: "inspection" }>,
   base: ChainBase,
-  given: { answer: string; target: string; inspectedBy: string | null; model: string | null; version: string; refused?: StageRefusals },
+  given: { answer: string; target: string; inspectedBy: string | null; model: string | null; version: string; refused?: StageRefusals; offersUndecided?: boolean },
   inTurn: InTurn = AT_ONCE,
 ): Promise<Verdict> {
   const { worktree, directory } = place;
@@ -180,6 +185,7 @@ export async function recordVerdict(
   }
   const newest = readInspection(written).verdicts.at(-1);
   if (newest === undefined) throw new ChainStop("the section appended to the inspection holds no verdict");
+  if (given.offersUndecided === false && newest.is === "undecided") throw new ChainStop("its verdict is `undecided`, and this inspection offered `cleared` and `withheld` alone, since the ceiling of rulings is past");
   await commitRecords(place, [file], VERDICT_SUBJECT, { write: () => writeRecordFile(worktree, file, written), refused: given.refused }, inTurn);
   return newest;
 }

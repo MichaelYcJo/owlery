@@ -152,6 +152,31 @@ function findingNumber(heading: string): string | null {
   return FINDING_HEADING.exec(heading)?.groups?.number ?? null;
 }
 
+/**
+ * Where each finding's section stands in a round record's text, by the
+ * finding's number: the 0-based index of its heading's line and of the line
+ * its section ends before, the next finding's heading or the end of the
+ * findings section, as the reader places a block (`readRoundRecord`). A
+ * number two headings hold is left out, and so is every finding of a record
+ * with no findings section or with two. A close block a writer appends
+ * stands before that end (`chain/settlement.ts#withSettlementCloses`).
+ */
+export function findingSections(text: string): Map<number, { first: number; stop: number }> {
+  const lines = readable(text);
+  const { spans } = findingSpans(lines);
+  const sections = new Map<number, { first: number; stop: number }>();
+  const twice = new Set<number>();
+  for (const [first, stop] of spans) {
+    const digits = findingNumber(stripped(lines[first] ?? ""));
+    if (digits === null) continue;
+    const number = Number(digits);
+    if (sections.has(number)) twice.add(number);
+    sections.set(number, { first, stop });
+  }
+  for (const number of twice) sections.delete(number);
+  return sections;
+}
+
 /** A reference from the named parts of its value's shape. */
 function reference(found: NonNullable<ReturnType<typeof field>>): Reference {
   const { round, finding } = found.groups;

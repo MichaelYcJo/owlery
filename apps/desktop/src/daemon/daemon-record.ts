@@ -12,7 +12,7 @@ import type { WorkItemIssue } from "../shared/protocol-github";
 import { NOTHING_RECORDED, readChainRecords } from "./chain-records";
 import { cutText } from "./daemon-text";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
-import { type DecisionRecord, readDecisionRecord, withDecision, withStep } from "./decision-record-text";
+import { type DecisionRecord, readDecisionRecord, withDecision, withStep, withoutBlock } from "./decision-record-text";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import type { RecordTimes } from "./record-times";
 import type { Held, RepositoryStore } from "./repositories";
@@ -109,6 +109,20 @@ export class RecordSubject {
     if (id === undefined) return undefined;
     this.broadcastInbox();
     return this.recordsRead.get(workItemId)?.steps.find((each) => each.id === id);
+  }
+
+  /**
+   * Takes out of the work item's record the decisions and steps of those ids,
+   * which a stage wrote and whose commit then failed, so the stage asked
+   * again writes them once (`withoutBlock`). It commits nothing, and leaves
+   * every other block as it stands. A block the record no longer holds, and
+   * a record that cannot be written, are logged and left.
+   */
+  withdrawn(workItemId: number, written: { decisions: readonly number[]; steps: readonly number[] }): void {
+    const held = this.store.workItem(workItemId);
+    if (!held) return;
+    this.writtenRecord(held, (text) => [...written.decisions.map((id) => ["decision", id] as const), ...written.steps.map((id) => ["step", id] as const)].reduce((kept, [is, id]) => withoutBlock(kept, is, id), text));
+    this.broadcastInbox();
   }
 
   /**

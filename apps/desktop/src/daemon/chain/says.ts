@@ -116,21 +116,6 @@ export function gateNotRunSays(why: string): string {
   return `The broad gate did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
-/** The sentence of a chain the orchestrator's judgment stopped. */
-export function notConvergingSays(round: number): string {
-  return `The orchestrator judged after round ${String(round)} that the review rounds are not converging. The next start runs the fix pass of round ${String(round)} all the same.`;
-}
-
-/** The sentence of a chain that stopped at the ceiling of its rounds. */
-export function ceilingSays(round: number, ceiling: number): string {
-  return `Review round ${String(round)} left a finding open, and a chain stops for the person from round ${String(ceiling)} on. The next start runs the fix pass of round ${String(round)} and one more round.`;
-}
-
-/** The sentence of a chain an inspector's `undecided` verdict stopped past the ceiling of the rulings the daemon asks (`UNDECIDED_CEILING`). */
-export function undecidedCeilingSays(ceiling: number): string {
-  return `The inspector stayed undecided after ${String(ceiling)} ${ceiling === 1 ? "ruling" : "rulings"}, so the chain stops.`;
-}
-
 /** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step stands left (`mergeOwed`). */
 export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.";
 
