@@ -336,6 +336,15 @@ describe("the pull request check", { timeout: 30_000 }, () => {
         write(repo, "x", "x\n");
         commitAll(repo, "revert: x");
       }, "lapsed"],
+      ["a merge of a side line of the branch's own whose commits change a source file and take it back", ({ repo }) => {
+        git(repo, "checkout", "--quiet", "-b", "side");
+        write(repo, "x", "x, changed\n");
+        commitAll(repo, "fix: x");
+        write(repo, "x", "x\n");
+        commitAll(repo, "revert: x");
+        git(repo, "checkout", "--quiet", "feature");
+        git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "side");
+      }, "lapsed"],
       ["a head with no inspection", () => undefined, null, { inspection: false }],
       ["a newest verdict block that reads withheld", () => undefined, null, { verdict: "withheld reason: x" }],
       ["a newest verdict block that reads undecided", () => undefined, null, { verdict: "undecided question: May it?" }],
