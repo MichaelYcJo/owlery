@@ -13,7 +13,7 @@ import { readRoundRecord } from "../round-record";
 import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspection-records";
 import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsDroppedSince, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
 import { foldsOf } from "./judgments";
 import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, frameFoot, roundFile, roundNumber } from "./record-names";
 import { ChainStop, firstRefusal } from "./says";
@@ -139,8 +139,8 @@ export async function whyTookUnmerged(worktree: string, head: string, base: Chai
  * base's content, from the gate's record as the commit `head` holds it and
  * the gate's input as that commit's records root's `config.json` names it,
  * the commit the inspection is owed on, the verdicts of the
- * inspection as that commit holds it with the paths at which the
- * inspection of the cleared commit lapsed by the head, and the
+ * inspection as that commit holds it with the paths and the merges at
+ * which the inspection of the cleared commit lapsed by the head, and the
  * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
  * commit holds it (`routing-declaration.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
@@ -249,11 +249,11 @@ export async function standingOf(worktree: string, directory: string, head: stri
     // The config holds the gate's command and the declaration, so it is input whatever the declaration selects.
     sinceGate = between.includes(config) && !selected.includes(config) ? [...selected, config] : selected;
     // What a merge of the base after the gate's commit left of an inspection of it, at the gate's input.
-    droppedSinceGate = (await pathsSinceCleared(worktree, gateCommit, head, against, from(directory), input.pathspecs)).flatMap(({ path, on }) => (on === "base" ? [path] : []));
+    droppedSinceGate = await pathsDroppedSince(worktree, gateCommit, head, against, from(directory), input.pathspecs);
     const closing = CLOSING_RECORDS.map((file) => posix.join(from(directory).split("\\").join("/"), file.split("\\").join("/")));
     inspected = between.every((path) => closingRecord(path, from(directory))) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
   }
-  const sinceCleared = clearedCommit === null || gateCommit === null ? null : clearedCommit === inspected ? [] : (await holdsCommit(worktree, head, clearedCommit)) ? (await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory))).map(({ path }) => path) : null;
+  const sinceCleared = clearedCommit === null || gateCommit === null ? null : clearedCommit === inspected ? [] : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory)) : null;
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,

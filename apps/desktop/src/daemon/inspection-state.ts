@@ -40,10 +40,12 @@ function lapsed(commit: string, why: string): Inspection {
   return { state: "lapsed", commit, why };
 }
 
-/** The sentence of a lapsed inspection at a path (`commit-reads.ts#pathsSinceCleared`): whether the head's content there moved, or the base's and the head does not hold it. */
-function lapsedSays({ path, on }: LapsedPath, commit: string): string {
-  if (on === "head") return `\`${path}\` changed after the cleared commit \`${shown(commit)}\`.`;
-  return `The base's \`${path}\` changed after the cleared commit \`${shown(commit)}\` forked from it, and the head does not hold the base's content there.`;
+/** The sentence of a lapsed inspection at a path or a merge (`commit-reads.ts#pathsSinceCleared`): whether the head's content there moved, by a commit or by a merge's resolution, which it names, or the base's and the head does not hold it, or which merge's resolution cannot be read, and why. */
+function lapsedSays(lapse: LapsedPath, commit: string): string {
+  if (lapse.on === "unread") return `The resolution of merge \`${shown(lapse.merge)}\` after the cleared commit \`${shown(commit)}\` cannot be read: ${lapse.why}.`;
+  if (lapse.on === "resolution") return `The resolution of merge \`${shown(lapse.merge)}\` changed \`${lapse.path}\` after the cleared commit \`${shown(commit)}\`.`;
+  if (lapse.on === "head") return `\`${lapse.path}\` changed after the cleared commit \`${shown(commit)}\`.`;
+  return `The base's \`${lapse.path}\` changed after the cleared commit \`${shown(commit)}\` forked from it, and the head does not hold the base's content there.`;
 }
 
 /** The sentence of a lapsed inspection where no path but a closing record lapsed it: which step the order owes. */
@@ -73,11 +75,12 @@ function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): strin
  *   `ChainStop`): lapsed, and the sentence says what the reader refuses.
  * - The order owes nothing at the head (`stepOwed` answers `cleared`):
  *   cleared.
- * - Otherwise lapsed, and the sentence names the first path that is no
- *   closing record at which the inspection lapsed by the head, read against
- *   the base the order reads (`commit-reads.ts#pathsSinceCleared`), or, where
- *   none did, the step the order owes: the gate, after a merge of the base
- *   that brought the base's own content.
+ * - Otherwise lapsed, and the sentence names the first merge whose
+ *   resolution cannot be read or path that is no closing record at which
+ *   the inspection lapsed by the head, read against the base the order
+ *   reads (`commit-reads.ts#pathsSinceCleared`), or, where none did, the
+ *   step the order owes: the gate, after a merge of the base whose
+ *   resolution git made.
  *
  * `base` is what round 1's target names the branch against (`roundBase`).
  * It throws what git throws other than through a `ChainStop`.
@@ -103,7 +106,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
     return lapsed(whole, `The records at the head do not read: ${error.message.replace(/\.+$/u, "")}.`);
   }
   if (step.is === "cleared") return { state: "cleared", commit: whole, why: null };
-  const at = (await pathsSinceCleared(worktree, whole, head, against, read)).find(({ path }) => !closingRecord(path, read));
+  const at = (await pathsSinceCleared(worktree, whole, head, against, read)).find(({ path }) => path === null || !closingRecord(path, read));
   return lapsed(whole, at === undefined ? owedSays(step, whole) : lapsedSays(at, whole));
 }
 
