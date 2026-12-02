@@ -1,13 +1,24 @@
 # Inspection: 1796129247-three-test-files-stand-between-900-and-1000-lines
 
-The newest run read HEAD `ed6d1502` against the base `release/v0.3.2`, resolved as `origin/release/v0.3.2` to `eec1b711` after `git fetch origin`. Four commits follow the cleared block's `target:` `e3c2003a`:
+The newest run read HEAD `69a4040f` against the base `release/v0.3.2`, resolved as `origin/release/v0.3.2` to `f94f5265` after `git fetch origin`. Four commits follow the cleared block's `target:` `ed6d1502`:
+
+- `38a2ea42` commits `inspection.md`.
+- `ac0bd9ef` merges `f94f5265` (#649).
+- `823aa7d1` adds that merge's row to `frame/plan.md`.
+- `69a4040f` records the broad gate at `823aa7d1` against `f94f5265`.
+
+The first six rows of `## Claims re-run` are the newest run's.
+
+The run withholds on one claim. That broad gate's layer report reads `chain-judgments.test.ts` at 64.4 s, past the `pty` budget of 60 s. Yet the body still says the issue's second *Done when* is met for that file. See the last of the six rows.
+
+The `ed6d1502` run read HEAD `ed6d1502` against `eec1b711`. Four commits had followed the block before it, at `e3c2003a`:
 
 - `6ff258f2` commits `inspection.md`.
 - `49487351` adds `trail/rounds/round-2.md`.
 - `297fa411` commits the third run's block.
 - `ed6d1502` takes the `confirms: round-1#1` line out of each of the first two blocks, and adds a row to `frame/plan.md` *Judgments of the run* that says why.
 
-None of them touches a path outside the work item's records. The first five rows of `## Claims re-run` are the newest run's. The rows after them, and `## The parties` except its rows on the last round and on the orchestrator's edit, are the `e3c2003a` run's.
+None of them touches a path outside the work item's records. Rows 7 to 11 of `## Claims re-run` are that run's. The rows after them are the `e3c2003a` run's, and so is `## The parties`, apart from its rows on the last round, the orchestrator's edit and the orchestrator's part of the body.
 
 The third run, at `49487351`, withheld because the body file had been written before round 2. Its block stands third below.
 
@@ -26,6 +37,12 @@ No path of this work's code changed after `7e814208`. Under `apps/desktop/test`,
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
+| The broad gate ran at a commit that only the work item's records follow (at `69a4040f`) | `trail/gate.md`, its last block `run: 823aa7d1 against f94f5265` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 823aa7d1..HEAD ^f94f5265` | holds (executed): `823aa7d1` is an ancestor of HEAD, and only `69a4040f` follows it, which touches `trail/gate.md` alone. `trail/gate.md` holds no line naming a file `failing in one run of two` |
+| The pull request body above `## From the records` is `pr.md`, and the part below it is the records' own text (at `69a4040f`) | the body file the orchestrator wrote again at HEAD, `scratchpad/572/pr-body.md` | `agentic pr-body <item> --body <file> --base f94f5265 --check` | holds (executed): exit 0, "matches" |
+| The merge `ac0bd9ef` resolved no path by hand, no path changed on both sides, and #649 touches none of the files this work cut or their importers' import lines (`frame/plan.md:80`) | `frame/plan.md:80` | `git show --remerge-diff --ignore-submodules=none --name-only --format= ac0bd9ef`; `comm -12` of `git diff --name-only ed6d1502...f94f5265` and `git diff --name-only eec1b711 ed6d1502`; `git diff --name-only ac0bd9ef^1 ac0bd9ef`; a search of the four merged test files for an import of a cut module | holds (executed): neither of the first two prints a path. Outside the records, #649 changes four `src/daemon/adapters/` modules, `apps/desktop/package.json` (one script line), and `claude-accounts.test.ts`, `claude-adapter.test.ts`, `claude-first-start.test.ts` and `pane-first-start.test.ts`. Of those four test files, only `pane-first-start.test.ts:43` imports from the test folder's modules, `temporaryRepository` from `./repositories`, a file this work does not change. None imports `chain-run`, `chain-roles`, `chain-work-item`, `repositories-cases` or a cut test file |
+| The suite's case names, sorted, are the same list at the base and at the head (S2) | `trail/phases/phase-2.md` *The case names of S2*; touched by the merge, which adds cases on both sides | the vitest listing of the earlier rows, at HEAD and in a clone at `f94f5265` in the inspector's scratch directory `inspector-2/` | holds (executed): 3,598 names at each, `diff` exits 0, and both hash to `0cf54323d4efb87f02caa99ea90b8c1f02e0a4948e30c03bf61b83379642bb9f` |
+| No file grew past the guide of 800 lines (S1) | `trail/phases/phase-2.md` | `node scripts/file-sizes-notice.mjs --grew f94f5265` | holds (executed): exit 0, "No file under apps/desktop/src or apps/desktop/test grew past the guide of 800 lines since the merge base with f94f5265…" |
+| The issue's second *Done when* is met for `chain-judgments.test.ts`: in the broad gate's layer report, it stands under the `pty` layer's budget (S7) | `pr.md:7` and `pr.md:8`, quoting `frame/questions.md` Q1 option (a) and `frame/plan.md:73`; `gaps.md:7`, closed on the run at `6ebd3a8d`; the issue's second *Done when*, "under it in the broad gate's layer report" | read the gate's kept output named in `scratchpad/572/gate3.log`, `agentic-gate-hqux2786/suite.txt` lines 603 and 1315 to 1327 | does not hold (read): the broad gate at `823aa7d1`, the run `trail/gate.md` records for this head, reads `chain-judgments.test.ts` at 63,751 ms and prints "past its budget: test/chain-judgments.test.ts, 64.4 s of the pty layer's 60.0 s". `chain-judgments-route.test.ts` reads 20.1 s, under the budget. The run took 228.4 s, and its `pty` layer took 1,208.4 s in all, against 943.9 s at `5df9b9e6`. It names seven files past the budget, four of them files this work did not touch: `chain-handover.test.ts`, `chain-inspection.test.ts`, `chain-gate.test.ts` and `daemon-word.test.ts`. The two earlier runs read `chain-judgments.test.ts` at 59.3 s and 51.0 s. No record names this run's reading. `gaps.md:7` names only the run at `6ebd3a8d`, and `docs/testing.md` *The budget* has the orchestrator file an issue for each file a whole run reports past its budget |
 | The broad gate ran at a commit that only the work item's records follow (at `ed6d1502`) | `trail/gate.md`, its last block `run: 5df9b9e6 against eec1b711` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 5df9b9e6..HEAD ^eec1b711` | holds (executed): `5df9b9e6` is an ancestor of HEAD. The commits after it touch only the work item's records: `trail/gate.md`, `inspection.md`, `trail/rounds/round-2.md` and `frame/plan.md` |
 | The pull request body above `## From the records` is `pr.md`, and the part below it is the records' own text (at `ed6d1502`) | the body file the orchestrator wrote again at HEAD, `scratchpad/572/pr-body.md` | `agentic pr-body <item> --body <file> --base eec1b711 --check` | holds (executed): exit 0, "matches". At `49487351` the same check had refused a body written before round 2 (the third block) |
 | `ed6d1502` changes the inspector's blocks only by taking out the two `confirms: round-1#1` lines, and the inspector's own text at `5d7d2ed3` and `6ff258f2` held them | `frame/plan.md:79` | `git diff 297fa411 ed6d1502`; `git show <commit>:<item>/inspection.md \| grep -c 'confirms: round-1#1'` for each commit | holds (executed): the diff of `inspection.md` removes those two lines and nothing else. The line stands once at `5d7d2ed3` and twice at `6ff258f2` |
@@ -49,7 +66,7 @@ No path of this work's code changed after `7e814208`. Under `apps/desktop/test`,
 | the build | `trail/phases/phase-1.md` and `phase-2.md` (`32bdbb8a`, `43071983`) cut the files as H1 and H2 give them, and re-point every importer and both `commitInspection` citations | the design; the tree, in every claim sampled in either run | none |
 | the last round | `trail/rounds/round-2.md` at `6ff258f2` is a verifying round with no finding. It confirms `round-1#1` and reads the merge `c5a24de0` as owing no round. `trail/rounds/round-1.md` at `39177ddf` had confirmed the moves, the importers, the citations, the sizes and the rule-change operations, and raised the `should` that `7922bdb5` fixed | the build; the tree; the issue; this file's rows on the close and the merge | none at HEAD. Its *Not judged* row on the two `confirms:` lines is settled by `ed6d1502` |
 | the changelog | `changelog.md` names the three cuts, the kept case names and the `check:` lines the settle writes | the build; the tree; S2 re-run at the new base | none |
-| the orchestrator's part of the pull request body | `pr.md` closes #572, quotes the title prefix's row, Q1's question, default and option (a), and the plan's row that takes Q1 on its default and names #630 | `frame/questions.md` Q1 and `frame/plan.md:73`, word for word; the issue's *Done when* as the frame scoped it | none. The earlier block's reason no longer holds |
+| the orchestrator's part of the pull request body | `pr.md` closes #572, quotes the title prefix's row, Q1's question, default and option (a), and the plan's row that takes Q1 on its default and names #630 | `frame/questions.md` Q1 and `frame/plan.md:73`, word for word; the broad gate runs at `6ebd3a8d` and `5df9b9e6` | at `69a4040f`: the broad gate this head records, at `823aa7d1`, reads `chain-judgments.test.ts` at 64.4 s, past the budget. So the issue's criterion contradicts the quoted claim that the second *Done when* is met for that file, "under it in the broad gate's layer report". The quotes are word for word. What changed is the gate's reading, and no record names it |
 | `frame/plan.md` *Judgments of the run* | the row added at `5df9b9e6` says the merge owes only the broad gate again, since git resolved every path and no path changed on both sides. The row added at `ed6d1502` says the orchestrator took the `confirms:` lines out of the first two blocks, because Owlery's check refuses them until #579 and round 2 now confirms the finding | the commands re-run above; `trail/gate.md`'s run at `5df9b9e6`; `git diff 297fa411 ed6d1502`; #579; `trail/rounds/round-2.md` | none |
 | `routing.md` *Why this way* | crafter on Opus "moves code whole across files and re-points their importers", through the review chain into the release branch | the diff | none |
 | `gaps.md` | every row of `## Not verified` is closed by the gate at `6ebd3a8d`, or by a read of #560 for the screenshot run | that run's kept output; #560; the later run at `5df9b9e6` agrees on which files stand past the budget | none |
@@ -72,4 +89,9 @@ Verdict: withheld reason: refused: pr-body.md:73: lacks `### `trail/rounds/round
 ```iadd
 target: ed6d1502a72ed15fb0d9ada3e1361452512ea984 against eec1b711089227fef24ab82d1d76de8b8bfaa38b
 Verdict: cleared
+```
+
+```iadd
+target: 69a4040f860a0a73443d3cd1962e6050fb2436fa against f94f5265ef447cd87894331f542d8bc3df1d66b3
+Verdict: withheld reason: `pr.md:7` and `pr.md:8` (the orchestrator's part, quoting `frame/questions.md` Q1 option (a) and `frame/plan.md:73`) tell the owner the issue's second *Done when* is met for `chain-judgments.test.ts`, whose test is "under it in the broad gate's layer report", but the broad gate this head records (`trail/gate.md`, `run: 823aa7d1 against f94f5265`) prints "past its budget: test/chain-judgments.test.ts, 64.4 s of the pty layer's 60.0 s", and no record names that reading (`gaps.md:7` closes S7 on the run at `6ebd3a8d` alone); the records and the body owe this run's reading, routed as `docs/testing.md` *The budget* has the orchestrator route a file a whole run reports past its budget, before the body can say what the pull request meets
 ```
