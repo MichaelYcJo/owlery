@@ -396,7 +396,8 @@ export async function newestCommitOutside(worktree: string, from: string, to: st
 /**
  * Where an inspection lapsed: at a path whose content at the head moved
  * since the cleared commit where a commit of the branch's own changed it or
- * a commit took the change back (`head`), or where only a merge's
+ * a commit took the change back, to the fork's content or to the base's
+ * where the cleared commit changed the path (`head`), or where only a merge's
  * resolution changed it, with the oldest such merge (`resolution`); at a
  * path whose content on the base moved since the cleared commit forked from
  * it and the head does not hold (`base`); or at a merge after the cleared
@@ -406,12 +407,12 @@ export async function newestCommitOutside(worktree: string, from: string, to: st
 export type LapsedPath = { path: string; on: "head" | "base" } | { path: string; on: "resolution"; merge: string } | { path: null; on: "unread"; merge: string; why: string };
 
 /** What the trees of `cleared`, `to` and the commits they last shared with `base` say, as `pathsSinceCleared` reads them; null where `base` names no commit or git names no commit that `to` or `cleared` shares with it. */
-async function treesSince(worktree: string, cleared: string, to: string, base: string, pathspecs: readonly string[]): Promise<{ moved: string[]; based: Set<string>; still: string[] } | { moved: string[]; based: null; still: null }> {
+async function treesSince(worktree: string, cleared: string, to: string, base: string, pathspecs: readonly string[]): Promise<{ moved: string[]; based: Set<string>; still: string[]; left: string } | { moved: string[]; based: null; still: null; left: null }> {
   const moved = await pathsBetween(worktree, cleared, to, pathspecs);
   const fork = await sharedCommit(worktree, to, base);
   const left = await sharedCommit(worktree, cleared, base);
-  if (fork === null || left === null) return { moved, based: null, still: null };
-  return { moved, based: new Set(await pathsBetween(worktree, left, fork, pathspecs)), still: await pathsBetween(worktree, fork, to, pathspecs) };
+  if (fork === null || left === null) return { moved, based: null, still: null, left: null };
+  return { moved, based: new Set(await pathsBetween(worktree, left, fork, pathspecs)), still: await pathsBetween(worktree, fork, to, pathspecs), left };
 }
 
 /** Whether a path is the folder's own or below it, as `chain/step.ts#inFolder` reads one. */
@@ -466,7 +467,12 @@ async function writtenSince(worktree: string, cleared: string, to: string, base:
  * path `to` no longer changes whose content at `to` moved since `cleared`
  * and whose content on the base did not move since the commit `cleared`
  * last shared with it (`on` `head`): a commit after `cleared`, a merge's
- * resolution among them, took the change there back. A path whose content
+ * resolution among them, took the change there back; and each such path
+ * whose content on the base did move, that the pull request changed at
+ * `cleared` against the commit `cleared` last shared with the base, and
+ * that a commit of the branch's own after `cleared` (`on` `head`) or else a
+ * merge's resolution (`on` `resolution`) changed: it took the inspected
+ * change back to the base's content. A path whose content
  * at `to` git's own merge of the base gave, which no commit of the branch's
  * own and no resolution changed, joins changes the inspection and the
  * base's own pull request cleared, so a merge of the base whose resolution
@@ -477,7 +483,7 @@ async function writtenSince(worktree: string, cleared: string, to: string, base:
  * where `cleared` or `to` names no commit.
  */
 export async function pathsSinceCleared(worktree: string, cleared: string, to: string, base: string, folder: string): Promise<LapsedPath[]> {
-  const { moved, based, still } = await treesSince(worktree, cleared, to, base, []);
+  const { moved, based, still, left } = await treesSince(worktree, cleared, to, base, []);
   if (based === null) return moved.map((path) => ({ path, on: "head" }));
   const { own, resolved, unread } = await writtenSince(worktree, cleared, to, base);
   const held = new Set(moved);
@@ -491,8 +497,17 @@ export async function pathsSinceCleared(worktree: string, cleared: string, to: s
     }
     return based.has(path) && !inFolder(path) ? [{ path, on: "base" }] : [];
   });
-  // A path `to` no longer changes against its fork with the base, whose content moved since `cleared` and that the base never moved: a commit after `cleared`, a merge's resolution among them, took the change there back.
-  return [...unread.map(({ merge, why }): LapsedPath => ({ path: null, on: "unread", merge, why })), ...lapsed, ...moved.filter((path) => !kept.has(path) && !based.has(path)).map((path): LapsedPath => ({ path, on: "head" }))];
+  // A path `to` no longer changes against its fork with the base, whose content moved since `cleared`: where the base never moved it, a commit after `cleared`, a merge's resolution among them, took the change there back; where the base moved it too, the head holds the base's content, and the inspection lapses only where the pull request changed the path at `cleared` and a commit of the branch's own or a merge's resolution wrote it since.
+  const inspected = new Set(await pathsBetween(worktree, left, cleared, []));
+  const takenBack = moved.flatMap((path): LapsedPath[] => {
+    if (kept.has(path)) return [];
+    if (!based.has(path)) return [{ path, on: "head" }];
+    if (!inspected.has(path)) return [];
+    if (own.has(path)) return [{ path, on: "head" }];
+    const merge = resolved.get(path);
+    return merge === undefined ? [] : [{ path, on: "resolution", merge }];
+  });
+  return [...unread.map(({ merge, why }): LapsedPath => ({ path: null, on: "unread", merge, why })), ...lapsed, ...takenBack];
 }
 
 /**

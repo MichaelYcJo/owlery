@@ -53,7 +53,7 @@ pnpm --filter @owlery/desktop start
 | `inspection`의 결과 | 제목 | 언제 |
 |---|---|---|
 | 통과 | "Cleared by the Owl Chain at"과 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Cleared at"과 검수한 커밋 | head 커밋에 합격한 검수가 있는 ready 상태의 PR, 그리고 ready가 되면 통과할 draft |
-| 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR, 그리고 베이스 머지가 전체 검사의 가장 새 실행을 head 뒤에 남긴 PR. 베이스 머지가 검수 자체의 효력을 잃게 하는 곳은 PR이 여전히 바꾸는 경로 가운데, 머지의 해결이 head의 내용을 바꾼 경로, 곧 머지 커밋이 두 부모를 git이 스스로 머지한 결과와 다른 경로나 검수한 커밋이 갈라진 뒤로 베이스의 내용이 바뀐 경로, 베이스가 바꾼 적 없는 경로 가운데 머지가 PR의 변경을 되돌린 경로, 그리고 부모가 둘보다 많은 머지처럼 해결을 읽을 수 없는 머지뿐입니다 |
+| 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR, 그리고 베이스 머지가 전체 검사의 가장 새 실행을 head 뒤에 남긴 PR. 베이스 머지가 검수 자체의 효력을 잃게 하는 곳은 PR이 여전히 바꾸는 경로 가운데, 머지의 해결이 head의 내용을 바꾼 경로, 곧 머지 커밋이 두 부모를 git이 스스로 머지한 결과와 다른 경로나 검수한 커밋이 갈라진 뒤로 베이스의 내용이 바뀐 경로, PR의 변경을 머지나 브랜치 자신의 커밋이 되돌린 경로, 곧 베이스가 바꾼 적 없는 경로는 갈라진 곳의 내용으로, 베이스가 바꾼 경로는 검수한 커밋이 바꿨던 경우에 한해 베이스의 내용으로 되돌린 경로, 그리고 부모가 둘보다 많은 머지처럼 해결을 읽을 수 없는 머지뿐입니다 |
 | 실패 | "Not cleared: no inspection at the head commit" | head 커밋에 합격한 검수가 없는 ready 상태의 PR |
 | 실패 | "Not cleared: the work item's route takes no inspection" | 같은 PR에서, 합격한 검수가 없는 작업마다 그 `routing.md`의 `Inspection`이 `none`일 때([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)) |
 | 실패 | "The body lacks a screenshot's link" | head 커밋에서 작업의 `screenshots/` 아래 있는 파일 가운데, head 커밋과 같은 그 파일이 든 커밋을 가리키는 링크가 본문에 없는 파일이 있고([docs/design.ko.md](docs/design.ko.md#창을-바꾸는-pr은-스크린샷을-싣습니다)), 검사의 다른 부분은 거절하지 않은 ready 상태의 PR |

@@ -336,7 +336,7 @@ describe("what a chain reads of a worktree", () => {
     expect((await pathsOfCommits(repo, base, head, commitOf(repo, "main"))).sort()).toEqual(["after.txt", "own.txt"]);
   });
 
-  it("gives where a merge of the base after a cleared commit lapses its inspection, as the pull request check reads it: each path the head still changes whose content moved since the cleared commit and that a commit of the branch's own or a merge's resolution changed, naming the merge, or whose content on the base moved and the head does not hold, outside the folder given; then each path the base never moved whose change the head took back; none whose content git's own merge gave, and none the head holds as the base holds it where the base moved it; and each path that differs from the cleared commit where git names no fork", async () => {
+  it("gives where a merge of the base after a cleared commit lapses its inspection, as the pull request check reads it: each path the head still changes whose content moved since the cleared commit and that a commit of the branch's own or a merge's resolution changed, naming the merge, or whose content on the base moved and the head does not hold, outside the folder given; then each path the base never moved whose change the head took back, and each path the base moved whose inspected change a commit of the branch's own or a merge's resolution took back to the base's content; none whose content git's own merge gave, none the head holds as the base holds it where the base moved it by git's own merge, and none the head holds as the base holds it by a commit of the branch's own where the cleared commit did not change the path; and each path that differs from the cleared commit where git names no fork", async () => {
     const { repo } = repository();
     const nine = (first: string, last: string): string => `${[first, "two", "three", "four", "five", "six", "seven", "eight", last].join("\n")}\n`;
     writeFileSync(join(repo, "shared.txt"), nine("one", "nine"));
@@ -393,6 +393,22 @@ describe("what a chain reads of a worktree", () => {
     // A merge commit that removes a file the branch added: the head holds the path as the base does, which the base never changed.
     const removed = merged("removed", [], () => git(repo, "rm", "--quiet", "own.txt"));
     expect(await pathsSinceCleared(repo, cleared, removed, "main", "records")).toEqual([{ path: "own.txt", on: "head" }]);
+    // A merge whose resolution writes the base's content over the change the cleared commit made, and a commit of the branch's own that writes it before a merge git made: the head holds the base's content either way, and the inspected change is gone.
+    const theirs = merged("theirs", ["-X", "ours"], () => writeFileSync(join(repo, "shared.txt"), nine("one", "nine, on the base")));
+    expect(git(repo, "show", `${theirs}:shared.txt`)).toBe(git(repo, "show", "main:shared.txt"));
+    expect(await pathsSinceCleared(repo, cleared, theirs, "main", "records")).toEqual([{ path: "shared.txt", on: "resolution", merge: theirs }]);
+    const takenBack = merged("taken-back", [], undefined, () => {
+      writeFileSync(join(repo, "shared.txt"), nine("one", "nine, on the base"));
+      git(repo, "commit", "--quiet", "-am", "the base's content ahead of the base");
+    });
+    expect(await pathsSinceCleared(repo, cleared, takenBack, "main", "records")).toEqual([{ path: "shared.txt", on: "head" }]);
+    // The same commit at a path the cleared commit did not change, a cherry-pick of the base's own: nothing the inspector read is gone.
+    const cherry = merged("cherry", [], undefined, () => {
+      writeFileSync(join(repo, "other.txt"), "other\n");
+      git(repo, "add", "other.txt");
+      git(repo, "commit", "--quiet", "-m", "the base's file ahead of the base");
+    });
+    expect(await pathsSinceCleared(repo, cleared, cherry, "main", "records")).toEqual([]);
     // A merge of three parents, whose resolution cannot be read: it comes first, with no path.
     const octopus = commitOf(repo, git(repo, "commit-tree", `${clean}^{tree}`, "-p", cleared, "-p", "main", "-p", "main~1", "-m", "merge of three parents").trim());
     expect(await pathsSinceCleared(repo, cleared, octopus, "main", "records")).toEqual([{ path: null, on: "unread", merge: octopus, why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }]);

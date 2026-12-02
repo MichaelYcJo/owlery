@@ -140,7 +140,7 @@ export interface Standing {
   verdicts: Verdict[];
   /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
   clearedCommit: string | null;
-  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`): its paths, the closing records among them, and each merge after it whose resolution cannot be read. None where it is `inspected`, and null where it is null, where the head does not hold it, and where `gateCommit` is null. */
+  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`): its paths, the closing records among them, and each merge after it whose resolution cannot be read, so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` is null. */
   sinceCleared: LapsedPath[] | null;
   /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
@@ -271,7 +271,9 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   head (`Standing.sinceCleared`), as a commit of the branch's own or a
  *   merge's resolution does where it moves a path the pull request still
  *   changes, or takes the pull request's change back at a path the base
- *   never moved. The inspection, on that commit.
+ *   never moved, or, at a path the base moved, takes back to the base's
+ *   content a change the inspected commit made. The inspection, on that
+ *   commit.
  * - Otherwise the step is `cleared`, at the commit the verdict clears. A
  *   merge of the base whose resolution git made owes the gate again where
  *   it brought a path of the gate's input, and no inspection.
@@ -319,7 +321,7 @@ export function stepOwed(standing: Standing): Step {
   const inspected = gateHolds(standing) ? standing.inspected : null;
   if (inspected === null) return { is: "gate", round, head: standing.head };
   const cleared = standing.clearedCommit;
-  const kept = cleared === inspected || (cleared !== null && standing.sinceCleared !== null && standing.sinceCleared.every(({ path }) => path !== null && closingRecord(path, standing.directory)));
+  const kept = cleared !== null && standing.sinceCleared !== null && standing.sinceCleared.every(({ path }) => path !== null && closingRecord(path, standing.directory));
   if (cleared === null || !kept) return { is: "inspection", round, commit: inspected, run: standing.verdicts.length + 1 };
   return { is: "cleared", round, at: cleared };
 }

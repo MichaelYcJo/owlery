@@ -96,8 +96,9 @@ not judged (`carried_by`). The arms are ten:
                 changed it, or moved on the base outside the work item's
                 own directory, at no path outside the closing records that
                 the base never moved did HEAD take the pull request's
-                change back, and no merge after it is one whose resolution
-                cannot be read (`lib/merge_resolution.py`), so a merge of
+                change back, or took one it made at the cleared commit back
+                to the base's content, and no merge after it is one whose
+                resolution cannot be read (`lib/merge_resolution.py`), so a merge of
                 the base whose resolution git made keeps it
                 (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
@@ -1092,7 +1093,7 @@ def is_ancestor(root, sha, ref):
     return git(root, "merge-base", "--is-ancestor", sha, ref) is not None
 
 
-def follows(root, sha, base, item, pathspecs=None):
+def follows(root, sha, base, item, pathspecs=None, merges_only=False):
     """None where `sha` is HEAD or every commit after it on the branch
     touches only `item/`; else why not. With PATHSPECS, the broad gate's
     input (`lib/config.py#gate_input`), a commit counts where it touches a
@@ -1107,6 +1108,10 @@ def follows(root, sha, base, item, pathspecs=None):
     that changed a `path` outside `item/`, and `("unreadable", merge, why)`
     where it cannot be read, which counts as one that changed such a path.
     With PATHSPECS a merge is not read, the broad gate reading trees alone.
+    With MERGES_ONLY a commit of one parent is not read, which is the walk
+    for the merges that follow a tail of such commits `lib/small_change.py`
+    took as small by count: a merge owes the round whatever the count, and
+    the first commit of one parent must not hide it.
     The base's own commits are not the branch's."""
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
@@ -1130,6 +1135,8 @@ def follows(root, sha, base, item, pathspecs=None):
             for path in reading.paths:
                 if not path.startswith(f"{item}/"):
                     return ("merge", later, path)
+            continue
+        if merges_only:
             continue
         touched = git(
             root,
@@ -1225,8 +1232,12 @@ def since_cleared(root, sha, item, base):
     record, whose content at HEAD moved since `sha`, and whose content on
     the base did not move since `sha` forked from it: a commit after `sha`,
     a merge's resolution among them, took the pull request's change there
-    back. A path whose content at HEAD git's own merge of the base gave,
-    which no commit of the branch's own and no resolution changed, joins
+    back. Where the base's content there moved too, it lapses only at a path
+    the pull request changed at `sha` (`git diff <sha's fork> <sha>` names
+    it) that a commit of the branch's own or a merge's resolution after
+    `sha` wrote: that took the inspected change back to the base's content.
+    A path whose content at HEAD git's own merge of the base gave, which no
+    commit of the branch's own and no resolution changed, joins
     changes the inspection and the base's own pull request cleared, so a
     merge of the base whose resolution git made keeps the inspection, and
     the broad gate arm reads the tree the merge left (`broad_gate`); the
@@ -1283,13 +1294,25 @@ def since_cleared(root, sha, item, base):
         if path in based and not under(path, item):
             return ("dropped", full, path)
     # At a path of `moved` the pull request no longer changes, HEAD holds the
-    # base's fork's content, so where the base never moved it, a commit after
+    # base's fork's content. Where the base never moved it, a commit after
     # `sha`, a merge's resolution among them, took the pull request's change
-    # there back.
+    # there back. Where the base moved it too, the inspection lapses only
+    # where the pull request changed the path at `sha` and a commit of the
+    # branch's own or a merge's resolution wrote it since: that took the
+    # inspected change back to the base's content.
+    inspected = set(nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", left, full)))
     kept = set(still)
     for path in moved:
-        if path not in allowed and path not in kept and path not in based:
+        if path in allowed or path in kept:
+            continue
+        if path not in based:
             return ("differs", full, path)
+        if path not in inspected:
+            continue
+        if path in own:
+            return ("differs", full, path)
+        if path in resolved:
+            return ("resolved", full, path, resolved[path])
     return None
 
 
@@ -1874,6 +1897,11 @@ def records(
             at = config_at(root, home)
             notices.extend((at, 0, said) for said in tail.notices)
     held = tail is not None and tail.small
+    if held and found is not None and found[0] == "after":
+        # The tail of one-parent commits is small by count, which owes no
+        # round, and a merge after them whose resolution wrote a path still
+        # owes one whatever the count (`follows`).
+        found = follows(root, last.target, base, item, merges_only=True)
     count = "" if tail is None or held else small.said(tail)
     problems.extend(channel(rounds, lambda f: in_records(f) or held, count))
     if found is not None and not (held and found[0] == "after"):
@@ -2230,8 +2258,9 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     pull request still changes against BASE, the check's baseline, moved at
     HEAD outside the closing records where a commit of the branch's own or a
     merge's resolution changed it, or on the base outside the work item's
-    records, or one the base never moved that HEAD took back outside the
-    closing records, or a merge whose resolution cannot be read followed it
+    records, or one the base never moved that HEAD took back, or one whose
+    inspected change a later commit or resolution took back to the base's
+    content, outside the closing records, or a merge whose resolution cannot be read followed it
     (`since_cleared`), a verdict other than `cleared`, or
     as its inspector one of the sessions its `built-by:` line names. A fence
     named as not read goes to NOTICES, and what `since_cleared` answered of
