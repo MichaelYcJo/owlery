@@ -14,5 +14,4 @@
 
 - A case for a `config.json` over `REPOSITORY_FILE_BYTES`, which the daemon reads as no count where the check counts: the departure is named in `trail/phases/phase-1.md`, and the case would write a megabyte for a bound nobody sets.
 - The two flags `--no-renames` and `--no-merges` of the count's git calls have no case that fails without them: `git diff-tree` ignores `diff.renames` and prints nothing for a merge commit, so each is equivalent to its absence. They stay so the daemon runs the check's commands.
-- S8's second sentence, a merge whose resolution a party wrote owing the verifying round whatever the count: #536's H3 is not in the base, and `frame/plan.md` *Overlap with the release* gives it to whichever of this work and #536 merges later.
 - The frame's optional item *Say the count where it owes the round* (`frame/design.md` *What the daemon could do beyond the issue*): the orchestrator did not take it into phase 2, so the window's sentence over the bound names the round and not the count.
