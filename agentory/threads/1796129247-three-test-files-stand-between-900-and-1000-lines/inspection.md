@@ -1,8 +1,10 @@
 # Inspection: 1796129247-three-test-files-stand-between-900-and-1000-lines
 
-This run read HEAD `e3c2003a` against the base `release/v0.3.2`, resolved as `origin/release/v0.3.2` to `eec1b711` after `git fetch origin`. The issue is #572, read with `gh issue view 572 --json title,body,comments`. The earlier run, whose block stands first below, read `7e814208` against `5caba7c8`.
+The newest run read HEAD `49487351` against the base `release/v0.3.2`, resolved as `origin/release/v0.3.2` to `eec1b711` after `git fetch origin`. Two commits follow the cleared block's `target:` `e3c2003a`: `6ff258f2`, which commits `inspection.md`, and `49487351`, which adds `trail/rounds/round-2.md`. The run stopped at step 2 of `agents/inspector.md`: the pull request body file, last written at 14:17, holds no copy of `trail/rounds/round-2.md`, so `agentic pr-body --check` refused it, and the newest block withholds on that check's first line. The first two rows of `## Claims re-run` are this run's. The rows after them, and `## The parties`, are the `e3c2003a` run's.
 
-Since that block's `target:`, four commits came:
+The newest block holds no `confirms:` line, since round 2 is a verifying round with no `fixed` finding. The two earlier blocks keep their `confirms: round-1#1` lines as each run wrote them: `agents/inspector.md` step 5 and `docs/forms/the-inspection.md` *The inspection* say an earlier block is never edited. Owlery's `pr-check/` refuses those lines until #579 lands, and contract rule 18 has a refusal like that reported, not written around.
+
+The `e3c2003a` run read HEAD `e3c2003a` against `eec1b711`, and the run before it read `7e814208` against `5caba7c8`. Since `7e814208`, four commits had come:
 
 - `20b2a351` changes `pr.md`.
 - `c5a24de0` merges `eec1b711` (#647).
@@ -15,8 +17,10 @@ No path of this work's code changed after `7e814208`. Under `apps/desktop/test`,
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| The broad gate ran at a commit that only the work item's records follow | `trail/gate.md`, its last block `run: 5df9b9e6 against eec1b711` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 5df9b9e6..HEAD ^eec1b711` | holds (executed): `5df9b9e6` is an ancestor of HEAD, and only `e3c2003a` follows it. That commit touches `trail/gate.md` alone. `trail/gate.md` holds no line naming a file `failing in one run of two` |
-| The pull request body above `## From the records` is `pr.md`, and the part below it is the records' own text | the body file the orchestrator wrote again, `scratchpad/572/pr-body.md` | `agentic pr-body <item> --body <file> --base eec1b711 --check` | holds (executed): exit 0, "matches" |
+| The broad gate ran at a commit that only the work item's records follow (at `49487351`) | `trail/gate.md`, its last block `run: 5df9b9e6 against eec1b711` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 5df9b9e6..HEAD ^eec1b711` | holds (executed): `5df9b9e6` is an ancestor of HEAD. The commits after it are `e3c2003a`, `6ff258f2` and `49487351`, which touch `trail/gate.md`, `inspection.md` and `trail/rounds/round-2.md` of the work item |
+| The pull request body above `## From the records` is `pr.md`, and the part below it is the records' own text (at `49487351`) | the body file the prompt names, `scratchpad/572/pr-body.md`, written at 14:17, before `49487351` | `agentic pr-body <item> --body <file> --base eec1b711 --check` | does not hold (executed): exit 1, "refused: pr-body.md:73: lacks `### `trail/rounds/round-2.md``…". The body file has no section for round 2 |
+| The broad gate ran at a commit that only the work item's records follow (at `e3c2003a`) | `trail/gate.md`, its last block `run: 5df9b9e6 against eec1b711` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 5df9b9e6..HEAD ^eec1b711` | holds (executed): `5df9b9e6` is an ancestor of HEAD, and only `e3c2003a` follows it. That commit touches `trail/gate.md` alone. `trail/gate.md` holds no line naming a file `failing in one run of two` |
+| The pull request body above `## From the records` is `pr.md`, and the part below it is the records' own text (at `e3c2003a`) | the body file the orchestrator wrote again, `scratchpad/572/pr-body.md` | `agentic pr-body <item> --body <file> --base eec1b711 --check` | holds (executed): exit 0, "matches" |
 | The merge of the base resolved no path by hand, and no path was changed both by this branch and by the merge (`frame/plan.md`, the row on what the merge owes) | `frame/plan.md:78` | `git show --remerge-diff --name-only c5a24de0`; `comm -12` of `git diff --name-only 7e814208...eec1b711` and `git diff --name-only 5caba7c8 7e814208` | holds (executed): neither command prints a path |
 | `pr.md` cites #630, and each quote in it stands word for word in its record | `frame/plan.md:73`; `pr.md:8`, added by `20b2a351` | a Python check that each quoted line of `pr.md` stands in `frame/questions.md` or `frame/plan.md`; read `pr.md` | holds (executed): all six quotes stand word for word. The added quote is the `Judgment` cell of `frame/plan.md:73`, which names #630 and is the row the earlier block withheld on. So `pr.md` now cites Q1 and #630, as that cell says |
 | The suite's case names, sorted, are the same list at the base and at the head (S2) | `trail/phases/phase-2.md` *The case names of S2*; touched by the merge, which adds cases on both sides | in `apps/desktop`, `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron node_modules/vitest/vitest.mjs list --json=<file>`, at HEAD and in the inspector's scratch clone at `eec1b711`; the names sorted with `LC_ALL=C sort`, then `diff` and `shasum -a 256` | holds (executed): 3,585 names at each, `diff` exits 0, and both hash to `3af7262c5276dc61d022a1b06090e73444ecc0dc2df598669e5522fde6a08e2b`. The earlier run showed this comparison able to fail |
@@ -48,4 +52,9 @@ Verdict: withheld reason: the orchestrator's row of `frame/plan.md:73` (*Judgmen
 target: e3c2003ab6112d083517b373b3a72ec6a6a2749a against eec1b711089227fef24ab82d1d76de8b8bfaa38b
 confirms: round-1#1
 Verdict: cleared
+```
+
+```iadd
+target: 49487351bf449c5d75b0c150ef4124242638262e against eec1b711089227fef24ab82d1d76de8b8bfaa38b
+Verdict: withheld reason: refused: pr-body.md:73: lacks `### `trail/rounds/round-2.md``, a fixed line, then ``, a fixed line, then ````iadd` at `trail/rounds/round-2.md:3`, then `target: 6ff258f2, fixes 39177ddf..6ff258f2` at `trail/rounds/round-2.md:4`, then ````` at `trail/rounds/round-2.md:5`, then ``, a fixed line, then `None.` at `trail/rounds/round-2.md:13`, then ``, a fixed line, then ````iadd` at `trail/rounds/round-2.md:17`, then `confirms: round-1#1` at `trail/rounds/round-2.md:18`, then ````` at `trail/rounds/round-2.md:19`, then ``, a fixed line
 ```
