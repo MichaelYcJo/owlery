@@ -98,3 +98,9 @@ The round leaves finding 1 open for a fix pass on `pr.md`. Once it is closed and
 | `node scripts/test-in-electron.mjs test/repositories.test.ts test/repositories-file.test.ts test/citations.test.ts test/file-sizes.test.ts` in `apps/desktop` | exit 0, 4 files and 76 cases passed; `repositories.test.ts` in `logic`, `repositories-file.test.ts` in `process` |
 | `node scripts/test-in-electron.mjs test/chain-judgments.test.ts test/chain-judgments-route.test.ts` in `apps/desktop` | exit 0, 2 files and 37 cases passed in 27.8 s; `pty` 39.7 s in all, the longest 27.7 s |
 | `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/chain-work-item.ts apps/desktop/test/repositories-cases.ts apps/desktop/src/daemon/stages-before-build.ts` | names both judgments files and both repositories files among the rest |
+
+```iadd
+verdict: fixed 7922bdb5
+answer: The orchestrator's pull request body now quotes Q1 of `frame/questions.md`: its `Question` cell, its `Default until answered` cell and option (a) of its `Options & what each implies` cell, so the body says that the second *Done when* is met for `chain-judgments.test.ts` alone and that the two `pty` files past their budget go to #630. `agentic pr-body` composed the body from it with no refusal. The change touches the work item's records alone, so the inspector reads it.
+location: `agentory/threads/1796129247-three-test-files-stand-between-900-and-1000-lines/pr.md`
+```
