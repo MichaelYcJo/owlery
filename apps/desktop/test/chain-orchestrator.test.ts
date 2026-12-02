@@ -9,7 +9,7 @@ import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, fold
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
-import { asksFold, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
+import { asksFold, deferBlock, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
 
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
@@ -103,6 +103,13 @@ describe("the orchestrator's answer", () => {
     expect(rulingsOf(rulingBlock(1, "answered", "It may.", "Read in the frame."), 1).map((ruling) => ruling.is)).toEqual(["answered"]);
   });
 
+  it("reads a `defer` ruling as the question's grounds alone where the ruling on an inspector's question past the ceiling may carry it, and refuses it in any other ruling (#538 H3)", () => {
+    const grounds = "Neither the frame nor a policy says whether the build may read the frame so.";
+    expect(rulingsOf(deferBlock(1, grounds), 1, true)).toEqual([{ question: 1, is: "defer", grounds }]);
+    expect(rulingsOf(`${rulingBlock(1, "answered", "It may.", "Read in the frame.")}\n${deferBlock(2, grounds)}`, 2, true).map((ruling) => ruling.is)).toEqual(["answered", "defer"]);
+    for (const defers of [undefined, false]) expect(refused(() => rulingsOf(deferBlock(1, grounds), 1, defers))).toBe("its answer rules on question 1 as `defer`, which only the ruling on an inspector's question past the ceiling of rulings may give");
+  });
+
   it("is no ruling where a question has none, where two rule on one, where one rules on a number that is no question's, and where the reader refuses a block", () => {
     const one = rulingBlock(1, "answered", "It may.", "Read in the frame.");
     expect(refused(() => rulingsOf(one, 2))).toBe("its answer holds no ruling on question 2: no `iadd` block of it opens with `rules: 2 `");
@@ -113,7 +120,7 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => rulingsOf("```iadd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
     // A park, which an orchestrator of an earlier bundle answers, is no ruling: no question waits for the person past the batch.
     expect(refused(() => rulingsOf("```iadd\nrules: 1 park\ngrounds: Only the person approves a push.\n```\n", 1))).toBe(
-      "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen` and `step`",
+      "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen`, `step` and `defer`",
     );
     expect(refused(() => rulingsOf("```iadd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
   });

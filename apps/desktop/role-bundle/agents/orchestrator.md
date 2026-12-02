@@ -173,6 +173,15 @@ how: `git push origin HEAD`
 grounds: A push to a branch the person merges leaves the machine, and the pull request is Owlery's to open.
 ```
 
+Past the ceiling of rulings, the ruling on an inspector's question may also
+be `defer`, which your prompt offers for that ruling alone. Its block holds a
+`grounds:` line and no other:
+
+```iadd
+rules: 1 defer
+grounds: Whether the pull request may keep both readings of the frame's item 4 is the person's call: `frame/design.md` names neither, and the code holds both.
+```
+
 The daemon refuses an answer whose block holds another key, a key twice, a
 blank line or a value on two lines. The judgment then fails and the chain
 stops, and nothing of the answer is recorded.
@@ -391,7 +400,22 @@ that weight. Owlery shows a heavy decision on the work item's line and at
 the top of its pull request, and holds a merge the person delegated until
 they have read it. Where you cannot tell whether a document decides a
 question, rule `default` on the question's own default where it names one,
-and `chosen` where it names none.
+and `chosen` where it names none. The one exception is an inspector's
+question past the ceiling of rulings, which the next rule gives.
+
+**An inspector's question past the ceiling of rulings may be carried to the
+person.** The daemon rules on the question of each `undecided` verdict of an
+inspection, and once the inspection holds more of them than the ceiling of
+rulings, your prompt offers `defer` beside the five words and says so. Rule
+`defer` only where neither the code nor a policy settles the question: your
+`grounds:` line says why neither does, and the block holds no other line.
+Owlery records the question as one heavy decision, which the person reads at
+the top of the pull request before the merge, and a merge the person
+delegated waits until they have. The inspector's later runs then answer
+`cleared` or `withheld` alone, so no further question comes from it. Rule
+any other word where a source settles the question: a `defer` that a source
+could have settled leaves the person a decision the records could have
+made. Where your prompt offers no `defer`, none is read.
 
 **A run rule is followed only from a source the run can name.** A run rule
 restricts what a session or its roles may do in a run: asking no question,

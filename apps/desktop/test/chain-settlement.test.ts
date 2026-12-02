@@ -190,6 +190,13 @@ describe("what the daemon records of a settlement", () => {
     expect(refused(() => withSettlementCloses(closedRecord(6, TARGET, { 1: `fixed ${B}`, 2: null, 3: null }), settled))).toBe("taken");
   });
 
+  it("reads the record with its close blocks back before it gives the writer, so a record that cannot take them is refused at the call that makes the writer, before any decision is written (#538 scenario 10)", () => {
+    const text = roundRecord(HEADING(6), TARGET, [1, 2, 3]);
+    // The reader's own refusal, here of a ground on two lines, which no answer's `grounds:` line can hold, comes with the call and not with the writer's.
+    expect(() => withSettlementCloses(text, [{ finding: 2, settles: "reject", grounds: "It does not hold.\nAnd not at all." }])).toThrow("`And not at all.` is no field of a close block");
+    expect(refused(() => withSettlementCloses(text, settled))).toBe("taken");
+  });
+
   it("stands only where each finding it rejects and defers is closed so at the head, and a finding left to fix asks nothing of the record", () => {
     const settlement = { id: 9, round: 6, settled };
     expect(settlementStands(settlement, round(6, closedRecord(6, TARGET, { 1: null, 2: "rejected", 3: "deferred decision 9" })).findings)).toBe(true);

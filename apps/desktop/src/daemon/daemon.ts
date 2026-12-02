@@ -108,7 +108,7 @@ export interface DaemonOptions {
   keptHeadless?: number;
   /** The round at which a chain's rounds end: its open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
-  /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling before the next one stops the chain with no ruling asked; `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
+  /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;

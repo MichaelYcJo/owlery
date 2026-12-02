@@ -17,7 +17,7 @@
 import { describe, expect, it } from "vitest";
 import { roundBase } from "../src/daemon/chain/standing";
 import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
-import { ROUNDS_CEILING, type Standing, type Fold, type Settlement, gateBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
+import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
 import { changedInView, routingText, judgedRoutingText, JUDGED_ROWS } from "../src/daemon/chain/routing";
 import { routeRows } from "../src/daemon/routing-declaration";
@@ -29,7 +29,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false };
 /** A verdict block as the order reads one. */
 function verdict(is: Verdict["is"], commit = A): Verdict {
   return { target: `${commit} against main`, commit, base: "main", is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
@@ -444,6 +444,42 @@ describe("what a chain does before a fix pass", () => {
     expect(passedBefore([stage("fix-pass", 2), stage("round", 2)], 2)).toBe(false);
     expect(passedBefore([stage("fix-pass", 2), stage("judgment", 3)], 2)).toBe(false);
     expect(passedBefore([], 2)).toBe(false);
+  });
+});
+
+describe("what a chain does at the step `inspection`", () => {
+  const asks = (...is: Verdict["is"][]): Pick<Standing, "verdicts" | "unruled" | "carried"> => ({ verdicts: is.map((each) => verdict(each)), unruled: false, carried: [] });
+  const CEILING = UNDECIDED_CEILING;
+  const DAEMON = { settles: true };
+
+  it("runs the inspector, offering all three verdicts, while the inspection holds no more undecided verdicts than the ceiling of rulings, a verdict that withheld or cleared counting for none of them (#538 scenario 12)", () => {
+    expect(CEILING).toBe(2);
+    expect(inspectionBefore(asks(), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+    expect(inspectionBefore(asks("withheld", "undecided"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+    expect(inspectionBefore(asks("undecided", "cleared", "undecided"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+  });
+
+  it("owes the newest undecided verdict's ruling before another inspection where no ruling follows it, with `defer` offered once the inspection holds more undecided verdicts than the ceiling, and its run and question as the verdict names them (#538 scenarios 13 and 16)", () => {
+    const unruled = (...is: Verdict["is"][]) => ({ ...asks(...is), unruled: true });
+    expect(inspectionBefore(unruled("undecided"), CEILING, DAEMON)).toEqual({ is: "ruling", run: 1, question: "The changelog names a file the tree does not hold.", defers: false });
+    expect(inspectionBefore(unruled("withheld", "undecided", "undecided"), CEILING, DAEMON)).toMatchObject({ is: "ruling", run: 3, defers: false });
+    expect(inspectionBefore(unruled("undecided", "undecided", "undecided"), CEILING, DAEMON)).toMatchObject({ is: "ruling", run: 3, defers: true });
+    expect(inspectionBefore(unruled("undecided", "undecided", "undecided"), 5, DAEMON)).toMatchObject({ is: "ruling", defers: false });
+    // A ruling is owed to an undecided newest verdict alone, whatever the flag says of an older one.
+    expect(inspectionBefore(unruled("undecided", "withheld"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+  });
+
+  it("offers the inspector `cleared` and `withheld` alone, with each question carried to the person named, once the inspection holds more undecided verdicts than the ceiling and the newest is ruled on (#538 scenario 14)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, CEILING, DAEMON)).toEqual({ is: "inspect", carried });
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried: [] }, CEILING, DAEMON)).toEqual({ is: "inspect", carried: [] });
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, 3, DAEMON)).toEqual({ is: "inspect", carried: null });
+  });
+
+  it("keeps a pane's chain as it is: the inspector offered all three verdicts and no ruling owed, whatever the standing holds (#538, Alternatives row 11a)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    const PANE = { settles: false };
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), unruled: true, carried }, CEILING, PANE)).toEqual({ is: "inspect", carried: null });
   });
 });
 

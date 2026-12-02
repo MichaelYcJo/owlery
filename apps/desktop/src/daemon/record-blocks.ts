@@ -415,15 +415,19 @@ export const RECOMMEND_ANSWER_BLOCK = kind("recommend", [
  * The orchestrator's ruling on one question of a stage: a decision of one of
  * four kinds, with what was decided and at most one `heavy:` line, why it is
  * costly to undo, or a step left for the person, with what it does and how
- * the person takes it. Any other word is refused, the park an orchestrator
- * of an earlier bundle answers among them.
+ * the person takes it, or a `defer`, which carries the question to the
+ * person and holds its `grounds:` line alone. Any other word is refused, the
+ * park an orchestrator of an earlier bundle answers among them. That a
+ * `defer` is offered only to the ruling on an inspector's question past the
+ * ceiling of rulings is the reader's of the answer
+ * (`chain/judgments.ts#rulingsOf`).
  */
 export const RULING_BLOCK = kind(
   "ruling",
   [
     [
       "rules:",
-      spec(`(?<question>${ID}) (?<ruling>default|scope|answered|chosen|step)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\`, \`chosen\` and \`step\``),
+      spec(`(?<question>${ID}) (?<ruling>default|scope|answered|chosen|step|defer)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\`, \`chosen\`, \`step\` and \`defer\``),
     ],
     ["decided:", spec(TEXT, "at most one", TEXT_SAYS)],
     ["does:", spec(TEXT, "at most one", TEXT_SAYS)],
@@ -434,6 +438,10 @@ export const RULING_BLOCK = kind(
   (block) => {
     const ruling = field(block, "rules:")?.groups.ruling;
     const has = (key: string): boolean => block.fields.has(key);
+    if (ruling === "defer") {
+      const stray = ["decided:", "does:", "how:", "heavy:"].find(has);
+      return stray === undefined ? null : `the ruling block carries the question to the person and holds a \`${stray}\` line: a \`defer\` holds its \`grounds:\` line alone`;
+    }
     if (ruling === "step") {
       if (has("decided:")) return "the ruling block leaves a step and holds a `decided:` line: a step is left for the person, who decides it";
       if (has("heavy:")) return "the ruling block leaves a step and holds a `heavy:` line: a step holds the merge until the person takes it, and weighs nothing more";

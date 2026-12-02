@@ -349,6 +349,11 @@ export function rulingBlock(question: number, ruling: "default" | "scope" | "ans
   return ["```iadd", `rules: ${String(question)} ${ruling}`, ...lines, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
+/** The orchestrator's ruling that carries one question to the person, as its answer holds one. */
+export function deferBlock(question: number, grounds: string): string {
+  return ["```iadd", `rules: ${String(question)} defer`, `grounds: ${grounds}`, "```", ""].join("\n");
+}
+
 /** A stage's answer's block of an action that leaves the machine, which the daemon leaves as a step for the person. */
 export function leavesBlock(leaves: string, how: string, grounds: string): string {
   return ["```iadd", `leaves: ${leaves}`, `how: ${how}`, `grounds: ${grounds}`, "```", ""].join("\n");

@@ -60,7 +60,9 @@
 // (`gateBefore`); and what a stage's question is decided as, from the code
 // and the policy, or left to the person as a step where its answer is an
 // action that leaves the machine. An inspector's `undecided` verdict is such
-// a question.
+// a question, which the orchestrator's ruling may also carry to the person
+// where the inspection already holds as many `undecided` verdicts as the
+// ceiling of rulings (`inspectionBefore`, `carried.ts`).
 //
 // Every unit of the chain stands in a module of this folder, one subject
 // each: the names a record goes by (`record-names.ts`), the sentences a
@@ -69,13 +71,15 @@
 // stands on (`standing.ts`), the routing a first start writes
 // (`routing.ts`), a stage's prompt (`prompts.ts`), the orchestrator's
 // judgments (`judgments.ts`), its settlement of a round's open findings
-// (`settlement.ts`), the reading of a stage's answer
+// (`settlement.ts`), the questions of an inspector it carries to the person
+// (`carried.ts`), the reading of a stage's answer
 // (`answers.ts`) and the store (`store.ts`).
 //
 // This module holds the step a chain owes, from values alone: the standing
 // its records give, the order that reads it (`stepOwed`), whether the broad
-// gate holds, what a chain does before a fix pass (`gateBefore`), and the
-// ceilings that bound its rounds and its rulings. Nothing here reads a
+// gate holds, what a chain does before a fix pass (`gateBefore`) and at the
+// step `inspection` (`inspectionBefore`), and the ceilings that bound its
+// rounds and its rulings. Nothing here reads a
 // worktree: `standing.ts` reads the standing.
 import type { ChainStage } from "../../shared/protocol-chain";
 import type { RouteRows } from "../routing-declaration";
@@ -87,7 +91,7 @@ import { CLOSING_RECORDS } from "./record-names";
 /** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
 export const ROUNDS_CEILING = 6;
 
-/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling, where the daemon's options name no other number. A later one stops the chain with no ruling asked (`undecidedCeilingSays`). It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
+/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions, where the daemon's options name no other number. The ruling on the next one may also carry its question to the person (`carried.ts`), and each inspection after it offers `cleared` and `withheld` alone (`inspectionBefore`), so the inspector's `undecided` ends no chain. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
 export const UNDECIDED_CEILING = 2;
 
 /** One round's record as the order reads it: the round, its target, and its findings. */
@@ -114,6 +118,12 @@ export interface Fold {
 
 /** A value the orchestrator settles an open finding of a round with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision. */
 export type Settles = "fix" | "reject" | "defer";
+
+/** An inspector's question the orchestrator carried to the person, as the record of decisions holds it (`carried.ts#carriedOf`): the id of its decision and the question. */
+export interface Carried {
+  id: number;
+  question: string;
+}
 
 /** One open finding the orchestrator settled: its number in the round's record, its value and its grounds. */
 export interface Settled {
@@ -184,6 +194,10 @@ export interface Standing {
   unconverged: number[];
   /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head is asked again. */
   settlements: Settlement[];
+  /** Whether the newest verdict block of the inspection reads `undecided` and no commit of the orchestrator's ruling on an inspector's question follows the commit that wrote it on the branch's own line, so that verdict's question is owed its ruling (`inspectionBefore`). False where the newest verdict reads otherwise. */
+  unruled: boolean;
+  /** The inspector's questions the orchestrator carried to the person, from the record of decisions (`carried.ts#carriedOf`), in the record's order. */
+  carried: Carried[];
   /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
 }
@@ -428,4 +442,33 @@ export function gateBefore(
   if (frame === undefined || frame.planning !== "framer" || !frame.framed) return "none";
   if (fold === undefined) return "fold";
   return fold.findings.length > 0 && !frame.reframed.includes(round) ? "reframe" : "none";
+}
+
+/** What a daemon's chain does at the step `inspection`: the orchestrator's ruling on the question of the newest verdict, owed before another inspection, or the inspector's run. `defers` says that the ruling may also carry the question to the person. The run's `carried` is null where it offers `cleared`, `withheld` and `undecided`, and otherwise the questions already carried to the person, which its prompt names, where it offers `cleared` and `withheld` alone. */
+export type InspectionAt = { is: "ruling"; run: number; question: string; defers: boolean } | { is: "inspect"; carried: Carried[] | null };
+
+/**
+ * What a chain does at the step `inspection`, from the standing and the
+ * ceiling of rulings, where `run.settles` says that the daemon's chain runs
+ * it, as in `gateBefore`: the first of these that holds decides.
+ *
+ * - The run does not settle, as in a pane: the inspector's run, which offers
+ *   all three verdicts, as before the ceiling.
+ * - The newest verdict block reads `undecided` and no ruling follows it
+ *   (`Standing.unruled`): that verdict's ruling, so a chain cut between the
+ *   verdict's commit and the ruling runs the ruling at its next start, before
+ *   another inspection. It may carry the question to the person where the
+ *   inspection holds more `undecided` verdicts than `ceiling`.
+ * - The inspection holds more `undecided` verdicts than `ceiling`: the
+ *   inspector's run, which offers `cleared` and `withheld` alone and names
+ *   the questions carried to the person, so an `undecided` verdict of such a
+ *   run fails its stage.
+ * - Otherwise the inspector's run, which offers all three.
+ */
+export function inspectionBefore(standing: Pick<Standing, "verdicts" | "unruled" | "carried">, ceiling: number, run: { settles: boolean }): InspectionAt {
+  if (!run.settles) return { is: "inspect", carried: null };
+  const undecided = standing.verdicts.filter((verdict) => verdict.is === "undecided").length;
+  const newest = standing.verdicts.at(-1);
+  if (standing.unruled && newest?.is === "undecided") return { is: "ruling", run: standing.verdicts.length, question: newest.says ?? "", defers: undecided > ceiling };
+  return { is: "inspect", carried: undecided > ceiling ? standing.carried : null };
 }

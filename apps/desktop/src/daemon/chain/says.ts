@@ -116,11 +116,6 @@ export function gateNotRunSays(why: string): string {
   return `The broad gate did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
-/** The sentence of a chain an inspector's `undecided` verdict stopped past the ceiling of the rulings the daemon asks (`UNDECIDED_CEILING`). */
-export function undecidedCeilingSays(ceiling: number): string {
-  return `The inspector stayed undecided after ${String(ceiling)} ${ceiling === 1 ? "ruling" : "rulings"}, so the chain stops.`;
-}
-
 /** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step stands left (`mergeOwed`). */
 export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.";
 

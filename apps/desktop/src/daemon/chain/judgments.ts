@@ -92,9 +92,12 @@ export function foldPrompt(given: { round: number; worktree: string; directory: 
  * the phase of a build that asked, the work item's worktree, the work item's directory, the path of the record of
  * decisions where one stands, who asks and in which stage, each question
  * under its number with its grounds, its options and its default, and the
- * form of the answer.
+ * form of the answer. Where `defers` is true, which the ruling on an
+ * inspector's question past the ceiling of rulings gives, the form also
+ * offers `defer`, which carries the question to the person, with its rule
+ * and its block.
  */
-export function rulingPrompt(given: { round: number; worktree: string; directory: string; by: string; asked: ChainStageKind; asks: readonly Ask[]; decisions: boolean }): StagePrompt {
+export function rulingPrompt(given: { round: number; worktree: string; directory: string; by: string; asked: ChainStageKind; asks: readonly Ask[]; decisions: boolean; defers?: boolean }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const stage = stageName(given.asked, given.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
   const during = given.asked === "build" ? `The judgment during the build of phase ${String(given.round)}` : `The judgment after review round ${String(given.round)}`;
@@ -117,7 +120,7 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
     "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `iadd` block for each question, written so:",
     "",
     "```iadd",
-    "rules: <the question's number> <default, scope, answered, chosen or step>",
+    `rules: <the question's number> <${given.defers === true ? "default, scope, answered, chosen, step or defer" : "default, scope, answered, chosen or step"}>`,
     "decided: <what was decided, on one line; a step holds no such line>",
     "does: <under step alone: what the action does, on one line>",
     "how: <under step alone: the command or the instructions that take it, on one line>",
@@ -127,9 +130,23 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
     "",
     "Owlery records each decision as one made without asking, shows a heavy one to the person first and at the top of the pull request, and leaves each step for the person while the work goes on. Write no file and run no command: read the files of that worktree.",
     "",
+    ...(given.defers === true ? DEFER_SHOWN : []),
   ].join("\n");
   return { shown, diff: "" };
 }
+
+/** What the ruling on an inspector's question past the ceiling of rulings is told of `defer`, ending with a blank line (`rulingPrompt`). */
+const DEFER_SHOWN = [
+  "The inspector has asked more questions than the ceiling of rulings, so the rule that no question waits for the person has one exception here: where neither the code nor a policy settles its question, you may carry it to the person with a `defer` in place of the rulings above. Its block holds a `grounds:` line, which says why neither settles it, and no other line:",
+  "",
+  "```iadd",
+  "rules: <the question's number> defer",
+  "grounds: <why neither the code nor a policy settles it, on one line>",
+  "```",
+  "",
+  "Owlery records it as a heavy decision, which the person reads at the top of the pull request before the merge, and the inspector's later runs answer `cleared` or `withheld` alone.",
+  "",
+];
 
 /**
  * The prompt of the judgment of a route the person left to the
@@ -228,8 +245,8 @@ function modelsShown(models: RouteModels | null): string[] {
   ];
 }
 
-/** The orchestrator's ruling on one question: a decision of its kind, with why it is costly to undo or null, or a step left for the person, with what it does and how the person takes it. `question` is the question's number in the prompt, from 1. */
-export type Ruling = { question: number; is: "default" | "scope" | "answered" | "chosen"; decided: string; grounds: string; heavy: string | null } | { question: number; is: "step"; does: string; how: string; grounds: string };
+/** The orchestrator's ruling on one question: a decision of its kind, with why it is costly to undo or null, or a step left for the person, with what it does and how the person takes it, or a `defer`, which carries the question to the person. `question` is the question's number in the prompt, from 1. */
+export type Ruling = { question: number; is: "default" | "scope" | "answered" | "chosen"; decided: string; grounds: string; heavy: string | null } | { question: number; is: "step"; does: string; how: string; grounds: string } | { question: number; is: "defer"; grounds: string };
 
 /**
  * The orchestrator's judgment of whether the rounds are converging, from
@@ -271,21 +288,27 @@ export function foldOf(answer: string, open: readonly number[]): { fold: boolean
  * The orchestrator's rulings on the questions it was given, numbered from 1
  * to `questions`, in the questions' order. It throws a `ChainStop` where the
  * reader refuses a `rules:` block, where a ruling names a number that is no
- * question's, where two name one question, and where a question has none.
+ * question's, where two name one question, where a question has none, and
+ * where a ruling is a `defer` and `defers` is not true: only the ruling on an
+ * inspector's question past the ceiling of rulings may carry a question to
+ * the person.
  */
-export function rulingsOf(answer: string, questions: number): Ruling[] {
+export function rulingsOf(answer: string, questions: number, defers = false): Ruling[] {
   const rulings = new Map<number, Ruling>();
   for (const block of blocksOf(answer, RULING_BLOCK, "its ruling")) {
     const { question: digits = "", ruling = "" } = field(block, "rules:")?.groups ?? {};
     const question = Number(digits);
     if (question > questions) throw new ChainStop(`its answer rules on question ${digits}, and it was given ${questions === 1 ? "one question" : `${String(questions)} questions`}`);
     if (rulings.has(question)) throw new ChainStop(`its answer rules on question ${digits} twice`);
+    if (ruling === "defer" && !defers) throw new ChainStop(`its answer rules on question ${digits} as \`defer\`, which only the ruling on an inspector's question past the ceiling of rulings may give`);
     const value = (key: string): string => field(block, key)?.value ?? "";
     rulings.set(
       question,
       ruling === "step"
         ? { question, is: "step", does: value("does:"), how: value("how:"), grounds: value("grounds:") }
-        : { question, is: ruling as "default" | "scope" | "answered" | "chosen", decided: value("decided:"), grounds: value("grounds:"), heavy: field(block, "heavy:")?.value ?? null },
+        : ruling === "defer"
+          ? { question, is: "defer", grounds: value("grounds:") }
+          : { question, is: ruling as "default" | "scope" | "answered" | "chosen", decided: value("decided:"), grounds: value("grounds:"), heavy: field(block, "heavy:")?.value ?? null },
     );
   }
   const asked = Array.from({ length: questions }, (_, index) => index + 1);

@@ -234,10 +234,12 @@ export function settlementStands(settlement: Settlement, findings: readonly Pick
  * line that is not blank, `verdict: rejected` or
  * `verdict: deferred decision <id>`, with `answer:` the finding's grounds.
  * A finding left to fix gains none. Each other line stays as it stood. It
- * throws a `ChainStop` before any decision is written where the record
- * holds no section of such a finding and where such a finding holds a close
- * block already, and the writer throws one where the reader refuses a line
- * of the text it wrote.
+ * throws a `ChainStop`, before it gives the writer and so before any
+ * decision is written, where the record holds no section of such a finding,
+ * where such a finding holds a close block already, and where the reader
+ * refuses a line of the record with the close blocks, which it reads once
+ * with a decision's id that no record names, `1`. The writer reads the text
+ * it writes the same way, so an id other than `1` changes no reading.
  */
 export function withSettlementCloses(text: string, settled: readonly Settled[]): (id: number) => string {
   const sections = findingSections(text);
@@ -252,6 +254,7 @@ export function withSettlementCloses(text: string, settled: readonly Settled[]):
       return { ...each, section };
     })
     .sort((a, b) => b.section.first - a.section.first);
+  closedAt(text, placed, 1);
   return (id) => closedAt(text, placed, id);
 }
 

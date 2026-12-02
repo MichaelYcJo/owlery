@@ -13,10 +13,11 @@ import { readRoundRecord } from "../round-record";
 import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspection-records";
 import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { carriedOf } from "./carried";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
-import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, frameFoot, roundFile, roundNumber } from "./record-names";
+import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, frameFoot, roundFile, roundNumber } from "./record-names";
 import { ChainStop, firstRefusal } from "./says";
 import { type RoundStanding, type Standing, closingRecord, inFolder } from "./step";
 
@@ -141,7 +142,11 @@ export async function whyTookUnmerged(worktree: string, head: string, base: Chai
  * the gate's input as that commit's records root's `config.json` names it,
  * the commit the inspection is owed on, the verdicts of the
  * inspection as that commit holds it with the paths at which the
- * inspection of the cleared commit lapsed by the head, and the
+ * inspection of the cleared commit lapsed by the head, whether the newest
+ * verdict, where it reads `undecided`, is owed its ruling (`Standing.unruled`,
+ * read from the subjects of the branch's own commits since it last shared a
+ * commit with the base), the questions the record of decisions carries to the
+ * person, and the
  * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
  * commit holds it (`routing-declaration.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
@@ -254,6 +259,13 @@ export async function standingOf(worktree: string, directory: string, head: stri
     const closing = CLOSING_RECORDS.map((file) => posix.join(from(directory).split("\\").join("/"), file.split("\\").join("/")));
     inspected = between.every((path) => closingRecord(path, from(directory))) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
   }
+  // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict.
+  let unruled = false;
+  if (verdict?.is === "undecided") {
+    const shared = await sharedCommit(worktree, head, against);
+    const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
+    unruled = recorded?.subject === VERDICT_SUBJECT;
+  }
   const sinceCleared = clearedCommit === null || gateCommit === null ? null : clearedCommit === inspected ? [] : (await holdsCommit(worktree, head, clearedCommit)) ? (await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory))).map(({ path }) => path) : null;
   return {
     rounds,
@@ -284,6 +296,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
     unconverged: convergedOf(decisions?.decisions ?? [], false),
     // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
+    unruled,
+    carried: carriedOf(decisions?.decisions ?? []),
     built,
   };
 }

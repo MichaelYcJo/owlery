@@ -723,10 +723,17 @@ describe("the role bundle", () => {
     for (const gone of ["a `no` stops the chain for the person", "So a `no` argues for its stop", "one of four judgments"]) expect(flat, gone).not.toContain(gone);
     for (const ruling of ["answered", "default", "scope", "chosen", "step"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
     // The words of a ruling are the ones the daemon's reader takes, and each example of a ruling reads as it takes it (#55, scenario 13).
-    expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step)");
-    const rulings = [...definition.matchAll(/```iadd\n(rules:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step|defer)");
+    const written = [...definition.matchAll(/```iadd\n(rules:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    const rulings = written.filter((block) => !block.includes("rules: 1 defer"));
     expect(rulingsOf(rulings.join("\n"), rulings.length).map(({ is }) => is)).toEqual(["answered", "chosen", "step"]);
     expect(rulingsOf(rulings.join("\n"), rulings.length)[1]).toMatchObject({ heavy: expect.stringContaining("") });
+    // An inspector's question past the ceiling of rulings may be carried to the person with `defer`, which the reader takes only where the prompt offers it (#538 H3).
+    const deferred = written.find((block) => block.includes("rules: 1 defer"));
+    expect(deferred, "the form of a defer").toBeDefined();
+    expect(rulingsOf(deferred ?? "", 1, true).map(({ is }) => is)).toEqual(["defer"]);
+    expect(flat).toContain("the ruling on an inspector's question may also be `defer`");
+    expect(readFileSync(join(BUNDLE, "agents", "inspector.md"), "utf8").replace(/\s+/gu, " ")).toContain("A question the orchestrator carried to the person ends your questions.");
     for (const gone of ["- `park`: ", "rules: 2 park", "parks a work item"]) expect(definition, gone).not.toContain(gone);
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");

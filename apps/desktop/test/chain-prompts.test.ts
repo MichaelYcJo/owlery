@@ -366,6 +366,40 @@ describe("the inspection's prompt", () => {
     expect(inspectionPrompt(given).shown).not.toContain("newest run passed on");
   });
 
+  it("offers `cleared` and `withheld` alone where the daemon's chain passed the ceiling of rulings, names each question carried to the person by its decision's id, and says that an `undecided` verdict fails the stage; a prompt given none says nothing of it (#538 scenario 14)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }, { id: 5, question: "May the pull request hold both readings?" }];
+    const lines = inspectionPrompt({ ...given, carried }).shown.split("\n");
+    const alone = "The inspector's ceiling of rulings is past, so your verdict is `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone: a verdict of `undecided` fails your stage, and Owlery writes no verdict of it.";
+    expect(lines.slice(lines.indexOf(alone) - 1, lines.indexOf(alone) + 6)).toEqual([
+      "",
+      alone,
+      "The orchestrator carried these questions of earlier runs to the person, who reads each as a heavy decision before the merge, so none is a ground for `undecided`:",
+      "- Decision 3: Does run 3 read the frame as the build does?",
+      "- Decision 5: May the pull request hold both readings?",
+      "",
+      "The branch changed these paths since it left its base:",
+    ]);
+    // Past the ceiling with no question carried, the verdicts are named and no decision is.
+    const none = inspectionPrompt({ ...given, carried: [] }).shown;
+    expect(none).toContain(alone);
+    expect(none).not.toContain("Decision ");
+    // Before the ceiling and in a pane, the prompt names neither.
+    for (const offered of [inspectionPrompt(given), inspectionPrompt({ ...given, carried: null })]) expect(offered.shown).not.toContain("ceiling of rulings");
+  });
+
+  it("offers `defer` in the ruling's form, and the rule that carries a question to the person, where `defers` is given, and offers it nowhere else (#538 scenario 13)", () => {
+    const asks = [undecidedAsk(3, "Does the frame's item 4 cover a renamed branch?")];
+    const base = { round: 2, worktree: WORKTREE, directory: DIRECTORY, by: "inspector", asked: "inspection" as const, asks, decisions: false };
+    const offered = rulingPrompt({ ...base, defers: true }).shown;
+    expect(offered).toContain("rules: <the question's number> <default, scope, answered, chosen, step or defer>\n");
+    expect(offered).toContain("\nrules: <the question's number> defer\ngrounds: <why neither the code nor a policy settles it, on one line>\n```\n");
+    expect(offered).toContain("the rule that no question waits for the person has one exception here");
+    for (const refused of [rulingPrompt(base).shown, rulingPrompt({ ...base, defers: false }).shown]) {
+      expect(refused).toContain("rules: <the question's number> <default, scope, answered, chosen or step>\n");
+      expect(refused).not.toContain("defer");
+    }
+  });
+
   it("gives the ruling on an inspector's question who asks and in which stage, and the question with the run it stands in and no option", () => {
     const prompt = rulingPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, by: "inspector", asked: "inspection", asks: [undecidedAsk(3, "Does the frame's item 4 cover a renamed branch?")], decisions: false }).shown;
     expect(prompt).toContain("- Who asks: the inspector, in the inspector's session\n\nIts question:\n\n1. Does the frame's item 4 cover a renamed branch?\n   - Why the inspector cannot answer it: The inspector asked it in place of a verdict, in run 3 of inspection.md.\n\nDecide each question");

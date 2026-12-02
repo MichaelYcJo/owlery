@@ -13,13 +13,14 @@ import type { Chain } from "../shared/protocol-chain";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { type Ask, leftOpen, leftOpenAgain, undecidedAsk } from "./chain/answers";
 import { ORCHESTRATOR, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgedSays, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
+import { carriedDecided, carriedHeavy } from "./chain/carried";
 import { INSPECTOR } from "./chain/prompts";
 import { INSPECTION_RULING_SUBJECT, DESIGN_FILE, FRAME_FOLDER, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { dayOf, type RouteAnswer } from "./chain/routing";
-import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, StageStopped, chainStoppedSays, clearedSays, framedSays, paneWorksSays, reviewedSays, undecidedCeilingSays, unplannedSays, withheldSays } from "./chain/says";
+import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, StageStopped, chainStoppedSays, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays, withheldSays } from "./chain/says";
 import { settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
-import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, passedBefore, stepOwed } from "./chain/step";
+import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, inspectionBefore, passedBefore, stepOwed } from "./chain/step";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ChainStageSubject } from "./daemon-chain-stage";
@@ -584,8 +585,9 @@ export class ChainRunSubject {
    * (`chain/settlement.ts#withSettlementCloses`), and commits the two files
    * in one commit of the work item's records alone. A finding left to fix
    * stays open for the fix pass. An answer the reader refuses, and a record
-   * that cannot take the close blocks, fail the stage, and nothing is
-   * recorded. The stage is stored as a `judgment` of the round.
+   * that cannot take the close blocks, which the daemon finds before it
+   * writes the decision, fail the stage, and nothing is recorded. The stage
+   * is stored as a `judgment` of the round.
    */
   private async runSettlement({ item, repository }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, ceiling: number): Promise<void> {
     const record = join(directory, RECORD_FILE);
@@ -598,6 +600,7 @@ export class ChainRunSubject {
       // The record is closed as the head holds it, so a draft a cut left in the worktree takes no second close block.
       const committed = await fileAt(item.worktree, standing.head, relative(item.worktree, roundPath));
       if (committed === null) throw new ChainStop(`the round record no longer stands at ${relative(item.worktree, roundPath)}`);
+      // The record's checks and its read-back with the close blocks run here, before the decision is written, so a refusal leaves no decision, no close block and no commit.
       const closed = withSettlementCloses(committed, settled);
       const written = this.decided(item.id, { kind: "route", says: settlementDecided(step.round, settled), grounds: settlementGrounds(step.round, settled), heavy: settlementHeavy(step.round, settled), by: ORCHESTRATOR.role });
       if (written === undefined) throw new ChainStop("its settlement was not written into the work item's record of decisions");
@@ -662,19 +665,28 @@ export class ChainRunSubject {
    * the stage, and nothing is recorded. The stage is stored as a `ruling`,
    * so `chain/step.ts#gateBefore` reads a stored `judgment` as the
    * orchestrator's judgment of convergence or fold after the round alone.
+   * Where `defers` is true, which the ruling on an inspector's question gives
+   * once the inspection holds more `undecided` verdicts than the ceiling of
+   * rulings (`chain/step.ts#inspectionBefore`), a ruling may also be a
+   * `defer`: the daemon records the question as carried to the person, one
+   * decision of the kind `route` with a `heavy:` line
+   * (`chain/carried.ts#carriedDecided`), and the inspector's later runs
+   * answer `cleared` or `withheld` alone.
    */
-  private async runRuling({ item }: Held, directory: string, inside: string, asked: "build" | "round" | "fix-pass" | "inspection", round: number, by: "proofer" | "crafter" | "inspector", asks: Ask[], subject = asked === "build" ? `chore: record the orchestrator's judgment during the build of phase ${String(round)}` : `chore: record the orchestrator's judgment after round ${String(round)}`): Promise<void> {
+  private async runRuling({ item }: Held, directory: string, inside: string, asked: "build" | "round" | "fix-pass" | "inspection", round: number, by: "proofer" | "crafter" | "inspector", asks: Ask[], subject = asked === "build" ? `chore: record the orchestrator's judgment during the build of phase ${String(round)}` : `chore: record the orchestrator's judgment after round ${String(round)}`, defers = false): Promise<void> {
     const record = join(directory, RECORD_FILE);
-    const prompt = rulingPrompt({ round, worktree: item.worktree, directory: inside, by, asked, asks, decisions: existsSync(record) });
+    const prompt = rulingPrompt({ round, worktree: item.worktree, directory: inside, by, asked, asks, decisions: existsSync(record), defers });
     // A build's ruling is listed at round 0, since no round has run: its round is the phase its prompt names.
     await this.runStage(item.id, "ruling", asked === "build" ? 0 : round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      const rulings = rulingsOf(answer, asks.length);
+      const rulings = rulingsOf(answer, asks.length, defers);
       const unwritten = new ChainStop("its rulings were not written into the work item's record of decisions");
       for (const ruling of rulings) {
         const written =
           ruling.is === "step"
             ? this.record.leftStep(item.id, { does: ruling.does, how: ruling.how, grounds: ruling.grounds, by: ORCHESTRATOR.role })
-            : this.decided(item.id, { kind: ruling.is, says: ruling.decided, grounds: ruling.grounds, heavy: ruling.heavy, by: ORCHESTRATOR.role });
+            : ruling.is === "defer"
+              ? this.decided(item.id, { kind: "route", says: carriedDecided(asks[ruling.question - 1]?.asks ?? ""), grounds: ruling.grounds, heavy: carriedHeavy(), by: ORCHESTRATOR.role })
+              : this.decided(item.id, { kind: ruling.is, says: ruling.decided, grounds: ruling.grounds, heavy: ruling.heavy, by: ORCHESTRATOR.role });
         if (written === undefined) throw unwritten;
       }
       await this.chainCommit(item, directory, [record], subject, { refused, left });
@@ -722,29 +734,32 @@ export class ChainRunSubject {
    * The verdict decides what follows. `cleared`: nothing here, and the order
    * then reads the step `cleared`. `withheld`: it gives the chain's sentence
    * of the reason (`chain/says.ts#withheldSays`), which stops the chain.
-   * `undecided`: the question is a stage's question, and the orchestrator is
-   * asked for a ruling on it (`runRuling`), for the first verdicts of the
-   * inspection that read `undecided`, as many as the ceiling; a later one
-   * gives the sentence `chain/says.ts#undecidedCeilingSays`, which stops the
-   * chain, and no question is written. It
-   * gives null for every other verdict.
+   * `undecided`: the question is a stage's question, and the next turn of the
+   * loop reads that the newest verdict is owed its ruling
+   * (`chain/step.ts#inspectionBefore`), which runs before another inspection,
+   * so a chain cut between the verdict and its ruling runs the ruling at its
+   * next start (`runRuling`). Once the inspection holds more `undecided`
+   * verdicts than the ceiling of rulings, the ruling may also carry the
+   * question to the person, and each inspection after it is offered
+   * `cleared` and `withheld` alone, with each carried question named in its
+   * prompt: a verdict of `undecided` there fails the stage, and nothing is
+   * written (`stage-records.ts#recordVerdict`). It gives null for every
+   * verdict but `withheld`.
    */
   private async runInspection(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase): Promise<string | null> {
     const { item } = held;
     const place = this.placeOf(item, directory);
-    const { prompt, target } = await inspectionStage(place, standing, step, base);
-    // Whether this run's `undecided` verdict is one the orchestrator rules on, or one past the ceiling.
-    const ceiling = this.options.undecidedCeiling ?? UNDECIDED_CEILING;
-    const ruled = standing.verdicts.filter((verdict) => verdict.is === "undecided").length < ceiling;
+    const at = inspectionBefore(standing, this.options.undecidedCeiling ?? UNDECIDED_CEILING, { settles: true });
+    if (at.is === "ruling") {
+      await this.runRuling(held, directory, standing.directory, "inspection", step.round, "inspector", [undecidedAsk(at.run, at.question)], INSPECTION_RULING_SUBJECT, at.defers);
+      return null;
+    }
+    const { prompt, target } = await inspectionStage(place, standing, step, base, at.carried);
     const verdict = await this.runStage(item.id, "inspection", step.round, INSPECTOR, item.worktree, prompt, async (answer, refused, named, left) => {
       const version = this.options.version;
       if (version === undefined) throw new ChainStop("this daemon was given no version of Owlery, and a verdict names the version of the rules it was inspected under");
-      return recordVerdict({ ...place, left }, standing, step, base, { answer, target, inspectedBy: named?.id ?? null, model: named?.model ?? null, version, refused }, this.turnOf(item));
+      return recordVerdict({ ...place, left }, standing, step, base, { answer, target, inspectedBy: named?.id ?? null, model: named?.model ?? null, version, refused, offersUndecided: at.carried === null }, this.turnOf(item));
     });
-    if (verdict.is === "withheld") return withheldSays(verdict.says ?? "");
-    if (verdict.is !== "undecided") return null;
-    if (!ruled) return undecidedCeilingSays(ceiling);
-    await this.runRuling(held, directory, standing.directory, "inspection", step.round, "inspector", [undecidedAsk(step.run, verdict.says ?? "")], INSPECTION_RULING_SUBJECT);
-    return null;
+    return verdict.is === "withheld" ? withheldSays(verdict.says ?? "") : null;
   }
 }
