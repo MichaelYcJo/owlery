@@ -8,7 +8,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
-import { roundBase, standingOf } from "../src/daemon/chain/standing";
+import { recordsOnlyFixes, roundBase, standingOf } from "../src/daemon/chain/standing";
+import { readRoundRecord } from "../src/daemon/round-record";
 import { stepOwed } from "../src/daemon/chain/step";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -316,6 +317,32 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     const merged = await standingOf(confirmed.repo, join(confirmed.repo, DIRECTORY), head(confirmed.repo), "main", "head");
     expect([merged.count?.small, merged.count?.paths, stepOwed(merged).is]).toEqual([true, ["feature.txt"], "gate"]);
     expect(await confirmed.read()).toEqual({ state: "lapsed", commit: confirmed.gate, why: `The broad gate is owed after the cleared commit \`${confirmed.gate.slice(0, 7)}\`.` });
+  });
+
+  it("takes as a records-only fix a finding whose location lines all stand in the work item's directory and whose fixed commit changed only paths there, and no other fixed finding (S5)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const repo = made.repo;
+    write(repo, "agentory/README.md", `${MARKER}\n`);
+    commitAll(repo, "chore: add the place for work records");
+    git(repo, "checkout", "--quiet", "-b", BRANCH);
+    write(repo, "feature.txt", "A greeting\n");
+    const target = commitAll(repo, "feat: greet");
+    const notes = `${DIRECTORY}/notes.md`;
+    write(repo, notes, "a note\n");
+    const inRecords = commitAll(repo, "docs: note the work item");
+    write(repo, notes, "a note\nanother\n");
+    write(repo, "feature.txt", "A greeting.\n");
+    const both = commitAll(repo, "fix: note and greet");
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "fix: nothing");
+    const empty = head(repo);
+    const finding = (number: number, at: string, closeAt: string | null, commit: string): string =>
+      [`### ${String(number)}. A note`, "", "```iadd", "severity: must", `location: \`${at}:1\``, "evidence: read", "```", "", "Why it matters: it.", "", "```iadd", `verdict: fixed ${commit}`, ...(closeAt === null ? [] : [`location: \`${closeAt}:1\``]), "answer: done.", "```", ""].join("\n");
+    const record = [HEADING(1), "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", finding(1, notes, null, inRecords), finding(2, notes, "feature.txt", inRecords), finding(3, notes, null, both), finding(4, "feature.txt", null, inRecords), finding(5, notes, notes, "f".repeat(40)), finding(6, notes, null, empty)].join("\n");
+    const read = readRoundRecord(record);
+    expect(read.refusals).toEqual([]);
+    // 1 is a records-only fix; 2 has a close located outside, 3 a commit that changed `feature.txt` too, 4 a finding located outside, 5 a commit git does not hold, and 6 a commit that changed no path.
+    expect(await recordsOnlyFixes(repo, { round: 1, target: read.target!, findings: read.findings }, DIRECTORY)).toEqual([1]);
   });
 
   it("reads a head of 10 round records within the interval of the daemon's read of the branches, 3 seconds", async () => {

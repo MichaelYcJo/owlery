@@ -364,7 +364,6 @@ export function unconfirmedBy(standing: Pick<Standing, "verdicts" | "verdictComm
   return read ? owed.filter((name) => !newest.confirms.includes(name)) : [];
 }
 
-
 /** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or a stop at the ceiling of its rounds. */
 export type Gate = "none" | "judgment" | "fold" | "reframe" | "ceiling";
 
