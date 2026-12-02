@@ -161,8 +161,38 @@ export function endNow(pids: readonly number[], ms: number): number[] {
 }
 
 interface Pending {
+  /** The call, as `PortError` names it: its method, and for an evaluate the start of its expression. */
+  call: string;
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
+}
+
+/** What a debugging port answers a call still out with where the page starts a navigation. */
+const NAVIGATED = "Inspected target navigated or closed";
+
+/** How much of an evaluate's expression an error that names the call quotes. */
+const CALL_QUOTE = 80;
+
+/** The call as an error names it. */
+function describeCall(method: string, params: Record<string, unknown>): string {
+  const expression = typeof params.expression === "string" ? params.expression.replace(/\s+/g, " ").trim() : undefined;
+  if (expression === undefined) return method;
+  return `${method} of ${JSON.stringify(expression.length > CALL_QUOTE ? `${expression.slice(0, CALL_QUOTE)}...` : expression)}`;
+}
+
+/** An error the port answered a call with. It names the call, so a failed run's log says which call met it. */
+class PortError extends Error {
+  constructor(
+    call: string,
+    readonly answer: unknown,
+  ) {
+    super(`${call}: ${JSON.stringify(answer)}`);
+  }
+
+  /** Whether the page started a navigation while the call was out. */
+  get navigated(): boolean {
+    return (this.answer as { message?: unknown } | null)?.message === NAVIGATED;
+  }
 }
 
 /** One session of a debugging port: of the window's page, or of the main process's inspector. */
@@ -176,7 +206,7 @@ class DebugSession {
       const waiting = message.id === undefined ? undefined : this.pending.get(message.id);
       if (!waiting || message.id === undefined) return;
       this.pending.delete(message.id);
-      if (message.error) waiting.reject(new Error(JSON.stringify(message.error)));
+      if (message.error) waiting.reject(new PortError(waiting.call, message.error));
       else waiting.resolve(message.result);
     });
   }
@@ -195,7 +225,7 @@ class DebugSession {
   call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { resolve: resolve as (result: unknown) => void, reject });
+      this.pending.set(id, { call: describeCall(method, params), resolve: resolve as (result: unknown) => void, reject });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -223,6 +253,9 @@ interface Target {
 export class BuiltApp {
   private stopped: Promise<number[]> | undefined;
   private focused = false;
+  /** The mark the page's current document carries, which the start sets and each `reload` sets again. A document that loaded under the case in any other way carries none. */
+  private document = "";
+  private documents = 0;
 
   private constructor(
     private readonly child: ChildProcess,
@@ -295,6 +328,7 @@ export class BuiltApp {
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
       const started = new BuiltApp(child, page, main, port, userData);
       started.focused = await started.evaluate<boolean>("document.hasFocus()");
+      await started.markDocument();
       if (!keepBackground) {
         const size = await started.evaluate<[number, number]>("[window.innerWidth, window.innerHeight]");
         if (size[0] !== WINDOW_SIZE.width || size[1] !== WINDOW_SIZE.height) throw new Error(`the window's page is ${size.join(" by ")} and not ${WINDOW_SIZE.width} by ${WINDOW_SIZE.height}`);
@@ -323,9 +357,67 @@ export class BuiltApp {
     return this.page.call<T>(method, params);
   }
 
-  /** The value of an expression in the window's page. A promise is awaited. */
-  evaluate<T>(expression: string): Promise<T> {
-    return this.page.evaluate<T>(expression);
+  /** The value of an expression in the window's page. A promise is awaited. Where it fails and the page has loaded anew since the case's last reload, the message says so. */
+  async evaluate<T>(expression: string): Promise<T> {
+    try {
+      return await this.page.evaluate<T>(expression);
+    } catch (error) {
+      const loaded = await this.loadedAnew();
+      if (loaded === "" || !(error instanceof Error)) throw error;
+      throw new Error(error.message + loaded, { cause: error });
+    }
+  }
+
+  /** Marks the page's current document, so that a later document is told from it. */
+  private async markDocument(): Promise<void> {
+    this.documents += 1;
+    const mark = `${Date.now()}-${this.documents}`;
+    await this.page.evaluate(`void (window.__builtAppDocument = ${JSON.stringify(mark)})`);
+    this.document = mark;
+  }
+
+  /** What a message adds where the page has loaded anew under the case, and nothing where it has not or where it cannot be read. */
+  private async loadedAnew(): Promise<string> {
+    try {
+      const mark = await this.page.evaluate<string | undefined>("window.__builtAppDocument");
+      return mark === this.document ? "" : "; the page loaded anew under the case, since the app's start or the case's last reload through `reload`";
+    } catch {
+      return "";
+    }
+  }
+
+  /**
+   * Loads the window's page again, as the page asks for it with
+   * `location.reload()`, which the window's guard lets through where the page
+   * stays on its own (src/main/navigation.ts), and returns once the new
+   * document has loaded and `shown` holds in it. The port answers a call that
+   * is still out when the page starts a navigation with an error, and the
+   * calls of this wait are the ones that meet the navigation this call asked
+   * for, so it reads that answer as the old page leaving and asks again. A
+   * navigation the case did not ask for fails the call that meets it, in
+   * every other call of the app. `what` names `shown` in the message of a
+   * wait that ran out.
+   */
+  async reload(shown: string, what: string, ms = 15_000): Promise<void> {
+    const deadline = Date.now() + ms;
+    const mark = `${Date.now()}-${this.documents + 1}`;
+    try {
+      await this.page.evaluate("void (window.__builtAppLeaving = true, location.reload())");
+    } catch (error) {
+      if (!(error instanceof PortError && error.navigated)) throw error;
+    }
+    const arrived = `(window.__builtAppLeaving === undefined && document.readyState === "complete" && Boolean(${shown})) ? (window.__builtAppDocument = ${JSON.stringify(mark)}, true) : false`;
+    for (;;) {
+      try {
+        if (await this.page.evaluate<boolean>(arrived)) break;
+      } catch (error) {
+        if (!(error instanceof PortError && error.navigated)) throw error;
+      }
+      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}`);
+      await sleep(100);
+    }
+    this.documents += 1;
+    this.document = mark;
   }
 
   /**
@@ -349,13 +441,15 @@ export class BuiltApp {
    * where it is not within `ms`. Where the last `click` did not click the
    * element it aimed at, the message says so too, and where the press and the
    * release of it landed; a message that names no click is one whose last
-   * click reached its element, or one whose page could not be read.
+   * click reached its element, or one whose page could not be read. Where the
+   * page has loaded anew since the app's start or the case's last `reload`,
+   * the message says that too.
    */
   async until(expression: string, what: string, ms = 15_000): Promise<void> {
     const deadline = Date.now() + ms;
     for (;;) {
       if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}`);
+      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}${await this.loadedAnew()}`);
       await sleep(100);
     }
   }
