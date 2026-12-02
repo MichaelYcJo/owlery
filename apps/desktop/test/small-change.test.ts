@@ -225,7 +225,7 @@ describe("the count of the commits after a commit", () => {
     const named: string[] = [];
     const made = HISTORIES.map(({ name, build }) => ({ name, ...history(build) }));
     for (const one of made) {
-      for (const config of CONFIGS.slice(0, 1).concat(CONFIGS.slice(1, 5))) {
+      for (const config of CONFIGS.slice(0, 5)) {
         const home = homeWith(config.text);
         asks.push({ repo: one.repo, home, item: ITEM, commit: one.target, base: one.base });
         named.push(`${one.name}, ${config.name}`);
