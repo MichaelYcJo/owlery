@@ -22,9 +22,9 @@
 - `src/daemon/stages-before-build.ts`, run with the new case of `test/chain-judgments-route.test.ts`: `musts: []` in place of the read red (`AssertionError: expected 'The judgment of the route of the work…' to contain '\nThe earlier work items whose round …'`).
 - `role-bundle/agents/orchestrator.md`, run with `test/role-bundle.test.ts`: each of the two new sentences, the example's clause "names `src/header.ts` and not `src/import.ts`" and the example's last clause deleted or cut, each red on the `toContain` of that sentence.
 
-The first run of the new cases was green against the code written to make them pass; the mutants above are their red, as rule 15 allows for a case that asserts something is read, named or let through.
+The new cases were written beside the code and were green at their first run, so their red is the mutants above, each with only the guard it names removed.
 
-**The run of the set.** `node apps/desktop/scripts/tests-reading.mjs <the changed paths>` printed 74 test files. They ran in one command, `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <the 74 files>` in `apps/desktop`: 72 files passed and 2 were skipped, 1279 cases passed and 7 skipped, exit 0. `pnpm run typecheck` in `apps/desktop` exited 0. `OWLERY_BACKGROUND=1 pnpm run test:app` is named in the hand-back with its result.
+**The run of the set.** `node apps/desktop/scripts/tests-reading.mjs <the changed paths>` printed 74 test files. They ran in one command, `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <the 74 files>` in `apps/desktop`: 72 files passed and 2 were skipped, 1279 cases passed and 7 skipped, exit 0. `pnpm run typecheck` in `apps/desktop` exited 0. The change is under `apps/desktop/role-bundle/` and the daemon's source, which the `test:app` entry of `Check inputs` selects, so `OWLERY_BACKGROUND=1 pnpm run test:app` ran: 25 files passed and 3 were skipped, 273 cases passed and 11 skipped.
 
 **The list as the prompt renders it for this repository's records**, from `earlierMusts` and `mustsShown` over the tree at `83ea6f4f`:
 
@@ -36,6 +36,8 @@ The earlier work items whose round records hold a `must` finding, each with the 
 
 It lists the two work items the frame's *Grounding* names and no other.
 
-**Round 1's finding 1** is closed by a close block under it, `fixed 3e0ee7fc`, uncommitted for the orchestrator.
+**Round 1's finding 1** is closed by a close block under it in `trail/rounds/round-1.md`, `fixed 3e0ee7fc`, which the orchestrator commits.
 
 **Not run.** The real-login judgment (rows 2 and 3) is the orchestrator's after this phase, and the build started no real `claude`. The broad gate is the orchestrator's.
+
+**The read of the range.** At `68ca5d5a`, the commit that holds the records, `agentic range agentory/threads/1796252741-the-orchestrator-reads-any-must-as-the-same-kind --from 7b743d15 --out <scratch>/range.txt` printed `range: 7b743d1558c866ead18edab45de7ab513898d00c..68ca5d5a1a310ca8298f3175d34fd777e925a220`, `wrote: ... 1109 lines`, `bound: 40 lines, printed hunks cut at it: 3` and `not read: ... trail/rounds/round-1.md has an uncommitted change, which the file does not hold` (the close block, which the orchestrator commits). The file was read through its hunks and the frame files I had read whole. No statement of `gaps.md`, `changelog.md`, `pr.md`, the plan's Status cell or this record is contradicted at HEAD. In `frame/design.md`, H1's "a path under `agentory/threads/`" and "Scope" item 3's description of the module state what the module does, with the departure above; no fold is owed beyond that departure. `git grep -n -i -e "same kind" -e "must. finding" -- apps docs README.md ':!agentory'` at `68ca5d5a` prints the definition, the module, `judgments.ts`, the cases of the three test files, and two sentences that speak of something else (`apps/desktop/role-bundle/skills/implement/SKILL.md`, `docs/testing.md`), and `git grep -n -i -e "earlier work items' costs" -e "routeHistory" -e "cost of the earlier" -- docs apps/desktop/role-bundle README.md` prints nothing: no document lists the prompt's contents. Both are samples of their words; the part they did not reach is a sentence that states the prompt's contents in other words.
