@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { roundBase } from "../src/daemon/chain/standing";
 import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
 import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
+import { carriedDecided, carriedHeavy, carriedOf } from "../src/daemon/chain/carried";
 import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
 import { changedInView, routingText, judgedRoutingText, JUDGED_ROWS } from "../src/daemon/chain/routing";
 import { routeRows } from "../src/daemon/routing-declaration";
@@ -480,6 +481,17 @@ describe("what a chain does at the step `inspection`", () => {
     const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
     const PANE = { settles: false };
     expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), unruled: true, carried }, CEILING, PANE)).toEqual({ is: "inspect", carried: null });
+  });
+});
+
+describe("the questions a record of decisions carries to the person", () => {
+  const route = { id: 3, kind: "route" as const, decided: carriedDecided("Does run 3 read the frame as the build does?") };
+
+  it("reads each decision of the kind `route` whose sentence opens as the daemon writes a carried question, in the record's order, with the question that follows, and none of another kind, another sentence or no question (#538 scenario 14)", () => {
+    expect(carriedOf([route, { ...route, id: 5, decided: carriedDecided("May both stand?") }])).toEqual([{ id: 3, question: "Does run 3 read the frame as the build does?" }, { id: 5, question: "May both stand?" }]);
+    expect(carriedOf([{ ...route, kind: "chosen" }, { ...route, decided: "The inspector's question is answered: yes." }, { ...route, decided: carriedDecided("") }])).toEqual([]);
+    expect(carriedOf([])).toEqual([]);
+    expect(carriedHeavy()).toBe("The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it.");
   });
 });
 
