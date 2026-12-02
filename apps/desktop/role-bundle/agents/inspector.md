@@ -95,7 +95,7 @@ stands, say what was asked.
    changes a hook, is a disagreement, and a `withheld` reason naming the
    row and what the diff changed.
    A finding of the last record that reads `fixed <commit>`, which the pull
-   request check passes only where the finding is located in
+   request check passes with no round where the finding is located in
    `agentory/threads/<item>/` alone and its commit touched nothing outside it,
    was read by no round: it is the fix pass's claim with you as its reader,
    so read the record at the audited commit against what the finding asked,
