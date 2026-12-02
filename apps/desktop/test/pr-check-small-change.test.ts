@@ -92,6 +92,7 @@ describe("the pull request check's count of a small last fix pass", { timeout: 3
     for (const [value, why] of [
       ['{ "lines": 0 }', "`lines` is 0, and it is a whole number of 1 or more"],
       ['{ "lines": "many" }', '`lines` is "many", and it is a whole number of 1 or more'],
+      ['{ "lines": true }', "`lines` is true, and it is a whole number of 1 or more"],
       ['{ "tests": "x" }', '`tests` is "x", and it is an array of strings'],
       ['{ "tests": [""] }', 'an entry of `tests` is "", and each is a string of one character or more'],
       ['"none"', "its value is a JSON string, and it is an object"],
