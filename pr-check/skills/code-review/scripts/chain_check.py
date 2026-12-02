@@ -164,8 +164,8 @@ check before the commit; CI never passes it. `--inspecting` is the broad
 gate's own run, before it writes `trail/gate.md` and the inspector
 `inspection.md`: those two arms, the inspection's `original:` line and the
 records arm's two refusals the inspector answers (`CONFIRMATION_OWED` and a
-`confirms:` line naming no `fixed` finding) print and do not fail. `--post` sends the check's outcome to GitHub as the check
-`inspection` on
+`confirms:` line naming no `fixed` finding) print and do not fail. `--post`
+sends the check's outcome to GitHub as the check `inspection` on
 the payload's `pull_request.head.sha`, with the token of `GITHUB_TOKEN`
 (`post`). `outcome` is the one reading of that outcome: its conclusion and
 title, and the exit code below. A request GitHub refuses is a notice and
