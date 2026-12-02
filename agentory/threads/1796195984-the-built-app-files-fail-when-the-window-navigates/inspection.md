@@ -70,3 +70,22 @@ Re-audit at `29e3e2f9` after the merge of the base (`5f460565`, which brought #5
 target: 29e3e2f9 against 5f460565
 Verdict: cleared
 ```
+
+Re-audit at `6efc35f6` after the merge of the base (`3be65ee7`, which brought #560 and #536):
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge changed no path of this work | `18e017ae` | `git show --remerge-diff 18e017ae` | holds: empty, a clean merge (executed) |
+| What the base brought does not reach this work's paths | `git diff --name-only 5f460565 3be65ee7` | read against the four test files of this diff | holds: the base's paths are the daemon's merge-resolution files, `pr-check/`, their tests, `screenshots-views.ts` and other work items' records; none is `test/built-app.ts`, `built-app-navigation.test.ts`, `pane-links.test.ts` or `terminal-basics.test.ts` (read) |
+| The work's diff is the same against the new base | `git diff 3be65ee7...HEAD` and `git diff 5f460565...29e3e2f9` over the four files | compared by hash | holds: identical (executed); so no `executed` or `seen red` claim's coordinate was touched and none is re-run |
+| The broad gate ran at the merge and only records follow | `trail/gate.md`, `run: 18e017ae against 3be65ee7` | `git log --ignore-submodules=none --no-merges --name-only 18e017ae..HEAD ^3be65ee7` | holds: `gaps.md` and `trail/gate.md` of the work item alone (executed) |
+| The `gaps.md` change is a coordinate move only | `6efc35f6` | `git show 6efc35f6 -- <item>/gaps.md` | holds: the closed gate row now names `18e017ae` against `3be65ee7`, which `trail/gate.md` bears out; no other row changed (read) |
+| No `failing in one run of two` line stands | `trail/gate.md` | `grep -n "one run of two"` | holds: none (executed) |
+| The body is the records' own text | the body file on #659 | `agentic pr-body <item> --body <file> --base 3be65ee7 --check` | holds: exit 0 (executed) |
+| `pr.md` still holds its list | `pr.md`, issue #636 | read; unchanged since the cleared audit | holds: `Part of #636` bears out against the issue, and the quote lines are those the earlier audit read (read) |
+| The inspection lapsed only by `gaps.md` | `chain_check.py --inspecting` | run | holds: it names `gaps.md` after `29e3e2f` and no other path (executed) |
+
+```iadd
+target: 6efc35f6 against 3be65ee7
+Verdict: cleared
+```
