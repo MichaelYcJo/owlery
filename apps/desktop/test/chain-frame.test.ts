@@ -13,7 +13,9 @@ import { isRecordSubject, frameFoot, reframeSubject } from "../src/daemon/chain/
 import { routingText, judgedRoutingText } from "../src/daemon/chain/routing";
 import { reframePrompt, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
-import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, noted, proofs, roles, stageWorld, standing, status, write } from "./chain-run";
+import { noted, proofs, roles } from "./chain-roles";
+import { stageWorld, standing } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { frameMarkOf, recordFrame, reframeStage } from "../src/daemon/stages-before-build";
 import { world } from "./worlds";

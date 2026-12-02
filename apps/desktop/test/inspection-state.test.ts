@@ -14,7 +14,8 @@ import { withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { gateText } from "../src/daemon/inspection-records";
 import { workItemInspection } from "../src/daemon/inspection-state";
-import { type Cleanups, commitAll, commitInspection, inspectionWith, head, roundRecord, write } from "./chain-run";
+import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
+import { type Cleanups, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -30,7 +31,7 @@ const HEADING = (round: number): string => `# Review round ${String(round)}: ${N
 /**
  * A repository whose `main` holds the records root, checked out on a branch
  * that adds a source file and then the records of a chain that cleared it
- * (`chain-run.ts#commitInspection`), with the options that helper takes.
+ * (`chain-roles.ts#commitInspection`), with the options that helper takes.
  * `before` commits what the branch holds before the records.
  */
 function clearedBranch(options: { inspection?: boolean; verdict?: string; target?: string; route?: RouteAnswer; before?: (repo: string) => void } = {}) {

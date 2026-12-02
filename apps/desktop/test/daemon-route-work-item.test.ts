@@ -19,7 +19,7 @@ import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
-import { TODAY } from "./chain-run";
+import { TODAY } from "./chain-work-item";
 import { cleanups, daemon, client, clone, withWorkItems } from "./daemon-run";
 
 /** Who plans and who builds as the routing a hand-over writes says. */

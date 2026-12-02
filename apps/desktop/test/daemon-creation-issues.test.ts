@@ -16,7 +16,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import type { PaneStart } from "../src/daemon/daemon-panes";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
-import { judges, roles } from "./chain-run";
+import { judges, roles } from "./chain-roles";
 import { cleanups, daemon, client } from "./daemon-run";
 
 describe("a work item made from an issue", () => {

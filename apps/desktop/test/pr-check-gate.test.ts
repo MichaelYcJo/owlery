@@ -13,7 +13,7 @@ import { workItemInspection } from "../src/daemon/inspection-state";
 import { gateHolds, stepOwed } from "../src/daemon/chain/step";
 import { standingOf } from "../src/daemon/chain/standing";
 import { gateText } from "../src/daemon/inspection-records";
-import { commitInspection, inspectionWith, roundRecord } from "./chain-run";
+import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";

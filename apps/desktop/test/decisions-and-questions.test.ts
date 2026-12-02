@@ -33,7 +33,9 @@ import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withD
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
-import { type Cleanups, commitInspection, heldGit } from "./chain-run";
+import { commitInspection } from "./chain-roles";
+import { heldGit } from "./chain-run";
+import { type Cleanups } from "./chain-work-item";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 

@@ -9,7 +9,8 @@ import { convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, fold
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
-import { DIRECTORY, asksFold, foldBlock, NAME, convergenceBlock, givenQuestions, rulingBlock } from "./chain-run";
+import { asksFold, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
+import { DIRECTORY, NAME } from "./chain-work-item";
 
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";

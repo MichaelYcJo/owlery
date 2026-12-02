@@ -7,7 +7,7 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
-import { head, status, write } from "./chain-run";
+import { head, status, write } from "./chain-work-item";
 import { BRANCH, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, routesKept } from "./chain-command-cases";
 import { world } from "./worlds";

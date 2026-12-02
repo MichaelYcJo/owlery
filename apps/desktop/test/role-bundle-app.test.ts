@@ -19,7 +19,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
-import { parkedOnAQuestion } from "./chain-run";
+import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 

@@ -28,7 +28,7 @@ import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-run";
+import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 

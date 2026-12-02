@@ -16,7 +16,7 @@ import { withBatchQuestion } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { TODAY, commitAll, write } from "./chain-run";
+import { TODAY, commitAll, write } from "./chain-work-item";
 import { READ_OF_THE_BRANCHES, cleanups, client, daemon, heldGit, logged, watchedGit } from "./daemon-run";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
