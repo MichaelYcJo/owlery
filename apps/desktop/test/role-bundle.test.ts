@@ -673,7 +673,7 @@ describe("the role bundle", () => {
       // "That another part or another program reads" binds a behaviour and data as it binds a contract, and what only the repository's tests read is the third ground's (round 1's finding 2).
       "Where a wrong result breaks something that another part or another program reads, whether a behaviour, data or a contract, such as a protocol, a record form, a check, a hook, a permission, a role's grant, a migration or a rule of the policy documents, choose the whole Owl Chain.",
       "Where nothing but the repository's own tests reads the behaviour or the data a wrong result breaks, this ground chooses no route, and the third ground weighs the work.",
-      "grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads;",
+      "grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`, and the cost of the two latest work items, $0.60 and $0.45, shows one pass held a change of this size.",
       "**How large and how well specified the work is.**",
       "Choose `direct` only where the first two grounds both point to it.",
       "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
@@ -684,6 +684,9 @@ describe("the role bundle", () => {
       "A `must` finding that names no such file is of another kind and does not rule out the inspection alone.",
       "Your `grounds:` line names the earlier work item by its directory and the file it shares with the change, or says that no earlier `must` finding shares a file with it.",
       "Where you cannot tell which files the change changes, this condition does not hold on a guess: the rule below, *Where you cannot tell*, stands.",
+      // The prompt hands the agent the list the condition reads (phase 2 of #673).
+      "The prompt lists each earlier work item that holds a `must` finding with the files its findings name: read that list for the findings, and open a record only to read a finding's text.",
+      "Where the prompt says Owlery read none of the records, you cannot tell, and the rule below stands.",
       "Your `grounds:` line names the ground that decided it",
       "Under `direct`, your `look:` line names what the person looks at and how, on one line, and Owlery leaves it to the person as a step of the work item, which they mark taken.",
       "A judgment of the inspection alone or of `direct` made before the build is made again on the built diff.",
