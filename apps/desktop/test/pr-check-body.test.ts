@@ -4,13 +4,14 @@
 // the work item's `inspection.md` at the head commit, and a body it names as
 // not read. Each case runs the check as the workflow on GitHub does, with
 // `python3` in a temporary repository and the pull request's payload.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { roles } from "./chain-roles";
 import { standing } from "./chain-run";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bodySection, cleanups, clearedBuild, commitAll, gated, reviewedBuild, run, runsTheCheck, write } from "./pr-check-cases";
+import { bodySection, cleanups, clearedBuild, commitAll, declaredBuild, fixPassBuild, gated, manyLines, reviewedBuild, run, runsTheCheck, write } from "./pr-check-cases";
 
 runsTheCheck(__filename);
 
@@ -23,6 +24,13 @@ describe("the pull request check", { timeout: 30_000 }, () => {
   // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
   const reviewedWork = world(() => reviewedBuild());
   const clearedWork = world(() => clearedBuild());
+  // A branch whose last round holds two findings closed `fixed` by one small commit, and whose inspection confirms both, which the records arm reads (#579); `block` is the newest verdict block's lines.
+  const confirmedWork = world(() => {
+    const made = declaredBuild();
+    fixPassBuild(made, { commits: [{ x: manyLines(3) }], findings: [{ at: "x", close: "fixed" }, { at: "x", close: "fixed" }], confirms: ["round-1#1", "round-1#2"] });
+    const text = readFileSync(join(made.repo, "agentory/threads/1-x/inspection.md"), "utf8");
+    return { ...made, block: (text.split("```iadd\n")[1] ?? "").split("```")[0]?.trimEnd().split("\n") ?? [] };
+  });
 
   /** A copy of the branch `reviewedBuild` builds. */
   const reviewed = (): Promise<{ base: string; repo: string; gate: string }> => reviewedWork.copy(cleanups);
@@ -93,11 +101,9 @@ describe("the pull request check", { timeout: 30_000 }, () => {
   }, 60_000);
 
   it("passes a body whose inspection section holds the newest verdict block's confirms lines in their order, and refuses one that leaves a line out, adds one or reorders them, naming the body's first line that differs", async () => {
-    const made = await clearedBranch();
-    const [target = "", ...rest] = made.block;
-    const confirmed = [target, "confirms: round-1#1", "confirms: round-1#2", ...rest];
-    write(made.repo, "agentory/threads/1-x/inspection.md", ["# Inspection: 1-x", "", "## Run 1", "", "```iadd", ...confirmed, "```", ""].join("\n"));
-    commitAll(made.repo, "chore: record the inspector's confirmations", "1-x");
+    const made = await confirmedWork.copy(cleanups);
+    const confirmed = made.block;
+    const [target = "", ...rest] = confirmed.filter((line) => !line.startsWith("confirms:"));
     const passed = await run(made, { body: ["A person's line.", ...bodySection(...confirmed)].join("\n") });
     expect(passed.exit, passed.output).toBe(0);
     expect(passed.output).not.toContain("the pull request's body");

@@ -146,7 +146,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(both.output).toContain("agentory/threads/2-y/inspection.md:0  the inspection lapsed");
     expect(last()).toMatchObject({ conclusion: "failure", output: { title: `Inspection lapsed: a commit landed after ${two.gate.slice(0, 7)}` } });
 
-    // The tree at the head is the cleared tree, and the rounds arm and the gate arm read the two commits after the inspection.
+    // The tree at the head is the cleared tree, and the gate arm reads the two commits after the inspection.
     const back = await clearedBranch();
     write(back.repo, "x", "x, changed\n");
     commitAll(back.repo, "fix: x", "1-x");
@@ -156,7 +156,8 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(taken.exit, taken.output).toBe(1);
     expect(last()).toMatchObject({ conclusion: "failure", output: { title: LAPSED(back.gate) } });
     expect(last()?.output.summary).not.toContain("inspection.md:");
-    expect(last()?.output.summary).toContain("- agentory/threads/1-x/trail/rounds/round-1.md:0  the last round's `target:` is behind HEAD");
+    // The two commits change `x` by one line each and leave the tree as it was, so the commits after the record are small by count, and the rounds arm refuses nothing (#579).
+    expect(last()?.output.summary).not.toContain("trail/rounds/round-1.md");
 
     const draft = await run(changed, { draft: true, body: null, args: ["--post"], env });
     expect(draft.exit).toBe(0);
