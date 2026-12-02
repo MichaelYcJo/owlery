@@ -55,18 +55,20 @@ describe("the earlier work items that hold a `must` finding", () => {
   const records = {
     "1700000100-check": [record(["must", "`pr-check/chain_check.py:40`, `src/a.ts`", "`test/a.test.ts`"], ["should", "`docs/x.md`", null]), record(["must", "`src/a.ts:9`, `src/b.ts`", null])],
     "1700000200-style": [record(["should", "`docs/x.md`", null])],
+    // Round 10 sorts before round 2 by name, and the paths follow the rounds' numbers.
+    "1700000250-ten": [record(["must", "`src/one.ts`", null]), record(["must", "`src/two.ts`", null]), ...Array.from({ length: 7 }, () => record(["should", "`docs/y.md`", null])), record(["must", "`src/ten.ts`", null])],
     "1700000300-records": [record(["must", `\`${THREADS}/1700000300-records/frame/design.md\``, `\`${THREADS}/1700000300-records/gaps.md\``])],
-    "1700000400-unread": [`${record(["must", "`src/unread.ts`", null])}\n${block("target: fedcba9 against main")}\n`],
+    "1700000400-unread": [`${record(["must", "`src/unread.ts`", null])}\n${F}iadd\nseverity: must\n`],
     "1700000500-nothing": [],
     "1700000600-judged": [record(["must", "`src/own.ts`", null])],
   };
 
   it("lists a work item whose rounds hold a `must` finding with the paths of the finding and of its close block, each once and in the records' order, without a line or a span", () => {
     const { repo, head: at } = repositoryWith(records);
-    return expect(earlierMusts(repo, at, JUDGED)).resolves.toEqual([{ directory: `${THREADS}/1700000100-check`, paths: ["pr-check/chain_check.py", "src/a.ts", "test/a.test.ts", "src/b.ts"] }]);
+    return expect(earlierMusts(repo, at, JUDGED)).resolves.toEqual([{ directory: `${THREADS}/1700000100-check`, paths: ["pr-check/chain_check.py", "src/a.ts", "test/a.test.ts", "src/b.ts"] }, { directory: `${THREADS}/1700000250-ten`, paths: ["src/one.ts", "src/two.ts", "src/ten.ts"] }]);
   });
 
-  it("lists no work item for a `should` finding only, for a `must` finding that names only the work items' records, for a record the reader refuses, a second round block among its lines, for a work item with no record, and for the work item that is judged", async () => {
+  it("lists no work item for a `should` finding only, for a `must` finding that names only the work items' records, for a record the reader refuses, a fence that never closes among its lines, which leaves its finding read, for a work item with no record, and for the work item that is judged", async () => {
     const { repo, head: at } = repositoryWith(records);
     const listed = (await earlierMusts(repo, at, JUDGED))?.map(({ directory }) => directory);
     for (const left of ["1700000200-style", "1700000300-records", "1700000400-unread", "1700000500-nothing", "1700000600-judged"]) expect(listed).not.toContain(`${THREADS}/${left}`);
