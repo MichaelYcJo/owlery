@@ -15,7 +15,8 @@
 // own, word for word.
 //
 // It reads no file, so a test and the daemon read alike.
-import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, fenceCloses, fenceOpener, field, gfmLines, read, stripped } from "./record-blocks";
+import { fenceCloses, fenceOpener, gfmLines, stripped } from "./markdown-walk";
+import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, field, read } from "./record-blocks";
 
 /** A reference to an earlier round's record, and to one of its findings where it names one, at its 1-based line. */
 export interface Reference {

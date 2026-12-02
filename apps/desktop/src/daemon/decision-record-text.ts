@@ -19,7 +19,8 @@ import type { LeftStep } from "../shared/protocol-decisions";
 import type { QuestionSets } from "../shared/protocol-roles";
 import { ROLE_STAGES } from "../shared/protocol-roles";
 import { isStageName } from "../shared/stage-models";
-import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STEP_BLOCK, assemble, field, gfmLines, listed, read, stripped, type Block, type Kind } from "./record-blocks";
+import { gfmLines, stripped } from "./markdown-walk";
+import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STEP_BLOCK, assemble, field, listed, read, type Block, type Kind } from "./record-blocks";
 
 /** The kinds of block a record holds. */
 export const RECORD_KINDS = [DECISION_BLOCK, QUESTION_BLOCK, BATCH_BLOCK, STEP_BLOCK];

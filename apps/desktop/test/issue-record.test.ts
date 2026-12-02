@@ -8,7 +8,8 @@
 import { describe, expect, it } from "vitest";
 import { ISSUE_FILE, fenced, issueRecordSays, issueRecordText, readIssueRecord } from "../src/daemon/issue-record";
 import type { IssueComment, PickedIssue } from "../src/daemon/issues";
-import { ISSUE_BLOCK, gfmLines, read, walk } from "../src/daemon/record-blocks";
+import { gfmLines, walk } from "../src/daemon/markdown-walk";
+import { ISSUE_BLOCK, read } from "../src/daemon/record-blocks";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 
 /** 2026-11-29T10:00:00Z. */
