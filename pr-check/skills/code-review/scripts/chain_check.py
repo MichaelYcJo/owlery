@@ -2189,10 +2189,11 @@ def body(root, items, text, why):
     reader refuses, a section with no verdict block or with a second, and a
     block whose keys and values, each `confirms:` line in its order, are those
     of no item's newest verdict block, named at its first line that differs,
-    or at its opening fence where that line is missing. A refusal stands on the work item's directory where
-    ITEMS holds one, and on the pull request where it holds several. The arm
-    reads neither the verdict's word nor the inspector against the builders:
-    the inspection arm reads both on the record. The notice of a TEXT that is
+    or at its opening fence where that line is missing. A refusal stands on
+    the work item's directory where ITEMS holds one, and on the pull request
+    where it holds several. The arm reads neither the verdict's word nor the
+    inspector against the builders: the inspection arm reads both on the
+    record. The notice of a TEXT that is
     None also says that no screenshot's link is counted (`lib/shots.py`)."""
     if text is None:
         return [], [("", 0, BODY_ABSENT.format(why=why))]
