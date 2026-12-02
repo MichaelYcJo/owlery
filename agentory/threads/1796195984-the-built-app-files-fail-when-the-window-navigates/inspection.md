@@ -13,6 +13,17 @@
 | A line of `trail/gate.md` names a file `failing in one run of two` | `trail/gate.md` | `grep -n "failing in one run" trail/gate.md` | none stands there (executed) |
 | Scenario 10's message names the Save's state (S5) | `trail/phases/phase-1.md` *What this phase found* | read `untilSaveAnswers` at `apps/desktop/test/terminal-basics.test.ts` | holds as read: it reads `stage-models.json`, the refusal line and Save's disabled state, each with a stated fallback. The forced failure's message is quoted in the phase record, and I did not run it again (read) |
 
+Re-audit at `eced50ef`, the claims whose coordinates the commits since `a1627d9a` touched:
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passed again at a commit that only records follow | `trail/gate.md`, `run: d864cc5a against e57c5483` | `git log --ignore-submodules=none --no-merges --name-only d864cc5a..HEAD ^e57c5483` | holds: only `gaps.md` and `trail/gate.md` of the work item follow (executed) |
+| The body is the records' own text | the rewritten body file | `agentic pr-body <item> --body <file> --base e57c5483 --check` | holds: exit 0 (executed) |
+| `pr.md` holds the list and no other quote | `pr.md` | read against `skills/code-review/orchestration.md` | holds: `Part of #636`; the `Judgment` and `Grounds` cells of the prefix row; `Question` and `Default until answered` of Q1 and of Q2; the attribution line; no row on #653 and #654 (read) |
+| The S1 case at 60 reloads fails against the old sequence (withheld reason 2) | `trail/phases/phase-1.md`, last section: 10 of 10 | the file at HEAD with `app.reload` replaced by the old sequence, run in the clone at `e57c5483`, `-t "slow"`, 3 times | holds: 3 of 3 failed (executed) |
+| The same case passes at HEAD | the same section: 5 of 5 | `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/built-app-navigation.test.ts` in `apps/desktop` | holds: 4 of 4 passed in 25.6 s (executed) |
+| Round 2 found nothing over `a1627d9a..293752ae` | `trail/rounds/round-2.md` | `git diff --stat a1627d9a..HEAD -- apps` | holds: one file, two lines, `RELOADS` and its comment (executed) |
+
 Not re-run: the other `executed` claims of the phase record's boundary run (typecheck and the `app` batch), which the broad gate at `17e67fbc` covers and which the diff since it does not reach (read).
 
 ## The parties
@@ -39,4 +50,9 @@ The frame read against itself and HEAD: no two statements of one fact disagree, 
 ```iadd
 target: a1627d9a against e57c5483
 Verdict: withheld reason: `pr.md` does not hold the list `skills/code-review/orchestration.md` gives it: it lacks the `Grounds` cell of the title-prefix row of `frame/plan.md` *Judgments of the run*, lacks the `Question` cell of `frame/questions.md` Q2 (only its `Default until answered` cell is quoted), and holds a quote of the row on issues #653 and #654, which no line of that list names; and the S1 case of `apps/desktop/test/built-app-navigation.test.ts` ("reloads a page that is slow, again and again") passes against the old sequence in 5 of 8 re-runs at `e57c5483`, which its own comment at line 15 ("passes all ten reloads in about one run in 80") and `trail/rounds/round-1.md` S1 do not hold
+```
+
+```iadd
+target: eced50ef against e57c5483
+Verdict: cleared
 ```
