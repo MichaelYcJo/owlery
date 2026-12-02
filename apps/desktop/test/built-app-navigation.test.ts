@@ -1,0 +1,81 @@
+// layer: app
+// What the harness of the built app does where the window's page navigates: a reload the case asks for returns once the new page has loaded, even where the page is slow, a navigation the case did not ask for fails the call that meets it and names that call, and a failed wait says whether the page loaded anew (issue #636).
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { SCREEN_IN_FRONT } from "./terminal-pane";
+
+const SHOWN = `${SCREEN_IN_FRONT} !== undefined`;
+const SHOWN_WHAT = "the page loaded again, with a screen in front";
+/** How much slower than the Mac's own the page's main thread runs where a case slows it, as the hosted runner's page runs under its load. A reload sent as `location.reload()` in an evaluate and polled at once failed 14 times in 40 at this rate (issue #636). */
+const THROTTLE = 20;
+/** The reloads the case of the slow page makes. At 14 failures in 40 for each reload, the old sequence passes all of them in about one run in 80. */
+const RELOADS = 10;
+
+describe("the built app's harness where the window's page navigates", { timeout: 120_000 }, () => {
+  let app: BuiltApp;
+
+  beforeAll(async () => {
+    app = await BuiltApp.start({});
+  }, 120_000);
+
+  afterAll(async () => {
+    await app?.stop();
+  }, STOP_MS);
+
+  /** Waits until the page holds a document that carries none of the harness's marks, which a reload the harness did not make leaves. The calls it makes in between are the port's own, answered or refused as the page's navigation leaves them. */
+  async function untilLoadedElsewhere(): Promise<void> {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      try {
+        const answer = await app.cdp<{ result: { value: boolean } }>("Runtime.evaluate", { expression: `window.__builtAppDocument === undefined && document.readyState === "complete"`, returnByValue: true });
+        if (answer.result.value) return;
+      } catch {
+        // The page is navigating.
+      }
+      if (Date.now() >= deadline) throw new Error("the page never loaded again");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  it("reloads a page that is slow, again and again, and no call fails because of the reload it asked for", async () => {
+    await app.cdp("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
+    try {
+      for (let reload = 1; reload <= RELOADS; reload += 1) {
+        await app.evaluate(`window.__beforeThisReload = ${reload}`);
+        await app.reload(SHOWN, SHOWN_WHAT);
+        // Each reload ends on a document the old page's marks are not in, which shows a screen.
+        expect(await app.evaluate<string>(`typeof window.__beforeThisReload`), `after reload ${reload}`).toBe("undefined");
+        expect(await app.evaluate<boolean>(SHOWN), `after reload ${reload}`).toBe(true);
+      }
+    } finally {
+      await app.cdp("Emulation.setCPUThrottlingRate", { rate: 1 });
+    }
+  });
+
+  it("fails the call that meets a navigation no case asked for, and names the call", async () => {
+    // The page reloads itself under an evaluate that awaits, which the port answers with its error.
+    const expression = `new Promise((resolve) => { setTimeout(() => location.reload(), 200); setTimeout(resolve, 5000); })`;
+    const failure = await app.evaluate(expression).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(failure?.message).toContain("Runtime.evaluate of");
+    expect(failure?.message).toContain("new Promise((resolve) => { setTimeout(() => location.reload(), 200);");
+    expect(failure?.message).toContain("Inspected target navigated or closed");
+    // A navigation the case did not ask for is a document the case did not wait on, so the next case waits for it.
+    await untilLoadedElsewhere();
+  });
+
+  it("says in a failed wait and in a failed evaluate that the page loaded anew, where it did", async () => {
+    await app.evaluate("void location.reload()");
+    await untilLoadedElsewhere();
+    await expect(app.until("false", "nothing", 300)).rejects.toThrow(/the window never showed nothing; the page loaded anew under the case/);
+    await expect(app.evaluate("null.nothing")).rejects.toThrow(/the page loaded anew under the case/);
+  });
+
+  it("says nothing of a new page in a failed wait or a failed evaluate where the page did not load anew, and where the case reloaded it through `reload`", async () => {
+    await app.reload(SHOWN, SHOWN_WHAT);
+    await expect(app.until("false", "nothing", 300)).rejects.toThrow(/^the window never showed nothing$/);
+    await expect(app.evaluate("null.nothing")).rejects.toThrow(/^(?![\s\S]*loaded anew)/);
+  });
+});
