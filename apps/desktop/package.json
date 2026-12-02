@@ -30,6 +30,7 @@
     "role:run:cut": "OWLERY_ROLE_RUN=cut node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:run:proofer": "OWLERY_ROLE_RUN=proofer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "pane:run": "OWLERY_PANE_RUN=1 node scripts/test-in-electron.mjs test/pane-session.test.ts",
+    "pane:memory": "OWLERY_PANE_MEMORY=1 node scripts/test-in-electron.mjs test/pane-memory.test.ts --reporter=default",
     "settle": "node scripts/settle.mjs",
     "screenshots": "OWLERY_SCREENSHOTS=1 node scripts/test-in-electron.mjs test/screenshots.test.ts"
   },
