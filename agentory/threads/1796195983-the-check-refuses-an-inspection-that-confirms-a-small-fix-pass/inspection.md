@@ -1,0 +1,41 @@
+# Inspection: 1796195983-the-check-refuses-an-inspection-that-confirms-a-small-fix-pass
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| A broad run stands at HEAD or is followed by the work item's records alone | `trail/gate.md` (`run: 7cade8f7 against e57c5483`) | `git log --ignore-submodules=none --no-merges --name-only 7cade8f7..HEAD ^e57c5483`; `git merge-base --is-ancestor 7cade8f7 HEAD` | holds (executed): one commit, `b66a46bd`, touching `gaps.md` and `trail/gate.md` under the work item's directory; the run is an ancestor of HEAD |
+| The body holds the records' own text | the pull request body file | `agentic pr-body <item> --body <file> --base e57c5483 --check` | holds (executed): exit 0, "matches" |
+| The new cases pass at HEAD: S1 to S4 (`record-blocks`), S5, S6, S8, S10 and #127 (`pr-check`), S7 (`pr-check-small-change`), S9 (`pr-check-body`), S13 (`records-place-workflow`), the revert pair (`pr-check-post`), the map entry (`citations`) | `trail/phases/phase-2.md` *The run of the set*; `trail/rounds/round-1.md` *Probes* | `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pr-check-small-change.test.ts test/record-blocks.test.ts test/pr-check-body.test.ts test/pr-check.test.ts test/pr-check-post.test.ts test/records-place-workflow.test.ts test/citations.test.ts` in `apps/desktop` | holds (executed): 7 files, 92 cases passed, exit 0 |
+| Seen red: with `chain_check.py` put back to `2eadcad8`, 10 cases fail, the four of `pr-check-small-change.test.ts` and six of `pr-check.test.ts` | `trail/phases/phase-2.md` *Seen red* | a clone at `b66a46bd` under `<scratchpad>/<item>/at-base/` with `pr-check/skills/code-review/scripts/chain_check.py` from `git show 2eadcad8:...`; the same two files | holds (executed): `Tests  10 failed \| 19 passed (29)`; the four counted-clause cases fail, and six cases of `pr-check.test.ts` fail (S5, both S6 cases, S8, S10 and the #127 case). The phase record says "five ... that carry S5, S6, S8 and S10, and the #127 case", which is six in all, so the totals agree. |
+| Round 2 confirms round 1's fix: the entry for `pr-check/lib/small_change.py` lists the seven files of `chain_check.py`'s entry | `trail/rounds/round-2.md` finding-free confirmation | `git diff e57c5483...HEAD -- scripts/suite-reads.mjs`; `citations.test.ts` in the run above | holds (executed, read): the added line carries the same seven paths as the `chain_check.py` entry; `citations` passed |
+| The last record leaves no close owing a confirmation | `trail/rounds/round-2.md` | `python3 -B -I pr-check/skills/code-review/scripts/chain_check.py --baseline e57c5483 --root . --inspecting` | holds (executed): exit 0; it names no `fixed` finding owing a `confirms:` line, and the arms it prints (no pull request payload, no `inspection.md` yet) are not refusals of the records |
+| `## Removes` of the design is `nothing`; the changelog names no removal | `frame/design.md` *Removes*, `changelog.md` | `git diff --stat e57c5483...HEAD`; read | holds (read): the diff deletes no file, and its 95 deleted lines are rewrites in place (the #127 expectation, the two existing cases, the module description, the pin lines) |
+| The version and the check's pin move to 0.3.3 together | `changelog.md`, *Scope* item 8 | `git diff e57c5483...HEAD -- .github apps/desktop/package.json`; `test/records-place-workflow.test.ts` in the run above | holds (executed, read): `package.json` 0.3.3, the step name and two `--branch` values 0.3.3 and release/v0.3.3, and the workflow case passed |
+| `trail/gate.md` names no file `failing in one run of two` | `trail/gate.md` | `grep -rn "one run of two"` over the work item | holds (executed): the file holds the `run:` line alone; the phrase appears only in round 2 and the phase records, which describe the phase runs of `test/machine-dialog.test.ts` and `test/pane-links.test.ts`. Neither file is read by the diff, so no row is owed. |
+| The base's check refused the real record the issue names, and the target's reads it | `trail/rounds/round-1.md` *Probes* | read as round 1's claim, not re-run: it needs a fetch of pull request 648's head | read (not re-run); the cases of `record-blocks` and `pr-check` re-run above hold the same two readings on fixtures |
+
+## The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| The issue | Take the `confirms:` grammar in `pr-check/` and still read every earlier inspection; take a small last fix pass by the plugin's three clauses in `channel`, with the daemon doing the same or stating why not in `docs/iadd.md`; hold both with cases in `test/pr-check.test.ts` | the design's *Scope* items 1 to 6 and S1 to S10; the diff (`fields.py`, `small_change.py`, `chain_check.py`, `record-blocks.ts`, the cases) | none |
+| The design | Scope 1 to 8, H1 to H4, a `## Rule changes` for the settle to write, `## Removes` nothing, the daemon's chain out of scope with its reason | the issue's *Done when*; the diff; phase records 1 and 2; the changelog | none: `docs/iadd.md` and `docs/architecture.md` are not in the diff by design, since the settle writes them from `## Rule changes` |
+| The plan | Two phases, each Status cell with its commit, each with its record; the judgments of the run, one on the title's prefix | `routing.md` (`Implementation` reads `crafter`, and `phase-1.md` and `phase-2.md` stand); the design's scope | none |
+| The build (the diff and the phase records) | Phase 1: both readers, the body arm, parity fixtures; phase 2: the counted clause, the records arm, the version move, the map entry; three departures named (git through the check's `git`, `scripts/suite-reads.mjs`, two existing cases changed) | the design for H1 to H4; the executed runs re-run above; the diff (26 files) | none |
+| The last round | Round 1 found one `should`, the map entry, closed `fixed cf737339`; round 2 read the range and confirms it | the diff of `cf737339` (one line of data); `citations` passes | none |
+| The changelog | The check and the daemon's reader take `confirms:`; a small last pass owes a confirmation, not a round; `Small change` is a new optional key; the body arm compares the lines; the version and pin move; this pull request's own check runs the base's reader | the design's *Scope* and *Operational impact*; the diff; the issue | none |
+| The orchestrator's part of the pull request body (`pr.md`) | `Closes #579`, the two quote lines for the title's `fix:` prefix, the attribution line | the issue (which this work closes: each *Done when* item is held by a case); the list of what `pr.md` holds, since no question awaits a person, no framer judgment is left standing against the orchestrator, and `Commit and pull request language` and `Record language` are both English so no `pr.<lang>.md` is owed; the check's `matches` | none |
+| `gaps.md` | Two closed rows answered by the broad run at `7cade8f7`; one open row, the check's run on GitHub's runner for this pull request | `trail/gate.md`; `frame/plan.md` *Operational impact* | the closed first row names `test/pane-links.test.ts` alone, while phase 2's run failed a case of `test/machine-dialog.test.ts` in the run of `test:app` (`phase-2.md`, `round-2.md`). Phase 1's run is the one that failed `pane-links`. Both are built-app files the diff does not reach and the broad gate passed, so this is no reason to withhold. |
+| `routing.md` | Review chain, pull request, crafter, framer, merge by the orchestrator; the owner's words quoted with their date | the diff, which changes a format a check reads, so the chain is owed | none |
+
+Three things that are read, not run, and stand with their answerer:
+
+- The pull request's own check on GitHub clones the base's reader, which takes no `confirms:` line, so this inspection writes none (`frame/plan.md` *Operational impact*); the open row of `gaps.md` is the orchestrator's, taken at the pull request, and no run before the pull request exists can answer it.
+- `agentory/parity.json` is not in git, so no comparison with an original is owed.
+- Owlery's daemon does not take the confirmation, and `docs/iadd.md` will state it at the settle (`## Rule changes`). S11 and S12 are read rows by the frame, with no case.
+
+```iadd
+target: b66a46bd against release/v0.3.3
+Verdict: cleared
+```
