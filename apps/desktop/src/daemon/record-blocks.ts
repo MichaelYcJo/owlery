@@ -374,6 +374,12 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
+/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, with its grounds. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`) names a value it refuses and one the prompt did not offer. */
+export const SETTLEMENT_BLOCK = kind("settlement", [
+  ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <fix, reject or defer>\`: the finding's number, ${ID_SAYS}, and the value`)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
 /** The orchestrator's fold before a fix pass on a framed work item: whether the round's open findings change the design, `yes` with the findings it folds into the frame by their numbers, or `no` with none. */
 export const FOLD_BLOCK = kind(
   "fold",

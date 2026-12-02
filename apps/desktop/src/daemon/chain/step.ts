@@ -46,17 +46,21 @@
 // orchestrator adds one step before them, the orchestrator's judgment,
 // which writes those rows.
 //
-// The order is code and four things are the orchestrator agent's: which
+// The order is code and five things are the orchestrator agent's: which
 // route a work item takes where the person left it to the orchestrator,
 // owed as the step `route` before the first stage that route changes
 // (`stepOwed`); whether the rounds are converging, asked before a fix pass
-// on the record of round 2 or a later round (`gateBefore`); whether a
-// round's open findings change the design of a work item a framer framed,
-// asked before the fix pass on its record after that judgment, and followed
-// by the framer's reframe where it folds findings (`gateBefore`); and what a
-// stage's question is decided as, from the code and the policy, or left to
-// the person as a step where its answer is an action that leaves the
-// machine. An inspector's `undecided` verdict is such a question.
+// on the record of round 2 or a later round below the ceiling
+// (`gateBefore`); how a round's open findings are settled, fixed, rejected
+// or carried to the person, where the rounds are not converging or reach
+// the ceiling, before the fix pass on its record (`gateBefore`,
+// `settlement.ts`); whether a round's open findings change the design of a
+// work item a framer framed, asked before the fix pass on its record after
+// those, and followed by the framer's reframe where it folds findings
+// (`gateBefore`); and what a stage's question is decided as, from the code
+// and the policy, or left to the person as a step where its answer is an
+// action that leaves the machine. An inspector's `undecided` verdict is such
+// a question.
 //
 // Every unit of the chain stands in a module of this folder, one subject
 // each: the names a record goes by (`record-names.ts`), the sentences a
@@ -64,14 +68,15 @@
 // the order from values alone (this module) and the reads of a worktree it
 // stands on (`standing.ts`), the routing a first start writes
 // (`routing.ts`), a stage's prompt (`prompts.ts`), the orchestrator's
-// judgments (`judgments.ts`), the reading of a stage's answer
+// judgments (`judgments.ts`), its settlement of a round's open findings
+// (`settlement.ts`), the reading of a stage's answer
 // (`answers.ts`) and the store (`store.ts`).
 //
 // This module holds the step a chain owes, from values alone: the standing
 // its records give, the order that reads it (`stepOwed`), whether the broad
 // gate holds, what a chain does before a fix pass (`gateBefore`), and the
-// ceilings that stop it. Nothing here reads a worktree: `standing.ts` reads
-// the standing.
+// ceilings that bound its rounds and its rulings. Nothing here reads a
+// worktree: `standing.ts` reads the standing.
 import type { ChainStage } from "../../shared/protocol-chain";
 import type { RouteRows } from "../routing-declaration";
 import type { Finding, Target } from "../round-record";
@@ -79,10 +84,10 @@ import type { Verdict } from "../inspection-records";
 import type { Phase } from "../plan-record";
 import { CLOSING_RECORDS } from "./record-names";
 
-/** The round a chain stops at where it leaves a finding open, whatever the orchestrator would answer, where the daemon's options, or the chain command's context in a pane, name no other. It bounds the usage a chain spends with nobody watching. */
+/** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
 export const ROUNDS_CEILING = 6;
 
-/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling, where the daemon's options name no other number. A later one stops the chain with no ruling asked (`undecidedCeilingSays`), as the ceiling of rounds stops it. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
+/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling, where the daemon's options name no other number. A later one stops the chain with no ruling asked (`undecidedCeilingSays`). It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
 export const UNDECIDED_CEILING = 2;
 
 /** One round's record as the order reads it: the round, its target, and its findings. */
@@ -105,6 +110,23 @@ export interface Fold {
   round: number;
   findings: number[];
   grounds: string;
+}
+
+/** A value the orchestrator settles an open finding of a round with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision. */
+export type Settles = "fix" | "reject" | "defer";
+
+/** One open finding the orchestrator settled: its number in the round's record, its value and its grounds. */
+export interface Settled {
+  finding: number;
+  settles: Settles;
+  grounds: string;
+}
+
+/** The orchestrator's settlement of a round's open findings, as the record of decisions holds it (`settlement.ts#settlementsOf`): the id of its decision, the round, and each finding it settled, the lowest first. */
+export interface Settlement {
+  id: number;
+  round: number;
+  settled: Settled[];
 }
 
 export interface Standing {
@@ -156,8 +178,12 @@ export interface Standing {
   folds: Fold[];
   /** The rounds the frame was reframed after: the round of each `Reframed <date> by framer, after round <N>.` line under the mark of `frame/design.md` at the branch's head (`frameFoot`), where `<N>` is a whole number. Read only where `framed`, and none otherwise. */
   reframed: number[];
-  /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are converging (`convergenceDecided(round, true)`), so a chain started again does not ask it twice. */
+  /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are converging (`judgments.ts#convergedOf`), so a chain started again does not ask it twice. */
   converged: number[];
+  /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are not converging, read as `converged` is, which the settlement of that round follows. */
+  unconverged: number[];
+  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head is asked again. */
+  settlements: Settlement[];
   /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
 }
@@ -317,8 +343,8 @@ export function stepOwed(standing: Standing): Step {
   return { is: "cleared", round, at: cleared };
 }
 
-/** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or a stop at the ceiling of its rounds. */
-export type Gate = "none" | "judgment" | "fold" | "reframe" | "ceiling";
+/** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, the orchestrator's settlement of the round's open findings, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or, in a pane, a stop at the ceiling of its rounds. */
+export type Gate = "none" | "judgment" | "settlement" | "fold" | "reframe" | "ceiling";
 
 /** The stages at the end of a chain's that belong to the round's record: every stage after the round's own, where each is a fix pass, a judgment or a ruling of that round. */
 function sinceRound(stages: readonly ChainStage[], round: number): ChainStage[] {
@@ -335,30 +361,39 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
 /**
  * What a chain does before the fix pass on a round's record, from its
  * stored stages, from its run and, where `frame` is given, from the records
- * of a framed work item: the first of these that holds decides.
+ * of the work item: the first of these that holds decides.
  *
  * - The record holds no open finding: nothing. The pass takes in a reversal
  *   alone, and the round left nothing to converge on.
  * - A fix pass on that record already finished: nothing. The gate was passed
  *   before that pass.
- * - The round is the ceiling or a later one, and the step is not the first
- *   of a run a person's word made: the chain stops and asks no judgment.
- *   That word is the answer to the stop: the daemon's start by the person,
- *   or a call of the chain command whose `--persons-word` names the round
- *   (`chain-command.ts`).
+ * - Where the run settles (`run.settles`), as the daemon's chain does, and
+ *   the record of decisions holds no settlement of that round that stands
+ *   (`Standing.settlements`): the orchestrator's settlement of the round's
+ *   open findings, where the round is the ceiling or a later one, where a
+ *   settlement stands after an earlier round, or where the record holds the
+ *   orchestrator's judgment that the rounds are not converging after that
+ *   round (`Standing.unconverged`). So the ceiling and a `no` stop nothing,
+ *   and no person's start is needed.
+ * - Where the run does not settle, as in a pane, the round is the ceiling
+ *   or a later one, and the step is not the first of a run a person's word
+ *   made: the chain stops and asks no judgment. That word is the answer to
+ *   the stop: a call of the chain command whose `--persons-word` names the
+ *   round (`chain-command.ts`).
  * - The round is round 2 or a later one below the ceiling, and nothing
  *   answers the judgment of convergence after it: the orchestrator's
  *   judgment. It is answered where this run asked the orchestrator after
- *   that round and was answered yes; where the step is the first of a start
- *   a person's word made and the chain's last stored stage is a judgment
- *   after that round that finished, since the person read its answer and
- *   started the chain again; where the record holds a fold of that round,
- *   since a fold follows the judgment's yes; and where the record holds
- *   that judgment's yes (`Standing.converged`), so a chain the daemon's end
- *   cut after it is not asked it twice.
+ *   that round and was answered yes; where a settlement of that round
+ *   stands; where the record holds a fold of that round, since a fold
+ *   follows the judgment's yes; and where the record holds that judgment's
+ *   yes (`Standing.converged`), so a chain the daemon's end cut after it is
+ *   not asked it twice. A `no` an earlier build recorded, that the chain
+ *   stops for the person, is none (`judgments.ts#convergedOf`), so the
+ *   judgment is asked again.
  * - The routing names a framer and the head holds the design, as `frame`
  *   gives them, and the record of decisions holds no fold of that round
- *   (`Standing.folds`): the orchestrator's fold.
+ *   (`Standing.folds`): the orchestrator's fold, on the findings the
+ *   settlement left to fix where one stands.
  * - The fold of that round folded findings, and the design holds no
  *   `Reframed` line after that round (`Standing.reframed`): the framer's
  *   reframe, so a reframe a chain's stop cut is run again and the fold is
@@ -366,26 +401,29 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
  * - Otherwise nothing.
  *
  * The chain command passes no stored stage, since it stores none, a run
- * whose `judged` is true, since a pane's session makes the judgment itself,
- * and no frame, since a pane's session judges a fold itself too, so it is
- * answered the ceiling or nothing.
+ * that does not settle and whose `judged` is true, since a pane's session
+ * makes the judgment itself, and no frame, since a pane's session judges a
+ * fold itself too, so it is answered the ceiling or nothing. `run.first` is
+ * read in such a run alone.
  *
  * A ruling on a stage's questions is a stage of its own kind, so a chain
  * that stopped between such a ruling and the judgment of convergence it
- * owed is asked for that judgment at the person's next start.
+ * owed is asked for that judgment at its next start.
  */
 export function gateBefore(
   { round, open }: { round: number; open: readonly number[] },
   stages: readonly ChainStage[],
   ceiling: number,
-  run: { judged: boolean; first: boolean },
-  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged">,
+  run: { judged: boolean; first: boolean; settles: boolean },
+  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements">,
 ): Gate {
   if (open.length === 0 || passedBefore(stages, round)) return "none";
-  if (round >= ceiling && !run.first) return "ceiling";
+  const settled = frame?.settlements.some((each) => each.round === round) === true;
+  if (!run.settles) {
+    if (round >= ceiling && !run.first) return "ceiling";
+  } else if (!settled && (round >= ceiling || frame?.unconverged.includes(round) === true || frame?.settlements.some((each) => each.round < round) === true)) return "settlement";
   const fold = frame?.folds.find((each) => each.round === round);
-  const last = stages.at(-1);
-  const answered = run.judged || fold !== undefined || frame?.converged.includes(round) === true || (run.first && last?.kind === "judgment" && last.round === round && last.state === "finished");
+  const answered = run.judged || settled || fold !== undefined || frame?.converged.includes(round) === true;
   if (round >= 2 && round < ceiling && !answered) return "judgment";
   if (frame === undefined || frame.planning !== "framer" || !frame.framed) return "none";
   if (fold === undefined) return "fold";

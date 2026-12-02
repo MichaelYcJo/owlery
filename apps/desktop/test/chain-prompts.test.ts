@@ -232,6 +232,21 @@ describe("a stage's prompt", () => {
     expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
   });
 
+  it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {
+    const settled = { id: 5, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says how." }, { finding: 3, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "fix" as const, grounds: "The plan names the place." }, { finding: 6, settles: "fix" as const, grounds: "Closed already." }] };
+    const lines = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
+    expect(lines.slice(2, 8)).toEqual([
+      `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
+      "- Its open findings: 1 and 4",
+      "- The orchestrator's settlement, decision 5, left these to fix, each with its grounds:",
+      "  - finding 1: The code says how.",
+      "  - finding 4: The plan names the place.",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+    // With no settlement, or one that leaves nothing open to fix, the prompt names none.
+    for (const given of [null, undefined, { ...settled, settled: [settled.settled[1]!] }]) expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled: given, reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("settlement");
+  });
+
   it("names in a crafter's prompt each heavy command whose input `Check inputs` names, its command line and its input, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, each entry no command takes, and the test files the listing names, each list cut at its bound with how many more there are (scenarios S1 to S6 of #472)", () => {
     const shots = [`${DIRECTORY}/screenshots/night-watch-dark-build.png`, `${DIRECTORY}/screenshots/night-watch-light-build.png`];
     const given: HeavyRuns = {

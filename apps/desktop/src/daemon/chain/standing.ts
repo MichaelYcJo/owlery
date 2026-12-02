@@ -14,7 +14,8 @@ import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspect
 import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
 import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
-import { foldsOf } from "./judgments";
+import { convergedOf, foldsOf } from "./judgments";
+import { settlementStands, settlementsOf } from "./settlement";
 import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, frameFoot, roundFile, roundNumber } from "./record-names";
 import { ChainStop, firstRefusal } from "./says";
 import { type RoundStanding, type Standing, closingRecord, inFolder } from "./step";
@@ -279,10 +280,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     framed,
     folds: foldsOf(decisions?.decisions ?? []),
     reframed,
-    converged: (decisions?.decisions ?? []).flatMap(({ kind, decided }) => {
-      const said = /^The review rounds are converging after round ([1-9][0-9]*), so the fix pass on its record runs\.$/u.exec(decided);
-      return kind === "route" && said !== null ? [Number(said[1])] : [];
-    }),
+    converged: convergedOf(decisions?.decisions ?? [], true),
+    unconverged: convergedOf(decisions?.decisions ?? [], false),
+    // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
+    settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
     built,
   };
 }

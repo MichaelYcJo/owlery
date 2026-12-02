@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop, stageName, stoppedSays } from "../src/daemon/chain/says";
 import { PROMPT_DIFF_CHARS } from "../src/daemon/chain/prompts";
-import { convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
+import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -75,6 +75,19 @@ describe("the orchestrator's answer", () => {
       { round: 3, findings: [2, 3], grounds: `Grounds of ${foldDecided(3, [2, 3])}` },
       { round: 2, findings: [1, 4, 5], grounds: `Grounds of ${foldDecided(2, [1, 4, 5])}` },
     ]);
+  });
+
+  it("is read back from the record of decisions as the rounds after which it answered yes, and apart from them those after which it answered no, where the `no` an earlier build recorded, that the chain stops for the person, is none (#538, Alternatives row 10a)", () => {
+    const decisions = [
+      { kind: "route" as const, decided: convergenceDecided(2, true) },
+      { kind: "route" as const, decided: convergenceDecided(3, false) },
+      { kind: "route" as const, decided: "The review rounds are not converging after round 4, so the chain stops for the person." },
+      { kind: "fold" as const, decided: convergenceDecided(5, false) },
+      { kind: "route" as const, decided: convergenceDecided(6, true) },
+    ];
+    expect(convergenceDecided(3, false)).toBe("The review rounds are not converging after round 3, so the orchestrator settles its open findings.");
+    expect(convergedOf(decisions, true)).toEqual([2, 6]);
+    expect(convergedOf(decisions, false)).toEqual([3]);
   });
 
   it("is its rulings where it holds one for each question it was given: a decision of its kind with what was decided and its weight, or a step with what it does and how, each with its grounds, in the questions' order (#55, scenario 8)", () => {
@@ -163,7 +176,7 @@ describe("a judgment's prompt", () => {
       "grounds: <why, on one line>",
       "```",
       "",
-      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` stops the chain for the person. Write no file and run no command: read the files of that worktree.",
+      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
     expect(prompt.diff).toBe("");

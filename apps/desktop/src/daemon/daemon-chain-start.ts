@@ -177,9 +177,10 @@ export class ChainStartSubject {
    * stored `running` with the stages of the starts before this one, which
    * say what ran, and its run begins in a later turn of the daemon's thread,
    * after the caller has answered. `byPerson` says that a person's word
-   * made the start, which a chain stopped by the orchestrator's judgment or
-   * at the ceiling of its rounds takes as the answer
-   * (`chain/step.ts#gateBefore`).
+   * made the start. No stop of the daemon's chain waits for it: a `no` on
+   * convergence and the ceiling of rounds are followed by the orchestrator's
+   * settlement (`chain/step.ts#gateBefore`), and a chain a failure stopped
+   * runs again from its records at any start.
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, routeOnly = false): Promise<void> {
     await this.words.get(worktree);

@@ -106,7 +106,7 @@ export interface DaemonOptions {
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` of `daemon-role-sessions.ts` when absent. */
   keptHeadless?: number;
-  /** The round a chain stops at where it leaves a finding open, whatever the orchestrator would answer; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
+  /** The round at which a chain's rounds end: its open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling before the next one stops the chain with no ruling asked; `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;

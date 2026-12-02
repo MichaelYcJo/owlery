@@ -166,16 +166,17 @@ const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? 
 
 /**
  * Whether the ceiling of rounds stops the fix pass the records owe, by the
- * daemon's own rule (`chain/step.ts#gateBefore`): given no stored stage, since
- * the command stores none, and a run whose `judged` is true, since a pane's
- * session makes the judgment of convergence itself, the rule answers the
- * ceiling or nothing. A call whose `--persons-word` names the step's round
- * is the first step of a run the person's word made, and a call whose word
- * names another round is not, so a word given for one round's stop passes
- * no later one.
+ * order's own rule (`chain/step.ts#gateBefore`): given no stored stage, since
+ * the command stores none, a run that does not settle, since the daemon's
+ * chain alone asks the settlement, and a run whose `judged` is true, since a
+ * pane's session makes the judgment of convergence itself, the rule answers
+ * the ceiling or nothing. A call whose `--persons-word` names the step's
+ * round is the first step of a run the person's word made, and a call whose
+ * word names another round is not, so a word given for one round's stop
+ * passes no later one.
  */
 function ceilingStops(context: CommandContext, step: Extract<Step, { is: "fix-pass" }>, word: number | null): boolean {
-  return gateBefore(step, [], ceilingOf(context), { judged: true, first: word === step.round }) === "ceiling";
+  return gateBefore(step, [], ceilingOf(context), { judged: true, first: word === step.round, settles: false }) === "ceiling";
 }
 
 /** The pane `OWLERY_PANE_ID` names, by its id in the daemon's lists, or null where it holds no whole number. */

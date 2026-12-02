@@ -1,8 +1,10 @@
 // The orchestrator's judgments: the role it is launched as, the prompts of
 // convergence, the fold, a ruling and the route, the readings of its
 // answers, the earlier work items' costs the route's prompt is given
-// (`routeHistory`), and what is said and recorded of what it judged, the
-// fold's sentence among them, which `foldsOf` reads back for the standing.
+// (`routeHistory`, by `costsOf`, which the settlement's prompt reads too),
+// and what is said and recorded of what it judged, the sentences of
+// convergence and of the fold among them, which `convergedOf` and `foldsOf`
+// read back for the standing. The settlement stands in `settlement.ts`.
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
@@ -47,7 +49,7 @@ export function convergencePrompt(given: { round: number; worktree: string; dire
     "grounds: <why, on one line>",
     "```",
     "",
-    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` stops the chain for the person. Write no file and run no command: read the files of that worktree.",
+    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -379,12 +381,25 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
     .sort((a, b) => last(b) - last(a))
     .slice(0, ROUTE_HISTORY_ITEMS)
     .map((held) => {
-      const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
       const branch = [...held].reverse().find(({ branch: named }) => named !== null)?.branch ?? "no branch";
-      const of = (kinds: readonly ChainStageKind[]): LedgerEntry[] => held.filter(({ chain }) => chain !== null && kinds.includes(chain.kind));
-      const counted = rounds === 0 ? "no review round" : rounds === 1 ? "1 review round" : `${String(rounds)} review rounds`;
-      return `${branch}: ${counted}; rounds, fix passes and judgments ${costLine(of(REVIEW_COSTS))}; broad gate and inspection ${costLine(of(CLOSING_COSTS))}`;
+      return `${branch}: ${costsOf(held)}`;
     });
+}
+
+/**
+ * What one work item's entries of the ledger cost, as a line of
+ * `routeHistory` gives it after the branch, and as the settlement's prompt
+ * gives the work item's own (`settlement.ts#settlementPrompt`): its review
+ * rounds, counted as the highest round of a `round` entry, the cost of its
+ * judgments of the route, rounds, fix passes, judgments and rulings, and the
+ * cost of its broad gate and inspection, each marked where a usage in it was
+ * converted. An entry that names no chain's stage counts toward neither cost.
+ */
+export function costsOf(held: readonly LedgerEntry[]): string {
+  const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
+  const of = (kinds: readonly ChainStageKind[]): LedgerEntry[] => held.filter(({ chain }) => chain !== null && kinds.includes(chain.kind));
+  const counted = rounds === 0 ? "no review round" : rounds === 1 ? "1 review round" : `${String(rounds)} review rounds`;
+  return `${counted}; rounds, fix passes and judgments ${costLine(of(REVIEW_COSTS))}; broad gate and inspection ${costLine(of(CLOSING_COSTS))}`;
 }
 
 /** How `routeJudgedSays` names each route the orchestrator may judge. */
@@ -445,7 +460,22 @@ export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decide
   });
 }
 
-/** What the daemon records of the judgment of convergence, as a decision's text. */
+/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. */
 export function convergenceDecided(round: number, converging: boolean): string {
-  return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the chain stops for the person.`;
+  return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the orchestrator settles its open findings.`;
+}
+
+/**
+ * The rounds after which a record of decisions holds the orchestrator's
+ * judgment of convergence that answered as given, each decision of the kind
+ * `route` whose `decided:` line reads as `convergenceDecided` writes it, in
+ * the record's order. The sentence an earlier build wrote for a `no`, that
+ * the chain stops for the person, is none, so the judgment after that round
+ * is asked again (`step.ts#gateBefore`).
+ */
+export function convergedOf(decisions: readonly Pick<DecisionBlock, "kind" | "decided">[], converging: boolean): number[] {
+  return decisions.flatMap(({ kind, decided }) => {
+    const round = /^The review rounds are (?:not )?converging after round ([1-9][0-9]*), /u.exec(decided)?.[1];
+    return kind === "route" && round !== undefined && decided === convergenceDecided(Number(round), converging) ? [Number(round)] : [];
+  });
 }

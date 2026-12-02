@@ -152,6 +152,14 @@ orchestrator agent in the daemon's own run, which records the decision in
 cannot answer goes to the person. Where your prompt names `decisions.md`,
 hold to each decision and each answer it holds.
 
+**A finding the orchestrator carried to the person is no ground for
+`undecided`.** A finding closed `deferred decision <id>`, where `<id>` is a
+decision of `decisions.md` that holds a `heavy:` line, is already the
+person's to read before the merge: Owlery shows that decision at the top of
+the pull request, and holds a merge the person delegated until they have
+read it. Whether such a finding leaves a promise of the issue unkept, and
+so is a `withheld` reason, stays your judgment.
+
 **Owlery holds that the gate passed on the audited commit's input.** The
 order owes your stage only where the newest run of `trail/gate.md` names a
 commit at which no path of the gate's input differs from the branch's

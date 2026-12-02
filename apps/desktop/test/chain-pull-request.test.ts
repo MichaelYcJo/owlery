@@ -18,7 +18,7 @@ import { BACK_CLOSE, BACK_OPEN, backSection, createPullRequest, ghEnvironment, v
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { clean, judges, noted, roles, roundRecord, runSection } from "./chain-roles";
+import { clean, givenSettlement, judges, noted, roles, roundRecord, runSection, settlementBlock } from "./chain-roles";
 import { PULL_REQUEST_URL, bareRemote, client, ghStandIn, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
@@ -543,6 +543,30 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     stood.gh.answer("view", viewAt(cleared));
     await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
+  });
+
+  it("opens the pull request of a chain whose settlement deferred a finding with that decision under Read before merging, and holds the merge the person delegated with the heavy decisions' sentence until the person's look holds it (#538 scenario 7)", async () => {
+    const grounds = "No policy says whether the greeting ends with a full stop.";
+    const orchestrator = (prompt: string): string => (givenSettlement(prompt) === null ? judges(prompt) : settlementBlock(1, "defer", grounds));
+    const stood = await delegated({ roleAdapter: roles({ orchestrator }), roundsCeiling: 1 });
+    const a = stood.workItems[0]!;
+    const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.says).toBe("Pull request #1 is open.");
+    expect(kinds(chain).slice(-5)).toEqual([["round", "finished"], ["judgment", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    const body = stood.gh.bodies().find((each) => each?.startsWith("## Read before merging") === true) ?? "";
+    expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Heavy decisions", "", "- Round 1's open findings are settled: round-1#1 defer.", "  Heavy: Finding round-1#1 stands open in the merged code unless the person acts on it: neither the code nor a policy settles it.", `  Grounds: round-1#1: ${grounds}`]);
+    const at = head(a.worktree);
+    stood.gh.answer("view", viewAt(at));
+    const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
+    expect(await c.until(() => (held() === heavyUnreadSays ? held() : undefined))).toBe(heavyUnreadSays);
+    expect(merges(stood.gh)).toEqual([]);
+    c.send({ type: "looked" });
+    await c.until(() => (merges(stood.gh).length === 1 ? true : undefined));
+    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
   });
 
   it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone whose remote was removed, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {

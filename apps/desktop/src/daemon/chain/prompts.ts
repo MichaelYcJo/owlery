@@ -13,7 +13,7 @@ import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING_TRAILER, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
-import type { Reversal } from "./step";
+import type { Reversal, Settlement } from "./step";
 
 /** How many characters of the reviewed commits' diff a round's prompt carries. A longer diff is cut there, and the prompt says so. */
 export const PROMPT_DIFF_CHARS = 200_000;
@@ -90,9 +90,11 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
 
 /**
  * A fix pass's prompt: the work item's worktree, the path of the round
- * record, the numbers of its open findings, the decisions the person
- * reversed with the person's message for each, the path of the record of
- * decisions, and that each fix is made and committed in that worktree, with
+ * record, the numbers of its open findings, where the orchestrator's
+ * settlement of the round stands (`settled`) each open finding it left to
+ * fix with its grounds, under the settlement's decision, the decisions the
+ * person reversed with the person's message for each, the path of the
+ * record of decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
  * a path that holds a space or a quote stays one word of the command, with
  * `TAKES_NO_UNMERGED_WORK` after that sentence, then that the pass runs the
@@ -104,13 +106,15 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
  * daemon's end cut, as a draft no party has read, where one stands, and
  * then the heavy runs the pass owes (`heavyRunsLines`).
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; reversals: readonly Reversal[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
+  const toFix = (given.settled?.settled ?? []).filter(({ finding, settles }) => settles === "fix" && given.open.includes(finding));
   const shown = [
     openingLine(`The fix pass of review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
     "",
     `- The round record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\``,
     `- Its open findings: ${given.open.length === 0 ? "none" : listed(given.open)}`,
+    ...(toFix.length === 0 ? [] : [`- The orchestrator's settlement, decision ${String(given.settled?.id ?? 0)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)]),
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     "",
