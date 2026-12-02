@@ -11,12 +11,14 @@ import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, stoppedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord, withDecision, withQuestion } from "../src/daemon/decision-record-text";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
+import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import { standingOf } from "../src/daemon/chain/standing";
+import { inspectionBefore } from "../src/daemon/chain/step";
 import { stepOwed } from "../src/daemon/chain/step";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
-import { builds, framedForBuild, planOf, askBlock, closeBlock, closeFinding, closedRecord, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, givenSettlement, judges, noted, proofs, roles, round, roundRecord, rulingBlock, settlementBlock, REVIEW_ALONE } from "./chain-roles";
+import { builds, framedForBuild, planOf, askBlock, closeBlock, closeFinding, closedRecord, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, givenSettlement, inspectionWith, judges, noted, proofs, roles, round, roundRecord, rulingBlock, settlementBlock, REVIEW_ALONE } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -644,5 +646,32 @@ describe("a settlement as the standing reads it", { timeout: 60_000 }, () => {
     const committed = await read();
     expect(committed.settlements).toEqual([{ id: 1, round: 1, settled }]);
     expect(stepOwed(committed)).toMatchObject({ is: "fix-pass", round: 1, open: [2] });
+  });
+});
+
+describe("an inspector's verdict as the standing reads whether it is ruled on", { timeout: 60_000 }, () => {
+  it("owes the newest `undecided` verdict its ruling where the branch's own newest commit of the two is the verdict's, and owes none where the ruling's commit follows it or the verdict was committed under no verdict subject (#538 scenario 16)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "feature.txt", "A greeting\n");
+    commitAll(made.repo, "feat: greet");
+    write(made.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "feature", TODAY, null, REVIEW_ALONE));
+    const file = `${DIRECTORY}/inspection.md`;
+    const read = async () => {
+      const got = await standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "worktree");
+      return [got.verdicts.map(({ is }) => is), got.unruled, inspectionBefore(got, 2, { settles: true }).is] as const;
+    };
+    write(made.repo, file, inspectionWith(null, NAME, 1, `${head(made.repo)} against main`, "undecided question: May the greeting stand?"));
+    commitAll(made.repo, "chore: record something else");
+    expect(await read()).toEqual([["undecided"], false, "inspect"]);
+    write(made.repo, "notes.txt", "a\n");
+    commitAll(made.repo, VERDICT_SUBJECT);
+    expect(await read()).toEqual([["undecided"], true, "ruling"]);
+    write(made.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "answered", decided: "It may.", grounds: "The frame says so.", by: "orchestrator" }));
+    commitAll(made.repo, INSPECTION_RULING_SUBJECT);
+    expect(await read()).toEqual([["undecided"], false, "inspect"]);
   });
 });

@@ -489,7 +489,7 @@ describe("the questions a record of decisions carries to the person", () => {
 
   it("reads each decision of the kind `route` whose sentence opens as the daemon writes a carried question, in the record's order, with the question that follows, and none of another kind, another sentence or no question (#538 scenario 14)", () => {
     expect(carriedOf([route, { ...route, id: 5, decided: carriedDecided("May both stand?") }])).toEqual([{ id: 3, question: "Does run 3 read the frame as the build does?" }, { id: 5, question: "May both stand?" }]);
-    expect(carriedOf([{ ...route, kind: "chosen" }, { ...route, decided: "The inspector's question is answered: yes." }, { ...route, decided: carriedDecided("") }])).toEqual([]);
+    expect(carriedOf([{ ...route, kind: "chosen" }, { ...route, decided: "The inspector's question is answered: yes." }, { ...route, decided: carriedDecided("") }, { ...route, decided: `A ruling that says: ${carriedDecided("May both stand?")}` }])).toEqual([]);
     expect(carriedOf([])).toEqual([]);
     expect(carriedHeavy()).toBe("The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it.");
   });

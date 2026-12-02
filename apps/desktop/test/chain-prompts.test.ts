@@ -383,6 +383,7 @@ describe("the inspection's prompt", () => {
     const none = inspectionPrompt({ ...given, carried: [] }).shown;
     expect(none).toContain(alone);
     expect(none).not.toContain("Decision ");
+    expect(none).not.toContain("carried these questions");
     // Before the ceiling and in a pane, the prompt names neither.
     for (const offered of [inspectionPrompt(given), inspectionPrompt({ ...given, carried: null })]) expect(offered.shown).not.toContain("ceiling of rulings");
   });
