@@ -1,8 +1,9 @@
 // layer: process
 // The Claude adapter's run (`src/daemon/adapters/claude.ts`): how it finds
 // the user's CLI through the login shell, a refresh's run and the account
-// folder it runs under, the CLI's exit, its error output and its stop, and
-// the notice of an old CLI.
+// folder it runs under, the person's state file it reads the first-start
+// mark from, the CLI's exit, its error output and its stop, and the notice
+// of an old CLI.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";

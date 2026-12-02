@@ -1,6 +1,7 @@
 // layer: pty
 // Claude Code's part of the accounts (`src/daemon/adapters/claude-accounts.ts`):
-// the names it links into an account's folder, where a folder keeps its
+// the names it links into an account's folder, the first-start mark its
+// furnishing carries into the folder's state file, where a folder keeps its
 // conversations, the CLI's word on a login, and a sign-in and a sign-out
 // through a stand-in CLI.
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
