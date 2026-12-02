@@ -10,10 +10,10 @@ The app does not ship this folder and the daemon runs none of it. The workflow o
 
 The scripts started from AgenticSeal 0.38.4 (https://github.com/MichaelYcJo/AgenticSeal, tag `v0.38.4`, commit `0eca6e7`): `chain_check.py` and the files it loads, each at the path it had there. AgenticSeal is under the MIT License, and its text is `LICENSE` in this folder.
 
-The files are Owlery's own from the day they were taken, and Owlery changes them for its own records. Owlery follows no release of AgenticSeal, and nothing holds a file here to AgenticSeal's bytes. What Owlery changed is in git.
+`lib/small_change.py` was taken later, from AgenticSeal 0.47.1 (tag `v0.47.1`), and reads git through the `git` that `chain_check.py` hands it. The files are Owlery's own from the day they were taken, and Owlery changes them for its own records. Owlery follows no release of AgenticSeal, and nothing holds a file here to AgenticSeal's bytes. What Owlery changed is in git.
 
 The refusals of the broad gate's arm, of the inspection's arm and of the body's arm say what Owlery's daemon does: what it writes where a record is missing or holds no block, what follows a verdict that is not `cleared`, and what the daemon copies into the body's inspection section. The refusals of the other arms still name AgenticSeal's commands, the orchestrator and AgenticSeal's templates. The issue that builds each stage of a work item rewrites what its stage prints.
 
 ## The cases
 
-`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts` and `pr-check-post.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.
+`apps/desktop/test/pr-check.test.ts`, `pr-check-gate.test.ts`, `pr-check-body.test.ts`, `pr-check-post.test.ts` and `pr-check-small-change.test.ts` run the check as GitHub does, with `python3` in temporary repositories and a pull request's payload in `GITHUB_EVENT_PATH`. A change to a script here runs with those cases.

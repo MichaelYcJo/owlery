@@ -21,7 +21,7 @@ import { standing } from "./chain-run";
 import { commandOn, inspectThrough } from "./chain-command-run";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bare, bytecode, check, cleanups, clearedBuild, commitAll, DAEMONS_LINES, declaredBuild, gated, inspected, MARKER, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
+import { bare, bytecode, check, cleanups, clearedBuild, commitAll, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, MARKER, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 
 const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
 runsTheCheck(__filename);
@@ -185,7 +185,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(lapsed.exit).toBe(1);
   });
 
-  it("passes the records a cleared chain of two rounds and one fix pass left, as a ready pull request with no body: the gate's record, and the inspection whose verdict block names the fix pass's session among the builders and another as the judge, in a commit that also carries the row of the write the inspector was refused, its command allowed, and fails the same branch before round 2 for the verifying round it owes (#127)", async () => {
+  it("passes the records a cleared chain of two rounds and one fix pass left, as a ready pull request with no body: the gate's record, and the inspection whose verdict block names the fix pass's session among the builders and another as the judge, in a commit that also carries the row of the write the inspector was refused, its command allowed, and, before round 2, owes the inspector's confirmation of the small fix pass in place of that round (#127, #579)", async () => {
     // The first start stops after the fix pass: round 2's proofer answers with no record until the case lets it.
     let verifies = false;
     // The inspector asks to write a file and to run a command: its grant refuses the write, which is a row of `trail/refusals.md` in the commit that carries the inspection, and allows the command, which the sandbox bounds.
@@ -195,9 +195,13 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const worktree = { base: join(a.worktree, ".."), repo: a.worktree };
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "stopped");
+    // The fix pass is one small commit, so the check owes the inspector's confirmation in place of round 2 (#579): the run of the broad gate prints it, and a run with no inspection written fails on it.
     const owed = check(worktree, "ready", true);
-    expect(owed.output).toContain("a verifying round is owed");
-    expect(owed.exit).toBe(1);
+    expect(owed.output).toContain("so no verifying round is owed: the inspector's confirmation is owed");
+    expect(owed.exit, owed.output).toBe(0);
+    const unconfirmed = check(worktree, "ready");
+    expect(unconfirmed.output).toContain("the inspector's confirmation is owed");
+    expect(unconfirmed.exit).toBe(1);
 
     verifies = true;
     expect(await c.startChain(a.id)).toBe("done");
@@ -313,6 +317,83 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const said = check(made, "ready", false, false);
     expect(said.exit, said.output).toBe(0);
     expect(said.output).not.toContain("round-");
+  });
+
+  // The last fix pass of a work item that the inspection confirms in place of a verifying round (#579). Each case writes the records a session would and runs the check on a ready pull request with no body.
+  const small = { commits: [{ x: manyLines(3) }], findings: [{ at: "x", close: "fixed" as const }] };
+  const OWED = "the inspector's confirmation is owed";
+
+  it("passes a ready pull request whose last fix pass changes one file by fewer than 50 lines outside the records and the tests, where the newest verdict block confirms its finding and the commits after the record add a test file, and a path of the work item's own records, of any size (S5, #579)", async () => {
+    const made = await declared();
+    const round = fixPassBuild(made, { ...small, tail: [{ "apps/desktop/test/x.test.ts": manyLines(200), "agentory/threads/1-x/notes.md": manyLines(200) }], confirms: ["round-1#1"] });
+    const said = check(made, "ready", false, false);
+    expect(said.exit, said.output).toBe(0);
+    expect(round).toBe(1);
+    expect(said.output).not.toContain("round-");
+  });
+
+  it("owes the confirmation, at the finding's line, where the newest verdict block holds no `confirms:` line; the run of the broad gate prints the refusal and fails nothing, and a line that names the finding passes (S6, #579)", async () => {
+    const made = await declared();
+    fixPassBuild(made, small);
+    const owed = check(made, "ready", false, false);
+    expect(owed.exit, owed.output).toBe(1);
+    expect(owed.output).toContain("agentory/threads/1-x/trail/rounds/round-1.md:");
+    expect(owed.output).toContain(`and the commits after it are small by count, so no verifying round is owed: ${OWED}, a \`confirms: round-1#1\` line in the newest verdict block of \`inspection.md\``);
+    expect(owed.output).not.toContain("a verifying round is owed;");
+    const inspecting = check(made, "ready", true, false);
+    expect(inspecting.exit, inspecting.output).toBe(0);
+    expect(inspecting.output).toContain("--inspecting");
+    expect(inspecting.output).toContain(OWED);
+  });
+
+  it("refuses at its line a `confirms:` line that names a finding of an earlier record, or a `rejected` or `deferred` finding of the last, and owes the verifying round for a `rejected` finding of the last record whatever the size of the commits after it (S6, #579)", async () => {
+    const earlier = await declared();
+    const number = fixPassBuild(earlier, { ...small, earlier: true, confirms: ["round-1#1", "round-2#1"] });
+    expect(number).toBe(2);
+    const named = check(earlier, "ready", false, false);
+    expect(named.exit, named.output).toBe(1);
+    expect(named.output).toContain("inspection.md:7  `confirms: round-1#1` names no finding of the last round record, agentory/threads/1-x/trail/rounds/round-2.md, that reads `verdict: fixed <commit>`");
+    expect(named.output).not.toContain("`confirms: round-2#1` names no finding");
+
+    for (const close of ["rejected", "deferred"] as const) {
+      const made = await declared();
+      fixPassBuild(made, { commits: [{ x: manyLines(3) }], findings: [{ at: "x", close: "fixed" }, { at: "x", close }], confirms: ["round-1#1", "round-1#2"] });
+      const said = check(made, "ready", false, false);
+      expect(said.exit, said.output).toBe(1);
+      expect(said.output, close).toContain("`confirms: round-1#2` names no finding of the last round record");
+      if (close === "rejected") expect(said.output).toContain("in the last record, and no round after it read it: a verifying round is owed");
+      else expect(said.output).not.toContain("a verifying round is owed");
+    }
+  });
+
+  it("owes only the code fix a `confirms:` line where the last record also holds a records-only fix, and reads a line that names the records-only one too (S8, #579)", async () => {
+    const notes = "agentory/threads/1-x/notes.md";
+    const both: FixPass = { commits: [{ x: manyLines(3) }, { [notes]: "a note\n" }], findings: [{ at: "x", close: "fixed", by: 0 }, { at: notes, close: "fixed", by: 1 }] };
+    for (const confirms of [["round-1#1"], ["round-1#1", "round-1#2"]]) {
+      const made = await declared();
+      fixPassBuild(made, { ...both, confirms });
+      const said = check(made, "ready", false, false);
+      expect(said.exit, said.output).toBe(0);
+    }
+    const none = await declared();
+    fixPassBuild(none, both);
+    const owed = check(none, "ready", false, false);
+    expect(owed.exit, owed.output).toBe(1);
+    expect(owed.output.match(/the inspector's confirmation is owed/gu)).toHaveLength(1);
+    expect(owed.output).toContain("`confirms: round-1#1` line");
+  });
+
+  it("passes a small commit after a record none of whose findings is `fixed`, which the inspector reads and the check counts alone, and refuses the same commit where it is large (S10, #579)", async () => {
+    const made = await declared();
+    fixPassBuild(made, { commits: [], findings: [{ at: "x", close: "deferred" }], tail: [{ x: manyLines(3) }] });
+    const said = check(made, "ready", false, false);
+    expect(said.exit, said.output).toBe(0);
+    const large = await declared();
+    fixPassBuild(large, { commits: [], findings: [{ at: "x", close: "deferred" }], tail: [{ x: manyLines(80) }] });
+    const refused = check(large, "ready", false, false);
+    expect(refused.exit, refused.output).toBe(1);
+    expect(refused.output).toContain("the last round's `target:` is behind HEAD");
+    expect(refused.output).toContain("a verifying round is owed; the commits after it change 1 file outside the work item's records and its tests, with 81 lines added and deleted");
   });
 
   it("passes the gate's record and the inspection as the daemon writes them: a run block that names the head, then a verdict block with the lines on who built and who judged that targets the same commit, in a commit that also carries trail/refusals.md, and fails where that commit carries another file of the work item", async () => {
@@ -434,7 +515,7 @@ describe("the pr-check folder", () => {
 
   it("holds every script chain_check.py loads, each at the path the check reaches it by, and not the body's composer or the two readers only it loaded", () => {
     const scripts = [
-      ...["sibling", "lines", "blocks", "fields", "gitcmd", "optin", "console", "config", "gate", "routing", "tables", "items"].map((name) => `lib/${name}.py`),
+      ...["sibling", "lines", "blocks", "fields", "gitcmd", "optin", "console", "config", "gate", "routing", "tables", "items", "small_change"].map((name) => `lib/${name}.py`),
       "skills/code-review/scripts/chain_check.py",
       "skills/settle/scripts/rule_changes.py",
       "skills/settle/scripts/passages.py",
