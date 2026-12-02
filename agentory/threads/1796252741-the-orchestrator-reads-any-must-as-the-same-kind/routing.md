@@ -2,9 +2,10 @@
 
 | Axis | Answer |
 |---|---|
-| Review | the whole Owl Chain |
+| Review | through the review chain |
 | Destination | open the pull request |
-| Implementation | framer, then crafter |
+| Planning | framer |
+| Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
 | Branch | fix/673-the-orchestrator-reads-any-must-as-the-same-kind |
