@@ -3,7 +3,8 @@
 // its role's rules; `route`, `round`, `fix-pass` and `inspect`, which commit
 // a role's answer as the stage's record; `gate`, which runs the broad gate
 // in its turn on the machine and records a pass; and `body`, which writes
-// the pull request body's sections from the records. On the daemon's turn
+// the pull request body's sections from the records and counts its
+// screenshots' links. On the daemon's turn
 // socket `owed` tells the stage it handed, or that the stage ended where it
 // handed none, and the four that commit a role's answer tell that the stage
 // ended once the record is committed. What each reads of where it runs is
@@ -30,6 +31,7 @@ import type { Place } from "./stage-commit";
 import { recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
+import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
@@ -464,12 +466,17 @@ export async function inspect(context: CommandContext, args: readonly string[]):
 }
 
 /**
- * Writes the two sections of a pull request's body the records give at the
- * head, the inspection section and the back's, each between its marker lines
- * (`github.ts#inspectionSection`, `#backSection`), into a file of the run folder,
- * and gives the file's path, for the session to hand to `gh`. The back is
- * composed with no entry of the ledger, since no stage of a pane's chain
- * runs in the daemon, so it says that the stages ran outside the daemon.
+ * Writes the sections of a pull request's body the records give at the
+ * head, the inspection section, the back's and, where the work item
+ * committed screenshots, the section of their links, each between its marker
+ * lines (`github.ts#inspectionSection`, `#backSection`,
+ * `shot-links.ts#shotsSection`), into a file of the run folder, and gives the
+ * file's path, for the session to hand to `gh`. The back is composed with no
+ * entry of the ledger, since no stage of a pane's chain runs in the daemon,
+ * so it says that the stages ran outside the daemon. It refuses, naming each
+ * file, and writes no file where the text leaves a file under the work
+ * item's `screenshots/` at the head without its link
+ * (`shot-links.ts#refuseUnlinked`).
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -481,7 +488,13 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
     throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}, so the body has no inspection to carry.`);
   }
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
+  const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
+  try {
+    await refuseUnlinked(at.worktree, at.head, records.directory, text);
+  } catch (error) {
+    throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/^the/u, "The")}, so Owlery writes no body.`);
+  }
   const file = join(stageFolder(context, basename(at.directory)), "pull-request-body.md");
-  writeWholeFile(file, `${inspectionSection(records)}\n\n${backSection(back, records.directory)}\n`);
+  writeWholeFile(file, text);
   return { body: file, head: at.head };
 }

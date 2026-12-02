@@ -120,12 +120,13 @@ export const check = (made: { base: string; repo: string }, state: "ready" | "dr
   return { exit: run.status, output: `${run.stdout}${run.stderr}` };
 };
 
-/** Builds a repository with the records root on `main`, and a branch `feature` whose `routing.md` declares a work item through the review chain, with no round record. */
-export const declaredBuild = (): { base: string; repo: string } => {
+/** Builds a repository with the records root on `main`, and a branch `feature` whose `routing.md` declares a work item through the review chain, with no round record; `files`, each path from the repository's top with its text, stand in the work item's commit too. */
+export const declaredBuild = (files: Record<string, string> = {}): { base: string; repo: string } => {
   const made = rootedBuild();
   git(made.repo, "checkout", "--quiet", "-b", "feature");
   write(made.repo, "agentory/threads/1-x/routing.md", routing("1-x", "feature"));
   write(made.repo, "x", "x\n");
+  for (const [path, text] of Object.entries(files)) write(made.repo, path, text);
   commitAll(made.repo, "feat: x", "1-x");
   return made;
 };
@@ -150,10 +151,11 @@ export const featureBuild = (): { base: string; repo: string; baseCommit: string
 /**
  * The branch `declared` makes, after one round that left no finding: the
  * round's record, committed, and the gate's commit, which is the head that
- * record leaves. Nothing of the gate or the inspection is written.
+ * record leaves. Nothing of the gate or the inspection is written. `files`
+ * stand in the work item's commit, as `declaredBuild` writes them.
  */
-export const reviewedBuild = (): { base: string; repo: string; gate: string } => {
-  const made = declaredBuild();
+export const reviewedBuild = (files: Record<string, string> = {}): { base: string; repo: string; gate: string } => {
+  const made = declaredBuild(files);
   const target = git(made.repo, "rev-parse", "HEAD").trim();
   write(made.repo, "agentory/threads/1-x/trail/rounds/round-1.md", ["# Review round 1: 1-x", "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", "## Confirmations", ""].join("\n"));
   commitAll(made.repo, "chore: record review round 1", "1-x");
@@ -178,9 +180,9 @@ export const inspected = (made: { repo: string }, ...sections: string[]): void =
 export const REFUSED_CALLS = ["# Refused calls: 1-x", "", "| Stage | Role | Tool | What the call does | Rule |", "|---|---|---|---|---|", "| inspection 1 | inspector | Write | writes a file | no-write |", ""].join("\n");
 export const DAEMONS_LINES = ["built-by: the session, s-1", "inspected-by: s-2", "model: owl-large", "rules: owlery 0.0.2", "workflow: owl-chain", "inspector: owl-chain"];
 
-/** Builds the branch `reviewedBuild` builds, gated, and cleared by one verdict block with the daemon's lines; `block` is that block's lines between its fences. */
-export const clearedBuild = (): { base: string; repo: string; gate: string; block: string[] } => {
-  const made = reviewedBuild();
+/** Builds the branch `reviewedBuild` builds with `files`, gated, and cleared by one verdict block with the daemon's lines; `block` is that block's lines between its fences. */
+export const clearedBuild = (files: Record<string, string> = {}): { base: string; repo: string; gate: string; block: string[] } => {
+  const made = reviewedBuild(files);
   gated(made);
   inspected(made, section(1, made.gate, ...DAEMONS_LINES));
   return { ...made, block: [`target: ${made.gate} against main`, "Verdict: cleared", ...DAEMONS_LINES] };
@@ -229,12 +231,13 @@ export const posting = (url: string): Record<string, string> => ({ GITHUB_TOKEN:
  * Runs the check as `check` does, without blocking the server a case
  * started. The payload holds `draft`, the head commit as `head.sha`, and
  * `body`, a line with no inspection section where none is given and no body
- * where it is null.
+ * where it is null. `payload` sets fields of the payload's `pull_request`
+ * last, as GitHub's `null` for an empty body.
  */
-export const run = (made: { base: string; repo: string }, options: { draft?: boolean; body?: string | null; baseline?: string; args?: string[]; env?: Record<string, string> } = {}): Promise<{ exit: number | null; output: string }> => {
+export const run = (made: { base: string; repo: string }, options: { draft?: boolean; body?: string | null; payload?: Record<string, unknown>; baseline?: string; args?: string[]; env?: Record<string, string> } = {}): Promise<{ exit: number | null; output: string }> => {
   const payload = join(made.base, "event.json");
   const head = git(made.repo, "rev-parse", "HEAD").trim();
-  writeFileSync(payload, JSON.stringify({ pull_request: { draft: options.draft ?? false, head: { sha: head }, ...(options.body === null ? {} : { body: options.body ?? "hello" }) } }));
+  writeFileSync(payload, JSON.stringify({ pull_request: { draft: options.draft ?? false, head: { sha: head }, ...(options.body === null ? {} : { body: options.body ?? "hello" }), ...options.payload } }));
   return new Promise((resolve, reject) => {
     const child = spawn("python3", [CHAIN_CHECK, "--baseline", options.baseline ?? "main", ...(options.args ?? [])], {
       cwd: made.repo,

@@ -190,7 +190,7 @@ describe("the records place", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const noted = join(made.base, "hook-pids.txt");
-    standIn(join(made.repo, `.git/hooks/${name}`), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done`);
+    standIn(join(made.repo, `.git/hooks/${name}`), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ] && [ -e "$0" ]; do sleep 0.2; done`);
     const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
     cleanups.push(() => {
       for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");

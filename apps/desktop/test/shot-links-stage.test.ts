@@ -1,0 +1,95 @@
+// layer: pty
+// The screenshots' links in the bodies the pull request stage sends
+// (`src/daemon/daemon-pull-request.ts`): a new pull request's body and an
+// open one's the stage rewrites carry the section of the links
+// (`src/daemon/shot-links.ts`), and the stage sends no body its count
+// refuses. The case runs a daemon on the fake adapter, on a temporary
+// repository with a bare remote and a stand-in for `gh`, and starts no agent.
+// The section's composer drops its last link where `dropping.last` is set, so
+// the case reaches the refusal of a body the composition got wrong.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { routingText, stoppedSays } from "../src/daemon/chain";
+import { BACK_CLOSE } from "../src/daemon/github";
+import { SHOTS_CLOSE, SHOTS_OPEN, linkPath, unlinkedShots } from "../src/daemon/shot-links";
+import { type Cleanups, DIRECTORY, NAME, PULL_REQUEST_URL, TODAY, clean, commitAll, head, roles, standing, write } from "./chain-run";
+import { branchOf } from "./repositories";
+
+/** Whether the section's composer drops its last link, as a defect of the composition would. */
+const dropping = vi.hoisted(() => ({ last: false }));
+vi.mock("../src/daemon/shot-links", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/daemon/shot-links")>();
+  return {
+    ...real,
+    shotsSection: (...args: Parameters<typeof real.shotsSection>): string | null => {
+      const section = real.shotsSection(...args);
+      if (!dropping.last || section === null) return section;
+      const lines = section.split("\n");
+      return [...lines.slice(0, -2), ...lines.slice(-1)].join("\n");
+    },
+  };
+});
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  dropping.last = false;
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The section the daemon writes for the files at the paths, linked at the commit. */
+function sectionAt(commit: string, paths: readonly string[]): string {
+  const folder = `${DIRECTORY}/screenshots/`;
+  return [SHOTS_OPEN, "## Screenshots", "", `Each file under \`${folder}\` as the head commit holds it:`, "", ...paths.map((path) => `- ![${path.slice(folder.length)}](../blob/${commit}/${linkPath(path)}?raw=true)`), SHOTS_CLOSE].join("\n");
+}
+
+describe("the screenshots' links in the pull request stage's bodies", { timeout: 120_000 }, () => {
+  it("opens the pull request with a body that links each screenshot at the head, refuses, naming the file, and sends no body where the count refuses one, and puts the section into an open pull request's body it rewrites, keeping a person's lines (S7, S8, S11)", async () => {
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    const board = `${DIRECTORY}/screenshots/board.png`;
+    const view = `${DIRECTORY}/screenshots/view.png`;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
+    write(a.worktree, board, "board\n");
+    write(a.worktree, view, "view\n");
+    commitAll(a.worktree, "chore: declare the work item's routing and take its screenshots");
+
+    dropping.last = true;
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stopped.says).toBe(stoppedSays("pull-request", 1, `the body leaves a screenshot the work item committed without its link: it holds no link to \`${view}\``));
+    expect(gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list"]);
+
+    dropping.last = false;
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const at = head(a.worktree);
+    const created = gh.calls().findIndex((call) => call[1] === "create");
+    const first = gh.bodies()[created] ?? "";
+    expect(first).toContain(`${BACK_CLOSE}\n\n${sectionAt(at, [board, view])}\n`);
+    expect(await unlinkedShots(a.worktree, at, DIRECTORY, first)).toEqual([]);
+
+    // A person's body on GitHub that holds the first two sections and no section of the links, and the branch gains a commit.
+    const kept = first.slice(0, first.indexOf(`\n\n${SHOTS_OPEN}`));
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: `${kept}\n\nA person's line below.\n` }]) });
+    write(a.worktree, "feature.txt", "A greeting, edited\n");
+    commitAll(a.worktree, "feat: edit the greeting");
+    // The body it would send in place of the person's leaves a file without its link, so it sends none.
+    dropping.last = true;
+    const listed = gh.calls().length;
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toContain(`The pull request stage failed: the body leaves a screenshot the work item committed without its link: it holds no link to \`${view}\``);
+    expect(gh.calls().slice(listed).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list"]);
+
+    dropping.last = false;
+    const before = gh.calls().length;
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const later = head(a.worktree);
+    expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr edit", "pr view"]);
+    const edited = gh.bodies()[before + 1] ?? "";
+    expect(edited).toBe(`${edited.slice(0, edited.indexOf(`${BACK_CLOSE}\n`))}${BACK_CLOSE}\n\n${sectionAt(later, [board, view])}\n\nA person's line below.\n`);
+    expect(await unlinkedShots(a.worktree, later, DIRECTORY, edited)).toEqual([]);
+  });
+});
