@@ -99,7 +99,10 @@ const CONFIGS: { name: string; text: string | null }[] = [
   { name: "a config with a trailing comma", text: '{"Small change": {"lines": 10,}}' },
   { name: "a config that is an array", text: "[]" },
   { name: "a config with a byte order mark", text: '﻿{"Small change": {"lines": 10}}' },
-  { name: "a config with a string escape and a name that holds one", text: '{"Small\\u0020change": {"lines": 10}, "Small change": {"lines": 10}}' },
+  { name: "a key name written with a unicode escape", text: '{"Small\\u0020change": {"lines": 10}}' },
+  { name: "a key name written with a unicode escape and again plainly", text: '{"Small\\u0020change": {"lines": 10}, "Small change": {"lines": 10}}' },
+  { name: "a bound the lines equal", text: '{"Small change": {"lines": 5}}' },
+  { name: "a bound one over the lines", text: '{"Small change": {"lines": 6}}' },
   { name: "a config with a control character in a string", text: '{"Small change": {"tests": ["a\tb"]}}' },
   { name: "a config with a number that has a leading zero", text: '{"Small change": {"lines": 010}}' },
   { name: "a config after the object's end", text: '{"Small change": {}} {}' },
@@ -165,6 +168,11 @@ describe("the count of the commits after a commit", () => {
     const build = (at: number): ((repo: string) => void) => HISTORIES[at]?.build ?? (() => undefined);
     // Each commit counts its own added and deleted lines: three added to ten lines, then two taken off.
     expect(await read(build(0))).toMatchObject({ paths: ["src/a.ts"], lines: 5, small: true, why: null, bound: 50 });
+    // Fewer lines than the bound is small, and as many is not.
+    expect((await read(build(0), '{"Small change": {"lines": 6}}')).small).toBe(true);
+    expect((await read(build(0), '{"Small change": {"lines": 5}}')).small).toBe(false);
+    // A key name is read as JSON reads it, an escape among it.
+    expect((await read(build(0), '{"Small\\u0020change": {"lines": 5}}')).bound).toBe(5);
     expect((await read(build(1))).small).toBe(false);
     expect(await read(build(3))).toMatchObject({ paths: [], lines: 0, small: true });
     expect(await read(build(6))).toMatchObject({ paths: ["src/a.ts", "src/c.ts"], lines: 20, small: false });
