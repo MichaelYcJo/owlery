@@ -7,7 +7,8 @@
 import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
-import { ASK_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, gfmLines, read, stripped } from "../record-blocks";
+import { gfmLines, stripped } from "../markdown-walk";
+import { ASK_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, read } from "../record-blocks";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
 import { type Close, type Reference, type RoundRecord, readRoundRecord } from "../round-record";
 import { INSPECTION_FILE } from "../inspection-records";
