@@ -4,7 +4,9 @@
 // the ledger's entries. It reads no file and no clock, so each case hands it
 // the values and reads what it gives.
 import { describe, expect, it } from "vitest";
-import type { BackFinding, BackRound, ChainStageKind, LedgerEntry, InspectionRecord, BackRecords, Usage } from "../src/shared/protocol";
+import type { BackFinding, BackRound, InspectionRecord, BackRecords } from "../src/shared/protocol-back-records";
+import type { ChainStageKind } from "../src/shared/protocol-chain";
+import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import { type StageLine, composeBack, costText, costWords, spanWords, tokenWords } from "../src/shared/inspection-sheet";
 
 const A = "3f2a9c1".padEnd(40, "a");

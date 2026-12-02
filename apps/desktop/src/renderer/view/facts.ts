@@ -3,7 +3,11 @@
 // column, and the list of the daemon's chain at the view's foot with a gate's
 // output. Like every module of this folder, it draws nothing.
 import { joined } from "../../shared/inspection-sheet";
-import { type ChainStage, type CommitMark, type FileChange, type HeadlessInfo, type HeadlessState, JUDGED_LABEL, type PaneKindInfo, type PullRequest, type PullRequestCheck, ROUTE_OPTIONS, type RouteName, type WorkItem, type WorkItemRoute } from "../../shared/protocol";
+import type { ChainStage } from "../../shared/protocol-chain";
+import type { PullRequest, PullRequestCheck } from "../../shared/protocol-github";
+import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
+import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
+import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { type Entry, machineWaits } from "./line";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, issueMark, pullRequestOf, runningStage } from "./work-item";

@@ -6,7 +6,8 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RECORD_FILE, withDecision, writeRecord } from "../src/daemon/decision-record";
+import { RECORD_FILE, writeRecord } from "../src/daemon/decision-record";
+import { withDecision } from "../src/daemon/decision-record-text";
 import { writeRecordFile } from "../src/daemon/record-writer";
 import { temporaryRepository } from "./repositories";
 

@@ -14,7 +14,9 @@
 // a drop is ./pastes. The tabs with the dialogs of a pane are ./tabs, the
 // right column's sections below the detail are ./column, and the inspection
 // sheet is ./sheet.
-import { type PaneKind, type SessionInfo, SYSTEM_DEFAULT_ID, type WorkItem } from "../shared/protocol";
+import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
+import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { openMenu as openItemMenu } from "./menu";
 import { byId, detail, entries, held, request, send, showState, stateClass } from "./shared";
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";

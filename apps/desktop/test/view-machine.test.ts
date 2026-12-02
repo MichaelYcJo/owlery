@@ -2,7 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { lineText } from "../src/renderer/view/line";
 import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, machineAhead, machineDialog, machineQueue, queuedAhead } from "../src/renderer/view/machine";
-import { type Cap, type ChainStage, type Machine, type WorkItem } from "../src/shared/protocol";
+import type { ChainStage } from "../src/shared/protocol-chain";
+import type { Cap, Machine } from "../src/shared/protocol-machine";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { EARLIER_MACHINE, headless, LOGIN, MACHINE, SEARCH } from "./view-fixtures";
 
 describe("keepAwakeControl", () => {

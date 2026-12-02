@@ -13,7 +13,7 @@ import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { join, relative } from "node:path";
 import { expect } from "vitest";
 import { lookupCommand, parseLookup } from "../src/daemon/adapters/claude";
-import { routingText } from "../src/daemon/chain";
+import { routingText } from "../src/daemon/chain/routing";
 import { HEADLESS_LIMIT_MS } from "../src/daemon/daemon-role-sessions";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withNoBatch } from "../src/daemon/decision-record-text";

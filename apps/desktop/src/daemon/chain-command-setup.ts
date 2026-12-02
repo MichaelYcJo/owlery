@@ -7,7 +7,8 @@
 // where it runs is `chain-command-here.ts`'s.
 import { join, relative } from "node:path";
 import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RouteChoice, type RouteName } from "../shared/protocol-route";
-import { APART_LABEL, type RouteAnswer, inFolder, routeAnswerOf, routeChoiceOf, routeQuestions } from "./chain";
+import { APART_LABEL, type RouteAnswer, routeAnswerOf, routeChoiceOf, routeQuestions } from "./chain/routing";
+import { inFolder } from "./chain/step";
 import { ROUTING_FILE, workItemDirectories } from "./decision-record";
 import { modelsOf, modelsValue, routeRows, routingAnswer } from "./routing-declaration";
 import { readRecordsPlace, rootOf } from "./records-place";
@@ -52,8 +53,8 @@ function answerOfStored(stands: StoredAnswer): RouteAnswer | "direct" {
 /**
  * The person's answer on the work item's route that stands for the
  * worktree, which `choose-route` and `start` read alike: the route `OWLERY_ROUTE`
- * names (`chain.ts#routeAnswerOf`), and where the pane's environment names
- * none, or an empty one, the route the daemon stores for the work item,
+ * names (`chain/routing.ts#routeAnswerOf`), and where the pane's environment
+ * names none, or an empty one, the route the daemon stores for the work item,
  * asked on the turn socket (`turn-socket.ts#askRoute`).
  */
 export async function routeStanding(context: CommandContext, worktree: string): Promise<RouteStanding> {
@@ -74,7 +75,7 @@ function standsOf(answer: RouteAnswer | "direct", from: Stands["from"]): Stands 
   return answer === "direct" ? { route: "direct", destination: null, from } : { route: answer.route, destination: answer.destination, from };
 }
 
-/** The route the `routing.md` of the one directory that names the worktree's branch declares (`chain.ts#routeChoiceOf`), with whether the orchestrator judged it, or null where HEAD names no branch, where no directory or more than one names it, and where the routing is no declaration. A route left to the orchestrator whose `route` block holds no judgment yet stands as `left`, as `inspection-state.ts#routeAt` sends `left` for it; once it is judged, it stands as the route judged, a judged direct with the destination its rows give. */
+/** The route the `routing.md` of the one directory that names the worktree's branch declares (`chain/routing.ts#routeChoiceOf`), with whether the orchestrator judged it, or null where HEAD names no branch, where no directory or more than one names it, and where the routing is no declaration. A route left to the orchestrator whose `route` block holds no judgment yet stands as `left`, as `inspection-state.ts#routeAt` sends `left` for it; once it is judged, it stands as the route judged, a judged direct with the destination its rows give. */
 async function routingStands(worktree: string): Promise<{ stands: Stands; judged: boolean } | null> {
   const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (branch === null || branch === "") return null;
@@ -137,7 +138,7 @@ function choiceOf(labels: readonly string[]): RouteChoice {
  * a `routing.md` that names the branch, then from `OWLERY_ROUTE`, then
  * from the daemon's store (`routeStanding`), or, where none stands, the
  * pane's question as the input of `AskUserQuestion` calls
- * (`chain.ts#routeQuestions`). With `--answer <label>`, given once for
+ * (`chain/routing.ts#routeQuestions`). With `--answer <label>`, given once for
  * each label the person chose, it reads them (`choiceOf`), has the daemon
  * keep that route as the work item's (`Daemon#routeKept`), and prints the
  * route kept, with the direct head's sentence where the route is direct.

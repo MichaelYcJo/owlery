@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RECORD_FILE, workItemDirectories, workItemDirectory, writeRecord } from "../src/daemon/decision-record";
 import { readDecisionRecord, withAnswer, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { withBranch } from "../src/daemon/routing-declaration";
-import { MARKER } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { F, HEAD, PR_CHECK_LIB, RECORD, ROUTE } from "./record-texts";
 import { git, temporaryRepository } from "./repositories";

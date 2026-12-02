@@ -1,10 +1,10 @@
 // Whether a chain owes its pull request stage (`pullRequestOwed`) and whether
 // the watch merges the open pull request (`mergeOwed`), from values alone,
-// with the facts of the repository the merge reads. `chain.ts` re-exports
-// each name.
-import type { Inspection, PullRequest } from "../../shared/protocol";
-import { matchesBranch, mergesInto } from "../../shared/protocol";
-import type { RouteRows } from "../decision-record";
+// with the facts of the repository the merge reads.
+import type { Inspection } from "../../shared/protocol-chain";
+import type { PullRequest } from "../../shared/protocol-github";
+import { matchesBranch, mergesInto } from "../../shared/protocol-route";
+import type { RouteRows } from "../routing-declaration";
 import { heavyUnreadSays } from "./says";
 
 /** The `Destination` answer of a `routing.md` that sends the work to a pull request, as `pr-check/lib/routing.py#OPEN_PR` spells it. */

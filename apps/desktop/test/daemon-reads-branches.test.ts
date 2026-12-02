@@ -8,7 +8,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type WorkItem } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
 import { NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
@@ -53,7 +53,7 @@ describe("the inbox", () => {
     // A rename gives the work item its branch, so each read is of the branch.
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     const watched = watchedGit(base);
-    /** Waits until the daemon has read the counts three more times. A read of a repository's branches runs one `for-each-ref` with an `ahead-behind` atom (`worktrees.ts#readBranches`), and nothing but a read of a branch runs one, as `daemon-run.ts#READ_OF_THE_BRANCHES` says. */
+    /** Waits until the daemon has read the counts three more times. A read of a repository's branches runs one `for-each-ref` with an `ahead-behind` atom (`branch-since-base.ts#readBranches`), and nothing but a read of a branch runs one, as `daemon-run.ts#READ_OF_THE_BRANCHES` says. */
     const reads = (): number => watched.noted().filter((line) => line.startsWith("for-each-ref ") && line.includes("%(ahead-behind:")).length;
     const threeReads = async (): Promise<void> => {
       const before = reads();
@@ -65,7 +65,7 @@ describe("the inbox", () => {
     commit(workItem.worktree, "one.txt");
     await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one.txt");
     await threeReads();
-    // Two logs at a head: the branch's commits (`worktrees.ts#branchCommits`) and the work it took from another work item's branch (`worktrees.ts#takenWork`).
+    // Two logs at a head: the branch's commits (`branch-since-base.ts#branchCommits`) and the work it took from another work item's branch (`commit-reads.ts#takenWork`).
     expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 1]);
     git(workItem.worktree, "commit", "--quiet", "--amend", "-m", "add one, said better");
     const amended = await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one, said better");

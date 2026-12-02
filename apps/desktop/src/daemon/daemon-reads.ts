@@ -9,9 +9,15 @@
 // it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
-import type { BackRecords, ClientMessage, CommitMark, Inspection, ServerMessage, TakenWork, WorkItemRoles, WorkItemRoute } from "../shared/protocol";
-import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER, takenWorkSays } from "./chain";
-import { buildCommits } from "./branch-since-base";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { BackRecords } from "../shared/protocol-back-records";
+import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
+import type { CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, headCounts, readBranches } from "./branch-since-base";
+import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER } from "./chain/record-names";
+import { takenWorkSays } from "./chain/standing";
+import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import { cutText } from "./daemon-text";
@@ -22,9 +28,9 @@ import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
 import type { Held, RepositoryStore } from "./repositories";
-import { type BranchAsk, type BranchRead, baseDistance, blobAt, branchChanges, branchCommits, branchHead, branchName, headCounts, headStands, makeBranch, readBranches, takenWork, worktreeHead } from "./worktrees";
+import { branchName, headStands, makeBranch } from "./worktrees";
 
-/** What a read of a repository's branches (`worktrees.ts#readBranches`) asked of one work item, and what it gave. */
+/** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, and what it gave. */
 interface BranchReadOf {
   asked: BranchAsk;
   read: BranchRead;
@@ -192,7 +198,7 @@ export class ReadsSubject {
     // Every record is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const recorded = open.map((held) => this.record.readRecord(held));
     this.record.flushTimes();
-    // The branches of one repository's work items are read together, by one process where git can (`worktrees.ts#readBranches`).
+    // The branches of one repository's work items are read together, by one process where git can (`branch-since-base.ts#readBranches`).
     const reads = new Map<Held, BranchReadOf>();
     const byRepository = new Map<string, { held: Held; asked: BranchAsk }[]>();
     for (const held of open) {
@@ -231,8 +237,8 @@ export class ReadsSubject {
    * head holds no inspection, since no routing names its directory. Where that
    * `HEAD` names a branch or holds a commit made in the worktree, the work
    * item is then given its branch (`branchUp`). A work item with a branch is
-   * read through `worktrees.ts#readBranches`, and `given` is what a read of
-   * its repository's branches already asked and gave of it.
+   * read through `branch-since-base.ts#readBranches`, and `given` is what a
+   * read of its repository's branches already asked and gave of it.
    */
   async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
     // A work item from before the base commit was recorded has nothing to count from.
@@ -357,18 +363,18 @@ export class ReadsSubject {
 
   /**
    * The other work item's commit a head of the work item's branch took before
-   * its base held it (`worktrees.ts#takenWork`), with the sentence the line
-   * says of it (`chain.ts#takenWorkSays`): read against the base commit and,
-   * where the work item records one that names a commit, its base branch,
-   * which the read of where the branch stands already found (`baseNamed`,
-   * `worktrees.ts#readBranches`), so no git process of its own asks it. A
-   * base branch that names no commit, as after it was deleted, renamed or
-   * pruned, is left out, as `daemon-chain-run.ts#ChainRunSubject.chainBase` leaves the stored one out, and the
+   * its base held it (`commit-reads.ts#takenWork`), with the sentence the line
+   * says of it (`chain/standing.ts#takenWorkSays`): read against the base
+   * commit and, where the work item records one that names a commit, its base
+   * branch, which the read of where the branch stands already found
+   * (`baseNamed`, `branch-since-base.ts#readBranches`), so no git process of
+   * its own asks it. A base branch that names no commit, as after it was
+   * deleted, renamed or pruned, is left out, as `daemon-chain-run.ts#ChainRunSubject.chainBase` leaves the stored one out, and the
    * base commit alone bounds the reading. The line reads the stored base,
    * which the chain also reads until round 1's record names another: until
    * then the line and the chain's refusal read the same range, and from then
-   * on the chain reads the recorded base (`chain.ts#baseOf`) and the line
-   * still reads the stored one. It is read with the work item's
+   * on the chain reads the recorded base (`chain/standing.ts#baseOf`) and the
+   * line still reads the stored one. It is read with the work item's
    * own directory the one `decision-record.ts#workItemDirectory` finds for
    * the branch in its worktree. Null where it took none, and where git could
    * not say, which the log then says.

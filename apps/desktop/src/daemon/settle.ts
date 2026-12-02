@@ -21,7 +21,8 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { RECORD_FILE, readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record";
+import { RECORD_FILE } from "./decision-record";
+import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { rootOf } from "./records-place";
 
 /** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. */

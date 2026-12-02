@@ -8,7 +8,8 @@
 // out, which fills the name where it holds one. What the field says and which rows it shows are ./view/issue-field's
 // (`issueRows`, `issueSays`, `issueKey`, `issueToSearch`); this module draws
 // them and sends the requests.
-import type { ServerMessage, WorkItem } from "../shared/protocol";
+import type { ServerMessage } from "../shared/protocol";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, part, request, send } from "./shared";
 import { type IssueList, type IssueRead, type IssueRow, type IssueSearch, issueActive, issueKey, issueListFoot, issueListHead, issuePick, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead, issueToSearch } from "./view/issue-field";
 

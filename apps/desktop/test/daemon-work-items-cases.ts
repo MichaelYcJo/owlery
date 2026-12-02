@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type DaemonOptions } from "../src/daemon/daemon";
-import { type WorkItemLoss } from "../src/shared/protocol";
+import type { WorkItemLoss } from "../src/shared/protocol-work-item";
 import { temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, branchedByRename } from "./daemon-run";
 

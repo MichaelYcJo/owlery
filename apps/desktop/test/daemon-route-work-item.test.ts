@@ -9,12 +9,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { dayOf, routingText } from "../src/daemon/chain";
-import { RECORD_FILE, withBatchQuestion } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { dayOf, routingText } from "../src/daemon/chain/routing";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withBatchQuestion } from "../src/daemon/decision-record-text";
+import { MARKER } from "../src/shared/protocol-repository";
 import { DIRECT_NO_CHAIN } from "../src/daemon/daemon-chain-start";
 import type { PaneStart } from "../src/daemon/daemon-panes";
-import { type ClientMessage, type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { TODAY } from "./chain-run";

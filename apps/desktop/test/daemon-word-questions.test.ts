@@ -7,11 +7,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RECORD_FILE, routeRows, withBatchQuestion, withDecision, withModels, withQuestion } from "../src/daemon/decision-record";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { routeRows, withModels } from "../src/daemon/routing-declaration";
+import { withBatchQuestion, withDecision, withQuestion } from "../src/daemon/decision-record-text";
 import type { ModelChoice, StageName } from "../src/shared/stage-models";
-import { type WorkItem } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git } from "./repositories";
-import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain";
+import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { client, withWorkItems, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver } from "./daemon-run";
 
 describe("the questions an earlier build parked a work item with", () => {

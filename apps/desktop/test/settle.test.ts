@@ -7,8 +7,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER } from "../src/daemon/records-place";
 import { command, listMarkdown, readSettle } from "../src/daemon/settle";
+import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 
 const SCRIPT = join(__dirname, "..", "scripts", "settle.mjs");

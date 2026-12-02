@@ -3,7 +3,8 @@
 // its role's rules; `route`, `round`, `fix-pass` and `inspect`, which commit
 // a role's answer as the stage's record; `gate`, which runs the broad gate
 // in its turn on the machine and records a pass; and `body`, which writes
-// the pull request body's sections from the records. On the daemon's turn
+// the pull request body's sections from the records and counts its
+// screenshots' links. On the daemon's turn
 // socket `owed` tells the stage it handed, or that the stage ended where it
 // handed none, and the four that commit a role's answer tell that the stage
 // ended once the record is committed. What each reads of where it runs is
@@ -15,8 +16,12 @@ import type { RoleStage } from "../shared/protocol-roles";
 import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
-import { type ChainBase, ChainStop, ROUNDS_CEILING, type StagePrompt, type Standing, type Step, earlierRunSays, endedWith, gateBefore, gateNotRunSays, promptText, routeJudgedSays, routeJudgmentOf, stageName, standingOf, stepOwed, stoppedSays, twiceFailedWhy } from "./chain";
-import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
+import { type ChainBase, standingOf } from "./chain/standing";
+import { ChainStop, earlierRunSays, endedWith, gateNotRunSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ROUNDS_CEILING, type Standing, type Step, gateBefore, stepOwed } from "./chain/step";
+import { type StagePrompt, promptText } from "./chain/prompts";
+import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
+import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, type GateNotes, gateEnvironment, gateNotes, runListing, startGate } from "./gate";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -30,6 +35,7 @@ import type { Place } from "./stage-commit";
 import { recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
+import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
@@ -160,8 +166,8 @@ const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? 
 
 /**
  * Whether the ceiling of rounds stops the fix pass the records owe, by the
- * daemon's own rule (`chain.ts#gateBefore`): given no stored stage, since the
- * command stores none, and a run whose `judged` is true, since a pane's
+ * daemon's own rule (`chain/step.ts#gateBefore`): given no stored stage, since
+ * the command stores none, and a run whose `judged` is true, since a pane's
  * session makes the judgment of convergence itself, the rule answers the
  * ceiling or nothing. A call whose `--persons-word` names the step's round
  * is the first step of a run the person's word made, and a call whose word
@@ -184,8 +190,8 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
 }
 
 /**
- * Prints the step the records owe at the head (`chain.ts#stepOwed`), and for
- * a round, a fix pass and an inspection writes the stage's prompt and its role's
+ * Prints the step the records owe at the head (`chain/step.ts#stepOwed`), and
+ * for a round, a fix pass and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
  * bundle's workflow names it and the model in force with its rung
  * (`handed`). Where the step is a fix pass the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
@@ -266,17 +272,18 @@ async function routeModelsHere(context: CommandContext, worktree: string): Promi
 
 /**
  * Commits the orchestrator's judgment of a route left to it, read from its
- * subagent's answer (`chain.ts#routeJudgmentOf`), into the work item's
- * routing, with the step of the person's look in its record for a judgment
- * of direct on a built branch, and with the route question of the batch in
- * the same commit where the work item was handed over from an issue, as the
- * daemon's chain writes them (`stages-before-build.ts#recordRouteJudgment`), so
- * the next `owed` prints the park; and once it is committed tells the daemon
- * that the worktree's stage ended. It refuses, with nothing
- * committed, where the records owe another step and where the answer names
- * no route the orchestrator may choose. It prints the route judged, the
- * commit, and `chain.ts#routeJudgedSays`, which says that the route is asked
- * in the batch where the commit holds the route question.
+ * subagent's answer (`chain/judgments.ts#routeJudgmentOf`), into the work
+ * item's routing, with the step of the person's look in its record for a
+ * judgment of direct on a built branch, and with the route question of the
+ * batch in the same commit where the work item was handed over from an issue,
+ * as the daemon's chain writes them
+ * (`stages-before-build.ts#recordRouteJudgment`), so the next `owed` prints the
+ * park; and once it is committed tells the daemon that the worktree's stage
+ * ended. It refuses, with nothing committed, where the records owe another step
+ * and where the answer names no route the orchestrator may choose. It prints
+ * the route judged, the commit, and `chain/judgments.ts#routeJudgedSays`, which
+ * says that the route is asked in the batch where the commit holds the route
+ * question.
  */
 export async function route(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--base"]);
@@ -358,10 +365,15 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * turn ends when the command does, and the command tells the daemon how it
  * ended. Where the daemon reads the run as over the machine's load and the
  * command ended with a code or a signal, the gate runs once more, alone, as
- * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). A pass commits one run
- * block, below the sentence of the earlier run where there was one. Every
- * other end is refused with what the last run printed after the sentence,
- * which names both runs where there were two, and commits nothing.
+ * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
+ * hands the command, in `OWLERY_GATE_NOTES`, a file made for that run outside
+ * the worktree (`gate.ts#gateNotes`), and removes it once the run ends. A pass
+ * commits one run block, below the sentence of the earlier run where there
+ * was one and below the text the passing run left in its notes file. A pass
+ * whose notes hold a line the record's reader refuses is refused with the
+ * reader's sentence. Every other end is refused with what the last run
+ * printed after the sentence, which names both runs where there were two,
+ * and commits nothing.
  */
 export async function gate(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -381,7 +393,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
     passed = second;
   }
   try {
-    await recordGate(place, { head: passed.run.head, base: passed.run.base, earlier });
+    await recordGate(place, { head: passed.run.head, base: passed.run.base, earlier, notes: passed.notes });
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
     throw new Refusal(stoppedSays("gate", step.round, error.message));
@@ -391,25 +403,29 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
 
 /**
  * One run of the broad gate in its turn on the machine, alone where it is
- * the second: why it failed, or null where it passed, with what it printed,
- * and, where a first run's command ended with a code or a signal while the
- * daemon read the machine as over its load, the sentence of that earlier
- * run, so it runs once more. A run with no daemon to ask runs once.
+ * the second: why it failed, or null where it passed, with what it printed
+ * and the text it left in its notes file, and, where a first run's command
+ * ended with a code or a signal while the daemon read the machine as over
+ * its load, the sentence of that earlier run, so it runs once more. A run
+ * with no daemon to ask runs once.
  */
-async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; again: string | null }> {
+async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null }> {
   const turn = await inTurn(context, { folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone });
   let run: { command: string; head: string; base: string };
   let end: Awaited<ReturnType<typeof startGate>["ended"]>;
   let late = false;
   let ran: Ran | null = null;
   let told = false;
+  let notes: GateNotes | undefined;
+  let noted: string | null;
   try {
     try {
       run = await gateOwed(place, standing, base);
+      notes = gateNotes();
     } catch (error) {
       throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error)));
     }
-    const started = startGate({ command: run.command, cwd: worktree, env: gateEnvironment(context.env as NodeJS.ProcessEnv, null) });
+    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), [GATE_NOTES_VARIABLE]: notes.file } });
     const memory = watchMemory(started.pid);
     const limit = setTimeout(() => {
       late = true;
@@ -417,15 +433,17 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     }, context.gateLimitMs ?? GATE_LIMIT_MS);
     end = await started.ended;
     clearTimeout(limit);
+    noted = notes.read();
     told = true;
     ran = await turn.end({ exitCode: end.exitCode, peakMemory: memory.stop() });
   } finally {
+    notes?.remove();
     if (!told) await turn.end();
   }
   const failure = late ? "the command reached its time limit and was stopped" : end.error !== null ? `the command did not start: ${end.error}` : end.signal !== null ? `the signal ${end.signal} ended the command` : end.exitCode !== 0 ? `the command exited with code ${String(end.exitCode)}` : null;
   const ended = !alone && ran?.over === true ? endedWith(end, late) : null;
   const again = ended === null || ran === null ? null : earlierRunSays({ commit: run.head, ended, load: turn.load, cores: ran.cores, beside: ran.beside });
-  return { run, failure, output: end.output, again };
+  return { run, failure, output: end.output, notes: noted, again };
 }
 
 /** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. A refused call commits and tells nothing. */
@@ -453,12 +471,17 @@ export async function inspect(context: CommandContext, args: readonly string[]):
 }
 
 /**
- * Writes the two sections of a pull request's body the records give at the
- * head, the inspection section and the back's, each between its marker lines
- * (`github.ts#inspectionSection`, `#backSection`), into a file of the run folder,
- * and gives the file's path, for the session to hand to `gh`. The back is
- * composed with no entry of the ledger, since no stage of a pane's chain
- * runs in the daemon, so it says that the stages ran outside the daemon.
+ * Writes the sections of a pull request's body the records give at the
+ * head, the inspection section, the back's and, where the work item
+ * committed screenshots, the section of their links, each between its marker
+ * lines (`github.ts#inspectionSection`, `#backSection`,
+ * `shot-links.ts#shotsSection`), into a file of the run folder, and gives the
+ * file's path, for the session to hand to `gh`. The back is composed with no
+ * entry of the ledger, since no stage of a pane's chain runs in the daemon,
+ * so it says that the stages ran outside the daemon. It refuses, naming each
+ * file, and writes no file where the text leaves a file under the work
+ * item's `screenshots/` at the head without its link
+ * (`shot-links.ts#refuseUnlinked`).
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -470,7 +493,13 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
     throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}, so the body has no inspection to carry.`);
   }
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
+  const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
+  try {
+    await refuseUnlinked(at.worktree, at.head, records.directory, text);
+  } catch (error) {
+    throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/^the/u, "The")}, so Owlery writes no body.`);
+  }
   const file = join(stageFolder(context, basename(at.directory)), "pull-request-body.md");
-  writeWholeFile(file, `${inspectionSection(records)}\n\n${backSection(back, records.directory)}\n`);
+  writeWholeFile(file, text);
   return { body: file, head: at.head };
 }

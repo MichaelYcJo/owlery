@@ -4,7 +4,7 @@ import { NOT_ANSWERED_SAYS } from "../src/renderer/view/connection";
 import { HAND_OVER_OPTION, pickedForm } from "../src/renderer/view/form";
 import { ISSUE_NEEDS_RECORDS, issueActive, issueAddress, issueKey, type IssueList, issueListFoot, issueListHead, issuePick, type IssueRead, issueRefusal, issueRowHead, issueRows, ISSUES_OLDER_SAYS, issueSays, type IssueSearch, issueToRead, issueToSearch, SEARCH_OLDER_SAYS, typedIssue } from "../src/renderer/view/issue-field";
 import { issueMark } from "../src/renderer/view/work-item";
-import { type ListedIssue } from "../src/shared/protocol";
+import type { ListedIssue } from "../src/shared/protocol-github";
 import { LOGIN } from "./view-fixtures";
 
 describe("the Issue field of the New work item form", () => {

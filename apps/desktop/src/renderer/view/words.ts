@@ -2,7 +2,7 @@
 // is, a commit in short, a count with its noun, a stage's failure as a
 // sentence, a pane as its tab names it, and when the person was last here.
 // Like every module of this folder, it draws nothing.
-import { type PaneKindInfo, type SessionInfo } from "../../shared/protocol";
+import type { PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 
 /**
  * How long ago a time is, `at` and `now` being times in milliseconds: in

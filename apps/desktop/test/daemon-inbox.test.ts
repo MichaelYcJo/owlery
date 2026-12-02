@@ -12,7 +12,8 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { temporaryRepository } from "./repositories";
 import { TOKEN, NO_MARKS, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
@@ -288,7 +289,7 @@ describe("the inbox", () => {
     const made = repository();
     const { runDir, workItem } = await runFolderWithWorkItem(made, "Read again");
     const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 50, commitPollMs: 60_000 });
-    // The hello's read waits, at the one process that reads the branch's head and its counts (`worktrees.ts#readBranches`), until the release.
+    // The hello's read waits, at the one process that reads the branch's head and its counts (`branch-since-base.ts#readBranches`), until the release.
     const held = heldGit(made.base, READ_OF_THE_BRANCHES);
     const c = await client(url);
     expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();

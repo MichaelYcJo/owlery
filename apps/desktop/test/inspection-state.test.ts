@@ -7,9 +7,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type RouteAnswer, roundBase, routingText, standingOf, stepOwed } from "../src/daemon/chain";
-import { withQuestion } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
+import { roundBase, standingOf } from "../src/daemon/chain/standing";
+import { stepOwed } from "../src/daemon/chain/step";
+import { withQuestion } from "../src/daemon/decision-record-text";
+import { MARKER } from "../src/shared/protocol-repository";
 import { gateText } from "../src/daemon/inspection-records";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { type Cleanups, commitAll, commitInspection, inspectionWith, head, roundRecord, write } from "./chain-run";

@@ -4,9 +4,12 @@
 // opened over the window.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { stoppedSays } from "../src/daemon/chain";
+import { stoppedSays } from "../src/daemon/chain/says";
 import { workflowText } from "../src/daemon/records-place";
-import { JUDGED_LABEL, ROLE_STAGES, SYSTEM_DEFAULT_NAME, TAB_COLOURS } from "../src/shared/protocol";
+import { JUDGED_LABEL } from "../src/shared/protocol-route";
+import { ROLE_STAGES } from "../src/shared/protocol-roles";
+import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
+import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { git } from "./repositories";
 import type { View } from "./screenshots";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";

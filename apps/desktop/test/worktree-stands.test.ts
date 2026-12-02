@@ -118,7 +118,7 @@ describe("committing files of a worktree", () => {
     return started;
   };
   /** A body that waits for a file that never comes. */
-  const never = (made: { base: string }): string => `while [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done`;
+  const never = (made: { base: string }): string => `while [ ! -e '${join(made.base, "never")}' ] && [ -e "$0" ]; do sleep 0.2; done`;
   /** Waits until no process of the ids runs. */
   const gone = (started: () => number[]) => vi.waitFor(() => expect(started().filter(runs)).toEqual([]), { timeout: 5000, interval: 50 });
   /** How long a promise took to settle, in milliseconds, and the words it was rejected with, or null where it resolved. */

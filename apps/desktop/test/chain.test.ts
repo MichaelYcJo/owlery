@@ -18,10 +18,10 @@ import { roundBase } from "../src/daemon/chain/standing";
 import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
 import { ROUNDS_CEILING, type Standing, type Fold, gateBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
 import { changedInView, routingText, judgedRoutingText, JUDGED_ROWS } from "../src/daemon/chain/routing";
-import { routeRows } from "../src/daemon/decision-record";
+import { routeRows } from "../src/daemon/routing-declaration";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
-import type { ChainStage } from "../src/shared/protocol";
+import type { ChainStage } from "../src/shared/protocol-chain";
 import { A, B, DIRECTORY, HEADING, NAME, TODAY, closedRecord, round, roundRecord } from "./chain-run";
 
 const HEAD = "c".repeat(40);

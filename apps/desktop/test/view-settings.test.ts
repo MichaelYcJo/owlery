@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { mergePatterns, mergesHint, renameChoice, settingsBases, settingsFields } from "../src/renderer/view/settings";
-import { type Repository } from "../src/shared/protocol";
+import type { Repository } from "../src/shared/protocol-repository";
 import { PROJECT } from "./view-fixtures";
 
 describe("settingsBases", () => {

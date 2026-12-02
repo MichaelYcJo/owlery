@@ -5,10 +5,10 @@
 // is given its limit, its clock and its reading of the load. The daemon asks
 // it in process for the broad gate of its own chain, and for each command
 // that asks on the turn socket (`turn-socket.ts`). It is no turn of
-// `stage-records.ts#InTurn`, which puts the commits of one worktree in order.
+// `stage-commit.ts#InTurn`, which puts the commits of one worktree in order.
 // The queue lives in memory alone: a daemon that starts again holds none, and
 // each command that still waits asks again.
-import type { MachineWait } from "../shared/protocol";
+import type { MachineWait } from "../shared/protocol-work-item";
 
 /**
  * Where an ask stands in the order of those that wait, by what the person

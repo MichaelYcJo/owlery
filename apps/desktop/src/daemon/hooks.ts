@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { basename, dirname, join } from "node:path";
-import type { PaneKind } from "../shared/protocol";
+import type { PaneKind } from "../shared/protocol-sessions";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
 import type { PaneCommand, PaneStart } from "./daemon-panes";
 import { issueRecordSays } from "./issue-record";
@@ -176,8 +176,8 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * command in `OWLERY_CHAIN`, the work item's base in `OWLERY_BASE` where
  * the start names one, and the person's answer on the work item's route in
  * `OWLERY_ROUTE` where the start names one, as one line of JSON that
- * `chain.ts#routeAnswerOf` reads, with `"in":"pane"` where the person gave
- * it in a Claude Code pane. A pane that carries the direct head holds
+ * `chain/routing.ts#routeAnswerOf` reads, with `"in":"pane"` where the person
+ * gave it in a Claude Code pane. A pane that carries the direct head holds
  * none of the three. Where the start names the record of the issue its work
  * item was made from, a Claude Code pane is told the record's paragraph
  * (`issue-record.ts#issueRecordSays`), whatever it carries of the chain.

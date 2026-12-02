@@ -7,7 +7,7 @@
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HeavyRan } from "../shared/protocol";
+import type { HeavyRan } from "../shared/protocol-machine";
 import { LOAD_EVERY_MS } from "./machine-turns";
 
 /** The runs' file in the run folder. */

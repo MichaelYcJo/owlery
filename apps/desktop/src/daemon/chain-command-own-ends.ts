@@ -6,13 +6,13 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { basename, join, relative } from "node:path";
-import { roundNumber } from "./chain";
+import { roundNumber } from "./chain/record-names";
 import { ROUTING_FILE, workItemDirectories } from "./decision-record";
 import { routingAnswer } from "./routing-declaration";
 import { shellQuote } from "./hooks";
 import type { TurnPlace } from "./machine-turns";
 import { listed } from "./record-blocks";
-import { ROOT } from "./records-place";
+import { ROOT } from "../shared/protocol-repository";
 import { heavyCommandsOf } from "./records-migration";
 import { repositoryFileText } from "./repository-file";
 import { watchMemory } from "./heavy-runs";

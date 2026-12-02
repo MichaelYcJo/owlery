@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { branchOf, git } from "./repositories";
 import { client as chainClient, commitAll, commitInspection, roundRecord, standing, TODAY, write } from "./chain-run";
-import { judgedRoutingText, routingText, takenWorkSays } from "../src/daemon/chain";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
+import { takenWorkSays } from "../src/daemon/chain/standing";
 import { cleanups, watchedGit, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 

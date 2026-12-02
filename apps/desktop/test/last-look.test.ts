@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { LastLook } from "../src/daemon/last-look";
-import type { AskedQuestion, Chain, Decision, Look, PullRequest, Question, Inspection, SessionInfo, Unread, WorkItem, WorktreeSetup } from "../src/shared/protocol";
+import type { Look } from "../src/shared/protocol";
+import type { Chain, Inspection } from "../src/shared/protocol-chain";
+import type { Decision, Question, Unread } from "../src/shared/protocol-decisions";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { AskedQuestion, SessionInfo } from "../src/shared/protocol-sessions";
+import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { APPEARANCES, appearanceFor, lookChoice, THEME_CHOICES, THEMES } from "../src/shared/appearance";
-import { TAB_COLOURS } from "../src/shared/protocol";
+import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { ownFile } from "./own-repository";
 
 // The rules of the page's look that hold as text: a theme in an appearance is

@@ -1,9 +1,8 @@
 // The sentences a person reads of a chain: its state while a stage runs or
 // waits and where it rests, why it stopped or did not start again, and the
 // decision a stage's edit of an ignored `.env` file is recorded as, with the
-// errors that carry a stop and the lists a sentence names. `chain.ts`
-// re-exports each name the rest of the app imports.
-import type { ChainStageKind } from "../../shared/protocol";
+// errors that carry a stop and the lists a sentence names.
+import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { RoundRecord } from "../round-record";
 
 /** What stops a chain: a sentence's second half, which says why, with no capital and no full stop. */
@@ -143,7 +142,7 @@ export function ignoredSentSays(path: string): string {
 /** The `heavy:` line of a decision of the kind `local`, which marks an edit of an ignored `.env` file a stage made. */
 export const ENV_HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 
-/** What a stage did to the ignored `.env` files of its worktree, from their hashes before it and after it (`worktrees.ts#ignoredEnvFiles`): each path it made, changed or removed, in the order of its path. */
+/** What a stage did to the ignored `.env` files of its worktree, from their hashes before it and after it (`commit-reads.ts#ignoredEnvFiles`): each path it made, changed or removed, in the order of its path. */
 export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): { path: string; is: "made" | "changed" | "removed" }[] {
   const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
   return paths.flatMap((path) => {

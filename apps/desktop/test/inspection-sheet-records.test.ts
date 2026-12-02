@@ -9,10 +9,10 @@
 // agent or reaches a remote.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { refusalsText } from "../src/daemon/chain";
-import { MARKER } from "../src/daemon/records-place";
+import { refusalsText } from "../src/daemon/chain/answers";
+import { MARKER } from "../src/shared/protocol-repository";
 import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
-import type { Inspection } from "../src/shared/protocol";
+import type { Inspection } from "../src/shared/protocol-chain";
 import { type Cleanups, commitAll, commitClearedAfterAFix, commitInspection, head, roundRecord, VERSION, write } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
 

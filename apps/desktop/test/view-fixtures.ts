@@ -3,7 +3,10 @@
 // cases on, and the reading of a menu's entries without their descriptions.
 // It is no test file.
 import { type MenuEntry, type MenuRowItem } from "../src/renderer/view/menus";
-import { type CommitInfo, type HeadlessInfo, type Machine, type PaneKindInfo, type Repository, type SessionInfo, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
+import type { Machine } from "../src/shared/protocol-machine";
+import type { Repository } from "../src/shared/protocol-repository";
+import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../src/shared/protocol-sessions";
+import type { CommitInfo, WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 
 export const LOGIN: WorkItem = {
   id: 1,
