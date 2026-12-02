@@ -9,4 +9,4 @@
 
 ## Not done
 
-nothing
+- A verifying round's prompt gives the proofer no diff of a merge whose resolution cannot be read. It names the merge with why and says to read what it changed with `git show -m`. A diff of the merge against its first parent was within reach and was left out, since it holds the base's content, which `frame/design.md` H4 keeps out of the round, and git cannot print the resolution of such a merge. Only a merge of three parents and a git older than 2.36 reach it.
