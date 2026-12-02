@@ -31,3 +31,20 @@
 target: 8dc0b63374e5831d021f8e45f696f0cedab38841 against e57c5483083dffbff40e0f83d76a36508a1ca2e2
 Verdict: withheld reason: `gaps.md` *Not verified* row 1 (scenario 5 of `frame/design.md`, the case on an older Claude Code) stands open, and its premise "no older CLI stands on the build's machine" does not hold: `2.1.330` to `2.1.333` stand in `~/.local/share/claude/versions/` and `OWLERY_ROLE_CLI=<that path> pnpm run role:refusal` passes on `2.1.330`; the orchestrator runs it, closes the row as `executed` with the version it took, and regenerates the pull request body, which copies that row
 ```
+
+## Re-inspection at `4c4cc989`
+
+Commits since the withheld block's target: `78087a98` (`inspection.md`) and `4c4cc989` (`gaps.md`), both records alone, so no code changed and the earlier re-runs of the five variants and of the mutant stand for HEAD.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Row 1 of `gaps.md` *Not verified* is closed on a run of scenario 5 on Claude Code 2.1.330 (`executed`) | `gaps.md` | `git diff 8dc0b633..HEAD -- gaps.md`; my own run of the same command in the first audit | holds: the row now reads `closed`, names the command, version, commit and result (1 passed, 5 skipped), and says it is the proofer's script on that one version; my run gave the same result. |
+| The body is the records' own text at HEAD (`executed`) | `pr-body.md` | `agentic pr-body <item> --body <file> --base e57c5483 --check` | holds: exit 0. |
+| The broad gate run stands at HEAD (`executed`) | `trail/gate.md` | `git log --no-merges --name-only 453f076a..HEAD ^e57c5483` | holds: only paths under the work item's directory follow `453f076a`. |
+
+The parties still tell one story; the one disagreement, the row's premise, is repaired.
+
+```iadd
+target: 4c4cc989a04dd4d2f875b094e26aea5931a79ee1 against e57c5483083dffbff40e0f83d76a36508a1ca2e2
+Verdict: cleared
+```
