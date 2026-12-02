@@ -103,6 +103,19 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: second })).toEqual({ is: "round", round: 5, target: `${HEAD}, fixes ${B.slice(0, 7)}..${HEAD}`, from: B.slice(0, 7) });
   });
 
+  it("is a verifying round under `Inspection` `none` where the last record holds a fixed finding, a records-only fix among them, or a commit after its target changed a path outside the work item's directory, whatever the count, since no inspection confirms a close in that round's place", () => {
+    const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+    const reviewed = { ...NOTHING, inspection: "none" as const };
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
+    expect(stepOwed({ ...reviewed, rounds: fixed, count: SMALL })).toEqual(verifying);
+    expect(stepOwed({ ...reviewed, rounds: fixed, recordsOnly: [1] })).toEqual(verifying);
+    expect(stepOwed({ ...reviewed, rounds: fixed, recordsOnly: [1], count: SMALL })).toEqual(verifying);
+    const none = [round(1, closedRecord(1, `${A} against main`, { 2: "deferred #9" }))];
+    expect(stepOwed({ ...reviewed, rounds: none, changed: ["src/a.ts"], count: SMALL })).toEqual(verifying);
+    // A record with no fixed finding whose commits stayed in the directory owes no round, and the review ends.
+    expect(stepOwed({ ...reviewed, rounds: none, changed: [`${DIRECTORY}/decisions.md`], count: SMALL })).toEqual({ is: "reviewed", round: 1 });
+  });
+
   it("owes no verifying round after a last fix pass small by count: the gate, then the inspection naming each finding closed fixed, then cleared where the newest verdict on that commit confirms each (S1, S7)", () => {
     const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}`, 2: `fixed ${B}`, 3: "deferred #9" }))];
     const small = { ...NOTHING, rounds: fixed, count: SMALL, changed: ["feature.txt", `${DIRECTORY}/trail/rounds/round-1.md`] };
@@ -228,7 +241,7 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...alone, rounds: open, openQuestion: true })).toEqual({ is: "parked" });
   });
 
-  it("follows the review alone under `Inspection` `none`: the rounds and fix passes are owed as under the whole chain, and where the whole chain would owe the gate the step is `reviewed` with the last round, whatever gate's run or verdict stands", () => {
+  it("follows the review alone under `Inspection` `none`: the rounds and fix passes are owed as under the whole chain, but that a small last fix pass and a records-only fix owe their verifying round, and where the whole chain would owe the gate the step is `reviewed` with the last round, whatever gate's run or verdict stands", () => {
     const reviewed = { ...NOTHING, inspection: "none" as const };
     expect(stepOwed(reviewed)).toEqual(stepOwed(NOTHING));
     const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];

@@ -271,7 +271,10 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   them: a verifying round, on the commits after that target, which answers
  *   each close of the last record as it answers every close. A small pass is
  *   otherwise the inspection's to confirm, and a records-only fix owes
- *   neither (docs/iadd.md, "The inspection and its check").
+ *   neither (docs/iadd.md, "The inspection and its check"). Under
+ *   `Inspection` `none` no inspection confirms a close, so a `fixed`
+ *   finding, a records-only fix among them, or a commit outside the
+ *   directory owes the verifying round whatever the count.
  * - The broad gate does not hold at the branch's head (`gateHolds`): the
  *   gate, on that head.
  * - The newest verdict block of the inspection does not clear the commit
@@ -325,8 +328,11 @@ export function stepOwed(standing: Standing): Step {
     const rejected = last.findings.some((finding) => finding.close?.verdict === "rejected");
     const owed = confirmationsOwed(last, standing.recordsOnly);
     const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
-    const small = standing.count?.small === true;
-    if (rejected || ((owed.length > 0 || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+    // A small pass and a records-only fix are the inspection's to read, so a route that takes no inspection owes the round on every fixed finding, whatever the count.
+    const inspects = standing.inspection !== "none";
+    const small = inspects && standing.count?.small === true;
+    const fixed = inspects ? owed.length > 0 : last.findings.some((finding) => finding.close?.verdict === "fixed");
+    if (rejected || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
   }
   const round = last?.round ?? 0;
   if (standing.inspection === "none") return { is: "reviewed", round };
