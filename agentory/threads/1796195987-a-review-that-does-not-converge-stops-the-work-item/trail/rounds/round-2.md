@@ -25,6 +25,11 @@ which changed `daemon-chain-run.ts`, `daemon-record.ts` and `chain/settlement.ts
 or add to each close block a `location:` line naming the test file `db55cdfd` changed.
 ```
 
+```iadd
+verdict: fixed 8bf8204d
+answer: Both closes now name `45737a46`, the commit that changed the paths the findings locate (`daemon-chain-run.ts`, `daemon-record.ts`, `chain/settlement.ts`, `decision-record-text.ts`); the commit touched `round-1.md` alone.
+```
+
 ## Confirmations
 
 ```iadd
