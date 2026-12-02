@@ -53,17 +53,23 @@ not judged (`carried_by`). The arms are ten:
                 last record; a `fixed` one stands there where its own
                 `location:` names a place in the work item's own records
                 (`located_in_records`) and its commit touched them alone
-                (`records_only`), or where the commits after the last
-                record's `target:` are small by count by
+                (`records_only`), or where the commits of one parent after
+                the last record's `target:` are small by count by
                 `lib/small_change.py`, the `Small change` key's reader, and
-                the newest verdict block of `inspection.md` names it on a
-                `confirms:` line, the inspector being its reader; until
-                that line stands the finding is named in the words of
+                no merge after it owes the verifying round, and the newest
+                verdict block of `inspection.md` names it on a `confirms:`
+                line, the inspector being its reader; until that line
+                stands the finding is named in the words of
                 `CONFIRMATION_OWED`, and a `confirms:` line naming no
                 `fixed` finding of the last record is refused at its line;
-                the last record's `target:` commit is HEAD, or every commit
-                after it touches only the work item's own directory, or the
-                commits after it are small by count (`records`)
+                a merge after the target whose resolution changed a path
+                outside the work item's own directory, or cannot be read
+                (`lib/merge_resolution.py`), owes the verifying round
+                whatever the count, and then no `fixed` finding stands on a
+                `confirms:` line; the last record's `target:` commit is
+                HEAD, or every commit after it touches only the work item's
+                own directory, or the commits of one parent after it are
+                small by count and no such merge follows them (`records`)
   original      where git carries `agentory/parity.json` at HEAD and the pull
                 request changes a path outside the document roots
                 `lib/gate.py#touches_code` reads: the config's `Baseline
@@ -989,8 +995,11 @@ def channel(rounds, read_at_head=lambda finding: False, count=""):
     the refusal of a `fixed` one ending with COUNT where it is given.
     `records` passes it a `fixed` finding located in the work item's own
     records alone whose commit touched them alone, and each `fixed` one
-    where the commits after the last record are small by count, which the
-    inspector reads at HEAD, and hands it as COUNT why those commits are not
+    where the commits of one parent after the last record are small by
+    count and no merge after it owes the verifying round (a merge whose
+    resolution changed a path outside the work item's directory, or cannot
+    be read, owes it whatever the count), which the inspector reads at HEAD
+    in the first case, and hands it as COUNT why those commits are not
     small. A `deferred` finding owes nothing."""
     problems = []
     by_number = {r.number: r for r in rounds}

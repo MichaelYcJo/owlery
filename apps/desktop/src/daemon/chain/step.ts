@@ -258,8 +258,11 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   the branch's own after its target changed a path outside the work
  *   item's directory (`Standing.changed`), or a merge after it whose
  *   resolution changed such a path or cannot be read (`Standing.resolved`):
- *   a verifying round, on the commits after that target. A merge git made
- *   owes none.
+ *   a verifying round, on the commits after that target, whatever their
+ *   count: the order reads no `Small change` bound, so a last pass the
+ *   pull request check takes as small by count, and leaves to the
+ *   inspector's confirmation, owes the round here. A merge git made owes
+ *   none.
  * - The broad gate does not hold at the branch's head (`gateHolds`): the
  *   gate, on that head.
  * - The newest verdict block of the inspection does not clear the commit
