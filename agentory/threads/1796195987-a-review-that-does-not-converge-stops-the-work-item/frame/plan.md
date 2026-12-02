@@ -74,4 +74,4 @@ No migration, no new environment variable and no new dependency. A chain an olde
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading of the frame against the issue propose? 1 proposal; 1 agree, 0 agree with a change, 0 reject. | The frame at `9cf3fa2f`, read against #538's *Asked* order and its four *Done when* items: the three stops run the settlement first (phase 1, phase 2), a settled finding carries its grounds and stays out of the heavy decision, an unsettled one reaches the pull request as `deferred` under one heavy decision, and the cases and `docs/architecture.md` hold the order. The proposal: fold the framer's candidate of giving the settlement the work item's own cost from the ledger into phase 1, as cheap and inside the issue's scope (`CLAUDE.md` *Framing and research*); the framer folded it at `9c557e26`. Q1 and Q2 of `frame/questions.md` stand on their defaults (a). | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
