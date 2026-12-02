@@ -2,7 +2,7 @@
 
 | Axis | Answer |
 |---|---|
-| Review | straight to the PR |
+| Review | review rounds, then the inspection |
 | Destination | open the pull request |
 | Implementation | crafter |
 | Automation | yes |
@@ -29,5 +29,7 @@ The owner on 2026-12-03, after every work item of the batch had merged and #671,
 - **Review: straight to the PR**: the change is expected in a test file; where the cause stands in `apps/desktop/src/`, the orchestrator reads the build's account and routes a round.
 - **Destination: a pull request into the release branch**; **Automation: yes**, as *Under agentic* gives every item; **Merge: the orchestrator**, from the owner's answer on the merge.
 - **Branch:** cut from `origin/release/v0.3.3` at `652d060a` on 2026-12-03.
+
+**Changed on 2026-12-03, after the build's first run:** the crafter found the cause in the app, not in the case. The Settings dialog's `close` listener (`apps/desktop/src/renderer/app-settings.ts:194-197`) clears the requests it waits on without checking whether the dialog stands open again. A late `close` event of the first Save, delivered at a frame after the dialog reopened and the second Save sent its requests, drops both answers. This was shown on the built app with the frames held (3 of 3; control 3 of 3 closed). It is the defect #328 guarded in the form's, the work item dialogs' and the records' listeners (`if (<dialog>.open) return;`). So the work changes `apps/desktop/src/`, and *Review* moves from straight to the PR to review rounds: a proofer's round reads the change of the app, and the inspection follows. This is as the row's own reason foresaw.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.47.1.
