@@ -1855,7 +1855,8 @@ def records(
     until it stands, the finding is named at its line in the words of
     `CONFIRMATION_OWED`. A merge whose resolution changed a path outside
     the work item's directory, or cannot be read, owes a verifying round
-    whatever the count. A `confirms:` line of that block that names no
+    whatever the count, and then no finding of the last record is owed a
+    `confirms:` line. A `confirms:` line of that block that names no
     finding of the last record reading `fixed <commit>` is refused at its
     line. Those two go to OWED where it is given, since the inspector writes
     them after the gate's run, and to the problems otherwise. The reading
@@ -1903,6 +1904,10 @@ def records(
         # owes one whatever the count (`follows`).
         found = follows(root, last.target, base, item, merges_only=True)
     count = "" if tail is None or held else small.said(tail)
+    if found is not None and found[0] in ("merge", "unreadable"):
+        # The merge owes the verifying round whatever the count, so no
+        # `fixed` finding of the last record is the inspector's to confirm.
+        held = False
     problems.extend(channel(rounds, lambda f: in_records(f) or held, count))
     if found is not None and not (held and found[0] == "after"):
         problems.append(
