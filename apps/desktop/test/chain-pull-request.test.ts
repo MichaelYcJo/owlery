@@ -680,7 +680,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     const at = head(a.worktree);
     // The hook holds the change's commit, past `routeCommitted`'s read of the pull request, until the case lets it go.
     const [started, go] = [join(stood.made.base, "hook-started"), join(stood.made.base, "hook-go")];
-    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done`);
+    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     onOwlChain(stood.made.repo);
     const before = noting.started.length;
     c.send({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });

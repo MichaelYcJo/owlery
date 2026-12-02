@@ -38,13 +38,13 @@ const NOT_STARTED: Reached = { state: "no-agent", note: "Not started", label: "N
 /** The crafter's place not started where the routing's `Implementation` row names the session: the person's session builds the work, and no crafter of the daemon's starts. It has not started, as `NOT_STARTED` has not. */
 const YOUR_SESSION: Reached = { state: "no-agent", note: "Your session", label: "Your session builds the work", since: null, text: null };
 
-/** How far a role came by what the work item's records say, for the crafter by the branch's commits, and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
+/** How far a role came by what the work item's records say; for the crafter by the branch's commits that are not the records' alone (`WorkItem.buildCommits`), so a branch that holds commits of the records alone has not started its build, and by every commit of the branch (`WorkItem.newCommits`) where the daemon sent no such count or a null one; and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
 function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached {
   switch (role) {
     case "framer":
       return recorded.framed ? { state: "finished", note: "Framed", label: "Framed", since: null, text: null } : NOT_STARTED;
     case "crafter": {
-      const commits = workItem.newCommits ?? 0;
+      const commits = workItem.buildCommits ?? workItem.newCommits ?? 0;
       if (commits < 1) return NOT_STARTED;
       const note = counted(commits, "commit", "commits");
       return { state: "finished", note, label: note, since: null, text: null };

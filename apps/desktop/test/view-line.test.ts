@@ -55,6 +55,8 @@ describe("inboxLine", () => {
     expect(inboxLine({ ...LOGIN, newCommits: 3 }, [], KINDS).commits).toBe("3 new commits");
     expect(inboxLine({ ...LOGIN, newCommits: 0 }, [], KINDS).commits).toBe("");
     expect(inboxLine({ ...LOGIN, newCommits: null }, [], KINDS).commits).toBe("");
+    // A commit of the records is news of the work item: the line counts every commit, whatever the count of the build's commits (#570 S7).
+    expect(inboxLine({ ...LOGIN, newCommits: 3, buildCommits: 0 }, [], KINDS).commits).toBe("3 new commits");
   });
 });
 
@@ -560,6 +562,9 @@ describe("gainedSince and lineBadge", () => {
     expect(gainedSince({ ...LOGIN, newCommits: 3 }, before)).toBe(2);
     expect(lineBadge({ ...LOGIN, newCommits: 3 }, before)).toBe("2 new");
     expect(lineBadge({ ...LOGIN, newCommits: 2 }, before)).toBe("1 new");
+    // The badge counts every commit since the look, a commit of the records among them, whatever the count of the build's commits (#570 S7).
+    expect(gainedSince({ ...LOGIN, newCommits: 3, buildCommits: 0 }, before)).toBe(2);
+    expect(lineBadge({ ...LOGIN, newCommits: 3, buildCommits: 1 }, look([{ ...LOGIN, newCommits: 1, buildCommits: 1 }]))).toBe("2 new");
   });
 
   it("counts every commit of a work item the look does not hold, which was made since", () => {

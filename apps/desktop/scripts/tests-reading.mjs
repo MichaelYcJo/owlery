@@ -41,16 +41,31 @@ const SIZE_CASE = "apps/desktop/test/file-sizes.test.ts";
 const CITATIONS_CASE = "apps/desktop/test/citations.test.ts";
 
 /**
+ * The command's own places and the cases that read each: `SIZE_CASE` for each
+ * folder of `FOLDERS`, and `CITATIONS_CASE` for each place of `CASE_READS`.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+const OWN_WITHIN = (() => {
+  /** @type {Record<string, string[]>} */
+  const within = {};
+  for (const folder of FOLDERS) (within[folder] ??= []).push(SIZE_CASE);
+  for (const place of CASE_READS) (within[place] ??= []).push(CITATIONS_CASE);
+  return within;
+})();
+
+/**
  * The test files under `desktop` that read `paths`, each from `top`, once each
  * and sorted: those vitest's graph lists for the paths, those each map of
  * `readers` names for a path, and those `within` names for a place a path is
- * or stands under. Each path and each place is from `top`.
+ * or stands under. Each path and each place is from `top`. Where `readers` or
+ * `within` is not given, it is the command's own: the two maps of
+ * `scripts/suite-reads.mjs`, and `OWN_WITHIN`.
  *
  * @param {readonly string[]} paths
- * @param {{ desktop: string, top: string, readers: readonly Readonly<Record<string, readonly string[]>>[], within: Readonly<Record<string, readonly string[]>> }} where
+ * @param {{ desktop: string, top: string, readers?: readonly Readonly<Record<string, readonly string[]>>[], within?: Readonly<Record<string, readonly string[]>> }} where
  * @returns {Promise<string[]>}
  */
-export async function testsReading(paths, { desktop, top, readers, within }) {
+export async function testsReading(paths, { desktop, top, readers = [SUITE_READERS, SCRIPT_READERS], within = OWN_WITHIN }) {
   // The loader `runner` reads the configuration in place, where the default one writes a bundle of it under `node_modules`.
   const vitest = await createVitest("test", { root: desktop, related: paths.map((path) => resolve(top, path)), watch: false, run: true, cache: false, configLoader: "runner" });
   try {
@@ -64,10 +79,6 @@ export async function testsReading(paths, { desktop, top, readers, within }) {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  /** @type {Record<string, string[]>} */
-  const within = {};
-  for (const folder of FOLDERS) (within[folder] ??= []).push(SIZE_CASE);
-  for (const place of CASE_READS) (within[place] ??= []).push(CITATIONS_CASE);
-  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP, readers: [SUITE_READERS, SCRIPT_READERS], within });
+  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP });
   for (const file of files) process.stdout.write(`${file}\n`);
 }

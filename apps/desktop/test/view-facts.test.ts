@@ -206,6 +206,8 @@ describe("ahead", () => {
 
   it("says the count of the commits since the cut, alone, where no base branch is recorded", () => {
     expect(ahead({ ...LOGIN, baseBranch: null, newCommits: 3 })).toEqual({ sentence: "3 commits ahead", fact: "3 ahead" });
+    // The count is of every commit, a commit of the records among them, whatever the count of the build's commits (#570 S7).
+    expect(ahead({ ...LOGIN, baseBranch: null, newCommits: 3, buildCommits: 1 })).toEqual({ sentence: "3 commits ahead", fact: "3 ahead" });
   });
 
   it("says no count where the daemon read none: the base branch alone as the fact, and that nothing is recorded where there is neither", () => {
@@ -296,6 +298,8 @@ describe("commitLines", () => {
     expect(commitLines({ ...LOGIN, newCommits: 25, commits: three }, 0, NOW)?.foot).toBe("22 more commits");
     expect(commitLines({ ...LOGIN, newCommits: 4, commits: three }, 0, NOW)?.foot).toBe("1 more commit");
     expect(commitLines({ ...LOGIN, newCommits: null, commits: three }, 0, NOW)?.foot).toBe("");
+    // The list holds commits of the records too, so the foot counts every commit, whatever the count of the build's commits (#570 S7).
+    expect(commitLines({ ...LOGIN, newCommits: 25, buildCommits: 4, commits: three }, 0, NOW)?.foot).toBe("22 more commits");
   });
 
   it("says that the branch holds no commit where it holds none", () => {

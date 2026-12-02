@@ -1,0 +1,13 @@
+# Questions for the planner: the pull request check reads the kind: and recurs: lines of a finding (#546)
+
+The judgments the ticket left open that the tree answered, each with where its grounds stand:
+
+- The spelling of the two lines: `frame/design.md` *Grounding*, "The spelling".
+- What of AgenticSeal 0.45.0's reader Owlery takes: `frame/plan.md` *Alternatives considered*, the rows from "Take `kind:` and `recurs:` into both readers" to "Replace the two readers with one".
+- Whether the check reads what a `recurs:` line names: `frame/plan.md` *Alternatives considered*, the two `recurs:` rows.
+- How the pin meets the second *Done when* item, whichever of #546 and #570 merges first: `frame/plan.md` *Alternatives considered*, the four pin rows, and *Overlap with the release*, the row of #570.
+- Which other lines a 0.45.0 session writes that the check refuses, and why they stay out: `frame/design.md` *Grounding*, "Which lines 0.45.0 writes that Owlery refuses", and *Scope*, out.
+
+| # | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|
+| Q1 | May the orchestrator merge this work item's own pull request into the release branch while its `inspection` check refuses only the `kind:` and `recurs:` lines of this work item's own round records? The check cannot read them: the workflow runs the reader at the ref its pin names, never the pull request's own `pr-check/` (`frame/design.md` *Grounding*, "The workflow comes from the pull request's merge commit"). No ref the pin can name holds the new reader until this pull request merges. Every finding a 0.45.0 proofer writes carries `kind:` ("Every finding of a 0.45.0 proofer carries `kind:`"). Neither the tree nor a probe can answer this: `routing.md` *Why this way* quotes the owner's delegation of the merge, which holds "once the inspector cleared it and every check on its head passed", and only the owner can widen it. | a person | **Yes**: the orchestrator merges once the inspector cleared the work and two runs agree. The head's own check, `python3 pr-check/skills/code-review/scripts/chain_check.py --baseline origin/<the release branch>` run at the head without `--post`, exits 0. And each refusal of the GitHub check stands at a `kind:` or `recurs:` line. Every other work item of the release can then pass its check after its next merge of the base. **No**: the orchestrator leaves this merge to the owner. Every other work item whose rounds a 0.45.0 session wrote keeps a failing `inspection` check until the owner merges this one. | No. The delegation stands as written, and the orchestrator reports this pull request to the owner with the two runs' results. | open |

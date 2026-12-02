@@ -88,12 +88,18 @@ describe("copyIncluded", () => {
     expect(await copyIncluded(repo, worktree)).toEqual({ copied: [], copiedCount: 0, failed: [], failure: null });
   });
 
-  // Each of the 501 paths is cloned by a process of its own, twice, so the case takes longer than the default five seconds on a loaded machine.
-  it("lists 500 of the paths it copied and of those it could not, and counts every one it copied", { timeout: 30_000 }, async () => {
+  // The case's bound is set from what it waits for: two copies of each of its paths, each copy starting one `cp` and making,
+  // writing and renaming a staging folder. On 2026-12-02, at loads from 3.5 to 5.0 on the owner's Mac, the case took 4.0 s to
+  // 5.0 s, about 4 to 5 ms a copy, with its temporary folder where Spotlight indexes and where it does not (issue #448). The
+  // runner took up to fourteen times the Mac's time for a case that starts processes (docs/testing.md *`check` on GitHub*),
+  // so each copy is given 75 ms.
+  const PATHS = 501;
+  const COPY_MS = 75;
+  it("lists 500 of the paths it copied and of those it could not, and counts every one it copied", { timeout: 2 * PATHS * COPY_MS }, async () => {
     const { repo, worktree, base } = repositoryWithIgnoredFiles();
     writeFileSync(join(repo, ".gitignore"), "*.log\n");
     writeFileSync(join(repo, ".worktreeinclude"), "*.log\n");
-    const names = Array.from({ length: 501 }, (_, at) => `f${String(at).padStart(3, "0")}.log`);
+    const names = Array.from({ length: PATHS }, (_, at) => `f${String(at).padStart(3, "0")}.log`);
     for (const name of names) writeFileSync(join(repo, name), "x\n");
     const copy = await copyIncluded(repo, worktree);
     expect([copy.copied, copy.copiedCount, copy.failed]).toEqual([names.slice(0, 500), 501, []]);

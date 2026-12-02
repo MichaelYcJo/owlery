@@ -151,17 +151,29 @@ function above(stood: string): string {
  * The text of a work item's `trail/gate.md` with one run more: the heading
  * `# Broad gate: <work item>` where no record stands, then what stands,
  * unchanged, then the sentence of an earlier run where one is given
- * (`chain/says.ts#earlierRunSays`), and below them one run block that names the
- * head the gate passed on against the base's commit. `before` is the file
- * as it stands, or null.
- * It throws, saying which, where the reader refuses a line of what stands,
- * where the head or the base is no commit's hash, and where the reader would
- * not read the run below what stands.
+ * (`chain/says.ts#earlierRunSays`), then the notes the run's command left
+ * (`gate.ts#gateNotes`) with their ending line ends cut, where any text is
+ * left of them, and below them one run block that names the head the gate
+ * passed on against the base's commit. `before` is the file as it stands,
+ * or null.
+ * It throws, saying which, where the reader refuses a line of what stands or
+ * of the notes, where the notes hold a run block, where the head or the base
+ * is no commit's hash, and where the reader would not read the run below
+ * what stands.
  */
-export function gateText(before: string | null, workItem: string, run: { head: string; base: string }, earlier: string | null = null): string {
+export function gateText(before: string | null, workItem: string, run: { head: string; base: string }, earlier: string | null = null, notes: string | null = null): string {
   const refused = refusedAt(before === null ? [] : readGate(before).refusals, `${GATE_FILE} holds a line Owlery cannot read`);
   if (refused !== null) throw new Error(refused);
-  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${assemble([["run:", `${run.head} against ${run.base}`]], [RUN_BLOCK])}`;
+  const noted = (notes ?? "").replace(/[\r\n]+$/u, "");
+  if (noted !== "") {
+    const got = readGate(noted);
+    const unread = refusedAt(got.refusals, "the notes the broad gate's command left hold a line Owlery cannot read");
+    if (unread !== null) throw new Error(unread);
+    // A run block among the notes would read as a run the gate passed, which only the exit of Owlery's own run of the command writes.
+    const [forged] = got.runs;
+    if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
+  }
+  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${assemble([["run:", `${run.head} against ${run.base}`]], [RUN_BLOCK])}`;
   // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);

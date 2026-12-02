@@ -244,8 +244,8 @@ function writeGhStandIn(folder: string): void {
       // A call's answer is keyed by its `pr` subcommand, and `gh repo view`'s by `repo`.
       'k=$2; if [ "$1" = repo ]; then k=repo; fi',
       'a="$d/answer-$k"',
-      // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted.
-      'until mkdir "$d/lock" 2>/dev/null; do sleep 0.01; done',
+      // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
+      'until mkdir "$d/lock" 2>/dev/null; do [ -e "$0" ] || exit 1; sleep 0.01; done',
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',

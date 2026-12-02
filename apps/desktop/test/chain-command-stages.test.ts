@@ -299,6 +299,31 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: before });
   });
 
+  it("gives the broad gate's command `OWLERY_GATE_NOTES`, a file that does not stand when it starts, in a folder of its own outside the worktree, refuses a run whose text there holds a line the reader refuses with the reader's sentence, commits the text directly above the run block once the reader takes it, and removes the file and its folder after each run (H3, S8)", async () => {
+    // The command says in `$HOME` where its notes file is and whether it stood, and writes into it the note `$HOME/note` holds.
+    const on = await commandOn(cleanups, { gate: 'if [ -e "$OWLERY_GATE_NOTES" ]; then echo stood >> "$HOME/stood"; fi; echo "$OWLERY_GATE_NOTES" >> "$HOME/files"; cat "$HOME/note" > "$OWLERY_GATE_NOTES"' });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const before = head(on.repo);
+    writeFileSync(join(on.folder, "note"), "A note.\n<!-- hidden -->\n");
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment")}\n` });
+    expect(head(on.repo)).toBe(before);
+    expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
+
+    writeFileSync(join(on.folder, "note"), "The file `a.test.ts` failed in the whole run and passed alone.\n\n");
+    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, commit: before });
+    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(`# Broad gate: ${basename(DIRECTORY)}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n\`\`\`iadd\nrun: ${before} against ${on.main}\n\`\`\`\n`);
+    const files = read(join(on.folder, "files")).trim().split("\n");
+    expect(files).toHaveLength(2);
+    expect(new Set(files).size).toBe(2);
+    for (const file of files) {
+      expect(file.startsWith(`${on.repo}/`)).toBe(false);
+      expect([existsSync(file), existsSync(dirname(file))]).toEqual([false, false]);
+    }
+    expect(existsSync(join(on.folder, "stood"))).toBe(false);
+  });
+
   it("asks the daemon for a turn on the machine before it runs the broad gate: it says it waits while another heavy command holds the turn and starts the command once that ends, and where no daemon answers it runs the gate at once and says so", async () => {
     const owesGate = async (on: Awaited<ReturnType<typeof commandOn>>): Promise<void> => {
       await on.said(["start"]);
@@ -407,7 +432,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
       return turns;
     };
     // The gate runs in this process with no daemon to stop it, so its wait for `go` also ends once the cleanup has removed `$HOME`.
-    const once = await commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then exit 0; fi; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3' });
+    const once = await commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3' });
     const turns = await answering(once, 20_000);
     const gate = once.run(["gate"]);
     await until(() => (existsSync(join(once.folder, "gate.failed")) ? true : undefined));
@@ -428,7 +453,9 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(end.code, end.err).toBe(0);
     const record = read(join(once.repo, DIRECTORY, "trail/gate.md"));
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
-    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\n`);
+    // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
+    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`iadd\nrun: `);
+    expect(record).not.toContain("The first run failed.");
 
     load.now = 9;
     const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3" });

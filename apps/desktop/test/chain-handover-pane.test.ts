@@ -193,7 +193,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const { adapter, started } = noted(handed());
     const { c, made } = await handing(adapter, { setupCommandFor });
     const go = join(made.base, "setup-go");
-    const command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
     c.send({ type: "createWorkItem", requestId: 500, repo: made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [ISSUE.number], handOver: true, route: { route: "inspection", destination: "stop" }, setupCommand: command });
     const id = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? m.workItems : [])).find((item) => item.issue?.number === ISSUE.number)?.id);
@@ -223,7 +223,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const { session } = await c.message("started", (m) => m.requestId === 2);
     d.agentEvent(session.id, "UserPromptSubmit", {});
     const go = join(made.base, "setup-go");
-    const command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
@@ -252,7 +252,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     await c.until(() => (started.length === 1 ? true : undefined));
     // While the frame runs, the person runs the worktree's setup again, so the setup alone holds the chain when the frame ends.
     const go = join(made.base, "setup-go");
-    const command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));
@@ -354,7 +354,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const id = await hand("inspection");
     await c.until(() => (started.length === 1 ? true : undefined));
     const go = join(made.base, "setup-go");
-    const command = `while [ ! -e '${go}' ]; do sleep 0.05; done`;
+    const command = `while [ -d '${made.base}' ] && [ ! -e '${go}' ]; do sleep 0.05; done`;
     writeFileSync(join(made.repo, ".worktreesetup"), command);
     c.send({ type: "runSetup", requestId: 3, workItemId: id, cols: 80, rows: 24, setupCommand: command });
     await c.until(() => (c.workItem(id)?.setup?.state === "running" ? true : undefined));

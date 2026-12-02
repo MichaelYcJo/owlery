@@ -144,6 +144,8 @@ export interface WorkItem {
   behindBase: number | null;
   /** How many commits the branch holds after `baseCommit`, the base's own among them once the base was merged in, or null where the daemon has read none. */
   newCommits: number | null;
+  /** How many of the commits `newCommits` counts are not the records' alone, read at the same commit. A commit is the records' alone where it changes at least one path and every path it changes stands under the work item's directory, the one `daemon/decision-record.ts#workItemDirectory` finds for the branch in its worktree: a merge is read against its first parent, and a moved file as the path it left and the path it took. It equals `newCommits` where the worktree holds no such directory. Null where the daemon read the head and git could not give the commits' paths, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build. A client reads an absent or null field as `newCommits`. The daemon reads it once for each head, with the other facts it reads where the head moved, keeps it in memory with them and stores none of it. An archived work item keeps the value of the last read. The look keeps none, and it is no change of the work item since a look. */
+  buildCommits?: number | null;
   /** The commits the branch holds after `baseCommit`, newest first, 20 at most, or null where the daemon has read none. */
   commits: CommitInfo[] | null;
   /** Null where the daemon has read none. */
