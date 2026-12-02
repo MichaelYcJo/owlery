@@ -56,3 +56,17 @@ Verdict: withheld reason: `pr.md` does not hold the list `skills/code-review/orc
 target: eced50ef against e57c5483
 Verdict: cleared
 ```
+
+Re-audit at `29e3e2f9` after the merge of the base (`5f460565`, which brought #579):
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge changed no path of this work | `e6d83005` | `git show --remerge-diff e6d83005` | holds: empty, a clean merge (executed). The paths between `eced50ef` and HEAD outside the work item are the base's (workflow, `pr-check/`, `record-blocks`, `suite-reads.mjs`), none of them a path of this diff (executed) |
+| The broad gate passed at the merge, and only records follow | `trail/gate.md`, `run: e6d83005 against 5f460565` | `git log --ignore-submodules=none --no-merges --name-only e6d83005..HEAD ^5f460565` | holds: `gaps.md` and `trail/gate.md` alone (executed) |
+| The body is the records' own text | the rewritten body file | `agentic pr-body <item> --body <file> --base 5f460565 --check` | holds: exit 0 (executed) |
+| The work's diff against the new base is the same | `git diff --stat 5f460565...HEAD` | read | holds: the four test files of the earlier audits and the work item's records (read). No claim's coordinate was touched, so none is re-run |
+
+```iadd
+target: 29e3e2f9 against 5f460565
+Verdict: cleared
+```
