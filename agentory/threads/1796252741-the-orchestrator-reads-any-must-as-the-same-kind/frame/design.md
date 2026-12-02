@@ -71,7 +71,8 @@ Nothing else changes: the answer's blocks and their keys stay as they stand. The
 
 ## Rule changes
 
-None. The rule stands in the definition, `apps/desktop/role-bundle/agents/orchestrator.md`, which the policy root does not hold, and the policy documents that name the judgment (`docs/architecture.md` *Code runs the order, the orchestrator judges*, `docs/iadd.md` *A work item's route*) say that the weighing is the definition's and restate no condition of it (*Grounding*, the search). A place that restated it would be a gap for the settle to name.
+- nothing
+  why: The rule stands in the definition, `apps/desktop/role-bundle/agents/orchestrator.md`, which the policy root does not hold, and the policy documents that name the judgment (`docs/architecture.md` *Code runs the order, the orchestrator judges*, `docs/iadd.md` *A work item's route*) say that the weighing is the definition's and restate no condition of it (*Grounding*, the search). A place that restated it would be a gap for the settle to name.
 
 ## Removes
 
