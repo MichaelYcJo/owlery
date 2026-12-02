@@ -566,6 +566,18 @@ describe("what a chain does at the step `inspection`", () => {
     expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, 3, DAEMON)).toEqual({ is: "inspect", carried: null });
   });
 
+  it("owes the ruling of an undecided verdict before the inspection that names the findings owed a confirmation, and past the ceiling offers `cleared` and `withheld` alone with the question carried, the owed findings still named by the step (S18)", () => {
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
+    const undecided = [verdict("undecided"), verdict("undecided"), verdict("undecided")].map((each) => ({ ...each, commit: HEAD }));
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    const gated = { ...NOTHING, rounds: fixed, count: SMALL, gateCommit: HEAD, inspected: HEAD, verdictCommit: HEAD, verdicts: undecided, carried };
+    // No round is owed for an undecided verdict, and the step is the inspection with the finding owed.
+    expect(stepOwed(gated)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 4, owed: ["round-1#1"] });
+    // At that step the ruling comes first, with `defer` offered; once ruled, the inspector is offered two verdicts and the carried question.
+    expect(inspectionBefore({ verdicts: undecided, unruled: true, carried }, CEILING, DAEMON)).toMatchObject({ is: "ruling", defers: true });
+    expect(inspectionBefore({ verdicts: undecided, unruled: false, carried }, CEILING, DAEMON)).toEqual({ is: "inspect", carried });
+  });
+
   it("keeps a pane's chain as it is: the inspector offered all three verdicts and no ruling owed, whatever the standing holds (#538, Alternatives row 11a)", () => {
     const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
     const PANE = { settles: false };
@@ -603,6 +615,33 @@ describe("the order after the person's change of the route in the work item's vi
     const inspection = changedInView(judged, { route: "inspection", destination: "pull-request" }, "The person reads the copy.", TODAY);
     expect([routeRows(inspection)?.left, inspection.includes("```iadd\nroute:")]).toEqual([null, false]);
     expect(stepOwed(standingOf(inspection))).toEqual({ is: "gate", round: 0, head: HEAD });
+  });
+});
+
+describe("a fix pass after a settlement (#538, with S17)", () => {
+  const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+  /** Round 1 after its settlement deferred finding 1 and the fix pass closed finding 2 `fixed`. */
+  const left = (close: string): Standing["rounds"] => [round(1, closedRecord(1, `${A} against main`, { 1: "deferred decision 4", 2: close }))];
+
+  it("owes the gate and the inspection, naming the finding left to fix alone and not the one deferred, and no round, where the pass is small by count; and the round where the pass is over the bound or the settlement rejected a finding, whatever the count (S17)", () => {
+    const rounds = left(`fixed ${B}`);
+    const small = { ...NOTHING, rounds, count: SMALL, changed: ["feature.txt", `${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-1.md`] };
+    expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD });
+    const gated = { ...small, gateCommit: HEAD, inspected: HEAD };
+    expect(stepOwed(gated)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#2"] });
+    expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#2"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
+    // Over the bound the pass owes the round, which is round 2 as after any round.
+    expect(stepOwed({ ...small, count: OVER })).toEqual(verifying);
+    expect(stepOwed({ ...small, count: null })).toEqual(verifying);
+    // The settlement's `reject` closes a finding `rejected`, which owes the round whatever the count.
+    expect(stepOwed({ ...small, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: "rejected", 2: `fixed ${B}` }))] })).toEqual(verifying);
+  });
+
+  it("owes the settlement's own commit no round and no count where it changed the work item's directory alone and the deferral closed each finding, and owes no confirmation of a finding deferred (S17)", () => {
+    const rounds = left("deferred decision 4");
+    const settled = { ...NOTHING, rounds, count: null, changed: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-1.md`] };
+    expect(stepOwed(settled)).toEqual({ is: "gate", round: 1, head: HEAD });
+    expect(stepOwed({ ...settled, gateCommit: HEAD, inspected: HEAD })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: [] });
   });
 });
 

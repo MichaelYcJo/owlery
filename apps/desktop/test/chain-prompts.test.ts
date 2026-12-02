@@ -4,7 +4,7 @@
 // the inspection's. Each case calls the prompt with the facts a stage starts
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
-import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
@@ -416,6 +416,19 @@ describe("the inspection's prompt", () => {
     expect(none).not.toContain("carried these questions");
     // Before the ceiling and in a pane, the prompt names neither.
     for (const offered of [inspectionPrompt(given), inspectionPrompt({ ...given, carried: null })]) expect(offered.shown).not.toContain("ceiling of rulings");
+  });
+
+  it("names the findings owed a confirmation and offers `cleared` and `withheld` alone with each carried question, in one prompt: the confirms line and the owed list, then the question's lines, then the paths (S18)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    const lines = inspectionPrompt({ ...given, owed: ["round-2#1"], carried }).shown.split("\n");
+    const alone = "The inspector's ceiling of rulings is past, so your verdict is `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone: a verdict of `undecided` fails your stage, and Owlery writes no verdict of it.";
+    const owedAt = lines.indexOf(`- ${CONFIRMS_OWED_LINE} \`round-2#1\``);
+    expect(owedAt).toBeGreaterThan(-1);
+    expect(lines.slice(owedAt, owedAt + 3)[1]).toBe("");
+    expect(lines[owedAt + 2]).toContain("`confirms: round-<N>#<n>`");
+    expect(lines.indexOf(alone)).toBeGreaterThan(owedAt + 2);
+    expect(lines).toContain("- Decision 3: Does run 3 read the frame as the build does?");
+    expect(lines.indexOf("The branch changed these paths since it left its base:")).toBeGreaterThan(lines.indexOf(alone));
   });
 
   it("offers `defer` in the ruling's form, and the rule that carries a question to the person, where `defers` is given, and offers it nowhere else (#538 scenario 13)", () => {
