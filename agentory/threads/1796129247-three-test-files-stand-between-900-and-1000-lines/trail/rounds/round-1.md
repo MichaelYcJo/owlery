@@ -39,6 +39,13 @@ The attribution line that `pr.md:6` holds stays below these lines as it stands. 
 
 Where the repository's language keys differed, `pr.<lang>.md` would owe the same lines. `agentory/config.json` names English for both keys, so no `pr.<lang>.md` stands and the fix owes none.
 
+```iadd
+verdict: fixed 7922bdb5
+answer: The orchestrator's pull request body now quotes Q1 of `frame/questions.md`: its `Question` cell, its `Default until answered` cell and option (a) of its `Options & what each implies` cell, so the body says that the second *Done when* is met for `chain-judgments.test.ts` alone and that the two `pty` files past their budget go to #630. `agentic pr-body` composed the body from it with no refusal. The change touches the work item's records alone, so the inspector reads it.
+location: `agentory/threads/1796129247-three-test-files-stand-between-900-and-1000-lines/pr.md`
+```
+
+
 ## Confirmations
 
 What matched: the cuts are moves (S3). A comparison of each base file's lines at `5caba7c8` with the lines of the files cut from it at the target, with a leading `export ` taken off, treats each side as a multiset. For `chain-run.ts`, the only base lines no cut file holds are the seven lines of the old opening comment and the import of `node:path`. For `chain-judgments.test.ts` they are three import lines, and for `repositories.test.ts` one import line. The added lines are import lines, the new opening comments and layer lines, blank lines, and the repeated `describe("a work item's chain", { timeout: 60_000 }, ...)` and `describe("RepositoryStore", ...)` openings and their closings under *Scope* item 5. They also include the repeated `cleanups`, `afterEach` and `builtWork` lines with which `chain-judgments-route.test.ts` builds its own `built` world (G7). Lines that start with `export ` number 72 at the base and 72 in the three chain modules. The cut test files hold none. `repositories-cases.ts` holds ten, which S3 allows for definitions another file now imports. This confirms the phase records' claims of the same comparison (executed, `## Probes`).
@@ -98,9 +105,3 @@ The round leaves finding 1 open for a fix pass on `pr.md`. Once it is closed and
 | `node scripts/test-in-electron.mjs test/repositories.test.ts test/repositories-file.test.ts test/citations.test.ts test/file-sizes.test.ts` in `apps/desktop` | exit 0, 4 files and 76 cases passed; `repositories.test.ts` in `logic`, `repositories-file.test.ts` in `process` |
 | `node scripts/test-in-electron.mjs test/chain-judgments.test.ts test/chain-judgments-route.test.ts` in `apps/desktop` | exit 0, 2 files and 37 cases passed in 27.8 s; `pty` 39.7 s in all, the longest 27.7 s |
 | `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/chain-work-item.ts apps/desktop/test/repositories-cases.ts apps/desktop/src/daemon/stages-before-build.ts` | names both judgments files and both repositories files among the rest |
-
-```iadd
-verdict: fixed 7922bdb5
-answer: The orchestrator's pull request body now quotes Q1 of `frame/questions.md`: its `Question` cell, its `Default until answered` cell and option (a) of its `Options & what each implies` cell, so the body says that the second *Done when* is met for `chain-judgments.test.ts` alone and that the two `pty` files past their budget go to #630. `agentic pr-body` composed the body from it with no refusal. The change touches the work item's records alone, so the inspector reads it.
-location: `agentory/threads/1796129247-three-test-files-stand-between-900-and-1000-lines/pr.md`
-```
