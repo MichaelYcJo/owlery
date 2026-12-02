@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | scenario 5 of `frame/design.md`: the case on an older supported Claude Code, `OWLERY_ROLE_CLI=<path> pnpm run role:refusal`, where a worktree read may differ from 2.1.334; no older CLI stands on the build's machine | the orchestrator, where an older CLI stands on its machine (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
-| the broad gate, `node scripts/gate.mjs`: the whole suite, the typecheck and the lint over the tree | the orchestrator (contract rule 2) |
+| closed the broad gate, `node scripts/gate.mjs`: the whole suite, the typecheck and the lint over the tree | executed `agentic gate --base origin/release/v0.3.3 --record` at `453f076a` against `e57c5483`, 2026-12-02: BROAD GATE PASSED (`trail/gate.md`) — the orchestrator |
 
 ## Not done
 
