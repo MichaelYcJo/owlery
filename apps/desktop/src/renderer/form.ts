@@ -13,6 +13,7 @@ import { type PlanAnswered } from "./view/plan";
 import { lacksRecords, registered } from "./view/records";
 import { recordsOf } from "./view/repository";
 import { routeFields, routeOf } from "./view/route";
+import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, openAt, openStays, openWords, refusedForQuestion, toKeep, type OpenMode } from "./view/create-choice";
 import { issueField } from "./issue-field";
 import { startSize } from "./stage";
 import { type Asking, forget, PLAN_WAIT_MS, ask, answered } from "./dialog";
@@ -59,6 +60,9 @@ const branchFieldPlace = byId("work-item-branch-field");
 const branchField = byId<HTMLSelectElement>("work-item-branch-menu");
 export const kindField = byId<HTMLSelectElement>("work-item-kind");
 const kindHint = byId("work-item-kind-hint");
+const kindRemembered = byId("work-item-kind-remembered");
+const rememberField = byId("work-item-remember-field");
+const rememberBox = byId<HTMLInputElement>("work-item-remember");
 const routeFieldsPlace = byId("work-item-route-fields");
 const routeField = byId<HTMLSelectElement>("work-item-route");
 const routeHint = byId("work-item-route-hint");
@@ -68,7 +72,12 @@ const destinationHint = byId("work-item-destination-hint");
 const formError = byId("work-item-error");
 const createButton = byId<HTMLButtonElement>("work-item-create");
 const registerOnly = byId<HTMLInputElement>("work-item-register-only");
-// The form's "Issue" field (./issue-field): a pick of one issue fills the name, chooses "Nothing: Owlery builds it" in "Open", under which the name and the branch are hidden, and the place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view/form, `pickedForm`).
+// What "Open" is doing in this opening (./view/create-choice, `OpenMode`), and the choice the main process kept, read when the form opened, which a pick of one issue applies or asks about.
+let openMode: OpenMode = "free";
+let remembered: string | null = null;
+// Whether an opening of the form waits on the read of the remembered choice, so a second press opens no second form.
+let reading = false;
+// The form's "Issue" field (./issue-field): a pick of one issue fills the name, and "Open" stands on the question or on the remembered choice, which the hand-over's sentence and the choice's hide the name and the branch for (./view/create-choice, `openAt`). The place under the name says that the creation makes the branch with the issue's record. Two issues or more hide the name, the branch and the kind of pane (./view/form, `pickedForm`).
 export const issues = issueField({
   repo: () => repoField.value,
   recordsLacking: () => {
@@ -82,7 +91,7 @@ export const issues = issueField({
       titleField.value = row.title;
       askPlanSoon();
     }
-    // One issue picked is handed over unless the person picks a pane (frame/questions.md Q1 of #55, its default).
+    // One issue picked asks what Create does, or uses the choice the person asked the app to remember.
     showFormMode(rows.length === 1);
   },
 });
@@ -110,22 +119,39 @@ function formPick(): ReturnType<typeof pickedForm> {
 }
 
 /**
- * Draws the form's "Open": the kinds of pane, and `HAND_OVER_OPTION` after
- * them where the form offers it (`formPick`), with its hint under the field
- * while it is chosen with one issue picked. `choose` chooses it where it is
- * offered, as a pick of one issue does; otherwise the field keeps its choice
- * where it still offers it, and gives way to the kind of pane the form
- * prefers where it does not.
+ * Draws the form's "Open": the kinds of pane, `HAND_OVER_OPTION` after them
+ * where the form offers it (`formPick`), and the question `ASK_OPTION` first
+ * while the form asks, with the sentences and the box under the field that
+ * `openWords` gives. `choose` is a change of the pick that leaves one issue
+ * picked: "Open" then stands on the question or the remembered choice
+ * (`openAt`) where the form offers the hand-over. Otherwise the field keeps
+ * its choice where it still offers it, and gives way to the kind of pane the
+ * form prefers where it does not.
  */
 function showOpen(choose: boolean): ReturnType<typeof pickedForm> {
-  const was = kindField.value;
   const { offers } = formPick();
   const preferred = agentKind(held.paneKinds) ?? held.paneKinds[0]?.kind ?? "";
-  kindField.replaceChildren(...held.paneKinds.map(({ kind, label }) => new Option(label, kind)), ...(offers ? [new Option(HAND_OVER_OPTION.label, HAND_OVER_OPTION.value)] : []));
-  kindField.value = choose && offers ? HAND_OVER_OPTION.value : [...kindField.options].some((option) => option.value === was) ? was : preferred;
+  let wanted = kindField.value;
+  if (choose) {
+    const at = openAt(offers, remembered, held.paneKinds);
+    openMode = at.mode;
+    wanted = at.value ?? wanted;
+    rememberBox.checked = false;
+  }
+  openMode = openStays(openMode, offers, wanted, remembered, held.paneKinds);
+  const asks = openMode === "asks";
+  kindField.replaceChildren(...(asks ? [new Option(ASK_OPTION.label, ASK_OPTION.value)] : []), ...held.paneKinds.map(({ kind, label }) => new Option(label, kind)), ...(offers ? [new Option(HAND_OVER_OPTION.label, HAND_OVER_OPTION.value)] : []));
+  kindField.value = [...kindField.options].some((option) => option.value === wanted) ? wanted : preferred;
+  // The question cannot be chosen back once another option is chosen.
+  const question = [...kindField.options].find((option) => option.value === ASK_OPTION.value);
+  if (question) question.disabled = kindField.value !== ASK_OPTION.value;
   const form = formPick();
-  kindHint.textContent = form.handsOver && !form.several ? HAND_OVER_OPTION.hint : "";
-  kindHint.hidden = kindHint.textContent === "";
+  const words = openWords(openMode, kindField.value, form.handsOver && !form.several);
+  kindHint.textContent = words.hint;
+  kindHint.hidden = words.hint === "";
+  kindRemembered.textContent = words.remembered;
+  kindRemembered.hidden = words.remembered === "";
+  rememberField.hidden = !words.box;
   return form;
 }
 
@@ -144,7 +170,20 @@ function showFormMode(choose = false): void {
 
 /** Opens the "New work item" form, with `folder` as its repository where one is given. Before the daemon's `ready` the form has no kind of pane to offer, so it does not open. */
 export function openWorkItemForm(folder?: string): void {
-  if (!held.ready || workItemDialog.open) return;
+  if (!held.ready || workItemDialog.open || reading) return;
+  // The choice is read from the main process's file at each opening, so the form a pick of one issue asks or answers in is the one the file says now.
+  reading = true;
+  void window.owlery
+    .createChoice()
+    .catch(() => null)
+    .then((kept) => {
+      reading = false;
+      remembered = kept;
+      if (!workItemDialog.open) showWorkItemForm(folder);
+    });
+}
+
+function showWorkItemForm(folder?: string): void {
   // The folder stays from the last time, because the next work item is often of the same repository.
   if (folder !== undefined) repoField.value = folder;
   titleField.value = "";
@@ -164,6 +203,8 @@ export function openWorkItemForm(folder?: string): void {
   // Each opening starts from the whole Owl Chain and the pull request.
   routeChoice = "whole";
   destinationChoice = "pull-request";
+  openMode = "free";
+  rememberBox.checked = false;
   showFormMode();
   workItemDialog.showModal();
   (repoField.value ? titleField : repoField).focus();
@@ -324,6 +365,11 @@ export function takePlan(requestId: number, answered: PlanAnswered): boolean {
 function createWorkItem(): void {
   const picked = issues.picked().map(({ number }) => number);
   const form = formPick();
+  // Nothing is created until "Open" holds a choice.
+  if (refusedForQuestion(openMode, kindField.value)) {
+    formError.textContent = ASK_REFUSAL;
+    return;
+  }
   // Issues handed over take their names and branches from their issues, so no branch picked under the hidden menu goes with them.
   const branch = form.handsOver ? null : branchMenu(formPlan, branchChoice, repoField.value).value || null;
   const fields = workItemFields(repoField.value, titleField.value, formName, baseMenu(formPlan, baseChoice, repoField.value).value, branch, picked);
@@ -349,7 +395,20 @@ function createWorkItem(): void {
   // One creation per answer: the button stays off until the daemon answers.
   createButton.disabled = true;
   const route = routeOf(formRoute());
-  send({ type: "createWorkItem", requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand, ...(route === undefined ? {} : { route }), ...(form.handsOver ? { handOver: true as const } : {}) });
+  const creation = { type: "createWorkItem" as const, requestId, ...fields, kind: kind.kind, ...startSize(), setupCommand: shown.setupCommand, ...(route === undefined ? {} : { route }), ...(form.handsOver ? { handOver: true as const } : {}) };
+  // The choice is kept before the creation is sent, whatever the daemon then answers it. A choice the app could not keep is said, and the creation goes on.
+  const keep = toKeep(openMode, kindField.value, rememberBox.checked);
+  if (keep === null) {
+    send(creation);
+    return;
+  }
+  void window.owlery
+    .saveCreateChoice(keep)
+    .catch(() => false)
+    .then((kept) => {
+      if (!kept) createdSays = KEEP_FAILED;
+      send(creation);
+    });
 }
 
 /** Registers the repository of the form's folder, with no work item: the daemon's answer closes the form, and its refusal is shown in it, as a creation's is. */
@@ -452,6 +511,7 @@ export function initForm(): void {
     // The direct route takes no issue, so "Open" offers no hand-over under it (./view/form, `pickedForm`), and the name and the branch stand again.
     showFormMode();
   });
+  // A choice made in "Open" while it shows the remembered one holds for this creation alone, and `openStays` ends the sentence.
   kindField.addEventListener("change", () => showFormMode());
   destinationField.addEventListener("change", () => {
     destinationChoice = destinationField.value as DestinationChoice;

@@ -995,7 +995,7 @@
             <p id="work-item-issues-foot"></p>
           </div>
         </div>
-        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked, and "Name" and "Branch" with one issue picked and "Nothing: Owlery builds it" chosen in "Open" (./view/form.ts, pickedForm). -->
+        <!-- "Name", "Branch" and "Open" are hidden with two issues or more picked, and "Name" and "Branch" with one issue picked and "Nothing: Owlery builds it" chosen in "Open" (./view/form.ts, pickedForm). With one issue picked "Open" stands on the question or on the choice a person asked the app to remember (./view/create-choice.ts, openAt). -->
         <label id="work-item-title-field">
           Name
           <span class="row"><input id="work-item-title" autocomplete="off" /></span>
@@ -1021,8 +1021,11 @@
             <select id="work-item-kind"></select>
           </span>
         </label>
-        <!-- What the hand-over of one issue does, while "Nothing: Owlery builds it" is chosen (./view/form.ts, HAND_OVER_OPTION). -->
+        <!-- What the hand-over of one issue does, while "Nothing: Owlery builds it" is chosen (./view/form.ts, HAND_OVER_OPTION), and the question's sentence while "Open" asks (./view/create-choice.ts, ASK_OPTION). -->
         <p id="work-item-kind-hint" class="field-hint" aria-live="polite" hidden></p>
+        <!-- Said while "Open" stands on the remembered choice, and the box that remembers one, shown while the form asks (./view/create-choice.ts, openWords). -->
+        <p id="work-item-kind-remembered" class="field-hint" aria-live="polite" hidden></p>
+        <label id="work-item-remember-field" class="check" hidden><input type="checkbox" id="work-item-remember" />Remember my choice, and don't ask again</label>
         <!-- The route and where its run ends (./view/route.ts, routeFields). Hidden where the form registers a repository alone, and where the daemon's plan says the repository is not on the owl chain. -->
         <div id="work-item-route-fields" hidden>
           <label>

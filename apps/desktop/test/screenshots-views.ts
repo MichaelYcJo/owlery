@@ -12,6 +12,7 @@ import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { git } from "./repositories";
 import type { View } from "./screenshots";
+import { ASK_OPTION } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
@@ -286,7 +287,7 @@ export const show: Record<View, () => Promise<void>> = {
   "hand-over": async () => {
     await show.inbox();
     await openForm("");
-    // ↓ twice highlights the second listed issue, which no work item carries, and Return picks it alone and closes the list, which chooses "Nothing: Owlery builds it" in "Open".
+    // ↓ twice highlights the second listed issue, which no work item carries, and Return picks it alone and closes the list, which leaves "Open" asking what Create does, since the scene remembers no choice; the view then chooses "Nothing: Owlery builds it" in "Open", as a person does.
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
     for (const row of [0, 1]) {
@@ -296,6 +297,8 @@ export const show: Record<View, () => Promise<void>> = {
     }
     await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-kind").value === ${JSON.stringify(ASK_OPTION.value)}`, "the form with one issue picked, asking what Create does");
+    await app.evaluate(`(() => { const menu = document.getElementById("work-item-kind"); menu.value = ${JSON.stringify(HAND_OVER_OPTION.value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden && document.getElementById("work-item-create").textContent === "Create"`, 'the form with one issue picked, "Nothing: Owlery builds it" chosen in Open with its sentence under it, and Name and Branch hidden');
   },
   settings: async () => {

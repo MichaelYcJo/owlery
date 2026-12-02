@@ -11,6 +11,7 @@ import { chooseClipboard, pastedImage } from "./clipboard";
 import { daemonForLoad, otherBuild, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
 import { dockImage } from "./dock-image";
+import { readCreateChoice, writeCreateChoice } from "./create-choice";
 import { readEditor, writeEditor } from "./editor";
 import { chooseOpener, openLink, takeOpener } from "./links";
 import { ACCOUNTS, type MenuEntry, menuTemplate, QUIT_COMPLETELY, RESTART_DAEMON, SETTINGS } from "./menu";
@@ -33,7 +34,9 @@ import { WINDOW_SIZE } from "./window-size";
 // address of a link a person clicked in a pane outside Owlery, says what
 // stands at a path a pane printed and shows one in Finder, opens a folder in
 // Finder or in an editor or a terminal for the items of a menu, keeps the
-// editor a person chose and opens a file a pane printed in it, reads and
+// editor a person chose and opens a file a pane printed in it, keeps what the
+// "New work item" form does at Create for one issue where a person asked it
+// to remember the choice, reads and
 // writes the clipboard and writes an image pasted into a pane as a file, moves a removed repository's folder to the Trash
 // where the person chose it, brings the window forward when the window asks,
 // tells the window whether the app started in the background, so that its
@@ -245,6 +248,9 @@ app.whenReady().then(() => {
   // The editor's choice is read from its file at every request, so a window that reloads reads the one the person last saved.
   ipcMain.handle(Channel.editor, (): EditorState => ({ chosen: readEditor(userData), installed: installedApps(openers.exists, openers.home).flatMap(({ name, kind }) => (kind === "editor" ? [name] : [])) }));
   ipcMain.handle(Channel.saveEditor, (_event, chosen: unknown): boolean => writeEditor(userData, chosen));
+  // The choice of the "New work item" form is read from its file at every request too, so a choice another process of the app kept is the one the next opening uses (./create-choice).
+  ipcMain.handle(Channel.createChoice, (): string | null => readCreateChoice(userData));
+  ipcMain.handle(Channel.saveCreateChoice, (_event, chosen: unknown): boolean => writeCreateChoice(userData, chosen));
   // The path comes from what a pane printed, so the disk is read again and the editor is the one `editor.json` keeps, of the list and installed (./openers). The program `OWLERY_OPENER` names is run in the editor's place, and in the background no editor opens.
   ipcMain.handle(Channel.openInEditor, (_event, path: unknown, line: unknown, column: unknown): Promise<string | null> => openInEditor(path, line, column, readEditor(userData), openers, { program, background }));
   // The window asks at a person's click on its notification, so the app takes the front from whichever app the person is in.
