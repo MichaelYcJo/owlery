@@ -5,8 +5,9 @@
 // session is working asks before it closes, a file dropped on a pane types
 // its path, Shift+Enter sends a line feed, the Settings dialog keeps each
 // stage's default model in the daemon and closes at the answers of a Save
-// that the close event of its last opening came after, the left arrow, the right arrow and
-// Backspace with the Command key are the editing keys of macOS, and a paste
+// that the close event of its last opening came after, the left arrow, the
+// right arrow and Backspace with the Command key are the editing keys of
+// macOS, and a paste
 // of an image hands the pane a file's path while Control+V stays the
 // program's. The cases of a tab's menu, of the links a pane printed, of a
 // pane's menu with the history it reads, and of the find bar stand in
@@ -459,7 +460,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   });
 
   it.runIf(process.platform === "darwin")("sends Control+A, Control+E and Control+U for the left arrow, the right arrow and Backspace with the Command key, and nothing else", async () => {
-    // The case before closed the pane in front, and the first pane came back onto the stage.
+    // An earlier case closed the pane in front, and the first pane came back onto the stage.
     await untilReplayDrawn();
     await received.next(0);
     for (const [key, virtualKey, byte] of [
