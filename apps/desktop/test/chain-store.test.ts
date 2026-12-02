@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import { heavyUnreadSays, ignoredSentSays, undecidedCeilingSays, cutNotResumedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
 import { chainRead, cutStageRuns, isChain, type WrittenChain } from "../src/daemon/chain/store";
 import { refusalsText } from "../src/daemon/chain/answers";
-import type { Chain, ChainStage } from "../src/shared/protocol";
-import { NAME } from "./chain-run";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import { NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 

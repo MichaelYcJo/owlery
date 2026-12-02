@@ -5,18 +5,16 @@
 // to the app's version once the person read it (docs/architecture.md,
 // "Records are committed to the repository"). Git runs with arguments,
 // never through a shell: the setup's `git add` and `git commit` through
-// `worktrees.ts#commitRunner`, under its limit, and every other git with
+// `worktree-stands.ts#commitRunner`, under its limit, and every other git with
 // execFile.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol";
+import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { repositoryFileText } from "./repository-file";
-import { commitRunner } from "./worktrees";
+import { commitRunner } from "./worktree-stands";
 
-// The marker and the root's name are declared once, beside `RecordsPlace` in `shared/protocol.ts`, which the renderer reads too; the daemon's readers import them from here.
-export { MARKER, ROOT };
 /** The subject of the commit a setup makes. */
 export const SUBJECT = "chore: add the place for work records and the pull request check";
 
@@ -352,7 +350,7 @@ export function heavyInputsOf(configText: string | null, heavy: Readonly<Record<
   return { inputs, unread };
 }
 
-/** The key of a records root's `config.json` that names the command which lists the test files reading given paths (`stage-records.ts#heavyRunsOf`). */
+/** The key of a records root's `config.json` that names the command which lists the test files reading given paths (`build-stages.ts#heavyRunsOf`). */
 export const TESTS_READING_KEY = "Tests reading paths";
 
 /**
@@ -664,7 +662,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
  * holds git's words, a hook's output among them.
  *
  * The `git add` and the `git commit` run together under `limitMs`,
- * `COMMIT_LIMIT_MS` where none is given, as `worktrees.ts#commitRunner`
+ * `COMMIT_LIMIT_MS` where none is given, as `worktree-stands.ts#commitRunner`
  * states. The one under way at the limit is ended, and the setup fails as
  * above with the sentence that it did not end in the limit and was ended. A
  * `git commit` ended after it made the commit, in a hook that runs after it

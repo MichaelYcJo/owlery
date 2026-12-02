@@ -12,7 +12,8 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { temporaryRepository } from "./repositories";
 import { TOKEN, NO_MARKS, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
@@ -288,7 +289,7 @@ describe("the inbox", () => {
     const made = repository();
     const { runDir, workItem } = await runFolderWithWorkItem(made, "Read again");
     const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 50, commitPollMs: 60_000 });
-    // The hello's read waits, at the one process that reads the branch's head and its counts (`worktrees.ts#readBranches`), until the release.
+    // The hello's read waits, at the one process that reads the branch's head and its counts (`branch-since-base.ts#readBranches`), until the release.
     const held = heldGit(made.base, READ_OF_THE_BRANCHES);
     const c = await client(url);
     expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
@@ -388,8 +389,8 @@ describe("the last look", () => {
 
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
-  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch and without who plans and who builds it, which the look does not keep, and with its inspection reading. */
-  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, roles: _roles, ...kept }: WorkItem): WorkItem => kept;
+  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch, without who plans and who builds it and without how many of its commits are not the records' alone, which the look does not keep, and with its inspection reading. */
+  const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, roles: _roles, buildCommits: _built, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
     const { url } = await daemon();

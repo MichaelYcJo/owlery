@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER, planRecords, readRecordsPlace, setUpRecords } from "../src/daemon/records-place";
+import { planRecords, readRecordsPlace, setUpRecords } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 import { cleanups, commitAll, head, OWN, repository, status, tree, VERSION, WORKFLOW, write } from "./records-place-cases";
 

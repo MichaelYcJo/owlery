@@ -7,7 +7,7 @@
 // arrives and asks for no replay. A pane another window started is not
 // drawn here.
 import { Terminal } from "@xterm/xterm";
-import type { SessionInfo } from "../shared/protocol";
+import type { SessionInfo } from "../shared/protocol-sessions";
 import { accountName } from "./view/accounts";
 import { byId, held, send } from "./shared";
 import { look, terminalColours } from "./screens";

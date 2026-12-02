@@ -1,13 +1,13 @@
 // The phases of a work item's plan: the table under `## Phases` of its
 // `frame/plan.md`, which the framer writes. The order reads from it which
-// phase a build stage owes (`chain.ts#standingOf`), and Owlery writes a
-// phase's Status cell once its build is recorded
-// (`stage-records.ts#recordBuild`), so the cell holds the one spelling this
+// phase a build stage owes (`chain/standing.ts#standingOf`), and Owlery writes
+// a phase's Status cell once its build is recorded
+// (`build-stages.ts#recordBuild`), so the cell holds the one spelling this
 // reader reads. Only the Phase and Status cells are read, by their header
 // cells; the framer's other columns are its own.
 //
 // It reads no file and writes none: the caller reads the text and writes it.
-import { gfmLines, stripped, walk } from "./record-blocks";
+import { gfmLines, stripped, walk } from "./markdown-walk";
 
 /** A phase of the plan: its number, whether its Status cell is open, and the commit the cell names, without its backticks, or null where it is open or names the issue the phase was handed to. */
 export interface Phase {
@@ -89,7 +89,7 @@ function rowsOf(text: string): { phase: number; index: number; status: { text: s
  * The plan's phases, the lowest first: the rows of the table under the
  * plan's one `## Phases` heading, read by its header cells `Phase` and
  * `Status` through the walk the routing is read with
- * (`record-blocks.ts#walk`), so a table inside a fence or a comment is no
+ * (`markdown-walk.ts#walk`), so a table inside a fence or a comment is no
  * table. A phase is open where its Status cell is empty, and closed where
  * the cell holds a commit of 7 to 40 hexadecimal characters between
  * backticks, which it gives, or `deferred #<issue>`. The phases are the whole numbers from

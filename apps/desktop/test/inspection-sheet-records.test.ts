@@ -9,11 +9,12 @@
 // agent or reaches a remote.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { refusalsText } from "../src/daemon/chain";
-import { MARKER } from "../src/daemon/records-place";
+import { refusalsText } from "../src/daemon/chain/answers";
+import { MARKER } from "../src/shared/protocol-repository";
 import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
-import type { Inspection } from "../src/shared/protocol";
-import { type Cleanups, commitAll, commitClearedAfterAFix, commitInspection, head, roundRecord, VERSION, write } from "./chain-run";
+import type { Inspection } from "../src/shared/protocol-chain";
+import { commitClearedAfterAFix, commitInspection, roundRecord } from "./chain-roles";
+import { type Cleanups, commitAll, head, VERSION, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -30,7 +31,7 @@ const HEADING = (round: number): string => `# Review round ${String(round)}: ${N
 /**
  * A repository whose `main` holds the records root, checked out on a branch
  * that adds a source file and then the records of a chain that cleared it
- * (`chain-run.ts#commitInspection`), with the options that helper takes.
+ * (`chain-roles.ts#commitInspection`), with the options that helper takes.
  * `before` commits what the branch holds before the records.
  */
 function clearedBranch(options: { inspection?: boolean; verdict?: string; before?: (repo: string) => void } = {}) {

@@ -48,6 +48,6 @@ export interface PullRequest {
   base?: string;
   /** Whether GitHub held the pull request as a draft at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
   draft?: boolean;
-  /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain/pull-request.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
   held?: string | null;
 }

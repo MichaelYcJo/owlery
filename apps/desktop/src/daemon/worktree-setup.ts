@@ -10,7 +10,7 @@ import { constants as files, type Dirent } from "node:fs";
 import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import type { WorktreeSetup } from "../shared/protocol";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
 
 export const INCLUDE_FILE = ".worktreeinclude";
 export const SETUP_FILE = ".worktreesetup";

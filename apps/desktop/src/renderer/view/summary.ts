@@ -2,7 +2,10 @@
 // item since the person last looked, in the summary's order, the changed set
 // of a load, the summary's sentence and its controls, and what the sidebar's
 // bell and its count say. Like every module of this folder, it draws nothing.
-import { type AgentState, type Inspection, type Look, type PaneKindInfo, type SessionInfo, type WorkItem } from "../../shared/protocol";
+import type { Look } from "../../shared/protocol";
+import type { Inspection } from "../../shared/protocol-chain";
+import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { decisionsOf } from "./decisions";
 import { INSPECTION_LAPSED } from "./inspection-words";
 import { batchWait, type BatchWait, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineSession, needsYou } from "./line";

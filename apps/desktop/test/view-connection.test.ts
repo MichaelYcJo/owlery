@@ -1,7 +1,8 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { ANSWER_WAIT_MS, answerWaits, daemonLists, daemonNotice, daemonStatus, NOT_ANSWERED_SAYS, noticeWithout, refusalSays, statusNotice, UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
-import { type Machine, type WorkItem } from "../src/shared/protocol";
+import type { Machine } from "../src/shared/protocol-machine";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, MACHINE, PROJECT, SEARCH, session } from "./view-fixtures";
 
 describe("daemonLists", () => {

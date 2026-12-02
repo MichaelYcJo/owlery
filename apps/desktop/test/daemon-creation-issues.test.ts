@@ -9,13 +9,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
-import { dayOf, routingText } from "../src/daemon/chain";
-import { RECORD_FILE, routingAnswer } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { dayOf, routingText } from "../src/daemon/chain/routing";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { routingAnswer } from "../src/daemon/routing-declaration";
+import { MARKER } from "../src/shared/protocol-repository";
 import type { PaneStart } from "../src/daemon/daemon-panes";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
-import { judges, roles } from "./chain-run";
+import { judges, roles } from "./chain-roles";
 import { cleanups, daemon, client } from "./daemon-run";
 
 describe("a work item made from an issue", () => {
@@ -300,7 +301,7 @@ describe("a work item made from an issue", () => {
   it("commits, for a creation from an issue, the routing of the route the person chose in the form, with each route the form offers that keeps records, and refuses the direct route, which makes no records, before anything is made", async () => {
     const { repo, root, gh, c, url } = await picking();
     const day = dayOf(NOW);
-    // A merge's destination is refused before the issue is read where the clone names no default branch, as this repository with no remote, so its rows are `chain.test.ts`'s.
+    // A merge's destination is refused before the issue is read where the clone names no default branch, as this repository with no remote, so its rows are `chain-routing.test.ts`'s.
     const routes = [
       { route: "whole", destination: "pull-request" },
       { route: "left", destination: "stop" },

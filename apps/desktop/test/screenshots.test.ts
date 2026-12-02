@@ -159,7 +159,7 @@
 // its inspection name, with the parted inspection's place, and the commit
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
-// daemon's start (`chain.ts#chainRead`), and the stage of the chain the
+// daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
 // daemon resumes waits for the machine. Once the sixteen
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds

@@ -2,7 +2,7 @@
 // worked out from what the daemon read of the machine and what it measured
 // there, the sentence that states each proposal with its numbers, and which
 // value a person may set. The daemon and the window read the same functions.
-import type { Cap, HeavyRan, Machine, MachineReading, PlanDisk } from "./protocol";
+import type { Cap, HeavyRan, Machine, MachineReading, PlanDisk } from "./protocol-machine";
 
 export const MIB = 1024 ** 2;
 export const GIB = 1024 ** 3;

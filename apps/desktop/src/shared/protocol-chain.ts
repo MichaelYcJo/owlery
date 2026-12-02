@@ -68,7 +68,7 @@ export interface Chain {
   state: "running" | "parked" | "stopped" | "rested";
   /** Where the chain stands, as a sentence the window shows as it is. */
   says: string;
-  /** The stages, the oldest first: the newest of them, as many as the daemon keeps (`CHAIN_STAGES_KEPT` of `src/daemon/chain.ts`). */
+  /** The stages, the oldest first: the newest of them, as many as the daemon keeps (`CHAIN_STAGES_KEPT` of `src/daemon/chain/store.ts`). */
   stages: ChainStage[];
   /** When the chain took its `state`, by the daemon's clock. A chain stops at times no stage ended at: where a start is refused after the answers, and where the read of the records between two stages fails. */
   since: number;
@@ -98,7 +98,7 @@ export interface TakenWork {
   commit: string;
   /** The work item its `IADD-Routing:` or `Seal-Routing:` trailer names. */
   workItem: string;
-  /** What the line says of it, as the window shows it (`chain.ts#takenWorkSays`). */
+  /** What the line says of it, as the window shows it (`chain/standing.ts#takenWorkSays`). */
   says: string;
 }
 

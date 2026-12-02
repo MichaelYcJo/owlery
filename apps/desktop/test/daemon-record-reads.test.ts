@@ -8,7 +8,8 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFile
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { RECORD_FILE, withApplied, withCarried, withDecision, withReversal } from "../src/daemon/decision-record";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withApplied, withCarried, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { git, temporaryRepository } from "./repositories";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand } from "./daemon-run";

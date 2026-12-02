@@ -2,7 +2,8 @@
 // bar, the close that asks first, what a drop or a paste hands the pane's
 // program, the keys the window reads, the pane's menu, and the links of its
 // lines with their card. Like every module of this folder, it draws nothing.
-import { type SessionInfo, type WorkItem } from "../../shared/protocol";
+import type { SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 
 /** The most matches the find bar counts. The search add-on is let count one more, so the bar tells 1,000 matches from more (../find-bar, `searchOf`). */
 export const FIND_LIMIT = 1000;

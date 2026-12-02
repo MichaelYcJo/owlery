@@ -8,8 +8,12 @@
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Inspection, type PaneStage, type Running, type ServerMessage, type TakenWork, type WorkItem, type WorkItemRoles, type WorkItemRoute, losesWork } from "../shared/protocol";
-import { ROUTING_TRAILER } from "./chain";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
+import type { Running } from "../shared/protocol-sessions";
+import { type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, losesWork } from "../shared/protocol-work-item";
+import { ROUTING_TRAILER } from "./chain/record-names";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
@@ -18,13 +22,16 @@ import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record"
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
-import { ROUTING_FILE, withBranch, workItemDirectory } from "./decision-record";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import type { RecordTimes } from "./record-times";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
+import { withBranch } from "./routing-declaration";
 import type { StageLine } from "./turn-socket";
-import { type CommitBounds, commitPaths, makeBranch, planBranchMaking, planBranchRename, readLoss, removeBranch, removeWorktree, renameBranch } from "./worktrees";
+import { readLoss, removeBranch, removeWorktree } from "./worktree-loss";
+import { type CommitBounds, commitPaths } from "./worktree-stands";
+import { makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
 
 /** The branch a delete of the work item removes: its branch where Owlery made it, and none where it has none or its branch is one Owlery did not make, which stays. */
 function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): string | null {
@@ -46,6 +53,8 @@ export interface BranchReading {
   reviewed: string | null;
   roles: WorkItemRoles | null;
   took: TakenWork | null;
+  /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
+  buildCommits: number | null;
 }
 
 /** The options of the daemon the work items read, each as `daemon.ts#DaemonOptions` states it. */
@@ -524,7 +533,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took` and no `roles`, so a null says that the head holds none. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles` and no `buildCommits`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -542,7 +551,7 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles }),
+      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, buildCommits: read.buildCommits }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),

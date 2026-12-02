@@ -13,7 +13,8 @@ import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { RouteJudgment } from "../shared/protocol-route";
 import { MODEL_CHOICES, type ModelChoice, type ModelRecommendation, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { LINES_WITH_ENDS, LINE_END, oneLine, rewritten } from "./decision-record-text";
-import { ROUTE_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block } from "./record-blocks";
+import { gfmLines, stripped, walk } from "./markdown-walk";
+import { ROUTE_BLOCK, assemble, field, read, type Block } from "./record-blocks";
 
 /** The answers of each row of a route, as `pr-check/lib/routing.py` spells them: `Review` and `Destination` make a `routing.md` a declaration, and `Inspection` and `Merge` are optional, their first answer being what an absent or unreadable row reads as. */
 const REVIEW_ANSWERS = ["through the review chain", "straight to the PR"] as const;
@@ -24,9 +25,6 @@ const MERGE_ANSWERS = ["the person", "Owlery"] as const;
 const PLANNING_ANSWERS = ["framer", "the session"] as const;
 /** The answers of the `Implementation` row, which has no default: who builds, a crafter or the session that builds. */
 const IMPLEMENTATION_ANSWERS = ["crafter", "the session"] as const;
-
-/** The orchestrator's judgment of a route the person left to it, as the protocol carries it to the window. */
-export type { RouteJudgment } from "../shared/protocol-route";
 
 /** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares and its choice of models. */
 export interface RouteRows {
@@ -183,7 +181,7 @@ export interface RecommendsLine {
   line: number;
 }
 
-/** The `recommends:` lines of the routing's one `route` block, in the file's order, where `RouteRows.left` reads that block, and none otherwise. The reader of a recommendation (`chain.ts#modelQuestions`) refuses a name that is no stage or no choice. */
+/** The `recommends:` lines of the routing's one `route` block, in the file's order, where `RouteRows.left` reads that block, and none otherwise. The reader of a recommendation (`chain/routing.ts#modelQuestions`) refuses a name that is no stage or no choice. */
 export function routeRecommends(text: string): RecommendsLine[] {
   const { blocks, refused } = routeBlocks(text);
   const [block] = blocks;
@@ -279,7 +277,7 @@ function withRow(text: string, label: string, value: string): string {
  * line `recommends: <stage> <model>: <grounds>` for each recommendation
  * given, in its order, in place of the judgment and the recommendations it
  * held where it held one. Whether a judgment is
- * owed is the order's (`chain.ts#stepOwed`). Every other line stays as it
+ * owed is the order's (`chain/step.ts#stepOwed`). Every other line stays as it
  * is, and so do the block's opener and closer. It throws where the text
  * declares no route, where it holds no `route` block that reads
  * (`RouteRows.left` is null), where the rows written do not read as the
@@ -388,7 +386,7 @@ export function withRoute(text: string, route: RouteChange, day: string): string
   const automated = !view.left ? merged : routingRows(merged).has("Automation") ? withRow(merged, "Automation", "yes") : withRowBefore(merged, before, "Automation", "yes");
   const said = withWhyLine(withoutRouteBlocks(automated), `Changed ${day} by the person, in the work item's view: ${oneLine(route.words)}. ${groundsSaid(view.grounds)}`);
   const end = LINE_END.exec(said)?.[0] ?? "\n";
-  // The block stands at the file's end after a blank line, as `chain.ts#routingText` writes it.
+  // The block stands at the file's end after a blank line, as `chain/routing.ts#routingText` writes it.
   const next = view.left ? `${said}${LINE_END.test(said.slice(-1)) ? "" : end}${end}${assemble([["route:", "left to the orchestrator"]], [ROUTE_BLOCK]).replace(/\n/gu, end)}` : said;
   const read = routeRows(next);
   const mergeRead = view.merge === null ? !routingRows(next).has("Merge") : read?.merge === view.merge && routingAnswer(next, "Merge") === view.merge;

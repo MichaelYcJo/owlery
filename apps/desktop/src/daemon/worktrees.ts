@@ -11,9 +11,7 @@
 // holds since its base in `branch-since-base.ts`; what a delete would lose,
 // with the removal, in `worktree-loss.ts`; where a worktree stands, with the
 // bounded commit, in `worktree-stands.ts`; and the reads of commits a chain
-// makes in `commit-reads.ts`. This module exports again each name that moved
-// from it into those seven, so an import of one from this path resolves as
-// it did.
+// makes in `commit-reads.ts`.
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -24,43 +22,6 @@ import { BRANCH_OUTPUT_BYTES, branchExists, git } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT, repositoryOf } from "./worktree-repository";
 import { underWay } from "./worktree-stands";
-
-export { mainCheckout, repositoryOf, repositoryOfSync } from "./worktree-repository";
-export { BASE_FRESH_MS, BaseFetches, baseRef, fetchBase, remoteOf } from "./worktree-bases";
-export { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, headCounts, newCommits, readBranches } from "./branch-since-base";
-export { readLoss, removeBranch, removeWorktree } from "./worktree-loss";
-export { type BoundedGit, type CommitBounds, type Stands, COMMIT_END_GRACE_MS, COMMIT_LIMIT_MS, commitPaths, commitRunner, standsAt, whyNoCommit, whyNoCommitFrom } from "./worktree-stands";
-export {
-  type BaseReads,
-  type LapsedPath,
-  NO_WORK_ITEM,
-  blobAt,
-  changedOutside,
-  commitNamed,
-  commitsNamed,
-  diffBetween,
-  fileAt,
-  filesAt,
-  firstCommitOutside,
-  gitFolderOf,
-  holdsCommit,
-  ignoredEnvFiles,
-  ignoredSent,
-  lineCommits,
-  lineSubjects,
-  newestCommitOutside,
-  pathsBetween,
-  pathsOfCommit,
-  pathsOfCommits,
-  pathsSinceCleared,
-  pathsSinceFork,
-  readsAt,
-  sharedCommit,
-  takenWork,
-  trailerValues,
-  uncommittedPaths,
-  worktreeHead,
-} from "./commit-reads";
 
 const SLUG_LENGTH = 40;
 

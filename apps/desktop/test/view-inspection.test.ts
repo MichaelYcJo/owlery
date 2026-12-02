@@ -5,7 +5,11 @@ import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/vie
 import { inboxGroups, inboxLine, lineSince, lineText, workItemEntries } from "../src/renderer/view/line";
 import { lapseNotifications } from "../src/renderer/view/notifications";
 import { composeBack, type StageLine } from "../src/shared/inspection-sheet";
-import { type BackRecords, type Chain, type ChainStage, type Inspection, type LedgerEntry, type Question, type Recorded, type WorkItem } from "../src/shared/protocol";
+import type { BackRecords } from "../src/shared/protocol-back-records";
+import type { Chain, ChainStage, Inspection, Recorded } from "../src/shared/protocol-chain";
+import type { Question } from "../src/shared/protocol-decisions";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
 describe("the inspection a work item's head holds", () => {

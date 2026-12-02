@@ -4,7 +4,8 @@ import { NEW_WORK_ITEM_SAYS, REGISTER_ONLY_SAYS, rowButtons } from "../src/rende
 import { type MenuEntry, menuKey, menuTarget, repositoryMenu, submenuPlace, workItemMenu } from "../src/renderer/view/menus";
 import { checkButton, earlierButton } from "../src/renderer/view/records";
 import { tabMenu } from "../src/renderer/view/stage";
-import { type Repository, type WorkItem } from "../src/shared/protocol";
+import type { Repository } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN, MARKED_TABS, plain, PROJECT, SHELL_TABS } from "./view-fixtures";
 
 describe("menuKey", () => {

@@ -2,7 +2,7 @@
 // the record files and folders, a phase's and a round's file, the subjects
 // of the commits that carry records alone (`isRecordSubject`), the trailers
 // of a chain's commits, and the foot of a design as the pull request check
-// reads it. `chain.ts` re-exports each name the rest of the app imports.
+// reads it.
 import { join } from "node:path";
 import { GATE_FILE, INSPECTION_FILE } from "../inspection-records";
 
@@ -38,7 +38,7 @@ export function buildSubject(phase: number): string {
   return `chore: record phase ${String(phase)} of the build`;
 }
 
-/** The subject of the commit that records the fix pass of a round (`stage-records.ts#recordFixPass`). */
+/** The subject of the commit that records the fix pass of a round (`build-stages.ts#recordFixPass`). */
 export function fixPassSubject(round: number): string {
   return `chore: record the fix pass of round ${String(round)}`;
 }
@@ -72,7 +72,7 @@ export const ROUTE_SUBJECT = "chore: record the orchestrator's judgment of the w
 /** The subject of the commit that records the orchestrator's ruling on the question of an inspector's `undecided` verdict. */
 export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's ruling on the inspector's question";
 
-/** The subject of the commit of the batch the daemon writes before the first stage that builds (`stage-records.ts#recordNoBatch`). */
+/** The subject of the commit of the batch the daemon writes before the first stage that builds (`stages-before-build.ts#recordNoBatch`). */
 export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
 
 /** The subject of the commit that holds the person's change of a work item's route in its view (`daemon-route.ts#RouteSubject.commitRouteChange`), which writes the work item's `routing.md` alone. */
@@ -82,12 +82,13 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * Whether a commit's subject is one that Owlery's commits of a work item's
  * records carry: the subjects above, and those the modules that commit a
  * stage's record or a person's word write with a number or a word of their
- * own in them, each matched whole here: `stage-records.ts#declaredDirectory`,
- * `#recordIssue`, `#recordRound` and `#recordFixPass`, and the daemon's
+ * own in them, each matched whole here:
+ * `stages-before-build.ts#declaredDirectory` and `#recordIssue`,
+ * `build-stages.ts#recordRound` and `#recordFixPass`, and the daemon's
  * subjects of the person's words (`daemon-word.ts#wordSubject`), of a renamed branch's
  * routing (`daemon-work-items.ts#WorkItemsSubject.renameWorkItem`), of the judgment of convergence, of a ruling (`daemon-chain-run.ts#ChainRunSubject.runConvergence`, `#runRuling`) and of a failed
  * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
- * the commits of its phase through it (`stage-records.ts#phaseCommits`): a
+ * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A
  * subject Owlery writes and this reads as none would have a build refuse

@@ -3,12 +3,16 @@
 // answers, the earlier work items' costs the route's prompt is given
 // (`routeHistory`), and what is said and recorded of what it judged, the
 // fold's sentence among them, which `foldsOf` reads back for the standing.
-// `chain.ts` re-exports each name.
-import type { ChainStageKind, LedgerEntry, LeftStep, RoleStage } from "../../shared/protocol";
-import { DESTINATION_LABELS } from "../../shared/protocol";
+import type { ChainStageKind } from "../../shared/protocol-chain";
+import type { LeftStep } from "../../shared/protocol-decisions";
+import type { LedgerEntry } from "../../shared/protocol-ledger";
+import type { RoleStage } from "../../shared/protocol-roles";
+import { DESTINATION_LABELS } from "../../shared/protocol-route";
 import { MODEL_CHOICES, type ModelRecommendation, isModelChoice } from "../../shared/stage-models";
-import { type DecisionBlock, RECORD_FILE, ROUTING_FILE, type RouteRows } from "../decision-record";
+import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
+import type { DecisionBlock } from "../decision-record-text";
 import { CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field } from "../record-blocks";
+import type { RouteRows } from "../routing-declaration";
 import { type RouteModels, type Rung, listed as namesListed, recordSays } from "../stage-models";
 import { type Ask, blocksOf } from "./answers";
 import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./prompts";
@@ -148,7 +152,7 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
  * never calls a branch unbuilt that the judgment records as built. Where
  * `models` is given, which its caller gives where the work item was handed
  * over from an issue and its record holds no batch yet
- * (`stage-records.ts#modelsAsked`), it also lists each stage after the
+ * (`stages-before-build.ts#modelsAsked`), it also lists each stage after the
  * batch, every pair of `ROLE_STAGES` but the frame's, with the model in
  * force and where it came from, the lines of the record of the models the
  * stages ran on, and the `recommend:` block of a recommendation; where it is
@@ -394,8 +398,8 @@ const JUDGED_SAYS: Record<OrchestratorRoute["route"], string> = {
 /**
  * What is said once the orchestrator judged a route left to it: the route it
  * chose, then, where the judgment's commit wrote the route question of the
- * batch (`asked`, `stage-records.ts#recordRouteJudgment`), that the route is
- * asked in the batch on the question screen, whether or not the branch
+ * batch (`asked`, `stages-before-build.ts#recordRouteJudgment`), that the route
+ * is asked in the batch on the question screen, whether or not the branch
  * holds a build, and otherwise, where the branch holds no build yet, that
  * the chain goes on once the work is built. A chain of the daemon rests
  * `parked` with it where the question was written, and `rested` where
@@ -409,7 +413,7 @@ export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolea
 /** What the person's look does, as the step a judgment of direct leaves reads it (`lookStep`). */
 const LOOK_DOES = "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.";
 
-/** The step a judgment of direct on a built branch leaves for the person (`stage-records.ts#recordRouteJudgment`): the look, how to look as the answer's `look:` line says it, the judgment's grounds, and the orchestrator, who left it. */
+/** The step a judgment of direct on a built branch leaves for the person (`stages-before-build.ts#recordRouteJudgment`): the look, how to look as the answer's `look:` line says it, the judgment's grounds, and the orchestrator, who left it. */
 export function lookStep(judged: Pick<OrchestratorRoute, "grounds" | "look"> & { route: "direct" }): Omit<LeftStep, "id" | "state"> {
   return { does: LOOK_DOES, how: judged.look ?? "", grounds: judged.grounds, by: "orchestrator" };
 }

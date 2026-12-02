@@ -10,23 +10,32 @@ import type { WebSocket } from "ws";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import type { Chain, ChainStage, PullRequest } from "../shared/protocol";
+import type { Chain, ChainStage } from "../shared/protocol-chain";
+import type { PullRequest } from "../shared/protocol-github";
 import { composeBack } from "../shared/inspection-sheet";
-import { CHAIN_STAGES_KEPT, type ChainBase, ChainStop, OPEN_PULL_REQUEST, StageStopped, type Standing, type Step, ignoredSentSays, mergeOwed, pullRequestCarriesSays, pullRequestOpenSays, pullRequestOwed, runningSays, stoppedSays } from "./chain";
+import { CHAIN_STAGES_KEPT } from "./chain/store";
+import type { ChainBase } from "./chain/standing";
+import { ChainStop, StageStopped, ignoredSentSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
+import { OPEN_PULL_REQUEST, mergeOwed, pullRequestOwed } from "./chain/pull-request";
+import type { Standing, Step } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RecordRead } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
-import { RECORD_FILE, ROUTING_FILE, owedWords, routeRows, workItemDirectory } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, workItemDirectory } from "./decision-record";
+import { owedWords } from "./decision-record-text";
+import { routeRows } from "./routing-declaration";
 import { gateEnvironment, loginPath } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
 import { backRecords } from "./inspection-sheet-records";
+import { refuseUnlinked } from "./shot-links";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
-import { branchHead, fileAt, ignoredSent, worktreeHead } from "./worktrees";
+import { branchHead } from "./branch-since-base";
+import { fileAt, ignoredSent, worktreeHead } from "./commit-reads";
 
 /** The options of the daemon the pull request reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface PullRequestOptions {
@@ -137,10 +146,10 @@ export class PullRequestSubject {
 
   /**
    * Runs the pull request stage at the step `cleared` where it is owed
-   * (`chain.ts#pullRequestOwed`): the `Destination` row of the work item's
-   * `routing.md` at the branch's head, and the pull request the daemon
-   * stores, decide it. Where no stage is owed it gives the sentence of the
-   * open pull request that already carries the head, and null where the
+   * (`chain/pull-request.ts#pullRequestOwed`): the `Destination` row of the
+   * work item's `routing.md` at the branch's head, and the pull request the
+   * daemon stores, decide it. Where no stage is owed it gives the sentence of
+   * the open pull request that already carries the head, and null where the
    * routing sends the work to none or the stored one is not open; otherwise
    * it gives the chain's sentence once the stage ended well. It is no session, so it
    * starts through no adapter, and it is listed with the chain as its newest
@@ -154,11 +163,14 @@ export class PullRequestSubject {
    * `github.ts#pushTarget` names with the person's git and writes the
    * branch's upstream, then asks the person's `gh` for the branch's open pull
    * requests. Where it lists one, the stage replaces that body's inspection
-   * section and its back's section, putting the back's after the inspection
-   * section where
-   * the body holds none, and sends the body with `gh pr edit`; where it lists
-   * none, it opens one with `gh pr create`, ready, with the work item's
-   * title, its base and the body `github.ts#pullRequestBody` composes. It then reads the pull request
+   * section, its section of the screenshots' links and its back's section,
+   * putting the back's after the inspection section where the body holds
+   * none and the links after the back's, taking the links out where the
+   * work item's `screenshots/` holds no file, and sends the body with `gh pr
+   * edit`; where it lists none, it opens one with `gh pr create`, ready, with
+   * the work item's title, its base and the body `github.ts#pullRequestBody`
+   * composes. Before it sends either body, it counts the body's links
+   * (`shot-links.ts#refuseUnlinked`). It then reads the pull request
    * with `gh pr view` and stores it with the work item. `gh` is the
    * `DaemonOptions` one, or the one on the `PATH` of the broad gate's
    * environment, and runs with that environment, no prompt and no colour.
@@ -171,13 +183,16 @@ export class PullRequestSubject {
    * The stage fails where no `gh` is found, where the worktree's head moved
    * after the records were read, where a commit of the branch adds or
    * changes a path the repository's ignore rules ignore
-   * (`worktrees.ts#ignoredSent`), with `chain.ts#ignoredSentSays` and no
-   * push, where no remote can be told
+   * (`commit-reads.ts#ignoredSent`), with `chain/says.ts#ignoredSentSays` and
+   * no push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
    * the head, where the push, the writing of the upstream or a call of `gh` fails or passes its time
    * limit, where an answer of `gh` does not read, where `gh` lists more than
-   * one open pull request of the branch, and where the body it lists holds
-   * the markers of either section otherwise than once each. It then throws a `StageStopped`
+   * one open pull request of the branch, where the body it lists holds the
+   * markers of any of Owlery's sections otherwise than once each, and where
+   * the body it would send leaves a file under the work item's
+   * `screenshots/` at the head without its link, naming each such file and
+   * sending no body. It then throws a `StageStopped`
    * with the chain's sentence, and the stored pull request is as it was. A
    * daemon that closed meanwhile stores nothing.
    */
@@ -224,15 +239,19 @@ export class PullRequestSubject {
       const [open] = listed;
       let url: string;
       if (open === undefined) {
-        writeFileSync(body.file, pullRequestBody(records, back), { mode: 0o600 });
+        const text = pullRequestBody(records, back);
+        await refuseUnlinked(worktree, head, records.directory, text);
+        writeFileSync(body.file, text, { mode: 0o600 });
         url = await createPullRequest(cli, { branch, base: target.base, title: named, bodyFile: body.file });
       } else {
         let text: string;
         try {
-          text = withBackSection(withInspectionSection(open.body, inspectionSection(records)), back, records.directory);
+          // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
+          text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(records)), records.shots), back, records.directory);
         } catch (error) {
           throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
         }
+        await refuseUnlinked(worktree, head, records.directory, text);
         writeFileSync(body.file, text, { mode: 0o600 });
         await editPullRequest(cli, open.url, body.file);
         url = open.url;
@@ -330,9 +349,9 @@ export class PullRequestSubject {
    * not a client is connected: its stored route's destination is the merge,
    * or the last read of its branch found a routing whose `Merge` row answers
    * `Owlery` (`WorkItem.route`). Whether the merge is made is
-   * `chain.ts#mergeOwed`'s, read at each read of the pull request, which
-   * holds a routing's `Owlery` where the stored route is not the merge and
-   * says so on the pull request.
+   * `chain/pull-request.ts#mergeOwed`'s, read at each read of the pull request,
+   * which holds a routing's `Owlery` where the stored route is not the merge
+   * and says so on the pull request.
    */
   private owesMerge(item: Held["item"]): boolean {
     return item.route?.destination === "merge" || this.branches.get(item.id)?.route?.destination === "merge";
@@ -360,9 +379,9 @@ export class PullRequestSubject {
    * Reads a work item's open pull request again from GitHub, with one call
    * of the person's `gh` (`github.ts#viewPullRequest`), and stores what it
    * gives with the commit the stage pushed. Where the work item owes a merge
-   * (`owesMerge`), the read then merges it where `chain.ts#mergeOwed` owes
-   * the merge (`mergeRead`), and stores why it did not where it did not. The
-   * next read is due after
+   * (`owesMerge`), the read then merges it where
+   * `chain/pull-request.ts#mergeOwed` owes the merge (`mergeRead`), and stores
+   * why it did not where it did not. The next read is due after
    * `prPollMs` while the checks are pending or GitHub's head is not the
    * pushed commit, and after `prRestPollMs` otherwise. Where the call fails
    * or its answer does not read, the stored pull request keeps what the
@@ -405,9 +424,9 @@ export class PullRequestSubject {
 
   /**
    * Merges a pull request the watch just read (`viewed`, which `read` holds
-   * as the store keeps it) where `chain.ts#mergeOwed` owes the merge, and
-   * gives the pull request to store. It reads from git the branch's head,
-   * the work item's `routing.md` at that head and the inspection there
+   * as the store keeps it) where `chain/pull-request.ts#mergeOwed` owes the
+   * merge, and gives the pull request to store. It reads from git the branch's
+   * head, the work item's `routing.md` at that head and the inspection there
    * (`daemon-reads.ts#ReadsSubject.inspectionOf`), and from GitHub the repository's default branch and
    * merge method (`github.ts#repositoryFacts`), only where that routing
    * delegates the merge, and gives `mergeOwed` the person's own answer in the
@@ -415,7 +434,7 @@ export class PullRequestSubject {
    * read and the steps left (`unreadOf`), counting as left too each step the
    * worktree's record holds taken and the record at that head does not, as
    * while the commit of a "Mark taken" is still being made
-   * (`decision-record.ts#owedWords`), with the base the person chose, the
+   * (`decision-record-text.ts#owedWords`), with the base the person chose, the
    * work item's stored base as GitHub names it (`github.ts#pushTarget`),
    * which git reads in the worktree only where the person chose the merge.
    * Where the merge is owed it calls
@@ -441,7 +460,7 @@ export class PullRequestSubject {
       if (rows === null || rows.merge !== "Owlery") return read;
       const chosen = item.route?.destination === "merge";
       const [inspection, facts, chosenBase, committed] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null, fileAt(item.worktree, head, join(relative(item.worktree, directory), RECORD_FILE))]);
-      // A step the person marked taken that the record at the head does not hold taken still holds the merge: its commit is still owed, and owes the inspection again (`chain.ts#stepOwed`), so no merge goes out at the head before it.
+      // A step the person marked taken that the record at the head does not hold taken still holds the merge: its commit is still owed, and owes the inspection again (`chain/step.ts#stepOwed`), so no merge goes out at the head before it.
       const text = this.word.recordText({ repository, item });
       const unread = this.unreadOf(item.id);
       const marked = text === null ? 0 : owedWords(committed, text).taken.length;

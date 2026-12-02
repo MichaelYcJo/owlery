@@ -33,7 +33,7 @@ check: apps/desktop/test/worlds.test.ts
 
 ## 입력을 읽는 방식만 보는 테스트는 함수 호출로 씁니다
 
-**데몬이 입력을 어떻게 읽는지가 사실인 테스트는 테스트의 프로세스 안에서 그 입력으로 읽는 함수를 부르고, 그 묶음은 갈래마다, 곧 입력을 받는 쪽과 거절하는 쪽에 하나씩, 단계를 처음부터 끝까지 돌리는 테스트를 남깁니다.** 입력은 역할의 답, 기록, `gh`의 답 같은 것입니다. 2026-11-28에 가짜 어댑터 위의 체인 하나를 끝까지 돌리면 git 프로세스가 약 205개 떴고 3.6초가 걸렸습니다. 거절한 답으로 `src/daemon/chain.ts#roundRecordOf`를 부르면 프로세스는 하나도 뜨지 않고, 체인이 멈출 때 하는 문장도 그대로 확인합니다. 데몬과 git이 같은 답을 내는지가 사실인 테스트는 git을 그대로 둡니다. 입력 여럿을 체인 여럿에 끝까지 흘려 보던 테스트는 입력마다 함수 호출 하나와, 끝까지 도는 테스트 하나가 됩니다.
+**데몬이 입력을 어떻게 읽는지가 사실인 테스트는 테스트의 프로세스 안에서 그 입력으로 읽는 함수를 부르고, 그 묶음은 갈래마다, 곧 입력을 받는 쪽과 거절하는 쪽에 하나씩, 단계를 처음부터 끝까지 돌리는 테스트를 남깁니다.** 입력은 역할의 답, 기록, `gh`의 답 같은 것입니다. 2026-11-28에 가짜 어댑터 위의 체인 하나를 끝까지 돌리면 git 프로세스가 약 205개 떴고 3.6초가 걸렸습니다. 거절한 답으로 `src/daemon/chain/answers.ts#roundRecordOf`를 부르면 프로세스는 하나도 뜨지 않고, 체인이 멈출 때 하는 문장도 그대로 확인합니다. 데몬과 git이 같은 답을 내는지가 사실인 테스트는 git을 그대로 둡니다. 입력 여럿을 체인 여럿에 끝까지 흘려 보던 테스트는 입력마다 함수 호출 하나와, 끝까지 도는 테스트 하나가 됩니다.
 check: apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts
 
 ## 테스트 안의 git
@@ -57,12 +57,14 @@ printf '#!/bin/sh\n:\n' > "$TMPDIR/first-run" && chmod 755 "$TMPDIR/first-run"
 /usr/bin/time -p "$TMPDIR/first-run"; /usr/bin/time -p "$TMPDIR/first-run"
 ```
 
-첫 실행이 두 번째와 비슷하면 그 컴퓨터는 새 실행 파일을 검사하지 않는 것입니다. 반대쪽 변화는 시간 보고기가 보여 줍니다. 하드 링크도 새 파일처럼 검사하는 macOS 릴리스가 나오면, 아무것도 실패하지 않은 채 `claude-adapter.test.ts`가 다시 예산을 넘깁니다.
+첫 실행이 두 번째와 비슷하면 그 컴퓨터는 새 실행 파일을 검사하지 않는 것입니다. 반대쪽 변화는 시간 보고기가 보여 줍니다. 하드 링크도 새 파일처럼 검사하는 macOS 릴리스가 나오면, 아무것도 실패하지 않은 채 테스트가 대역을 돌리는 Claude 어댑터의 테스트 파일들, 곧 `claude-adapter.test.ts`, `claude-role-launch.test.ts`, `claude-streams.test.ts`가 길어지고, 그만큼 `process` 레이어의 파일 시간의 합도 늘어납니다.
 
 **데몬의 어떤 제한 시간도, 그 제한이 테스트의 사실이 아닌 한, 테스트가 대역이 시작한 것을 읽기 전에 대역을 끝내지 않습니다.** 대역이 시작하는 일은 테스트가 확인하는 것이 아닌데, 전체 실행의 부하 아래에서는 1초 제한보다 오래 걸렸습니다. `gh` 호출을 붙잡아 둬야 하는 테스트는 그 호출에 `apps/desktop/test/chain-run.ts#GhAnswer`의 `held` 답을 주고, 대역이 호출을 적어 둘 때까지 기다린 뒤, `release`로 놓아 줍니다. 제한 자체가 사실인 테스트는 제한을 그대로 둡니다. 끝나지 않는 `gh`의 테스트가 2초를 그대로 두는 것이 그렇습니다.
 check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts
 
 **실행기가 아닌 방법으로 돌리면 대역은 모두 통째로 쓰입니다.** 실행기는 감싸개를 `OWLERY_TEST_STAND_IN`으로 알려 줍니다. 그것이 없으면 `standIn`은 스크립트를 모드 0o755로 통째로 쓰고, 그 스크립트는 같은 일을 하면서 첫 실행의 검사를 치릅니다.
+
+**파일이 생기기를 기다리는 대역의 반복문은, 그 파일이 생길 테스트 폴더가 사라지면 함께 끝납니다.** 테스트가 끝나 폴더를 지웠는데 그 테스트가 시작한 호출이 아직 기다리고 있으면, 이런 조건이 없는 반복문은 끝없이 돌며 `launchd`의 고아 프로세스가 됩니다. 2026-11-30에는 `gh` 대역의 잠금에서 기다리던 호출 둘이 그렇게 16시간과 19시간을 돌았습니다(#491). 이 조건은 반복문과 같은 줄에 둡니다. 대역 스크립트는 테스트 폴더 아래에 있으므로 `[ -e "$0" ]`를 검사합니다. 테스트가 `/bin/sh -c`로 넘기는 명령은 `$0`이 `/bin/sh`이므로, 그 폴더를 `[ -d … ]`로 검사합니다.
 
 ## 기다림
 
@@ -101,7 +103,7 @@ check: apps/desktop/test/test-times.test.ts
 
 **작업 하나는 테스트 묶음 전체를 두 자리에서 돌립니다. 리뷰 회차가 가라앉은 뒤 전체 검사로 한 번, 그리고 PR에 올릴 때마다 `check`로 돌립니다.** 전체 실행은 한 번에 소유자의 컴퓨터를 몇 분씩 쓰고, 그 밖의 자리에서 하는 전체 실행은 더 좁은 실행과 이 두 실행이 돌리지 않은 테스트를 하나도 돌리지 않습니다. 단계와 수정 패스는 자기가 바꾼 파일과 그것이 바꾼 것을 읽는 파일을, 저마다 그 파일을 가진 테스트 묶음의 명령으로 돌립니다. 에이전트는 빌드한 앱 파일의 테스트를 다루는 동안 `apps/desktop`에서 `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/<file>`로 그 파일 하나만 돌립니다. 단계나 수정 패스는 빌드한 앱이 무엇으로 빌드되는지를 바꾼 때에만, 끝에서 `apps/desktop`의 `OWLERY_BACKGROUND=1 pnpm run test:app`으로 빌드한 앱 파일을 한 번에 돌립니다. 이 명령은 그 파일들만 한 번에 세 개씩 돌립니다. 전체 검사 뒤에는 빌드한 앱 실행을 하지 않습니다. 전체 검사가 이미 돌렸기 때문입니다. 에이전트가 앱을 띄울 때 `OWLERY_BACKGROUND=1`을 주는 까닭은 [docs/architecture.ko.md *만들기 전에 잴 것*](architecture.ko.md#만들기-전에-잴-것)이 밝힙니다.
 
-**주어진 경로를 읽는 테스트 파일은 `agentory/config.json`의 `Tests reading paths`가 이름 붙인 명령 `node apps/desktop/scripts/tests-reading.mjs <paths>`가 출력하는 것이고, 단계와 수정 패스의 프롬프트는 코드를 만드는 단계 가운데 가장 최근 것이 끝난 뒤 바뀐 경로를 읽는 파일을 짚습니다.** 이 명령은 vitest가 실행의 모듈을 읽는 그래프에서 import가 그 경로에 닿는 테스트 파일, 경로 가운데 테스트 파일인 것, `scripts/suite-reads.mjs`가 경로 가운데 문서를 연다고, 또는 경로 가운데 스크립트를 그 경로로 돌린다고 적은 테스트 파일을 꼽습니다. `scripts/file-sizes.mjs`가 적은 폴더 아래의 경로에는 파일의 크기를 지키는 테스트 `apps/desktop/test/file-sizes.test.ts`도 꼽습니다. 테스트는 하나도 돌리지 않습니다. 크기 테스트를 그런 경로마다 꼽으므로, 파일을 한도 너머로 키운 단계는 전체 검사가 아니라 그 단계 안에서 실패합니다([docs/architecture.ko.md *전체 구성*](architecture.ko.md#전체-구성)). 빌드한 앱 파일은 어떤 import도 짚지 않는 빌드한 앱을 읽으므로, 그 실행은 무거운 명령 `test:app`이고, `Check inputs`의 그 항목이 고르는 경로가 바뀌었을 때 돌려야 합니다. 단계와 수정 패스는 자기가 바꾼 경로를 넘기기 전에 같은 명령으로 꼽습니다.
+**주어진 경로를 읽는 테스트 파일은 `agentory/config.json`의 `Tests reading paths`가 이름 붙인 명령 `node apps/desktop/scripts/tests-reading.mjs <paths>`가 출력하는 것이고, 단계와 수정 패스의 프롬프트는 코드를 만드는 단계 가운데 가장 최근 것이 끝난 뒤 바뀐 경로를 읽는 파일을 짚습니다.** 이 명령은 vitest가 실행의 모듈을 읽는 그래프에서 import가 그 경로에 닿는 테스트 파일, 경로 가운데 테스트 파일인 것, `scripts/suite-reads.mjs`가 경로 가운데 문서를 연다고, 또는 경로 가운데 스크립트를 그 경로로 돌린다고 적은 테스트 파일을 꼽습니다. `scripts/file-sizes.mjs`가 적은 폴더 아래의 경로에는 파일의 크기를 지키는 테스트 `apps/desktop/test/file-sizes.test.ts`도 꼽습니다. 코드 단위의 인용을 판단하는 테스트 `apps/desktop/test/citations.test.ts`는, `apps/desktop/scripts/citations.mjs`가 그 테스트가 읽는다고 적은 폴더나 파일의 경로와 그 폴더 아래의 경로에 꼽습니다. 테스트는 하나도 돌리지 않습니다. 크기 테스트를 그런 경로마다 꼽으므로, 파일을 한도 너머로 키운 단계는 전체 검사가 아니라 그 단계 안에서 실패합니다([docs/architecture.ko.md *전체 구성*](architecture.ko.md#전체-구성)). 인용 테스트도 그런 경로마다 꼽으므로, 코드 단위를 옮기거나 이름을 바꾼 단계는 그 단위를 옛 자리로 가리키는 주석에서, 전체 검사가 아니라 그 단계 안에서 실패합니다. 빌드한 앱 파일은 어떤 import도 짚지 않는 빌드한 앱을 읽으므로, 그 실행은 무거운 명령 `test:app`이고, `Check inputs`의 그 항목이 고르는 경로가 바뀌었을 때 돌려야 합니다. 단계와 수정 패스는 자기가 바꾼 경로를 넘기기 전에 같은 명령으로 꼽습니다.
 check: apps/desktop/test/tests-reading.test.ts
 
 **단계와 수정 패스는 결과를 넘기기 전에 프로젝트의 타입 검사를 한 번 돌립니다.** 그러면 단계가 만든 타입 오류를 그 단계 안에서 찾고, 고친 내용을 리뷰 회차가 읽습니다. 전체 검사까지 미루면 회차가 모두 끝난 뒤에야 오류를 찾습니다. `apps/desktop`에서는 `pnpm run typecheck`로 돌립니다. 이 명령은 프로젝트 전체를 읽고 파일을 쓰지 않습니다. `agentory/config.json`의 `Heavy commands`에 들어 있지 않으므로 컴퓨터의 차례를 기다리지 않습니다. 전체 검사는 `pnpm -r run check` 안에서 이 검사를 다시 돌립니다.
@@ -113,6 +115,9 @@ check: apps/desktop/test/suite-turn.test.ts
 
 **전체 검사는 문서 검사를 먼저 돌리고, 테스트 묶음은 그것이 읽는 변경에만 돌립니다.** `agentory/config.json`의 `Broad gate`인 `node scripts/gate.mjs`는 `scripts/documents-check.mjs`를 돌리고, 그것이 실패하면 멈춥니다. 문서 검사 뒤에는 변경이 키운 파일의 알림을 출력합니다. 이 알림은 [docs/architecture.ko.md *전체 구성*](architecture.ko.md#전체-구성)이 정한 것으로, 테스트 묶음을 어느 기준으로 정하든 `origin/main`과 각 `origin/release/*` 가운데 가장 가까운 브랜치에 대고 돌린 `node scripts/file-sizes-notice.mjs --grew <base>`의 줄입니다. 알림은 전체 검사의 종료 코드를 바꾸지 않습니다. 그런 브랜치가 없거나 알림이 실패하면 전체 검사는 한 줄로 그렇게 말하고 계속합니다. 그다음 `origin/main`과 각 `origin/release/*` 가운데 `HEAD`와의 병합 기준(merge base)이 `HEAD`까지 커밋을 가장 적게 남기는 원격 추적 브랜치를 기준으로 삼고, 그 병합 기준과 달라진 경로를 `git status`가 짚는 경로와 함께 읽습니다. 모든 경로가 `CLAUDE.md`, `README.md`, `README.ko.md`이거나 `docs/`나 `agentory/` 아래에 있고, 그 가운데 테스트 묶음이 읽는 문서가 없으면, 기준을 밝히고 테스트 묶음을 돌리지 않았다고 말한 뒤 0으로 끝납니다. 아니면 `pnpm -r run check`를 돌립니다. 다만 `routing.md`의 하나뿐인 `Branch` 행에 HEAD의 브랜치를 적은 작업이 하나뿐이고, HEAD에서 그 작업의 `trail/gate.md` 마지막 블록이 HEAD가 담은 커밋의 실행이면, 전체 검사는 그 커밋부터의 변경을 읽고 그 기록과 커밋을 기준으로 적습니다. 그래서 실행 뒤의 베이스 머지가 문서만 들여왔으면 문서 검사만 돌고, 코드를 들여왔으면 테스트 묶음이 돕니다. 그 밖의 경우에는 가장 가까운 베이스부터 읽습니다. 오래된 원격 추적 브랜치는 더 오래된 기준과 더 큰 변경을 주므로 테스트 묶음을 돌리는 쪽으로 기웁니다. [CLAUDE.md](../CLAUDE.md)가 orchestrator에게 걸음마다 시키는 fetch가 브랜치를 새로 유지합니다. 그래서 문서나 기록만 바꾸는 작업은 정리(settle)도 포함해 문서 검사만 돕니다.
 check: apps/desktop/test/repository-gate.test.ts apps/desktop/test/documents-check.test.ts
+
+**전체 검사의 전체 실행에서 실패한 파일은 혼자 다시 돌리고, 전체 검사는 그 파일이 혼자 돌려 통과하고 작업이 그 파일도, 그 파일이 읽는 `apps/desktop/test/` 아래의 테스트 파일이나 도우미도, 스위트의 하네스도 바꾸지 않았을 때만 그 파일을 넘어갑니다.** 결과가 컴퓨터의 부하에 달린 케이스는 그 케이스를 건드리지 않은 작업의 전체 실행도 실패시키고, 파일 하나만 돌려도 답이 나오는데 전체 실행을 다시 하면 5분쯤 듭니다(이슈 #535). `node scripts/gate.mjs`는 리포터 `apps/desktop/scripts/test-failures.mjs`가 `OWLERY_TEST_FAILURES`가 가리키는 파일에 쓴 기록에서 실패한 파일을 읽고, 그 파일 하나하나를 같은 트리에서 런처로 혼자 돌립니다. 런처는 `pty` 파일이나 빌드된 앱 파일이면 컴퓨터의 차례를 받습니다. 하네스는 `apps/desktop/vitest.config.mts`, `apps/desktop/scripts/` 아래의 모든 경로, `agentory/config.json`의 `Check inputs`에서 `install` 항목이 고르는 모든 경로, 설정이 레이어마다 `apps/desktop/test/`에서 불러오는 모든 모듈, `apps/desktop/test/fixtures/` 아래의 모든 경로입니다. 마지막 둘은 케이스가 import 없이 닿으므로 목록이 그 읽는 쪽을 하나도 내놓지 못하기 때문입니다. 혼자 돌려도 다시 실패하는 파일이 나오면 다시 돌리기를 멈추고, 전체 검사는 전체 실행의 종료 코드로 실패합니다. 기록이 어느 파일에도 놓지 못한 실패, 곧 타입 오류, 처리되지 않은 오류, 중간에 끊긴 실행도 그렇고, 작업의 변경을 읽을 가장 가까운 기준이 없는 실행도 그렇고, 하네스를 읽지 못하거나, 변경을 읽는 파일을 나열하지 못하거나, 파일 하나의 단독 실행을 시작하지 못하거나, 남길 글을 쓰지 못한 전체 검사도 그렇습니다. 혼자 돌려 통과한 파일은 실패한 케이스, 커밋, 전체 실행이 끝났을 때와 그 파일만의 실행이 끝났을 때 잰 컴퓨터의 1분 부하와 함께 이름이 남습니다. 전체 검사를 돌리는 쪽이 `OWLERY_GATE_NOTES`로 파일을 주면 그 파일에, 아니면 작업의 `trail/gate.md`의 실행 블록 위에 남습니다. 혼자 돌려 통과한 파일이 작업이 바꾼 제품 코드 때문에 실패했는지는 검수자가 그 줄과 diff를 읽고 판단합니다.
+check: apps/desktop/test/gate-reruns.test.ts apps/desktop/test/test-failures.test.ts apps/desktop/test/repository-gate.test.ts
 
 ## GitHub의 `check`
 
@@ -129,7 +134,7 @@ check: apps/desktop/test/repository-gate.test.ts apps/desktop/test/documents-che
 
 **macOS 작업은 저마다 따로 된 작업이므로, `rerun-unstarted.yml`은 러너가 맡지 않은 샤드나 `app`을 다른 작업처럼 다시 돌립니다.** 문서만 바꾼 PR은 macOS 러너가 필요 없고, 그래도 `check`는 결과를 알리므로, `check`를 기다리는 PR이 돌지 않는 작업을 기다리는 일은 없습니다. 테스트 묶음의 작업은 앱을 빌드하는 유일한 플랫폼인 macOS에서 돕니다.
 
-**테스트는 소유자의 Mac에서처럼 GitHub의 러너에서도 성립합니다. 자기 사실이 밝히지 않는, 도는 컴퓨터의 사실은 읽지 않고, 빌드하거나 프로세스를 띄우는 테스트는 러너의 시간을 감당할 상한을 따로 둡니다.** 러너에서 도는 실행은 `check` 하나이고, 그것은 PR이 열린 뒤, 곧 검수 뒤에 시작합니다. 그래서 Mac에서만 성립하는 테스트는 그 작업을 리뷰 회차와 전체 검사와 검수자에게 되돌려 보냅니다. 사실이 한 컴퓨터의 환경인 테스트는 확인하는 환경을 저마다 스스로 만듭니다. 릴리스 0.2.2에서 작업 셋 가운데 둘이 그렇게 되돌아갔습니다. `suite-environment.test.ts`의 테스트 하나는 실행 자신의 `PATH`를 읽었는데, 러너에서는 그 첫 git이 Apple의 shim이 아니었습니다(이슈 #200, 실행 46172049317). 이제 그 테스트는 확인하는 `PATH`를 저마다 만듭니다. `role-bundle.test.ts`의 번들 테스트는 vitest의 기본 상한 5초 아래에서 빌드를 두 번 했는데, 소유자의 Mac에서는 373ms에서 470ms, 러너에서는 5306ms가 걸렸습니다(이슈 #376, 실행 46213275662). 이제 그 테스트는 30초를 둡니다. 릴리스 0.0.5의 이슈 #295도 같은 종류였습니다. 60초 한계 가까이에서 `gh`의 모양 여덟 개를 차례로 돌린 테스트였습니다.
+**테스트는 소유자의 Mac에서처럼 GitHub의 러너에서도 성립합니다. 자기 사실이 밝히지 않는, 도는 컴퓨터의 사실은 읽지 않고, 빌드하거나 프로세스를 띄우는 테스트는 러너의 시간을 감당할 상한을 따로 둡니다.** 러너에서 도는 실행은 `check` 하나이고, 그것은 PR이 열린 뒤, 곧 검수 뒤에 시작합니다. 그래서 Mac에서만 성립하는 테스트는 그 작업을 리뷰 회차와 전체 검사와 검수자에게 되돌려 보냅니다. 사실이 한 컴퓨터의 환경인 테스트는 확인하는 환경을 저마다 스스로 만듭니다. 릴리스 0.2.2에서 작업 셋 가운데 둘이 그렇게 되돌아갔습니다. `suite-environment.test.ts`의 테스트 하나는 실행 자신의 `PATH`를 읽었는데, 러너에서는 그 첫 git이 Apple의 shim이 아니었습니다(이슈 #200, 실행 46172049317). 이제 그 테스트는 확인하는 `PATH`를 저마다 만듭니다. `role-bundle-app.test.ts`에 있는 번들 테스트는 vitest의 기본 상한 5초 아래에서 빌드를 두 번 했는데, 소유자의 Mac에서는 373ms에서 470ms, 러너에서는 5306ms가 걸렸습니다(이슈 #376, 실행 46213275662). 이제 그 테스트는 30초를 둡니다. 릴리스 0.0.5의 이슈 #295도 같은 종류였습니다. 60초 한계 가까이에서 `gh`의 모양 여덟 개를 차례로 돌린 테스트였습니다.
 
 ## 테스트 묶음이 읽는 문서
 

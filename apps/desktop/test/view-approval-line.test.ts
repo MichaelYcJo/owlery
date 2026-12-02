@@ -5,7 +5,10 @@ import { routeFact } from "../src/renderer/view/facts";
 import { untakenSays } from "../src/renderer/view/inspection";
 import { DIRECT_LINE } from "../src/renderer/view/inspection-words";
 import { workItemEntries } from "../src/renderer/view/line";
-import { type Chain, type ChainStage, type Inspection, JUDGED_LABEL, type PaneStage, type Question, type Recorded, type RouteName, type WorkItem } from "../src/shared/protocol";
+import type { Chain, ChainStage, Inspection, Recorded } from "../src/shared/protocol-chain";
+import type { Question } from "../src/shared/protocol-decisions";
+import { JUDGED_LABEL, type RouteName } from "../src/shared/protocol-route";
+import type { PaneStage, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, session } from "./view-fixtures";
 
 describe("the approval line", () => {
@@ -299,6 +302,27 @@ describe("the approval line", () => {
     expect(read({ ...session, chain: { state: "running", says: "", stages: [stage({ kind: "build", round: 2 })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
     expect(read({ ...session, chain: { state: "stopped", says: "", stages: [stage({ kind: "build", round: 1, state: "failed", failure: "no commit", endedAt: NOW - MINUTE })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
     expect(read({ ...session, paneStage: { kind: "fix-pass", round: 1, since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "working", "Fix pass", "Crafter: Fix pass on round 1, 4 min"]);
+  });
+
+  it("reads the crafter's place by the count of the build's commits, which leaves out the commits of the records alone: not started, or the session's, on a branch of records alone, and that count beside the records' commits; and by the count of every commit where the daemon sent no count of the build's commits or a null one (#570 S1, S2, S3, S6)", () => {
+    // A hand-over before its frame: the hand-over's commit and the route judgment's, each of the records alone.
+    const handed = roled({ ...EMPTY, newCommits: 2, buildCommits: 0 }, "whole", HANDED_ROWS);
+    expect(read(handed)).toEqual(NONE_STARTED);
+    expect(approvalPlaces(handed)?.map(placeStarted)).toEqual([false, false, false, false]);
+    // A pane's work item before its build: its routing's commit alone, or that and other commits of the records.
+    for (const newCommits of [1, 3]) expect(read(roled({ ...EMPTY, newCommits, buildCommits: 0 }, "whole", SESSION_ROWS))?.[0], String(newCommits)).toEqual(YOUR_SESSION);
+    // A build beside the records: the note counts the build's commits alone, and a commit of the records after the build changes neither the note nor the mark.
+    const THREE = ["crafter", "finished", "3 commits", "Crafter: 3 commits"];
+    expect(read({ ...handed, newCommits: 4, buildCommits: 1 })?.[1]).toEqual(CRAFTED);
+    expect(read({ ...handed, newCommits: 5, buildCommits: 3 })?.[1]).toEqual(THREE);
+    expect(read({ ...handed, newCommits: 6, buildCommits: 3 })?.[1]).toEqual(THREE);
+    expect(approvalPlaces({ ...handed, newCommits: 4, buildCommits: 1 })?.map(placeStarted)).toEqual([false, true, false, false]);
+    // A daemon of an earlier build, a branch the daemon has not read since it started, and a head whose commits' paths git could not give: the count of every commit says the place, as before #570.
+    const { buildCommits: _absent, ...earlier } = handed;
+    for (const unread of [earlier as WorkItem, { ...handed, buildCommits: null }]) {
+      expect(read(unread)?.[1]).toEqual(["crafter", "finished", "2 commits", "Crafter: 2 commits"]);
+      expect(read({ ...unread, newCommits: 0 })?.[1]).toEqual(NONE_STARTED[1]);
+    }
   });
 
   it("draws the line as a work item that carries no rows draws it where the rows are absent, null, or each row null: the crafter's place not started and the framer's only where something says of it (#558 S5)", () => {

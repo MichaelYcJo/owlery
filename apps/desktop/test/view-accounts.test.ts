@@ -5,7 +5,8 @@ import { inboxLine } from "../src/renderer/view/line";
 import { paneMenu } from "../src/renderer/view/pane";
 import { runningSessions } from "../src/renderer/view/removal";
 import { paneTabs } from "../src/renderer/view/work-item";
-import { type Account, type HeadlessInfo, type PaneKindInfo, type SessionInfo } from "../src/shared/protocol";
+import type { Account } from "../src/shared/protocol-accounts";
+import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../src/shared/protocol-sessions";
 import { headless, KINDS, LOGIN, NOW, PROJECT, SEARCH, session } from "./view-fixtures";
 
 describe("accounts in the window", () => {

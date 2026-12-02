@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { readSetup } from "../src/daemon/worktree-setup";
-import { readLoss } from "../src/daemon/worktrees";
+import { readLoss } from "../src/daemon/worktree-loss";
 import { git, temporaryRepository } from "./repositories";
 import { SETUP_FIELDS, cleanups, daemon, client, heldGit } from "./daemon-run";
 

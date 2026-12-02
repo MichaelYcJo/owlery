@@ -2,7 +2,9 @@
 // route draws, how far each role came and the words of its place, and the
 // words of the route on the line's head. Like every module of this folder, it
 // draws nothing.
-import { JUDGED_LABEL, type Recorded, ROUTE_OPTIONS, type RouteName, type WorkItem } from "../../shared/protocol";
+import type { Recorded } from "../../shared/protocol-chain";
+import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED, inspectionShown } from "./inspection-words";
 import { type ApprovalPlace, type Role, ROLES, STAGES } from "./stages";
 import { ageOf, asSentence, counted, shortCommit } from "./words";
@@ -11,7 +13,7 @@ import { chainOf, parkedWith, runningStage } from "./work-item";
 /** The heading of the approval line's section in the preview and in a view's right column. */
 export const APPROVAL_HEAD = "Approval line";
 
-/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: whether a frame stage runs is the routing's `Planning` row's to say, which no route names, and `approvalPlaces` adds the framer's place where that row names the framer (`WorkItem.roles`). The direct route holds the crafter's place, which a routing's direct draws, the one the orchestrator judged and the one whose block the person removed alike, since its records stand; the direct route the person chooses makes no records and draws no line. The two are told apart by the destination: a route read from a routing carries the one its rows give (`daemon/chain.ts#routeChoiceOf`), and the direct route the person chose is the stored answer, which takes none (`shared/protocol.ts#isRouteChoice`). A route added to `RouteName` without its row here does not compile. */
+/** The roles whose stages each route runs, in the line's order (`docs/iadd.md` *A work item's route*). No route holds the framer: whether a frame stage runs is the routing's `Planning` row's to say, which no route names, and `approvalPlaces` adds the framer's place where that row names the framer (`WorkItem.roles`). The direct route holds the crafter's place, which a routing's direct draws, the one the orchestrator judged and the one whose block the person removed alike, since its records stand; the direct route the person chooses makes no records and draws no line. The two are told apart by the destination: a route read from a routing carries the one its rows give (`daemon/chain/routing.ts#routeChoiceOf`), and the direct route the person chose is the stored answer, which takes none (`shared/protocol-route.ts#isRouteChoice`). A route added to `RouteName` without its row here does not compile. */
 export const ROUTE_PLACES: Record<RouteName, readonly Role[]> = {
   whole: ["crafter", "proofer", "inspector"],
   left: ["crafter", "proofer", "inspector"],
@@ -36,13 +38,13 @@ const NOT_STARTED: Reached = { state: "no-agent", note: "Not started", label: "N
 /** The crafter's place not started where the routing's `Implementation` row names the session: the person's session builds the work, and no crafter of the daemon's starts. It has not started, as `NOT_STARTED` has not. */
 const YOUR_SESSION: Reached = { state: "no-agent", note: "Your session", label: "Your session builds the work", since: null, text: null };
 
-/** How far a role came by what the work item's records say, for the crafter by the branch's commits, and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
+/** How far a role came by what the work item's records say; for the crafter by the branch's commits that are not the records' alone (`WorkItem.buildCommits`), so a branch that holds commits of the records alone has not started its build, and by every commit of the branch (`WorkItem.newCommits`) where the daemon sent no such count or a null one; and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
 function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached {
   switch (role) {
     case "framer":
       return recorded.framed ? { state: "finished", note: "Framed", label: "Framed", since: null, text: null } : NOT_STARTED;
     case "crafter": {
-      const commits = workItem.newCommits ?? 0;
+      const commits = workItem.buildCommits ?? workItem.newCommits ?? 0;
       if (commits < 1) return NOT_STARTED;
       const note = counted(commits, "commit", "commits");
       return { state: "finished", note, label: note, since: null, text: null };

@@ -8,7 +8,9 @@
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
-import { type ClientMessage, DESTINATION_LABELS, PERSON_MERGES_DEFAULT, type RecordsPlace, type Repository, type ServerMessage, matchesBranch, mergesInto, unreadPattern } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { RecordsPlace, Repository } from "../shared/protocol-repository";
+import { DESTINATION_LABELS, PERSON_MERGES_DEFAULT, matchesBranch, mergesInto, unreadPattern } from "../shared/protocol-route";
 import type { AccountsSubject } from "./daemon-accounts";
 import { cutText } from "./daemon-text";
 import { type WorkItemsSubject, isIds, isRunning } from "./daemon-work-items";
@@ -16,7 +18,8 @@ import { refusedAt } from "./inspection-state";
 import { earlierRootOf, migrateRecords, planMigration } from "./records-migration";
 import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from "./records-place";
 import type { RepositoryStore, StoredRepository } from "./repositories";
-import { planWorktree, repositoryOf, worktreesRoot } from "./worktrees";
+import { repositoryOf } from "./worktree-repository";
+import { planWorktree, worktreesRoot } from "./worktrees";
 
 /**
  * The patterns of the branches the person merges as a `setRepository` sets

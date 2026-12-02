@@ -52,6 +52,17 @@ describe("the test files that read given paths", () => {
     expect(listing(["docs/design.md"])).not.toContain("apps/desktop/test/file-sizes.test.ts");
   }, 120_000);
 
+  it("names the case of the citations for a path under a folder of `CASE_READS` of `apps/desktop/scripts/citations.mjs` and for a file that list names, and not for a document under `docs` (S10 of #564)", () => {
+    const listing = (paths: string[]): string[] => {
+      const ran = spawnSync(process.execPath, [SCRIPT, ...paths], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+      expect(ran.status, ran.stderr).toBe(0);
+      return ran.stdout.split("\n").filter((line) => line !== "");
+    };
+    // A workflow no module imports, under a folder only the citations case reads, and the configuration, a file the list names, which no test file imports.
+    for (const path of [".github/workflows/check.yml", "apps/desktop/vitest.config.mts"]) expect(listing([path]), path).toContain("apps/desktop/test/citations.test.ts");
+    expect(listing(["docs/architecture.md"])).not.toContain("apps/desktop/test/citations.test.ts");
+  }, 180_000);
+
   it("loads no test module while it lists and writes no file in the package it lists, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472), and names a folder's readers for a path under the folder and not for a path beside it whose name opens with the folder's (S7 of #532)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));

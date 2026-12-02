@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol";
+import { isRouteChoice, matchesBranch, mergesInto, unreadPattern } from "../src/shared/protocol-route";
 
 describe("matchesBranch", () => {
   it("matches a name to itself alone, a dot among its characters (scenario 6)", () => {

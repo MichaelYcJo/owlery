@@ -4,7 +4,7 @@
 // the daemon, and the daemon's `keepAwake` message is what the control then
 // shows. Against a daemon that offers no such choice the control is hidden.
 import { KEEP_AWAKE_CHOICES } from "../shared/keep-awake";
-import type { KeepAwakeChoice } from "../shared/protocol";
+import type { KeepAwakeChoice } from "../shared/protocol-machine";
 import { byId, held, send } from "./shared";
 import { keepAwakeControl } from "./view/machine";
 

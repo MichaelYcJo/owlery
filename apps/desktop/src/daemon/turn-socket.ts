@@ -21,7 +21,7 @@
 import { chmodSync, existsSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { basename, dirname } from "node:path";
-import { type RouteChoice, isRouteChoice } from "../shared/protocol";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import { inside } from "./hooks";
 import { CALM_WAIT_MS, LOAD_EVERY_MS, type MachineTurns, TURN_PLACES, type Turn, type TurnAsk, type TurnPlace, overLoad, untilCalm } from "./machine-turns";
 
@@ -34,7 +34,7 @@ export interface RunEnd {
   peakMemory: number | null;
 }
 
-/** What the daemon read of a run: whether the machine was over its load during it, the highest load it read during it, how many other commands held a turn during any part of it, and the cores it compares a load with, null where it was given none. The last two are what a pane's sentence of an earlier run names (`chain.ts#earlierRunSays`). */
+/** What the daemon read of a run: whether the machine was over its load during it, the highest load it read during it, how many other commands held a turn during any part of it, and the cores it compares a load with, null where it was given none. The last two are what a pane's sentence of an earlier run names (`chain/says.ts#earlierRunSays`). */
 export interface Ran {
   over: boolean;
   highest: number | null;
@@ -170,7 +170,7 @@ function stageLineOf(line: string): StageLine | null {
  * `route`, the route the work item whose worktree's top `folder` is stores;
  * or `keep-route`, that the daemon store the person's answer in a pane as
  * that work item's route. The route and the destination of `keep-route`
- * are what the line held, which the daemon reads (`shared/protocol.ts#isRouteChoice`).
+ * are what the line held, which the daemon reads (`shared/protocol-route.ts#isRouteChoice`).
  */
 export type RouteLine = { is: "route"; folder: string } | { is: "keep-route"; folder: string; route: unknown; destination: unknown };
 

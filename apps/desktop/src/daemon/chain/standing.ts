@@ -1,17 +1,19 @@
 // The reads of a worktree the order stands on: the base a chain reads the
 // branch against, a branch that took another work item's commit, and the
 // standing the records give at the branch's head (`standingOf`), which
-// `step.ts#stepOwed` reads. `chain.ts` re-exports each name.
+// `step.ts#stepOwed` reads.
 import { join, posix, relative } from "node:path";
-import type { TakenWork } from "../../shared/protocol";
-import { RECORD_FILE, ROUTING_FILE, readDecisionRecord, routeRows } from "../decision-record";
+import type { TakenWork } from "../../shared/protocol-chain";
+import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
+import { readDecisionRecord } from "../decision-record-text";
+import { routeRows } from "../routing-declaration";
 import { ROUND_BASE } from "../record-blocks";
 import { repositoryFileText } from "../repository-file";
 import { readRoundRecord } from "../round-record";
 import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspection-records";
 import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../worktrees";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, newestCommitOutside, pathsBetween, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
 import { foldsOf } from "./judgments";
 import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, frameFoot, roundFile, roundNumber } from "./record-names";
 import { ChainStop, firstRefusal } from "./says";
@@ -67,8 +69,8 @@ export async function recordedBase(worktree: string, directory: string, head: st
  * stores. A base recorded as a branch's name is read from the commit it and
  * the head last shared, and a base recorded as a commit is that commit, so
  * `whyNoBase` refuses a branch that no longer holds it. It is a branch where
- * a base of that name stands (`worktrees.ts#baseRef`). Git is asked through
- * `reads`, the caller's reads at the head (`worktrees.ts#readsAt`).
+ * a base of that name stands (`worktree-bases.ts#baseRef`). Git is asked
+ * through `reads`, the caller's reads at the head (`commit-reads.ts#readsAt`).
  */
 export async function baseOf(reads: BaseReads, head: string, recorded: string | null, stated: ChainBase): Promise<ChainBase> {
   const commit = recorded === null ? null : await reads.commitNamed(recorded);
@@ -100,7 +102,7 @@ export const BASE_RECORDED = "Round 1's record names that base, and a chain foll
 /**
  * What a work item's line and both chains say of a branch that took
  * another work item's commit before its base held it
- * (`worktrees.ts#takenWork`), each commit cut to 7 characters: the commit
+ * (`commit-reads.ts#takenWork`), each commit cut to 7 characters: the commit
  * that took it, or that the branch holds it where it stands on the
  * branch's own line, the work item it names, and how the branch is
  * rebuilt.
@@ -114,7 +116,7 @@ export function takenWorkSays(taken: Omit<TakenWork, "says">): string {
 /**
  * Why a chain does not start on a branch whose commit `head` took another
  * work item's commit before its base held it, as `takenWorkSays` says it,
- * or null where it took none: `worktrees.ts#takenWork` of the commits the
+ * or null where it took none: `commit-reads.ts#takenWork` of the commits the
  * head holds and neither the base's commit nor what git reads the branch
  * against holds, with `own` the work item's directory's name, or null
  * where no directory names the branch. A base with no commit is read from
@@ -140,7 +142,7 @@ export async function whyTookUnmerged(worktree: string, head: string, base: Chai
  * inspection as that commit holds it with the paths at which the
  * inspection of the cleared commit lapsed by the head, and the
  * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
- * commit holds it (`decision-record.ts#routeRows`), so a route edited and
+ * commit holds it (`routing-declaration.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
  * that commit holds `frame/design.md` is read. Where `Implementation` names
  * a crafter and that commit holds no round record, the phases of the

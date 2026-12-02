@@ -7,7 +7,10 @@ import { batchNotifications, parkNotifications } from "../src/renderer/view/noti
 import { answersFor, askedSection, batchAnswers, batchSection, questionKey, questionsCount, questionScreen } from "../src/renderer/view/questions";
 import { parkedWith } from "../src/renderer/view/work-item";
 import { requestBatch } from "../src/shared/batch";
-import { type Chain, type Look, type Question, type WorkItem } from "../src/shared/protocol";
+import type { Look } from "../src/shared/protocol";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { Question } from "../src/shared/protocol-decisions";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
 describe("a work item parked with its questions", () => {

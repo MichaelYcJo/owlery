@@ -11,11 +11,16 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelChoice } from "../shared/stage-models";
-import { accountFor, type ClientMessage, type HeadlessInfo, type LedgerEntry, type RoleStage, type ServerMessage, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { accountFor, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
+import type { HeadlessInfo } from "../shared/protocol-sessions";
+import type { LedgerEntry } from "../shared/protocol-ledger";
+import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
 import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { AccountStore } from "./accounts";
-import { FRAME_FOLDER, type RefusedCall } from "./chain";
+import { FRAME_FOLDER } from "./chain/record-names";
+import type { RefusedCall } from "./chain/answers";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { workItemDirectory } from "./decision-record";
@@ -25,7 +30,7 @@ import type { Held, RepositoryStore } from "./repositories";
 import { grantOf, verdictOn } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import { type Workflow, stageFor } from "./workflow";
-import { gitFolderOf, worktreeHead } from "./worktrees";
+import { gitFolderOf, worktreeHead } from "./commit-reads";
 
 /** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
 export const NO_FRAME_FOLDER = "the framer writes only in the frame/ folder of the work item's directory, and the worktree holds no directory whose routing.md names the work item's branch";

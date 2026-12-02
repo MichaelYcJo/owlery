@@ -1,24 +1,27 @@
 // layer: pty
-// The runner of heavy commands (`chain-command.ts#run`), which a session
-// starts through the launcher `OWLERY_RUN` names: it looks a name up in the
-// worktree's `Heavy commands`, asks the daemon for a turn on the turn socket
-// of the run folder (`turn-socket.ts`), and runs the command in its turn;
-// and the socket's other lines, which tell the daemon the stage a pane's
-// session runs. Each case runs the runner in its own process against a
-// daemon of its own, or against a run folder no daemon listens in, or writes
-// a line to the socket itself. No case starts an agent.
+// The runner of heavy commands (`chain-command-own-ends.ts#run`), which a
+// session starts through the launcher `OWLERY_RUN` names: it looks a name up
+// in the worktree's `Heavy commands`, asks the daemon for a turn on the turn
+// socket of the run folder (`turn-socket.ts`), and runs the command in its
+// turn; and the socket's other lines, which tell the daemon the stage a
+// pane's session runs. Each case runs the runner in its own process against
+// a daemon of its own, or against a run folder no daemon listens in, or
+// writes a line to the socket itself. No case starts an agent.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { routingText } from "../src/daemon/chain";
-import { type CommandEnd, RUN_REFUSED, USAGE, chainCommand, daemonEndedSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command";
+import { routingText } from "../src/daemon/chain/routing";
+import { chainCommand } from "../src/daemon/chain-command";
+import { type CommandEnd, USAGE } from "../src/daemon/chain-command-here";
+import { RUN_REFUSED, daemonEndedSays, noDaemonSays, waitingSays } from "../src/daemon/chain-command-own-ends";
 import { type HeavyRun, readHeavyRuns } from "../src/daemon/heavy-runs";
 import { MachineTurns } from "../src/daemon/machine-turns";
-import { MARKER } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { inside } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, takeTurn, tellStage, turnGiver } from "../src/daemon/turn-socket";
-import { type Cleanups, NOW, VERSION, commitAll, standing, until, write } from "./chain-run";
+import { standing, until } from "./chain-run";
+import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
 import { BUNDLE, commandOn } from "./chain-command-run";
 import { branchOf, temporaryRepository } from "./repositories";
 

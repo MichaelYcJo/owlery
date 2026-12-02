@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { lacksRecords, recordsDialog, registered } from "../src/renderer/view/records";
 import { recordsOf } from "../src/renderer/view/repository";
-import { type RecordsPlan, type Repository } from "../src/shared/protocol";
+import type { RecordsPlan, Repository } from "../src/shared/protocol-repository";
 import { PROJECT } from "./view-fixtures";
 
 describe("the dialog of the records place", () => {

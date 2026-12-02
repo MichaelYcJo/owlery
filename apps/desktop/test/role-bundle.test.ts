@@ -16,11 +16,13 @@ import { PLUGIN_NAME, roleDocuments, toolsOf } from "../src/daemon/adapters/clau
 import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
-import { NO_DEFAULT, SUBCOMMANDS } from "../src/daemon/chain-command";
+import { SUBCOMMANDS } from "../src/daemon/chain-command";
+import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
 import { FOLD_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
-import { MARKER } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
-import { DESTINATION_LABELS, ROLE_STAGES, ROUTE_OPTIONS } from "../src/shared/protocol";
+import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
+import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { standIn } from "./stand-ins";
 
 const APP_DIR = join(__dirname, "..");
@@ -243,7 +245,7 @@ describe("the role bundle", () => {
     }
   });
 
-  it("tells the crafter how it builds a phase apart from a fix pass: it writes the phase's record from the bundle's template and the keep file's lines, and not the plan's Status cell, which Owlery writes; it reads what the prompt names, a draft an earlier stage of the phase left among it, commits its code and tests in the worktree and no record; it breaks a unit by hand and runs a file under the suite it belongs to; it asks a build's question as a fix pass's; and it names no AgenticSeal command and no document the bundle does not ship in place of its steps (scenario 1 of #54)", () => {
+  it("tells the crafter how it builds a phase apart from a fix pass: it writes the phase's record from the bundle's template and the keep file's lines, and not the plan's Status cell, which Owlery writes; it reads what the prompt names, a draft an earlier stage of the phase left among it, commits its code and tests in the worktree and no record; it breaks a unit by hand and runs a file under the suite it belongs to; it asks a build's question as a fix pass's; and it names no AgenticSeal command and no document the bundle does not ship in place of its steps (scenario 1 of #54); and the fix pass cites step 4 for the heavy runs it owes, the gaps template names its case with no rung, and the contract's rule 2, the verify skill and the proofer's rule name Owlery as the broad gate's owner (S1 of #529, S2 and S3 of #541)", () => {
     const text = read("agents/crafter.md");
     const flat = text.replace(/\s+/gu, " ");
     for (const said of [
@@ -286,7 +288,20 @@ describe("the role bundle", () => {
     ])
       expect(verify, said).toContain(said);
     expect(verify).not.toMatch(/dependency bump \| The broad gate\./u);
-    expect(read("skills/implement/fix-pass.md").replace(/\s+/gu, " ")).toContain("and ends with the heavy runs the pass owes: each heavy command whose input changed since the newest building stage ended, with the test files that read the paths that changed outside the work item's directory.");
+    // S1 of #529: the fix pass cites step 4 for its heavy runs and states no set of its own, so it and step 4 give one reading.
+    expect(read("skills/implement/fix-pass.md").replace(/\s+/gu, " ")).toContain("and ends with the heavy runs the pass owes, which `agents/crafter.md` *Order of work* step 4 states.");
+    expect(read("skills/implement/fix-pass.md")).not.toContain("each heavy command whose input changed");
+    // S2 of #541: the gaps template names its case as a work item with no plan.md, and no rung.
+    expect(read("templates/records/sdd-gaps.md")).toContain("<only where the work item has no `plan.md`: the one line that replaces it; delete otherwise>");
+    // S3 of #541: one owner of the broad gate, Owlery, in the contract's rule 2, the verify skill and the proofer's rule, and no text of the bundle names the orchestrator as that owner.
+    expect(read("skills/agent-contract/SKILL.md")).toContain("## 2 Narrow and often; the broad gate is Owlery's\n");
+    for (const said of ["The broad gate is Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states.", "The last row is Owlery's: it runs the broad gate, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states."]) expect(verify, said).toContain(said);
+    expect(read("agents/proofer.md").replace(/\s+/gu, " ")).toContain("what comes due is Owlery's run of the broad gate, and the inspector's stage after it.");
+    for (const file of filesOf(BUNDLE).filter((name) => name.endsWith(".md"))) {
+      const text = read(file).replace(/\s+/gu, " ");
+      for (const gone of ["second-rung", "the broad gate is the orchestrator's", "the orchestrator's broad run", "the orchestrator's broad gate"]) expect(text, `${file}: ${gone}`).not.toContain(gone);
+      expect(text, file).not.toMatch(/\brung\b/u);
+    }
     expect(verify).not.toContain("in one command, the cases the phase's plan row names");
     // The notice names the phase record's template among the files taken from 0.41.0, and no count of the files that did not start from 0.38.4.
     const notice = read("README.md").replace(/\s+/gu, " ");
@@ -446,7 +461,7 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes and appends its close blocks to the round record, and does not commit that record.** `fix-pass` commits it, with the pass's session in the commit's trailer, and refuses a record whose close blocks a commit already holds.");
-    // The rule the daemon's prompts hold (`chain.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes.
+    // The rule the daemon's prompts hold (`chain/prompts.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes.
     expect(flat("skills/inspection/SKILL.md")).toContain(`follows the base that record names, whatever is passed. **Another work item's work is taken through the base, once it has squash-merged.** ${TAKES_NO_UNMERGED_WORK} Where the branch already took such a commit, \`owed\` refuses with a sentence that names the commit that took it, the commit it took and that commit's work item, and says to rebuild the branch without the commit that took it.`);
     // What a real pane's session showed of a subagent (the probe of 2026-11-24, Claude Code 2.1.331): it may run in the background, its answer comes back in a frame that indents each line, and the tool's result names its id as `agentId`.
     for (const said of [

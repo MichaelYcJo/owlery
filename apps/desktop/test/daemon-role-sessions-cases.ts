@@ -7,8 +7,10 @@ import { join } from "node:path";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { type DaemonOptions } from "../src/daemon/daemon";
-import { type HeadlessInfo, MARKER, ROOT, type ServerMessage } from "../src/shared/protocol";
-import { routingText } from "../src/daemon/chain";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { HeadlessInfo } from "../src/shared/protocol-sessions";
+import { MARKER, ROOT } from "../src/shared/protocol-repository";
+import { routingText } from "../src/daemon/chain/routing";
 import { git, temporaryRepository } from "./repositories";
 import { cleanups, daemon, client } from "./daemon-run";
 

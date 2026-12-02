@@ -7,7 +7,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER, SUBJECT, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { SUBJECT, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { commitFile, git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -190,7 +191,7 @@ describe("the records place", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const noted = join(made.base, "hook-pids.txt");
-    standIn(join(made.repo, `.git/hooks/${name}`), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ]; do sleep 0.2; done`);
+    standIn(join(made.repo, `.git/hooks/${name}`), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(made.base, "never")}' ] && [ -e "$0" ]; do sleep 0.2; done`);
     const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
     cleanups.push(() => {
       for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");
