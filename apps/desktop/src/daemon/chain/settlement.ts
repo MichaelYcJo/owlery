@@ -189,9 +189,11 @@ function groundsOf(round: number, findings: readonly number[], grounds: string):
 
 /**
  * The settlements a record of decisions holds: each decision of the kind
- * `route` whose `decided:` line reads as `settlementDecided` writes it, with
- * each finding's grounds read from its `grounds:` line, in the record's
- * order. A decision of another sentence is none.
+ * `route` whose `decided:` line is in the shape `settlementDecided` writes,
+ * each finding of its list named under the sentence's round with one of the
+ * three values, with each finding's grounds read from its `grounds:` line,
+ * in the record's order. The order of the list is not read. A decision of
+ * another sentence is none.
  */
 export function settlementsOf(decisions: readonly Pick<DecisionBlock, "id" | "kind" | "decided" | "grounds">[]): Settlement[] {
   return decisions.flatMap(({ id, kind, decided, grounds }): Settlement[] => {
