@@ -49,12 +49,27 @@ not judged (`carried_by`). The arms are ten:
                 and touches a path its finding's or its close's `location:`
                 line names; every `fixed` or `rejected` finding
                 is named by the next record's `confirms:`, `reopens:` or
-                `regression:` lines, and none stands in the last record but
-                a `fixed` finding located in the work item's own records
-                alone (`located_in_records`) whose commit touched them alone
-                (`records_only`), which the inspector reads; the
-                last record's `target:` commit is HEAD, or every commit after
-                it touches only the work item's own directory
+                `regression:` lines, and no `rejected` one stands in the
+                last record; a `fixed` one stands there where its own
+                `location:` names a place in the work item's own records
+                (`located_in_records`) and its commit touched them alone
+                (`records_only`), or where the commits of one parent after
+                the last record's `target:` are small by count by
+                `lib/small_change.py`, the `Small change` key's reader, and
+                no merge after it owes the verifying round, and the newest
+                verdict block of `inspection.md` names it on a `confirms:`
+                line, the inspector being its reader; until that line
+                stands the finding is named in the words of
+                `CONFIRMATION_OWED`, and a `confirms:` line naming no
+                `fixed` finding of the last record is refused at its line;
+                a merge after the target whose resolution changed a path
+                outside the work item's own directory, or cannot be read
+                (`lib/merge_resolution.py`), owes the verifying round
+                whatever the count, and then no `fixed` finding stands on a
+                `confirms:` line; the last record's `target:` commit is
+                HEAD, or every commit after it touches only the work item's
+                own directory, or the commits of one parent after it are
+                small by count and no such merge follows them (`records`)
   original      where git carries `agentory/parity.json` at HEAD and the pull
                 request changes a path outside the document roots
                 `lib/gate.py#touches_code` reads: the config's `Baseline
@@ -82,12 +97,16 @@ not judged (`carried_by`). The arms are ten:
                 the inspector, read through `lib/fields.py`, names a commit
                 HEAD descends from after which no path the pull request
                 still changes moved at HEAD outside the closing records
-                (`trail/gate.md`, `inspection.md` and `trail/refusals.md`),
-                or on the base outside the work item's own directory, and
-                at no path outside the closing records that the base never
-                moved did HEAD take the pull request's change back, so a
-                merge of the base that brought the base's own content keeps
-                it (`since_cleared`),
+                (`trail/gate.md`, `inspection.md` and `trail/refusals.md`)
+                where a commit of the branch's own or a merge's resolution
+                changed it, or moved on the base outside the work item's
+                own directory, at no path outside the closing records that
+                the base never moved did HEAD take the pull request's
+                change back, or took one it made at the cleared commit back
+                to the base's content, and no merge after it is one whose
+                resolution cannot be read (`lib/merge_resolution.py`), so a merge of
+                the base whose resolution git made keeps it
+                (`since_cleared`),
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
@@ -153,9 +172,10 @@ Usage:
 `--worktree` reads the records from the working tree instead of HEAD, for a
 check before the commit; CI never passes it. `--inspecting` is the broad
 gate's own run, before it writes `trail/gate.md` and the inspector
-`inspection.md`: those two arms and the inspection's `original:` line print and
-do not fail. `--post` sends the check's outcome to GitHub as the check
-`inspection` on
+`inspection.md`: those two arms, the inspection's `original:` line and the
+records arm's two refusals the inspector answers (`CONFIRMATION_OWED` and a
+`confirms:` line naming no `fixed` finding) print and do not fail. `--post`
+sends the check's outcome to GitHub as the check `inspection` on
 the payload's `pull_request.head.sha`, with the token of `GITHUB_TOKEN`
 (`post`). `outcome` is the one reading of that outcome: its conclusion and
 title, and the exit code below. A request GitHub refuses is a notice and
@@ -206,6 +226,10 @@ RULE_CHANGES_READER = "skills/settle/scripts/rule_changes.py"
 # `rules.py --check` runs over the rule files. The workflow clones this
 # folder whole, so it stands here there too.
 CHECK_LINES_READER = ".github/scripts/rules.py"
+# `lib/small_change.py`, the one reader of the `Small change` key and of the
+# count of the commits after the last round record, which the records arm
+# judges a last fix pass by.
+SMALL_CHANGE_READER = "lib/small_change.py"
 
 # A thread's files, relative to its directory: `lib/optin.py`'s `GATE`,
 # `INSPECTION`, `DESIGN` and `PLAN`, spelt here because this module loads
@@ -272,6 +296,7 @@ MARK_RE = re.compile(r"^Framed\s+(.+?)\s+by\s+(.+?),\s+before the build\.$")
 REFRAME_RE = re.compile(r"^Reframed\s+(.+?)\s+by\s+(.+?),\s+after round\s+(.+?)\.$")
 
 VERIFYING_ROUND = "a verifying round is owed"
+CONFIRMATION_OWED = "the inspector's confirmation is owed"
 INSPECTING = "--inspecting"
 INSPECTING_SAYS = (
     f"{INSPECTING}: `{BROAD_GATE_FILE}` is the file this run writes and "
@@ -342,6 +367,9 @@ try:
     CONSOLE = sibling.load("lib/console.py")
     # `lib/shots.py`, the count of the screenshots' links in the body.
     SHOTS = sibling.load("lib/shots.py")
+    # `lib/merge_resolution.py`, the reading of what a merge's resolution
+    # changed.
+    MERGE_RESOLUTION = sibling.load("lib/merge_resolution.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -952,7 +980,7 @@ def round_of(reader, text, rel, number):
     return read, parsed.errors
 
 
-def channel(rounds, read_at_head=lambda finding: False):
+def channel(rounds, read_at_head=lambda finding: False, count=""):
     """[(path, line, problem)] for what one round owes the next, over an
     item's records in number order.
 
@@ -963,11 +991,16 @@ def channel(rounds, read_at_head=lambda finding: False):
     the next record's `confirms:`, `reopens:` or `regression:` lines, or
     refused at its own heading. A `rejected` finding of the last record, and
     a `fixed` one `read_at_head` does not pass, is refused as owing a
-    verifying round, since nothing after it read the fix or the rejection.
+    verifying round, since nothing after it read the fix or the rejection,
+    the refusal of a `fixed` one ending with COUNT where it is given.
     `records` passes it a `fixed` finding located in the work item's own
-    records alone whose commit touched them alone, which the inspector reads at
-    HEAD. A `deferred` finding owes
-    nothing."""
+    records alone whose commit touched them alone, and each `fixed` one
+    where the commits of one parent after the last record are small by
+    count and no merge after it owes the verifying round (a merge whose
+    resolution changed a path outside the work item's directory, or cannot
+    be read, owes it whatever the count), which the inspector reads at HEAD
+    in the first case, and hands it as COUNT why those commits are not
+    small. A `deferred` finding owes nothing."""
     problems = []
     by_number = {r.number: r for r in rounds}
     for k, here in enumerate(rounds):
@@ -1018,13 +1051,15 @@ def channel(rounds, read_at_head=lambda finding: False):
             if f.verdict[0] == REJECTED or (
                 f.verdict[0] == FIXED and not read_at_head(f)
             ):
+                why = f"; {count}" if count and f.verdict[0] == FIXED else ""
                 problems.append(
                     (
                         last.path,
                         f.line,
                         f"{f.heading} {DASH} reads `{FIELDS.VERDICT} "
                         f"{' '.join(x for x in f.verdict if x)}` in the last "
-                        f"record, and no round after it read it: {VERIFYING_ROUND}",
+                        f"record, and no round after it read it: "
+                        f"{VERIFYING_ROUND}{why}",
                     )
                 )
     return problems
@@ -1067,7 +1102,7 @@ def is_ancestor(root, sha, ref):
     return git(root, "merge-base", "--is-ancestor", sha, ref) is not None
 
 
-def follows(root, sha, base, item, pathspecs=None):
+def follows(root, sha, base, item, pathspecs=None, merges_only=False):
     """None where `sha` is HEAD or every commit after it on the branch
     touches only `item/`; else why not. With PATHSPECS, the broad gate's
     input (`lib/config.py#gate_input`), a commit counts where it touches a
@@ -1076,9 +1111,17 @@ def follows(root, sha, base, item, pathspecs=None):
 
     `("unseen", sha, "")` for a commit this repository cannot resolve,
     `("off", sha, "")` for one HEAD does not descend from, `("after",
-    commit, path)` for the first commit after it, oldest first, touching
-    such a `path`. Merge commits and the base's own commits are not
-    the branch's."""
+    commit, path)` for the first commit of one parent after it, oldest
+    first, touching such a `path`. Without PATHSPECS a merge is read by its
+    resolution (`lib/merge_resolution.py`): `("merge", merge, path)` where
+    that changed a `path` outside `item/`, and `("unreadable", merge, why)`
+    where it cannot be read, which counts as one that changed such a path.
+    With PATHSPECS a merge is not read, the broad gate reading trees alone.
+    With MERGES_ONLY a commit of one parent is not read, which is the walk
+    for the merges that follow a tail of such commits `lib/small_change.py`
+    took as small by count: a merge owes the round whatever the count, and
+    the first commit of one parent must not hide it.
+    The base's own commits are not the branch's."""
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
         return ("unseen", sha, "")
@@ -1086,11 +1129,24 @@ def follows(root, sha, base, item, pathspecs=None):
     if not is_ancestor(root, full, "HEAD"):
         return ("off", sha, "")
     out = git(
-        root, "rev-list", "--reverse", "--no-merges", "HEAD", f"^{full}", f"^{base}"
+        root, "rev-list", "--reverse", "--parents", "HEAD", f"^{full}", f"^{base}"
     )
     selected = () if pathspecs is None else ("--", *pathspecs)
     closing = closing_records(item)
-    for later in (out or "").split():
+    for line in (out or "").splitlines():
+        later, *parents = line.split()
+        if len(parents) > 1:
+            if pathspecs is not None:
+                continue
+            reading = MERGE_RESOLUTION.read(root, later)
+            if reading.why is not None:
+                return ("unreadable", later, reading.why)
+            for path in reading.paths:
+                if not path.startswith(f"{item}/"):
+                    return ("merge", later, path)
+            continue
+        if merges_only:
+            continue
         touched = git(
             root,
             "diff-tree",
@@ -1124,6 +1180,16 @@ def follows_reason(found, what, beyond="outside the work item's records"):
         return f"{what} names `{sha}`, which this repository cannot resolve"
     if kind == "off":
         return f"{what} names `{sha}`, which HEAD does not descend from"
+    if kind == "merge":
+        return (
+            f"{what} is behind HEAD: the resolution of merge `{sha[:8]}` after it "
+            f"changed `{path}`, {beyond}"
+        )
+    if kind == "unreadable":
+        return (
+            f"{what} is behind HEAD: the resolution of merge `{sha[:8]}` after it "
+            f"cannot be read: {path}"
+        )
     return f"{what} is behind HEAD: commit {sha[:8]} after it touches `{path}`, {beyond}"
 
 
@@ -1133,37 +1199,75 @@ def nul_paths(out):
     return [path for path in (out or "").split("\0") if path]
 
 
+def written_since(root, full, base):
+    """`(own, resolved, unread)` of the commits `git rev-list --reverse
+    --parents HEAD ^<full> ^<base>` lists, the oldest first: OWN, the paths
+    a commit of one parent, or a root commit, changed (`touched`); RESOLVED,
+    each path a merge's resolution changed (`lib/merge_resolution.py`), with
+    the oldest merge that changed it; and UNREAD, `(merge, why)` for each
+    merge whose resolution cannot be read, the oldest first. The commits of
+    the base a merge brought are not listed, and the content git's own merge
+    of them gave is no merge's resolution."""
+    own, resolved, unread = set(), {}, []
+    listed = git(root, "rev-list", "--reverse", "--parents", "HEAD", f"^{full}", f"^{base}")
+    for line in (listed or "").splitlines():
+        commit, *parents = line.split()
+        if len(parents) < 2:
+            own.update(touched(root, commit) or ())
+            continue
+        reading = MERGE_RESOLUTION.read(root, commit)
+        if reading.why is not None:
+            unread.append((commit, reading.why))
+        for path in reading.paths:
+            resolved.setdefault(path, commit)
+    return own, resolved, unread
+
+
 def since_cleared(root, sha, item, base):
     """None where the inspection of `sha` holds at HEAD for `item/`; else why
     not.
 
-    The inspection lapses at a path the pull request still changes, one
-    `git diff <fork> HEAD` names, `<fork>` being `git merge-base HEAD
-    <base>`, that is no closing record of `item/` and whose content at HEAD
-    moved since `sha` (`git diff <sha> HEAD` names it), or, outside `item/`,
-    whose content on the base moved since `sha` forked from it (`git diff
-    <sha's fork> <fork>` names it, `<sha's fork>` being `git merge-base
-    <sha> <base>`). It also lapses at a path the pull request no longer
-    changes, that is no closing record, whose content at HEAD moved since
-    `sha`, and whose content on the base did not move since `sha` forked
-    from it: a commit after `sha`, a merge's own resolution among them, took
-    the pull request's change there back. A path HEAD holds as the base
-    holds it at the fork, where the base moved it, is the base's own, which
-    the base's own pull request cleared, so a merge of the base that brought
-    it keeps the inspection, and the broad gate arm
-    reads the tree the merge left (`broad_gate`); the branch's own commits
-    after `sha` are read by the rounds arm and the broad gate arm as well
-    (`follows`). Owlery's daemon reads
-    the same paths (`commit-reads.ts#pathsSinceCleared`). `base` is the check's
-    baseline, a ref the checkout resolves; where git names no fork of HEAD
-    or of `sha` with it, every path but a closing record at which the trees
-    of `sha` and HEAD differ lapses the inspection. `("unseen", sha, "")`
-    for a commit this repository cannot resolve, `("off", sha, "")` for one
-    HEAD does not descend from, and for the first path that lapses it, in
-    the order `git diff <fork> HEAD` prints them and then, of the paths the
-    pull request no longer changes, in the order `git diff <sha> HEAD`
-    prints them, `("differs", sha, path)` where HEAD's content there moved
-    and `("dropped", sha, path)` where the base's did."""
+    The inspection lapses at a merge after `sha` whose resolution cannot be
+    read (`lib/merge_resolution.py`), which counts as one that changed a
+    path outside `item/`. It lapses at a path the pull request still
+    changes, one `git diff <fork> HEAD` names, `<fork>` being `git
+    merge-base HEAD <base>`, that is no closing record of `item/`, whose
+    content at HEAD moved since `sha` (`git diff <sha> HEAD` names it), and
+    that a commit of the branch's own or a merge's resolution after `sha`
+    changed (`written_since`), or, outside `item/`, whose content on the
+    base moved since `sha` forked from it (`git diff <sha's fork> <fork>`
+    names it, `<sha's fork>` being `git merge-base <sha> <base>`). It also
+    lapses at a path the pull request no longer changes, that is no closing
+    record, whose content at HEAD moved since `sha`, and whose content on
+    the base did not move since `sha` forked from it: a commit after `sha`,
+    a merge's resolution among them, took the pull request's change there
+    back. Where the base's content there moved too, it lapses only at a path
+    the pull request changed at `sha` (`git diff <sha's fork> <sha>` names
+    it) that a commit of the branch's own or a merge's resolution after
+    `sha` wrote: that took the inspected change back to the base's content.
+    A path whose content at HEAD git's own merge of the base gave, which no
+    commit of the branch's own and no resolution changed, joins
+    changes the inspection and the base's own pull request cleared, so a
+    merge of the base whose resolution git made keeps the inspection, and
+    the broad gate arm reads the tree the merge left (`broad_gate`); the
+    branch's own commits after `sha` are read by the rounds arm and the
+    broad gate arm as well, and a merge's resolution by the rounds arm
+    (`follows`). Owlery's daemon reads the same paths and merges
+    (`commit-reads.ts#pathsSinceCleared`). `base` is the
+    check's baseline, a ref the checkout resolves; where git names no fork
+    of HEAD or of `sha` with it, every path but a closing record at which
+    the trees of `sha` and HEAD differ lapses the inspection. `("unseen",
+    sha, "")` for a commit this repository cannot resolve, `("off", sha,
+    "")` for one HEAD does not descend from, `("unread", sha, merge, why)`
+    for the oldest merge whose resolution cannot be read, and otherwise for
+    the first path that lapses it, in the order `git diff <fork> HEAD`
+    prints them and then, of the paths the pull request no longer changes,
+    in the order `git diff <sha> HEAD` prints them, `("differs", sha,
+    path)` where HEAD's content there moved and a commit of the branch's
+    own changed it or took the change back, `("resolved", sha, path,
+    merge)` where HEAD's content there moved and only the resolution of
+    MERGE, the oldest that did, changed it, and `("dropped", sha, path)`
+    where the base's content moved."""
     allowed = {f"{item}/{name}" for name in CLOSING_RECORDS}
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
@@ -1180,23 +1284,44 @@ def since_cleared(root, sha, item, base):
                 return ("differs", full, path)
         return None
     fork, left = fork.strip(), left.strip()
+    own, resolved, unread = written_since(root, full, base)
+    if unread:
+        merge, why = unread[0]
+        return ("unread", full, merge, why)
     held = set(moved)
     based = set(nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", left, fork)))
-    for path in nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", fork, "HEAD")):
+    still = nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", fork, "HEAD"))
+    for path in still:
         if path in allowed:
             continue
         if path in held:
-            return ("differs", full, path)
+            if path in own:
+                return ("differs", full, path)
+            if path in resolved:
+                return ("resolved", full, path, resolved[path])
+            continue
         if path in based and not under(path, item):
             return ("dropped", full, path)
-    # The loop above returned at each path of `moved` the pull request still
-    # changes, the closing records aside. At any other, HEAD holds the base's
-    # fork's content, so where the base never moved it, a commit after `sha`,
-    # a merge's own resolution among them, took the pull request's change
-    # there back.
+    # At a path of `moved` the pull request no longer changes, HEAD holds the
+    # base's fork's content. Where the base never moved it, a commit after
+    # `sha`, a merge's resolution among them, took the pull request's change
+    # there back. Where the base moved it too, the inspection lapses only
+    # where the pull request changed the path at `sha` and a commit of the
+    # branch's own or a merge's resolution wrote it since: that took the
+    # inspected change back to the base's content.
+    inspected = set(nul_paths(git(root, "diff", "--name-only", "--no-renames", "-z", left, full)))
+    kept = set(still)
     for path in moved:
-        if path not in allowed and path not in based:
+        if path in allowed or path in kept:
+            continue
+        if path not in based:
             return ("differs", full, path)
+        if path not in inspected:
+            continue
+        if path in own:
+            return ("differs", full, path)
+        if path in resolved:
+            return ("resolved", full, path, resolved[path])
     return None
 
 
@@ -1209,9 +1334,40 @@ def since_cleared_reason(found, cleared):
     """The sentence `since_cleared`'s answer is refused with: that the
     inspection lapsed where the newest verdict block reads `cleared`, and that the
     inspection is behind HEAD where it does not. It names the path, and
-    whether HEAD's content there moved after the cleared commit or the
-    base's content moved after that commit forked from it."""
-    kind, sha, path = found
+    whether HEAD's content there moved after the cleared commit, by a commit
+    or by a merge's resolution, which it names, or the base's content moved
+    after that commit forked from it; or it names the merge whose resolution
+    cannot be read, and why."""
+    kind, sha = found[0], found[1]
+    if kind == "resolved":
+        path, merge = found[2], found[3]
+        if not cleared:
+            return (
+                f"the inspection is behind HEAD: the resolution of merge "
+                f"`{merge[:7]}` changed `{path}` after the commit it names, "
+                f"`{sha[:7]}`, outside the closing records"
+            )
+        return LAPSED_SAYS.format(
+            why=(
+                f"the resolution of merge `{merge[:7]}` changed `{path}` after "
+                f"the cleared commit `{sha[:7]}`, outside the closing records"
+            )
+        )
+    if kind == "unread":
+        merge, why = found[2], found[3]
+        if not cleared:
+            return (
+                f"the inspection is behind HEAD: the resolution of merge "
+                f"`{merge[:7]}` after the commit it names, `{sha[:7]}`, cannot "
+                f"be read: {why}"
+            )
+        return LAPSED_SAYS.format(
+            why=(
+                f"the resolution of merge `{merge[:7]}` after the cleared commit "
+                f"`{sha[:7]}` cannot be read: {why}"
+            )
+        )
+    path = found[2]
     if not cleared:
         if kind == "differs":
             return (
@@ -1658,17 +1814,63 @@ def verdict_problems(root, path, f):
     ]
 
 
-def records(reader, routing, root, item, rel, base, behind=None):
+def config_at(root, home):
+    """The path of HOME's `config.json` as a line names it: from the top of
+    the repository at ROOT, joined with `/`, where it stands in the tree,
+    and as it stands on the disk where it does not."""
+    path = os.path.join(home, "config.json")
+    real, top = os.path.realpath(path), os.path.realpath(root)
+    if os.path.commonpath([real, top]) == top:
+        return GITCMD.git_path(os.path.relpath(real, top))
+    return path
+
+
+def confirmations(root, item):
+    """The `confirms:` lines of the newest verdict block of the work item's
+    `inspection.md`, each a `lib/fields.py` field; none where git carries
+    no such file or the file holds no verdict block the reader reads. What
+    the reader refuses in it is the inspection arm's to name."""
+    text = read_record(root, f"{item}/{INSPECTION_FILE}")
+    found = FIELDS.read(text, FIELDS.INSPECTION).blocks if text else []
+    return FIELDS.lines(found[-1], FIELDS.CONFIRMS) if found else []
+
+
+def records(
+    reader, routing, root, item, rel, base, behind=None, notices=None, owed=None
+):
     """[(path, line, problem)] for a work item declared through the review
     chain: no record; a record `round_of` cannot read; a finding with no
     close block; a `fixed` naming a commit HEAD does not descend from, or
     one that changed no path the finding's or its close's `location:` names
-    or lies under; what `channel` names between the rounds, a `fixed` of the
-    last record located in the work item's own records alone, whose commit
-    touched them alone, passing as read at HEAD by the inspector; a last record
-    behind HEAD. A finding is named by its line and its heading. Where the
-    last record is behind HEAD, what `follows` answered is appended to
-    BEHIND."""
+    or lies under; what `channel` names between the rounds, each `fixed` or
+    `rejected` finding the next record does not name among it, a `fixed` of
+    the last record whose own `location:` names a place in the work item's
+    own records, and whose commit touched them alone, passing as read at
+    HEAD by the inspector; a last record behind HEAD, where a commit of one
+    parent after its target, or a merge's resolution
+    (`lib/merge_resolution.py`), changed a path outside the work item's
+    directory, or the resolution cannot be read. A finding is named by its
+    line and its heading. Where the last record is behind HEAD, what
+    `follows` answered is appended to BEHIND.
+
+    **A last pass that is small by count is the inspection's.** Each other
+    `fixed` finding of the last record, and each commit after its `target:`
+    that touches a path outside the work item's records, is judged by
+    `lib/small_change.py#read` over the commits after that `target:`. Where
+    they are not small by count, each is refused as before in the words of
+    `VERIFYING_ROUND`, with the count and the bound or why there is none.
+    Where they are, no verifying round is owed, and each such finding is
+    owed a `confirms:` line in the newest verdict block of `inspection.md`:
+    until it stands, the finding is named at its line in the words of
+    `CONFIRMATION_OWED`. A merge whose resolution changed a path outside
+    the work item's directory, or cannot be read, owes a verifying round
+    whatever the count, and then no finding of the last record is owed a
+    `confirms:` line. A `confirms:` line of that block that names no
+    finding of the last record reading `fixed <commit>` is refused at its
+    line. Those two go to OWED where it is given, since the inspector writes
+    them after the gate's run, and to the problems otherwise. The reading
+    runs only where a finding or a commit is judged by it, and each member
+    of the key it did not read goes to NOTICES at the config."""
     found = round_records(routing, root, item)
     if not found:
         return [
@@ -1688,29 +1890,83 @@ def records(reader, routing, root, item, rel, base, behind=None):
         problems.extend(errors)
         for f in read.findings:
             problems.extend(verdict_problems(root, path, f))
-    problems.extend(
-        channel(
-            rounds,
-            lambda f: (
-                located_in_records(item, f) and records_only(root, item, f.verdict[1])
-            ),
-        )
-    )
     last = rounds[-1]
+
+    def in_records(f):
+        return located_in_records(item, f) and records_only(root, item, f.verdict[1])
+
+    judged = [f for f in last.findings if f.verdict[0] == FIXED and not in_records(f)]
     # A record naming no commit it reviewed was refused by `round_read`.
-    if last.target is not None:
-        found = follows(root, last.target, base, item)
-        if found is not None:
-            problems.append(
+    found = None if last.target is None else follows(root, last.target, base, item)
+    tail, small = None, None
+    if last.target is not None and (judged or (found and found[0] == "after")):
+        small = sibling.load(SMALL_CHANGE_READER)
+        home = OPTIN.home_at(root, OPTIN.git_common_dir(root))
+        tail = small.read(git, root, home, item, last.target, base)
+        if notices is not None and tail.notices:
+            at = config_at(root, home)
+            notices.extend((at, 0, said) for said in tail.notices)
+    held = tail is not None and tail.small
+    if held and found is not None and found[0] == "after":
+        # The tail of one-parent commits is small by count, which owes no
+        # round, and a merge after them whose resolution wrote a path still
+        # owes one whatever the count (`follows`).
+        found = follows(root, last.target, base, item, merges_only=True)
+    count = "" if tail is None or held else small.said(tail)
+    if found is not None and found[0] in ("merge", "unreadable"):
+        # The merge owes the verifying round whatever the count, so no
+        # `fixed` finding of the last record is the inspector's to confirm.
+        held = False
+    problems.extend(channel(rounds, lambda f: in_records(f) or held, count))
+    if found is not None and not (held and found[0] == "after"):
+        problems.append(
+            (
+                last.path,
+                0,
+                follows_reason(found, f"the last round's `{FIELDS.TARGET}`")
+                + (
+                    f"; {VERIFYING_ROUND}; {count}"
+                    if found[0] == "after"
+                    else f"; {VERIFYING_ROUND}"
+                    if found[0] in ("merge", "unreadable")
+                    else ""
+                ),
+            )
+        )
+        if behind is not None:
+            behind.append(found)
+    inspector = problems if owed is None else owed
+    fixed = {f.number for f in last.findings if f.verdict[0] == FIXED}
+    confirmed = set()
+    for said in confirmations(root, item):
+        named = (int(said.match["round"]), int(said.match["finding"]))
+        confirmed.add(named)
+        if named[0] == last.number and named[1] in fixed:
+            continue
+        inspector.append(
+            (
+                f"{item}/{INSPECTION_FILE}",
+                said.line,
+                f"`{FIELDS.CONFIRMS} {said.value}` names no finding of the last "
+                f"round record, {last.path}, that reads `{FIELDS.VERDICT} "
+                f"{FIXED} <commit>`: a `{FIELDS.CONFIRMS}` line names a close "
+                "the inspector read in place of a verifying round",
+            )
+        )
+    for f in judged if held else []:
+        if (last.number, f.number) not in confirmed:
+            inspector.append(
                 (
                     last.path,
-                    0,
-                    follows_reason(found, f"the last round's `{FIELDS.TARGET}`")
-                    + (f"; {VERIFYING_ROUND}" if found[0] == "after" else ""),
+                    f.line,
+                    f"{f.heading} {DASH} reads `{FIELDS.VERDICT} "
+                    f"{' '.join(x for x in f.verdict if x)}` in the last record, "
+                    "and the commits after it are small by count, so no "
+                    f"verifying round is owed: {CONFIRMATION_OWED}, a "
+                    f"`{FIELDS.CONFIRMS} round-{last.number}#{f.number}` line in "
+                    f"the newest verdict block of `{INSPECTION_FILE}`",
                 )
             )
-            if behind is not None:
-                behind.append(found)
     return problems
 
 
@@ -2014,9 +2270,12 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     begins with `<!--` among them, no verdict block, or a newest block, the
     last, naming a commit HEAD does not hold, or one after which a path the
     pull request still changes against BASE, the check's baseline, moved at
-    HEAD outside the closing records, or on the base outside the work item's
-    records, or one the base never moved that HEAD took back outside the
-    closing records (`since_cleared`), a verdict other than `cleared`, or
+    HEAD outside the closing records where a commit of the branch's own or a
+    merge's resolution changed it, or on the base outside the work item's
+    records, or one the base never moved that HEAD took back, or one whose
+    inspected change a later commit or resolution took back to the base's
+    content, outside the closing records, or a merge whose resolution cannot be read followed it
+    (`since_cleared`), a verdict other than `cleared`, or
     as its inspector one of the sessions its `built-by:` line names. A fence
     named as not read goes to NOTICES, and what `since_cleared` answered of
     a newest block that does not hold to BEHIND."""
@@ -2153,11 +2412,25 @@ def newest_verdict(root, item):
 def _said(block, keys):
     """KEYS of BLOCK as a sentence names them: each `key value` line, or
     `no key line` where the block holds none."""
-    words = [
-        f"`{key} {block.fields[key].value}`" if key in block.fields else f"no `{key}` line"
-        for key in keys
-    ]
+    words = []
+    for key in keys:
+        held = FIELDS.lines(block, key)
+        words.extend(f"`{key} {field.value}`" for field in held)
+        if not held:
+            words.append(f"no `{key}` line")
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def _values(block):
+    """The values of each key BLOCK holds, in line order: a list of one for a
+    key held once, a list of every line for a key held any number of."""
+    return {key: [field.value for field in FIELDS.lines(block, key)] for key in block.fields}
+
+
+def _first_difference(got, want):
+    """The index of the first value where the lists GOT and WANT differ, the
+    length of the shorter one where one is a prefix of the other."""
+    return next((at for at, pair in enumerate(zip(got, want)) if pair[0] != pair[1]), min(len(got), len(want)))
 
 
 def body(root, items, text, why):
@@ -2173,12 +2446,13 @@ def body(root, items, text, why):
     lines between the markers are read through `lib/fields.py` with the
     grammar of an inspection, and refused, naming the body's line: a line the
     reader refuses, a section with no verdict block or with a second, and a
-    block whose keys and values are those of no item's newest verdict block,
-    named at its first line that differs, or at its opening fence where that
-    line is missing. A refusal stands on the work item's directory where
-    ITEMS holds one, and on the pull request where it holds several. The arm
-    reads neither the verdict's word nor the inspector against the builders:
-    the inspection arm reads both on the record. The notice of a TEXT that is
+    block whose keys and values, each `confirms:` line in its order, are those
+    of no item's newest verdict block, named at its first line that differs,
+    or at its opening fence where that line is missing. A refusal stands on
+    the work item's directory where ITEMS holds one, and on the pull request
+    where it holds several. The arm reads neither the verdict's word nor the
+    inspector against the builders: the inspection arm reads both on the
+    record. The notice of a TEXT that is
     None also says that no screenshot's link is counted (`lib/shots.py`)."""
     if text is None:
         return [], [("", 0, BODY_ABSENT.format(why=why))]
@@ -2213,23 +2487,24 @@ def body(root, items, text, why):
     if refused:
         return [(where, 0, BODY_LINE.format(line=n, why=w)) for n, w in refused], notices
     block = found.blocks[0]
-    values = {key: field.value for key, field in block.fields.items()}
+    values = _values(block)
     newest = [v for v in (newest_verdict(root, item) for item in items) if v]
     for _rel, record, _lines in newest:
-        if values == {key: field.value for key, field in record.fields.items()}:
+        if values == _values(record):
             return [], notices
     if not newest:
         line, why = first + block.line, SECTION_NO_RECORD
     else:
         rel, record = newest[0][0], newest[0][1]
         keys = [k for k in record.kind.keys if k in block.fields or k in record.fields]
-        keys = [
-            k
+        keys = [k for k in keys if _values(block).get(k) != _values(record).get(k)]
+        present = [
+            held[at].line
             for k in keys
-            if (block.fields[k].value if k in block.fields else None)
-            != (record.fields[k].value if k in record.fields else None)
+            for held in [FIELDS.lines(block, k)]
+            for at in [_first_difference(_values(block).get(k, []), _values(record).get(k, []))]
+            if at < len(held)
         ]
-        present = [block.fields[k].line for k in keys if k in block.fields]
         line = first + (present[0] if present else block.line)
         why = SECTION_DIFFERS.format(
             got=_said(block, keys), rel=rel, want=_said(record, keys)
@@ -2716,9 +2991,18 @@ def judge(args):
         # What the arms' comparisons with HEAD refused of this work item.
         behind, closing = [], []
         if declared["review"] == routing.CHAIN:
+            # What the inspector answers, which `--inspecting` prints and does
+            # not fail, since the inspector writes it after the gate's run.
+            owed = []
             problems.extend(
-                records(reader, routing, root, item, rel, args.baseline, behind)
+                records(
+                    reader, routing, root, item, rel, args.baseline, behind, notices, owed
+                )
             )
+            if args.inspecting:
+                notices.extend((p, n, f"{INSPECTING_SAYS}: {m}") for p, n, m in owed)
+            else:
+                problems.extend(owed)
             chained.append(item)
         else:
             direct.append(item)

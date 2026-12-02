@@ -29,6 +29,7 @@ import { CHECK_INPUTS_KEY, defaultGateInput, heavyCommandsFrom, heavyInputsOf, t
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
+import { mergesAfter, roundChanges } from "./round-commits";
 import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
 
 /**
@@ -316,11 +317,18 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * A round's prompt (`chain/prompts.ts#roundPrompt`): the round's target, the
  * paths the reviewed commits changed and their diff. Round 1 reads the branch
  * from where it left its base, and a verifying round the commits after the last
- * record's target.
+ * record's target. Where a merge stands among those commits, the paths and
+ * the diff are the changes of the commits of the branch's own and each
+ * merge's resolution, with none of the content the base alone brought
+ * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
+ * resolution changed a path, or cannot be read.
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
-  const { paths, text } = await diffBetween(place.worktree, step.from ?? base.reads, standing.head, step.from === null);
-  return roundPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text });
+  const { worktree } = place;
+  const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
+  const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
+  const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges });
 }
 
 /**
