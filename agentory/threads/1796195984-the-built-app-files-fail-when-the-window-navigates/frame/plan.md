@@ -59,4 +59,4 @@ None. The change is to the test files and their harness. It adds no migration, e
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. | The frame at `c38209b9`, read against #636's two *Done when* items: the call of `test/pane-links.test.ts` that met a navigation is named with the probe runs that show it, and the case waits past the reload through the harness's own reload; scenario 10's cause is not named by any run, so the frame adds its diagnostics and leaves the issue open by Q1's default (b), with the ten hosted `app` jobs taken on the pull request by Q2's default. | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
