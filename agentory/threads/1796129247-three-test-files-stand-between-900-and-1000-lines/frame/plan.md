@@ -9,7 +9,7 @@ The tree as read at `35efd472`, and the three files as #564's branch holds them 
 - `apps/desktop/test/repositories.test.ts`: its groups and the helpers each side reads (G8).
 - `apps/desktop/scripts/tests-reading.mjs` and `scripts/suite-reads.mjs`, which this work does not change (G9).
 - `apps/desktop/scripts/citations.mjs` and `apps/desktop/test/citations.test.ts`, which #564 adds (G12).
-- The `check:` lines of `docs/architecture.md`, `docs/iadd.md`, `docs/testing.md`, `docs/product.md` and their Korean editions that name the two cut test files (G10).
+- The `check:` lines of `docs/architecture.md`, `docs/iadd.md` and `docs/testing.md` and their Korean editions that name the two cut test files (G10); `docs/product.md` names neither.
 
 ## Alternatives considered
 
