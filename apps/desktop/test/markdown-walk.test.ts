@@ -38,7 +38,7 @@ const TEXTS: { name: string; text: string }[] = [
   { name: "a fence inside a block quote", text: `> ${F}\n> inside\n> ${F}\n` },
   { name: "lines ended by CRLF, CR and LF, with no end after the last", text: `a\r\nb\rc\n${F}\r\ninside\r\n${F}\rlast` },
   { name: "white space Python counts and JavaScript does not, in a closer's info string and on a blank line", text: `${F}\ninside\n${F}\u001c\nafter\n\u0085\n` },
-  { name: "a line separator and a no-break space, which end no line", text: "one still one\nthe next\n \nlast\n" },
+  { name: "a line separator and a no-break space, which end no line", text: "one\u2028still one\nthe\u00a0next\n\u00a0\nlast\n" },
 ];
 
 /** What a walk returned, in the one shape both walks are compared in. */
