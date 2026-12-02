@@ -123,13 +123,14 @@ export type PaneCarried = PaneChain | DirectHead;
  * account, `claude` is started through `env` with that folder as its config
  * folder: the variable is set in the command, after the login profile ran,
  * because a profile that exports its own replaces a value of the pane's
- * environment. Without it nothing is set, and `claude` reads the folder the
- * shell gives it. With `memoryDir`, the folder that holds the real
- * `projects` of the config folder the pane's `claude` reads
+ * environment. Without it no config folder is set, and `claude` reads the
+ * folder the shell gives it. With `memoryDir`, the folder that holds the
+ * real `projects` of the config folder the pane's `claude` reads
  * (`claude-memory.ts#memoryFolderOf`), `env` also sets `MEMORY_DIR_VARIABLE`
  * to it, after the config folder's variable where there is one, so a write
- * of the session's auto-memory asks nobody. With `resume`, the id of a conversation, `claude` starts
- * on that conversation, and the command ends with it in place of
+ * of the session's auto-memory asks nobody. Where neither is given, `claude`
+ * is started with no `env`. With `resume`, the id of a conversation,
+ * `claude` starts on that conversation, and the command ends with it in place of
  * `--continue`, since the two choose a conversation each. A pane that
  * carries the direct head alone appends that head to its system prompt and
  * loads no bundle. With `told`, the paragraph of the issue's record a pane
@@ -195,7 +196,7 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * names the folder of the pane's account, a Claude Code pane is given it in
  * its command (`claudePaneCommand`) and a shell in its environment, so a
  * `claude` the person types there takes it unless their profile sets its
- * own. Under System default neither is given a folder. Where the start
+ * own. Under System default neither is given an account's folder. Where the start
  * names the config folder a Claude Code pane's `claude` reads, the pane's
  * command is also given the folder that holds that folder's real
  * `projects`, read at this launch, where `claude-memory.ts#memoryFolderOf`
