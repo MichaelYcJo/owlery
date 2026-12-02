@@ -8,8 +8,13 @@
 import type { WebSocket } from "ws";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ChainStage, ClientMessage, GateRun, LedgerEntry, ServerMessage } from "../shared/protocol";
-import { CHAIN_STAGES_KEPT, type ChainBase, ChainStop, GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, GATE_WAITS_SAYS, StageStopped, type Standing, earlierRunSays, endedWith, gateNotRunSays, runningSays, stoppedSays, twiceFailedWhy, withGateInput } from "./chain";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { ChainStage, GateRun } from "../shared/protocol-chain";
+import type { LedgerEntry } from "../shared/protocol-ledger";
+import { ChainStop, GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, GATE_WAITS_SAYS, StageStopped, earlierRunSays, endedWith, gateNotRunSays, runningSays, stoppedSays, twiceFailedWhy, withGateInput } from "./chain/says";
+import type { ChainBase } from "./chain/standing";
+import type { Standing } from "./chain/step";
+import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";
@@ -161,8 +166,8 @@ export class GateSubject {
    * `CALM_WAIT_MS` at most, until the load is at the cores or under, and the
    * chain's sentence says so while it waits. Where it passes, its record
    * carries the sentence of the earlier run above its run block
-   * (`chain.ts#earlierRunSays`); where it fails, whatever the load, the
-   * chain's sentence names both runs (`chain.ts#twiceFailedWhy`).
+   * (`chain/says.ts#earlierRunSays`); where it fails, whatever the load, the
+   * chain's sentence names both runs (`chain/says.ts#twiceFailedWhy`).
    *
    * Only the exit of the daemon's own process counts. Where the command
    * exits with 0, and the head and the tree then stand as they stood, the

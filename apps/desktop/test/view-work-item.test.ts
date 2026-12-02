@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { paneTabs } from "../src/renderer/view/work-item";
-import { type SessionInfo } from "../src/shared/protocol";
+import type { SessionInfo } from "../src/shared/protocol-sessions";
 import { LOGIN, session } from "./view-fixtures";
 
 describe("paneTabs", () => {

@@ -7,7 +7,7 @@ import { readFileSync, statfsSync } from "node:fs";
 import { availableParallelism, loadavg, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { capRefusal } from "../shared/machine";
-import type { Cap, MachineReading } from "../shared/protocol";
+import type { Cap, MachineReading } from "../shared/protocol-machine";
 import { writeWholeFile } from "./whole-file";
 
 const FILE = "limits.json";

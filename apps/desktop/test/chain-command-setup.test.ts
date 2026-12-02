@@ -10,7 +10,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { routeQuestions, routingText } from "../src/daemon/chain";
+import { routeQuestions, routingText } from "../src/daemon/chain/routing";
 import { USAGE } from "../src/daemon/chain-command-here";
 import { NO_DAEMON_ROUTE_SAYS } from "../src/daemon/chain-command-setup";
 import { DIRECT_SAYS } from "../src/daemon/pane-chain";

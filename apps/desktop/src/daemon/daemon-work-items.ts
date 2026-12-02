@@ -8,8 +8,12 @@
 import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { type Changes, type ClientMessage, type CommitInfo, type CommitMark, type Inspection, type PaneStage, type Running, type ServerMessage, type TakenWork, type WorkItem, type WorkItemRoles, type WorkItemRoute, losesWork } from "../shared/protocol";
-import { ROUTING_TRAILER } from "./chain";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
+import type { Running } from "../shared/protocol-sessions";
+import { type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, losesWork } from "../shared/protocol-work-item";
+import { ROUTING_TRAILER } from "./chain/record-names";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
@@ -18,13 +22,16 @@ import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record"
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
-import { ROUTING_FILE, withBranch, workItemDirectory } from "./decision-record";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import type { RecordTimes } from "./record-times";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
+import { withBranch } from "./routing-declaration";
 import type { StageLine } from "./turn-socket";
-import { type CommitBounds, commitPaths, makeBranch, planBranchMaking, planBranchRename, readLoss, removeBranch, removeWorktree, renameBranch } from "./worktrees";
+import { readLoss, removeBranch, removeWorktree } from "./worktree-loss";
+import { type CommitBounds, commitPaths } from "./worktree-stands";
+import { makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
 
 /** The branch a delete of the work item removes: its branch where Owlery made it, and none where it has none or its branch is one Owlery did not make, which stays. */
 function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): string | null {

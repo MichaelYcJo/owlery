@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, stageModelsOf } from "../src/daemon/stage-models";
 import { loadWorkflow } from "../src/daemon/workflow";
-import { type LedgerEntry, ROLE_STAGES, type RoleStage } from "../src/shared/protocol";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { MODEL_CHOICES, type StageModels, chosenOf, settingsRows } from "../src/shared/stage-models";
 
 const BUNDLE = join(__dirname, "..", "role-bundle");

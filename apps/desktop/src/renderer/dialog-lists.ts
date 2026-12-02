@@ -3,7 +3,7 @@
 // machine. A part a draw keeps is drawn anew only where what it is drawn from
 // changed, so a list keeps its scroll and the row under the pointer its
 // tooltip.
-import { type WorkItemLoss } from "../shared/protocol";
+import type { WorkItemLoss } from "../shared/protocol-work-item";
 import { byId } from "./shared";
 import { lossSections, sameValues, sessionSections, type LossRow, type SessionsNamed } from "./view/removal";
 

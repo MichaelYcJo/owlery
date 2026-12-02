@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { notificationFor, notificationOpens } from "../src/renderer/view/notifications";
-import { type WorkItem } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
 describe("notificationFor", () => {

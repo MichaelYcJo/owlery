@@ -26,7 +26,11 @@
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
-import { type AgentState, type ClientMessage, type HeadlessInfo, PERSON_MERGES_DEFAULT, type Repository, type ServerMessage, type SessionInfo, type WorkItem } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { AgentState, HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
+import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
+import type { Repository } from "../shared/protocol-repository";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { listScreen, type ListScreen } from "./list";
 import { initSettings, readEditorState, showStageModels, takeStageModelAnswer } from "./app-settings";
 import { initKeepAwake, showKeepAwake } from "./keep-awake";

@@ -23,7 +23,7 @@
 // name.
 import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Recorded } from "../shared/protocol";
+import type { Recorded } from "../shared/protocol-chain";
 import { repositoryFileText } from "./repository-file";
 import { readGate, readInspection } from "./inspection-records";
 

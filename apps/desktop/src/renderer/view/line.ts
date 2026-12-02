@@ -2,7 +2,11 @@
 // long it has lasted, its words, its marks, its badge and its counts, in the
 // inbox, the sidebar and the summary.
 import { openInBatch, requestBatch } from "../../shared/batch";
-import { type AgentState, type AskedQuestion, type Look, type PaneKindInfo, type PullRequest, type SessionInfo, type TakenWork, type WorkItem } from "../../shared/protocol";
+import type { Look } from "../../shared/protocol";
+import type { TakenWork } from "../../shared/protocol-chain";
+import type { PullRequest } from "../../shared/protocol-github";
+import type { AgentState, AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { CLEARED_LINE, INSPECTION_LAPSED, reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { ageOf } from "./words";

@@ -7,10 +7,10 @@
 import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type PaneStage, type WorkItem } from "../src/shared/protocol";
+import type { PaneStage, WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf } from "./repositories";
 import { commitAll, NOW, standing, write } from "./chain-run";
-import { routingText } from "../src/daemon/chain";
+import { routingText } from "../src/daemon/chain/routing";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { cleanups } from "./daemon-run";
 

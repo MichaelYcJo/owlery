@@ -5,7 +5,10 @@
 // before a running pane's account changes. Like every module of this folder,
 // it draws nothing.
 import { costWords } from "../../shared/inspection-sheet";
-import { type Account, accountFor, type AccountLimit, type AccountRefresh, type HeadlessInfo, type PaneKindInfo, type Repository, type SessionInfo, SYSTEM_DEFAULT_ID, type WorkItem } from "../../shared/protocol";
+import { type Account, accountFor, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID } from "../../shared/protocol-accounts";
+import type { Repository } from "../../shared/protocol-repository";
+import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { type MenuItem } from "./menus";
 import { ageOf } from "./words";
 

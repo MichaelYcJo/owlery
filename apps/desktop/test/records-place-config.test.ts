@@ -8,7 +8,8 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER, gateInputOf, heavyCommandsFrom, heavyInputsOf, proposedBroadGate, readHeavyCommands, testsReadingOf } from "../src/daemon/records-place";
+import { gateInputOf, heavyCommandsFrom, heavyInputsOf, proposedBroadGate, readHeavyCommands, testsReadingOf } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
 import { ownFile } from "./own-repository";
 import { cleanups, repository, write } from "./records-place-cases";

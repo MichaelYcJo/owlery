@@ -9,20 +9,23 @@
 // Every record under that directory is then read as the head commit holds
 // it, through the readers that stand: `round-record.ts#readRoundRecord`,
 // `inspection-records.ts#readInspection` and `#readGate`, and
-// `chain.ts#readRefusals`. A record written and not committed says nothing,
-// so the back says what the committed records say
+// `chain/answers.ts#readRefusals`. A record written and not committed says
+// nothing, so the back says what the committed records say
 // (docs/architecture.md, "State lives in three places").
 //
 // It stores nothing, and gives each string whole: the daemon cuts them where
 // it sends them.
 import { basename, join, relative } from "node:path";
-import type { BackFinding, BackRound, CommitMark, Inspection, InspectionRecord, BackRecords } from "../shared/protocol";
-import { CLOSING_RECORDS, FRAME_FILES, FRAME_FOLDER, PHASES_FOLDER, REFUSALS_FILE, ROUNDS_FOLDER, phaseNumber, readRefusals, roundNumber } from "./chain";
+import type { BackFinding, BackRound, InspectionRecord, BackRecords } from "../shared/protocol-back-records";
+import type { CommitMark } from "../shared/protocol-work-item";
+import type { Inspection } from "../shared/protocol-chain";
+import { CLOSING_RECORDS, FRAME_FILES, FRAME_FOLDER, PHASES_FOLDER, REFUSALS_FILE, ROUNDS_FOLDER, phaseNumber, roundNumber } from "./chain/record-names";
+import { readRefusals } from "./chain/answers";
 import { lastRun, lastVerdict } from "./chain-records";
-import { declaredBranch } from "./decision-record";
+import { declaredBranch } from "./routing-declaration";
 import { type Finding, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, readInspection } from "./inspection-records";
-import { commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit } from "./worktrees";
+import { commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit } from "./commit-reads";
 
 /** What a work item holds for the back where its worktree holds no directory of its own, or two: no record, no round and no stage, read at the head. */
 export function noBackRecords(head: string): BackRecords {
@@ -186,7 +189,7 @@ export async function backRecords(worktree: string, directory: string, head: str
  * refuses no line of it (`chain-records.ts#lastVerdict`); and, where the
  * inspection lapsed, the commit that lapsed it, the one the sheet names
  * (`lapsedByOf`). Every name a record writes is resolved to a whole commit in
- * one git process (`worktrees.ts#commitsNamed`), and a name that resolves to
+ * one git process (`commit-reads.ts#commitsNamed`), and a name that resolves to
  * none gives no mark. It throws what git throws.
  */
 export async function commitMarks(worktree: string, directory: string, head: string, inspection: Inspection | null): Promise<CommitMark[]> {

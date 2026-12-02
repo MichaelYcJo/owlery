@@ -20,12 +20,15 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { RECORD_KINDS, ROUTING_FILE, declaredBranch } from "./decision-record";
+import { MARKER, ROOT } from "../shared/protocol-repository";
+import { ROUTING_FILE } from "./decision-record";
+import { RECORD_KINDS } from "./decision-record-text";
 import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, gfmLines, read, walk } from "./record-blocks";
-import { MARKER, ROOT, WORKFLOW, git, heavyCommandsIn, rootOf, workflowText } from "./records-place";
+import { WORKFLOW, git, heavyCommandsIn, rootOf, workflowText } from "./records-place";
 import { repositoryFileText } from "./repository-file";
+import { declaredBranch } from "./routing-declaration";
 import { OWL_CHAIN } from "./workflow";
-import { commitRunner } from "./worktrees";
+import { commitRunner } from "./worktree-stands";
 
 /** The first line of the `README.md` of a records root in the earlier form, which the AgenticSeal plugin wrote. */
 export const EARLIER_MARKER = "# What AgenticSeal maintains in seal/";

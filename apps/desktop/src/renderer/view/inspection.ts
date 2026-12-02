@@ -3,7 +3,10 @@
 // tab, with its stage lines and the marks of the commits it lights. Like every
 // module of this folder, it draws nothing.
 import { type Back, composeBack, joined, type StageLine } from "../../shared/inspection-sheet";
-import { type BackRecords, type ChainStageKind, type CommitMark, type LedgerEntry, type WorkItem } from "../../shared/protocol";
+import type { BackRecords } from "../../shared/protocol-back-records";
+import type { ChainStageKind } from "../../shared/protocol-chain";
+import type { LedgerEntry } from "../../shared/protocol-ledger";
+import type { CommitMark, WorkItem } from "../../shared/protocol-work-item";
 import { approvalPlaces, placeStarted, ROUTE_PLACES } from "./approval-line";
 import { reviewedLine } from "./inspection-words";
 import { type Role, STAGES } from "./stages";

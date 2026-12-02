@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { readLoss } from "../src/daemon/worktrees";
+import { readLoss } from "../src/daemon/worktree-loss";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { NOTHING_NEW, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, branchedByRename, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
 

@@ -426,7 +426,7 @@ export async function pathsSinceCleared(worktree: string, cleared: string, to: s
   if (fork === null || left === null) return moved.map((path) => ({ path, on: "head" }));
   const held = new Set(moved);
   const based = new Set(await pathsBetween(worktree, left, fork, pathspecs));
-  // A path of the folder, as `chain.ts#inFolder` reads one, which imports this module.
+  // A path of the folder, as `chain/step.ts#inFolder` reads one, which imports this module.
   const top = folder.split("\\").join("/").replace(/\/+$/u, "");
   const own = (path: string): boolean => path === top || path.startsWith(`${top}/`);
   const still = await pathsBetween(worktree, fork, to, pathspecs);
@@ -448,7 +448,7 @@ export async function diffBetween(worktree: string, from: string, to: string, si
   return { paths: nulPaths(paths), text };
 }
 
-/** The paths `to` changed since the commit it last shared with `from`, as `git diff --name-only <from>...<to>` names them, each once. It throws git's words where either names no commit, and where the two share no commit, which git refuses with exit code 128; the chain and the chain command reach neither, since a chain's base is refused first where it shares no commit with the head (`chain.ts#whyNoBase`). The reader of an inspection at a head (`inspection-state.ts`) asks no such refusal first, and gives git's words to its caller, which logs them. */
+/** The paths `to` changed since the commit it last shared with `from`, as `git diff --name-only <from>...<to>` names them, each once. It throws git's words where either names no commit, and where the two share no commit, which git refuses with exit code 128; the chain and the chain command reach neither, since a chain's base is refused first where it shares no commit with the head (`chain/standing.ts#whyNoBase`). The reader of an inspection at a head (`inspection-state.ts`) asks no such refusal first, and gives git's words to its caller, which logs them. */
 export async function pathsSinceFork(worktree: string, from: string, to: string): Promise<string[]> {
   return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", `${from}...${to}`], BRANCH_OUTPUT_BYTES));
 }

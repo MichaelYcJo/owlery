@@ -8,8 +8,9 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CommandEnd, chainCommand } from "../src/daemon/chain-command";
-import { MARKER } from "../src/daemon/records-place";
+import { chainCommand } from "../src/daemon/chain-command";
+import type { CommandEnd } from "../src/daemon/chain-command-here";
+import { MARKER } from "../src/shared/protocol-repository";
 import { type Cleanups, NOW, VERSION, clean, commitAll, givenRound, givenInspection, runSection, write } from "./chain-run";
 import { git, temporaryRepository } from "./repositories";
 

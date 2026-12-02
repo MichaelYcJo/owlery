@@ -8,7 +8,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
-import { type WorkItem } from "../shared/protocol";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { held } from "./shared";
 import { type ScreenTurns } from "./view/stage";
 

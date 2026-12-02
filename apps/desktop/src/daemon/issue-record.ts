@@ -13,9 +13,9 @@
 // block or reads as a heading of the record.
 //
 // It reads no file and writes none: the caller writes the text
-// (`stage-records.ts#recordIssue`) and reads the file.
+// (`stages-before-build.ts#recordIssue`) and reads the file.
 import { posix } from "node:path";
-import type { WorkItemIssue } from "../shared/protocol";
+import type { WorkItemIssue } from "../shared/protocol-github";
 import type { IssueComment, PickedIssue } from "./issues";
 import { ISSUE_BLOCK, assemble, field, read } from "./record-blocks";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";

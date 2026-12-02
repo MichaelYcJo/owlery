@@ -8,15 +8,25 @@ import { createConnection, type Socket } from "node:net";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
-import { RECORD_FILE, readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record";
-import { PARKED_SAYS, judgedRoutingText, lookStep, modelQuestions, pullRequestOpenSays, routeQuestion, routingText, stoppedSays, takenWorkSays } from "../src/daemon/chain";
-import { batchAtFrame } from "../src/daemon/stage-records";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
+import { PARKED_SAYS, pullRequestOpenSays, stoppedSays } from "../src/daemon/chain/says";
+import { judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
+import { lookStep } from "../src/daemon/chain/judgments";
+import { takenWorkSays } from "../src/daemon/chain/standing";
+import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
-import { MARKER } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { copyIncluded } from "../src/daemon/worktree-setup";
-import { type Chain, type ChainStage, type ClientMessage, type Machine, type PullRequest, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
+import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import type { Machine } from "../src/shared/protocol-machine";
+import type { PullRequest } from "../src/shared/protocol-github";
+import { type SessionInfo, TAB_COLOURS } from "../src/shared/protocol-sessions";
+import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
+import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { chainEntry, commitAll, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord, TODAY, write } from "./chain-run";
@@ -236,7 +246,7 @@ export function startApp(): void {
         const asked = routeQuestion(judged);
         if (asked === null) throw new Error(`the judged routing of ${issue.title} asks no route question`);
         write(at.worktree, `${directory}/routing.md`, judged);
-        // The route question, then a question of a model for each recommendation, as the judgment's commit writes them (`stage-records.ts#recordRouteJudgment`).
+        // The route question, then a question of a model for each recommendation, as the judgment's commit writes them (`stages-before-build.ts#recordRouteJudgment`).
         write(at.worktree, `${directory}/${RECORD_FILE}`, [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
         commitAll(at.worktree, "chore: record the judgment of the route");
       } else {
@@ -457,7 +467,7 @@ export function startApp(): void {
       if (Date.now() >= deadline) throw new Error(`${DIRECT} was never read with its one commit`);
     }
 
-    // The work item whose route the orchestrator judged direct: one commit of its build, then its routing judged direct with the commit it read and the step of the person's look, in one commit as `stage-records.ts#recordRouteJudgment` commits them.
+    // The work item whose route the orchestrator judged direct: one commit of its build, then its routing judged direct with the commit it read and the step of the person's look, in one commit as `stages-before-build.ts#recordRouteJudgment` commits them.
     const judgedDirect = (await listed()).workItems.find((item) => item.title === JUDGED_DIRECT);
     if (!judgedDirect) throw new Error(`the daemon lists no work item ${JUDGED_DIRECT}`);
     const built = commitFile(judgedDirect.worktree, "hero.html");

@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import { ChainStop, stageName, stoppedSays } from "../src/daemon/chain/says";
 import { PROMPT_DIFF_CHARS } from "../src/daemon/chain/prompts";
 import { convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
-import type { DecisionBlock } from "../src/daemon/decision-record";
-import type { ChainStage, LedgerEntry } from "../src/shared/protocol";
+import type { DecisionBlock } from "../src/daemon/decision-record-text";
+import type { ChainStage } from "../src/shared/protocol-chain";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { DIRECTORY, asksFold, foldBlock, NAME, convergenceBlock, givenQuestions, rulingBlock } from "./chain-run";
 
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */

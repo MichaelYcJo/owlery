@@ -3,7 +3,7 @@
 // worktrees of the repository hold, which the "New work item" form, the
 // route dialog and a repository's settings read. Like every module of this
 // folder, it draws nothing.
-import { type PlanDisk } from "../../shared/protocol";
+import type { PlanDisk } from "../../shared/protocol-machine";
 
 /** A local branch a worktree of the repository has checked out, and that worktree's folder, as a `workItemPlan` names it. */
 export interface HeldBranch {

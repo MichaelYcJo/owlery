@@ -4,7 +4,9 @@
 // lines, and the role of the approval line whose stages it marks. What it
 // says is ./view/inspection, and its parts are drawn by ./shared,
 // `backParts`.
-import { type LedgerEntry, type BackRecords, type WorkItem } from "../shared/protocol";
+import type { LedgerEntry } from "../shared/protocol-ledger";
+import type { BackRecords } from "../shared/protocol-back-records";
+import type { WorkItem } from "../shared/protocol-work-item";
 import type { StageLine } from "../shared/inspection-sheet";
 import { backParts, byId, held, type RecordShown, request, send, stageKey } from "./shared";
 import { BACK_READING, backKey, backShown, noStageSays, untakenSays } from "./view/inspection";

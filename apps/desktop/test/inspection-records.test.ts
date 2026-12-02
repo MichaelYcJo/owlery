@@ -2,8 +2,10 @@
 // The text of the two records the daemon writes at the end of a chain: the
 // broad gate's runs in `trail/gate.md` and the inspector's verdicts in
 // `inspection.md`. The module reads no file, so each case hands it a text. The
-// pull request check's reading of the same records is `test/pr-check.test.ts`'s
-// and `test/record-blocks.test.ts`'s.
+// pull request check's reading of the same records stands in
+// `test/pr-check.test.ts`, `test/pr-check-gate.test.ts`,
+// `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
+// `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
 import { GATE_FILE, INSPECTION_FILE, gateText, inspectionText, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 

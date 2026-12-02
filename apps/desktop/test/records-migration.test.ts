@@ -8,11 +8,12 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readRefusals } from "../src/daemon/chain";
-import { readDecisionRecord } from "../src/daemon/decision-record";
+import { readRefusals } from "../src/daemon/chain/answers";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { readGate, readInspection } from "../src/daemon/inspection-records";
 import { EARLIER_MARKER, MIGRATE_SUBJECT, decisionsMoved, earlierRecordsSays, earlierRootOf, heavyCommandsOf, inspectionFromGuarantee, migrateRecords, planMigration, readmeMoved, refusalsMoved } from "../src/daemon/records-migration";
-import { MARKER, readRecordsPlace, rootOf, workflowText } from "../src/daemon/records-place";
+import { readRecordsPlace, rootOf, workflowText } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 

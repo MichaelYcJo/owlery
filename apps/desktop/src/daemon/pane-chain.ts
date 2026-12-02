@@ -26,7 +26,7 @@ export const HEAD_FILE = "pane-head.md";
 /** The direct head's file in the run folder. */
 export const DIRECT_HEAD_FILE = "pane-direct-head.md";
 
-/** The launcher's file in the run folder. It is not named `chain`: the chain command keeps what it hands a session under the folder `chain/` there (`chain-command.ts#stageFolder`). */
+/** The launcher's file in the run folder. It is not named `chain`: the chain command keeps what it hands a session under the folder `chain/` there (`chain-command-stages.ts#stageFolder`). */
 export const LAUNCHER_FILE = "owl-chain";
 
 /** The runner's launcher in the run folder, which the environment of a shell, a Claude Code pane and a worktree setup pane names in `OWLERY_RUN` (`hooks.ts#paneCommands`, `hooks.ts#setupPaneCommand`); a sign-in pane's names none. */
@@ -97,7 +97,7 @@ function launcherText(node: string, script: string): string {
 /**
  * Writes the runner's launcher into the run folder, over what an earlier
  * daemon left there, and gives its path. The launcher runs the chain
- * command's `run` (`chain-command.ts#run`) as `launcherText` runs the
+ * command's `run` (`chain-command-own-ends.ts#run`) as `launcherText` runs the
  * command, and names the run folder in `OWLERY_RUN_DIR` for it, so the
  * runner finds the daemon's turn socket from a session outside a pane too.
  */

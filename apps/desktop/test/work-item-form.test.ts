@@ -31,7 +31,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { MARKER } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view/issue-field";
 import { slugFor } from "../src/daemon/worktrees";

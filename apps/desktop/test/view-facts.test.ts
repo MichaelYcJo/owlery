@@ -4,7 +4,10 @@ import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, 
 import { litBy } from "../src/renderer/view/inspection";
 import { setupMark, workItemEntries } from "../src/renderer/view/line";
 import { GATE_HEAD } from "../src/renderer/view/stages";
-import { type Chain, type ChainStage, type CommitMark, type GateRun, type HeadlessInfo, type Inspection, ROUTE_OPTIONS, type WorkItem } from "../src/shared/protocol";
+import type { Chain, ChainStage, GateRun, Inspection } from "../src/shared/protocol-chain";
+import { ROUTE_OPTIONS } from "../src/shared/protocol-route";
+import type { HeadlessInfo } from "../src/shared/protocol-sessions";
+import type { CommitMark, WorkItem } from "../src/shared/protocol-work-item";
 import { commit, headless, HOUR, KINDS, LOGIN, MINUTE, NOW, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
 describe("withHeadless", () => {

@@ -15,10 +15,12 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { shellQuote } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { type DecisionRecord, RECORD_FILE, readDecisionRecord, withQuestion } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { type DecisionRecord, readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
+import { MARKER } from "../src/shared/protocol-repository";
 import { createWorktree } from "../src/daemon/worktrees";
-import { type ServerMessage, type WorkItem } from "../src/shared/protocol";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -138,7 +140,7 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
   };
 }
 
-/** The test `heldGit` is given to hold the read of a repository's work items' branches: the one `for-each-ref` whose format holds an `ahead-behind` atom (`worktrees.ts#readBranches`). Only a read of a work item's branch runs it, the poll's, a creation's, a restore's or the one after a chain's, and no rename does. */
+/** The test `heldGit` is given to hold the read of a repository's work items' branches: the one `for-each-ref` whose format holds an `ahead-behind` atom (`branch-since-base.ts#readBranches`). Only a read of a work item's branch runs it, the poll's, a creation's, a restore's or the one after a chain's, and no rename does. */
 export const READ_OF_THE_BRANCHES = '[ "$1" = for-each-ref ] && case "$2" in *ahead-behind*) true ;; *) false ;; esac';
 
 /**

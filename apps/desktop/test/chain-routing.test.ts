@@ -5,8 +5,8 @@
 // it is given.
 import { describe, expect, it } from "vitest";
 import { routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
-import { declaredBranch, routeRows, routingAnswer } from "../src/daemon/decision-record";
-import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol";
+import { declaredBranch, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
+import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol-route";
 import { NAME } from "./chain-run";
 
 const HEAD = "c".repeat(40);

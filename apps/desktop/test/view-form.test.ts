@@ -2,7 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { agentKind, asksFetch, BASE_ANSWER_MS, baseKey, baseMenu, baseSays, branchMenu, type FormPlan, lateSays, PLAN_AWAITED, planAnswer, planLine, registerFields, shownSetup, unanswered, workItemFields } from "../src/renderer/view/form";
 import { ageOf } from "../src/renderer/view/words";
-import { BASE_FETCH_MS, type BaseFetch, type PaneKindInfo, type PlanDisk } from "../src/shared/protocol";
+import type { PlanDisk } from "../src/shared/protocol-machine";
+import { BASE_FETCH_MS, type BaseFetch } from "../src/shared/protocol-repository";
+import type { PaneKindInfo } from "../src/shared/protocol-sessions";
 import { HOUR, KINDS, NOW } from "./view-fixtures";
 
 describe("agentKind", () => {

@@ -4,7 +4,9 @@
 // menus of the branch and the base with a base's fetch, and what it shows for
 // the issues picked. Like every module of this folder, it draws nothing.
 import { planWarning } from "../../shared/machine";
-import { BASE_FETCH_MS, type BaseFetch, type PaneKind, type PaneKindInfo, type RouteName } from "../../shared/protocol";
+import { BASE_FETCH_MS, type BaseFetch } from "../../shared/protocol-repository";
+import type { RouteName } from "../../shared/protocol-route";
+import type { PaneKind, PaneKindInfo } from "../../shared/protocol-sessions";
 import { type PlanAnswered } from "./plan";
 import { ageOf } from "./words";
 

@@ -7,7 +7,8 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_KEEP_AWAKE, isKeepAwakeChoice } from "../shared/keep-awake";
-import type { HeadlessInfo, KeepAwakeChoice, SessionInfo } from "../shared/protocol";
+import type { KeepAwakeChoice } from "../shared/protocol-machine";
+import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { writeWholeFile } from "./whole-file";
 
 const FILE = "keep-awake.json";

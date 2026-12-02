@@ -1,20 +1,24 @@
-// What turns a stage's answer into a committed record of a work item, and
-// what a stage is handed before it runs. The daemon's chain
-// (`daemon-chain-run.ts#ChainRunSubject.runChain`), whose stages are headless sessions, and the chain
-// command (`chain-command.ts`), which a pane's session calls with each role's
-// answer, share it. So a record is written under one set of checks whoever ran
-// the stage, and the daemon's reader of an inspection and the pull request check
-// read the same records from both (docs/architecture.md, "Records are
-// committed to the repository"). The daemon's creation of a work item from an
-// issue calls it too, for the issue's record, its routing and its batch
-// (`stages-before-build.ts#recordIssue`).
+// The broad gate's and the inspection's stages of a work item: what each is
+// handed before it runs (`gateOwed`, `inspectionStage`), and what turns the
+// gate's run and the inspector's answer into a committed record
+// (`recordGate`, `recordVerdict`). The daemon's chain
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`), whose stages are headless
+// sessions, and the chain command (`chain-command.ts`), which a pane's session
+// calls with each role's answer, share it, as they share
+// `stages-before-build.ts` and `build-stages.ts`, and each of the three
+// commits a stage's record through `stage-commit.ts#commitRecords`. So a
+// record is written under one set of checks whoever ran the stage, and the
+// daemon's reader of an inspection and the pull request check read the same
+// records from both (docs/architecture.md, "Records are committed to the
+// repository"). The daemon's creation of a work item from an issue commits
+// the issue's record, its routing and its batch through
+// `stages-before-build.ts#recordIssue`, which commits the files it writes
+// itself (`worktree-stands.ts#commitPaths`) and not through `commitRecords`.
 //
-// This module holds the run of the broad gate and the inspection. The commit
-// of a stage's records with the checks before it is `stage-commit.ts`'s, the
-// steps before the build `stages-before-build.ts`'s, and the build stage, the
-// review round and the fix pass with the heavy runs they are handed
-// `build-stages.ts`'s. This module exports again each name that moved from it
-// into those three, so an import of one from this path resolves as it did.
+// The commit of a stage's records with the checks before it is
+// `stage-commit.ts`'s, the steps before the build `stages-before-build.ts`'s,
+// and the build stage, the review round and the fix pass with the heavy runs
+// they are handed `build-stages.ts`'s.
 //
 // The module runs no session and no command, keeps no stage and no ledger,
 // and reads no stored work item: it is given a worktree, the work item's
@@ -23,19 +27,12 @@
 // function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import {
-  BUILT_BY_TRAILER,
-  EARLIER_BUILT_BY_TRAILER,
-  type ChainBase,
-  ChainStop,
-  GATE_SUBJECT,
-  type StagePrompt,
-  type StageRefusals,
-  type Standing,
-  type Step,
-  VERDICT_SUBJECT,
-  inspectionPrompt,
-} from "./chain";
+import { BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER, GATE_SUBJECT, VERDICT_SUBJECT } from "./chain/record-names";
+import type { ChainBase } from "./chain/standing";
+import { ChainStop } from "./chain/says";
+import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
+import type { StageRefusals } from "./chain/answers";
+import type { Standing, Step } from "./chain/step";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -45,35 +42,6 @@ import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, rea
 import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
 import { diffBetween, fileAt, holdsCommit, trailerValues, worktreeHead } from "./commit-reads";
-
-export {
-  type Lists,
-  buildStage,
-  fixPassCommitted,
-  fixPassStage,
-  recordBuild,
-  recordFixPass,
-  recordRound,
-  roundStage,
-  runsSince,
-} from "./build-stages";
-export { type InTurn, type Place, type RecordChange, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-export {
-  BEFORE_BUILD_NO_BATCH,
-  CHOSEN_NO_BATCH,
-  FRAMED_NO_BATCH,
-  batchAtFrame,
-  declaredDirectory,
-  frameMarkOf,
-  frameStage,
-  modelsAsked,
-  recordFrame,
-  recordIssue,
-  recordNoBatch,
-  recordRouteJudgment,
-  reframeStage,
-  routeStage,
-} from "./stages-before-build";
 
 // ---------------------------------------------------------------------------
 // The broad gate.
@@ -129,10 +97,10 @@ export async function recordGate(place: Place, run: { head: string; base: string
 // The inspection.
 
 /**
- * The inspection's prompt (`chain.ts#inspectionPrompt`) and the `target:`
- * line its verdict carries, `<inspected commit> against <base>`: the step's
- * commit (`Standing.inspected`), the prompt naming the gate's commit where
- * it is an earlier one. The paths and
+ * The inspection's prompt (`chain/prompts.ts#inspectionPrompt`) and the
+ * `target:` line its verdict carries, `<inspected commit> against <base>`: the
+ * step's commit (`Standing.inspected`), the prompt naming the gate's commit
+ * where it is an earlier one. The paths and
  * the diff are what changed since the commit the newest verdict block
  * clears, where it clears and is an ancestor of the inspected commit, which a
  * later commit lapsed, and otherwise since the branch left its base, as round 1 reads it.

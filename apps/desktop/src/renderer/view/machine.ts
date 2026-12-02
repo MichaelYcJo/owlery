@@ -4,7 +4,9 @@
 // what its Save sends. Like every module of this folder, it draws nothing.
 import { KEEP_AWAKE_CHOICES } from "../../shared/keep-awake";
 import { agentsSays, CAP_NAMES, capRefusal, heavyRanSays, heavySays, panesSays, readingSays, scrollbackSays, worktreesSays } from "../../shared/machine";
-import { type Cap, type HeadlessInfo, type HeavyPlace, type HeavyRan, type KeepAwake, type KeepAwakeChoice, type Machine, type WorkItem } from "../../shared/protocol";
+import type { Cap, HeavyPlace, HeavyRan, KeepAwake, KeepAwakeChoice, Machine } from "../../shared/protocol-machine";
+import type { HeadlessInfo } from "../../shared/protocol-sessions";
+import type { WorkItem } from "../../shared/protocol-work-item";
 import { sessionName } from "./removal";
 import { ageOf } from "./words";
 import { chainOf } from "./work-item";

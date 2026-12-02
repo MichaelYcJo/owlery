@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { BASE_NAMED_IN_A_PANE, takenWorkSays } from "../src/daemon/chain/standing";
 import { routingText } from "../src/daemon/chain/routing";
-import { withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record";
+import { withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
 import { type Cleanups, builds, planOf, NOW, TODAY, clean, client, commitAll, commitsAfterMain, head, judges, roles, standing, status, write } from "./chain-run";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { branchOf, git, writeStore } from "./repositories";
@@ -436,7 +436,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         commitAll(item.worktree, "chore: declare the routing by hand");
       }
       write(a.worktree, "agentory/threads/1795388700-framed-first/decisions.md", NONE);
-      // A store whose three work items stand in one request, each chain stored stopped. The first holds its batch, and the third, which holds none, is archived. A chain stored running keeps its request, since the daemon's end cut it and the next daemon starts it again (#55, Scope item 8): `chain-handover.test.ts` holds that.
+      // A store whose three work items stand in one request, each chain stored stopped. The first holds its batch, and the third, which holds none, is archived. A chain stored running keeps its request, since the daemon's end cut it and the next daemon starts it again (#55, Scope item 8): `chain-handover-cut.test.ts` holds that.
       await stood.d.close();
       writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
       const file = join(stood.runDir, "repositories.json");

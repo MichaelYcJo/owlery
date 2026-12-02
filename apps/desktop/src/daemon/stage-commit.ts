@@ -12,14 +12,10 @@
 // nothing written, unless the function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import {
-  ROUTING_TRAILER,
-  ChainStop,
-  REFUSALS_FILE,
-  type StageRefusals,
-  inFolder,
-  refusalsText,
-} from "./chain";
+import { ROUTING_TRAILER, REFUSALS_FILE } from "./chain/record-names";
+import { ChainStop } from "./chain/says";
+import { type StageRefusals, refusalsText } from "./chain/answers";
+import { inFolder } from "./chain/step";
 import { RECORD_FILE, changedRecord } from "./decision-record";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
@@ -53,8 +49,8 @@ export const AT_ONCE: InTurn = (act) => act();
  * Makes one commit of a chain in a work item's worktree: it runs `write`,
  * applies the place's `left` to the record of decisions, written into the
  * file only where it changes it, appends one row to `trail/refusals.md` for each call the stage's role's
- * rule refused (`chain.ts#refusalsText`), then commits the files given, each
- * a file of the work item's directory, with the work item's record of
+ * rule refused (`chain/answers.ts#refusalsText`), then commits the files given,
+ * each a file of the work item's directory, with the work item's record of
  * decisions and its refusals where each stands, together and nothing else
  * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
  * `IADD-Routing:` that names the directory, and below it each trailer the

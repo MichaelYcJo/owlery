@@ -6,11 +6,17 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ChainStop, judgedRoutingText, lookStep, reviewedSays, roundRecordOf, routeJudgedSays, routingText, standingOf, stepOwed, stoppedSays } from "../src/daemon/chain";
-import { readDecisionRecord, routeRows, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
-import { recordRouteJudgment, routeStage } from "../src/daemon/stage-records";
-import type { Chain } from "../src/shared/protocol";
+import { roundRecordOf } from "../src/daemon/chain/answers";
+import { lookStep, routeJudgedSays } from "../src/daemon/chain/judgments";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
+import { ChainStop, reviewedSays, stoppedSays } from "../src/daemon/chain/says";
+import { standingOf } from "../src/daemon/chain/standing";
+import { stepOwed } from "../src/daemon/chain/step";
+import { readDecisionRecord, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record-text";
+import { routeRows } from "../src/daemon/routing-declaration";
+import { recordRouteJudgment, routeStage } from "../src/daemon/stages-before-build";
+import type { Chain } from "../src/shared/protocol-chain";
+import { MARKER } from "../src/shared/protocol-repository";
 import { A, B, type Cleanups, DIRECTORY, builds, framedForBuild, planOf, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, judges, noted, proofs, roles, round, roundRecord, rulingBlock, stageWorld, standing, status, write } from "./chain-run";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
@@ -43,10 +49,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     };
     /**
      * The sentence a chain stops with where its round's stage refuses the
-     * answer, read by the call that stage makes (`chain.ts#roundRecordOf`),
-     * on round 1 at the target `TARGET` or on the verifying round given. A
-     * chain that stops with such a sentence writes and commits no record,
-     * which `stoppedWith` holds once end to end.
+     * answer, read by the call that stage makes
+     * (`chain/answers.ts#roundRecordOf`), on round 1 at the target `TARGET` or
+     * on the verifying round given. A chain that stops with such a sentence
+     * writes and commits no record, which `stoppedWith` holds once end to end.
      */
     const TARGET = `${B} against main`;
     const refusedSays = (answer: string, given: Partial<Parameters<typeof roundRecordOf>[1]> = {}): string => {

@@ -8,7 +8,8 @@
 // The section's composer drops its last link where `dropping.last` is set, so
 // the case reaches the refusal of a body the composition got wrong.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { routingText, stoppedSays } from "../src/daemon/chain";
+import { routingText } from "../src/daemon/chain/routing";
+import { stoppedSays } from "../src/daemon/chain/says";
 import { BACK_CLOSE } from "../src/daemon/github";
 import { SHOTS_CLOSE, SHOTS_OPEN, linkPath, unlinkedShots } from "../src/daemon/shot-links";
 import { type Cleanups, DIRECTORY, NAME, PULL_REQUEST_URL, TODAY, clean, commitAll, head, roles, standing, write } from "./chain-run";

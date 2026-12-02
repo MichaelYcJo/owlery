@@ -2,7 +2,7 @@
 // the place it marks on that line, which a line of the inbox, the approval
 // line and a session's name read. Like every module of this folder, it
 // draws nothing.
-import { type ChainStageKind } from "../../shared/protocol";
+import type { ChainStageKind } from "../../shared/protocol-chain";
 
 /** The four roles of the approval line, in its order. */
 export const ROLES = ["framer", "crafter", "proofer", "inspector"] as const;

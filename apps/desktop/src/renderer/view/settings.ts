@@ -3,7 +3,8 @@
 // and says of the branches the person merges, and the rename dialog's choice
 // of a work item's branch. Like every module of this folder, it draws
 // nothing.
-import { DEFAULT_BRANCH_PATTERN, type Repository } from "../../shared/protocol";
+import type { Repository } from "../../shared/protocol-repository";
+import { DEFAULT_BRANCH_PATTERN } from "../../shared/protocol-route";
 import { type PlanAnswered } from "./plan";
 
 /** What the daemon answered a rename's plan with: what a `renamePlan` carries, or the error it refused the plan with. */
@@ -78,7 +79,7 @@ export function mergesText(repository: Pick<Repository, "personMerges">): string
   return (repository.personMerges ?? []).join(", ");
 }
 
-/** What the settings dialog says under the field of the branches the person merges: that the default branch is never merged into whatever the patterns hold (`shared/protocol.ts#mergesInto`), naming the one the plan gave where it gave one, how a pattern is written, and that the daemon refuses a pattern with the rest of a ruleset's syntax (`shared/protocol.ts#unreadPattern`). */
+/** What the settings dialog says under the field of the branches the person merges: that the default branch is never merged into whatever the patterns hold (`shared/protocol-route.ts#mergesInto`), naming the one the plan gave where it gave one, how a pattern is written, and that the daemon refuses a pattern with the rest of a ruleset's syntax (`shared/protocol-route.ts#unreadPattern`). */
 export function mergesHint(defaultBranch: string | null): string {
   return `Owlery never merges a pull request into the default branch${defaultBranch === null ? "," : `, ${defaultBranch},`} nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.`;
 }

@@ -1,6 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
-import { type Changes, type CommitInfo, type CommitMark, type Decision, type DecisionKind, type HeadlessInfo, type PaneKind, type PaneKindInfo, type RoleStage, type Inspection, type TakenWork, type WorkItemRoles, type WorkItemRoute } from "../shared/protocol";
+import type { Changes, CommitInfo, CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import type { Decision, DecisionKind } from "../shared/protocol-decisions";
+import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-sessions";
+import type { RoleStage } from "../shared/protocol-roles";
+import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
@@ -31,7 +36,8 @@ import { Ledger } from "./ledger";
 import { RecordTimes } from "./record-times";
 import { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
-import { BaseFetches, type CommitBounds } from "./worktrees";
+import { BaseFetches } from "./worktree-bases";
+import type { CommitBounds } from "./worktree-stands";
 export interface DaemonOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
@@ -74,7 +80,7 @@ export interface DaemonOptions {
   baseFreshMs?: number;
   /** How long the daemon waits between two reads of the work items' new commits, apart from the read each hello starts. */
   commitPollMs?: number;
-  /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `worktrees.ts` when absent. */
+  /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `worktree-stands.ts` when absent. */
   commitLimitMs?: number;
   /** How long the daemon's close waits for the commits under way before it ends them; `COMMIT_CLOSE_WAIT_MS` when absent. */
   commitCloseWaitMs?: number;
@@ -100,9 +106,9 @@ export interface DaemonOptions {
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` of `daemon-role-sessions.ts` when absent. */
   keptHeadless?: number;
-  /** The round a chain stops at where it leaves a finding open, whatever the orchestrator would answer; `ROUNDS_CEILING` of `chain.ts` when absent. */
+  /** The round a chain stops at where it leaves a finding open, whatever the orchestrator would answer; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
-  /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling before the next one stops the chain with no ruling asked; `UNDECIDED_CEILING` of `chain.ts` when absent. */
+  /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling before the next one stops the chain with no ruling asked; `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
@@ -640,8 +646,8 @@ export class Daemon {
    * ended and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
    * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
-   * which it ends (`worktrees.ts#BaseFetches`), the steps of the queue that
-   * takes a folder or a branch (`queueChange`), a creation's read of its
+   * which it ends (`worktree-bases.ts#BaseFetches`), the steps of the queue
+   * that takes a folder or a branch (`queueChange`), a creation's read of its
    * issue among them (`daemon-creation.ts#CreationSubject.pickedIssue`), and the measures of a worktree, whose
    * `du` it ends (`machine.ts#MachineReader`). A turn of the watch, a fetch,
    * a step of the queue or a measure whose turn comes after the close starts

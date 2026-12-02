@@ -7,12 +7,18 @@
 // (`PanesUses`). What it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import { join, relative } from "node:path";
-import { accountFor, type ClientMessage, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type RouteChoice, type ServerMessage, type SessionInfo, TAB_COLOURS, type TabColour, type WorkItemIssue, type WorktreeSetup } from "../shared/protocol";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { accountFor } from "../shared/protocol-accounts";
+import type { WorkItemIssue } from "../shared/protocol-github";
+import type { RouteChoice } from "../shared/protocol-route";
+import { PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter } from "./agent-state";
 import { OutputBuffer } from "./buffer";
-import { dayOf, roundBase } from "./chain";
+import { dayOf } from "./chain/routing";
+import { roundBase } from "./chain/standing";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { cutText } from "./daemon-text";
@@ -54,7 +60,7 @@ export interface PaneCommand {
   env: Record<string, string>;
 }
 
-/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the base the work item's chain reads the branch against, as round 1's target would name it (`chain.ts#roundBase`), or null where the work item records none, and the config folder of the pane's account, or null where the account has none, as System default has none. */
+/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the base the work item's chain reads the branch against, as round 1's target would name it (`chain/standing.ts#roundBase`), or null where the work item records none, and the config folder of the pane's account, or null where the account has none, as System default has none. */
 export interface PaneStart {
   continueLatest: boolean;
   folder: string;
@@ -447,9 +453,9 @@ export class PanesSubject {
 
   /**
    * The base a pane's environment names for the chain command: what round
-   * 1's target would name for the work item (`chain.ts#roundBase`), which is
-   * its base branch where the target line takes the name, and otherwise the
-   * commit its work starts from (`baseCommit`). Null where the work item records neither: a launch
+   * 1's target would name for the work item (`chain/standing.ts#roundBase`),
+   * which is its base branch where the target line takes the name, and
+   * otherwise the commit its work starts from (`baseCommit`). Null where the work item records neither: a launch
    * reads no head, and the chain command then asks for `--base`.
    */
   private paneBase(workItemId: number): string | null {

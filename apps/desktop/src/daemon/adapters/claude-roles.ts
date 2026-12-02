@@ -10,7 +10,7 @@
 // pair's grant, which is code.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RoleStage } from "../../shared/protocol";
+import type { RoleStage } from "../../shared/protocol-roles";
 import { grantOf, type RoleGrant } from "../role-grants";
 import type { Stage } from "../workflow";
 

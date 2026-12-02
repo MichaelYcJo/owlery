@@ -2,7 +2,7 @@
 // the four screens it opens, the repositories the daemon keeps with their
 // work items, the button that says how many repositories are hidden, and
 // the status line at its foot.
-import type { WorkItem } from "../shared/protocol";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, held, icon, lineMarkIcons, marked, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
 import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";

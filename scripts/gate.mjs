@@ -193,9 +193,9 @@ function workItemOfBranch() {
  * item's routing names HEAD's branch (`workItemOfBranch`), where HEAD holds
  * no `trail/gate.md` there or its last block is no run block, and where HEAD
  * does not hold the run's commit. The record is read as HEAD holds it, as the
- * daemon reads a run (`chain/standing.ts#standingOf`), in the one spelling its writer
- * gives, and anything else is no run, so the gate decides from the nearest
- * base.
+ * daemon reads a run (`chain/standing.ts#standingOf`), in the one spelling
+ * its writer gives, and anything else is no run, so the gate decides from the
+ * nearest base.
  */
 function newestRun() {
   const { workItem } = workItemOfBranch();
