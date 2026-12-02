@@ -15,7 +15,7 @@
 
 **Each new case was seen red (executed).**
 
-- The case of S1, the slow page: `agentic mutate apps/desktop/test/built-app-navigation.test.ts` replaced `await app.reload(SHOWN, SHOWN_WHAT);` with the old sequence, an evaluate that sets the mark and calls `location.reload()` and then `app.until(...)`. The case failed with `Runtime.evaluate of "Boolean(window.__builtAppLeaving === undefined && [...": {"code":-32000,"message":"Inspected target navigated or closed"}`, and the file was restored. The first draft of the file started the app with `BuiltApp.start({})` and this mutant survived there. The run quoted is the second draft's, on `startApp`.
+- The case of S1, the slow page: `agentic mutate test/built-app-navigation.test.ts --cwd apps/desktop` replaced `await app.reload(SHOWN, SHOWN_WHAT);` with the old sequence, an evaluate that sets the mark and calls `location.reload()` and then `app.until(...)`. The case failed with `Runtime.evaluate of "Boolean(window.__builtAppLeaving === undefined && [...": {"code":-32000,"message":"Inspected target navigated or closed"}`, and the file was restored. The first draft of the file started the app with `BuiltApp.start({})` and this mutant survived there. The run quoted is the second draft's, on `startApp`.
 - The cases of S3 and S4, each by the mutant of the guard it names, in the table below.
 
 **Every unit that adds behaviour was mutated after `5261b6c3`, and every mutant was red (executed).** One batch, `agentic mutate test/built-app.ts --replace ... --tests "node scripts/test-in-electron.mjs test/built-app-navigation.test.ts"` in `apps/desktop`: 7 mutants, 7 red, none survived.
