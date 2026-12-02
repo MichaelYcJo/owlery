@@ -138,8 +138,8 @@
 // form with two issues picked adds both listed issues with ↓ and ⌘Return
 // and presses the form's head, which closes the list. The view of the form
 // with one issue picked highlights the second listed issue with ↓ twice and
-// picks it with Return, which closes the list and chooses "Nothing: Owlery
-// builds it" in "Open". The request's two
+// picks it with Return, which closes the list and leaves "Open" asking what
+// Create does, and then chooses "Nothing: Owlery builds it" in "Open". The request's two
 // work items are stored with no pane, and each holds its routing, its
 // `issue.md` and its batch, committed with git: the first a route question
 // of the orchestrator's judgment, the second two questions of its frame. So

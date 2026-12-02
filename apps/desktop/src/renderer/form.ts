@@ -156,7 +156,7 @@ function showOpen(choose: boolean): ReturnType<typeof pickedForm> {
   return form;
 }
 
-/** Draws the form as its choice "Register the repository only", its issues picked and its choice in "Open" have it: with the registration taken, the name, the base and the kind of pane are off, the form shows no plan, and its button reads "Register"; with the issues handed over, the name is hidden, and with two or more, "Open" too. `choose` chooses the hand-over in "Open", as a pick of one issue does (`showOpen`). */
+/** Draws the form as its choice "Register the repository only", its issues picked and its choice in "Open" have it: with the registration taken, the name, the base and the kind of pane are off, the form shows no plan, and its button reads "Register"; with the issues handed over, the name is hidden, and with two or more, "Open" too. `choose` is a pick of one issue, which has "Open" ask or use the remembered choice (`showOpen`). */
 function showFormMode(choose = false): void {
   const only = registerOnly.checked;
   titleField.disabled = only;
