@@ -21,6 +21,11 @@ Why it matters: the build's third condition (`apps/desktop/role-bundle/agents/or
 grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; no earlier `must` finding names `src/import.ts`, and the cost of the two latest work items, $0.60 and $0.45, shows one pass held a change of this size.
 ```
 
+```iadd
+verdict: fixed 3e0ee7fc
+answer: The `route: inspection` example's `grounds:` line now names an earlier work item by directory (`agentory/threads/1795000000-trim-header`) and says its `must` finding names `src/header.ts` and not `src/import.ts`, and keeps the cost of the two latest work items, so it no longer calls a work item with no `must` finding of the same kind. The case in `apps/desktop/test/role-bundle.test.ts` pins the example to its end, with the tail that phase 1 left unpinned; each of its two new clauses was shown red alone by deleting it from the definition.
+```
+
 ## Confirmations
 
 What holds: the third condition says what scenario 1 promises. `apps/desktop/role-bundle/agents/orchestrator.md:227-238` states the kind by a `must` finding naming, on its own or its close block's `location:` line, a file the change changes or the issue names; it states that a `must` naming no such file is of another kind; and it states what the `grounds:` line names. Read.
