@@ -1,13 +1,13 @@
 # Inspection: 1796129247-three-test-files-stand-between-900-and-1000-lines
 
-The newest run read HEAD `a3ccaf4e` against `f94f5265`. Two commits follow the `69a4040f` block:
+The newest run read HEAD `0b433ce5` against `f94f5265`. One commit follows the `a3ccaf4e` block, `0b433ce5`. It commits that run's `inspection.md`, and it rewrites `frame/plan.md:81` and its quote at `pr.md:9` on the two facts that run withheld on. Only records changed after `823aa7d1`. The first row of `## Claims re-run` is the newest run's, and it clears.
+
+The `a3ccaf4e` run read HEAD `a3ccaf4e` against `f94f5265`. Two commits had followed the `69a4040f` block:
 
 - `c7a0fa51` commits that block.
 - `a3ccaf4e` adds a row to `frame/plan.md` *Judgments of the run* on the second *Done when* at this head, which names #650, and adds to `pr.md` a quote of that row's `Judgment` cell.
 
-Only records changed after `823aa7d1`. The first three rows of `## Claims re-run` are the newest run's.
-
-The run withholds on two facts that the new row states and `pr.md:9` quotes, both contradicted by HEAD:
+Rows 2 to 4 of `## Claims re-run` are that run's. It withheld on two facts that the new row stated and `pr.md:9` quoted, both contradicted by HEAD:
 
 - The row names `chain-handover.test.ts`, `chain-inspection.test.ts` and `chain-gate.test.ts` among four files this work "did not touch". This work's phase 2 (`43071983`) changed the import lines of each of those three.
 - The row says "the runs at `5df9b9e6` read 59.3 s and 51.0 s". The 59.3 s is the run at `6ebd3a8d`, and the run at `5df9b9e6` read 51.0 s.
@@ -21,7 +21,7 @@ The `69a4040f` run read HEAD `69a4040f` against `f94f5265`. Four commits had fol
 - `823aa7d1` adds that merge's row to `frame/plan.md`.
 - `69a4040f` records the broad gate at `823aa7d1` against `f94f5265`.
 
-Rows 4 to 9 of `## Claims re-run` are that run's. It withheld because the broad gate's layer report read `chain-judgments.test.ts` at 64.4 s, past the `pty` budget of 60 s, while the body said the issue's second *Done when* was met for that file.
+Rows 5 to 10 of `## Claims re-run` are that run's. It withheld because the broad gate's layer report read `chain-judgments.test.ts` at 64.4 s, past the `pty` budget of 60 s, while the body said the issue's second *Done when* was met for that file.
 
 The `ed6d1502` run read HEAD `ed6d1502` against `eec1b711`. Four commits had followed the block before it, at `e3c2003a`:
 
@@ -30,7 +30,7 @@ The `ed6d1502` run read HEAD `ed6d1502` against `eec1b711`. Four commits had fol
 - `297fa411` commits the third run's block.
 - `ed6d1502` takes the `confirms: round-1#1` line out of each of the first two blocks, and adds a row to `frame/plan.md` *Judgments of the run* that says why.
 
-None of them touches a path outside the work item's records. Rows 10 to 14 of `## Claims re-run` are that run's. The rows after them are the `e3c2003a` run's, and so is `## The parties`, apart from its rows on the last round, the orchestrator's edit and the orchestrator's part of the body.
+None of them touches a path outside the work item's records. Rows 11 to 15 of `## Claims re-run` are that run's. The rows after them are the `e3c2003a` run's, and so is `## The parties`, apart from its rows on the last round, the orchestrator's edit and the orchestrator's part of the body.
 
 The third run, at `49487351`, withheld because the body file had been written before round 2. Its block stands third below.
 
@@ -49,6 +49,7 @@ No path of this work's code changed after `7e814208`. Under `apps/desktop/test`,
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
+| At `0b433ce5`: the broad gate ran at a commit that only records follow, the body is the records', and `frame/plan.md:81` with its quote at `pr.md:9` now states which files this work changed and which run read which time | `trail/gate.md`, its last block `run: 823aa7d1 against f94f5265`; `scratchpad/572/pr-body.md`; `frame/plan.md:81`; `pr.md:9` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 823aa7d1..HEAD ^f94f5265`; `agentic pr-body <item> --body <file> --base f94f5265 --check`; `git diff a3ccaf4e HEAD -- <item>/`; the quote check of the earlier rows; read the earlier run's `git diff --stat` per file and the kept outputs at `suite.txt:559` and `:634` against the new text | holds (executed): `823aa7d1` is an ancestor of HEAD, and only `trail/gate.md`, `inspection.md`, `frame/plan.md` and `pr.md` changed after it. The body check exits 0, "matches", and all seven quotes stand word for word. The row now says that `daemon-word.test.ts` is untouched and that `chain-handover.test.ts`, `chain-inspection.test.ts` and `chain-gate.test.ts` changed in their import lines alone, which `43071983` shows. It also says the earlier runs read 59.3 s at `6ebd3a8d` and 51.0 s at `5df9b9e6`, which the kept outputs show. `0b433ce5` changes `frame/plan.md` and `pr.md` only in that row and its quote. #650's body, outside the records, now says the same and no longer names 92 s (read) |
 | The broad gate ran at a commit that only the work item's records follow, and the body is the records' (at `a3ccaf4e`) | `trail/gate.md`, its last block `run: 823aa7d1 against f94f5265`; `scratchpad/572/pr-body.md` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 823aa7d1..HEAD ^f94f5265`; `agentic pr-body <item> --body <file> --base f94f5265 --check` | holds (executed): `823aa7d1` is an ancestor of HEAD, and `69a4040f`, `c7a0fa51` and `a3ccaf4e` follow it, which touch only `trail/gate.md`, `inspection.md`, `frame/plan.md` and `pr.md`. The body check exits 0, "matches". Each of the seven quotes in `pr.md` stands word for word in `frame/questions.md` or `frame/plan.md` |
 | The orchestrator filed #650 for the five files past the budget that #630 does not hold, and commented #630 with that run's times | `frame/plan.md:81`; the coordinator's message | `gh issue view 650`; `gh issue view 630 --comments` | holds (executed): #650 is open and names `chain-judgments.test.ts` (64.4 s), `chain-handover.test.ts`, `chain-inspection.test.ts`, `chain-gate.test.ts` and `daemon-word.test.ts`. #630 carries a comment of 2026-12-02 with 110.6 s and 78.0 s from the run at `823aa7d1` |
 | The row at `frame/plan.md:81`, quoted at `pr.md:9`: in the run at `823aa7d1`, "seven `pty` files stood past it, four of them files this work did not touch; the runs at `5df9b9e6` read 59.3 s and 51.0 s" | `frame/plan.md:81`; `pr.md:9` | `git diff --stat <merge base with f94f5265> HEAD -- apps/desktop/test/<file>` for `chain-handover.test.ts`, `chain-inspection.test.ts`, `chain-gate.test.ts` and `daemon-word.test.ts`; the kept outputs `agentic-gate-9crwlpbg/suite.txt:559` and `agentic-gate-kuxkndri/suite.txt:634`, named in `scratchpad/572/gate.log` and `gate2.log` | does not hold (executed for the diff, read for the outputs): the first three files each show one changed import line in three (`43071983` re-points their import of `./chain-run`). Only `daemon-word.test.ts` is unchanged by this work. `chain-judgments.test.ts` read 59,269 ms in the run at `6ebd3a8d` and 50,974 ms in the run at `5df9b9e6`, so one of the two runs the row places at `5df9b9e6` is the run at `6ebd3a8d`. The rest of the row holds: seven files past, the three readings, and #650. #650's body carries the same two sentences, outside the records |
@@ -81,7 +82,7 @@ No path of this work's code changed after `7e814208`. Under `apps/desktop/test`,
 | the build | `trail/phases/phase-1.md` and `phase-2.md` (`32bdbb8a`, `43071983`) cut the files as H1 and H2 give them, and re-point every importer and both `commitInspection` citations | the design; the tree, in every claim sampled in either run | none |
 | the last round | `trail/rounds/round-2.md` at `6ff258f2` is a verifying round with no finding. It confirms `round-1#1` and reads the merge `c5a24de0` as owing no round. `trail/rounds/round-1.md` at `39177ddf` had confirmed the moves, the importers, the citations, the sizes and the rule-change operations, and raised the `should` that `7922bdb5` fixed | the build; the tree; the issue; this file's rows on the close and the merge | none at HEAD. Its *Not judged* row on the two `confirms:` lines is settled by `ed6d1502` |
 | the changelog | `changelog.md` names the three cuts, the kept case names and the `check:` lines the settle writes | the build; the tree; S2 re-run at the new base | none |
-| the orchestrator's part of the pull request body | `pr.md` closes #572, quotes the title prefix's row, Q1's question, default and option (a), and the plan's row that takes Q1 on its default and names #630 | `frame/questions.md` Q1 and `frame/plan.md:73`, word for word; the broad gate runs at `6ebd3a8d` and `5df9b9e6` | at `a3ccaf4e`: `pr.md:9` now names the run at `823aa7d1` and #650, so the body no longer rests on the earlier claim alone. But the row it quotes, `frame/plan.md:81`, says the three files `chain-handover.test.ts`, `chain-inspection.test.ts` and `chain-gate.test.ts` were not touched by this work, though `43071983` changed their import lines. It also places the 59.3 s reading at `5df9b9e6`, though that reading was the run at `6ebd3a8d`. (At `69a4040f`, the body still said the item was met for `chain-judgments.test.ts`, which that gate read at 64.4 s.) |
+| the orchestrator's part of the pull request body | `pr.md` closes #572. It quotes the title prefix's row, Q1's question, default and option (a), and the plan's row that takes Q1 on its default and names #630. It also quotes the plan's row on the second *Done when* at this head: met for `chain-judgments.test.ts` in two broad runs of three, not in the run at `823aa7d1`, with #650 | `frame/questions.md` Q1, `frame/plan.md:73` and `frame/plan.md:81`, word for word; the three broad runs' kept outputs; `43071983`'s diff; #630 and #650 | none at `0b433ce5`. Earlier disagreements, each since corrected: at `a3ccaf4e`: `pr.md:9` now names the run at `823aa7d1` and #650, so the body no longer rests on the earlier claim alone. But the row it quotes, `frame/plan.md:81`, says the three files `chain-handover.test.ts`, `chain-inspection.test.ts` and `chain-gate.test.ts` were not touched by this work, though `43071983` changed their import lines. It also places the 59.3 s reading at `5df9b9e6`, though that reading was the run at `6ebd3a8d`. (At `69a4040f`, the body still said the item was met for `chain-judgments.test.ts`, which that gate read at 64.4 s.) |
 | `frame/plan.md` *Judgments of the run* | the row added at `5df9b9e6` says the merge owes only the broad gate again, since git resolved every path and no path changed on both sides. The row added at `ed6d1502` says the orchestrator took the `confirms:` lines out of the first two blocks, because Owlery's check refuses them until #579 and round 2 now confirms the finding | the commands re-run above; `trail/gate.md`'s run at `5df9b9e6`; `git diff 297fa411 ed6d1502`; #579; `trail/rounds/round-2.md` | none |
 | `routing.md` *Why this way* | crafter on Opus "moves code whole across files and re-points their importers", through the review chain into the release branch | the diff | none |
 | `gaps.md` | every row of `## Not verified` is closed by the gate at `6ebd3a8d`, or by a read of #560 for the screenshot run | that run's kept output; #560; the later run at `5df9b9e6` agrees on which files stand past the budget | none |
@@ -114,4 +115,9 @@ Verdict: withheld reason: `pr.md:7` and `pr.md:8` (the orchestrator's part, quot
 ```iadd
 target: a3ccaf4e465617426f94cd0ff01e7c3267be77f0 against f94f5265ef447cd87894331f542d8bc3df1d66b3
 Verdict: withheld reason: the orchestrator's row `frame/plan.md:81`, quoted at `pr.md:9`, states two facts HEAD contradicts: that four of the seven files past the budget in the run at `823aa7d1` are files "this work did not touch", where `43071983` changed the import lines of three of them (`chain-handover.test.ts`, `chain-inspection.test.ts`, `chain-gate.test.ts`) and only `daemon-word.test.ts` is unchanged by this work, and that "the runs at `5df9b9e6` read 59.3 s and 51.0 s", where 59.3 s is the run at `6ebd3a8d` and 51.0 s the run at `5df9b9e6`; the first error was copied from the `69a4040f` inspection's own row, corrected in place in this file
+```
+
+```iadd
+target: 0b433ce53fce882ab63bda2ced78a09739c84422 against f94f5265ef447cd87894331f542d8bc3df1d66b3
+Verdict: cleared
 ```
