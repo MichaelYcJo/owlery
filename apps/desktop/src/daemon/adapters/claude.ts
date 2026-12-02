@@ -14,6 +14,7 @@ import type { RoleStage } from "../../shared/protocol-roles";
 import type { Usage } from "../../shared/protocol-ledger";
 import type { PermissionAction, RoleAdapter, RoleEvent, RoleRun, RoleStart } from "./adapter";
 import { CONFIG_DIR_VARIABLE, claudeLogins, conversationsIn } from "./claude-accounts";
+import { stateFileOf } from "./claude-first-start";
 import { agentOf, rulesFileName, rulesText, toolsOf } from "./claude-roles";
 import { loadWorkflow, stageFor } from "../workflow";
 
@@ -546,6 +547,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
 
   // The folder the login shell names, which a pane's `claude` reads, and `.claude` of the home where it names none, as Claude Code itself reads it.
   const defaultLoginFolder = (): string | null => (answered === undefined ? null : (answered.configDir ?? join(env.HOME || homedir(), ".claude")));
+  // The default login's state file: `.claude.json` of the folder the login shell names, and of the home where it names none.
+  const ownStateFile = (): string | null => (answered === undefined ? null : stateFileOf(answered.configDir, env.HOME || homedir()));
 
   return {
     name: "claude",
@@ -703,6 +706,6 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     defaultLoginFolder,
     conversationsOf: conversationsIn,
     // The CLI the lookup finds signs a folder in and out, under the environment a role session is given, so no variable of the daemon's reaches it.
-    logins: claudeLogins({ locate: located, envOf: (path, folder) => claudeEnv(env, path, folder), ownFolder: defaultLoginFolder }),
+    logins: claudeLogins({ locate: located, envOf: (path, folder) => claudeEnv(env, path, folder), ownFolder: defaultLoginFolder, ownStateFile }),
   };
 }

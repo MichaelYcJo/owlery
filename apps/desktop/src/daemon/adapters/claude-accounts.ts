@@ -1,7 +1,9 @@
 // What is Claude Code's alone in the accounts the daemon keeps: the variable
 // that names a config folder, the names of a folder that belong to the person
-// and are linked into a folder Owlery made, and the CLI's own `auth` commands
-// that sign a folder in, say whether it is signed in and sign it out
+// and are linked into a folder Owlery made, the furnishing that also carries
+// the person's first-start mark into the folder's state file
+// (`claude-first-start.ts`), and the CLI's own `auth` commands that sign a
+// folder in, say whether it is signed in and sign it out
 // (docs/architecture.md, "Authentication of the Claude adapter"), and where
 // a folder keeps its conversations. The daemon reaches it through
 // `AccountLogins` and `RoleAdapter.conversationsOf`, which name no vendor.
@@ -9,6 +11,7 @@ import { execFile } from "node:child_process";
 import { lstatSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { AccountLogins, LoginStatus } from "./adapter";
+import { carryFirstStart } from "./claude-first-start";
 
 /** The real path of the folder Claude Code keeps a config folder's conversations in, its `projects`, or null where the folder holds none. */
 export function conversationsIn(folder: string): string | null {
@@ -148,17 +151,22 @@ function failed(words: string, ran: Ran): Error {
 /**
  * Claude Code's part of the accounts: `locate` finds the CLI and the PATH of
  * the person's login shell, `envOf` gives the environment a command run
- * with that PATH under a config folder is given, and `ownFolder` names the
- * person's own config folder, or null while it is not known. Links are made
- * only once that folder is known.
+ * with that PATH under a config folder is given, `ownFolder` names the
+ * person's own config folder, or null while it is not known, and
+ * `ownStateFile` names the person's own state file, which Claude Code does
+ * not always keep in that folder (`claude-first-start.ts#stateFileOf`).
+ * Links are made, and the first-start mark carried after them, only once
+ * that folder is known; an adapter that names no state file carries no mark.
  */
-export function claudeLogins(options: { locate: () => Promise<{ cli: string; path: string }>; envOf: (path: string, folder: string) => Record<string, string>; ownFolder: () => string | null; timeoutMs?: number }): AccountLogins {
-  const { locate, envOf, ownFolder } = options;
+export function claudeLogins(options: { locate: () => Promise<{ cli: string; path: string }>; envOf: (path: string, folder: string) => Record<string, string>; ownFolder: () => string | null; ownStateFile?: () => string | null; timeoutMs?: number }): AccountLogins {
+  const { locate, envOf, ownFolder, ownStateFile } = options;
   const timeoutMs = options.timeoutMs ?? AUTH_TIMEOUT_MS;
   return {
     furnish(folder) {
       const own = ownFolder();
-      if (own !== null) linkOwn(folder, own);
+      if (own === null) return;
+      linkOwn(folder, own);
+      carryFirstStart(folder, ownStateFile?.() ?? null);
     },
     async signIn(folder) {
       const { cli, path } = await locate();

@@ -141,10 +141,12 @@ export interface LoginCommand {
 export interface AccountLogins {
   /**
    * Gives a folder the daemon made for an account what belongs to the person
-   * in the agent's default login, as the adapter's agent shares it, and adds
-   * only what the folder lacks. It writes nothing into the default login's
-   * folder, does nothing while the adapter has not found that folder, and
-   * does not throw: a name it cannot give stays missing until the next call.
+   * in the agent's default login, as the adapter's agent shares it, such as
+   * the person's own files or an answer the person gave the agent once, and
+   * adds only what the folder lacks. It writes nothing into the default
+   * login's folder, does nothing while the adapter has not found that
+   * folder, and does not throw: what it cannot give stays missing until the
+   * next call.
    */
   furnish(folder: string): void;
   /** The process of a pane in which the person signs the folder in, through the agent's own sign-in. It rejects, with a sentence a person reads, where the adapter cannot find its agent. */
