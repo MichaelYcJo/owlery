@@ -241,7 +241,7 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...alone, rounds: open, openQuestion: true })).toEqual({ is: "parked" });
   });
 
-  it("follows the review alone under `Inspection` `none`: the rounds and fix passes are owed as under the whole chain, but that a small last fix pass and a records-only fix owe their verifying round, and where the whole chain would owe the gate the step is `reviewed` with the last round, whatever gate's run or verdict stands", () => {
+  it("follows the review alone under `Inspection` `none`: the rounds and fix passes are owed as under the whole chain, except that a small last fix pass and a records-only fix still owe their verifying round, and where the whole chain would owe the gate the step is `reviewed` with the last round, whatever gate's run or verdict stands", () => {
     const reviewed = { ...NOTHING, inspection: "none" as const };
     expect(stepOwed(reviewed)).toEqual(stepOwed(NOTHING));
     const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];
