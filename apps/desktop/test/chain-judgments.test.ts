@@ -715,6 +715,27 @@ describe("a decision whose commit failed", { timeout: 120_000 }, () => {
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/rounds/round-2.md`)).toContain("verdict: rejected");
   });
 
+  it("stays in the record where it is the ruling on a proofer's question, which the order asks no more, so the next commit carries it once (#538 round 1, finding 1)", async () => {
+    const proofer = (given: { round: number; heading: string; target: string }): string => {
+      const found = given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target, given.round <= 2 ? [1] : [], [`round-${String(given.round - 1)}#1`]);
+      return given.round === 2 ? `${askBlock({ asks: "Is the greeting's language in scope?", grounds: "The frame names no language." })}\n${found}` : found;
+    };
+    const orchestrator = (prompt: string): string => (givenQuestions(prompt) === 0 ? convergenceBlock("yes") : rulingBlock(1, "scope", "The greeting stays in English.", "The frame's scope names no other language."));
+    const { adapter } = noted(roles({ proofer, orchestrator }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    refuseOnce(a.worktree, "chore: record the orchestrator's judgment after round 2");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toContain("was written and not committed");
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    await rested(c, a.id);
+    expect(recordAtHead(a.worktree).decisions.map(({ kind, decided }) => [kind, decided])).toEqual([
+      ["scope", "The greeting stays in English."],
+      ["route", "The review rounds are converging after round 2, so the fix pass on its record runs."],
+    ]);
+  });
+
   it("is taken out of the record likewise where it is the ruling on an inspector's question, so the question the next start rules on again holds one decision and one carried question (#538 round 1, finding 1)", async () => {
     const question = (run: number): string => `Does run ${String(run)} read the frame as the build does?`;
     const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, given.run <= 3 ? `undecided question: ${question(given.run)}` : "cleared");
