@@ -1,0 +1,5 @@
+# 1796195984-the-built-app-files-fail-when-the-window-navigates — broad gate
+
+```iadd
+run: 17e67fbc against e57c5483
+```
