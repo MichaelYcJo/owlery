@@ -32,6 +32,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
+import { ASK_OPTION } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view/issue-field";
 import { slugFor } from "../src/daemon/worktrees";
@@ -397,8 +398,9 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
     expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(REDIRECT.title);
     await shows(`Makes ${branch} with the issue's record.`);
-    // The pick chose the hand-over in Open, and this creation opens a pane of Claude Code, which shows the name again (#55, Q1's default).
-    expect(await app.evaluate<string>(`document.getElementById("work-item-kind").value`)).toBe(HAND_OVER_OPTION.value);
+    // No choice is remembered, so the pick leaves Open on the question, which shows the name and the branch; this creation opens a pane of Claude Code (#539, scenario S1).
+    expect(await app.evaluate<string>(`document.getElementById("work-item-kind").value`)).toBe(ASK_OPTION.value);
+    expect(await app.evaluate<boolean>(`document.getElementById("work-item-title-field").hidden`)).toBe(false);
     await app.evaluate(`(() => { const menu = document.getElementById("work-item-kind"); menu.value = "claude"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-title-field").hidden`)).toBe(false);
     await create(REDIRECT.title);
@@ -491,11 +493,11 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "two issues picked, and the button that creates two work items");
     expect(await app.evaluate<boolean[]>(hidden)).toEqual([true, true, true]);
     expect(await app.evaluate<[string, string]>(`[document.getElementById("work-item-branch").textContent, document.getElementById("work-item-worktree").textContent]`)).toEqual(["", ""]);
-    // The button of the second takes it out, and the form is the one of one issue again, which Open hands over, so Open stands and Name and Branch stay hidden (#55).
+    // The button of the second takes it out, and the form is the one of one issue again, which asks what Create does, so Open stands on the question and Name and Branch stand (#55, #539).
     await app.click('#work-item-issue-picks button[aria-label="Remove #9"]');
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`]))} && document.getElementById("work-item-create").textContent === "Create"`, "the second issue taken out");
-    expect(await app.evaluate<boolean[]>(hidden)).toEqual([true, true, false]);
-    expect(await app.evaluate<string>(`document.getElementById("work-item-kind").value`)).toBe(HAND_OVER_OPTION.value);
+    expect(await app.evaluate<boolean[]>(hidden)).toEqual([false, false, false]);
+    expect(await app.evaluate<string>(`document.getElementById("work-item-kind").value`)).toBe(ASK_OPTION.value);
     // A press with ⌘ held adds the issue as ⌘Return does.
     await app.until(`!document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 1`, "the list open again on the words typed");
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${ROWS}[0].getBoundingClientRect(); return { x: box.x + 8, y: box.y + box.height / 2 }; })()`);
@@ -510,7 +512,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     for (const title of [EXPORT.title, CLOSED.title]) expect(git(join(clone.root, "project", slugFor(title)), "branch", "--show-current").trim()).toBe(`owlery/${slugFor(title)}`);
   });
 
-  it("chooses Nothing: Owlery builds it in Open once one issue is picked, says under Open what it does, and hides Name and Branch under it; a pane chosen shows them again; under the direct route of a repository on the owl chain Open offers no such option; and Create with it hands the issue over, opening no view, on a branch whose routing names the framer and the crafter (#55, Scope items 1 and 2, scenario 2)", async () => {
+  it("asks in Open once one issue is picked and, once Nothing: Owlery builds it is chosen, says under Open what it does, and hides Name and Branch under it; a pane chosen shows them again; under the direct route of a repository on the owl chain Open offers no such option; and Create with it hands the issue over, opening no view, on a branch whose routing names the framer and the crafter (#55, Scope items 1 and 2, scenario 2)", async () => {
     // The main checkout holds Owlery's workflow, so the repository is on the owl chain and the form shows its route, until the case ends.
     mkdirSync(join(clone.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(join(clone.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
@@ -526,6 +528,9 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
       /** What Open holds and offers last, whether Name, Branch and Open are hidden, and the hint under Open where it shows. */
       const open = (): Promise<[string, string, boolean[], string]> =>
         app.evaluate(`(() => { const field = document.getElementById("work-item-kind"); const hint = document.getElementById("work-item-kind-hint"); return [field.value, [...field.options].at(-1).label, ["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].map((id) => document.getElementById(id).hidden), hint.hidden ? "" : hint.textContent]; })()`);
+      // No choice is remembered, so the pick asks: Open stands on the question, and Name and Branch stand (#539, scenario S1).
+      expect(await open()).toEqual([ASK_OPTION.value, HAND_OVER_OPTION.label, [false, false, false], ASK_OPTION.hint]);
+      await choose("work-item-kind", HAND_OVER_OPTION.value);
       expect(await open()).toEqual([HAND_OVER_OPTION.value, HAND_OVER_OPTION.label, [true, true, false], HAND_OVER_OPTION.hint]);
       await choose("work-item-kind", "claude");
       expect(await open()).toEqual(["claude", HAND_OVER_OPTION.label, [false, false, false], ""]);
