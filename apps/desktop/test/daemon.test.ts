@@ -16,7 +16,8 @@ import { type ServerMessage } from "../src/shared/protocol";
 import { endedLine, recordErrors, stopLine, stopRecord } from "../src/daemon/stop-record";
 import { runsNothing } from "../src/main/daemon-client";
 import { temporaryRepository } from "./repositories";
-import { client as chainClient, clean, roles, standing } from "./chain-run";
+import { clean, roles } from "./chain-roles";
+import { client as chainClient, standing } from "./chain-run";
 import { TOKEN, cleanups, daemon, client, daemonWithWorkItem, PROOFER, proofersAnswer, withScratch, paneWorkWorld } from "./daemon-run";
 import { world } from "./worlds";
 

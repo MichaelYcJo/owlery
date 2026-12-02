@@ -12,7 +12,8 @@ import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } f
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, CHECKS_KEPT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, checksOf, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "../src/daemon/github";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
-import { type Cleanups, bareRemote, commitAll, write } from "./chain-run";
+import { bareRemote } from "./chain-run";
+import { type Cleanups, commitAll, write } from "./chain-work-item";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
 import type { ChainStageKind, Inspection } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";

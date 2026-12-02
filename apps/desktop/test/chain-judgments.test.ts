@@ -11,7 +11,9 @@ import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, stoppedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
-import { A, B, type Cleanups, DIRECTORY, builds, framedForBuild, planOf, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, givenFix, givenQuestions, head, noted, proofs, roles, round, roundRecord, rulingBlock, stageWorld, standing, status, write } from "./chain-run";
+import { builds, framedForBuild, planOf, askBlock, closeBlock, closeFinding, closedRecord, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, noted, proofs, roles, round, roundRecord, rulingBlock } from "./chain-roles";
+import { stageWorld, standing } from "./chain-run";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 

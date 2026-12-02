@@ -12,7 +12,9 @@ import { routingText } from "../src/daemon/chain/routing";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { BACK_CLOSE } from "../src/daemon/github";
 import { SHOTS_CLOSE, SHOTS_OPEN, linkPath, unlinkedShots } from "../src/daemon/shot-links";
-import { type Cleanups, DIRECTORY, NAME, PULL_REQUEST_URL, TODAY, clean, commitAll, head, roles, standing, write } from "./chain-run";
+import { clean, roles } from "./chain-roles";
+import { PULL_REQUEST_URL, standing } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
 import { branchOf } from "./repositories";
 
 /** Whether the section's composer drops its last link, as a defect of the composition would. */

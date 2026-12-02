@@ -6,7 +6,8 @@
 // `python3` in a temporary repository and the pull request's payload.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { roles, standing } from "./chain-run";
+import { roles } from "./chain-roles";
+import { standing } from "./chain-run";
 import { git } from "./repositories";
 import { world } from "./worlds";
 import { bodySection, cleanups, clearedBuild, commitAll, gated, reviewedBuild, run, runsTheCheck, write } from "./pr-check-cases";

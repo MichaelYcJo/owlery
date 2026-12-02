@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
 import { asksOf, leftStepsOf, fixPassRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
-import { A, B, HEADING, NAME, askBlock, closeBlock, closedRecord, leavesBlock, round, roundRecord } from "./chain-run";
+import { askBlock, closeBlock, closedRecord, leavesBlock, round, roundRecord } from "./chain-roles";
+import { A, B, HEADING, NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 

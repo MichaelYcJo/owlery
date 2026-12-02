@@ -10,7 +10,8 @@ import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { undecidedAsk } from "../src/daemon/chain/answers";
-import { A, B, DIRECTORY, HEADING, NAME, givenInspection, givenQuestions } from "./chain-run";
+import { givenInspection, givenQuestions } from "./chain-roles";
+import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */

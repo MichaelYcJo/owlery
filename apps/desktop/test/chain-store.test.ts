@@ -8,7 +8,7 @@ import { heavyUnreadSays, ignoredSentSays, undecidedCeilingSays, cutNotResumedSa
 import { chainRead, cutStageRuns, isChain, type WrittenChain } from "../src/daemon/chain/store";
 import { refusalsText } from "../src/daemon/chain/answers";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
-import { NAME } from "./chain-run";
+import { NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 

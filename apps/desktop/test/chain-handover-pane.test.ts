@@ -18,7 +18,9 @@ import type { RouteAnswer } from "../src/daemon/chain/routing";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { builds, type Cleanups, clean, client, givenInspection, givenRound, judges, noted, planOf, runSection, standing, standingWorld, write } from "./chain-run";
+import { builds, clean, givenInspection, givenRound, judges, noted, planOf, runSection } from "./chain-roles";
+import { client, standing, standingWorld } from "./chain-run";
+import { type Cleanups, write } from "./chain-work-item";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 

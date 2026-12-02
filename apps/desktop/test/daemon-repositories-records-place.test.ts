@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SUBJECT, workflowText } from "../src/daemon/records-place";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { commitInspection, roundRecord, standing } from "./chain-run";
+import { commitInspection, roundRecord } from "./chain-roles";
+import { standing } from "./chain-run";
 import { NO_RECORDS, cleanups, daemon, client } from "./daemon-run";
 
 describe("the records place of a repository", () => {

@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect } from "vitest";
-import type { Cleanups } from "./chain-run";
+import type { Cleanups } from "./chain-work-item";
 import { ownScript } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 

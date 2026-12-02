@@ -20,7 +20,8 @@ import { MachineTurns } from "../src/daemon/machine-turns";
 import { MARKER } from "../src/shared/protocol-repository";
 import { inside } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, takeTurn, tellStage, turnGiver } from "../src/daemon/turn-socket";
-import { type Cleanups, NOW, VERSION, commitAll, standing, until, write } from "./chain-run";
+import { standing, until } from "./chain-run";
+import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
 import { BUNDLE, commandOn } from "./chain-command-run";
 import { branchOf, temporaryRepository } from "./repositories";
 

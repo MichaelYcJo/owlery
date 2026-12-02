@@ -16,7 +16,9 @@ import { routeRows } from "../src/daemon/routing-declaration";
 import { recordRouteJudgment, routeStage } from "../src/daemon/stages-before-build";
 import type { Chain } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
-import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, judges, noted, roles, stageWorld, standing, write } from "./chain-run";
+import { judges, noted, roles } from "./chain-roles";
+import { stageWorld, standing } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 

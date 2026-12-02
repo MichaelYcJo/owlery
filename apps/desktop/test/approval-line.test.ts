@@ -35,7 +35,7 @@ import type { RouteChoice } from "../src/shared/protocol-route";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { commitInspection, roundRecord } from "./chain-run";
+import { commitInspection, roundRecord } from "./chain-roles";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
