@@ -76,4 +76,4 @@ Read on 2026-12-02 after `git fetch origin`: #579's branch at `31470b44` and #53
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. | The frame at `e0fc6cf8`, read against #544's three *Done when* items: the daemon's order owes no verifying round after a fix pass within #579's H2 bound, and the inspection stage's prompt asks the inspector to confirm or reopen that round's findings (H2, H3), the coordinate being `chain/step.ts` and not `chain.ts#gateBefore`, as the frame read; a pass over the bound keeps its round; cases hold both arms. The framer's candidate 1 of *What the daemon could do beyond the issue*, the count and the bound on the work item's line, is cheap but was not folded: the owner reported on 2026-12-02 that little usage is left, and a fold costs a framer exchange, so it goes to an issue. The build waits for #579's merge, as phase 1's row states. | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
