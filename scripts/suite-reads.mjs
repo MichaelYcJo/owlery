@@ -43,5 +43,6 @@ export const SCRIPT_READERS = {
   "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
-  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/round-record.test.ts"],
+  "pr-check/lib/small_change.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/pr-check-small-change.test.ts", "apps/desktop/test/round-record.test.ts"],
+  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/pr-check-small-change.test.ts", "apps/desktop/test/round-record.test.ts"],
 };
