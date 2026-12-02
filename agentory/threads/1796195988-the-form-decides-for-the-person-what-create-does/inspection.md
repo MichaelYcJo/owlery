@@ -69,3 +69,38 @@ Nothing stands open. `gaps.md` `## Not verified` holds only closed rows, and `##
 target: 165009c8f1585c2c9be9d13b39be519d4ca9e21a against 9d668096b2e1a8a9ea52ddc0281340e0c74c5ee1
 Verdict: cleared
 ```
+
+## Third inspection, at `2b4a54dc`
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passed at `4392bc3e` against `3be65ee7`, and only this work item's records follow it | `trail/gate.md`, its newest `run:` line | `git log --ignore-submodules=none --no-merges --name-only 4392bc3e..HEAD ^3be65ee7` (`executed`) | holds: `166ef29b` touches `trail/gate.md` and `2b4a54dc` touches `pr.md`, both under this work item's directory |
+| The merge `4392bc3e` of the base kept both sides | the merge commit | `git show --remerge-diff --format= 4392bc3e` (`executed`: prints nothing, git's own resolution); `comm -12` of the paths the merge brought (`git diff --name-only 165009c8 4392bc3e`) and the paths this work changes against the base (`git diff --name-only 3be65ee7...HEAD`), outside `agentory/` (`executed`) | holds: no path in common; the base brought the daemon's merge-resolution reads, `pr-check/` and README lines, none under this work's `apps/desktop/src/{main,renderer,preload,shared}` paths or its tests |
+| `trail/gate.md` holds no line `failing in one run of two` | `trail/gate.md` | `grep -c` gives 0 (`executed`) | holds nothing to answer |
+| The pull request body is `pr.md` above the records' own text | the prompt's body file | `agentic pr-body <item> --body <file> --base origin/release/v0.3.3` regenerated, then `--check` (`executed`) | holds: exit 0, "matches" |
+| `pr.md` holds `Closes #539`, the title's prefix as two quote lines, one link per committed screenshot and the attribution | `pr.md`; `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* | read (`read`) | holds; no `pr.<lang>.md` stands |
+| Each of the 18 files under `screenshots/` has one link, and commit `76e9e00a` holds it byte for byte as HEAD does | `pr.md`; `screenshots/` | `grep -c '^!\['` gives 18, `ls screenshots \| wc -l` gives 18; per file `git rev-parse 76e9e00a:<path>` against `git rev-parse HEAD:<path>` (`executed`: 18 equal blob ids); `git merge-base --is-ancestor 76e9e00a HEAD` (`executed`: ancestor) | holds |
+| Each alt text is true of its shot | `pr.md`; three shots opened | opened `desk-dark-pick-asks.png`, `register-light-pick-remembered.png`, `night-watch-light-app-settings.png` (`executed`) | holds: the first shows "Choose what Create does" with the remember box, the second the remembered "Nothing: Owlery builds it" with "Your remembered choice. Settings changes it.", the third Settings' "Open, with one issue picked" field; the theme and view each name matches. The other 15 are read by their names alone (`read`) |
+| The chain's records arm | `chain_check.py` | `--baseline 3be65ee7 --root . --inspecting` (`executed`) | holds: exit 0; it names the lapse of the earlier inspection by `2b4a54dc`, which this run answers; no finding is owed a confirmation |
+| The earlier blocks' claims on code | the earlier blocks | `git diff --name-only 165009c8..HEAD -- . ':!agentory'` is the base's paths alone (`executed`) | not re-run: no commit since the earlier block's target touched a coordinate of them |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as the earlier blocks read it | the issue and the tree | none |
+| the build | the phase records and `frame/plan.md`'s Status cells | the diff | none |
+| the last round | as the earlier blocks read it | the tree | none |
+| the changelog fragment | the form asks, the choice is remembered, Settings changes it | the diff and the shots | none |
+| the orchestrator's part of the pull request body | `Closes #539`, the `feat:` prefix, the 18 links | the issue, `routing.md`, the shots and the body check | none |
+
+## Not closed
+
+Nothing stands open.
+
+```iadd
+target: 2b4a54dc265c3360ede010989349b94e16b47349 against 3be65ee771ea6de7e989416adbb36c1ccc88bfd3
+Verdict: cleared
+```
