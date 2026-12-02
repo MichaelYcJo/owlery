@@ -26,6 +26,11 @@ to say the same exception as the English `to`: the chain goes to the full check,
 "다만 병합한 쪽의 결과를 사람이 손으로 쓴 병합이 검증 회차를 요구하면 그 회차가 먼저 돌고, 그 회차도 상한에 셉니다."
 ```
 
+```iadd
+verdict: fixed 58b90156
+answer: The framer rewrote the Korean `to` of the `docs/architecture.ko.md` operation in `frame/design.md` `## Rule changes` to carry the English one's exception: "다만 기준 브랜치를 머지한 충돌 해결이 검증 회차를 요구하면 그 회차가 먼저 돌고, 그 회차도 상한에 셉니다." It follows the English wording rather than the fenced block's, which adds "사람이 손으로 쓴" that the English does not say. A records-only fix: `58b90156` touches `frame/design.md` and `frame/plan.md` alone; the commit body holds the search.
+```
+
 ## Confirmations
 
 ```iadd
