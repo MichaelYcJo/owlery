@@ -77,6 +77,8 @@ describe("the pull request check", { timeout: 30_000 }, () => {
   const RESOLVED_SAYS = (path: string, gate: string, merge: string): string => `The resolution of merge \`${merge.slice(0, 7)}\` changed \`${path}\` after the cleared commit \`${gate.slice(0, 7)}\`.`;
   const UNREAD_SAYS = (gate: string, merge: string, why: string): string => `The resolution of merge \`${merge.slice(0, 7)}\` after the cleared commit \`${gate.slice(0, 7)}\` cannot be read: ${why}.`;
   const DROPPED_SAYS = (path: string, gate: string): string => `The base's \`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\` forked from it, and the head does not hold the base's content there.`;
+  /** The daemon's sentence where the inspection holds but a verifying round is owed first. */
+  const ROUND_OWED = (gate: string): string => `Review round 2 is owed after the cleared commit \`${gate.slice(0, 7)}\`.`;
   /** Why a merge of three parents cannot be read, as both readers say it. */
   const THREE_PARENTS = "it has 3 parents, and git reads the resolution of a merge of two parents alone";
 
@@ -84,8 +86,8 @@ describe("the pull request check", { timeout: 30_000 }, () => {
    * The nine lines of `nine` with sixty more between the second and the third, so a commit that writes the file with them is past the bound of `Small change`, fewer than 50 lines at one counted path, and the check's rounds arm owes the round over it as the daemon's order does (`frame/plan.md` *Alternatives considered* A15).
    */
   const padded = (first: string, last: string): string => nine(first, last).replace("two\n", `two\n${Array.from({ length: 60 }, (_, at) => `filler ${at + 1}\n`).join("")}`);
-  /** The check's words after a round line over a commit that is past the bound: its 62 lines at the one counted path of `padded`. */
-  const PAST_THE_BOUND = "; the commits after it change 1 file outside the work item's records and its tests, with 62 lines added and deleted, and a change is small by count at one such file or none and fewer than 50 lines, the `lines` of `Small change`";
+  /** The check's words after a round line over a commit that is past the bound: its `lines` at the one counted path of `padded`. */
+  const PAST_THE_BOUND = (lines: number): string => `; the commits after it change 1 file outside the work item's records and its tests, with ${lines} lines added and deleted, and a change is small by count at one such file or none and fewer than 50 lines, the \`lines\` of \`Small change\``;
 
   /** The newest merge commit the head holds. */
   const newestMerge = (repo: string): string => git(repo, "rev-list", "--merges", "-n", "1", "HEAD").trim();
@@ -146,14 +148,21 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       commitAll(repo, "fix: the branch's line again, and more");
       mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")));
       gatedAtHead(repo);
-    }, (gate, merge, { repo }) => [ROUND_BEHIND(git(repo, "rev-parse", `${merge}^1`).trim(), "shared.txt") + PAST_THE_BOUND, LAPSED_AT("shared.txt", gate)], (gate) => CHANGED_AFTER("shared.txt", gate)],
+    }, (gate, merge, { repo }) => [ROUND_BEHIND(git(repo, "rev-parse", `${merge}^1`).trim(), "shared.txt") + PAST_THE_BOUND(62), LAPSED_AT("shared.txt", gate)], (gate) => CHANGED_AFTER("shared.txt", gate)],
     // S6, the commit's content the base's coming content, past the bound: the head ends up holding the base's own content at the file, and the inspected change of it is gone.
     ["a commit of the branch's own that writes the base's coming change of a file after the inspection, then a merge git made of that change, with a run of the gate at the merge", ({ repo }) => {
       write(repo, "shared.txt", padded("one, on the base", "nine"));
       commitAll(repo, "fix: the base's coming change ahead of the base");
       mergeMain(repo, (at) => write(at, "shared.txt", padded("one, on the base", "nine")));
       gatedAtHead(repo);
-    }, (gate, merge, { repo }) => [ROUND_BEHIND(git(repo, "rev-parse", `${merge}^1`).trim(), "shared.txt") + PAST_THE_BOUND, LAPSED_AT("shared.txt", gate)], (gate) => CHANGED_AFTER("shared.txt", gate)],
+    }, (gate, merge, { repo }) => [ROUND_BEHIND(git(repo, "rev-parse", `${merge}^1`).trim(), "shared.txt") + PAST_THE_BOUND(62), LAPSED_AT("shared.txt", gate)], (gate) => CHANGED_AFTER("shared.txt", gate)],
+    // The same commit at a file the inspected commit did not change, a cherry-pick of the base's own: the inspection holds, and the round over the commit is owed.
+    ["a commit of the branch's own that writes a file the base is about to gain, which the inspected commit did not change, then a merge git made of that file, with a run of the gate at the merge", ({ repo }) => {
+      write(repo, "other.txt", padded("one", "nine"));
+      commitAll(repo, "feat: the base's file ahead of the base");
+      mergeMain(repo, (at) => write(at, "other.txt", padded("one", "nine")));
+      gatedAtHead(repo);
+    }, (gate, merge, { repo }) => [ROUND_BEHIND(git(repo, "rev-parse", `${merge}^1`).trim(), "other.txt") + PAST_THE_BOUND(69)], (gate) => ROUND_OWED(gate)],
     // S3: a conflict resolved to the base's side, so the head holds the base's content and the pull request no longer changes the file.
     ["a merge whose conflict in a file the branch changed is resolved to the base's side, with a run of the gate at the merge", ({ repo }) => {
       mergeMain(repo, (at) => write(at, "shared.txt", nine("one, on the base", "nine")), ["-X", "ours"], (at) => write(at, "shared.txt", nine("one, on the base", "nine")));
