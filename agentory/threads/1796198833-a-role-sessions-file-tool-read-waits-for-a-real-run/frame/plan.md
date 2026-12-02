@@ -22,7 +22,7 @@ The tree as read at `53ade0e2`. The work builds on `apps/desktop/test/role-sessi
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | Scope 1, 2 and 3; scenarios 1 to 4 (5 where an older CLI stands on the machine). The two `## Rule changes` operations go with the settle, not this phase | `pnpm run role:refusal`, `role:refusal:inspector`, `role:refusal:crafter`, `role:refusal:crafter:build` and `role:refusal:framer` from `apps/desktop` (the real CLI against the stand-in model, each taking its turn in the launcher; they are this item's run on the real path, with no stand-in for the CLI or the daemon, and the model alone is the stand-in because no agent is spawned); the case shown red once as scenario 4 states, by pointing the worktree read at a file that does not exist, with the failing line read | pending |
+| 1 | nothing | Scope 1, 2 and 3; scenarios 1 to 4 (5 where an older CLI stands on the machine). The two `## Rule changes` operations go with the settle, not this phase | `pnpm run role:refusal`, `role:refusal:inspector`, `role:refusal:crafter`, `role:refusal:crafter:build` and `role:refusal:framer` from `apps/desktop` (the real CLI against the stand-in model, each taking its turn in the launcher; they are this item's run on the real path, with no stand-in for the CLI or the daemon, and the model alone is the stand-in because no agent is spawned); the case shown red once as scenario 4 states, by pointing the worktree read at a file that does not exist, with the failing line read | cc6a0409 |
 
 ## Overlap with the release
 
