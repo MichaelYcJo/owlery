@@ -81,7 +81,7 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: closed, reversals: [REVERSAL] })).toMatchObject({ is: "fix-pass", round: 1, open: [] });
   });
 
-  it("is a verifying round on the commits after the last target where the last record holds a fixed or a rejected finding, or a commit after its target changed a path outside the work item's directory", () => {
+  it("is a verifying round on the commits after the last target where the last record holds a fixed or a rejected finding, a commit after its target changed a path outside the work item's directory, or a merge after it whose resolution did or cannot be read", () => {
     const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
     expect(stepOwed({ ...NOTHING, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))] })).toEqual(verifying);
     expect(stepOwed({ ...NOTHING, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: "rejected" }))] })).toEqual(verifying);

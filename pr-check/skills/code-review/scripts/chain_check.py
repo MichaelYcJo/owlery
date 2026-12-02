@@ -1213,8 +1213,8 @@ def since_cleared(root, sha, item, base):
     the broad gate arm reads the tree the merge left (`broad_gate`); the
     branch's own commits after `sha` are read by the rounds arm and the
     broad gate arm as well, and a merge's resolution by the rounds arm
-    (`follows`). Owlery's daemon reads the same
-    paths and merges (`commit-reads.ts#pathsSinceCleared`). `base` is the
+    (`follows`). Owlery's daemon reads the same paths and merges
+    (`commit-reads.ts#pathsSinceCleared`). `base` is the
     check's baseline, a ref the checkout resolves; where git names no fork
     of HEAD or of `sha` with it, every path but a closing record at which
     the trees of `sha` and HEAD differ lapses the inspection. `("unseen",
@@ -1773,9 +1773,9 @@ def records(reader, routing, root, item, rel, base, behind=None):
     touched them alone, passing as read at HEAD by the inspector; a last record
     behind HEAD, where a commit of one parent after its target, or a merge's
     resolution (`lib/merge_resolution.py`), changed a path outside the work
-    item's directory or the resolution cannot be read. A finding is named by its line and its heading. Where the
-    last record is behind HEAD, what `follows` answered is appended to
-    BEHIND."""
+    item's directory, or the resolution cannot be read. A finding is named by
+    its line and its heading. Where the last record is behind HEAD, what
+    `follows` answered is appended to BEHIND."""
     found = round_records(routing, root, item)
     if not found:
         return [

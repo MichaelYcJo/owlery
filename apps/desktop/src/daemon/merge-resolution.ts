@@ -3,7 +3,8 @@
 // be read. The pull request check reads the same answer for the same commit
 // (`pr-check/lib/merge_resolution.py`), and the reading of an inspection at a
 // head reads it for each merge after the cleared commit
-// (`commit-reads.ts#pathsSinceCleared`).
+// (`commit-reads.ts#pathsSinceCleared`), as the order does for each merge
+// after the last round's target (`round-commits.ts#mergesAfter`).
 //
 // git's own merge is the one the git that reads it makes, under the
 // configuration that git reads. The pull request's runner holds no person's
