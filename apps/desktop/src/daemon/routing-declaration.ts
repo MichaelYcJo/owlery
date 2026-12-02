@@ -13,7 +13,8 @@ import { ROLE_STAGES } from "../shared/protocol-roles";
 import type { RouteJudgment } from "../shared/protocol-route";
 import { MODEL_CHOICES, type ModelChoice, type ModelRecommendation, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { LINES_WITH_ENDS, LINE_END, oneLine, rewritten } from "./decision-record-text";
-import { ROUTE_BLOCK, assemble, field, gfmLines, read, stripped, walk, type Block } from "./record-blocks";
+import { gfmLines, stripped, walk } from "./markdown-walk";
+import { ROUTE_BLOCK, assemble, field, read, type Block } from "./record-blocks";
 
 /** The answers of each row of a route, as `pr-check/lib/routing.py` spells them: `Review` and `Destination` make a `routing.md` a declaration, and `Inspection` and `Merge` are optional, their first answer being what an absent or unreadable row reads as. */
 const REVIEW_ANSWERS = ["through the review chain", "straight to the PR"] as const;

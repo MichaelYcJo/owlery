@@ -27,7 +27,7 @@ import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText } 
 import { INSPECTION_CHECK, type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { readDecisionRecord } from "./decision-record-text";
-import { gfmLines } from "./record-blocks";
+import { gfmLines } from "./markdown-walk";
 import { readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";

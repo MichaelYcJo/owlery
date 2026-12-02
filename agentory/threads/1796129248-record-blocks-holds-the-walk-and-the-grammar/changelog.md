@@ -1,0 +1,6 @@
+# Changelog: record-blocks.ts holds the Markdown walk and the iadd blocks' grammar
+
+Issue #582. `apps/desktop/src/daemon/record-blocks.ts` had grown past the guide of 800 lines while it held two subjects: the daemon's port of the pull request check's Markdown walk, which says which lines of a text stand inside a fence or an HTML comment, and the grammar of the `iadd` blocks a work item's records hold their fields in. The daemon reads every record as it read it before.
+
+- **The walk stands in `apps/desktop/src/daemon/markdown-walk.ts`.** The module holds the line split, the walk, Python's white-space list and the fence rules, under the names they had, and cites `pr-check/lib/blocks.py` as what it ports. `record-blocks.ts` keeps the grammar, reads the walk from the new module, and exports none of the walk's names, so a branch that imports one of them from `record-blocks.ts` fails its typecheck at that import and imports it from `markdown-walk.ts` under the same name.
+- **The walk has a case of its own.** `apps/desktop/test/markdown-walk.test.ts` hands one set of texts to the walk and to `pr-check/lib/blocks.py`'s walk in `python3`, and expects the same lines, kinds, uncertain lines, unclosed openers and paired fences. Before, the walk was held only through the cases of the `iadd` reader.

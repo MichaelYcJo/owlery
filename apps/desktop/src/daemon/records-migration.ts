@@ -23,7 +23,8 @@ import { basename, dirname, join } from "node:path";
 import { MARKER, ROOT } from "../shared/protocol-repository";
 import { ROUTING_FILE } from "./decision-record";
 import { RECORD_KINDS } from "./decision-record-text";
-import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, gfmLines, read, walk } from "./record-blocks";
+import { gfmLines, walk } from "./markdown-walk";
+import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, read } from "./record-blocks";
 import { WORKFLOW, git, heavyCommandsIn, rootOf, workflowText } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { declaredBranch } from "./routing-declaration";
@@ -173,7 +174,7 @@ export function earlierRecordsSays(worktree: string, branch: string | null): str
 // it with the earlier spellings rewritten and every other byte as it stood,
 // each line's own end among them.
 
-/** The text as its lines and the ends between them: the even entries are the lines, as `record-blocks.ts#gfmLines` gives them, and each odd entry the end that follows the line before it. */
+/** The text as its lines and the ends between them: the even entries are the lines, as `markdown-walk.ts#gfmLines` gives them, and each odd entry the end that follows the line before it. */
 function parts(text: string): string[] {
   return text.split(/(\r\n|\r|\n)/u);
 }
