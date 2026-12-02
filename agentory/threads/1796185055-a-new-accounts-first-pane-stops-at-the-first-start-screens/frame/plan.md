@@ -63,4 +63,5 @@ Read on 2026-12-02: the open issues of the milestone, the open pull requests, wh
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The issue's two *Done when* items stand in phase 1 and in H2's cases; the first-start screens are lifted by the one key the person's own state file holds, and the folder-trust question, which the issue leaves, stands in *Scope* Out. | The frame at `e276cfc3`; issue #641 | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, AgenticSeal 0.46.0 |
+| 2026-12-02 | Which candidates of *What the daemon could do beyond the issue* does this work take? None. A pane silent before its session starts is filed as #645, a trusted folder carried into an account as #646, and the version check as a comment on #640; the notice at an account's adding is moot once this work lands, since the first pane then shows no first-start screen. | `frame/design.md` *What the daemon could do beyond the issue* | `CLAUDE.md` *Framing and research* |
