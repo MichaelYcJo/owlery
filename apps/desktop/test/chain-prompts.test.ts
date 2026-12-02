@@ -4,7 +4,7 @@
 // the inspection's. Each case calls the prompt with the facts a stage starts
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
-import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
@@ -332,7 +332,20 @@ describe("the inspection's prompt", () => {
       "",
     ]);
     expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/feature.txt b/feature.txt\n");
-    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main` });
+    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main`, owed: [] });
+  });
+
+  it("names each finding the inspection confirms in place of a verifying round, last in the list, and says the verdict block holds a confirms line for each confirmed between the target line and the verdict, that a cleared verdict confirms each, and that one not confirmed is named in a withheld reason; and names none where none is owed (S1, S4)", () => {
+    const prompt = inspectionPrompt({ ...given, owed: ["round-2#1", "round-2#3"] });
+    const lines = prompt.shown.split("\n");
+    const at = lines.indexOf("- The issue: the work item names none, so no issue's text is among what you read");
+    expect(lines.slice(at + 1, at + 4)).toEqual([
+      "- The findings whose close you confirm in place of a verifying round, the commits after the last round being small by the count of `Small change`: `round-2#1`, `round-2#3`",
+      "",
+      `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above, then a line \`confirms: round-<N>#<n>\` for each of the findings above whose close you confirmed, then one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${DIRECTORY}/inspection.md\` and commits it. A \`cleared\` verdict confirms each of those findings, and a finding you do not confirm is named in a \`withheld\` reason. Write no file of that worktree: read its files.`,
+    ]);
+    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main`, owed: ["round-2#1", "round-2#3"] });
+    for (const none of [inspectionPrompt(given), inspectionPrompt({ ...given, owed: [] })]) expect(none.shown).not.toContain("confirm");
   });
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
@@ -403,6 +416,19 @@ describe("the inspection's prompt", () => {
     expect(none).not.toContain("carried these questions");
     // Before the ceiling and in a pane, the prompt names neither.
     for (const offered of [inspectionPrompt(given), inspectionPrompt({ ...given, carried: null })]) expect(offered.shown).not.toContain("ceiling of rulings");
+  });
+
+  it("names the findings owed a confirmation and offers `cleared` and `withheld` alone with each carried question, in one prompt: the confirms line and the owed list, then the question's lines, then the paths (S18)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    const lines = inspectionPrompt({ ...given, owed: ["round-2#1"], carried }).shown.split("\n");
+    const alone = "The inspector's ceiling of rulings is past, so your verdict is `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone: a verdict of `undecided` fails your stage, and Owlery writes no verdict of it.";
+    const owedAt = lines.indexOf(`- ${CONFIRMS_OWED_LINE} \`round-2#1\``);
+    expect(owedAt).toBeGreaterThan(-1);
+    expect(lines.slice(owedAt, owedAt + 3)[1]).toBe("");
+    expect(lines[owedAt + 2]).toContain("`confirms: round-<N>#<n>`");
+    expect(lines.indexOf(alone)).toBeGreaterThan(owedAt + 2);
+    expect(lines).toContain("- Decision 3: Does run 3 read the frame as the build does?");
+    expect(lines.indexOf("The branch changed these paths since it left its base:")).toBeGreaterThan(lines.indexOf(alone));
   });
 
   it("offers `defer` in the ruling's form, and the rule that carries a question to the person, where `defers` is given, and offers it nowhere else (#538 scenario 13)", () => {

@@ -20,7 +20,8 @@
 // is no session: `daemon-gate.ts#GateSubject.runGate` runs the command, and
 // the chain reads whether the gate holds at the branch's head, where no path
 // of the gate's input, as `Check inputs` of the records root's `config.json`
-// names it (`records-place.ts#gateInputOf`), differs since its newest run.
+// names it (`records-place.ts#gateInputOf`), differs since its newest run,
+// and no commit of the branch's own since that run changed one.
 // Where it holds the chain owes the inspection, an inspector's session on
 // the newest commit that only the closing records follow
 // (`Standing.inspected`,
@@ -88,6 +89,7 @@ import type { Verdict } from "../inspection-records";
 import type { Phase } from "../plan-record";
 import type { LapsedPath } from "../commit-reads";
 import type { MergeAfter } from "../round-commits";
+import type { SmallChange } from "../small-change";
 import { CLOSING_RECORDS } from "./record-names";
 
 /** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
@@ -156,11 +158,15 @@ export interface Standing {
   changed: string[];
   /** The merges after the last record's target, the oldest first, that owe a verifying round: each whose resolution changed a path outside the work item's directory, with those paths, and each whose resolution cannot be read, with why and no path (`round-commits.ts#owingRound`). The commits of the base a merge brought are not read, and a merge git made is none of them. */
   resolved: MergeAfter[];
+  /** The numbers of the last record's findings closed `fixed` that are records-only fixes, as the pull request check's records arm reads one (`chain_check.py#located_in_records`, `#records_only`): every path the finding's and its close's `location:` lines name lies in the work item's directory, at least one does, and the `fixed` commit changed paths there alone, at least one. None is owed a confirmation. */
+  recordsOnly: number[];
+  /** The count of the commits after the last record's target (`small-change.ts#smallChangeAt`), read where the last record holds a finding owed a confirmation (`confirmationsOwed`) or `changed` holds a path outside the work item's directory, as the check reads it, and null otherwise. */
+  count: SmallChange | null;
   /** The work item's directory, from the worktree's top. */
   directory: string;
   /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` names, as the branch's head holds the file. Null where the head holds no such file or the file holds no run block, and where the repository holds no commit of that name. */
   gateCommit: string | null;
-  /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs. None where `gateCommit` is null. */
+  /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs; then each such path a commit of the branch's own after the gate's commit changed, as `changed` walks them, where the head's tree no longer differs there. None where `gateCommit` is null. */
   sinceGate: string[];
   /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`commit-reads.ts#pathsDroppedSince`, read from the gate's commit to the head against `base` by trees alone), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
   droppedSinceGate: string[];
@@ -172,6 +178,8 @@ export interface Standing {
   verdicts: Verdict[];
   /** The commit, whole, that the newest of those verdict blocks names where it reads `cleared`. Null where no verdict stands, where the newest reads `withheld` or `undecided`, and where the repository holds no commit of that name. */
   clearedCommit: string | null;
+  /** The commit, whole, that the newest of those verdict blocks names, whatever its verdict reads. Null where no verdict stands and where the repository holds no commit of that name. */
+  verdictCommit: string | null;
   /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`): its paths, the closing records among them, and each merge after it whose resolution cannot be read, so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` is null. */
   sinceCleared: LapsedPath[] | null;
   /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
@@ -226,8 +234,8 @@ export type Step =
   // In the three steps below and in `reviewed`, `round` is the last round, and 0 where the route takes no review round.
   // `head` is the branch's head, which the command runs on.
   | { is: "gate"; round: number; head: string }
-  // `commit` is `Standing.inspected`, which the verdict names, and `run` the inspector's run: one more than the verdict blocks that stand.
-  | { is: "inspection"; round: number; commit: string; run: number }
+  // `commit` is `Standing.inspected`, which the verdict names, `run` the inspector's run: one more than the verdict blocks that stand, and `owed` the findings the verdict confirms in place of a verifying round, as `round-<N>#<n>` (`confirmationsOwed`), none where the route takes no review round.
+  | { is: "inspection"; round: number; commit: string; run: number; owed: string[] }
   // `at` is the commit the newest verdict block clears: `Standing.inspected`, or one before it that the head still holds the inspection of (`Standing.sinceCleared`).
   | { is: "cleared"; round: number; at: string }
   // The rounds hold and the route takes no inspection, so the chain ends.
@@ -252,13 +260,15 @@ export function closingRecord(path: string, directory: string): boolean {
  * the gate's commit left the head without the base's content at a path of
  * that input (`Standing.droppedSinceGate`). A closing record is never input,
  * whatever the declaration names, since the gate's own record would
- * otherwise owe the gate again. The two trees are compared, and no commit
- * between them is walked, so a commit that the next one reverts leaves the
- * gate holding, and a merge, a decision's commit or an answer's commit
- * after the gate's commit owes the gate again only where it changes a path
- * of the input. So an inspection the head keeps across a merge of the base
- * stands on a tree that, at the gate's input, the gate passed, as the pull
- * request check's gate arm reads it (`chain_check.py#since_run`).
+ * otherwise owe the gate again. The two trees are compared, and the
+ * branch's own commits between them are walked, so a commit of the
+ * branch's own that changed a path of the input owes the gate again even
+ * where the next one reverts it, as the pull request check's gate arm walks
+ * them (`chain_check.py#follows`), and a merge, a decision's commit or an
+ * answer's commit after the gate's commit owes the gate again only where it
+ * changes a path of the input. So an inspection the head keeps across a
+ * merge of the base stands on a tree that, at the gate's input, the gate
+ * passed, as that arm reads it (`chain_check.py#since_run`).
  */
 export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | "droppedSinceGate" | "directory">): boolean {
   return standing.gateCommit !== null && standing.sinceGate.every((path) => closingRecord(path, standing.directory)) && standing.droppedSinceGate.length === 0;
@@ -294,15 +304,26 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  * - No round record stands: round 1, on the branch against its base.
  * - The last record holds a finding with no close block, or a decision
  *   stands `reversed`: a fix pass on that record.
- * - The last record holds a `fixed` or `rejected` finding, or a commit of
- *   the branch's own after its target changed a path outside the work
- *   item's directory (`Standing.changed`), or a merge after it whose
- *   resolution changed such a path or cannot be read (`Standing.resolved`):
- *   a verifying round, on the commits after that target, whatever their
- *   count: the order reads no `Small change` bound, so a last pass the
- *   pull request check takes as small by count, and leaves to the
- *   inspector's confirmation, owes the round here. A merge git made owes
- *   none.
+ * - The last record holds a `rejected` finding, or a merge after its target
+ *   has a resolution that changed a path outside the work item's directory
+ *   or cannot be read (`Standing.resolved`), whatever the count: the count
+ *   leaves merges out, and a resolution closes no finding the inspection
+ *   could confirm in the round's place. Or the last record holds a finding
+ *   owed a confirmation (`confirmationsOwed`), or a commit of the branch's
+ *   own after its target changed a path outside the work item's directory
+ *   (`Standing.changed`), and the commits after that target are not small
+ *   by the count of `Small change` (`Standing.count`); or it holds a finding
+ *   owed a confirmation, and the newest verdict block, where it names the
+ *   commit the inspection is owed on or is a cleared one the head keeps,
+ *   reads `cleared` or `withheld` and holds no `confirms:` line for one of
+ *   them: a verifying round, on the commits after that target, which answers
+ *   each close of the last record as it answers every close. A small pass is
+ *   otherwise the inspection's to confirm, and a records-only fix owes
+ *   neither (docs/iadd.md, "The inspection and its check"). Under
+ *   `Inspection` `none` no inspection confirms a close, so a `fixed`
+ *   finding, a records-only fix among them, or a commit outside the
+ *   directory owes the verifying round whatever the count. A merge git made
+ *   owes none.
  * - The broad gate does not hold at the branch's head (`gateHolds`): the
  *   gate, on that head.
  * - The newest verdict block of the inspection does not clear the commit
@@ -316,7 +337,7 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   changes, or takes the pull request's change back at a path the base
  *   never moved, or, at a path the base moved, takes back to the base's
  *   content a change the inspected commit made. The inspection, on that
- *   commit.
+ *   commit, naming the findings owed a confirmation.
  * - Otherwise the step is `cleared`, at the commit the verdict clears. A
  *   merge of the base whose resolution git made owes the gate again where
  *   it brought a path of the gate's input, and no inspection.
@@ -355,18 +376,50 @@ export function stepOwed(standing: Standing): Step {
   if (last !== undefined) {
     const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
     if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
-    const answered = last.findings.some((finding) => finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected");
-    const outside = standing.changed.some((path) => !inFolder(path, standing.directory)) || standing.resolved.length > 0;
-    if (answered || outside) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+    const rejected = last.findings.some((finding) => finding.close?.verdict === "rejected");
+    const owed = confirmationsOwed(last, standing.recordsOnly);
+    const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
+    // A resolution a party wrote is read by no round and confirmed by no inspection, so it owes the round whatever the count (#536's H3).
+    const resolved = standing.resolved.length > 0;
+    // A small pass and a records-only fix are the inspection's to read, so a route that takes no inspection owes the round on every fixed finding, whatever the count.
+    const inspects = standing.inspection !== "none";
+    const small = inspects && standing.count?.small === true;
+    const fixed = inspects ? owed.length > 0 : last.findings.some((finding) => finding.close?.verdict === "fixed");
+    if (rejected || resolved || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
   }
   const round = last?.round ?? 0;
   if (standing.inspection === "none") return { is: "reviewed", round };
   const inspected = gateHolds(standing) ? standing.inspected : null;
   if (inspected === null) return { is: "gate", round, head: standing.head };
   const cleared = standing.clearedCommit;
-  const kept = cleared !== null && standing.sinceCleared !== null && standing.sinceCleared.every(({ path }) => path !== null && closingRecord(path, standing.directory));
-  if (cleared === null || !kept) return { is: "inspection", round, commit: inspected, run: standing.verdicts.length + 1 };
+  if (cleared === null || !keeps(standing)) return { is: "inspection", round, commit: inspected, run: standing.verdicts.length + 1, owed: last === undefined ? [] : confirmationsOwed(last, standing.recordsOnly) };
   return { is: "cleared", round, at: cleared };
+}
+
+/** The findings of a round record owed a confirmation in place of a verifying round, as `round-<N>#<n>` in the record's order: each closed `fixed`, but a records-only fix (`Standing.recordsOnly`). */
+export function confirmationsOwed(record: RoundStanding, recordsOnly: readonly number[]): string[] {
+  return record.findings.flatMap((finding) => (finding.close?.verdict === "fixed" && !recordsOnly.includes(finding.number) ? [`round-${String(record.round)}#${String(finding.number)}`] : []));
+}
+
+/** Whether the head keeps the inspection of the newest verdict's cleared commit: no path but a closing record lapsed it, and no merge whose resolution cannot be read (`Standing.sinceCleared`), whether that commit is the one the inspection is owed on or one before it. */
+function keeps(standing: Pick<Standing, "clearedCommit" | "sinceCleared" | "directory">): boolean {
+  return standing.clearedCommit !== null && standing.sinceCleared !== null && standing.sinceCleared.every(({ path }) => path !== null && closingRecord(path, standing.directory));
+}
+
+/**
+ * The findings of `owed` that the newest verdict block leaves unconfirmed,
+ * where that block is the inspection the order would otherwise read: it
+ * names the commit the inspection is owed on (`Standing.inspected`), or it
+ * reads `cleared` and the head keeps it (`keeps`), and it reads `cleared` or
+ * `withheld`. None otherwise: an `undecided` verdict owes its ruling and
+ * the inspection again, and a verdict on another commit owes the
+ * inspection. Each found owes the verifying round, which answers it.
+ */
+export function unconfirmedBy(standing: Pick<Standing, "verdicts" | "verdictCommit" | "inspected" | "clearedCommit" | "sinceCleared" | "directory">, owed: readonly string[]): string[] {
+  const newest = standing.verdicts.at(-1);
+  if (newest === undefined || newest.is === "undecided" || owed.length === 0) return [];
+  const read = (standing.verdictCommit !== null && standing.verdictCommit === standing.inspected) || (newest.is === "cleared" && keeps(standing));
+  return read ? owed.filter((name) => !newest.confirms.includes(name)) : [];
 }
 
 /** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, the orchestrator's settlement of the round's open findings, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or, in a pane, a stop at the ceiling of its rounds. */

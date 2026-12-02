@@ -26,6 +26,8 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
+/** The work item `Cleared work` built in a world whose records root sets no `Small change`, so the fake fix pass is small by its defaults. */
+const smallWork = world(() => stageWorld("built", ["Cleared work"], { bound: null }));
 /** The same work item once its broad gate passed, so a chain started on it runs the inspection first, and the inspector is the case's first session. */
 const gatedWork = world(() => stageWorld("gated"));
 
@@ -71,7 +73,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     const cleared = await again(c, a.id, "rested");
     expect(stagesOf(cleared)).toEqual([["inspection", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     expect(cleared.says).toBe("Pull request #1 is open.");
-    expect(givenInspection(started[1]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against main` });
+    expect(givenInspection(started[1]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against main`, owed: [] });
     const second = withOwleryLines(runSection({ heading: "## Run 2", target: `${gate} against main` }), "the session", "fake-2");
     expect(inspectionAt(a.worktree)).toBe(inspectionRecord(NAME, [first, second]));
     expect(subjects(a.worktree).slice(-3)).toEqual(["chore: record the broad gate's run", "chore: record the inspector's verdict", "chore: record the inspector's verdict"]);
@@ -222,7 +224,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     // The second verdict names the commit that holds the decision, and its prompt names the gate's one run, at the commit before it.
     const ruled = git(a.worktree, "rev-parse", "HEAD~1").trim();
     const gated = git(a.worktree, "rev-parse", "HEAD~4").trim();
-    expect(givenInspection(started[2]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${ruled} against main` });
+    expect(givenInspection(started[2]?.prompt ?? "")).toEqual({ run: 2, heading: "## Run 2", target: `${ruled} against main`, owed: [] });
     expect(started[2]?.prompt).toContain(`\n- The broad gate's newest run passed on \`${gated}\`, a commit before your target,`);
     expect(started[0]?.prompt).not.toContain("newest run passed on");
     expect(started[0]?.prompt).not.toContain("decisions.md");
@@ -601,7 +603,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     const base = a.baseBranch ?? a.baseCommit ?? "";
     const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
     const prompt = started[2]?.prompt ?? "";
-    expect(givenInspection(prompt)).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against ${base}` });
+    expect(givenInspection(prompt)).toEqual({ run: 2, heading: "## Run 2", target: `${gate} against ${base}`, owed: [] });
     expect(prompt).toContain(`\n- The inspection this run follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${cleared}\`, and a commit after it lapsed that inspection\n`);
     // Git lists the paths in their order, and `agentory/` comes before `later.txt`.
     expect(prompt).toContain(`\nThe branch changed these paths since the commit run 1 cleared:\n- \`${DIRECTORY}/inspection.md\`\n- \`${DIRECTORY}/trail/gate.md\`\n- \`${DIRECTORY}/trail/rounds/round-2.md\`\n- \`later.txt\`\n\nTheir diff:\n\ndiff --git a/${DIRECTORY}/inspection.md b/${DIRECTORY}/inspection.md\n`);
@@ -641,5 +643,53 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     expect(prompt).toMatch(/\nTheir diff:\n\n(?:[^\n]*\n)*?diff --git a\/feature\.txt b\/feature\.txt\n/u);
     expect(prompt).not.toContain("on-main.txt");
     expect(gh.calls()).toEqual([]);
+  });
+
+  it("runs the gate and the inspection after a last fix pass small by count, with no round 2: the prompt names `round-1#1`, the verdict confirms it with the daemon's lines below, and the chain rests cleared; a commit of the records after it lapses it, and the next inspection names the finding again (S1, S13)", async () => {
+    const { adapter, started } = noted(roles());
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: smallWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    const rested = await again(c, a.id, "rested");
+    expect(stagesOf(rested)).toEqual([["round", "finished"], ["fix-pass", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "inspector"]);
+    expect(givenInspection(started[2]?.prompt ?? "")).toMatchObject({ run: 1, owed: ["round-1#1"] });
+    expect(existsSync(join(a.worktree, DIRECTORY, "trail/rounds/round-2.md"))).toBe(false);
+    expect(inspectionAt(a.worktree)).toMatch(/\nconfirms: round-1#1\nVerdict: cleared\nbuilt-by: the session, fake-2\ninspected-by: fake-3\n/u);
+    // S13: a note in the records after the verdict lapses it, and the next run confirms the same close again, since the check reads the newest block.
+    write(a.worktree, `${DIRECTORY}/notes.md`, "A note.\n");
+    commitAll(a.worktree, "docs: note the work item");
+    await again(c, a.id, "rested");
+    expect(givenInspection(started[3]?.prompt ?? "")).toMatchObject({ run: 2, owed: ["round-1#1"] });
+    expect(inspectionAt(a.worktree)?.match(/\nconfirms: round-1#1\n/gu)).toHaveLength(2);
+  });
+
+  it("stops at a withheld verdict that leaves the owed finding unconfirmed, and owes round 2 on the commits after round 1's target at the next start, which answers it, then the inspection with none owed (S4)", async () => {
+    let withholds = true;
+    const { adapter, started } = noted(roles({ inspector: (given) => (withholds ? runSection(given, "withheld reason: `round-1#1` is not fixed at `feature.txt:1`") : runSection(given, "cleared", given.owed)) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: smallWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    const stopped = await again(c, a.id, "stopped");
+    expect(stopped.says).toBe("The inspector withheld its verdict: `round-1#1` is not fixed at `feature.txt:1`.");
+    withholds = false;
+    await again(c, a.id, "rested");
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "inspector", "proofer", "inspector"]);
+    // Round 2 reads the commits after round 1's target, the fix pass's among them.
+    const round1 = /^target: ([0-9a-f]{40}) against main$/mu.exec(readFileSync(join(a.worktree, DIRECTORY, "trail/rounds/round-1.md"), "utf8"))?.[1] ?? "none";
+    expect(givenRound(started[3]?.prompt ?? "")).toMatchObject({ round: 2 });
+    expect(givenRound(started[3]?.prompt ?? "").target).toMatch(new RegExp(`^[0-9a-f]{40}, fixes ${round1}\\.\\.[0-9a-f]{40}$`, "u"));
+    expect(givenInspection(started[4]?.prompt ?? "")).toMatchObject({ run: 2, owed: [] });
+  });
+
+  it("writes no cleared verdict that leaves a finding owed a confirmation unconfirmed, nor one whose confirms line names no finding of the last record closed fixed, and the stage stops naming it (S6)", async () => {
+    let answer: (given: Given & { owed: string[] }) => string = (given) => runSection(given);
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: smallWork, roleAdapter: roles({ inspector: (given) => answer(given) }) });
+    const a = workItems[0]!;
+    const unconfirmed = await again(c, a.id, "stopped");
+    expect(unconfirmed.says).toContain("The inspector's session failed: its verdict reads `cleared` and holds no `confirms:` line for `round-1#1`, which the prompt named as owed a confirmation");
+    expect([inspectionAt(a.worktree), subjects(a.worktree).at(-1)]).toEqual([null, "chore: record the broad gate's run"]);
+    answer = (given) => runSection(given, "cleared", ["round-1#1", "round-1#2"]);
+    const stray = await again(c, a.id, "stopped");
+    expect(stray.says).toContain("The inspector's session failed: its verdict block's `confirms: round-1#2` line names no finding of the last round record closed `fixed`");
+    expect(inspectionAt(a.worktree)).toBeNull();
   });
 });

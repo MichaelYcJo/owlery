@@ -104,6 +104,7 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * the diff are what changed since the commit the newest verdict block
  * clears, where it clears and is an ancestor of the inspected commit, which a
  * later commit lapsed, and otherwise since the branch left its base, as round 1 reads it.
+ * The prompt names the findings the step owes a confirmation (`Step.owed`).
  * `carried` is the questions the orchestrator carried to the person, given
  * where the daemon's chain offers `cleared` and `withheld` alone
  * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
@@ -116,7 +117,7 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
   const { paths, text: diff } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff });
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed });
   return { prompt, target };
 }
 
@@ -130,7 +131,10 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
  * where each of these holds: the answer's first line that opens a run's
  * section is this run's heading, the reader refuses no line of the section,
  * it holds one verdict block, whose `target:` line is the one given and
- * which holds none of Owlery's lines; an inspecting session and its model
+ * which holds none of Owlery's lines, each of whose `confirms:` lines names a
+ * finding of the last round record closed `fixed`, and which, where it
+ * reads `cleared`, confirms each finding the step owes a confirmation
+ * (`Step.owed`); an inspecting session and its model
  * are named, and the inspecting session is not `the session`, which names a
  * builder; one session or more is named as
  * having built the work, and the inspecting session is none of them; and the
@@ -163,7 +167,10 @@ export async function recordVerdict(
   const file = join(directory, INSPECTION_FILE);
   let section: string;
   try {
-    section = sectionOf(given.answer, { run: step.run, target: given.target });
+    // A `confirms:` line names a finding of the last record closed `fixed`, and a `cleared` verdict confirms each the step owes.
+    const last = standing.rounds.at(-1);
+    const confirmable = last === undefined ? [] : last.findings.flatMap(({ number, close }) => (close?.verdict === "fixed" ? [`round-${String(last.round)}#${String(number)}`] : []));
+    section = sectionOf(given.answer, { run: step.run, target: given.target, owed: step.owed, confirmable });
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }

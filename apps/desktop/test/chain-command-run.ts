@@ -12,7 +12,7 @@ import { chainCommand } from "../src/daemon/chain-command";
 import type { CommandEnd } from "../src/daemon/chain-command-here";
 import { MARKER } from "../src/shared/protocol-repository";
 import { clean, givenRound, givenInspection, runSection } from "./chain-roles";
-import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
+import { type Cleanups, NOW, VERSION, WORLD_BOUND, commitAll, smallChangeKey, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
 /** The branch the cases' session built. */
@@ -58,14 +58,16 @@ export interface CommandWorld {
 
 /**
  * Builds a repository on the branch `BRANCH`, which holds one commit after
- * `main`, whose `config.json` names `gate` as the broad gate command, and a
- * run folder beside it. A file builds it once as a world (`worlds.ts#world`)
+ * `main`, whose `config.json` names `gate` as the broad gate command and
+ * sets the bound of `Small change` to `bound` lines (`chain-work-item.ts#WORLD_BOUND`
+ * where none is given), or sets no key where `bound` is null, and a run
+ * folder beside it. A file builds it once as a world (`worlds.ts#world`)
  * and `commandOn` takes a copy for each case.
  */
-export function commandWorld(gate = "true"): CommandWorld {
+export function commandWorld(gate = "true", bound: number | null = WORLD_BOUND): CommandWorld {
   const { base, repo } = temporaryRepository();
   write(repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
-  write(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": gate }, null, 2)}\n`);
+  write(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": gate, ...smallChangeKey(bound) }, null, 2)}\n`);
   const main = commitAll(repo, "chore: add the place for work records");
   git(repo, "checkout", "--quiet", "-b", BRANCH);
   write(repo, "feature.txt", "A greeting\n");

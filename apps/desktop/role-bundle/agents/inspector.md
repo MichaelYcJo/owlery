@@ -95,21 +95,38 @@ stands, say what was asked.
    changes a hook, is a disagreement, and a `withheld` reason naming the
    row and what the diff changed.
    A finding of the last record that reads `fixed <commit>`, which the pull
-   request check passes only where the finding is located in
+   request check passes with no round where the finding is located in
    `agentory/threads/<item>/` alone and its commit touched nothing outside it,
    was read by no round: it is the fix pass's claim with you as its reader,
    so read the record at the audited commit against what the finding asked,
    and a record that does not say it is a disagreement like any other.
+   Where your prompt names the findings whose close you confirm in place of
+   a verifying round, each as `round-<N>#<n>`, the commits after the last
+   round are small by the count of `Small change` in
+   `agentory/config.json`, and no round reads them. Read each such close as
+   a verifying round reads one: the place the finding names, at the audited
+   commit, against what the finding asked, and the case that holds the fix.
+   Then read the fix's diff against the two judged clauses of a small
+   change: a case fails with the change taken out, and the change alters no
+   format another program reads, such as a message between processes, a
+   stored file or a field a check reads. Each is a row of your section's
+   first table. A close that holds, where both clauses hold, is one you
+   confirm in step 4. A close that does not hold, or a clause that does
+   not, you confirm on no line, and your verdict is `withheld`, with a
+   reason naming the finding as `round-<N>#<n>` and what does not hold:
+   the next start then owes the verifying round.
 4. **Answer with your run's section**, from
    `templates/records/sdd-inspection.md`. Its first line is the heading your
    prompt gives, `## Run <N>`. Below it stand the table of the claims you
    checked by reading, every row filled for this run, the table of the
    parties, and one verdict block. The block holds the `target:` line your
-   prompt gives, unchanged, and one `Verdict:` line, exactly one of
-   `Verdict: cleared`, `Verdict: withheld reason: <reason>` or
+   prompt gives, unchanged, then a `confirms: round-<N>#<n>` line for each
+   finding your prompt names whose close you confirmed, and one `Verdict:`
+   line, exactly one of `Verdict: cleared`,
+   `Verdict: withheld reason: <reason>` or
    `Verdict: undecided question: <question>`, on one line, and the last is
    not among them where your prompt offers `cleared` and `withheld` alone.
-   It holds no
+   A `cleared` verdict confirms each finding your prompt names. It holds no
    other line: Owlery adds who built the work, who inspected it,
    the inspecting model, its own version, and the workflow and the inspector
    module that produced the inspection. A field stands inside an `iadd` block
@@ -120,8 +137,11 @@ stands, say what was asked.
    with `## Run ` to the end of your answer, so no other line opens that
    way before it and nothing follows the section. Where that heading is not
    your run's, where the reader refuses a line, where the section holds no
-   verdict block or two, and where the target line is not your prompt's,
-   nothing is written, and the stage stops with a sentence that says which.
+   verdict block or two, where the target line is not your prompt's, where
+   a `confirms:` line names no finding of the last round record closed
+   `fixed`, and where a `cleared` verdict holds no `confirms:` line for a
+   finding your prompt names, nothing is written, and the stage stops with
+   a sentence that says which.
 
 ## Never
 

@@ -21,7 +21,7 @@ import { createWorktree } from "../src/daemon/worktrees";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { NOW, VERSION, type Cleanups, write, commitAll } from "./chain-work-item";
+import { NOW, VERSION, WORLD_BOUND, type Cleanups, write, commitAll, smallChangeKey } from "./chain-work-item";
 import { clean, roles } from "./chain-roles";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
@@ -313,8 +313,8 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * copy of it, which the titles name, and no option of the build is given.
  */
 export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> } } = {}) {
-  const { root, gate, apart, linked, branchless, world: from, ...daemonOptions } = options;
-  const building: BuildOptions = { root, gate, apart, linked, branchless };
+  const { root, gate, apart, linked, branchless, bound, world: from, ...daemonOptions } = options;
+  const building: BuildOptions = { root, gate, apart, linked, branchless, bound };
   let built: StandingWorld;
   if (from === undefined) {
     built = await standingWorld(titles, building);
@@ -353,13 +353,14 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   return { made, runDir, d, url, c, workItems, start, remote, gh };
 }
 
-/** The options of what `standing` builds before its daemon starts. */
+/** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. */
 export interface BuildOptions {
   root?: boolean;
   gate?: string | null;
   apart?: boolean;
   linked?: boolean;
   branchless?: boolean;
+  bound?: number | null;
 }
 
 /** What `standingWorld` builds: everything under one temporary folder, `base`, and the folder of the stand-in for `gh`, which no call has reached. */
@@ -374,7 +375,7 @@ export type StandingWorld = Awaited<ReturnType<typeof standingWorld>>;
  * folder of its own inside it. It removes what it made where it throws.
  */
 export async function standingWorld(titles: string[], options: BuildOptions = {}) {
-  const { root = true, gate = "true", apart = false, linked = false, branchless = false } = options;
+  const { root = true, gate = "true", apart = false, linked = false, branchless = false, bound = WORLD_BOUND } = options;
   let base: string | undefined;
   try {
     const repository = (at?: string): { base: string; repo: string; root: string } => {
@@ -384,7 +385,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
       const place = at === undefined ? { base: made.base, repo: made.repo, root: made.root } : { base: at, repo: join(at, basename(made.repo)), root: join(at, basename(made.root)) };
       if (root) {
         write(place.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
-        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }) }, null, 2)}\n`);
+        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }), ...smallChangeKey(bound) }, null, 2)}\n`);
         commitAll(place.repo, "chore: add the place for work records");
       }
       return place;

@@ -240,7 +240,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const head = git(made.repo, "rev-parse", "HEAD").trim();
     const at = await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), head, "main", "head");
     expect(at.inspected).toBe(gate);
-    expect(stepOwed(at)).toEqual({ is: "inspection", round: 0, commit: gate, run: 2 });
+    expect(stepOwed(at)).toEqual({ is: "inspection", round: 0, commit: gate, run: 2, owed: [] });
     const printed = check(made, "ready", false, false).output.split("\n").filter((said) => said.startsWith("agentory/threads/1-x/"));
     expect(printed).toEqual([UNREAD_AT(gate, merge, THREE_PARENTS)]);
   });
@@ -411,7 +411,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const read = git(made.repo, "rev-parse", "HEAD").trim();
     const directory = join(made.repo, "agentory/threads/1-x");
     // Before the verdict: the gate holds, and the inspection is owed on the round's commit.
-    expect(stepOwed(await standingOf(made.repo, directory, read, "main", "head"))).toEqual({ is: "inspection", round: 2, commit: read, run: 2 });
+    expect(stepOwed(await standingOf(made.repo, directory, read, "main", "head"))).toEqual({ is: "inspection", round: 2, commit: read, run: 2, owed: [] });
     write(made.repo, "agentory/threads/1-x/inspection.md", inspectionWith(git(made.repo, "show", "HEAD:agentory/threads/1-x/inspection.md"), "1-x", 2, `${read} against main`));
     commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
     const head = git(made.repo, "rev-parse", "HEAD").trim();
@@ -483,6 +483,15 @@ describe("the pull request check", { timeout: 30_000 }, () => {
         commitAll(repo, "fix: x");
         write(repo, "x", "x\n");
         commitAll(repo, "revert: x");
+      }, "lapsed"],
+      ["a merge of a side line of the branch's own whose commits change a source file and take it back", ({ repo }) => {
+        git(repo, "checkout", "--quiet", "-b", "side");
+        write(repo, "x", "x, changed\n");
+        commitAll(repo, "fix: x");
+        write(repo, "x", "x\n");
+        commitAll(repo, "revert: x");
+        git(repo, "checkout", "--quiet", "feature");
+        git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "side");
       }, "lapsed"],
       ["a head with no inspection", () => undefined, null, { inspection: false }],
       ["a newest verdict block that reads withheld", () => undefined, null, { verdict: "withheld reason: x" }],

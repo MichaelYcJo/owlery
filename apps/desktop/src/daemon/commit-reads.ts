@@ -229,11 +229,14 @@ export async function pathsOfCommit(worktree: string, commit: string): Promise<s
  * (`pr-check/skills/code-review/scripts/chain_check.py#follows`). A merge's
  * resolution is read apart, which the order owes a round for where it
  * changed a path outside the work item's directory
- * (`round-commits.ts#owingRound`). It throws git's words where a name is no
- * commit.
+ * (`round-commits.ts#owingRound`). With `pathspecs`, only the paths git
+ * selects by them are given, as that walk reads the broad gate's input. It
+ * throws git's words where a name is no commit and where git refuses a
+ * pathspec.
  */
-export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null): Promise<string[]> {
-  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "-z", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`])], BRANCH_OUTPUT_BYTES));
+export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null, pathspecs: readonly string[] = []): Promise<string[]> {
+  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.
+  return nulPaths(await git(worktree, ["log", "--full-history", "--format=", "--name-only", "-z", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
 }
 
 /**

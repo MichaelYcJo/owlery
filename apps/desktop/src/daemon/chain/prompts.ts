@@ -150,6 +150,9 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
 /** The role and the stage the inspector is launched as. */
 export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 
+/** What opens the inspection prompt's line of the findings owed a confirmation, which the line then names, each between backticks. */
+export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place of a verifying round, the commits after the last round being small by the count of `Small change`:";
+
 /**
  * The inspection's prompt: the inspector's run, the work item's worktree, the work
  * item's directory, the heading its section opens with and the `target:`
@@ -180,6 +183,15 @@ export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
  * gate's record, and says that no path of the gate's input differs between
  * it and the target.
  *
+ * `owed` names the findings of the last round record whose close the
+ * inspection confirms in place of a verifying round
+ * (`step.ts#confirmationsOwed`), as `round-<N>#<n>`. Where it names any, the
+ * prompt lists them, says that the verdict block holds a `confirms:` line
+ * for each the inspector confirmed between the target line and the
+ * `Verdict:` line, that a `cleared` verdict confirms each and that one it
+ * does not confirm is named in a `withheld` reason. Where it names none,
+ * the block holds the target line and the `Verdict:` line alone.
+ *
  * `carried` is given where the daemon's chain passed the ceiling of rulings
  * (`step.ts#inspectionBefore`): the prompt then says that the verdict is
  * `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone and that
@@ -188,7 +200,8 @@ export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[] }): StagePrompt {
+  const owed = given.owed ?? [];
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const since = given.earlier === null ? "since it left its base" : `since the commit run ${String(given.earlier.run)} cleared`;
@@ -208,8 +221,11 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...(given.changelog ? [`- The changelog fragment: \`${given.directory}/changelog.md\``] : []),
     given.issue ? `- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${given.directory}/${ISSUE_FILE}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     ...(given.earlier === null ? [] : [`- The inspection this run follows: run ${String(given.earlier.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${given.earlier.commit}\`, and a commit after it lapsed that inspection`]),
+    ...(owed.length === 0 ? [] : [`- ${CONFIRMS_OWED_LINE} ${owed.map((name) => `\`${name}\``).join(", ")}`]),
     "",
-    `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`,
+    owed.length === 0
+      ? `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`
+      : `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above, then a line \`confirms: round-<N>#<n>\` for each of the findings above whose close you confirmed, then one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. A \`cleared\` verdict confirms each of those findings, and a finding you do not confirm is named in a \`withheld\` reason. Write no file of that worktree: read its files.`,
     "",
     ...(given.carried ? carriedShown(given.carried) : []),
     given.paths.length === 0 ? `The branch changed no path ${since}.` : `The branch changed these paths ${since}:`,
