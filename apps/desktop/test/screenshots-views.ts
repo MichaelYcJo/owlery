@@ -405,6 +405,8 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await dialogClosed("pane-name-dialog");
   },
   dialog: async () => {
+    // The form is taller than the window where "Name" and "Branch" stand beside the question and its box, so its buttons stand below the fold until the form is scrolled to them, as a person scrolls it.
+    await app.evaluate(`document.getElementById("work-item-cancel").scrollIntoView({ block: "nearest" })`);
     await app.click("#work-item-cancel");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
   },
