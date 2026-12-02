@@ -32,7 +32,7 @@ Facts a *Scope* edge, a decision or a phase's order stands on:
 | The two searches of `frame/plan.md` *Phases* print, at the read commit, lines of `chain/says.ts` and `daemon-chain-run.ts` (phase 1's), and of `chain/says.ts`, `chain/step.ts`, `daemon-chain-run.ts`, `test/chain-inspection.test.ts` and `test/chain-store.test.ts` (phase 2's), each a line `## Removes` or *Scope* item 8 changes, so neither keeps a line and neither has a keep file. | executed from the repository's top at `088aed6d`: `git grep -n -w -P 'notConvergingSays\|ceilingSays'` and `git grep -n -w -P 'undecidedCeilingSays'`, each over `.` without this work item's directory |
 | The window draws no text of these stops: no file under `apps/desktop/src/renderer` names them. | executed, the same search |
 | The policy root `docs/` holds no index `README.md`, so each `file:` of `## Rule changes` is picked from `docs/` itself. `docs/architecture.md` and `docs/iadd.md` each have a `.ko.md` edition, which `scripts/documents-check.mjs` holds to the same count of lines opening with `#` and with `\|`. | executed, `ls docs`; read, `scripts/documents-check.mjs` |
-| This design's `## Rule changes` reads with no refusal and each of its 18 operations is placed in the documents at `088aed6d`. | executed: the reader and the placement of the plugin's `skills/settle/scripts/rule_changes.py` (AgenticSeal 0.47.1) on this file and the clone's documents, through a probe under the framer's scratch directory, 2026-12-02 |
+| This design's `## Rule changes` reads with no refusal and each of its 18 operations is placed in the documents at `088aed6d`, and again, after the fold of round 1's finding 3, in the documents at `804cc3bc`. | executed: the reader and the placement of the plugin's `skills/settle/scripts/rule_changes.py` (AgenticSeal 0.47.1) on this file and the documents of each commit, a clone of `088aed6d` and `git archive 804cc3bc docs`, through a probe under the framer's scratch directory, 2026-12-02 |
 | `node apps/desktop/scripts/citations.mjs` fails where a citation `path#unit` in a text file it reads names a unit its file no longer declares. | read, `apps/desktop/scripts/citations.mjs` |
 | Line counts: `apps/desktop/src/daemon/daemon-chain-run.ts` 703, `apps/desktop/src/daemon/daemon.ts` 840, `apps/desktop/test/role-bundle.test.ts` 802, `apps/desktop/test/chain-pull-request.test.ts` 796, `apps/desktop/src/daemon/chain/judgments.ts` 451, `apps/desktop/test/chain-judgments.test.ts` 574, `apps/desktop/test/chain-inspection.test.ts` 532. The file-size check notices a file past 800 lines and fails one past 1,000. | executed, `wc -l` at `088aed6d`; read, `scripts/file-sizes.mjs` |
 
@@ -153,12 +153,12 @@ Facts a *Scope* edge, a decision or a phase's order stands on:
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The question of an `undecided` verdict is decided by the orchestrator agent, and where the inspector stays undecided past the ceiling the chain stops, as at the ceiling of rounds.
-  to: The question of an `undecided` verdict is decided by the orchestrator agent, which past the ceiling of rulings may also carry it to the person under a heavy decision, and from then on the inspector answers `cleared` or `withheld` alone.
+  to: The question of an `undecided` verdict is decided by the orchestrator agent, and what follows the ceiling of rulings is stated in the rule on settling below.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: `undecided` 판정의 질문은 orchestrator 에이전트가 정하고, 검수자가 상한을 넘어서도 판정을 내리지 못하면 회차의 상한에서처럼 체인이 멈춥니다.
-  to: `undecided` 판정의 질문은 orchestrator 에이전트가 정하고, 판정의 상한을 넘긴 질문은 무거운 결정으로 사람에게 넘길 수도 있으며, 그 뒤로 검수자는 `cleared`나 `withheld`로만 답합니다.
+  to: `undecided` 판정의 질문은 orchestrator 에이전트가 정하고, 판정의 상한 뒤에 일어나는 일은 아래의 정리에 관한 규칙에 있습니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -183,12 +183,12 @@ Facts a *Scope* edge, a decision or a phase's order stands on:
   file: docs/iadd.md
   section: How Owlery runs IADD
   from: | Who answers an `undecided` verdict first | the orchestrator agent, whose ruling is committed to `decisions.md`. It rules on the first two, and at the third the chain stops, as it stops at the ceiling of rounds |
-  to: | Who answers an `undecided` verdict first | the orchestrator agent, whose ruling is committed to `decisions.md`. It rules on the first two; on the third it may also carry the question to the person under a heavy decision, and the inspector's later runs answer `cleared` or `withheld` alone |
+  to: | Who answers an `undecided` verdict first | the orchestrator agent, whose ruling is committed to `decisions.md`. What follows the ceiling of rulings is stated in [Code runs the order, the orchestrator judges](architecture.md#code-runs-the-order-the-orchestrator-judges) |
 - change
   file: docs/iadd.ko.md
   section: Owlery가 IADD를 돌리는 방식
   from: | `undecided` 판정에 누가 먼저 답하는지 | orchestrator 에이전트이고, 그 판단은 `decisions.md`에 커밋됩니다. 처음 두 번은 orchestrator가 판단하고, 세 번째에는 회차의 상한에서처럼 체인이 멈춥니다 |
-  to: | `undecided` 판정에 누가 먼저 답하는지 | orchestrator 에이전트이고, 그 판단은 `decisions.md`에 커밋됩니다. 처음 두 번은 orchestrator가 판단하고, 세 번째에는 그 질문을 무거운 결정으로 사람에게 넘길 수도 있으며, 그 뒤의 검수자는 `cleared`나 `withheld`로만 답합니다 |
+  to: | `undecided` 판정에 누가 먼저 답하는지 | orchestrator 에이전트이고, 그 판단은 `decisions.md`에 커밋됩니다. 판정의 상한 뒤에 일어나는 일은 [순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)에 있습니다 |
 
 ## Removes
 
