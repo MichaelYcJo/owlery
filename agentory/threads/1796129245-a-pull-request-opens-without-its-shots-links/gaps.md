@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | closed the broad gate, `node scripts/gate.mjs`: the whole suite, the lint and the typecheck over the work item's tree | the orchestrator's broad run, `agentic gate --base origin/release/v0.3.2` at `ec345dc6`, which passed (`trail/gate.md`) |
-| whether the pull request the daemon's stage opens on GitHub for a work item that committed screenshots shows each of them (`frame/questions.md` Q2): the stage pushes and opens a pull request, an act that leaves the machine, so phase 2 ran the stage against a stand-in for `gh` and the built chain command's `body` on #537's head | a person, at the first such pull request the daemon opens, as `frame/questions.md` Q2 states |
+| closed whether the pull request the daemon's stage opens on GitHub for a work item that committed screenshots shows each of them (`frame/questions.md` Q2): the stage pushes and opens a pull request, an act that leaves the machine, so phase 2 ran the stage against a stand-in for `gh` and the built chain command's `body` on #537's head | a measurement no record asks for, closed at release 0.3.2's settle: Q2 is no item of #553's *Done when* (`frame/plan.md`, the row of 2026-12-01 on `Closes #553`), and no open issue, failed run, rule or design rests on it. Its answer would decide only whether GitHub draws the daemon's section as it drew the same link form in #537's body, where the check counted 18 links. Nothing is opened |
 
 ## Not done
 
