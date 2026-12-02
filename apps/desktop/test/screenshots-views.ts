@@ -62,11 +62,37 @@ const OLDER_CHECK = "0.0.4";
 /** The button of the older check on the scene's repository's row. */
 const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-check`;
 
-/** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle, as a person's press arrives. */
+/**
+ * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
+ * its box. A press there that the page would give to another element would open that element's menu or none, and the wait for the
+ * menu would then fail naming neither. So the press waits until the point is the element's, and where it never is, it is refused
+ * with the name of the element that stands there. On 2026-12-02 the point read for the blue tab's label stood past the end of the
+ * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in the lower half of the label
+ * was the strip's own (#560).
+ */
+const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
+  const pointOf = `(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    const box = element.getBoundingClientRect();
+    const point = ${JSON.stringify(at)} === "middle" ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: box.x + 4, y: box.y + box.height - 1 };
+    const top = document.elementFromPoint(point.x, point.y);
+    const under = element.contains(top) ? null : top === null ? "nothing" : top.tagName.toLowerCase() + (top.id ? "#" + top.id : "") + (typeof top.className === "string" && top.className.trim() !== "" ? "." + top.className.trim().split(/\\s+/).join(".") : "");
+    return { ...point, under };
+  })()`;
+  try {
+    await app.until(`${pointOf}.under === null`, `the ${at} of ${selector} as its own`);
+  } catch {
+    const { under } = await app.evaluate<{ under: string | null }>(pointOf);
+    throw new Error(`the press of the right button at the ${at} of ${selector} would land on ${under ?? "it only after the wait ended"}`);
+  }
+  const { x, y } = await app.evaluate<{ x: number; y: number }>(pointOf);
+  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
+  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+};
+
+/** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
 const openMenu = async (line: string): Promise<void> => {
-  const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(line)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+  await rightPress(line, "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
 };
 
@@ -244,10 +270,12 @@ export const show: Record<View, () => Promise<void>> = {
   tabs: async () => {
     await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab:not(.back) .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
+    // The marked tabs stand at the strip's end, and the strip scrolls where its tabs overflow it, so it is scrolled to its last tab, as a person scrolls it, and the three marks are in sight. On 2026-12-02 the sheet's tab and the four panes' took 389 px of a strip 244 px wide at the window's size (#560).
+    await app.evaluate(`document.querySelector("#tabs .tab:last-child").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    // The strip scrolls by whole pixels and its tabs are laid out in fractions of one, so a tab scrolled to the strip's end can stand a fraction of a pixel past it: 0.08 px on 2026-12-02.
+    await app.until(`(() => { const strip = document.getElementById("tabs").getBoundingClientRect(); return [...document.querySelectorAll("#tabs .tab[data-colour]")].every((tab) => { const box = tab.getBoundingClientRect(); return box.left > strip.left - 1 && box.right < strip.right + 1; }); })()`, "the strip with its marked tabs whole in sight");
     // The menu of the blue tab checks Blue in its row. It is opened by a press of the right button at the bottom left of the tab's label, so it opens under the strip and leaves the tabs' bars in sight.
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#tabs .tab[data-colour="blue"] .label').getBoundingClientRect(); return { x: box.x + 4, y: box.y + box.height - 1 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    await rightPress(`#tabs .tab[data-colour="blue"] .label`, "bottom left");
     await app.until(`document.querySelector('${MENU}')`, "the blue tab's menu");
     await app.until(`document.querySelector('${MENU} [role="menuitemradio"][aria-checked="true"]')?.getAttribute("aria-label") === "Blue"`, "the tab's menu with Blue checked");
   },
