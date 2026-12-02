@@ -207,7 +207,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.cdp("Input.insertText", { text: "first" });
     await app.click("#pane-name-submit");
     await app.until(`!(${NAME_DIALOG_OPEN})`, "the rename dialog closed once the daemon kept the first name");
-    expect(await late.delivered()).toBe("held");
+    // The page delivers the event of that close at a frame after the dialog shows closed, and only then does the hold keep it.
+    await app.until(`window.__heldClose === "held"`, "the close event of the first opening held in the page");
     // The dialog opens again, and sends its name, before the close event of the last opening comes.
     await openTabMenu(2);
     await pressTabMenuItem("Rename…");
