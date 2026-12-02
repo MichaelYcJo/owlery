@@ -28,7 +28,8 @@
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
 // typed and the issue GitHub's search found, the form with two issues picked, the
-// form with one issue picked and "Nothing: Owlery builds it" chosen in "Open", the
+// form with one issue picked, asking what Create does, the form with one issue
+// picked and the remembered "Nothing: Owlery builds it" in "Open", the
 // repository's settings, the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
@@ -139,7 +140,11 @@
 // and presses the form's head, which closes the list. The view of the form
 // with one issue picked highlights the second listed issue with ↓ twice and
 // picks it with Return, which closes the list and leaves "Open" asking what
-// Create does, and then chooses "Nothing: Owlery builds it" in "Open". The request's two
+// Create does, since the scene remembers no choice; the view after it writes
+// `create-choice.json` as the app keeps it, with the hand-over, and picks again,
+// so "Open" stands on the remembered "Nothing: Owlery builds it", and the view of
+// the app's Settings dialog writes it too, so the field of what Create does
+// stands on it; each view takes the file away once its dialog is closed. The request's two
 // work items are stored with no pane, and each holds its routing, its
 // `issue.md` and its batch, committed with git: the first a route question
 // of the orchestrator's judgment, the second two questions of its frame. So

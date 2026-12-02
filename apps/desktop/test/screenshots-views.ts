@@ -12,7 +12,7 @@ import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { git } from "./repositories";
 import type { View } from "./screenshots";
-import { ASK_OPTION } from "../src/renderer/view/create-choice";
+import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
@@ -82,6 +82,22 @@ const openSettings = async (): Promise<void> => {
 /** Chooses a state in the sidebar's filter, as a person picks it from the filter's list. */
 const filterSidebar = (choice: "all" | "decided"): Promise<void> =>
   app.evaluate(`(() => { const filter = document.getElementById("sidebar-filter"); filter.value = ${JSON.stringify(choice)}; filter.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+/** From the inbox, opens the form and picks the second listed issue alone, which no work item carries: ↓ twice highlights it and Return picks it and closes the list. What "Open" then stands on is the app's, by the choice it remembers. */
+async function pickOneIssue(): Promise<void> {
+  await show.inbox();
+  await openForm("");
+  await app.click("#work-item-issue");
+  await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+  for (const row of [0, 1]) {
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
+  }
+  await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1`, "the form with one issue picked");
+}
 
 /** Brings a view to the front, as a person does, and waits until it is drawn. */
 export const show: Record<View, () => Promise<void>> = {
@@ -284,22 +300,15 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#work-item-dialog h2.head");
     await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-create").textContent === "Create 2 work items" && ["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].every((id) => document.getElementById(id).hidden)`, "the form with two issues picked, Name, Branch and Open hidden, and the button that creates two work items");
   },
-  "hand-over": async () => {
-    await show.inbox();
-    await openForm("");
-    // ↓ twice highlights the second listed issue, which no work item carries, and Return picks it alone and closes the list, which leaves "Open" asking what Create does, since the scene remembers no choice; the view then chooses "Nothing: Owlery builds it" in "Open", as a person does.
-    await app.click("#work-item-issue");
-    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
-    for (const row of [0, 1]) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
-    }
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-kind").value === ${JSON.stringify(ASK_OPTION.value)}`, "the form with one issue picked, asking what Create does");
-    await app.evaluate(`(() => { const menu = document.getElementById("work-item-kind"); menu.value = ${JSON.stringify(HAND_OVER_OPTION.value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden && document.getElementById("work-item-create").textContent === "Create"`, 'the form with one issue picked, "Nothing: Owlery builds it" chosen in Open with its sentence under it, and Name and Branch hidden');
+  "pick-asks": async () => {
+    await pickOneIssue();
+    await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(ASK_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(ASK_OPTION.hint)} && !document.getElementById("work-item-remember-field").hidden && !document.getElementById("work-item-remember").checked && document.getElementById("work-item-kind-remembered").hidden`, 'the form with one issue picked, asking what Create does: "Open" on its question with its sentence, and the unchecked box under it');
+  },
+  "pick-remembered": async () => {
+    // The app remembers the hand-over, as a person's "Remember my choice, and don't ask again" left it; the view before it left the form closed.
+    writeFileSync(join(app.userData, "create-choice.json"), JSON.stringify({ create: "hand-over" }));
+    await pickOneIssue();
+    await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && document.getElementById("work-item-kind-remembered").textContent === ${JSON.stringify(REMEMBERED_SAYS)} && !document.getElementById("work-item-kind-remembered").hidden && document.getElementById("work-item-remember-field").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden`, 'the form with one issue picked, standing on the remembered "Nothing: Owlery builds it" with its sentence and the remembered sentence under it, no box, and Name and Branch hidden');
   },
   settings: async () => {
     await show.inbox();
@@ -331,10 +340,12 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`document.getElementById("machine-dialog").scrollTop = 0`);
   },
   "app-settings": async () => {
+    // The app remembers the hand-over, so the field of what Create does stands on it.
+    writeFileSync(join(app.userData, "create-choice.json"), JSON.stringify({ create: "hand-over" }));
     await show.inbox();
     // The dialog opens from "Settings…" of the application menu, which the main process holds.
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)}`, "the Settings dialog with its editors and Finder, and a row for each stage");
+    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.getElementById("app-settings-create").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)}`, 'the Settings dialog with its editors and Finder, "Open, with one issue picked" on the remembered "Nothing: Owlery builds it", and a row for each stage');
   },
   delete: async () => {
     await show.inbox();
@@ -407,9 +418,14 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     // A cancel creates nothing, and the form opens with no issue picked the next time.
     await leave.dialog?.();
   },
-  "hand-over": async () => {
-    // A cancel hands nothing over, and the form opens with no issue picked the next time.
+  "pick-asks": async () => {
+    // A cancel creates nothing, and the form opens with no issue picked the next time.
     await leave.dialog?.();
+  },
+  "pick-remembered": async () => {
+    // A cancel hands nothing over, and the app remembers no choice again before the next view.
+    await leave.dialog?.();
+    rmSync(join(app.userData, "create-choice.json"));
   },
   settings: async () => {
     await app.click("#settings-cancel");
@@ -442,6 +458,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     // A cancel keeps no choice.
     await app.click("#app-settings-cancel");
     await dialogClosed("app-settings-dialog");
+    rmSync(join(app.userData, "create-choice.json"));
   },
   delete: async () => {
     // A cancel deletes nothing.

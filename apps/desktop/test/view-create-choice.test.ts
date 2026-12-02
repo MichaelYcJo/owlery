@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { ASK_OPTION, ASK_REFUSAL, choiceOf, HAND_OVER_CHOICE, KEEP_FAILED, openAt, openStays, openWords, REMEMBER_BOX, REMEMBERED_SAYS, refusedForQuestion, rememberedOption, toKeep } from "../src/renderer/view/create-choice";
+import { ASK_OPTION, ASK_REFUSAL, choiceOf, HAND_OVER_CHOICE, KEEP_FAILED, openAt, openStays, openWords, REMEMBER_BOX, REMEMBERED_SAYS, refusedForQuestion, rememberedOption, SETTINGS_KEEP_FAILED, SETTINGS_LABEL, SETTINGS_SAYS, settingsChoice, settingsOptions, settingsValue, toKeep } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import type { PaneKindInfo } from "../src/shared/protocol-sessions";
 
@@ -106,5 +106,36 @@ describe("choiceOf, toKeep and refusedForQuestion", () => {
     expect(refusedForQuestion("asks", "shell")).toBe(false);
     expect(refusedForQuestion("remembered", "shell")).toBe(false);
     expect(refusedForQuestion("free", "shell")).toBe(false);
+  });
+});
+
+describe("the Settings field \"Open, with one issue picked\" (scenario S6)", () => {
+  it("has the words the design gives", () => {
+    expect([SETTINGS_LABEL, SETTINGS_SAYS]).toEqual(["Open, with one issue picked", 'What Create does in the "New work item" form with one issue picked. "Ask each time" forgets a remembered choice.']);
+    expect(SETTINGS_KEEP_FAILED).toBe('Owlery could not keep the choice of "Open, with one issue picked".');
+  });
+
+  it("offers \"Ask each time\" first, then the kinds of pane the daemon offers by their labels, then the hand-over", () => {
+    expect(settingsOptions(KINDS)).toEqual([
+      { value: ASK_OPTION.value, label: "Ask each time" },
+      { value: "shell", label: "Shell" },
+      { value: "claude", label: "Claude Code" },
+      { value: HAND_OVER_OPTION.value, label: HAND_OVER_OPTION.label },
+    ]);
+    expect(settingsOptions([]).map((option) => option.value)).toEqual([ASK_OPTION.value, HAND_OVER_OPTION.value]);
+  });
+
+  it("stands on the remembered choice, and on \"Ask each time\" where none is remembered or the remembered one is no option (scenario S7)", () => {
+    expect(settingsValue(HAND_OVER_CHOICE, KINDS)).toBe(HAND_OVER_OPTION.value);
+    expect(settingsValue("claude", KINDS)).toBe("claude");
+    for (const remembered of [null, "gone", ""]) expect([remembered, settingsValue(remembered, KINDS)]).toEqual([remembered, ASK_OPTION.value]);
+  });
+
+  it("keeps the field's choice only where the person changed it, and forgets with \"Ask each time\"", () => {
+    expect(settingsChoice(false, "shell")).toBeUndefined();
+    expect(settingsChoice(false, ASK_OPTION.value)).toBeUndefined();
+    expect(settingsChoice(true, "shell")).toBe("shell");
+    expect(settingsChoice(true, HAND_OVER_OPTION.value)).toBe(HAND_OVER_CHOICE);
+    expect(settingsChoice(true, ASK_OPTION.value)).toBeNull();
   });
 });

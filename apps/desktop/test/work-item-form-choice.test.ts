@@ -11,13 +11,16 @@
 // and a choice the app cannot keep is said in the status line while the
 // creation goes on. A case keeps a remembered choice by writing
 // `create-choice.json` in the app's user data folder, as the app does, and
-// every creation opens a Shell, so no agent starts. The stand-in for `gh`
-// lists four invented issues, each read by number with its body.
+// every creation opens a Shell, so no agent starts. The Settings dialog's
+// field "Open, with one issue picked" shows that choice, changes it and
+// forgets it, and a Save that did not change it keeps what the file holds.
+// The stand-in for `gh` lists four invented issues, each read by number with
+// its body.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
-import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, REMEMBER_BOX, REMEMBERED_SAYS } from "../src/renderer/view/create-choice";
+import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, REMEMBER_BOX, REMEMBERED_SAYS, SETTINGS_KEEP_FAILED, SETTINGS_LABEL, SETTINGS_SAYS } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { slugFor } from "../src/daemon/worktrees";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -122,7 +125,7 @@ describe("the new work item form's question and remembered choice in the built a
         "esac",
       ].join("\n"),
     );
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` });
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` }, { inspectMain: true });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
   }, 120_000);
@@ -238,6 +241,99 @@ describe("the new work item form's question and remembered choice in the built a
       await pickIssue(0);
       expect(await shown()).toMatchObject({ value: ASK_OPTION.value });
       await cancel();
+    } finally {
+      rmSync(CHOICE_FILE(), { recursive: true, force: true });
+    }
+  });
+
+  /** Opens the Settings dialog from the application menu, as a person does, and waits until its field of what Create does stands drawn. */
+  const openSettings = async (): Promise<void> => {
+    await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
+    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-create").options.length > 0`, "the Settings dialog with its field of what Create does");
+  };
+  /** The field of what Create does: its value, its options as value and words, its label's and sentence's words, and whether it stands after the editor's field and before the stages' rows. */
+  const settingsField = (): Promise<{ value: string; options: string[][]; label: string; says: string; inPlace: boolean }> =>
+    app.evaluate(`(() => {
+      const field = document.getElementById("app-settings-create");
+      const before = document.getElementById("app-settings-editor");
+      const after = document.getElementById("app-settings-stages");
+      const follows = (first, second) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return {
+        value: field.value,
+        options: [...field.options].map((option) => [option.value, option.textContent]),
+        label: field.closest("label").firstChild.textContent.trim(),
+        says: field.closest("label").nextElementSibling.textContent,
+        inPlace: follows(before, field) && follows(field, after),
+      };
+    })()`);
+  const saveSettings = async (): Promise<void> => {
+    await app.click("#app-settings-submit");
+    await app.until(`!document.getElementById("app-settings-dialog").open`, "the Settings dialog closed");
+  };
+
+  it("shows the remembered choice in Settings between the editor and the stages, changes it with a Save, and forgets it with \"Ask each time\", and the form's next pick follows each (scenario S6)", async () => {
+    writeFileSync(CHOICE_FILE(), JSON.stringify({ create: "shell" }));
+    await openSettings();
+    expect(await settingsField()).toEqual({
+      value: "shell",
+      options: [[ASK_OPTION.value, "Ask each time"], ["shell", "Shell"], ["claude", "Claude Code"], [HAND_OVER_OPTION.value, HAND_OVER_OPTION.label]],
+      label: SETTINGS_LABEL,
+      says: SETTINGS_SAYS,
+      inPlace: true,
+    });
+    // A Cancel after a change keeps nothing.
+    await choose("app-settings-create", "claude");
+    await app.click("#app-settings-cancel");
+    await app.until(`!document.getElementById("app-settings-dialog").open`, "the Settings dialog closed");
+    expect(JSON.parse(readFileSync(CHOICE_FILE(), "utf8"))).toEqual({ create: "shell" });
+    // A Save of "Nothing: Owlery builds it" keeps the hand-over, and a pick of one issue stands on it.
+    await openSettings();
+    expect((await settingsField()).value).toBe("shell");
+    await choose("app-settings-create", HAND_OVER_OPTION.value);
+    await saveSettings();
+    expect(JSON.parse(readFileSync(CHOICE_FILE(), "utf8"))).toEqual({ create: "hand-over" });
+    await openForm();
+    await pickIssue(0);
+    expect(await shown()).toMatchObject({ value: HAND_OVER_OPTION.value, remembered: REMEMBERED_SAYS, box: false });
+    // The form is cancelled, so no hand-over starts an agent.
+    await cancel();
+    // "Ask each time" saved forgets the choice, and the next pick asks.
+    await openSettings();
+    expect((await settingsField()).value).toBe(HAND_OVER_OPTION.value);
+    await choose("app-settings-create", ASK_OPTION.value);
+    await saveSettings();
+    expect(JSON.parse(readFileSync(CHOICE_FILE(), "utf8"))).toEqual({ create: null });
+    await openForm();
+    await pickIssue(0);
+    expect(await shown()).toMatchObject({ value: ASK_OPTION.value, box: true });
+    await cancel();
+    rmSync(CHOICE_FILE());
+  });
+
+  it("stands on \"Ask each time\" for a choice that is no option, and a Save that did not change the field keeps the file as it is (scenarios S6 and S7)", async () => {
+    writeFileSync(CHOICE_FILE(), JSON.stringify({ create: "gone" }));
+    await openSettings();
+    expect((await settingsField()).value).toBe(ASK_OPTION.value);
+    await saveSettings();
+    expect(JSON.parse(readFileSync(CHOICE_FILE(), "utf8"))).toEqual({ create: "gone" });
+    rmSync(CHOICE_FILE());
+    // With no file at all a Save writes none.
+    await openSettings();
+    expect((await settingsField()).value).toBe(ASK_OPTION.value);
+    await saveSettings();
+    expect(existsSync(CHOICE_FILE())).toBe(false);
+  });
+
+  it("says in the dialog's refusal line that the choice could not be kept, and the dialog stays open (scenario S6)", async () => {
+    mkdirSync(CHOICE_FILE());
+    try {
+      await openSettings();
+      await choose("app-settings-create", "shell");
+      await app.click("#app-settings-submit");
+      await app.until(`document.getElementById("app-settings-error").textContent === ${JSON.stringify(SETTINGS_KEEP_FAILED)}`, "the refusal line saying the choice could not be kept");
+      expect(await app.evaluate<boolean>(`document.getElementById("app-settings-dialog").open && !document.getElementById("app-settings-submit").disabled`)).toBe(true);
+      await app.click("#app-settings-cancel");
+      await app.until(`!document.getElementById("app-settings-dialog").open`, "the Settings dialog closed");
     } finally {
       rmSync(CHOICE_FILE(), { recursive: true, force: true });
     }

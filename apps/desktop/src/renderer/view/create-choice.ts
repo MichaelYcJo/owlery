@@ -77,3 +77,24 @@ export function toKeep(mode: OpenMode, value: string, checked: boolean): string 
 export function refusedForQuestion(mode: OpenMode, value: string): boolean {
   return mode === "asks" && value === ASK_OPTION.value;
 }
+
+/** The label of the Settings dialog's field that holds the remembered choice, and the sentence under it. */
+export const SETTINGS_LABEL = "Open, with one issue picked";
+export const SETTINGS_SAYS = 'What Create does in the "New work item" form with one issue picked. "Ask each time" forgets a remembered choice.';
+/** What the Settings dialog's refusal line says where the app could not keep the field's choice. */
+export const SETTINGS_KEEP_FAILED = 'Owlery could not keep the choice of "Open, with one issue picked".';
+
+/** The menu of the Settings dialog's field: "Ask each time" first, whose value is the question's, then the kinds of pane the daemon offers by their labels, then the hand-over. */
+export function settingsOptions(kinds: readonly PaneKindInfo[]): { value: string; label: string }[] {
+  return [{ value: ASK_OPTION.value, label: "Ask each time" }, ...kinds.map(({ kind, label }) => ({ value: kind, label })), { value: HAND_OVER_OPTION.value, label: HAND_OVER_OPTION.label }];
+}
+
+/** What the field stands on: the remembered choice's option, or "Ask each time" where none is remembered or the remembered one is no option of the menu. */
+export function settingsValue(remembered: string | null, kinds: readonly PaneKindInfo[]): string {
+  return rememberedOption(remembered, kinds) ?? ASK_OPTION.value;
+}
+
+/** What a Save keeps of the field standing on `value`: undefined where the person did not `changed` it, so a remembered choice the menu cannot show stays; otherwise the choice to keep, null forgetting it. */
+export function settingsChoice(changed: boolean, value: string): string | null | undefined {
+  return changed ? choiceOf(value) : undefined;
+}
