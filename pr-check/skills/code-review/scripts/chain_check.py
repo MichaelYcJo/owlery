@@ -6,7 +6,7 @@ Run by CI on every pull request (`.github/workflows/owlery-inspection.yml`).
 It judges the `agentory/threads/<id>/routing.md` naming the pull request's branch and
 every one its own commits add or change. One that reached the branch inside
 another pull request's squash was judged at that pull request and is named,
-not judged (`carried_by`). The arms are nine:
+not judged (`carried_by`). The arms are ten:
 
   trailer       on every pull request, a declaration or none: each
                 `IADD-Routing` trailer of the pull request's own commits,
@@ -101,11 +101,21 @@ not judged (`carried_by`). The arms are nine:
                 whose keys and values are those of the newest verdict block
                 of a judged work item's `inspection.md` at HEAD; each refusal
                 stands on the work item's directory naming the body's line,
-                and no other line of the body is read; a payload with no
-                body, `--worktree`, a body with no marker line, and one with
-                more than one opening or closing marker, or a closing one
-                that does not follow the opening one, name the body as not
-                read (`body`)
+                and this arm reads no other line of the body; a payload with
+                no body and `--worktree` name the body as not read, and a
+                body with no marker line, one with more than one opening or
+                closing marker, and one whose closing marker does not follow
+                the opening one name its inspection section as not read
+                (`body`)
+  shots         where the event payload holds `pull_request.body`, an empty
+                one among them: each file git carries at HEAD under a judged
+                work item's `screenshots/` is held by a link on any line of
+                the body, `![<alt>](../blob/<commit>/<path>?raw=true)`, whose
+                percent-decoded path is the file's and whose commit's object
+                for the path is HEAD's; each file no link holds is refused on
+                its work item's directory, and where those refusals are the
+                only ones a ready pull request fails under a title of its own
+                (`lib/shots.py#count`, `SHOTS_TITLE`)
 
 A ready pull request fails on any of them. A draft, or a run that observed no
 pull request, prints the same lines and exits 0.
@@ -330,6 +340,8 @@ try:
     OPTIN = sibling.load("lib/optin.py")
     # `lib/console.py`, whose `annotate` prints a line about a file.
     CONSOLE = sibling.load("lib/console.py")
+    # `lib/shots.py`, the count of the screenshots' links in the body.
+    SHOTS = sibling.load("lib/shots.py")
 except (OSError, SyntaxError, ImportError) as _exc:
     if __name__ != "__main__":
         raise
@@ -2058,13 +2070,13 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     return problems
 
 
-# The pull request's body, read from the event payload: its inspection section
-# alone, the lines between two marker lines, which Owlery's daemon writes as
-# a copy of the newest verdict block of the work item's `inspection.md`. No
-# arm reads another line of the body: neither the back of the inspection,
-# which the daemon writes between markers of its own below the inspection
-# section, nor the
-# lines the person writes.
+# The pull request's body, read from the event payload. The body arm reads its
+# inspection section alone, the lines between two marker lines, which Owlery's
+# daemon writes as a copy of the newest verdict block of the work item's
+# `inspection.md`, and neither the back of the inspection, which the daemon
+# writes between markers of its own below the inspection section, nor the
+# lines the person writes. The count of `lib/shots.py` reads every line of the
+# body for the screenshots' links, and nothing else of it.
 SECTION_OPEN = "<" + "!-- owlery:inspection -->"
 SECTION_CLOSE = "<" + "!-- /owlery:inspection -->"
 
@@ -2086,10 +2098,18 @@ SECTION_IS = (
     "commit, which Owlery's daemon copies there line for line"
 )
 BODY_LINE = "the pull request's body, line {line}: {why}; " + SECTION_IS
+# A body that is a text is read by the count of `lib/shots.py`, so the notice
+# names its inspection section alone as not read.
 BODY_UNREAD = (
+    "not read: an inspection section in the pull request's body, since {why}, so "
+    f"none is compared with `{INSPECTION_FILE}`, whose newest verdict block "
+    "Owlery's daemon copies there"
+)
+# Where there is no body to read, the count of `lib/shots.py` reads none either.
+BODY_ABSENT = (
     "not read: the pull request's body, since {why}, so no inspection section of it "
     f"is compared with `{INSPECTION_FILE}`, whose newest verdict block Owlery's "
-    "daemon copies there"
+    "daemon copies there, and no screenshot's link of it is counted"
 )
 BODY_WORKTREE = (
     "the check reads the working tree (--worktree), and CI reads the body against HEAD"
@@ -2144,10 +2164,12 @@ def body(root, items, text, why):
     """`(problems, notices)` of the pull request's body TEXT: its inspection
     section against the newest verdict block of the `inspection.md` of each of
     ITEMS, the judged work item directories, at HEAD. Where TEXT is None the
-    body is named as not read for WHY; so is a body with no marker line
-    (`marker_of`), one
-    with more than one opening or closing marker, one whose closing marker
-    does not follow its opening one, and one judged with no work item. The
+    body is named as not read for WHY (`BODY_ABSENT`). The inspection section
+    alone is named as not read (`BODY_UNREAD`), since the count of
+    `lib/shots.py` reads the body, where the body holds no marker line
+    (`marker_of`), more than one opening or closing marker, or a closing
+    marker that does not follow its opening one, and where it is judged with
+    no work item. The
     lines between the markers are read through `lib/fields.py` with the
     grammar of an inspection, and refused, naming the body's line: a line the
     reader refuses, a section with no verdict block or with a second, and a
@@ -2156,9 +2178,10 @@ def body(root, items, text, why):
     line is missing. A refusal stands on the work item's directory where
     ITEMS holds one, and on the pull request where it holds several. The arm
     reads neither the verdict's word nor the inspector against the builders:
-    the inspection arm reads both on the record."""
+    the inspection arm reads both on the record. The notice of a TEXT that is
+    None also says that no screenshot's link is counted (`lib/shots.py`)."""
     if text is None:
-        return [], [("", 0, BODY_UNREAD.format(why=why))]
+        return [], [("", 0, BODY_ABSENT.format(why=why))]
     lines = BLOCKS.gfm_lines(text)
     opens = [i for i, line in enumerate(lines) if marker_of(line) == SECTION_OPEN]
     closes = [i for i, line in enumerate(lines) if marker_of(line) == SECTION_CLOSE]
@@ -2515,14 +2538,16 @@ def retired(reader, root, fork, records):
 # request, for each judged work item whose inspection arm refused whether its
 # `routing.md` answers `Inspection` with `none`, the newest verdict block of
 # each judged work item whose inspection lapsed, the newest verdict block of each
-# judged work item as `newest_verdict` gives it, and the sentence that says
-# why nothing was judged or why the check stopped. An inspection lapsed where
+# judged work item as `newest_verdict` gives it, the sentence that says
+# why nothing was judged or why the check stopped, and the refusals of the
+# count of the screenshots' links (`lib/shots.py`), each also among the
+# refusals. An inspection lapsed where
 # the newest verdict block reads `cleared` and the rounds arm, the gate arm
 # or the inspection arm found its record behind HEAD, off it, or naming a
 # commit the repository cannot resolve: a fact the arms' comparisons
 # answered, and no sentence read back.
 Judged = collections.namedtuple(
-    "Judged", "ran judged problems strict uncleared lapsed verdicts why"
+    "Judged", "ran judged problems strict uncleared lapsed verdicts why shots"
 )
 COULD_NOT_RUN = Judged(
     False,
@@ -2534,6 +2559,7 @@ COULD_NOT_RUN = Judged(
     [],
     "chain_check.py stopped before it judged the records, and the job's log "
     "says why",
+    [],
 )
 
 
@@ -2628,7 +2654,7 @@ def judge(args):
             print(CONSOLE.annotate("notice", rel, line, message))
         for rel, line, message in problems:
             print(CONSOLE.annotate(kind, rel, line, message))
-        return Judged(True, False, problems, strict, [], [], [], why)
+        return Judged(True, False, problems, strict, [], [], [], why, [])
 
     # A declared work item's commit can write another work item's section
     # without touching its `routing.md`, so the diff's designs are read too.
@@ -2645,7 +2671,8 @@ def judge(args):
     texts = {rel: read_record(root, rel) for rel in declarations}
     by_settle = retired(reader, root, fork, texts)
     # The judged work items whose declaration reads, which the body arm
-    # chooses its one work item from.
+    # chooses its one work item from and whose screenshots the count of
+    # `lib/shots.py` reads.
     bodied = []
     # For each work item whose inspection arm refused, whether its route takes
     # no inspection, and the newest verdict block of each work item whose
@@ -2714,6 +2741,8 @@ def judge(args):
     found, unread_body = body(root, bodied, text, said)
     notices.extend(unread_body)
     problems.extend(found)
+    shots = SHOTS.count(git, root, bodied, text)
+    problems.extend(shots)
     found = rule_changes_of(reader, root, edited, notices, sources)
     if found is None:
         return COULD_NOT_RUN
@@ -2734,7 +2763,7 @@ def judge(args):
     for rel, line, message in problems:
         print(CONSOLE.annotate(kind, rel, line, message))
     verdicts = [v for v in (newest_verdict(root, item) for item in bodied) if v]
-    return Judged(True, True, problems, strict, uncleared, lapsed, verdicts, "")
+    return Judged(True, True, problems, strict, uncleared, lapsed, verdicts, "", shots)
 
 
 # The check `--post` sends, and its title for each outcome. A cleared and a
@@ -2755,6 +2784,10 @@ NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
 # fails, and only its words name the cause.
 ROUTE_NOT_CLEARED_TITLE = "Not cleared: the work item's route takes no inspection"
 REFUSED_TITLE = "The records are refused"
+# The title of a pull request whose every refusal is the count's of
+# `lib/shots.py`: the records hold, and the body lacks a link, so the title
+# sends the person to the body and not to the records.
+SHOTS_TITLE = "The body lacks a screenshot's link"
 DRAFT_TITLE = "Draft: judged when it is ready"
 # GitHub keeps a check's summary up to 65,535 characters, and the cut stays
 # below it.
@@ -2774,7 +2807,8 @@ def outcome(judged):
     lapsed inspection's cleared commit where an inspection lapsed, and
     otherwise by whether the inspection arm refused, and, where it refused,
     by whether every work item it refused takes no inspection by its route
-    (`ROUTE_NOT_CLEARED_TITLE`). With none the check
+    (`ROUTE_NOT_CLEARED_TITLE`), and otherwise by whether every refusal is
+    the count's of the screenshots' links (`SHOTS_TITLE`). With none the check
     passes, titled with each judged work item's cleared commit, or as not
     judged where it judged none. The title of a cleared and of a lapsed
     inspection names the Owl Chain where every verdict block it names says
@@ -2790,6 +2824,8 @@ def outcome(judged):
     if judged.problems and judged.uncleared:
         title = ROUTE_NOT_CLEARED_TITLE if all(judged.uncleared) else NOT_CLEARED_TITLE
         return Outcome(1, FAILURE, title)
+    if judged.problems and len(judged.problems) == len(judged.shots):
+        return Outcome(1, FAILURE, SHOTS_TITLE)
     if judged.problems:
         return Outcome(1, FAILURE, REFUSED_TITLE)
     blocks = [block for _rel, block, _lines in judged.verdicts]

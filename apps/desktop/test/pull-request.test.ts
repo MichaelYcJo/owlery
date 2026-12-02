@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, CHECKS_KEPT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, checksOf, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "../src/daemon/github";
+import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
 import { type Cleanups, bareRemote, commitAll, write } from "./chain-run";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
 import type { ChainStageKind, Inspection } from "../src/shared/protocol-chain";
@@ -512,7 +513,7 @@ describe("the body of a pull request", () => {
     expect(await refusal(bodyRecords(made.repo, head, DIRECTORY))).toBe(`${DIRECTORY}/inspection.md holds no verdict block at the head commit`);
   });
 
-  it("replaces a part whose text holds a marker line of the inspection section or of the back's by the line that names its record, whatever the body's length, so the body holds each marker once", async () => {
+  it("replaces a part whose text holds a marker line of the inspection section, of the back's or of the screenshots' links by the line that names its record, whatever the body's length, so the body holds each marker once", async () => {
     const made = repository();
     const changelog = ["- The body opens with the inspection section:", "", "```", SECTION_OPEN, "## Inspection", `  ${SECTION_CLOSE}  `, "```", ""].join("\n");
     const head = records(made, { changelog, decisions: DECISIONS });
@@ -520,8 +521,8 @@ describe("the body of a pull request", () => {
     expect(body).toBe(`${[SECTION, BACK_PART, held("## What changed", "changelog.md"), GATE_PART, DECIDED].join("\n\n")}\n`);
     const lines = body.split("\n").map((line) => line.trim());
     expect([SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE].map((marker) => lines.filter((line) => line === marker).length)).toEqual([1, 1, 1, 1]);
-    // A marker alone with a tab and a space at its ends is a marker line too, of either section.
-    for (const marker of [SECTION_CLOSE, BACK_OPEN]) {
+    // A marker alone with a tab and a space at its ends is a marker line too, of any of the sections.
+    for (const marker of [SECTION_CLOSE, BACK_OPEN, SHOTS_OPEN, SHOTS_CLOSE]) {
       const closing = records(made, { changelog: `- The section ends at:\n\n\t${marker} \n` });
       expect(pullRequestBody(await bodyRecords(made.repo, closing, DIRECTORY), BACK, 1_000_000), marker).toBe(`${[SECTION, BACK_PART, held("## What changed", "changelog.md"), GATE_PART, DECIDED].join("\n\n")}\n`);
     }
