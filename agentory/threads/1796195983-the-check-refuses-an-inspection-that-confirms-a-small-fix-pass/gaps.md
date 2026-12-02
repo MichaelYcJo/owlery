@@ -10,4 +10,4 @@
 
 ## Not done
 
-Phase 1 delivers *Scope* items 1, 2 and 3. The count, the records arm, the folder's case and README, and the version move are phase 2's. The rule changes to `docs/iadd.md` and `docs/architecture.md` are written by the settle from the frame's `## Rule changes`, so this phase does not write them.
+Phases 1 and 2 deliver *Scope* items 1 to 6 and 8. `--no-merges` in `pr-check/lib/small_change.py` has no case that fails without it, since git's `diff-tree` prints nothing for a merge commit (`trail/phases/phase-2.md`). The rule changes to `docs/iadd.md` and `docs/architecture.md` are written by the settle from the frame's `## Rule changes`, so this phase does not write them.
