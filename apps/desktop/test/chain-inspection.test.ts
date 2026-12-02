@@ -364,6 +364,54 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     expect(started[1]?.prompt).toContain("\n- Decision 3: Does run 3 read the frame as the build does?\n");
   });
 
+  /** A chain cut between its one `undecided` verdict and the ruling on it, the ruling's stage having failed. The orchestrator rules on the question once the case says so. */
+  async function cutBeforeRuling(question: string) {
+    let refuses = true;
+    const orchestrator = (prompt: string): string => (refuses ? "I read the records, and I rule on nothing." : givenQuestions(prompt) === 1 ? rulingBlock(1, "answered", "The frame's item 4 covers it.", "Read in `frame/design.md`.") : judges(prompt));
+    const inspector = (given: Given): string => runSection(given, given.run === 1 ? `undecided question: ${question}` : "cleared");
+    const { adapter, started } = noted(roles({ proofer: clean, inspector, orchestrator }));
+    const { made, c, workItems } = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stagesOf(stopped).slice(-2)).toEqual([["inspection", "finished"], ["ruling", "failed"]]);
+    expect(subjects(a.worktree).at(-1)).toBe("chore: record the inspector's verdict");
+    refuses = false;
+    started.length = 0;
+    return { made, c, a, started, owed: stopped.stages.length };
+  }
+  const QUESTION = "Does the frame's item 4 cover a renamed branch?";
+
+  it("runs the ruling on the verdict's question before another inspection where a merge of the base that git made stands between the verdict and the ruling: the merge brings a path of the gate's input, so the gate runs first and no round, and the merge's subject hides neither the verdict nor the ruling (#538, scenario 20)", async () => {
+    const { made, c, a, started, owed } = await cutBeforeRuling(QUESTION);
+    write(made.repo, "on-main.txt", "on main\n");
+    commitAll(made.repo, "feat: on main");
+    git(a.worktree, "merge", "--no-ff", "--quiet", "-m", "chore: merge main", "main");
+    expect(git(a.worktree, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
+    const rested = await again(c, a.id, "rested");
+    expect(rested.says).toBe("Pull request #1 is open.");
+    expect(stagesOf(rested).slice(owed)).toEqual([["gate", "finished"], ["ruling", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "inspector"]);
+    expect(started[0]?.prompt).toContain(`1. ${QUESTION}\n`);
+    expect(givenInspection(started[1]?.prompt ?? "").run).toBe(2);
+  });
+
+  it("runs the round and the gate before the ruling where the merge of the base between the verdict and the ruling carries a resolution a party wrote outside the work item's directory, and then the ruling before the inspection (#538, scenario 20, with #536's H3)", async () => {
+    const { made, c, a, started, owed } = await cutBeforeRuling(QUESTION);
+    write(made.repo, "on-main.txt", "on main\n");
+    commitAll(made.repo, "feat: on main");
+    // The resolution holds a file that neither parent holds, as a hand resolution of a conflict does.
+    git(a.worktree, "merge", "--no-ff", "--no-commit", "--quiet", "main");
+    write(a.worktree, "resolved.txt", "Written by hand in the merge\n");
+    git(a.worktree, "add", "resolved.txt");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: merge main, by hand");
+    const rested = await again(c, a.id, "rested");
+    expect(rested.says).toBe("Pull request #1 is open.");
+    expect(stagesOf(rested).slice(owed)).toEqual([["round", "finished"], ["gate", "finished"], ["ruling", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "orchestrator", "inspector"]);
+    expect(started[1]?.prompt).toContain(`1. ${QUESTION}\n`);
+  });
+
   it("names no session a verdict block cannot name, and gives the inspector the frame, the phase records, the changelog and the record of the issue the work item was picked from where the directory holds them: a fix pass whose session named an id of two words is recorded with the routing's trailer alone, a trailer written by hand with such a value is passed over, and one with an id is taken", async () => {
     const session = (_prompt: string, role?: { role: string }): { id: string; model: string | null } => ({ id: role?.role === "crafter" ? "two words" : `${role?.role ?? "none"}-1`, model: "owl-large" });
     const { adapter, started } = noted(roles({}, { session }));
