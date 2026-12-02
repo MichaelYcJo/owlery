@@ -679,6 +679,11 @@ describe("the role bundle", () => {
       "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
       "Where the person delegated the merge to Owlery, they said they will not look before it lands, and a route with no inspection holds the merge for their look.",
       "Where you cannot tell, choose the whole Owl Chain",
+      // What makes an earlier work item of the same kind is the files its `must` findings name against the files of the change, and where the files cannot be told the last rule stands (issue #673).
+      "No earlier work item of the same kind whose records stand had a round find a `must` finding. An earlier work item is of the same kind where a `must` finding of one of its rounds names, on a `location:` line of the finding or of its close block, a file that the change you judge changes or, where nothing is built, a file that the issue names as its change.",
+      "A `must` finding that names no such file is of another kind and does not rule out the inspection alone.",
+      "Your `grounds:` line names the earlier work item by its directory and the file it shares with the change, or says that no earlier `must` finding shares a file with it.",
+      "Where you cannot tell which files the change changes, this condition does not hold on a guess: the rule below, *Where you cannot tell*, stands.",
       "Your `grounds:` line names the ground that decided it",
       "Under `direct`, your `look:` line names what the person looks at and how, on one line, and Owlery leaves it to the person as a step of the work item, which they mark taken.",
       "A judgment of the inspection alone or of `direct` made before the build is made again on the built diff.",
