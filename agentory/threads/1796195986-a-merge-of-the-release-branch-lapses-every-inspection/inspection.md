@@ -63,3 +63,33 @@ This run audits the commits after the block above, which named `b123bf13`. They 
 target: 4fd77c1c516c8eaf43712a602d0412309affe54a against 5f460565b923ee771d1f5a704eaac1d0db3a7124
 Verdict: cleared
 ```
+
+## Run 3: at `f9a0ce08`
+
+The base moved to `9d668096`, the commit `origin/release/v0.3.3` resolves to (`git rev-parse --verify --quiet`; `release/v0.3.3@{upstream}` and `release/v0.3.3` do not resolve). This run audits the commits after the block above, which named `4fd77c1c`. They are `a8322efb` (that inspection), `47c1ffb9` (the merge of the base) and `f9a0ce08` (the gate's record and `gaps.md`). No path of code changed on the branch's own line after `4fd77c1c`, so each claim of runs 1 and 2 stands as they re-ran it.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge's resolution is git's own | `47c1ffb9` | `git show --remerge-diff --ignore-submodules=none --format= --name-only 47c1ffb9` | holds (`executed`): exit 0 and no path. Its parents are `a8322efb` and `9d668096` |
+| The merge brought only the base's content, at no path this work changes | `git diff --stat 5f460565 9d668096` | each path that diff names, tested with `git diff --quiet 5f460565 4fd77c1c -- <path>` | holds (`executed`). The base brought `apps/desktop/test/screenshots-views.ts` and #560's records under that work item's own directory. This work changes none of them. `git diff 4fd77c1c HEAD -- . ':!agentory/threads'` names `screenshots-views.ts` alone |
+| The broad gate ran at a commit that only this work item's records follow | `trail/gate.md`, newest block `run: 47c1ffb9 against 9d668096` | `git merge-base --is-ancestor 47c1ffb9 HEAD`; `git log --ignore-submodules=none --no-merges --name-only 47c1ffb9..HEAD ^9d668096` | holds (`executed`): ancestor, and the one commit after it, `f9a0ce08`, changes `gaps.md` and `trail/gate.md` of this work item alone. No line of the file names a file `failing in one run of two` |
+| `gaps.md` row 1 names the gate's newest run | `f9a0ce08`'s change to `gaps.md` | read it against `trail/gate.md` | holds (`read`): the row names `47c1ffb9` against `9d668096`, and `trail/gate.md`'s newest block names the same. No other record of the work item states the base's commit as current: `git grep -n "5f460565\|9d668096"` over its directory prints only the gate's run blocks, that row and the earlier inspection blocks |
+| The rounds and confirmations hold against the new base, and the inspection lapsed only by the branch's own record commit | the chain check | the plugin's `chain_check.py --baseline 9d668096 --root <worktree> --inspecting`, and the same run of this tree's `pr-check/skills/code-review/scripts/chain_check.py`, with `PYTHONDONTWRITEBYTECODE=1` | holds (`executed`): both exit 0. They name no round record and no `confirms:` owed. Each names `inspection.md` alone, lapsed at `gaps.md` by `f9a0ce08`, which this block answers. Neither names the merge, so this tree's check keeps the inspection across a merge git made, as #536 asks |
+| The body file is `pr.md` above the records' heading and the records' copy below it | the rewritten body file the prompt names | `agentic pr-body <item> --body <file> --base 9d668096 --check` | holds (`executed`): exit 0, `matches` |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as in runs 1 and 2 | the issue and HEAD; the merge touched no path the frame names | none |
+| the build | as in runs 1 and 2; no commit of the branch's own after `4fd77c1c` changes code | HEAD, and the merge's empty resolution | none |
+| the last round | round 3, as in run 2 | HEAD: the merge after its target has no resolution, so no round is owed | none |
+| the changelog | unchanged since run 1 | HEAD | none |
+| the orchestrator's part of the pull request body | `pr.md`, unchanged since run 2; `gaps.md` row 1 names the gate's run at `47c1ffb9` against `9d668096` | `trail/gate.md` and the list `pr.md` owes | none |
+
+```iadd
+target: f9a0ce085fd6b53fbd2cd0c4bf4322d5e8ff492f against 9d668096b2e1a8a9ea52ddc0281340e0c74c5ee1
+Verdict: cleared
+```
