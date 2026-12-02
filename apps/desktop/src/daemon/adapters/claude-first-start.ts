@@ -114,11 +114,11 @@ export function planFirstStart(accountDir: string, ownStateFile: string | null):
   return { write: { file, read, text: JSON.stringify({ ...state, [FIRST_START_MARK]: true }, null, 2) } };
 }
 
-/** Whether the file still stands as a file with the size and the modification time it was read with. */
+/** Whether something still stands at the file's path with the size and the modification time the file was read with. The rename replaces what stands there, a link among it, and writes through nothing. */
 function unchanged(file: string, read: Stats): boolean {
   try {
     const now = lstatSync(file);
-    return now.isFile() && now.size === read.size && now.mtimeMs === read.mtimeMs;
+    return now.size === read.size && now.mtimeMs === read.mtimeMs;
   } catch {
     return false;
   }
