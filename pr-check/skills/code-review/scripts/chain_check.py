@@ -2153,11 +2153,25 @@ def newest_verdict(root, item):
 def _said(block, keys):
     """KEYS of BLOCK as a sentence names them: each `key value` line, or
     `no key line` where the block holds none."""
-    words = [
-        f"`{key} {block.fields[key].value}`" if key in block.fields else f"no `{key}` line"
-        for key in keys
-    ]
+    words = []
+    for key in keys:
+        held = FIELDS.lines(block, key)
+        words.extend(f"`{key} {field.value}`" for field in held)
+        if not held:
+            words.append(f"no `{key}` line")
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def _values(block):
+    """The values of each key BLOCK holds, in line order: a list of one for a
+    key held once, a list of every line for a key held any number of."""
+    return {key: [field.value for field in FIELDS.lines(block, key)] for key in block.fields}
+
+
+def _first_difference(got, want):
+    """The index of the first value where the lists GOT and WANT differ, the
+    length of the shorter one where one is a prefix of the other."""
+    return next((at for at, pair in enumerate(zip(got, want)) if pair[0] != pair[1]), min(len(got), len(want)))
 
 
 def body(root, items, text, why):
@@ -2173,9 +2187,9 @@ def body(root, items, text, why):
     lines between the markers are read through `lib/fields.py` with the
     grammar of an inspection, and refused, naming the body's line: a line the
     reader refuses, a section with no verdict block or with a second, and a
-    block whose keys and values are those of no item's newest verdict block,
-    named at its first line that differs, or at its opening fence where that
-    line is missing. A refusal stands on the work item's directory where
+    block whose keys and values, each `confirms:` line in its order, are those
+    of no item's newest verdict block, named at its first line that differs,
+    or at its opening fence where that line is missing. A refusal stands on the work item's directory where
     ITEMS holds one, and on the pull request where it holds several. The arm
     reads neither the verdict's word nor the inspector against the builders:
     the inspection arm reads both on the record. The notice of a TEXT that is
@@ -2213,23 +2227,24 @@ def body(root, items, text, why):
     if refused:
         return [(where, 0, BODY_LINE.format(line=n, why=w)) for n, w in refused], notices
     block = found.blocks[0]
-    values = {key: field.value for key, field in block.fields.items()}
+    values = _values(block)
     newest = [v for v in (newest_verdict(root, item) for item in items) if v]
     for _rel, record, _lines in newest:
-        if values == {key: field.value for key, field in record.fields.items()}:
+        if values == _values(record):
             return [], notices
     if not newest:
         line, why = first + block.line, SECTION_NO_RECORD
     else:
         rel, record = newest[0][0], newest[0][1]
         keys = [k for k in record.kind.keys if k in block.fields or k in record.fields]
-        keys = [
-            k
+        keys = [k for k in keys if _values(block).get(k) != _values(record).get(k)]
+        present = [
+            held[at].line
             for k in keys
-            if (block.fields[k].value if k in block.fields else None)
-            != (record.fields[k].value if k in record.fields else None)
+            for held in [FIELDS.lines(block, k)]
+            for at in [_first_difference(_values(block).get(k, []), _values(record).get(k, []))]
+            if at < len(held)
         ]
-        present = [block.fields[k].line for k in keys if k in block.fields]
         line = first + (present[0] if present else block.line)
         why = SECTION_DIFFERS.format(
             got=_said(block, keys), rel=rel, want=_said(record, keys)
