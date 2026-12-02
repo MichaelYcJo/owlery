@@ -42,3 +42,16 @@ The ten hosted `app` jobs of S6 are not run here, and `gaps.md` names the orches
 **The sizes.** `apps/desktop/test/built-app.ts` stands at 664 lines, grown from 572. No file grew past 700.
 
 **Another place that states the sequence.** `git grep -n -e "__beforeReload" -e "location.reload" -- apps docs` leaves `keep-awake.test.ts`, `notification-click.test.ts`, `role-bundle-app.test.ts` and `theme-controls.test.ts` with their own `__beforeReload` mark after a `Page.reload`. Probe 4 shows `Page.reload` meets no navigation error, and `frame/design.md` *Out of scope* leaves them. The list is a sample of the words, and the frame's own grep is the whole list of places that navigate.
+
+## The fix pass for the inspector's withheld reason 2 at `a1627d9a`
+
+This repair is no round finding. The inspection at `a1627d9a` withheld, in its reason 2, because the S1 case "reloads a page that is slow, again and again" passed against the old sequence in 5 of 8 re-runs, and its comment gave about one run in 80. No close block is owed.
+
+**What changed.** `apps/desktop/test/built-app-navigation.test.ts` makes 60 reloads and not 10, and its comment gives the measured rates. No other file changed, and no behaviour of `apps/desktop/test/built-app.ts` changed.
+
+**Why the number of reloads and nothing else.** Probes of the old sequence on the case's page (a scratch `test_tmp_*` file, deleted), 30 reloads each, on 2026-12-02: 6 failures at 20 times throttle, 8 at 50 times and 8 at 100 times, so the rate of the throttle does not move the chance of one failure much. A `beforeunload` handler that spins 100 ms before each reload gave 8 failures of 30 and one that spins 300 ms on an unthrottled page gave 0, so holding the navigation open that way adds nothing. The chance of one failure stays at some tenths and the inspector's runs of 10 reloads imply a lower one, so the case takes the count of reloads as the lever.
+
+**The two counts (executed), each run as `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <file> -t "slow"` in `apps/desktop`, taking its turn in the launcher.**
+
+- The old sequence: a copy of the case file with `await app.reload(SHOWN, SHOWN_WHAT);` replaced by `await app.evaluate("void (window.__builtAppLeaving = true, location.reload())"); await app.until(...)`, run 10 times. It failed 10 of 10, each time with `Inspected target navigated or closed` in the log. The copy is deleted.
+- The case at HEAD with 60 reloads: 5 runs, 5 passed, each in about 23 to 26 s.

@@ -7,8 +7,8 @@ const SHOWN = `${SCREEN_IN_FRONT} !== undefined`;
 const SHOWN_WHAT = "the page loaded again, with a screen in front";
 /** How much slower than the Mac's own the page's main thread runs where a case slows it, as the hosted runner's page runs under its load. A reload sent as `location.reload()` in an evaluate and polled at once failed 14 times in 40 at this rate (issue #636). */
 const THROTTLE = 20;
-/** The reloads the case of the slow page makes. At 14 failures in 40 for each reload, the old sequence passes all of them in about one run in 80. */
-const RELOADS = 10;
+/** The reloads the case of the slow page makes. The old sequence, `location.reload()` in an evaluate and a poll at once, failed at 6, 8 and 8 of 30 reloads on this page throttled 20, 50 and 100 times, and passed all 10 reloads of an earlier version of this case in 5 of 8 runs. With 60 reloads it failed this case in 10 of 10 runs, and the case passed in 5 of 5 runs against `reload` (2026-12-02, issue #636). */
+const RELOADS = 60;
 
 describe("the built app's harness where the window's page navigates", { timeout: 120_000 }, () => {
   // The app the cases of the terminal files start, with a pane open: a page as heavy as theirs is the one the slow reload failed on.
