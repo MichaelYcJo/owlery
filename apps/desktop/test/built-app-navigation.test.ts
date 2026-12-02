@@ -18,7 +18,7 @@ describe("the built app's harness where the window's page navigates", { timeout:
 
   /** The body of the slow page's case, which outlasts the case where Vitest ends it at its timeout. */
   let slowReloads: Promise<void> | undefined;
-  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body starts no reload once its case's signal is aborted, and this waits for it to end, its throttle set back to 1 included. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`. The body that ran out of time has one reload out, which waits 15 s at most.
+  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body starts no reload past `RELOADING_MS`, which has passed by the group's timeout, and this waits for it to end, its throttle set back to 1 included. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`. The body that ran out of time has one reload out, which waits 15 s at most.
   afterEach(async () => {
     await slowReloads?.catch(() => undefined);
     slowReloads = undefined;
@@ -39,17 +39,17 @@ describe("the built app's harness where the window's page navigates", { timeout:
     }
   }
 
-  it("reloads a page that is slow, again and again, and no call fails because of the reload it asked for", ({ signal }) => {
-    slowReloads = reloadSlowly(signal);
+  it("reloads a page that is slow, again and again, and no call fails because of the reload it asked for", () => {
+    slowReloads = reloadSlowly();
     return slowReloads;
   });
 
-  /** The slow page's case: reloads the page throttled `THROTTLE` times, `RELOADS` times or for `RELOADING_MS`, whichever ends first, and starts no reload once `signal` is aborted. */
-  async function reloadSlowly(signal: AbortSignal): Promise<void> {
+  /** The slow page's case: reloads the page throttled `THROTTLE` times, `RELOADS` times or for `RELOADING_MS`, whichever ends first. */
+  async function reloadSlowly(): Promise<void> {
     const deadline = Date.now() + RELOADING_MS;
     await app.cdp("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
     try {
-      for (let reload = 1; reload <= RELOADS && Date.now() < deadline && !signal.aborted; reload += 1) {
+      for (let reload = 1; reload <= RELOADS && Date.now() < deadline; reload += 1) {
         await app.evaluate(`window.__beforeThisReload = ${reload}`);
         await app.reload(SHOWN, SHOWN_WHAT);
         // Each reload ends on a document the old page's marks are not in, which shows a screen.
