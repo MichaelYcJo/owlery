@@ -68,7 +68,7 @@ export interface ChainRunUses {
   /** The acts of other subjects the chain's run calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "works">;
   route: Pick<RouteSubject, "commitRouteChange" | "routeModelsOf">;
-  record: Pick<RecordSubject, "readRecord" | "flushTimes" | "leftStep">;
+  record: Pick<RecordSubject, "readRecord" | "flushTimes" | "leftStep" | "withdrawn">;
   word: Pick<WordSubject, "inWorktree">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
@@ -606,7 +606,11 @@ export class ChainRunSubject {
       if (written === undefined) throw new ChainStop("its settlement was not written into the work item's record of decisions");
       const text = closed(written.id);
       // The subject is the judgments' own, which `chain/record-names.ts#isRecordSubject` reads as a commit of the records alone.
-      await this.chainCommit(item, directory, [roundPath, record], `chore: record the orchestrator's judgment after round ${String(step.round)}`, { write: () => writeRecordFile(item.worktree, roundPath, text), refused, left });
+      // A commit that fails leaves the files written, and the stage asked again writes its own decision, so this one goes with the failure.
+      await this.chainCommit(item, directory, [roundPath, record], `chore: record the orchestrator's judgment after round ${String(step.round)}`, { write: () => writeRecordFile(item.worktree, roundPath, text), refused, left }).catch((error: unknown) => {
+        this.record.withdrawn(item.id, { decisions: [written.id], steps: [] });
+        throw error;
+      });
     });
   }
 
@@ -680,6 +684,7 @@ export class ChainRunSubject {
     await this.runStage(item.id, "ruling", asked === "build" ? 0 : round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
       const rulings = rulingsOf(answer, asks.length, defers);
       const unwritten = new ChainStop("its rulings were not written into the work item's record of decisions");
+      const ids = { decisions: [] as number[], steps: [] as number[] };
       for (const ruling of rulings) {
         const written =
           ruling.is === "step"
@@ -688,8 +693,13 @@ export class ChainRunSubject {
               ? this.decided(item.id, { kind: "route", says: carriedDecided(asks[ruling.question - 1]?.asks ?? ""), grounds: ruling.grounds, heavy: carriedHeavy(), by: ORCHESTRATOR.role })
               : this.decided(item.id, { kind: ruling.is, says: ruling.decided, grounds: ruling.grounds, heavy: ruling.heavy, by: ORCHESTRATOR.role });
         if (written === undefined) throw unwritten;
+        (ruling.is === "step" ? ids.steps : ids.decisions).push(written.id);
       }
-      await this.chainCommit(item, directory, [record], subject, { refused, left });
+      // An inspector's question is asked again where its ruling's commit failed, since the order reads the ruling from the commit subjects, so the decisions of that failure go with it. The other askers are not asked again, and the next commit carries what they wrote.
+      await this.chainCommit(item, directory, [record], subject, { refused, left }).catch((error: unknown) => {
+        if (asked === "inspection") this.record.withdrawn(item.id, ids);
+        throw error;
+      });
     });
   }
 

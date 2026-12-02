@@ -8,6 +8,7 @@
 // its commit stand in `daemon-chain-run.ts#ChainRunSubject.runSettlement`.
 // It starts no process and reads no file.
 import type { LedgerEntry } from "../../shared/protocol-ledger";
+import { STATE_TEXT_CHARS } from "../daemon-text";
 import { RECORD_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
 import { ROUND_RECORD, SETTLEMENT_BLOCK, assemble, field } from "../record-blocks";
@@ -146,9 +147,18 @@ export function settlementDecided(round: number, settled: readonly Pick<Settled,
   return `Round ${String(round)}'s open findings are settled: ${listedWords(settled.map(({ finding, settles }) => `${named(round, finding)} ${settles}`))}.`;
 }
 
-/** The decision's `grounds:` line: each finding's grounds under its name, joined by `; `. */
+/**
+ * The decision's `grounds:` line: each finding's grounds under its name,
+ * joined by `; `. Where the line would pass what the record of decisions
+ * keeps of a text (`daemon-text.ts#STATE_TEXT_CHARS`), each finding's grounds
+ * are cut to an even share of the room the names leave, so the record's cut
+ * takes no finding's name off the line.
+ */
 export function settlementGrounds(round: number, settled: readonly Settled[]): string {
-  return settled.map(({ finding, grounds }) => `${named(round, finding)}: ${grounds}`).join("; ");
+  const names = settled.map(({ finding }) => `${named(round, finding)}: `);
+  const room = STATE_TEXT_CHARS - names.reduce((sum, name) => sum + name.length, 0) - "; ".length * Math.max(0, settled.length - 1);
+  const share = Math.max(0, Math.floor(room / Math.max(1, settled.length)));
+  return settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ");
 }
 
 /** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. */

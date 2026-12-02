@@ -3,7 +3,7 @@
 // record the check would refuse, a fix pass held to its record, and the
 // orchestrator's judgments. Every session runs on the fake adapter, on a
 // temporary repository, and no case starts an agent.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { roundRecordOf } from "../src/daemon/chain/answers";
@@ -18,7 +18,7 @@ import { stepOwed } from "../src/daemon/chain/step";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
-import { builds, framedForBuild, planOf, askBlock, closeBlock, closeFinding, closedRecord, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, givenSettlement, inspectionWith, judges, noted, proofs, roles, round, roundRecord, rulingBlock, settlementBlock, REVIEW_ALONE } from "./chain-roles";
+import { builds, framedForBuild, planOf, askBlock, closeBlock, closeFinding, closedRecord, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, inspectionWith, judges, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -31,6 +31,7 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
+const gatedWork = world(() => stageWorld("gated"));
 
 // Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
 describe("a work item's chain", { timeout: 60_000 }, () => {
@@ -617,6 +618,18 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 });
 
 // The standing reads the record of decisions from the worktree and the round records at the head, so a settlement decided and not yet committed is none.
+/** Installs a `commit-msg` hook that refuses the first commit whose subject is `subject`, once. */
+function refuseOnce(worktree: string, subject: string): void {
+  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
+  const marker = join(hooks, "refuse-once");
+  const wanted = join(hooks, "refuse-subject");
+  writeFileSync(marker, "x");
+  writeFileSync(wanted, `${subject}\n`);
+  const hook = join(hooks, "commit-msg");
+  writeFileSync(hook, `#!/bin/sh\nif [ -f "${marker}" ] && head -n 1 "$1" | grep -qxFf "${wanted}"; then rm -f "${marker}"; echo "the hook refuses" >&2; exit 1; fi\nexit 0\n`);
+  chmodSync(hook, 0o755);
+}
+
 describe("a settlement as the standing reads it", { timeout: 60_000 }, () => {
   it("stands only once the head's round record closes what it rejects and defers, so a chain cut between the decision's write and the commit asks the settlement again (#538 scenario 9)", async () => {
     const made = temporaryRepository();
@@ -673,5 +686,49 @@ describe("an inspector's verdict as the standing reads whether it is ruled on", 
     write(made.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "answered", decided: "It may.", grounds: "The frame says so.", by: "orchestrator" }));
     commitAll(made.repo, INSPECTION_RULING_SUBJECT);
     expect(await read()).toEqual([["undecided"], false, "inspect"]);
+  });
+});
+
+describe("a decision whose commit failed", { timeout: 120_000 }, () => {
+  const recordAtHead = (worktree: string) => readDecisionRecord(git(worktree, "show", `HEAD:${DIRECTORY}/decisions.md`));
+  const rested = async (c: Awaited<ReturnType<typeof standing>>["c"], id: number) =>
+    c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain !== undefined && chain !== null && chain.state !== "running" ? chain : undefined;
+    });
+
+  it("is taken out of the record of decisions with the stage's failure, so the settlement the next start asks again leaves one decision, and a stale `heavy:` line reaches no pull request (#538 round 1, finding 1)", async () => {
+    let answers = 0;
+    const orchestrator = (prompt: string): string => (prompt.startsWith("The settlement after") ? settlementBlock(1, (answers += 1) === 1 ? "defer" : "reject", `Answer ${String(answers)}.`) : judges(prompt));
+    const proofer = (given: { round: number; heading: string; target: string }): string => (given.round === 1 ? proofs(given) : roundRecord(given.heading, given.target, given.round <= 2 ? [1] : [], [`round-${String(given.round - 1)}#1`]));
+    const { adapter } = noted(roles({ proofer, orchestrator }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, roundsCeiling: 2 });
+    const a = workItems[0]!;
+    refuseOnce(a.worktree, "chore: record the orchestrator's judgment after round 2");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toContain("was written and not committed");
+    expect(existsSync(join(a.worktree, DIRECTORY, "decisions.md")) ? readDecisionRecord(readFileSync(join(a.worktree, DIRECTORY, "decisions.md"), "utf8")).decisions : []).toEqual([]);
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    await rested(c, a.id);
+    expect(recordAtHead(a.worktree).decisions.map(({ id, decided, heavy }) => [id, decided, heavy])).toEqual([[1, "Round 2's open findings are settled: round-2#1 reject.", null]]);
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/rounds/round-2.md`)).toContain("verdict: rejected");
+  });
+
+  it("is taken out of the record likewise where it is the ruling on an inspector's question, so the question the next start rules on again holds one decision and one carried question (#538 round 1, finding 1)", async () => {
+    const question = (run: number): string => `Does run ${String(run)} read the frame as the build does?`;
+    const inspector = (given: { run: number; heading: string; target: string }): string => runSection(given, given.run <= 3 ? `undecided question: ${question(given.run)}` : "cleared");
+    const orchestrator = (prompt: string): string => (prompt.includes("step or defer>") ? deferBlock(1, "Neither the frame nor a policy says.") : judges(prompt));
+    const { adapter } = noted(roles({ proofer: clean, inspector, orchestrator }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    refuseOnce(a.worktree, "chore: record the orchestrator's ruling on the inspector's question");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toContain("was written and not committed");
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    await rested(c, a.id);
+    expect(recordAtHead(a.worktree).decisions.map(({ id, kind }) => [id, kind])).toHaveLength(3);
+    expect(recordAtHead(a.worktree).decisions.filter(({ decided }) => decided.startsWith("The inspector's question is carried to the person: "))).toHaveLength(1);
   });
 });

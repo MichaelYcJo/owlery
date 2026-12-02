@@ -8,6 +8,7 @@
 // of it in `chain-judgments.test.ts`.
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
+import { STATE_TEXT_CHARS, cutText } from "../src/daemon/daemon-text";
 import { SETTLES, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
 import type { Settled } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
@@ -150,6 +151,18 @@ describe("what the daemon records of a settlement", () => {
     const block = { id: 9, kind: "route" as const, decided: settlementDecided(6, settled), grounds: settlementGrounds(6, settled) };
     expect(settlementsOf([block])).toEqual([{ id: 9, round: 6, settled }]);
     expect(settlementsOf([{ ...block, decided: settlementDecided(6, [settled[0]!]), grounds: settlementGrounds(6, [settled[0]!]) }])).toEqual([{ id: 9, round: 6, settled: [settled[0]] }]);
+  });
+
+  it("keeps each finding's name and a share of its grounds in a line the record's cut of a text would take whole, so no finding reads back with no grounds (#538 round 1, finding 2)", () => {
+    const long: Settled[] = [1, 2, 3, 4, 5, 6].map((finding) => ({ finding, settles: "fix", grounds: `${"The code at apps/desktop/src/daemon/x.ts says the guard holds; ".repeat(6)}finding ${String(finding)} ends here` }));
+    const line = settlementGrounds(3, long);
+    expect(line.length).toBeLessThanOrEqual(STATE_TEXT_CHARS);
+    const decided = "Round 3's open findings are settled: round-3#1 fix, round-3#2 fix, round-3#3 fix, round-3#4 fix, round-3#5 fix and round-3#6 fix.";
+    const read = settlementsOf([{ id: 1, kind: "route", decided, grounds: cutText(line) }]);
+    expect(read[0]?.settled.map(({ finding }) => finding)).toEqual([1, 2, 3, 4, 5, 6]);
+    for (const { grounds } of read[0]?.settled ?? []) expect(grounds.startsWith("The code at apps/desktop/src/daemon/x.ts says")).toBe(true);
+    // A line that fits is kept whole.
+    expect(settlementGrounds(3, [long[0]!])).toBe(`round-3#1: ${long[0]!.grounds}`);
   });
 
   it("reads no settlement from a decision of another kind or sentence, nor one whose findings name another round", () => {
