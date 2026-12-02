@@ -44,13 +44,11 @@ No path of this work's code changed after `7e814208`. Under `apps/desktop/test`,
 
 ```iadd
 target: 7e81420889c35ca73cdb7141ed449660d9d2e0ec against 5caba7c8f6d370b098b88956bae4f845da82a3af
-confirms: round-1#1
 Verdict: withheld reason: the orchestrator's row of `frame/plan.md:73` (*Judgments of the run*, Q1 taken on its default) says "`pr.md` carries the issue's second *Done when* as met for `chain-judgments.test.ts` alone, citing Q1 and #630", and `pr.md` at 7e814208 quotes Q1 but names no #630, which stands in the body only in the folded copy of `gaps.md`; HEAD contradicts that record's sentence about a fact the round-1#1 fix changed, so either `pr.md` names #630 through a quote its form allows or that sentence states what `pr.md` holds
 ```
 
 ```iadd
 target: e3c2003ab6112d083517b373b3a72ec6a6a2749a against eec1b711089227fef24ab82d1d76de8b8bfaa38b
-confirms: round-1#1
 Verdict: cleared
 ```
 
