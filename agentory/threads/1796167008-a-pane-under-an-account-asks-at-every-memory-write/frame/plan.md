@@ -60,4 +60,5 @@ Read on 2026-12-02: the spawn's list of the release's open work items, the branc
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-02 | What did the reading at the spawn propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The issue's three *Done when* items stand in S1, S2, S3 and S5 and in H2's real pane cases; the one departure from the issue's direction, the variable in place of `autoMemoryDirectory`, stands in `frame/questions.md` Q1 with its default, and the narrowing of the second item stands in *Scope* Out. | The frame at `84137034`; issue #533 | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*, AgenticSeal 0.46.0 |
+| 2026-12-02 | Which candidates of *What the daemon could do beyond the issue* does this work take? None: the shell pane's variable is left out, since a `claude` a person types in a shell pane runs with the person at it, and the owner's word that this work answers is about a run left to itself. The other four are filed as #637, #638, #639 and #640. | `frame/design.md` *What the daemon could do beyond the issue*; `routing.md` *Why this way* | `CLAUDE.md` *Framing and research* |
