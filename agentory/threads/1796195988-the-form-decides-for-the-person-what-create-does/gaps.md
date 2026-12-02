@@ -4,12 +4,14 @@
 
 | Item | Who must answer |
 |---|---|
-| The 98 files of the layers `logic`, `process` and `pty` that the listing for the phase's paths printed, at the head after the last two commits of phase 1, which change `apps/desktop/src/renderer/form.ts` and its comments; they passed at an earlier commit of the phase | The orchestrator, whose broad gate runs the suite once at the head the inspection reads (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
-| The screenshot run of `frame/design.md` S11 and the shots in `screenshots/`, which phase 2 takes | The crafter of phase 2 |
-| The second start of the app on the very same user data folder: the run on the real path started it on a byte copy of the file the first start kept, because `BuiltApp.stop` removes the folder | The orchestrator, in the run that `frame/plan.md` phase 2's *Verified by* gives it, which starts the built app again on a user data folder it keeps |
+| closed The 98 files of the layers `logic`, `process` and `pty` that the listing for the work item's paths printed | Run by the crafter of phase 2 at the tree of `7ac05d72`: 96 files passed and 2 skipped; `trail/phases/phase-2.md` gives the command |
+| closed The screenshot run of `frame/design.md` S11 and the shots in `screenshots/` | Run by the crafter of phase 2: 18 shots, in each theme and appearance, committed; the run needed a temporary change to the view `tabs`, which the next row names |
+| closed The second start of the app on the very same user data folder | Run by the crafter of phase 2 on one folder through two starts, `trail/phases/phase-2.md` *The run on the real path* |
 | The pick that comes before the answer of the read of the remembered choice, which the form applies again when the answer comes (`readState` in `apps/desktop/src/renderer/form.ts`); no case holds a read slower than a pick | The proofer, by reading it |
 | S10, the app of an earlier build reading no `create-choice.json` and choosing the hand-over at a pick | The proofer, by reading: no earlier build runs in the suite |
+| The screenshot run over the whole list of views at the head, unchanged: it stops at the view `tabs` with "the window never showed the blue tab's menu", at `37049acc` too (issue #560); the shots here came from a run whose `tabs` view dispatched a `contextmenu` event, a change no commit holds | The work item that fixes #560, once the release branch holds its fix and this branch has merged the base; the orchestrator reads the run after that merge only if its diff touches the paths of the `screenshots` entry of `Check inputs` |
+| `OWLERY_BACKGROUND=1 pnpm run test:app` as a whole at the final head: it ran once at `7ac05d72` with one failure, the pin of the list of views in `screenshot-command.test.ts`, which was fixed and passed alone | The orchestrator, whose broad gate runs the suite once at the head the inspection reads (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
 
 ## Not done
 
-Phase 2 is not built: the Settings dialog's field "Open, with one issue picked", its Save, S6 and S11, the views and shots, and the removal of the view `hand-over`. The module `apps/desktop/src/renderer/view/create-choice.ts` holds no function of the field yet, since S6's cases are phase 2's. `docs/` is the settle's (`frame/design.md` `## Rule changes`).
+`docs/` is the settle's (`frame/design.md` `## Rule changes`): `docs/design.md` and `docs/design.ko.md` still name the view with the hand-over chosen at the pick until the settle writes the new views. The shots of the views after `tabs` that the same run drew were not committed, because this work changes none of them.
