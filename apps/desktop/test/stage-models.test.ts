@@ -1,0 +1,227 @@
+// layer: logic
+// The model each stage runs on: the person's default of each stage, which the
+// daemon keeps in `stage-models.json` of its run folder, the order of
+// precedence one function gives both launches, the Settings dialog's rows of
+// the stages with the sentence under them, and the record of the models the
+// stages ran on, from the ledger's entries. Each case that writes a file
+// writes it under a temporary folder of its own.
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, stageModelsOf } from "../src/daemon/stage-models";
+import { loadWorkflow } from "../src/daemon/workflow";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
+import { MODEL_CHOICES, type StageModels, chosenOf, settingsRows } from "../src/shared/stage-models";
+
+const BUNDLE = join(__dirname, "..", "role-bundle");
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+/** A run folder of the case's own. */
+function runFolder(): string {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-stage-models-")));
+  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
+
+/** What the store reads of each stage, in the order of `ROLE_STAGES`. */
+const read = (store: StageModelsStore) => ROLE_STAGES.map(({ stage }) => [stage, store.get(stage)]);
+
+describe("the person's default model of each stage", () => {
+  it("is the four aliases, in the order a menu offers them", () => {
+    expect(MODEL_CHOICES).toEqual(["fable", "opus", "sonnet", "haiku"]);
+  });
+
+  it("reads a key for each stage that holds a choice, and reads a key that names no stage, and a value that is no choice, as no default for that stage (scenario 2)", () => {
+    const runDir = runFolder();
+    writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet", review: "opus", inspection: "gpt", judgment: 4 }));
+    expect(read(new StageModelsStore(runDir))).toEqual([
+      ["frame", null],
+      ["build", null],
+      ["round", "sonnet"],
+      ["fix-pass", null],
+      ["inspection", null],
+      ["judgment", null],
+    ]);
+  });
+
+  it("reads a file that holds no object, or no JSON, and no file at all, as no default for any stage", () => {
+    const none = ROLE_STAGES.map(({ stage }) => [stage, null]);
+    expect(read(new StageModelsStore(runFolder()))).toEqual(none);
+    expect(read(new StageModelsStore(undefined))).toEqual(none);
+    for (const text of ["null", "[]", '["round"]', '"sonnet"', "7", "{", ""]) {
+      const runDir = runFolder();
+      writeFileSync(join(runDir, STAGE_MODELS_FILE), text);
+      expect(read(new StageModelsStore(runDir)), text).toEqual(none);
+    }
+  });
+
+  it("writes the whole file at each change, readable by the user alone, in the order of the stages, takes the key out at null, and the next store reads what was written", () => {
+    const runDir = runFolder();
+    const store = new StageModelsStore(runDir);
+    store.set("inspection", "fable");
+    store.set("round", "sonnet");
+    const file = join(runDir, STAGE_MODELS_FILE);
+    expect(readFileSync(file, "utf8")).toBe('{"round":"sonnet","inspection":"fable"}');
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    store.set("round", null);
+    expect(readFileSync(file, "utf8")).toBe('{"inspection":"fable"}');
+    expect(read(new StageModelsStore(runDir))).toEqual([
+      ["frame", null],
+      ["build", null],
+      ["round", null],
+      ["fix-pass", null],
+      ["inspection", "fable"],
+      ["judgment", null],
+    ]);
+  });
+
+  it("holds a value before it writes it, so a write that throws leaves the store with it, and keeps it in memory alone given no run folder", () => {
+    const runDir = runFolder();
+    // A folder where the file would stand: the store reads it as no default, and its write cannot rename the file onto it.
+    mkdirSync(join(runDir, STAGE_MODELS_FILE, "inside"), { recursive: true });
+    const store = new StageModelsStore(runDir);
+    expect(() => store.set("round", "haiku")).toThrow();
+    expect(store.get("round")).toBe("haiku");
+    const memory = new StageModelsStore(undefined);
+    memory.set("judgment", "sonnet");
+    expect(memory.get("judgment")).toBe("sonnet");
+  });
+
+  it("gives the stages as a client reads them: each pair in the order of ROLE_STAGES, the person's default, and the workflow's model, or null where no workflow was read", () => {
+    const store = new StageModelsStore(undefined);
+    store.set("round", "sonnet");
+    expect(stageModelsOf(store, loadWorkflow(BUNDLE))).toEqual({
+      stages: [
+        { pair: { role: "framer", stage: "frame" }, personal: null, workflow: "opus" },
+        { pair: { role: "crafter", stage: "build" }, personal: null, workflow: "opus" },
+        { pair: { role: "proofer", stage: "round" }, personal: "sonnet", workflow: "opus" },
+        { pair: { role: "crafter", stage: "fix-pass" }, personal: null, workflow: "opus" },
+        { pair: { role: "inspector", stage: "inspection" }, personal: null, workflow: "opus" },
+        { pair: { role: "orchestrator", stage: "judgment" }, personal: null, workflow: "opus" },
+      ],
+    });
+    expect(stageModelsOf(store, null).stages.map(({ workflow }) => workflow)).toEqual([null, null, null, null, null, null]);
+  });
+});
+
+describe("the model a stage runs on", () => {
+  it("is the first of the work item's choice, the person's default and the stage's model that names one, and the CLI's own default after them, each with the rung it came from (scenario 3)", () => {
+    const opus = { model: "opus" };
+    const none = { model: null };
+    expect(modelFor(opus, "sonnet", "haiku")).toEqual({ model: "sonnet", from: "routing" });
+    expect(modelFor(none, "sonnet", null)).toEqual({ model: "sonnet", from: "routing" });
+    expect(modelFor(opus, null, "haiku")).toEqual({ model: "haiku", from: "person" });
+    expect(modelFor(none, null, "haiku")).toEqual({ model: "haiku", from: "person" });
+    expect(modelFor(opus, null, null)).toEqual({ model: "opus", from: "workflow" });
+    expect(modelFor({ model: "claude-opus-5-5" }, null, null)).toEqual({ model: "claude-opus-5-5", from: "workflow" });
+    expect(modelFor(none, null, null)).toEqual({ model: null, from: "cli" });
+  });
+});
+
+describe("the record of the models the stages ran on", () => {
+  const PROOFER = { role: "proofer", stage: "round" } as const;
+  const CRAFTER = { role: "crafter", stage: "fix-pass" } as const;
+  /** An entry of a work item's stage, launched on `model`, that finished at the cost given, or with no usage where the cost is undefined. */
+  const ran = (workItemId: number, pair: RoleStage, round: number, model: string | null, costUsd?: number | null, more: Partial<LedgerEntry> = {}): LedgerEntry => ({
+    workItemId,
+    repo: "/repos/project",
+    branch: "owlery/work",
+    stage: pair,
+    chain: { kind: pair.stage === "round" ? "round" : "fix-pass", round },
+    startedAt: 1000,
+    endedAt: 2000,
+    state: "finished",
+    stopped: null,
+    usage: costUsd === undefined ? null : { costUsd, converted: true, models: [] },
+    account: null,
+    model,
+    ...more,
+  });
+
+  it("holds a line for each stage and model, in the order of ROLE_STAGES, with its runs, the runs that failed or were stopped, the mean cost of the runs that carried one and whether it is converted, and for the round the work items whose every round ran on that model with the mean of their highest round; and counts the entries of a stage that named no model (scenario 9)", () => {
+    const entries: LedgerEntry[] = [
+      ran(1, PROOFER, 1, "opus", 1.0),
+      ran(1, CRAFTER, 1, "opus", 0.5),
+      ran(1, PROOFER, 2, "opus", 0.6),
+      ran(2, PROOFER, 1, "opus", 0.8),
+      ran(2, CRAFTER, 1, "opus", 0.1, { state: "failed" }),
+      ran(3, PROOFER, 1, "sonnet", 0.2),
+      ran(3, CRAFTER, 1, "sonnet", undefined, { state: "failed", stopped: "limit" }),
+      ran(3, PROOFER, 2, "sonnet", 0.3),
+      ran(3, PROOFER, 3, "sonnet", null),
+      // A work item one of whose rounds named no model counts for no model's work items.
+      ran(4, PROOFER, 1, "opus", 0.4),
+      ran(4, PROOFER, 2, null, 0.4),
+      // The broad gate runs no model, and an entry with no stage is no stage's.
+      { ...ran(4, PROOFER, 2, null), stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 2 } },
+      { ...ran(5, PROOFER, 1, null), stage: null, chain: null },
+    ];
+    expect(modelRecord(entries)).toEqual({
+      record: [
+        { stage: "round", model: "opus", runs: 4, stopped: 0, meanCostUsd: 0.7, converted: true, workItems: 2, meanRounds: 1.5 },
+        { stage: "round", model: "sonnet", runs: 3, stopped: 0, meanCostUsd: 0.25, converted: true, workItems: 1, meanRounds: 3 },
+        { stage: "fix-pass", model: "opus", runs: 2, stopped: 1, meanCostUsd: 0.3, converted: true },
+        { stage: "fix-pass", model: "sonnet", runs: 1, stopped: 1, meanCostUsd: null, converted: false },
+      ],
+      unnamed: 1,
+    });
+  });
+
+  it("is empty for a ledger with no entry, and gives a round line no mean of rounds where no work item ran every round on its model", () => {
+    expect(modelRecord([])).toEqual({ record: [], unnamed: 0 });
+    expect(modelRecord([ran(1, PROOFER, 1, "opus", 0.5), ran(1, PROOFER, 2, "sonnet", 0.5)]).record).toEqual([
+      { stage: "round", model: "opus", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, workItems: 0, meanRounds: null },
+      { stage: "round", model: "sonnet", runs: 1, stopped: 0, meanCostUsd: 0.5, converted: true, workItems: 0, meanRounds: null },
+    ]);
+  });
+});
+
+describe("the Settings dialog's rows of the stages", () => {
+  const models = (personal: (string | null)[], workflow: (string | null)[]): StageModels => ({
+    stages: ROLE_STAGES.map((pair, index) => ({ pair, personal: (personal[index] ?? null) as never, workflow: workflow[index] ?? null })),
+  });
+
+  it("names each stage, offers the four choices, stands on the person's default or the workflow's model, and has `Use the default` move it to the workflow's (the words of scenario 10)", () => {
+    const { rows, says } = settingsRows(models([null, null, "sonnet", null, null, null], ["opus", "opus", "opus", "opus", "opus", "opus"]));
+    expect(rows.map(({ label, value, defaultValue, followsDefault }) => [label, value, defaultValue, followsDefault])).toEqual([
+      ["Frames", "opus", "opus", true],
+      ["Builds", "opus", "opus", true],
+      ["Review rounds", "sonnet", "opus", false],
+      ["Fix passes", "opus", "opus", true],
+      ["Inspection", "opus", "opus", true],
+      ["Judgments between rounds", "opus", "opus", true],
+    ]);
+    for (const row of rows) expect(row.options.map(({ label }) => label), row.label).toEqual(["Fable", "Opus", "Sonnet", "Haiku"]);
+    expect(rows[0]?.options.map(({ value }) => value)).toEqual(["fable", "opus", "sonnet", "haiku"]);
+    // Every stage's workflow model is one choice, so the sentence names it.
+    expect(says).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A work item's routing can choose another model for any of its stages.");
+  });
+
+  it("offers first, where the workflow's model is none of the choices, the model's name as the file states it, or Claude Code's default where the file names none, and then names no model in the sentence", () => {
+    const { rows, says } = settingsRows(models([null, null, null, "haiku", null, null], ["opus", "opus", "claude-opus-5-5", null, "opus", "opus"]));
+    expect(rows.map(({ options }) => options[0]?.label)).toEqual(["Fable", "Fable", "claude-opus-5-5", "Claude Code's default", "Fable", "Fable"]);
+    expect(rows.map(({ value, defaultValue }) => [value, defaultValue])).toEqual([
+      ["opus", "opus"],
+      ["opus", "opus"],
+      ["", ""],
+      ["haiku", ""],
+      ["opus", "opus"],
+      ["opus", "opus"],
+    ]);
+    expect(says).toBe("Each stage runs on the model set here, and on the Owl Chain's own where none is set. A work item's routing can choose another model for any of its stages.");
+    // Two stages whose workflows name two choices name none either.
+    expect(settingsRows(models([], ["opus", "opus", "opus", "sonnet", "opus", "opus"])).says).toBe(says);
+  });
+
+  it("reads a menu's value as the choice it names, the option that follows the workflow as null, and any other value as it stands, for the daemon to refuse", () => {
+    expect(MODEL_CHOICES.map((choice) => chosenOf(choice))).toEqual(MODEL_CHOICES);
+    expect(chosenOf("")).toBeNull();
+    expect(chosenOf("gpt")).toBe("gpt");
+  });
+});

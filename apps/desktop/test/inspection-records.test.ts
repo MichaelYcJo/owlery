@@ -2,8 +2,10 @@
 // The text of the two records the daemon writes at the end of a chain: the
 // broad gate's runs in `trail/gate.md` and the inspector's verdicts in
 // `inspection.md`. The module reads no file, so each case hands it a text. The
-// pull request check's reading of the same records is `test/pr-check.test.ts`'s
-// and `test/record-blocks.test.ts`'s.
+// pull request check's reading of the same records stands in
+// `test/pr-check.test.ts`, `test/pr-check-gate.test.ts`,
+// `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
+// `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
 import { GATE_FILE, INSPECTION_FILE, gateText, inspectionText, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
@@ -51,6 +53,19 @@ describe("the text of a gate record", () => {
     expect(() => gateText(verdict, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 2: `target: ");
     const open = `# Broad gate: 1-x\n\n${F}\nnever closed\n`;
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
+  });
+
+  it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {
+    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    const notes = "The file `a.test.ts` failed in the whole run and passed alone.\nThe file `b.test.ts` too.";
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, "The earlier run failed.", `${notes}\n\n\r\n`)).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\n${notes}\n\n${block}`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, notes)).toBe(`# Broad gate: 1-x\n\n${notes}\n\n${block}`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "\n\n")).toBe(gateText(null, "1-x", { head: HEAD, base: BASE }));
+  });
+
+  it("appends nothing where the reader refuses a line of the notes, and names the notes and the line, and refuses notes that hold a run block, which Owlery alone writes (H3)", () => {
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.\n<!-- hidden -->\n")).toThrow("the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`");
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, `${F}iadd\nrun: ${LATER} against ${BASE}\n${F}\n`)).toThrow("the notes the broad gate's command left hold a run block, line 1, and Owlery alone writes a run");
   });
 
   it("appends nothing to a record under whose last lines the reader would not read the run", () => {
@@ -136,6 +151,35 @@ describe("an inspector's section of the inspection", () => {
     const original = answered(1, `target: ${TARGET}`, "original: 89abcde", "Verdict: cleared");
     expect(sectionOf(original, { run: 1, target: TARGET })).toBe(original);
   });
+
+  it("takes a cleared verdict that confirms each finding owed a confirmation, and a confirms line of a records-only fix, which no line is owed (S1, S5)", () => {
+    const given = { run: 1, target: TARGET, owed: ["round-2#1"], confirmable: ["round-2#1", "round-2#3"] };
+    const confirmed = answered(1, `target: ${TARGET}`, "confirms: round-2#1", "Verdict: cleared");
+    expect(sectionOf(confirmed, given)).toBe(confirmed);
+    const both = answered(1, `target: ${TARGET}`, "confirms: round-2#1", "confirms: round-2#3", "Verdict: cleared");
+    expect(sectionOf(both, given)).toBe(both);
+    // Where none is owed, a cleared verdict holds no confirms line, as before.
+    expect(sectionOf(SECTION, { ...given, owed: [] })).toBe(SECTION);
+  });
+
+  it("refuses a cleared verdict that leaves a finding owed a confirmation unconfirmed, and a confirms line that names no finding of the last record closed fixed, and takes a withheld or undecided verdict that confirms some and not others (S6)", () => {
+    const given = { run: 1, target: TARGET, owed: ["round-2#1", "round-2#2"], confirmable: ["round-2#1", "round-2#2"] };
+    expect(() => sectionOf(answered(1, `target: ${TARGET}`, "confirms: round-2#1", "Verdict: cleared"), given)).toThrow(
+      "its verdict reads `cleared` and holds no `confirms:` line for `round-2#2`, which the prompt named as owed a confirmation: a `cleared` verdict confirms each, and a finding the inspector does not confirm is named in a `withheld` reason",
+    );
+    expect(() => sectionOf(SECTION, given)).toThrow("holds no `confirms:` line for `round-2#1`, `round-2#2`, which the prompt named");
+    for (const stray of ["round-2#4", "round-1#1"]) {
+      expect(() => sectionOf(answered(1, `target: ${TARGET}`, "confirms: round-2#1", `confirms: ${stray}`, "confirms: round-2#2", "Verdict: cleared"), given), stray).toThrow(
+        `its verdict block's \`confirms: ${stray}\` line names no finding of the last round record closed \`fixed\`: a \`confirms:\` line names a close the inspector read in place of a verifying round`,
+      );
+    }
+    // A caller that names no finding the last record closed takes no confirms line.
+    expect(() => sectionOf(answered(1, `target: ${TARGET}`, "confirms: round-2#1", "Verdict: cleared"), { run: 1, target: TARGET })).toThrow("`confirms: round-2#1` line names no finding");
+    for (const verdict of ["Verdict: withheld reason: `round-2#2` is not fixed at `src/a.ts:3`", "Verdict: undecided question: may the branch be pushed?"]) {
+      const section = answered(1, `target: ${TARGET}`, "confirms: round-2#1", verdict);
+      expect(sectionOf(section, given)).toBe(section);
+    }
+  });
 });
 
 describe("the text of an inspection", () => {
@@ -220,16 +264,21 @@ describe("the reader of an inspection", () => {
     const got = readInspection(third);
     expect([got.refusals, got.notices]).toEqual([[], []]);
     expect(got.verdicts).toEqual([
-      { target: TARGET, commit: HEAD, base: "main", is: "withheld", says: "round 1 says nothing of `src/a.ts`", builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "owl-large", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 9, end: 18 },
-      { target: TARGET, commit: HEAD, base: "main", is: "undecided", says: "may the branch be pushed?", builtBy: ["the session"], inspectedBy: "s-3", model: "owl-large", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 28, end: 37 },
-      { target: `${LATER} against release/v1`, commit: LATER, base: "release/v1", is: "cleared", says: null, builtBy: ["the session", "s-1"], inspectedBy: "s-4", model: "owl small", rules: "owlery 0.0.3", workflow: "owl-chain", inspector: "owl-chain", line: 47, end: 56 },
+      { target: TARGET, commit: HEAD, base: "main", confirms: [], is: "withheld", says: "round 1 says nothing of `src/a.ts`", builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "owl-large", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 9, end: 18 },
+      { target: TARGET, commit: HEAD, base: "main", confirms: [], is: "undecided", says: "may the branch be pushed?", builtBy: ["the session"], inspectedBy: "s-3", model: "owl-large", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 28, end: 37 },
+      { target: `${LATER} against release/v1`, commit: LATER, base: "release/v1", confirms: [], is: "cleared", says: null, builtBy: ["the session", "s-1"], inspectedBy: "s-4", model: "owl small", rules: "owlery 0.0.3", workflow: "owl-chain", inspector: "owl-chain", line: 47, end: 56 },
     ]);
   });
 
   it("gives a block written before the daemon wrote its lines with no builder, no inspector, no model, no rules, no workflow and no inspector module", () => {
     expect(readInspection(`${F}iadd\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`).verdicts).toEqual([
-      { target: "0123abc against main", commit: "0123abc", base: "main", is: "cleared", says: null, builtBy: [], inspectedBy: null, model: null, rules: null, workflow: null, inspector: null, line: 1, end: 4 },
+      { target: "0123abc against main", commit: "0123abc", base: "main", confirms: [], is: "cleared", says: null, builtBy: [], inspectedBy: null, model: null, rules: null, workflow: null, inspector: null, line: 1, end: 4 },
     ]);
+  });
+
+  it("gives each confirms line of a verdict block in the block's order, which the daemon's lines below the verdict leave in place", () => {
+    const text = inspectionText(null, "1-x", answered(1, `target: ${TARGET}`, "confirms: round-2#3", "confirms: round-2#1", "Verdict: cleared"), PARTIES);
+    expect(readInspection(text).verdicts.map(({ confirms, is, inspectedBy }) => ({ confirms, is, inspectedBy }))).toEqual([{ confirms: ["round-2#3", "round-2#1"], is: "cleared", inspectedBy: "s-2" }]);
   });
 
   it("gives each line the reader refuses and no verdict of a refused block, and an inspection with no block as no verdict", () => {

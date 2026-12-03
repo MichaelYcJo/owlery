@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Ledger } from "../src/daemon/ledger";
-import type { LedgerEntry } from "../src/shared/protocol";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
 
 // No volume the suite runs on fills up, so a case gives the disk the room it has left: an append then writes what fits of its text and
 // throws where the rest does not fit, as a write to a full disk does. Every other case appends as the system does.
@@ -61,6 +61,10 @@ function entry(startedAt: number, more: Partial<LedgerEntry> = {}): LedgerEntry 
     stopped: null,
     usage: { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: null, cacheWriteTokens: 0, costUsd: 0.25 }] },
     account: { id: 0, name: "System default" },
+    model: "opus",
+    head: "3f2a9c1".padEnd(40, "a"),
+    session: "s-7f3",
+    given: { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] },
     ...more,
   };
 }
@@ -77,6 +81,26 @@ describe("Ledger", () => {
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [work, home, entry(1200, { account: null })], unread: 0 });
   });
 
+  it("gives each entry the model its stage was launched on, an alias or a full name a workflow file states, none for the CLI's own default, and a line written before entries named a model with none (scenario 4, its ledger's part)", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const named = [entry(1000, { model: "sonnet" }), entry(1100, { model: "claude-opus-4-1" }), entry(1200, { model: null })];
+    for (const added of named) ledger.add(added);
+    const { model: _, ...before } = entry(1300);
+    appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
+    expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { model: null })], unread: 0 });
+  });
+
+  it("gives each entry the commit its stage started on, its session's own id and what its launch was given, none of the three for a broad gate, and a line written before entries named them with none (scenario 1)", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const named = [entry(1000), entry(1100, { given: { agent: "agents/crafter.md", documents: [] } }), entry(1200, { stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 1 }, usage: null, account: null, model: null, session: null, given: null })];
+    for (const added of named) ledger.add(added);
+    const { head: _, session: __, given: ___, ...before } = entry(1300);
+    appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
+    expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { head: null, session: null, given: null })], unread: 0 });
+  });
+
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
     const runDir = runFolder();
     const ledger = new Ledger(runDir);
@@ -89,6 +113,20 @@ describe("Ledger", () => {
     expect(ledger.read(7, 0)).toEqual({ entries: [first, second], unread: 0 });
     expect(new Ledger(runDir).read(8, 0)).toEqual({ entries: [other], unread: 0 });
     expect(new Ledger(runDir).read(9, 0)).toEqual({ entries: [], unread: 0 });
+  });
+
+  it("gives a repository's entries of every work item in the order they were added, and none of another repository, from the file and from what it holds since an append failed", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const first = entry(1000);
+    const other = entry(1100, { workItemId: 8 });
+    const elsewhere = entry(1200, { repo: "/repos/other" });
+    for (const added of [first, other, elsewhere]) ledger.add(added);
+    expect(new Ledger(runDir).ofRepository("/repos/project")).toEqual([first, other]);
+    expect(new Ledger(runDir).ofRepository("/repos/none")).toEqual([]);
+    const held = new Ledger(undefined);
+    held.add(other);
+    expect(held.ofRepository("/repos/project")).toEqual([other]);
   });
 
   it("gives an empty ledger where its file does not exist", () => {
@@ -137,7 +175,7 @@ describe("Ledger", () => {
     expect(lines(runDir)).toEqual([JSON.stringify(added), ""]);
   });
 
-  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
+  it("reads as an entry only a line with every field in its type, a branch a name or none for a work item with no branch yet, a stage a pair the protocol lists, the gate or none, a chain's stage a kind the protocol lists with a whole round or none, a usage with its mark, and an account with a whole id and a name or none, a model a name or none, a head and a session each a name or none, what was given an agent's path with a list of documents' paths or none, and reads a line an earlier build wrote with no chain's stage as one that names none", () => {
     const runDir = runFolder();
     const good = entry(1000);
     const model = good.usage!.models[0]!;
@@ -153,7 +191,8 @@ describe("Ledger", () => {
       { ...good, stage: "gate" },
       { ...good, chain: "round" },
       { ...good, chain: [] },
-      { ...good, chain: { kind: "build", round: 1 } },
+      // A kind the protocol does not list: `build` is one since #54, so the case names another.
+      { ...good, chain: { kind: "deploy", round: 1 } },
       { ...good, chain: { kind: "constructor", round: 2 } },
       { ...good, chain: { round: 1 } },
       { ...good, chain: { kind: "round" } },
@@ -179,9 +218,25 @@ describe("Ledger", () => {
       { ...good, account: { id: -1, name: "Work" } },
       { ...good, account: { id: 1 } },
       { ...good, account: { id: 1, name: 7 } },
+      { ...good, model: 1 },
+      { ...good, model: { name: "opus" } },
+      { ...good, model: "" },
+      { ...good, head: 1 },
+      { ...good, head: "" },
+      { ...good, session: 7 },
+      { ...good, session: "" },
+      { ...good, given: "agents/proofer.md" },
+      { ...good, given: [] },
+      { ...good, given: { agent: 1, documents: [] } },
+      { ...good, given: { agent: "", documents: [] } },
+      { ...good, given: { agent: "agents/proofer.md" } },
+      { ...good, given: { agent: "agents/proofer.md", documents: "skills/code-review/SKILL.md" } },
+      { ...good, given: { agent: "agents/proofer.md", documents: [1] } },
     ];
     const right = [
       entry(1001, { stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 } }),
+      // The crafter's build of a phase, whose chain stage holds the phase in its round (scenario 6 of #54).
+      entry(1013, { stage: { role: "crafter", stage: "build" }, chain: { kind: "build", round: 2 } }),
       entry(1002, { stage: { role: "inspector", stage: "inspection" }, chain: { kind: "inspection", round: 2 } }),
       entry(1003, { stage: null, chain: null, usage: null }),
       entry(1004, { usage: { costUsd: null, converted: false, models: [] } }),
@@ -193,9 +248,11 @@ describe("Ledger", () => {
       entry(1010, { stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 0 }, usage: null, account: null }),
       // A stage of a work item that had no branch yet.
       entry(1012, { branch: null }),
+      entry(1013, { model: null }),
+      entry(1014, { head: null, session: null, given: null }),
     ];
     // A field the protocol does not name is not given with the entry.
-    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" } };
+    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" }, given: { ...good.given, more: "x" } };
     // A line a build before the chain's stage was named wrote: every field but `chain`.
     const { chain: _, ...earlier } = entry(1011);
     writeFileSync(join(runDir, "ledger.jsonl"), `${[...wrong, ...right, more, earlier].map((value) => JSON.stringify(value)).join("\n")}\n`);

@@ -2,7 +2,7 @@
 // worked out from what the daemon read of the machine and what it measured
 // there, the sentence that states each proposal with its numbers, and which
 // value a person may set. The daemon and the window read the same functions.
-import type { Cap, HeavyRan, Machine, MachineReading, PlanDisk } from "./protocol";
+import type { Cap, HeavyRan, Machine, MachineReading, PlanDisk } from "./protocol-machine";
 
 export const MIB = 1024 ** 2;
 export const GIB = 1024 ** 3;
@@ -178,15 +178,18 @@ export function worktreesSays(reading: MachineReading, worktrees: Pick<Machine["
 }
 
 /**
- * What the form warns of under its plan, or nothing: that the disk may not
- * hold the worktree, where the free disk less what a worktree of the
- * repository needs falls under what is kept free, and that the worktrees are
- * at their cap, where as many stand as the cap or more. A person may know
- * what they are about to remove, so neither refuses the creation.
+ * What the form warns of under its plan for a creation of `count` worktrees,
+ * or nothing: that the disk may not hold them, where the free disk less what
+ * `count` worktrees of the repository need falls under what is kept free,
+ * and that the worktrees pass their cap, where the ones that stand and the
+ * new ones are more than the cap. A person may know what they are about to
+ * remove, so neither refuses the creation.
  */
-export function planWarning(disk: PlanDisk): string {
-  const room = disk.needsBytes !== null && disk.freeBytes - disk.needsBytes < disk.keepFreeBytes ? `The disk may not hold this worktree: ${diskWords(disk.freeBytes)} free, ${diskWords(disk.keepFreeBytes)} kept free, and a worktree of this repository takes ${String(Math.round(disk.needsBytes / 1e6))} MB.` : null;
-  const cap = disk.cap !== null && disk.standing >= disk.cap ? `This is worktree ${String(disk.standing + 1)} of a cap of ${String(disk.cap)}.` : null;
+export function planWarning(disk: PlanDisk, count = 1): string {
+  const these = count === 1 ? "this worktree" : `these ${String(count)} worktrees`;
+  const room = disk.needsBytes !== null && disk.freeBytes - disk.needsBytes * count < disk.keepFreeBytes ? `The disk may not hold ${these}: ${diskWords(disk.freeBytes)} free, ${diskWords(disk.keepFreeBytes)} kept free, and a worktree of this repository takes ${String(Math.round(disk.needsBytes / 1e6))} MB.` : null;
+  const over = disk.cap !== null && disk.standing + count > disk.cap;
+  const cap = !over || disk.cap === null ? null : count === 1 ? `This is worktree ${String(disk.standing + 1)} of a cap of ${String(disk.cap)}.` : `These are worktrees ${String(disk.standing + 1)} to ${String(disk.standing + count)} of a cap of ${String(disk.cap)}.`;
   return [room, cap].filter((sentence) => sentence !== null).join(" ");
 }
 

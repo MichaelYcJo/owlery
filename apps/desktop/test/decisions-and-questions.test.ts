@@ -19,17 +19,23 @@
 // inspection and the inspection joins the summary at the lists that follow. The second case
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
 // that names no CLI, and the case opens no pane. The second case archives the
-// second work item as a second client of the daemon. The last case sets the
-// words of the first work item's line to the issue's, then to the widest its
-// second row's rule bounds, and measures the row each time.
+// second work item as a second client of the daemon. The case before the
+// last sets the words of the first work item's line to the issue's, then to
+// the widest its second row's rule bounds, and measures the row each time.
+// The last case writes a step left for the person into the third work
+// item's record, as a judgment of direct leaves it, and presses its "Mark
+// taken" in the work item's view.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { RECORD_FILE, type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
-import { MARKER } from "../src/daemon/records-place";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
-import { atRestAfterFailure, BuiltApp } from "./built-app";
-import { type Cleanups, commitInspection, heldGit } from "./chain-run";
+import { MARKER } from "../src/shared/protocol-repository";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { commitInspection } from "./chain-roles";
+import { heldGit } from "./chain-run";
+import { type Cleanups } from "./chain-work-item";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -47,6 +53,8 @@ const QUESTIONS = [
   { asks: "Which base does the branch merge into?", grounds: "No document names the base of a hotfix.", by: "inspector", options: [{ label: "main", implies: "It waits for the next release." }, { label: "release/v0.0.2", implies: "It ships with this release." }], default: "release/v0.0.2" },
   { asks: "Squash or merge?", grounds: "The repository's config names neither.", by: "inspector", options: [{ label: "squash", implies: "One commit reaches the base." }, { label: "merge", implies: "Every commit stays." }] },
 ];
+/** The step a judgment of direct leaves for the person's look, which the last case writes into the third work item's record. */
+const LOOK = { does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Open `site/index.html` and read the hero's two lines.", grounds: "Done is the person's eye.", by: "orchestrator" } as const;
 const MESSAGE = "기본값 말고 release에서 시작해 주세요";
 const TYPED = "둘 다 아니고, rebase로";
 
@@ -128,7 +136,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
         seen(fourth, { inspection: null }),
       ],
     };
-    // The app's daemon runs git from the path the app inherits, and reads an inspection first with a `git show` of its `inspection.md` in the work item's worktree (`inspection-state.ts#inspectionOf`). No other git command runs as `show` in the fourth's worktree before the release.
+    // The app's daemon runs git from the path the app inherits, and reads an inspection first with a `git show` of its `inspection.md` in the work item's worktree (`inspection-state.ts#inspectionAt`). No other git command runs as `show` in the fourth's worktree before the release.
     heldInspection = heldGit(cleanups, made.base, `[ "$(pwd -P)" = '${fourth.worktree}' ] && [ "$1" = show ]`);
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
@@ -151,7 +159,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     for (const cleanup of cleanups) await cleanup();
     await app?.stop();
     made?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -399,5 +407,26 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
       expect(drawn.markInside).toBe(true);
       expect(Math.abs(drawn.markAtEnd)).toBeLessThan(0.5);
     }
+  });
+
+  it("counts a step left for the person first on its work item's line, lists it in the work item's view under its head with \"Mark taken\", and reads it \"Taken\" once the daemon's answer to the press arrives, the count gone from the line and the mark in the record", async () => {
+    // Run alone, the case meets the first case's hold on the fourth's inspection, which keeps every later read of the branches waiting, so it lets the hold go as that case does.
+    heldInspection.release();
+    const record = join(directoryOf("gamma"), RECORD_FILE);
+    writeFileSync(record, withStep(readFileSync(record, "utf8"), LOOK));
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="3"] .second .decided')?.textContent === "1 step for you"`, "the count of the step on the third work item's line");
+    await openView(3, "Gamma");
+    await app.until(`document.querySelector("#view-detail section.steps li.step button")?.textContent === "Mark taken"`, "the step with its \"Mark taken\"");
+    expect(await texts("#view-detail section.steps h3, #view-detail section.steps li.step > *")).toEqual(["Steps for you", `${LOOK.does}Mark taken`, LOOK.how, `Grounds: ${LOOK.grounds}`]);
+    // The steps stand after the approval line and before the decisions.
+    const order: string[] = await app.evaluate(`[...document.querySelectorAll("#view-detail > section")].map((section) => section.className).filter((name) => ["approval", "steps", "decisions"].includes(name))`);
+    expect(order.slice(-2)).toEqual(["steps", "decisions"]);
+    expect(order.indexOf("approval")).toBeLessThan(order.indexOf("steps"));
+    await app.click("#view-detail section.steps li.step button");
+    await app.until(`document.querySelector("#view-detail section.steps li.step .taken")?.textContent === "Taken" && !document.querySelector("#view-detail section.steps li.step button")`, "the step read as taken");
+    expect(recordOf("gamma").steps.map(({ state }) => state)).toEqual(["taken"]);
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="3"] .second .decided')?.textContent === ""`, "the third work item's line with no count of a step");
   });
 });

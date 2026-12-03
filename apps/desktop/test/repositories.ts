@@ -1,12 +1,28 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredWorkItem } from "../src/daemon/repositories";
 import { branchName, createWorktree, makeBranch, type Worktree } from "../src/daemon/worktrees";
+import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
 
-/** The arguments after `git` of each git process `work` started, from the events `GIT_TRACE2_EVENT` has each process write in a folder of its own, which is removed after, and none of a process git started. Where the run already names a folder in `GIT_TRACE2_EVENT`, as a traced run of a whole file does, the events are copied there too, and the variable is given back the value it held. */
+/**
+ * The arguments after `git` of each git process `work` started, from the
+ * events `GIT_TRACE2_EVENT` has each process write in a folder of its own,
+ * which is removed after, and none of a process git started. Where the run
+ * already names a folder in `GIT_TRACE2_EVENT`, as a traced run of a whole
+ * file does, the events are copied there too, and the variable is given back
+ * the value it held.
+ *
+ * A case whose `work` starts a daemon closes it inside `work`, since the
+ * daemon starts git in the background, such as its read of a work item's
+ * branch once its chain has rested (`daemon-reads.ts#ReadsSubject.readBranchNow`), and its close
+ * waits for each such process (`Daemon#close`). Only the lines that end are
+ * read, and the folder is removed once by `remove-folder.ts#removeFolder`,
+ * which throws, naming each file a process wrote into it during the
+ * removal.
+ */
 export async function traced(work: () => Promise<void>): Promise<string[][]> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));
   const outer = process.env.GIT_TRACE2_EVENT;
@@ -17,7 +33,8 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
     // Git writes one file for each process in a folder, named by the process's session id, so no copy meets another file's name. An outer value that names a file or a socket is left alone.
     if (outer !== undefined && existsSync(outer) && statSync(outer).isDirectory()) for (const file of files) copyFileSync(join(folder, file), join(outer, file));
     return files.flatMap((file) => {
-      const events = readFileSync(join(folder, file), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
+      // A line git has not ended yet is not read: the part after the last line end is cut.
+      const events = readFileSync(join(folder, file), "utf8").split("\n").slice(0, -1).filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
       const start = events.find(({ event }) => event === "start");
       // A process git started names its parent's id before a slash in its own.
       return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(1)];
@@ -25,7 +42,7 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
   } finally {
     if (outer === undefined) delete process.env.GIT_TRACE2_EVENT;
     else process.env.GIT_TRACE2_EVENT = outer;
-    rmSync(folder, { recursive: true, force: true });
+    removeFolder(folder);
   }
 }
 
@@ -41,16 +58,17 @@ export function branchOf(workItem: { branch: string | null }): string {
 }
 
 /** A work item as a case writes it into the store: the fields a creation gives, with its branch and whether Owlery made it as the case says. */
-export type StoredPlace = Pick<StoredWorkItem, "id" | "title" | "createdAt" | "worktree" | "baseCommit" | "baseBranch" | "branch" | "ownsBranch">;
+export type StoredPlace = Pick<StoredWorkItem, "id" | "title" | "createdAt" | "worktree" | "baseCommit" | "baseBranch" | "branch" | "ownsBranch"> & { request?: number | null };
 
 /**
  * Writes `repositories.json` in a run folder, before the daemon that reads
  * it: one repository, the folder `repo`, holding the work items given with
- * nothing set on them. A case makes a work item with no branch, or one on a
- * branch Owlery did not make, this way.
+ * nothing set on them but the request a place names. A case makes a work
+ * item with no branch, one on a branch Owlery did not make, or work items
+ * one creation handed over together, this way.
  */
 export function writeStore(runDir: string, repo: string, workItems: readonly StoredPlace[]): void {
-  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null }));
+  const items = workItems.map((place): StoredWorkItem => ({ ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: place.request ?? null, routeChange: null }));
   const repository = { id: 1, folder: repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: items, accountId: null };
   writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: Math.max(0, ...workItems.map(({ id }) => id)) + 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }), { mode: 0o600 });
 }
@@ -94,7 +112,7 @@ export function temporaryRepository(name = "project"): { base: string; repo: str
   writeFileSync(join(repo, "README.md"), "a repository\n");
   git(repo, "add", "README.md");
   git(repo, "commit", "--quiet", "-m", "first");
-  return { base, repo, root: join(base, "worktrees"), remove: () => rmSync(base, { recursive: true, force: true }) };
+  return { base, repo, root: join(base, "worktrees"), remove: () => removeFolder(base) };
 }
 
 /**

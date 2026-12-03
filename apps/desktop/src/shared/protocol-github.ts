@@ -1,0 +1,53 @@
+// What the daemon reads from GitHub through the person's `gh`: an issue,
+// and a work item's pull request with its checks.
+
+/** One check of a pull request, as GitHub last listed it: its name, its state read into one of three, and its address, or null where GitHub gave none. */
+export interface PullRequestCheck {
+  name: string;
+  state: "pending" | "passed" | "failed";
+  link: string | null;
+}
+
+/** The issue a work item was picked from, as the daemon read it from the `issue.md` of the work item's directory: its number, its title and its address on GitHub. */
+export interface WorkItemIssue {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** An issue of a repository on GitHub, as the daemon read it through the person's `gh`: its number, its title, its address, the names of its labels, the logins of its assignees, and when GitHub last changed it. */
+export interface ListedIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+  assignees: string[];
+  updatedAt: string;
+}
+
+/** A work item's pull request, as the daemon last read it from GitHub through the person's `gh`. */
+export interface PullRequest {
+  number: number;
+  url: string;
+  state: "open" | "merged" | "closed";
+  /** The commit GitHub held as the pull request's head at the last read. */
+  head: string;
+  /** The commit the pull request stage last pushed, or, for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found. */
+  pushed: string;
+  /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
+  checks: "none" | "pending" | "passed" | "failed";
+  /** Its checks, 50 at most. */
+  list: PullRequestCheck[];
+  /** How many checks GitHub listed in all. */
+  listCount: number;
+  /** The daemon's clock at the last read that succeeded. */
+  readAt: number;
+  /** Why the last read failed, as one sentence with `gh`'s first line, or null where it succeeded. */
+  failure: string | null;
+  /** The branch the pull request merges into, as GitHub names it, at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
+  base?: string;
+  /** Whether GitHub held the pull request as a draft at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
+  draft?: boolean;
+  /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain/pull-request.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
+  held?: string | null;
+}

@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import type { RoleEvent, RoleRun } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import type { RoleStage, Usage } from "../src/shared/protocol";
+import type { Usage } from "../src/shared/protocol-ledger";
+import type { RoleStage } from "../src/shared/protocol-roles";
 
 /** Starts one run and gives every event of it once it has exited, the session's name among them. */
 async function runWhole(adapter: ReturnType<typeof fakeAdapter>, prompt: string, role?: RoleStage): Promise<RoleEvent[]> {

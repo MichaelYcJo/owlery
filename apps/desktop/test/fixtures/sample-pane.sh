@@ -9,7 +9,8 @@
 # this file and of a PATH whose first folder holds the stand-in for `gh`
 # (sample-gh/gh), so no CLI of the person's is run and nothing reaches
 # GitHub. No stage of a chain starts in the screenshot run: the daemon calls
-# `gh` to read the pull request the run stored for one work item.
+# `gh` to read the pull request the run stored for one work item, and to list
+# and read the repository's issues for the "New work item" form.
 if [ ! -t 0 ]; then
   printf '\n__owlery_cli=%s\n__owlery_path=%s\n__owlery_config=%s\n' "${0%/*}/sample-cli.sh" "${0%/*}/sample-gh:/usr/bin:/bin" "${CLAUDE_CONFIG_DIR:-}"
   exit 0

@@ -6,17 +6,15 @@ description: |
   Use when: writing or reviewing an agent definition, or settling which rule
   a spawn prompt may narrow and which it may not.
   NOT for: a rule that is one agent's own — those live in `agents/<name>.md`;
-  the review procedure (`code-review`), the implementation procedure
-  (`implement`), or the migration procedure (`legacy-parity`).
+  the review procedure (`code-review`), or the implementation procedure
+  (`implement`).
 user-invocable: false
 ---
 
 # agent-contract — what every agent this plugin spawns is bound by
 
-This file's rules bind every agent, and nothing here is one agent's own. A
-person changing a rule finds the reasons no agent weighs in
-`docs/running/the-agent-set.md` *One contract every agent receives, and one
-definition each*. Your spawn prompt carries what is specific to the round
+This file's rules bind every agent, and nothing here is one agent's own.
+Your spawn prompt carries what is specific to the round
 and never has to carry these; it cites one as `contract rule <N>`, and this
 file and the agent definitions cite it as `rule <N>`. A rule number is
 never reused and never re-ordered. A rule that retires leaves this file,
@@ -28,16 +26,38 @@ rule takes the number after the highest one used, retired or not.
 `cmd >/dev/null 2>&1; echo $?` — never `cmd | tail; echo $?`, which reports
 the pipe's status and is always 0.
 
-## 2 Narrow and often; the broad gate is the orchestrator's
+## 2 Narrow and often; the broad gate is Owlery's
 
-Run the tests for the slice you touched while you work. The broad gate — the
-full suite, the repository-wide lint, the typecheck — is one act, taken once
-after the review rounds settle, and no agent runs any of the three. Hand over
-with the suite labelled `unverified` and the orchestrator named as its answerer: a
-suite that is not mentioned reads as a suite that passed. Where the environment
-names `OWLERY_RUN`, run each command the repository's `agentory/config.json` names
-under `Heavy commands` through it, as `"$OWLERY_RUN" <name> -- <words>`, so the
-command waits its turn on the machine.
+Run the tests for the slice you touched while you work. The broad gate, the
+full suite and the repository-wide lint, is one act, taken once after the
+review rounds settle, and no agent runs either. Hand over with the suite
+labelled `unverified` and the broad gate named as its answerer: a suite that
+is not mentioned reads as a suite that passed.
+
+A typecheck is run by the party that commits code, over what its checker
+reads. Where the checker takes files, run it over the files a commit
+changes, before that commit. Where it reads a project, as TypeScript's does,
+run it once before you hand back a phase or a fix pass, over each project a
+file you changed belongs to, and fix what it finds in a commit of the same
+phase or pass. A merge of the base owes that run where the merge brought a
+file of the project. A typecheck you ran and passed is `executed` and owes
+no row of `gaps.md`. A commit owes no typecheck where the repository
+configures none, or where it changes no file the checker reads, and a party
+that commits no code runs none. The run over every project of the
+repository at once is the broad gate's, where the gate's command makes it.
+A typecheck your session cannot run, because the sandbox refuses it or its
+tool is not installed, is not worked around: it is one row of `gaps.md`
+*Not verified*, which quotes the line that refused it and names the broad
+gate.
+
+Where the environment names `OWLERY_RUN`, run each command the repository's
+`agentory/config.json` names under `Heavy commands` through it, a typecheck
+named there among them, as `"$OWLERY_RUN" <name> -- <words>`, so the
+command waits its turn on the machine. Read no list of the machine's processes,
+such as `ps`, to decide whether a run may start: another run can start after the
+read. A run that must not share the machine waits its turn, through `OWLERY_RUN`
+or in the repository's own test runner where the repository's testing document
+says that runner waits.
 
 ## 3 A spawn prompt cannot widen the verification scope
 
@@ -119,8 +139,8 @@ definition is the bundle's, at the root the head of these rules names; the repos
 hold other files at those paths.
 
 Every `agentory/…` path here and in the skills means `<repo>/agentory/` where that
-directory exists and its `README.md` opens with the marker
-`lib/optin.py#MARKER` holds, and
+directory exists and its `README.md` opens with the marker the opening
+paragraph of `skills/core/SKILL.md` states, and
 `$(git rev-parse --git-common-dir)/agentory/` otherwise —
 local mode, where the root sits under the common git directory and nothing
 under it is committed. A repository with both is shared, and no config key

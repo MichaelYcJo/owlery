@@ -1,17 +1,20 @@
 // layer: process
 // What the committed records of a work item say for the inspection sheet,
 // as the daemon reads them at the branch's head commit: the inspection's record,
-// the rounds with their findings, the commit that lapsed a lapsed inspection, and
-// the refused calls. Each case commits the records to a temporary
+// the rounds with their findings, the commit that lapsed a lapsed inspection,
+// the refused calls, and each stage the records say ran with the records it
+// left; and the commits those records name, which the work
+// item's commits mark. Each case commits the records to a temporary
 // repository as the daemon's writers write them, and no case starts an
 // agent or reaches a remote.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { refusalsText } from "../src/daemon/chain";
-import { MARKER } from "../src/daemon/records-place";
-import { backRecords } from "../src/daemon/inspection-sheet-records";
-import type { Inspection } from "../src/shared/protocol";
-import { type Cleanups, commitAll, commitInspection, head, roundRecord, VERSION, write } from "./chain-run";
+import { refusalsText } from "../src/daemon/chain/answers";
+import { MARKER } from "../src/shared/protocol-repository";
+import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
+import type { Inspection } from "../src/shared/protocol-chain";
+import { commitClearedAfterAFix, commitInspection, roundRecord } from "./chain-roles";
+import { type Cleanups, commitAll, head, VERSION, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -28,7 +31,7 @@ const HEADING = (round: number): string => `# Review round ${String(round)}: ${N
 /**
  * A repository whose `main` holds the records root, checked out on a branch
  * that adds a source file and then the records of a chain that cleared it
- * (`chain-run.ts#commitInspection`), with the options that helper takes.
+ * (`chain-roles.ts#commitInspection`), with the options that helper takes.
  * `before` commits what the branch holds before the records.
  */
 function clearedBranch(options: { inspection?: boolean; verdict?: string; before?: (repo: string) => void } = {}) {
@@ -43,7 +46,7 @@ function clearedBranch(options: { inspection?: boolean; verdict?: string; before
   options.before?.(repo);
   const gate = commitInspection(repo, { workItem: NAME, branch: BRANCH, base, ...options });
   const directory = join(repo, DIRECTORY);
-  return { repo, base, gate, directory, read: (inspection: Inspection | null) => backRecords(repo, directory, head(repo), inspection) };
+  return { repo, base, gate, directory, read: (inspection: Inspection | null) => backRecords(repo, directory, head(repo), inspection), marks: (inspection: Inspection | null) => commitMarks(repo, directory, head(repo), inspection) };
 }
 
 /** A lapsed inspection of the commit, with a sentence the module does not read. */
@@ -245,11 +248,12 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
 
   it("reads the refused calls of `trail/refusals.md` as the head holds it, each row's stage and rule, and counts a row whose stage or rule its writer does not write as not read", async () => {
     const { repo, read } = clearedBranch();
-    let text = refusalsText(null, NAME, { kind: "round", round: 1, role: "proofer", calls: [{ tool: "Write", action: "write", rule: "no-write" }, { tool: "Bash", action: "run", rule: "no-command" }] });
+    let text = refusalsText(null, NAME, { kind: "build", round: 1, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
+    text = refusalsText(text, NAME, { kind: "round", round: 1, role: "proofer", calls: [{ tool: "Write", action: "write", rule: "no-write" }, { tool: "Bash", action: "run", rule: "no-command" }] });
     text = refusalsText(text, NAME, { kind: "ruling", round: 1, role: "orchestrator", calls: [{ tool: "Edit", action: "write", rule: "no-write" }] });
     text = refusalsText(text, NAME, { kind: "fix-pass", round: 1, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
     text = refusalsText(text, NAME, { kind: "inspection", round: 1, role: "inspector", calls: [{ tool: "Fetch", action: "other", rule: "other" }] });
-    text += "| build 1 | crafter | Write | writes a file | no-write |\n| round 1 | proofer | Write | writes a file | sometimes |\n";
+    text += "| deploy 1 | crafter | Write | writes a file | no-write |\n| round 1 | proofer | Write | writes a file | sometimes |\n";
     write(repo, `${DIRECTORY}/trail/refusals.md`, text);
     commitAll(repo, "chore: record the refusals");
     // A row written and not committed says nothing.
@@ -257,6 +261,7 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
     const got = await read(null);
     expect([got.refusals, got.unreadRefusals]).toEqual([
       [
+        { kind: "build", round: 1, rule: "outside-worktree" },
         { kind: "round", round: 1, rule: "no-write" },
         { kind: "round", round: 1, rule: "no-command" },
         { kind: "ruling", round: 1, rule: "no-write" },
@@ -265,5 +270,92 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
       ],
       2,
     ]);
+  });
+
+  it("names each stage the head's records say ran, with the paths it left from the work item's directory and the commit its record says it read: the frame's files, its three first, each phase's build by its phase, each round and the fix pass of a round one of whose findings holds a close, the gate and the inspection, and nothing of a file written and not committed (scenario 2)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const { repo } = made;
+    write(repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    const base = commitAll(repo, "chore: add the place for work records");
+    git(repo, "checkout", "--quiet", "-b", BRANCH);
+    for (const file of ["keep-1.txt", "questions.md", "plan.md", "design.md"]) write(repo, `${DIRECTORY}/frame/${file}`, `The ${file}\n`);
+    for (const file of ["phase-10.md", "phase-2.md", "phase-1.md", "notes.md", "phase-0.md", "phase-4.md.orig"]) write(repo, `${DIRECTORY}/trail/phases/${file}`, `# ${file}\n`);
+    commitAll(repo, "chore: record the frame and the phases");
+    commitClearedAfterAFix(repo, { workItem: NAME, branch: BRANCH, base });
+    // The routing, round 1, the fix, the fix pass's close, round 2, the gate's run and the inspection, each in a commit of its own.
+    const [routed, passed, gated] = ["HEAD~6", "HEAD~3", "HEAD~2"].map((name) => git(repo, "rev-parse", name).trim());
+    write(repo, `${DIRECTORY}/trail/phases/phase-3.md`, "# Phase 3\n");
+    write(repo, `${DIRECTORY}/trail/rounds/round-3.md`, roundRecord(HEADING(3), `${gated ?? ""} against main`));
+    const got = await backRecords(repo, join(repo, DIRECTORY), head(repo), null);
+    expect(got.left).toEqual([
+      { kind: "frame", round: null, paths: ["frame/design.md", "frame/plan.md", "frame/questions.md", "frame/keep-1.txt"], read: null },
+      { kind: "build", round: 1, paths: ["trail/phases/phase-1.md"], read: null },
+      { kind: "build", round: 2, paths: ["trail/phases/phase-2.md"], read: null },
+      { kind: "build", round: 10, paths: ["trail/phases/phase-10.md"], read: null },
+      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: routed },
+      { kind: "fix-pass", round: 1, paths: ["trail/rounds/round-1.md"], read: null },
+      { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: passed },
+      { kind: "gate", round: null, paths: ["trail/gate.md"], read: gated },
+      { kind: "inspection", round: null, paths: ["inspection.md"], read: gated },
+    ]);
+    // A head that holds no frame, no phase record and no inspection names none of their stages, and a gate's record whose newest block its reader refuses names the gate with no commit read.
+    const bare = clearedBranch({ inspection: false });
+    write(bare.repo, `${DIRECTORY}/trail/gate.md`, `${git(bare.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)}\n${F}iadd\nrun: no commit\n${F}\n`);
+    commitAll(bare.repo, "chore: add a block of the gate's record that its reader refuses");
+    expect((await bare.read(null)).left).toEqual([
+      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: git(bare.repo, "rev-parse", "HEAD~3").trim() },
+      { kind: "gate", round: null, paths: ["trail/gate.md"], read: null },
+    ]);
+  });
+
+  it("marks each round's commit whole, where its record writes it short or whole, the commit the gate's newest run names and the newest verdict's commit with its word, in that order, and nothing of a record written and not committed or of a name the repository does not hold", async () => {
+    const { repo, gate, marks } = clearedBranch();
+    // Round 1's target is the commit of the routing, three below the verdict's.
+    const routed = git(repo, "rev-parse", "HEAD~3").trim();
+    write(repo, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(HEADING(2), `${gate.slice(0, 7)} against main`));
+    write(repo, `${DIRECTORY}/trail/rounds/round-3.md`, roundRecord(HEADING(3), "0000000 against main"));
+    commitAll(repo, "chore: record review rounds 2 and 3");
+    write(repo, `${DIRECTORY}/trail/rounds/round-4.md`, roundRecord(HEADING(4), `${routed} against main`));
+    expect(await marks(null)).toEqual([
+      { commit: routed, by: "round", round: 1 },
+      { commit: gate, by: "round", round: 2 },
+      { commit: gate, by: "gate" },
+      { commit: gate, by: "verdict", is: "cleared" },
+    ]);
+  });
+
+  it("marks the newest verdict's commit with each of its words, and no verdict where no `inspection.md` stands or the reader refuses a line of it; and no gate's run where the reader refuses a line of `trail/gate.md`", async () => {
+    const withheld = clearedBranch({ verdict: "withheld reason: The suite failed." });
+    const undecided = clearedBranch({ verdict: "undecided question: Which greeting stands?" });
+    const none = clearedBranch({ inspection: false });
+    const refused = clearedBranch();
+    write(refused.repo, `${DIRECTORY}/inspection.md`, `${git(refused.repo, "show", `HEAD:${DIRECTORY}/inspection.md`)}\n${F}iadd\nVerdict: cleared\n${F}\n`);
+    write(refused.repo, `${DIRECTORY}/trail/gate.md`, `${git(refused.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)}\n${F}iadd\nrun: no commit\n${F}\n`);
+    commitAll(refused.repo, "chore: add a block of each record that its reader refuses");
+    const of = async (branch: ReturnType<typeof clearedBranch>) => (await branch.marks(null)).filter(({ by }) => by !== "round");
+    expect(await of(withheld)).toEqual([
+      { commit: withheld.gate, by: "gate" },
+      { commit: withheld.gate, by: "verdict", is: "withheld" },
+    ]);
+    expect(await of(undecided)).toEqual([
+      { commit: undecided.gate, by: "gate" },
+      { commit: undecided.gate, by: "verdict", is: "undecided" },
+    ]);
+    expect(await of(none)).toEqual([{ commit: none.gate, by: "gate" }]);
+    expect(await of(refused)).toEqual([]);
+  });
+
+  it("marks the commit that lapsed a lapsed inspection, the one the sheet names, and none where only closing records follow the cleared commit or the inspection holds", async () => {
+    const { repo, gate, marks } = clearedBranch();
+    const lapses = async (inspection: Inspection | null) => (await marks(inspection)).filter(({ by }) => by === "lapse");
+    write(repo, `${DIRECTORY}/trail/refusals.md`, refusalsText(null, NAME, { kind: "inspection", round: 1, role: "inspector", calls: [] }));
+    commitAll(repo, "chore: record the refusals");
+    expect(await lapses(lapsed(gate))).toEqual([]);
+    write(repo, "feature.txt", "A greeting.\n");
+    const changed = commitAll(repo, "fix: end the greeting");
+    expect(await lapses(lapsed(gate))).toEqual([{ commit: changed, by: "lapse" }]);
+    expect(await lapses({ state: "cleared", commit: gate, why: null })).toEqual([]);
+    expect(await lapses(null)).toEqual([]);
   });
 });

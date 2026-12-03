@@ -7,7 +7,7 @@ import { readFileSync, statfsSync } from "node:fs";
 import { availableParallelism, loadavg, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { capRefusal } from "../shared/machine";
-import type { Cap, MachineReading } from "../shared/protocol";
+import type { Cap, MachineReading } from "../shared/protocol-machine";
 import { writeWholeFile } from "./whole-file";
 
 const FILE = "limits.json";
@@ -43,8 +43,8 @@ export interface MachineProbes {
   statfs(folder: string): { freeBytes: number; totalBytes: number };
   /** What `ps -o pid=,rss= -p <pids>` prints: a line for each process that stands, its id and its resident memory in kilobytes. A process that is gone has no line. */
   ps(pids: readonly number[]): Promise<string>;
-  /** What `du -sk <folder>` prints: the folder's size in kilobytes, a tab and the folder. A folder that is gone prints nothing on stdout. */
-  du(folder: string): Promise<string>;
+  /** What `du -sk <folder>` prints: the folder's size in kilobytes, a tab and the folder. A folder that is gone prints nothing on stdout, and neither does a `du` that `ended` ended, which `du` prints only once it has read the whole folder. */
+  du(folder: string, ended?: AbortSignal): Promise<string>;
 }
 
 const SYSTEM: MachineProbes = {
@@ -59,14 +59,15 @@ const SYSTEM: MachineProbes = {
   // `ps` exits 1 where one of the processes is gone, and prints the others all the same.
   ps: (pids) => new Promise((resolve) => execFile(PS, ["-o", "pid=,rss=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000 }, (_, stdout) => resolve(stdout ?? ""))),
   // `du` exits 1 where a file under the folder cannot be read, and prints the size of the others all the same.
-  du: (folder) => new Promise((resolve) => execFile(DU, ["-sk", folder], { encoding: "utf8", timeout: 120_000 }, (_, stdout) => resolve(stdout ?? ""))),
+  // The signal sends `du` SIGTERM, as the time limit does.
+  du: (folder, ended) => new Promise((resolve) => execFile(DU, ["-sk", folder], { encoding: "utf8", timeout: 120_000, signal: ended }, (_, stdout) => resolve(stdout ?? ""))),
 };
 
-/** How the daemon reads the machine: the reading, with the load and the disk of `folder`, the worktrees' folder, read at this call, the resident memory in kilobytes of each of the processes named that stands, and the size of a folder in kilobytes, or null where none was measured. */
+/** How the daemon reads the machine: the reading, with the load and the disk of `folder`, the worktrees' folder, read at this call, the resident memory in kilobytes of each of the processes named that stands, and the size of a folder in kilobytes, or null where none was measured, a measure that `ended` ended among them. */
 export interface MachineReader {
   read(folder: string): MachineReading;
   memoryOf(pids: readonly number[]): Promise<Map<number, number>>;
-  sizeOf(folder: string): Promise<number | null>;
+  sizeOf(folder: string, ended?: AbortSignal): Promise<number | null>;
 }
 
 /**
@@ -111,7 +112,7 @@ export function readMachine(env: NodeJS.ProcessEnv, given: Partial<MachineProbes
   return {
     read: (folder) => ({ memoryBytes, cores, performanceCores, load: probes.load(), disk: diskOf(folder, probes.statfs) }),
     memoryOf: async (pids) => (pids.length === 0 ? new Map() : residentOf(await probes.ps(pids))),
-    sizeOf: async (folder) => sizeIn(await probes.du(folder)),
+    sizeOf: async (folder, ended) => sizeIn(await probes.du(folder, ended)),
   };
 }
 

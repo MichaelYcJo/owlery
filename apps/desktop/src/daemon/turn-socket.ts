@@ -12,12 +12,16 @@
 // its turn, so a command whose process is gone holds nothing. The chain
 // command's `owed`, `round`, `fix-pass` and `inspect` open a connection of their
 // own for one `stage` or `stage-ended` line (`StageLine`), which the daemon
-// hands its handler and answers with nothing, and close it. The chain command
+// hands its handler and answers with nothing, and close it. The chain
+// command's `choose-route` and `start` open a connection of their own for one
+// `route` or `keep-route` line (`RouteLine`), which the daemon answers with
+// one line (`RouteReply`) before it closes the connection. The chain command
 // is built without `ws` (build.mjs), so the socket is Node's own `net`; the
 // daemon's own chain asks the keeper in process and opens none.
 import { chmodSync, existsSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { basename, dirname } from "node:path";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import { inside } from "./hooks";
 import { CALM_WAIT_MS, LOAD_EVERY_MS, type MachineTurns, TURN_PLACES, type Turn, type TurnAsk, type TurnPlace, overLoad, untilCalm } from "./machine-turns";
 
@@ -30,7 +34,7 @@ export interface RunEnd {
   peakMemory: number | null;
 }
 
-/** What the daemon read of a run: whether the machine was over its load during it, the highest load it read during it, how many other commands held a turn during any part of it, and the cores it compares a load with, null where it was given none. The last two are what a pane's sentence of an earlier run names (`chain.ts#earlierRunSays`). */
+/** What the daemon read of a run: whether the machine was over its load during it, the highest load it read during it, how many other commands held a turn during any part of it, and the cores it compares a load with, null where it was given none. The last two are what a pane's sentence of an earlier run names (`chain/says.ts#earlierRunSays`). */
 export interface Ran {
   over: boolean;
   highest: number | null;
@@ -161,6 +165,50 @@ function stageLineOf(line: string): StageLine | null {
   return { is, folder, pane, kind: named, round };
 }
 
+/**
+ * A line the chain command asks the daemon about a work item's route on:
+ * `route`, the route the work item whose worktree's top `folder` is stores;
+ * or `keep-route`, that the daemon store the person's answer in a pane as
+ * that work item's route. The route and the destination of `keep-route`
+ * are what the line held, which the daemon reads (`shared/protocol-route.ts#isRouteChoice`).
+ */
+export type RouteLine = { is: "route"; folder: string } | { is: "keep-route"; folder: string; route: unknown; destination: unknown };
+
+/** The route a work item stores, as the daemon answers a route line: the person's answer, the day it was given, `YYYY-MM-DD`, and where it was given. */
+export type StoredAnswer = RouteChoice & { answered: string; in: "form" | "pane" };
+
+/** What the daemon answers a route line with: the route the work item stores, or null where it stores none; or a refusal, with the sentence that says why. */
+export type RouteReply = { is: "route"; stands: StoredAnswer | null } | { is: "refused"; why: string };
+
+/** The daemon's handler of the route lines: what the work item of a folder stores, and the keep of a pane's answer, each answered at once. */
+export interface RouteKeeper {
+  asked(folder: string): RouteReply;
+  kept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply;
+}
+
+/** What a server given no `RouteKeeper` answers each route line with. */
+export const NO_ROUTES_SAYS = "This daemon of Owlery keeps no route on its turn socket.";
+
+/** A line read as a `route` or a `keep-route` line, or null where it is neither: no JSON, or no folder. */
+function routeLineOf(line: string): RouteLine | null {
+  const { is, folder, route, destination } = fieldsOf(line);
+  if (typeof folder !== "string" || folder === "") return null;
+  if (is === "route") return { is, folder };
+  return is === "keep-route" ? { is, folder, route, destination } : null;
+}
+
+/** A line read as the daemon's answer to a route line, or null where it is none: no JSON, a refusal with no sentence, or a route that does not read. */
+function routeReplyOf(line: string): RouteReply | null {
+  const { is, why, stands } = fieldsOf(line);
+  if (is === "refused") return typeof why === "string" && why !== "" ? { is, why } : null;
+  if (is !== "route") return null;
+  if (stands === null) return { is, stands };
+  const answer = (typeof stands === "object" && !Array.isArray(stands) ? stands : {}) as Record<string, unknown>;
+  const choice = { route: answer.route, destination: answer.destination };
+  if (!isRouteChoice(choice) || typeof answer.answered !== "string" || (answer.in !== "form" && answer.in !== "pane")) return null;
+  return { is, stands: { ...choice, answered: answer.answered, in: answer.in } };
+}
+
 /** One line a side sends. */
 type Message = ({ is: "ask" } & TurnRequest) | { is: "waits"; ahead: number } | { is: "turn"; load: number | null } | ({ is: "ended" } & RunEnd) | ({ is: "ran" } & Ran);
 
@@ -195,7 +243,7 @@ const send = (socket: Socket, message: Message): void => {
   if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`);
 };
 
-/** The daemon's side of the socket: it takes one ask on each connection and hands it to the giver, or one stage line and hands it to the handler. */
+/** The daemon's side of the socket: it takes one ask on each connection and hands it to the giver, one stage line and hands it to the handler, or one route line and answers it with what the route keeper answers. */
 export class TurnServer {
   private readonly connections = new Set<Socket>();
 
@@ -204,13 +252,14 @@ export class TurnServer {
     private readonly socketPath: string,
     private readonly giver: TurnGiver,
     private readonly told: (line: StageLine) => void,
+    private readonly routes: RouteKeeper | undefined,
   ) {}
 
-  /** Listens at `socketPath`, bound by its file name from inside its folder as the hook socket is (`hooks.ts#HookServer`), over a socket an earlier daemon left. `told` is handed each stage line; a server given none reads a stage line and does nothing with it. */
-  static listen(socketPath: string, giver: TurnGiver, told: (line: StageLine) => void = () => {}): Promise<TurnServer> {
+  /** Listens at `socketPath`, bound by its file name from inside its folder as the hook socket is (`hooks.ts#HookServer`), over a socket an earlier daemon left. `told` is handed each stage line; a server given none reads a stage line and does nothing with it. `routes` answers each route line; a server given none answers each with a refusal, `NO_ROUTES_SAYS`. */
+  static listen(socketPath: string, giver: TurnGiver, told: (line: StageLine) => void = () => {}, routes?: RouteKeeper): Promise<TurnServer> {
     if (existsSync(socketPath)) rmSync(socketPath);
     const server = createServer();
-    const turns = new TurnServer(server, socketPath, giver, told);
+    const turns = new TurnServer(server, socketPath, giver, told, routes);
     server.on("connection", (socket) => turns.accept(socket));
     return new Promise((resolve, reject) => {
       server.once("error", reject);
@@ -247,6 +296,11 @@ export class TurnServer {
       socket.off("data", read);
       const request = askOf(line[0]);
       if (request === null) {
+        const route = routeLineOf(line[0]);
+        if (route !== null) {
+          socket.end(`${JSON.stringify(this.answer(route))}\n`);
+          return;
+        }
         const stage = stageLineOf(line[0]);
         socket.destroy();
         if (stage !== null) this.told(stage);
@@ -255,6 +309,12 @@ export class TurnServer {
       this.asked(socket, this.giver.ask({ ...request, gone: gone.signal }), line[1]);
     };
     socket.on("data", read);
+  }
+
+  /** What the route keeper answers a route line with, or the refusal of a server that keeps no route. */
+  private answer(line: RouteLine): RouteReply {
+    if (this.routes === undefined) return { is: "refused", why: NO_ROUTES_SAYS };
+    return line.is === "route" ? this.routes.asked(line.folder) : this.routes.kept(line);
   }
 
   /**
@@ -375,6 +435,51 @@ export function takeTurn(socketPath: string | null, request: TurnRequest, waitin
       answered(null);
       settle({ held: false, why: connected ? "daemon ended" : "no daemon" });
     });
+  });
+}
+
+/** How long the chain command waits, at most, for the daemon's answer to a route line. */
+export const ROUTE_LINE_WAIT_MS = 5_000;
+
+/**
+ * Asks the daemon whose socket stands at `socketPath` a route line, on a
+ * connection of its own, and gives the line it answers, or null where no
+ * daemon answers: a socket path of null, a socket nobody listens on, a
+ * daemon of an earlier build that closes the connection with no answer, an
+ * answer that does not read, and no answer within `waitMs`. It never throws.
+ */
+export function askRoute(socketPath: string | null, line: RouteLine, waitMs = ROUTE_LINE_WAIT_MS): Promise<RouteReply | null> {
+  if (socketPath === null || !existsSync(socketPath)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let connection: Socket | undefined;
+    let limit: NodeJS.Timeout | undefined;
+    let buffer = "";
+    let settled = false;
+    const settle = (reply: RouteReply | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(limit);
+      connection?.destroy();
+      resolve(reply);
+    };
+    limit = setTimeout(() => settle(null), waitMs);
+    try {
+      inside(dirname(socketPath), () => {
+        connection = createConnection(basename(socketPath));
+      });
+    } catch {
+      settle(null);
+      return;
+    }
+    connection?.setEncoding("utf8");
+    connection?.on("data", (chunk: string) => {
+      buffer += chunk;
+      const read = lineOf(buffer);
+      if (read !== null) settle(routeReplyOf(read[0]));
+    });
+    connection?.on("error", () => settle(null));
+    connection?.on("close", () => settle(null));
+    connection?.write(`${JSON.stringify(line)}\n`);
   });
 }
 

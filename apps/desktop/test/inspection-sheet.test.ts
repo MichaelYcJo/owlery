@@ -4,8 +4,10 @@
 // the ledger's entries. It reads no file and no clock, so each case hands it
 // the values and reads what it gives.
 import { describe, expect, it } from "vitest";
-import type { BackFinding, BackRound, LedgerEntry, InspectionRecord, BackRecords, Usage } from "../src/shared/protocol";
-import { composeBack, costText, costWords, spanWords, tokenWords } from "../src/shared/inspection-sheet";
+import type { BackFinding, BackRound, InspectionRecord, BackRecords } from "../src/shared/protocol-back-records";
+import type { ChainStageKind } from "../src/shared/protocol-chain";
+import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
+import { type StageLine, composeBack, costText, costWords, spanWords, tokenWords } from "../src/shared/inspection-sheet";
 
 const A = "3f2a9c1".padEnd(40, "a");
 const B = "86cb04d".padEnd(40, "b");
@@ -56,7 +58,7 @@ function round(number: number, findings: BackFinding[] = [], more: Partial<BackR
 const RECORD: InspectionRecord = { commit: A, branch: "feat/x", base: "main", item: "1795400730-x", gate: A, rounds: 3, builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2" };
 
 function records(rounds: BackRound[], more: Partial<BackRecords> = {}): BackRecords {
-  return { head: A, record: RECORD, lapsedBy: null, rounds, refusals: [], unreadRefusals: 0, ...more };
+  return { head: A, record: RECORD, lapsedBy: null, rounds, refusals: [], unreadRefusals: 0, left: [], ...more };
 }
 
 /** What the back says of the costs where the ledger holds no stage of the chain. */
@@ -73,7 +75,7 @@ describe("the inspection sheet, composed", () => {
         findings: [],
         says: "No finding.",
         unread: null,
-        stages: [{ name: "Round 1", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true } }],
+        stages: [{ name: "Round 1", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true }, kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false }],
       },
     ]);
     expect(back.after).toEqual([]);
@@ -178,6 +180,124 @@ describe("the inspection sheet, composed", () => {
     const back = composeBack(records([round(1), round(2)]), entries, 0);
     expect(back.rounds.map(({ stages }) => stages.map(({ name }) => name))).toEqual([[], ["Round 2", "Judgment after round 2", "Ruling after round 2"]]);
     expect(back.after.map(({ name }) => name)).toEqual(["Broad gate", "Inspector", "Ruling after round 2"]);
+  });
+
+  it("names the orchestrator's judgment of the route apart from a judgment of convergence, sets it among the stages after the rounds, which no round's part holds, and counts its cost", () => {
+    const back = composeBack(records([]), [entry({ kind: "route", round: 0 }), entry({ kind: "gate", round: 0 }), entry({ kind: "inspection", round: 0 })], 0);
+    expect(back.rounds).toEqual([]);
+    expect(back.after.map(({ name, cost }) => [name, cost === null])).toEqual([["The orchestrator's judgment of the route", false], ["Broad gate", true], ["Inspector", false]]);
+  });
+
+  it("names the frame stage \"Framer\" and sets its line before the rounds, which no round's part holds, and counts its cost in the chain's sum (scenario 8 of #52)", () => {
+    const back = composeBack(records([round(1, [])]), [entry({ kind: "frame", round: 0 }), entry({ kind: "round", round: 1 })], 0);
+    expect(back.before.map(({ name, cost }) => [name, cost === null])).toEqual([["Framer", false]]);
+    expect(back.rounds.map(({ stages }) => stages.map(({ name }) => name))).toEqual([["Round 1"]]);
+    expect(back.after).toEqual([]);
+    expect(composeBack(records([]), [], 0).before).toEqual([]);
+  });
+
+  it("names a frame stage of a round above 0 \"Reframe after round 1\" and sets its line among that round's stages, after the fold that asked for it and before the fix pass, and keeps the frame of round 0 before the rounds (#55, Scope item 7, scenario 6)", () => {
+    const entries = [entry({ kind: "frame", round: 0 }), entry({ kind: "round", round: 1 }), entry({ kind: "judgment", round: 1 }), entry({ kind: "frame", round: 1 }), entry({ kind: "fix-pass", round: 1 }), entry({ kind: "round", round: 2 })];
+    const back = composeBack(records([round(1, [finding(1)]), round(2, [])]), entries, 0);
+    expect(back.before.map(({ name }) => name)).toEqual(["Framer"]);
+    expect(back.rounds.map(({ round: number, stages }) => [number, stages.map(({ name, cost }) => [name, cost === null])])).toEqual([
+      [1, [["Round 1", false], ["Judgment after round 1", false], ["Reframe after round 1", false], ["Fix pass on round 1", false]]],
+      [2, [["Round 2", false]]],
+    ]);
+    expect(back.after).toEqual([]);
+  });
+
+  it("names a build stage's line by the phase it builds, \"Build of phase 2\", and counts its cost (scenario 13 of #54)", () => {
+    const back = composeBack(records([]), [entry({ kind: "build", round: 2 })], 0);
+    expect([...back.before, ...back.after].map(({ name, cost }) => [name, cost === null])).toEqual([["Build of phase 2", false]]);
+    expect(back.rounds).toEqual([]);
+  });
+
+  it("sets each phase's build and a ruling during the build before the rounds, beside the frame, in the order their stages ended, and no round's part holds a ruling of round 0 (Scope item 12 of #54)", () => {
+    const back = composeBack(records([round(1, [])]), [entry({ kind: "frame", round: 0 }), entry({ kind: "build", round: 1 }), entry({ kind: "ruling", round: 0 }), entry({ kind: "build", round: 1 }), entry({ kind: "build", round: 2 }), entry({ kind: "round", round: 1 })], 0);
+    expect(back.before.map(({ name, cost }) => [name, cost === null])).toEqual([["Framer", false], ["Build of phase 1", false], ["Ruling during the build", false], ["Build of phase 1", false], ["Build of phase 2", false]]);
+    expect(back.rounds.map(({ round: number, stages }) => [number, stages.map(({ name }) => name)])).toEqual([[1, ["Round 1"]]]);
+    expect(back.after).toEqual([]);
+  });
+
+  describe("what each stage read, who ran it, what it was given and what it left (scenario 3 of #425)", () => {
+    const C = "e91b0d4".padEnd(40, "e");
+    const GIVEN = { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] };
+    const LEFT: BackRecords["left"] = [
+      { kind: "frame", round: null, paths: ["frame/design.md", "frame/plan.md", "frame/questions.md"], read: null },
+      { kind: "build", round: 1, paths: ["trail/phases/phase-1.md"], read: null },
+      { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: A },
+      { kind: "fix-pass", round: 1, paths: ["trail/rounds/round-1.md"], read: null },
+      { kind: "gate", round: null, paths: ["trail/gate.md"], read: B },
+      { kind: "inspection", round: null, paths: ["inspection.md"], read: B },
+    ];
+    const ran = (kind: ChainStageKind, number: number, more: Partial<LedgerEntry> = {}) => entry({ kind, round: number }, { account: { id: 1, name: "Work" }, model: "opus", head: C, session: `s-${kind}-${String(number)}`, given: GIVEN, ...more });
+
+    it("names on a stage the ledger and the records both name the commit its round's record says it read, or else the entry's head, the entry's session under its account on its model, what it was given and the records it left, and for the gate and the inspection the entry's head before the commit the record's newest run names", () => {
+      const back = composeBack(records([round(1, [finding(1)])], { left: LEFT }), [ran("frame", 0), ran("build", 1), ran("round", 1), ran("fix-pass", 1, { model: null }), ran("gate", 1, { session: null, given: null, account: null, model: null }), ran("inspection", 1, { head: null })], 0);
+      const facts = ({ kind, round: number, read, session, given, record, outside }: StageLine) => ({ kind, round: number, read, session, given, record, outside });
+      expect([...back.before, ...(back.rounds[0]?.stages ?? []), ...back.after].map(facts)).toEqual([
+        { kind: "frame", round: 0, read: C, session: { id: "s-frame-0", account: "Work", model: "opus" }, given: GIVEN, record: LEFT[0]?.paths, outside: false },
+        { kind: "build", round: 1, read: C, session: { id: "s-build-1", account: "Work", model: "opus" }, given: GIVEN, record: ["trail/phases/phase-1.md"], outside: false },
+        { kind: "round", round: 1, read: A, session: { id: "s-round-1", account: "Work", model: "opus" }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
+        { kind: "fix-pass", round: 1, read: C, session: { id: "s-fix-pass-1", account: "Work", model: null }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
+        { kind: "gate", round: 1, read: C, session: null, given: null, record: ["trail/gate.md"], outside: false },
+        { kind: "inspection", round: 1, read: B, session: { id: "s-inspection-1", account: "Work", model: "opus" }, given: GIVEN, record: ["inspection.md"], outside: false },
+      ]);
+      // The gate's one record holds every run and names the newest run's commit, so a gate that ran at A and again at B says A on its first line and B on its second.
+      const twice = composeBack(records([round(1)], { left: LEFT }), [ran("gate", 1, { head: A, session: null, given: null }), ran("gate", 1, { head: B, session: null, given: null })], 0);
+      expect(twice.after.filter(({ kind }) => kind === "gate").map(({ read }) => read)).toEqual([A, B]);
+      // A session under no account names none, and a line written before entries named a session, a head or what was given names none of them.
+      const bare = composeBack(records([round(1)]), [ran("round", 1, { account: null }), entry({ kind: "round", round: 1 })], 0);
+      expect(bare.rounds[0]?.stages.map(facts)).toEqual([
+        { kind: "round", round: 1, read: C, session: { id: "s-round-1", account: null, model: "opus" }, given: GIVEN, record: [], outside: false },
+        { kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false },
+      ]);
+    });
+
+    it("gives each stage the records alone name a line of its own outside the daemon, with no time, tokens, cost, session or thing given, in its place by the rule that places the ledger's lines, and keeps the sums and the sentence of a chain run outside the daemon as they were", () => {
+      const rounds = [round(1, [finding(1)]), round(2)];
+      const left: BackRecords["left"] = [...LEFT.slice(0, 4), { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: B }, ...LEFT.slice(4)];
+      const entries = [ran("build", 2), ran("round", 2), ran("judgment", 2), ran("gate", 2, { session: null, given: null, account: null, model: null })];
+      const back = composeBack(records(rounds, { left }), entries, 0);
+      const placed = (lines: readonly StageLine[]) => lines.map(({ name, outside, kind, round: number, time, tokens, cost, ended, failed, session, given, read, record }) => [name, outside, outside ? { kind, round: number, time, tokens, cost, ended, failed, session, given, read, record } : null]);
+      const none = { time: null, tokens: null, cost: null, ended: null, failed: false, session: null, given: null };
+      // A stage whose one file holds every run of its kind stands at round 0.
+      expect(placed(back.before)).toEqual([
+        ["Framer", true, { ...none, kind: "frame", round: 0, read: null, record: LEFT[0]?.paths }],
+        ["Build of phase 1", true, { ...none, kind: "build", round: 1, read: null, record: ["trail/phases/phase-1.md"] }],
+        ["Build of phase 2", false, null],
+      ]);
+      expect(back.rounds.map(({ stages }) => placed(stages))).toEqual([
+        [
+          ["Round 1", true, { ...none, kind: "round", round: 1, read: A, record: ["trail/rounds/round-1.md"] }],
+          ["Fix pass on round 1", true, { ...none, kind: "fix-pass", round: 1, read: null, record: ["trail/rounds/round-1.md"] }],
+        ],
+        [
+          ["Round 2", false, null],
+          ["Judgment after round 2", false, null],
+        ],
+      ]);
+      expect(placed(back.after)).toEqual([
+        ["Broad gate", false, null],
+        ["Inspector", true, { ...none, kind: "inspection", round: 0, read: B, record: ["inspection.md"] }],
+      ]);
+      // The sums count the ledger's stages alone, as they did before the records named a stage.
+      expect(back.sums).toEqual(composeBack(records(rounds), entries, 0).sums);
+      // Where the ledger holds no stage of the chain, every stage the records name stands outside the daemon, and the sentence that says so stays.
+      const outside = composeBack(records(rounds, { left }), [], 0);
+      expect([outside.before, ...outside.rounds.map(({ stages }) => stages), outside.after].flat().every((line) => line.outside)).toBe(true);
+      expect(outside.sums).toEqual([OUTSIDE_DAEMON]);
+    });
+
+    it("matches an entry of a stage whose record holds every run of its kind whatever its round, as a frame stage of round 2 after a reframe, which stands among round 2's stages, and leaves a stage the ledger alone names with no record", () => {
+      const back = composeBack(records([], { left: [LEFT[0]!] }), [ran("frame", 0), ran("frame", 2), ran("build", 1)], 0);
+      expect(back.before.map(({ name, record, outside }) => [name, record, outside])).toEqual([
+        ["Framer", LEFT[0]?.paths, false],
+        ["Build of phase 1", [], false],
+      ]);
+      expect(back.rounds.map(({ round, stages }) => [round, stages.map(({ name, record, outside }) => [name, record, outside])])).toEqual([[2, [["Reframe after round 2", LEFT[0]?.paths, false]]]]);
+    });
   });
 
   it("composes the back of a work item with no inspection: no record, the rounds recorded and the stages entered so far, a round entered and not recorded among them, and their sum", () => {

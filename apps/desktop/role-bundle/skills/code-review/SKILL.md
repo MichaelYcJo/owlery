@@ -14,12 +14,7 @@ description: |
 # code-review — compliance first, then quality
 
 Assume the code has defects, and look for them. A pass with no grounds is
-forbidden: where you are unsure, write a question, not a pass. A session
-orchestrating a review run holds the core once, from the plugin's
-`SessionStart` hook where its repository holds an `agentory/` root, and opens
-`skills/core/SKILL.md` once where no output opening `AgenticSeal core from`
-stands in its context. It then reads `skills/code-review/orchestration.md`
-before round 1.
+forbidden: where you are unsure, write a question, not a pass.
 
 ## Two stages, in order
 
@@ -46,26 +41,15 @@ diff as one line removed and one added, so a row has left only where no
 line the diff adds carries the same item. A `gaps.md` the diff removes has
 left too, alone or with its whole directory. The one exception is a settle:
 a directory the settle under review removes whole, where it stood at the
-merge base, is a settle and not a deletion (`docs/checks/the-fold.md` *The
-fold, and what tells it from a deletion*). The scripts read every whole
+merge base, is a settle and not a deletion, and the pull request check
+reads it as one. The scripts read every whole
 removal as a settle, so outside a settle only this reading sees one. In
 local mode the records are never committed, so no diff holds them, and
 nothing reads a row taken out there.
 
-Where `agentory/config.json` has a `Pact` key, the proofer reads the work item's
-`frame/design.md` at stage 1 against the shape
-`skills/verify/scripts/pact_check.py` states under *What each frame is read
-for*, which is all AgenticSeal's `seal pact` reads. A line written as a pact anchor and
-outside that shape is a finding, whatever remote its `Pact` cell names:
-AgenticSeal's `seal pact` reads it as no anchor and reports the signer as citing nothing.
-Examples are a table under a plural or other wording of the anchor header,
-a row with no header, a row outside the anchor table, and any of these
-naming a remote one letter off a pact that key declares.
-
 Review beyond the changed files: new code that calls into untouched files
 puts their conditions and boundaries into effect for the first time, so
 follow every call the change introduces.
-check: evals/behaviour/proofer/rule-proofer-one-finding/
 
 ## Comparison axes
 
@@ -90,8 +74,7 @@ an input nobody sends in good faith does.
 
 The response-shape row is walked from the reference to the code. The
 reference is what stage 1 reads above the code: the policy documents and the
-work item's `frame/design.md`, and in a migration the original as well
-(`skills/legacy-parity/SKILL.md` *Parity review*). The proofer looks in the
+work item's `frame/design.md`. The proofer looks in the
 code for each field the reference says the response carries, and a field it
 does not find there is a finding by default. A field the reference says the
 response leaves out and the code sends is a finding too. A field the code
@@ -124,7 +107,6 @@ A fixture chain is `&&`, never `|`: a pipe feeds one command's output to the
 next instead of ordering them, and the chain can sit waiting on stdin with
 nothing arriving. Give any call that could run long a timeout you chose
 rather than one you assumed.
-check: tests/behaviour/test_a_probe_that_commits_says_so.py
 
 ## Earlier rounds
 
@@ -157,20 +139,21 @@ sets the fix beside the frame, from the phase's `frame/plan.md` row and
 defect came from. No label carries that sentence. A defect in a unit a
 build phase made is new work, and its finding takes neither a `regression:`
 nor a `reopens:` line, even where the round that finds it reads that phase.
-check: tests/text/test_review_axes.py tests/text/test_the_rules_have_one_owner.py
 
 ## The record
 
 A round writes `agentory/threads/<work-item-id>/trail/rounds/round-N.md` from
 `templates/records/sdd-round.md`. Every field the check reads stands inside a
 `iadd` block, a fenced block opened by a line of three backticks and `iadd`
-alone, and `lib/fields.py` is the one statement of each block's lines
+alone, and `docs/forms/the-round-record.md` is the one statement of each
+block's lines
 and the shape of each value. A line outside a block is prose and no field.
 The check also reads the `## Findings` heading and each finding's
 `### <n>. <symptom>` heading, as the template shows them. The prose follows
 `Record language` in the `agentory/` root's `config.json`, English where the
 key is absent; the field names, headings and vocabulary words a checker
-reads stay English (`templates/setup/config.md` *What no key governs*).
+reads stay English (`skills/implement/SKILL.md` *The language the records
+are written in*).
 
 - A finding is a defect. `must` is a compliance violation or a defect to fix
   before merge; `should` is a defect the release would ship, a tool doing
@@ -218,8 +201,6 @@ reads stay English (`templates/setup/config.md` *What no key governs*).
 - The record is written in words: no emoji anywhere in it, and no summary
   block under it. A mark quoted from the code under review is written as its
   code point (`U+1F7E1`) or in words, never as the character.
-
-check: tests/skills/test_chain_check.py tests/text/test_the_record_is_written_in_words.py evals/behaviour/proofer/rule-proofer-one-finding/
 
 **Paste-ready means the snippet cannot mislead on its own.** Mark a name the
 tree does not have at the line that uses it:

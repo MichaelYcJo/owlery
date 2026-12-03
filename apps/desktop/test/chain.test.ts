@@ -1,83 +1,44 @@
-// layer: pty
-// A work item's chain: the step it owes, what it reads of a stage's answer,
-// the prompts and records it writes, and the chain the daemon runs from
-// `Daemon#startChain`, which each case calls through its client, where it
-// fails, is refused or starts again from the records. The judgments, the
-// broad gate, the inspection and the pull request stage stand in
-// `chain-judgments.test.ts`, `chain-gate.test.ts`, `chain-inspection.test.ts`
-// and `chain-pull-request.test.ts`. Every session runs on the fake adapter,
-// on a temporary repository, the gate's command is a stand-in the case
-// names, and no case starts an agent.
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import type { RoleAdapter } from "../src/daemon/adapters/adapter";
-import { fakeAdapter } from "../src/daemon/adapters/fake";
-import {
-  BASE_NAMED_IN_A_PANE,
-  CHAIN_STAGES_KEPT,
-  ChainStop,
-  PROMPT_DIFF_CHARS,
-  ROUNDS_CEILING,
-  type Standing,
-  asksOf,
-  chainRead,
-  convergenceOf,
-  convergencePrompt,
-  fixPassPrompt,
-  fixPassRecord,
-  gateBefore,
-  isChain,
-  passedBefore,
-  promptText,
-  pullRequestCarriesSays,
-  pullRequestOpenSays,
-  refusalsText,
-  roundPrompt,
-  roundBase,
-  roundRecordOf,
-  routingText,
-  rulingPrompt,
-  rulingsOf,
-  runningSays,
-  inspectionPrompt,
-  clearedSays,
-  type RouteAnswer,
-  reviewedSays,
-  routeAnswerOf,
-  stepOwed,
-  stoppedSays,
-  undecidedAsk,
-  withheldSays,
-  type WrittenChain,
-} from "../src/daemon/chain";
-import type { MachineReader } from "../src/daemon/machine";
-import { declaredBranch, routeRows, routingAnswer, withQuestion } from "../src/daemon/decision-record";
+// layer: logic
+// The order of a work item's chain: the step it owes, what it does before a
+// fix pass, and the order after the person's change of the route in the work
+// item's view. Each case calls the order's functions with the values it is
+// given, and starts no process. The chain the daemon runs from
+// `Daemon#startChain` stands in
+// `chain-start.test.ts`, `chain-start-stopped.test.ts`, `chain-build.test.ts`,
+// `chain-frame.test.ts` and `chain-route-change.test.ts`. The prompts the
+// chain writes stand in `chain-prompts.test.ts`, the orchestrator's answers
+// and prompts in `chain-orchestrator.test.ts`, the reading of a stage's answer
+// in `chain-answers.test.ts`, the routing a first start writes in
+// `chain-routing.test.ts` and the chain as the store keeps it in
+// `chain-store.test.ts`. The judgments, the broad gate, the inspection and the
+// pull request stage stand in `chain-judgments.test.ts`,
+// `chain-judgments-route.test.ts`, `chain-gate.test.ts`,
+// `chain-inspection.test.ts` and `chain-pull-request.test.ts`.
+import { describe, expect, it } from "vitest";
+import { roundBase } from "../src/daemon/chain/standing";
+import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
+import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, passedBefore, stepOwed } from "../src/daemon/chain/step";
+import { carriedDecided, carriedHeavy, carriedOf } from "../src/daemon/chain/carried";
+import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
+import { changedInView, routingText, judgedRoutingText, JUDGED_ROWS } from "../src/daemon/chain/routing";
+import { routeRows } from "../src/daemon/routing-declaration";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { Verdict } from "../src/daemon/inspection-records";
-import type { Chain, ChainStage } from "../src/shared/protocol";
-import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, askBlock, clean, client, closeBlock, closeFinding, closedRecord, commitAll, commitFix, commitsAfterMain, convergenceBlock, fixes, gateRecord, givenFix, givenInspection, givenQuestions, givenRound, head, heldGit, inspectionRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, stageWorld, standing, status, withOwleryLines, write } from "./chain-run";
-import { interruptToolCall, sessionLog } from "./interrupted-turn";
-import { branchOf, git, traced } from "./repositories";
-import { world } from "./worlds";
-
-const cleanups: Cleanups = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-/** The work item `Cleared work` as `standing` builds it, built once for the file. */
-const builtWork = world(() => stageWorld("built"));
+import type { LapsedPath } from "../src/daemon/commit-reads";
+import type { SmallChange } from "../src/daemon/small-change";
+import type { ChainStage } from "../src/shared/protocol-chain";
+import { closedRecord, round, roundRecord } from "./chain-roles";
+import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
-/** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
-const WORKTREE = "/repos/owlery-wt-2";
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], directory: DIRECTORY, gateCommit: null, sinceGate: [], verdicts: [], clearedCommit: null, review: "through the review chain", inspection: "the inspector" };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false };
+/** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
+const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
+const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
 /** A verdict block as the order reads one. */
-function verdict(is: Verdict["is"], commit = A): Verdict {
-  return { target: `${commit} against main`, commit, base: "main", is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
+function verdict(is: Verdict["is"], commit = A, confirms: string[] = []): Verdict {
+  return { target: `${commit} against main`, commit, base: "main", confirms, is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "owl-chain", inspector: "owl-chain", line: 12, end: 19 };
 }
 
 const REVERSAL = { id: 3, decided: "Start from main.", message: "Start from the release branch." };
@@ -126,12 +87,21 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: closed, reversals: [REVERSAL] })).toMatchObject({ is: "fix-pass", round: 1, open: [] });
   });
 
-  it("is a verifying round on the commits after the last target where the last record holds a fixed or a rejected finding, or a commit after its target changed a path outside the work item's directory", () => {
+  it("is a verifying round on the commits after the last target where the last record holds a rejected finding or a merge after its target has a resolution that changed a path outside the work item's directory or cannot be read, whatever the count, or the record holds a fixed finding or a commit after its target changed such a path, and those commits are not small by the count of `Small change` (S2, S3)", () => {
     const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
-    expect(stepOwed({ ...NOTHING, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))] })).toEqual(verifying);
-    expect(stepOwed({ ...NOTHING, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: "rejected" }))] })).toEqual(verifying);
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
+    // No count read, and each count that is not small: two files, the bound reached, a binary file, a key that will not read.
+    for (const count of [null, OVER, { ...SMALL, lines: 50, small: false }, { ...SMALL, why: "`logo.png` holds a change whose lines git does not count", small: false }, { ...OVER, paths: [], lines: 0, why: "`Small change` will not read", bound: null }]) {
+      expect(stepOwed({ ...NOTHING, rounds: fixed, count }), JSON.stringify(count)).toEqual(verifying);
+    }
+    const rejected = [round(1, closedRecord(1, `${A} against main`, { 1: "rejected", 2: `fixed ${B}` }))];
+    expect(stepOwed({ ...NOTHING, rounds: rejected })).toEqual(verifying);
+    expect(stepOwed({ ...NOTHING, rounds: rejected, count: SMALL })).toEqual(verifying);
     const none = [round(1, closedRecord(1, `${A} against main`, {}))];
     expect(stepOwed({ ...NOTHING, rounds: none, changed: [`${DIRECTORY}/trail/rounds/round-1.md`, "src/a.ts"] })).toEqual(verifying);
+    // A merge after the target whose resolution changed a path outside the directory, or cannot be read, owes the round as a commit of the branch's own does (H3); a path inside the directory does not.
+    expect(stepOwed({ ...NOTHING, rounds: none, resolved: [{ merge: B, paths: ["src/a.ts"], why: null }] })).toEqual(verifying);
+    expect(stepOwed({ ...NOTHING, rounds: none, resolved: [{ merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }] })).toEqual(verifying);
     // A folder whose name opens with the directory's is outside it.
     expect(stepOwed({ ...NOTHING, rounds: none, changed: [`${DIRECTORY}-other/routing.md`] })).toEqual(verifying);
     // The round's number follows the last record's, and its range opens at that record's target as written.
@@ -139,54 +109,148 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: second })).toEqual({ is: "round", round: 5, target: `${HEAD}, fixes ${B.slice(0, 7)}..${HEAD}`, from: B.slice(0, 7) });
   });
 
+  it("is a verifying round where a merge after the last target has a resolution a party wrote, outside the work item's directory or unread, though the commits after that target are small by count: the count leaves merges out, and the inspection confirms no close for a resolution (S8)", () => {
+    const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+    const wrote = { merge: B, paths: ["src/a.ts"], why: null };
+    const unread = { merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" };
+    // A small fix pass on a fixed finding, then the merge, as #536's S12 history: the inspection would otherwise confirm the fix alone.
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
+    const small = { ...NOTHING, rounds: fixed, count: SMALL, changed: ["feature.txt"], gateCommit: HEAD, inspected: HEAD };
+    expect(stepOwed(small)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#1"] });
+    for (const resolution of [wrote, unread]) expect(stepOwed({ ...small, resolved: [resolution] }), JSON.stringify(resolution)).toEqual(verifying);
+    // A small commit no finding names, and a records-only fix, owe no round alone and owe it beside such a merge.
+    const none = [round(1, closedRecord(1, `${A} against main`, {}))];
+    expect(stepOwed({ ...NOTHING, rounds: none, changed: ["src/a.ts"], count: SMALL, resolved: [wrote] })).toEqual(verifying);
+    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1], count: SMALL, resolved: [unread] })).toEqual(verifying);
+    // A confirmation that stands does not take the merge's place: the cleared verdict confirmed the fix, and the resolution came after it.
+    expect(stepOwed({ ...small, resolved: [wrote], verdicts: [verdict("cleared", HEAD, ["round-1#1"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual(verifying);
+  });
+
+  it("is a verifying round under `Inspection` `none` where the last record holds a fixed finding, a records-only fix among them, or a commit after its target changed a path outside the work item's directory, whatever the count, since no inspection confirms a close in that round's place", () => {
+    const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+    const reviewed = { ...NOTHING, inspection: "none" as const };
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` }))];
+    expect(stepOwed({ ...reviewed, rounds: fixed, count: SMALL })).toEqual(verifying);
+    expect(stepOwed({ ...reviewed, rounds: fixed, recordsOnly: [1] })).toEqual(verifying);
+    expect(stepOwed({ ...reviewed, rounds: fixed, recordsOnly: [1], count: SMALL })).toEqual(verifying);
+    const none = [round(1, closedRecord(1, `${A} against main`, { 2: "deferred #9" }))];
+    expect(stepOwed({ ...reviewed, rounds: none, changed: ["src/a.ts"], count: SMALL })).toEqual(verifying);
+    // A record with no fixed finding whose commits stayed in the directory owes no round, and the review ends.
+    expect(stepOwed({ ...reviewed, rounds: none, changed: [`${DIRECTORY}/decisions.md`], count: SMALL })).toEqual({ is: "reviewed", round: 1 });
+  });
+
+  it("owes no verifying round after a last fix pass small by count: the gate, then the inspection naming each finding closed fixed, then cleared where the newest verdict on that commit confirms each (S1, S7)", () => {
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}`, 2: `fixed ${B}`, 3: "deferred #9" }))];
+    const small = { ...NOTHING, rounds: fixed, count: SMALL, changed: ["feature.txt", `${DIRECTORY}/trail/rounds/round-1.md`] };
+    expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD });
+    const gated = { ...small, gateCommit: HEAD, inspected: HEAD };
+    expect(stepOwed(gated)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#1", "round-1#2"] });
+    expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#1", "round-1#2"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
+    // S7: a commit no finding names, as a person's fix after a withheld verdict, is the inspection's where it is small, and the round's where it is not.
+    const none = [round(1, closedRecord(1, `${A} against main`, {}))];
+    expect(stepOwed({ ...NOTHING, rounds: none, changed: ["src/a.ts"], count: SMALL, gateCommit: HEAD, inspected: HEAD })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: [] });
+    expect(stepOwed({ ...NOTHING, rounds: none, changed: ["src/a.ts"], count: OVER })).toMatchObject({ is: "round", round: 2 });
+  });
+
+  it("owes the verifying round where the newest verdict on the commit the inspection is owed on, or a cleared one the head keeps, reads cleared or withheld and leaves a finding owed a confirmation unconfirmed, and the inspection again where it confirms each or asks (S4, S9)", () => {
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}`, 2: `fixed ${B}` }))];
+    const gated = { ...NOTHING, rounds: fixed, count: SMALL, gateCommit: HEAD, inspected: HEAD, verdictCommit: HEAD };
+    const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+    expect(stepOwed({ ...gated, verdicts: [verdict("withheld", HEAD, ["round-1#1"])] })).toEqual(verifying);
+    expect(stepOwed({ ...gated, verdicts: [verdict("withheld", HEAD)] })).toEqual(verifying);
+    // A cleared verdict that confirms no close, as a pane's session may write one, owes the round too, on its commit and on one the head keeps.
+    expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#2"])], clearedCommit: HEAD })).toEqual(verifying);
+    expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt(`${DIRECTORY}/inspection.md`) })).toEqual(verifying);
+    // A withheld verdict that confirms each close withholds for another reason: the inspection is owed again, and an undecided one owes its ruling and the inspection.
+    expect(stepOwed({ ...gated, verdicts: [verdict("withheld", HEAD, ["round-1#1", "round-1#2"])] })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 2, owed: ["round-1#1", "round-1#2"] });
+    expect(stepOwed({ ...gated, verdicts: [verdict("undecided", HEAD)] })).toMatchObject({ is: "inspection", run: 2 });
+    // A verdict on another commit is no inspection of this one, so it owes the inspection, whatever it confirms.
+    expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("withheld", A)] })).toMatchObject({ is: "inspection", run: 2 });
+    expect(stepOwed({ ...gated, verdictCommit: A, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt("feature.txt") })).toMatchObject({ is: "inspection", run: 2 });
+  });
+
+  it("owes no confirmation of a records-only fix, and no round where it is the only fix: a confirms line is owed for each other fixed finding (S5)", () => {
+    const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}`, 2: `fixed ${B}` }))];
+    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1, 2], gateCommit: HEAD, inspected: HEAD })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: [] });
+    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1], count: SMALL, gateCommit: HEAD, inspected: HEAD })).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#2"] });
+    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1], count: OVER })).toMatchObject({ is: "round", round: 2 });
+    expect(stepOwed({ ...NOTHING, rounds: fixed, recordsOnly: [1, 2], gateCommit: HEAD, inspected: HEAD, verdictCommit: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
+  });
+
   const SETTLED = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}` })), round(2, closedRecord(2, `${B}, fixes ${A}..${B}`, {}, ["round-1#1"]))];
   const CLOSING = [`${DIRECTORY}/trail/gate.md`, `${DIRECTORY}/inspection.md`, `${DIRECTORY}/trail/refusals.md`];
+  /** Where an inspection lapsed at each path given, as the head's content there moved. */
+  const lapsedAt = (...paths: string[]): LapsedPath[] => paths.map((path) => ({ path, on: "head" }));
 
-  it("is the broad gate, on the branch's head, where the last record holds no finding to answer, every commit after its target changed the work item's directory alone, and the gate does not hold at the head: no run stands, or a path that is no closing record differs between the gate's commit and the head", () => {
+  it("is the broad gate, on the branch's head, where the last record holds no finding to answer, every commit after its target changed the work item's directory alone, and the gate does not hold at the head: no run stands, or a path of the gate's input that is no closing record differs between the gate's commit and the head", () => {
     const gate = { is: "gate", round: 2, head: HEAD };
     expect(stepOwed({ ...NOTHING, rounds: SETTLED })).toEqual(gate);
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, changed: [`${DIRECTORY}/trail/rounds/round-2.md`, `${DIRECTORY}/decisions.md`] })).toEqual(gate);
     // A deferred finding owes the next round nothing.
     expect(stepOwed({ ...NOTHING, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: "deferred #12" }))] })).toEqual({ is: "gate", round: 1, head: HEAD });
     // A run on an earlier commit, and a later commit that changed a source file, which a round has read.
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: ["feature.txt"] })).toEqual(gate);
-    // A decision committed after the gate's commit, a round's record, and one path among the closing records that is none.
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: ["feature.txt"] })).toEqual(gate);
+    // A path of the gate's input that is no closing record, where the declaration names the work item's directory: a decision, a round's record and the routing.
     for (const path of [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-2.md`, `${DIRECTORY}/routing.md`]) {
-      expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: [...CLOSING, path] }), path).toEqual(gate);
+      expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: [...CLOSING, path] }), path).toEqual(gate);
     }
     // A closing record is a file of this work item's directory, at its own path.
     for (const path of ["trail/gate.md", "inspection.md", `${DIRECTORY}-other/trail/gate.md`, `${DIRECTORY}/frame/inspection.md`, `${DIRECTORY}/trail/gate.md.orig`, `${DIRECTORY}/trail/refusals`, `agentory/threads/other/inspection.md`]) {
-      expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: [path] }), path).toEqual(gate);
+      expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: [path] }), path).toEqual(gate);
     }
+    // A merge of the base after the gate's commit that left the head's tree as the gate read it, and the base's content of a path out of it: no inspection of the gate's commit can hold at the head.
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, droppedSinceGate: ["shared.txt"], verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt("shared.txt") })).toEqual(gate);
   });
 
-  it("is the inspection, on the gate's commit, where the gate holds at the head and the newest verdict block is no inspection of that commit: no verdict stands, the newest reads withheld or undecided, or it clears another commit, and the run is one more than the verdicts that stand", () => {
-    const inspection = { is: "inspection", round: 2, commit: HEAD, run: 1 };
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD })).toEqual(inspection);
+  it("is the inspection, on the gate's commit where only the closing records follow it, where the gate holds at the head and the newest verdict block is no inspection of that commit: no verdict stands, the newest reads withheld or undecided, or it clears another commit, and the run is one more than the verdicts that stand", () => {
+    const inspection = { is: "inspection", round: 2, commit: HEAD, run: 1, owed: [] };
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD })).toEqual(inspection);
     // The inspection is on the gate's commit, whatever closing record the head holds after it.
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: CLOSING })).toEqual({ ...inspection, commit: A });
-    for (const path of CLOSING) expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: [path] }), path).toEqual({ ...inspection, commit: A });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING })).toEqual({ ...inspection, commit: A });
+    for (const path of CLOSING) expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: [path] }), path).toEqual({ ...inspection, commit: A });
     // The directory as the order holds it may end with a slash.
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, directory: `${DIRECTORY}/`, gateCommit: A, sinceGate: CLOSING })).toEqual({ ...inspection, commit: A });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, directory: `${DIRECTORY}/`, gateCommit: A, inspected: A, sinceGate: CLOSING })).toEqual({ ...inspection, commit: A });
     // A verdict that withheld or asked leaves the inspection owed, as the next run.
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("withheld")] })).toEqual({ ...inspection, commit: A, run: 2 });
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("undecided")] })).toEqual({ ...inspection, commit: A, run: 3 });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld")] })).toEqual({ ...inspection, commit: A, run: 2 });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("undecided")] })).toEqual({ ...inspection, commit: A, run: 3 });
     // An inspection of a commit other than the gate's is no inspection of this gate.
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ ...inspection, run: 2 });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ ...inspection, run: 2 });
   });
 
   it("is cleared at the gate's commit where the gate holds at the head and the newest verdict block clears that commit", () => {
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "cleared", round: 2, at: A });
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD })).toEqual({ is: "cleared", round: 2, at: HEAD });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("cleared", A)], clearedCommit: A, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: A });
+    // The gate's commit is the cleared commit, and a merge after it that cannot be read still lapses the inspection: the order reads what follows a cleared commit at a cleared head too.
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: [{ path: null, on: "unread", merge: B, why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }] })).toEqual({ is: "inspection", round: 2, commit: A, run: 2, owed: [] });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD, verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: HEAD });
   });
 
-  it("is the gate before any inspection: an inspection that stands is not read where the gate does not hold at the head, so a decision committed after a cleared commit owes the gate again", () => {
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, sinceGate: [...CLOSING, `${DIRECTORY}/decisions.md`], verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "gate", round: 2, head: HEAD });
+  it("is cleared at the commit the newest verdict block clears where the gate holds at a later commit, a merge of the base's, and no path that is no closing record and no merge whose resolution cannot be read lapsed the inspection between the cleared commit and the head, and is the inspection on the gate's commit where one did", () => {
+    const kept = { ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD, verdicts: [verdict("cleared", A)], clearedCommit: A };
+    expect(stepOwed({ ...kept, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: A });
+    expect(stepOwed({ ...kept, sinceCleared: lapsedAt(...CLOSING) })).toEqual({ is: "cleared", round: 2, at: A });
+    for (const path of ["feature.txt", `${DIRECTORY}/decisions.md`, `${DIRECTORY}-other/inspection.md`]) expect(stepOwed({ ...kept, sinceCleared: lapsedAt(...CLOSING, path) }), path).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2, owed: [] });
+    // A path a merge's resolution changed, and a merge whose resolution cannot be read, which has no path (S3, S5).
+    expect(stepOwed({ ...kept, sinceCleared: [...lapsedAt(...CLOSING), { path: "feature.txt", on: "resolution", merge: B }] })).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2, owed: [] });
+    expect(stepOwed({ ...kept, sinceCleared: [...lapsedAt(...CLOSING), { path: null, on: "unread", merge: B, why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }] })).toEqual({ is: "inspection", round: 2, commit: HEAD, run: 2, owed: [] });
+    // Under `Review` `straight to the PR` too.
+    expect(stepOwed({ ...kept, review: "straight to the PR", sinceCleared: [] })).toEqual({ is: "cleared", round: 0, at: A });
+  });
+
+  it("owes the inspection and no gate on a commit after the gate's that changed no path of the gate's input, and names that commit, and owes the gate where a commit changed one: a decision committed after a cleared commit is read by the inspector, a source file by the gate first, and a closing record is never input (S1, S2, S7)", () => {
+    // S1: the gate passed at A and was cleared there; a decision's commit, B, changed no path of the input, so the inspection is owed on B as the next run, and `cleared` names B once its verdict clears it.
+    const decided = { ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: B, sinceGate: [], verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt(`${DIRECTORY}/decisions.md`) };
+    expect(stepOwed(decided)).toEqual({ is: "inspection", round: 2, commit: B, run: 2, owed: [] });
+    expect(stepOwed({ ...decided, verdicts: [verdict("cleared", A), verdict("cleared", B)], clearedCommit: B, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: B });
+    // S2: the same head where the commit changed a path of the input owes the gate, whatever inspection stands.
+    expect(stepOwed({ ...decided, sinceGate: ["src/a.ts"] })).toEqual({ is: "gate", round: 2, head: HEAD });
+    // S7: a declaration that names the records root selects the gate's own record, which the gate holds across.
+    expect(stepOwed({ ...decided, sinceGate: [`${DIRECTORY}/trail/gate.md`] })).toEqual({ is: "inspection", round: 2, commit: B, run: 2, owed: [] });
+    // An inspection that stands is not read where no run of the gate does.
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "gate", round: 2, head: HEAD });
   });
 
   it("is what the rounds owe before any gate, whether or not the gate holds: an open question parks, a reversed decision owes its fix pass, and a change outside the work item's directory owes a verifying round", () => {
-    for (const gate of [{ gateCommit: null, sinceGate: [] }, { gateCommit: HEAD, sinceGate: [] }, { gateCommit: A, sinceGate: ["feature.txt"] }, { gateCommit: HEAD, sinceGate: [], verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD }]) {
+    for (const gate of [{ gateCommit: null, sinceGate: [] }, { gateCommit: HEAD, inspected: HEAD, sinceGate: [] }, { gateCommit: A, inspected: A, sinceGate: ["feature.txt"] }, { gateCommit: HEAD, inspected: HEAD, sinceGate: [], verdicts: [verdict("cleared", HEAD)], clearedCommit: HEAD }]) {
       expect(stepOwed({ ...NOTHING, ...gate, rounds: SETTLED, openQuestion: true })).toEqual({ is: "parked" });
       expect(stepOwed({ ...NOTHING, ...gate, rounds: SETTLED, reversals: [REVERSAL] })).toMatchObject({ is: "fix-pass", round: 2 });
       expect(stepOwed({ ...NOTHING, ...gate, rounds: SETTLED, changed: ["feature.txt"] })).toMatchObject({ is: "round", round: 3 });
@@ -200,21 +264,21 @@ describe("the step a chain owes", () => {
     // A record that would owe a fix pass or a verifying round, a reversal and a change outside the directory are no step of this route.
     const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];
     for (const more of [{ rounds: open }, { rounds: SETTLED, changed: ["feature.txt"] }, { reversals: [REVERSAL] }]) expect(stepOwed({ ...alone, ...more })).toEqual({ is: "gate", round: 0, head: HEAD });
-    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: ["feature.txt"] })).toEqual({ is: "gate", round: 0, head: HEAD });
-    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: CLOSING })).toEqual({ is: "inspection", round: 0, commit: A, run: 1 });
-    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("withheld")] })).toEqual({ is: "inspection", round: 0, commit: A, run: 2 });
-    expect(stepOwed({ ...alone, gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "cleared", round: 0, at: A });
+    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: ["feature.txt"] })).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING })).toEqual({ is: "inspection", round: 0, commit: A, run: 1, owed: [] });
+    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld")] })).toEqual({ is: "inspection", round: 0, commit: A, run: 2, owed: [] });
+    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: [] })).toEqual({ is: "cleared", round: 0, at: A });
     expect(stepOwed({ ...alone, rounds: open, openQuestion: true })).toEqual({ is: "parked" });
   });
 
-  it("follows the review alone under `Inspection` `none`: the rounds and fix passes are owed as under the whole chain, and where the whole chain would owe the gate the step is `reviewed` with the last round, whatever gate's run or verdict stands", () => {
+  it("follows the review alone under `Inspection` `none`: the rounds and fix passes are owed as under the whole chain, except that a small last fix pass and a records-only fix still owe their verifying round, and where the whole chain would owe the gate the step is `reviewed` with the last round, whatever gate's run or verdict stands", () => {
     const reviewed = { ...NOTHING, inspection: "none" as const };
     expect(stepOwed(reviewed)).toEqual(stepOwed(NOTHING));
     const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];
     expect(stepOwed({ ...reviewed, rounds: open })).toEqual({ is: "fix-pass", round: 1, open: [1], reversals: [] });
     expect(stepOwed({ ...reviewed, rounds: SETTLED, changed: ["feature.txt"] })).toMatchObject({ is: "round", round: 3 });
     expect(stepOwed({ ...reviewed, rounds: SETTLED, reversals: [REVERSAL] })).toMatchObject({ is: "fix-pass", round: 2 });
-    for (const gate of [{}, { gateCommit: HEAD }, { gateCommit: A, sinceGate: ["feature.txt"] }, { gateCommit: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A }]) {
+    for (const gate of [{}, { gateCommit: HEAD, inspected: HEAD }, { gateCommit: A, inspected: A, sinceGate: ["feature.txt"] }, { gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A }]) {
       expect(stepOwed({ ...reviewed, ...gate, rounds: SETTLED })).toEqual({ is: "reviewed", round: 2 });
     }
     expect(stepOwed({ ...reviewed, rounds: SETTLED, openQuestion: true })).toEqual({ is: "parked" });
@@ -228,224 +292,108 @@ describe("the step a chain owes", () => {
     expect(clearedSays(2, A)).toBe("The inspector cleared aaaaaaa, after round 2.");
     expect(clearedSays(0, A)).toBe("The inspector cleared aaaaaaa, with no review round.");
   });
-});
 
-describe("a round's answer", () => {
-  const TARGET = `${A} against main`;
-  const given = { round: 1, workItem: NAME, target: TARGET, earlier: [] };
-  const refused = (answer: string, more: Partial<Parameters<typeof roundRecordOf>[1]> = {}): string => {
-    try {
-      roundRecordOf(answer, { ...given, ...more });
-    } catch (error) {
-      expect(error).toBeInstanceOf(ChainStop);
-      return (error as Error).message;
+  /** A judgment of the route as the routing's block holds it, of the commit `read` or of nothing built. */
+  const judgment = (read: string | null) => ({ judged: { day: "2026-11-29", read, by: "orchestrator" as const, grounds: "One heading's words change." } });
+
+  it("is the orchestrator's judgment of the route where the routing leaves it to the orchestrator and its block holds no judgment, before round 1, a fix pass and the gate, and after the question that parks, whether or not the branch holds a build", () => {
+    const left = { ...NOTHING, left: { judged: null } };
+    expect(stepOwed(left)).toEqual({ is: "route", built: false });
+    expect(stepOwed({ ...left, built: true })).toEqual({ is: "route", built: true });
+    const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];
+    for (const more of [{ rounds: open }, { rounds: SETTLED }, { rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING }, { review: "straight to the PR" as const }, { inspection: "none" as const }, { reversals: [REVERSAL] }]) {
+      expect(stepOwed({ ...left, ...more }), JSON.stringify(more)).toEqual({ is: "route", built: false });
     }
-    return "taken";
-  };
-
-  it("is taken from its first line that opens the record to its end, unchanged, whatever the answer says before it", () => {
-    const record = roundRecord(HEADING(1), TARGET, [1, 2]);
-    expect(roundRecordOf(record, given)).toBe(record);
-    expect(roundRecordOf(`I read the branch.\n\nThe record follows.\n${record}`, given)).toBe(record);
-    // The text is the proofer's: a record with no line end at its end is taken with none.
-    expect(roundRecordOf(record.trimEnd(), given)).toBe(record.trimEnd());
+    expect(stepOwed({ ...left, openQuestion: true })).toEqual({ is: "parked" });
   });
 
-  it("is refused where it holds no record, and where the record's heading names another round or another directory", () => {
-    expect(refused("I found nothing to say.")).toBe(`its answer holds no round record: no line of it reads \`${HEADING(1)}\``);
-    expect(refused(roundRecord(HEADING(2), TARGET))).toBe(`its record is headed \`${HEADING(2)}\`, and the round was given \`${HEADING(1)}\``);
-    expect(refused(roundRecord("# Review round 1: another-work-item", TARGET))).toBe(`its record is headed \`# Review round 1: another-work-item\`, and the round was given \`${HEADING(1)}\``);
+  it("is the orchestrator's judgment again where it chose the inspection alone with nothing built and the branch now holds a build, and otherwise what the judged rows owe: a judgment that read the head, or that kept the review rounds, stands", () => {
+    const alone = { ...NOTHING, review: "straight to the PR" as const };
+    expect(stepOwed({ ...alone, left: judgment(null), built: true })).toEqual({ is: "route", built: true });
+    expect(stepOwed({ ...alone, left: judgment(null), built: true, openQuestion: true })).toEqual({ is: "parked" });
+    expect(stepOwed({ ...alone, left: judgment(null), built: false })).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed({ ...alone, left: judgment(A), built: true })).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed({ ...NOTHING, left: judgment(null), built: true })).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
+    // A routing with no block is the person's, or one written before the judgment, and owes what its rows owe.
+    expect(stepOwed({ ...alone, built: true })).toEqual({ is: "gate", round: 0, head: HEAD });
   });
 
-  it("is refused where the reader refuses a line of it, with the line and the reader's reason", () => {
-    const record = roundRecord(HEADING(1), TARGET, [1]).replace("severity: must", "severity: must\nseverity: should");
-    expect(refused(record)).toMatch(/^the reader refuses line 13 of its record: .*a second `severity:` line: a finding block holds one$/u);
-    expect(refused(`${HEADING(1)}\n\nNo block stands here.\n`)).toMatch(/^the reader refuses its record: no round block: /u);
-  });
-
-  it("is refused where its target line is another than the one the prompt gave", () => {
-    expect(refused(roundRecord(HEADING(1), `${B} against main`))).toBe(`its record's target line reads \`${B} against main\`, and the round was given \`${TARGET}\``);
-    // The commit shortened is another text than the prompt's.
-    expect(refused(roundRecord(HEADING(1), `${A.slice(0, 7)} against main`))).toContain("and the round was given");
-  });
-
-  it("is refused where a finding of it holds a close block", () => {
-    expect(refused(closedRecord(1, TARGET, { 1: null, 2: `fixed ${B}` }))).toBe("its record holds a close block under finding 2, and a round writes none: the fix pass closes a finding");
-  });
-
-  it("is refused in a verifying round where it names no line for a fixed or a rejected finding of the record before it, and taken where a confirms, a reopens or a regression line names each", () => {
-    const before = round(1, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: "rejected", 3: "deferred #4" }));
-    const target = `${HEAD}, fixes ${A}..${HEAD}`;
-    const verifying = { round: 2, target, earlier: [before] };
-    expect(refused(roundRecord(HEADING(2), target), verifying)).toBe("its record names no `confirms:`, `reopens:` or `regression:` line for findings 1 and 2 of round 1, which the fix pass closed");
-    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1"]), verifying)).toBe("its record names no `confirms:`, `reopens:` or `regression:` line for finding 2 of round 1, which the fix pass closed");
-    // A reference to an earlier round's finding of the same number names nothing of the record before this one.
-    const third = { round: 3, target, earlier: [round(1, closedRecord(1, TARGET, { 1: "deferred #4", 2: "deferred #4" })), { ...before, round: 2 }] };
-    expect(refused(roundRecord(HEADING(3), target, [], ["round-2#1", "round-1#2"]), third)).toBe("its record names no `confirms:`, `reopens:` or `regression:` line for finding 2 of round 2, which the fix pass closed");
-    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1", "round-1#2"]), verifying)).toBe("taken");
-    const reopening = roundRecord(HEADING(2), target, [1, 2], ["round-1#1"]).replace("evidence: read `feature.txt:2`", "evidence: read `feature.txt:2`\nreopens: round-1#2");
-    expect(refused(reopening, verifying)).toBe("taken");
-    const regressing = roundRecord(HEADING(2), target, [1], ["round-1#2"]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nregression: round-1#1");
-    expect(refused(regressing, verifying)).toBe("taken");
-  });
-});
-
-describe("a reference a round's answer makes", () => {
-  const TARGET = `${A} against main`;
-  const refused = (answer: string, given: Parameters<typeof roundRecordOf>[1]): string => {
-    try {
-      roundRecordOf(answer, given);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ChainStop);
-      return (error as Error).message;
+  it("follows each judged route by the rows `JUDGED_ROWS` writes: direct with nothing built is judged again once the branch holds a build, and on the build owes `reviewed` at round 0; the review alone with nothing built is not judged again, and owes round 1, then `reviewed`; a routing the person chose owes no judgment under any rows", () => {
+    const rowsOf = (route: keyof typeof JUDGED_ROWS) => ({ ...NOTHING, ...JUDGED_ROWS[route] });
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(null), built: true })).toEqual({ is: "route", built: true });
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(null), built: false })).toEqual({ is: "reviewed", round: 0 });
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(A), built: true })).toEqual({ is: "reviewed", round: 0 });
+    // A round record a judgment of direct finds is no step of its rows.
+    expect(stepOwed({ ...rowsOf("direct"), left: judgment(A), built: true, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: null }))] })).toEqual({ is: "reviewed", round: 0 });
+    expect(stepOwed({ ...rowsOf("review"), left: judgment(null), built: true })).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
+    expect(stepOwed({ ...rowsOf("review"), left: judgment(A), built: true, rounds: SETTLED })).toEqual({ is: "reviewed", round: 2 });
+    for (const route of ["whole", "inspection", "review", "direct"] as const) {
+      for (const built of [false, true]) expect(stepOwed({ ...rowsOf(route), built }).is, `${route}, built ${String(built)}`).not.toBe("route");
     }
-    return "taken";
-  };
-  const first = round(1, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: "deferred #4" }));
-  const target = `${HEAD}, fixes ${A}..${HEAD}`;
-  const verifying = { round: 2, workItem: NAME, target, earlier: [first] };
-
-  it("is refused in the first record, which names no earlier round: on a confirms, a reopens and a regression line alike, with the line", () => {
-    const given = { round: 1, workItem: NAME, target: TARGET, earlier: [] };
-    expect(refused(roundRecord(HEADING(1), TARGET, [], ["round-1#1"]), given)).toBe("its record names `round-1#1` at line 12, and the first record names no earlier round: what it confirms is prose");
-    const reopening = roundRecord(HEADING(1), TARGET, [1]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nreopens: round-1#1");
-    expect(refused(reopening, given)).toBe("its record names `round-1#1` at line 15, and the first record names no earlier round: what it confirms is prose");
-    const regressing = roundRecord(HEADING(1), TARGET, [1]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nregression: round-2");
-    expect(refused(regressing, given)).toBe("its record names `round-2` at line 15, and the first record names no earlier round: what it confirms is prose");
   });
 
-  it("is refused where it names a round that is no earlier record of the work item: the round itself, a later one, and a number no record holds", () => {
-    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1", "round-2#1"]), verifying)).toBe("its record names `round-2#1` at line 17, which is not an earlier record of this work item");
-    expect(refused(roundRecord(HEADING(2), target, [], ["round-3#2", "round-1#1"]), verifying)).toBe("its record names `round-3#2` at line 12, which is not an earlier record of this work item");
-    // Round 2 was never written: the records before round 4 are those of rounds 1 and 3.
-    const fourth = { round: 4, workItem: NAME, target, earlier: [first, { ...first, round: 3 }] };
-    expect(refused(roundRecord(HEADING(4), target, [], ["round-3#1", "round-2#1"]), fourth)).toBe("its record names `round-2#1` at line 17, which is not an earlier record of this work item");
-    expect(refused(roundRecord(HEADING(4), target, [], ["round-3#1", "round-1#2"]), fourth)).toBe("taken");
+  it("owes the judgment again once the branch holds a build where the batch's answer took a direct judged with nothing built, since an answer that names the route the rows hold leaves the routing and its block as they stand (scenario 6)", () => {
+    const left = routingText(NAME, "owlery/cleared-work", TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    const rows = routeRows(judgedRoutingText(left, { route: "direct", grounds: "One line of the README changes.", look: null }, null, TODAY));
+    if (rows === null) throw new Error("the judged routing declares no route");
+    const kept = { ...NOTHING, review: rows.review, inspection: rows.inspection, left: rows.left };
+    expect(stepOwed({ ...kept, built: true })).toEqual({ is: "route", built: true });
+    expect(stepOwed({ ...kept, built: false })).toEqual({ is: "reviewed", round: 0 });
   });
 
-  it("is refused where the record it names holds no finding of that number, and taken where a regression line names a record alone", () => {
-    expect(refused(roundRecord(HEADING(2), target, [], ["round-1#1", "round-1#9"]), verifying)).toBe("its record names `round-1#9` at line 17, and round-1.md holds no finding 9");
-    const regressing = roundRecord(HEADING(2), target, [1], ["round-1#1"]).replace("evidence: read `feature.txt:1`", "evidence: read `feature.txt:1`\nregression: round-1");
-    expect(refused(regressing, verifying)).toBe("taken");
-    expect(refused(regressing.replace("regression: round-1", "regression: round-1#3"), verifying)).toBe("its record names `round-1#3` at line 15, and round-1.md holds no finding 3");
-  });
-});
-
-describe("the record a fix pass left", () => {
-  const committed = roundRecord(HEADING(1), `${A} against main`, [1, 2]);
-  const closing = (text: string, finding: number, verdict: string): string => text.replace(`finding ${String(finding)} leaves a sentence with no end.\n`, `finding ${String(finding)} leaves a sentence with no end.\n${closeBlock(verdict)}`);
-  const refused = (before: string, after: string): string => {
-    try {
-      fixPassRecord(before, after);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ChainStop);
-      return (error as Error).message;
+  it("is the frame where the routing names a framer and the branch holds no round record, no frame and no build, and the rest `framed` once a frame stands; after the question that parks and the judgment of the route, and before round 1 under every route (scenarios 9 and 10 of #52)", () => {
+    const framer = { ...NOTHING, planning: "framer" as const };
+    expect(stepOwed(framer)).toEqual({ is: "frame" });
+    expect(stepOwed({ ...framer, framed: true })).toEqual({ is: "framed" });
+    for (const more of [{ review: "straight to the PR" as const }, { inspection: "none" as const }, { reversals: [REVERSAL] }]) {
+      expect(stepOwed({ ...framer, ...more }), JSON.stringify(more)).toEqual({ is: "frame" });
+      expect(stepOwed({ ...framer, framed: true, ...more }), JSON.stringify(more)).toEqual({ is: "framed" });
     }
-    return "held";
-  };
-
-  it("holds where it differs from the committed record by close blocks alone, and names each block's finding and the findings still open", () => {
-    const one = fixPassRecord(committed, closing(committed, 1, `fixed ${B}`));
-    expect(one.closes.map(({ finding, located, close }) => [finding, located, close.verdict, close.commit, close.located])).toEqual([[1, ["feature.txt"], "fixed", B, []]]);
-    expect(one.open).toEqual([2]);
-    const both = fixPassRecord(committed, closing(closing(committed, 1, `fixed ${B}`), 2, "rejected"));
-    expect(both.closes.map(({ finding, close }) => [finding, close.verdict])).toEqual([[1, "fixed"], [2, "rejected"]]);
-    expect(both.open).toEqual([]);
-    expect(fixPassRecord(committed, committed)).toEqual({ closes: [], open: [1, 2] });
-    // A second pass on the record appends under the finding the first left open, and the first pass's block is no part of what it wrote.
-    const first = closing(committed, 1, `fixed ${B}`);
-    expect(fixPassRecord(first, closing(first, 2, "deferred #7")).closes.map(({ finding }) => finding)).toEqual([2]);
-    // A close block's own location stands beside its finding's.
-    const elsewhere = committed.replace("finding 2 leaves a sentence with no end.\n", `finding 2 leaves a sentence with no end.\n\n\`\`\`iadd\nverdict: fixed ${B}\nlocation: \`docs/greeting.md\`, \`src/greet.ts:4\`\nanswer: The greeting's document said otherwise.\n\`\`\`\n`);
-    expect(fixPassRecord(committed, elsewhere).closes.map(({ finding, located, close }) => [finding, located, close.located])).toEqual([[2, ["feature.txt"], ["docs/greeting.md", "src/greet.ts"]]]);
+    expect(stepOwed({ ...framer, openQuestion: true })).toEqual({ is: "parked" });
+    expect(stepOwed({ ...framer, left: { judged: null } })).toEqual({ is: "route", built: false });
+    expect(stepOwed({ ...framer, left: judgment(null) })).toEqual({ is: "frame" });
+    // A branch that holds a build, or a round record, reads as it did, whether or not a frame stands: the frame is never asked for after the build.
+    const first = { is: "round", round: 1, target: `${HEAD} against main`, from: null };
+    for (const framed of [false, true]) expect(stepOwed({ ...framer, framed, built: true }), String(framed)).toEqual(first);
+    expect(stepOwed({ ...framer, rounds: SETTLED })).toEqual(stepOwed({ ...NOTHING, rounds: SETTLED }));
+    // A routing whose planner is the session, or that names none, owes no frame.
+    for (const planning of ["the session" as const, null]) expect(stepOwed({ ...NOTHING, planning }), String(planning)).toEqual(first);
   });
 
-  it("holds whatever blank lines stand around an appended block, and with a block appended at the end of a record that ends with no line end", () => {
-    const tight = committed.replace("finding 1 leaves a sentence with no end.\n\n", `finding 1 leaves a sentence with no end.\n\`\`\`iadd\nverdict: fixed ${B}\n\`\`\`\n\n`);
-    expect(refused(committed, tight)).toBe("held");
-    const wide = committed.replace("finding 1 leaves a sentence with no end.\n", `finding 1 leaves a sentence with no end.\n\n\n\`\`\`iadd\nverdict: fixed ${B}\n\`\`\`\n\n`);
-    expect(refused(committed, wide)).toBe("held");
-    const bare = committed.trimEnd();
-    expect(refused(bare, `${bare}\n\n\`\`\`iadd\nverdict: rejected\nanswer: It holds.\n\`\`\`\n`)).toBe("held");
-  });
-
-  it("is refused where the pass changed a line of the proofer's, removed one or added one outside a close block", () => {
-    const closed = closing(committed, 1, `fixed ${B}`);
-    expect(refused(committed, closed.replace("severity: must", "severity: should"))).toBe("the round record it left differs from the committed one at line 12 by more than a close block");
-    expect(refused(committed, closed.replace("Why it matters: finding 2 leaves a sentence with no end.\n", ""))).toMatch(/^the round record it left lacks line \d+ of the committed one$/u);
-    expect(refused(committed, `${closed}\nThe finding was wrong from the start.\n`)).toMatch(/^the round record it left differs from the committed one at line \d+ by more than a close block$/u);
-    // A blank line added away from every close block is a change of the proofer's text.
-    expect(refused(committed, closed.replace("## Findings\n", "## Findings\n\n"))).toBe("the round record it left differs from the committed one at line 9 by more than a close block");
-    // A close block the committed record already held is the earlier pass's, and this pass changes none of it.
-    expect(refused(closed, closed.replace(`verdict: fixed ${B}`, "verdict: rejected"))).toMatch(/differs from the committed one at line \d+ by more than a close block$/u);
-  });
-
-  it("is refused where the reader refuses a line of it", () => {
-    expect(refused(committed, committed.replace("finding 1 leaves a sentence with no end.\n", "finding 1 leaves a sentence with no end.\n\n```iadd\nverdict: done\n```\n"))).toMatch(/^the reader refuses line 20 of the round record it left: .*a verdict is `fixed <commit>`, `rejected` or `deferred <home>`$/u);
-  });
-});
-
-describe("a stage's prompt", () => {
-  it("gives a round its number, the directory, the heading and the target its record carries, the earlier records, the record of decisions where one stands, the changed paths and their diff", () => {
-    const prompt = roundPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1, 2], decisions: true, paths: ["src/a.ts", "docs/b.md"], diff: "diff --git a/src/a.ts b/src/a.ts\n" });
-    expect(prompt.shown.split("\n")).toEqual([
-      `Review round 3 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
-      "",
-      `- The work item's directory: \`${DIRECTORY}\``,
-      `- Your record's heading: \`${HEADING(3)}\``,
-      `- Your record's target line: \`target: ${HEAD}, fixes ${A}..${HEAD}\``,
-      `- Earlier round records: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
-      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
-      "",
-      `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${DIRECTORY}/trail/rounds/round-3.md\` and commits it. Write no file of that worktree: read its files.`,
-      "",
-      "The reviewed commits changed these paths:",
-      "- `src/a.ts`",
-      "- `docs/b.md`",
-      "",
-    ]);
-    expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/src/a.ts b/src/a.ts\n");
-    expect(promptText(prompt)).toBe(`${prompt.shown}\n${prompt.diff}`);
-    const first = roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: [], diff: "" });
-    expect(first.shown).toContain("- Earlier round records: none, this is the first round\n\nYour answer");
-    expect(first.shown).toContain("The reviewed commits changed no path.\n");
-    expect(first.shown).not.toContain("decisions.md");
-    expect(promptText(first)).toBe(first.shown);
-  });
-
-  it("cuts a diff longer than the bound at the bound, and says how much of it the prompt holds", () => {
-    const diff = "x".repeat(PROMPT_DIFF_CHARS + 5);
-    const prompt = roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff });
-    expect(prompt.diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
-    expect(roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff: "x".repeat(PROMPT_DIFF_CHARS) }).diff).toBe(`Their diff:\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
-  });
-
-  it("gives a fix pass the round record's path, the numbers of its open findings, each reversed decision with the person's message, and the path of the record of decisions", () => {
-    const prompt = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3, 4], reversals: [REVERSAL] });
-    expect(prompt.shown.split("\n")).toEqual([
-      `The fix pass of review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
-      "",
-      `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
-      "- Its open findings: 1, 3 and 4",
-      "- The decisions the person reversed, each to take in:",
-      '  - decision 3, "Start from main.": the person says "Start from the release branch."',
-      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
-      "",
-      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
-      "",
-    ]);
-    expect(prompt.diff).toBe("");
-    const alone = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [], reversals: [] }).shown;
-    expect(alone).toContain("- Its open findings: none\n- The decisions and the answers");
-    // A path with a space and a quote stays one word of the command a shell reads.
-    const spaced = fixPassPrompt({ round: 1, worktree: "/repos/my repo's wt", directory: DIRECTORY, open: [1], reversals: [] }).shown;
-    expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Then append");
+  it("is the build of the plan's first open phase where the routing names a crafter and no round record stands, round 1 once every phase is closed, `unplanned` where no plan stands and nothing is built, and #52's `framed` where the routing names the session; after the question that parks, the judgment of the route and the frame, and before the judgment of a route that skipped the rounds, which waits for the last phase (scenario 10 of #54)", () => {
+    const phases = (...open: boolean[]) => open.map((each, index) => ({ phase: index + 1, open: each, commit: each ? null : "0123abcd" }));
+    const crafter = { ...NOTHING, planning: "framer" as const, implementation: "crafter" as const, framed: true, phases: phases(true, true) };
+    const first = { is: "round", round: 1, target: `${HEAD} against main`, from: null };
+    expect(stepOwed(crafter)).toEqual({ is: "build", phase: 1, of: 2, last: false });
+    expect(stepOwed({ ...crafter, phases: phases(false, true), built: true })).toEqual({ is: "build", phase: 2, of: 2, last: true });
+    expect(stepOwed({ ...crafter, phases: phases(false, false), built: true })).toEqual(first);
+    // A phase handed to an issue is closed, and the first open phase after it is owed.
+    expect(stepOwed({ ...crafter, phases: [{ phase: 1, open: false, commit: null }, { phase: 2, open: true, commit: null }, { phase: 3, open: true, commit: null }] })).toEqual({ is: "build", phase: 2, of: 3, last: false });
+    expect(stepOwed({ ...crafter, framed: false, phases: null })).toEqual({ is: "frame" });
+    expect(stepOwed({ ...crafter, phases: null })).toEqual({ is: "unplanned" });
+    expect(stepOwed({ ...crafter, planning: "the session", framed: false, phases: null })).toEqual({ is: "unplanned" });
+    // A branch built with no plan reads as it did.
+    expect(stepOwed({ ...crafter, phases: null, built: true })).toEqual(first);
+    // A round record ends the build, whatever the plan says.
+    expect(stepOwed({ ...crafter, rounds: SETTLED })).toEqual(stepOwed({ ...NOTHING, rounds: SETTLED }));
+    for (const implementation of ["the session" as const, null]) expect(stepOwed({ ...crafter, implementation }), String(implementation)).toEqual({ is: "framed" });
+    expect(stepOwed({ ...crafter, openQuestion: true })).toEqual({ is: "parked" });
+    expect(stepOwed({ ...crafter, left: { judged: null } })).toEqual({ is: "route", built: false });
+    // A route judged on nothing built that skips the rounds is judged again once every phase is built, so its judgment reads the whole build.
+    const skipped = { ...crafter, review: "straight to the PR" as const, left: judgment(null), built: true };
+    expect(stepOwed({ ...skipped, phases: phases(false, true) })).toEqual({ is: "build", phase: 2, of: 2, last: true });
+    expect(stepOwed({ ...skipped, phases: phases(false, false) })).toEqual({ is: "route", built: true });
   });
 });
 
 describe("what a chain does before a fix pass", () => {
   const stage = (kind: ChainStage["kind"], round: number, state: ChainStage["state"] = "finished"): ChainStage => ({ kind, round, state, failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
-  const RUN = { judged: false, first: false };
+  /** A run of the daemon's chain, which settles, and one of the chain command in a pane, which does not and whose session judges convergence itself. */
+  const RUN = { judged: false, first: false, settles: true };
+  const PANE = { judged: true, first: false, settles: false };
+  /** The records of a work item the routing names no framer of, with no judgment, settlement or fold. */
+  const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [] };
+  const settlement = (round: number): Settlement => ({ id: 4, round, settled: [{ finding: 1, settles: "fix", grounds: "The code says so." }] });
 
   it("asks no judgment before the fix pass of round 1, and the orchestrator's before the fix pass of round 2 and of each later round below the ceiling", () => {
     expect(ROUNDS_CEILING).toBe(6);
@@ -459,39 +407,118 @@ describe("what a chain does before a fix pass", () => {
 
   it("asks nothing more once this run's judgment after that round was answered yes, and asks again where the judgment that was answered followed another round", () => {
     const stages = [stage("round", 2), stage("judgment", 2)];
-    expect(gateBefore({ round: 2, open: [1] }, stages, 6, { judged: true, first: false })).toBe("none");
-    // A judgment the stages hold is no answer to a run that no person started.
+    expect(gateBefore({ round: 2, open: [1] }, stages, 6, { ...RUN, judged: true })).toBe("none");
+    // A judgment the stages hold is no answer to this run.
     expect(gateBefore({ round: 2, open: [1] }, stages, 6, RUN)).toBe("judgment");
   });
 
-  it("takes a person's start as the answer where the chain's last stage is a judgment after that round that finished, at the start's first step alone", () => {
-    const judged = [stage("round", 2), stage("judgment", 2)];
-    const first = { judged: false, first: true };
-    expect(gateBefore({ round: 2, open: [1] }, judged, 6, first)).toBe("none");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2, "failed")], 6, first)).toBe("judgment");
+  it("takes no person's start as the answer to a judgment the stages hold: a `no` an earlier build recorded stops nothing now, and the judgment is asked again (#538, Alternatives row 10a)", () => {
+    const first = { ...RUN, first: true };
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, first, RECORDS)).toBe("judgment");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2, "failed")], 6, first, RECORDS)).toBe("judgment");
     // A ruling on a stage's questions is no judgment of convergence, whichever of the two the chain's last stage is.
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("ruling", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("ruling", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("fix-pass", 2), stage("round", 3)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 3, open: [1] }, [stage("judgment", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, first)).toBe("judgment");
-    expect(gateBefore({ round: 2, open: [1] }, [], 6, first)).toBe("judgment");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("ruling", 2)], 6, first, RECORDS)).toBe("judgment");
+    expect(gateBefore({ round: 3, open: [1] }, [stage("judgment", 2)], 6, first, RECORDS)).toBe("judgment");
   });
 
-  it("stops at the ceiling and at each round after it with no judgment, whatever this run was answered, and goes on at the first step of a person's start", () => {
-    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN)).toBe("ceiling");
-    expect(gateBefore({ round: 7, open: [1] }, [stage("round", 7)], 6, RUN)).toBe("ceiling");
-    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, { judged: true, first: false })).toBe("ceiling");
-    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, { judged: false, first: true })).toBe("none");
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 2, RUN)).toBe("ceiling");
-    // A ceiling of 1 stops the chain before its first fix pass.
-    expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 1, RUN)).toBe("ceiling");
-    expect(gateBefore({ round: 5, open: [1] }, [stage("round", 5)], 6, RUN)).toBe("judgment");
+  it("follows a `no` on convergence with the settlement of that round, and asks neither again once it stands (#538 scenario 1)", () => {
+    const no = { ...RECORDS, unconverged: [2] };
+    expect(gateBefore({ round: 2, open: [1, 2] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, no)).toBe("settlement");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("judgment", 2)], 6, RUN, { ...no, settlements: [settlement(2)] })).toBe("none");
+    // A `no` after another round answers nothing of this one.
+    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, { ...RECORDS, unconverged: [1] })).toBe("judgment");
+    // A pane's session stops at its own `no`, so the chain command asks no settlement.
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, PANE, no)).toBe("none");
+  });
+
+  it("settles each later round below the ceiling once a settlement stands after an earlier round, and asks no judgment of convergence (#538 scenario 2)", () => {
+    const settled = { ...RECORDS, settlements: [settlement(2)] };
+    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, settled)).toBe("settlement");
+    expect(gateBefore({ round: 5, open: [1] }, [stage("round", 5)], 6, RUN, settled)).toBe("settlement");
+    expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, { ...settled, settlements: [settlement(2), settlement(3)] })).toBe("none");
+    // A settlement after a later round says nothing of an earlier one.
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, RUN, { ...RECORDS, settlements: [settlement(3)] })).toBe("judgment");
+  });
+
+  it("settles the round at the ceiling and each round after it with no judgment and no person's start, whatever this run was answered, where a pane's chain command stops there for the person's word (#538 scenarios 3, 4 and 17)", () => {
+    for (const run of [RUN, { ...RUN, judged: true }, { ...RUN, first: true }]) {
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, run, RECORDS), JSON.stringify(run)).toBe("settlement");
+      expect(gateBefore({ round: 7, open: [1] }, [stage("round", 7)], 6, run, RECORDS), JSON.stringify(run)).toBe("settlement");
+    }
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 2, RUN, RECORDS)).toBe("settlement");
+    // A ceiling of 1 settles the open findings before the first fix pass.
+    expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 1, RUN, RECORDS)).toBe("settlement");
+    expect(gateBefore({ round: 5, open: [1] }, [stage("round", 5)], 6, RUN, RECORDS)).toBe("judgment");
+    // The settlement of the ceiling's round stands, so its fix pass follows.
+    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...RECORDS, settlements: [settlement(6)] })).toBe("none");
+    // The chain command's arm: the ceiling stops the fix pass, and the person's word for the round passes it.
+    expect(gateBefore({ round: 6, open: [1] }, [], 6, PANE)).toBe("ceiling");
+    expect(gateBefore({ round: 7, open: [1] }, [], 6, PANE)).toBe("ceiling");
+    expect(gateBefore({ round: 6, open: [1] }, [], 6, { ...PANE, first: true })).toBe("none");
+    expect(gateBefore({ round: 5, open: [1] }, [], 6, PANE)).toBe("none");
+  });
+
+  it("reads a settlement from the record of decisions as standing only where the head's record of its round closes what it rejects and defers, so a chain cut before the settlement's commit asks it again and one cut after it does not (#538 scenario 9)", () => {
+    const decided = { id: 4, kind: "route" as const, decided: settlementDecided(6, [{ finding: 1, settles: "reject" }, { finding: 2, settles: "defer" }, { finding: 3, settles: "fix" }]), grounds: "round-6#1: It does not hold.; round-6#2: No policy settles it.; round-6#3: The code says how." };
+    const [read] = settlementsOf([decided]);
+    expect(read).toEqual({ id: 4, round: 6, settled: [{ finding: 1, settles: "reject", grounds: "It does not hold." }, { finding: 2, settles: "defer", grounds: "No policy settles it." }, { finding: 3, settles: "fix", grounds: "The code says how." }] });
+    const target = `${B}, fixes ${A}..${B}`;
+    const cut = round(6, closedRecord(6, target, { 1: null, 2: null, 3: null }));
+    const committed = round(6, closedRecord(6, target, { 1: "rejected", 2: "deferred decision 4", 3: null }));
+    expect(settlementStands(read!, cut.findings)).toBe(false);
+    expect(settlementStands(read!, committed.findings)).toBe(true);
+    // A deferred close that names another decision is not this settlement's.
+    expect(settlementStands(read!, round(6, closedRecord(6, target, { 1: "rejected", 2: "deferred decision 5", 3: null })).findings)).toBe(false);
+    const stands = (findings: typeof cut.findings): Settlement[] => [read!].filter((each) => settlementStands(each, findings));
+    expect(gateBefore({ round: 6, open: [1, 2, 3] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...RECORDS, settlements: stands(cut.findings) })).toBe("settlement");
+    expect(gateBefore({ round: 6, open: [3] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...RECORDS, settlements: stands(committed.findings) })).toBe("none");
   });
 
   it("asks nothing and stops nothing before a fix pass on a record that holds no open finding, which takes in a reversal alone", () => {
     expect(gateBefore({ round: 2, open: [] }, [stage("round", 2)], 6, RUN)).toBe("none");
     expect(gateBefore({ round: 6, open: [] }, [stage("round", 6)], 6, RUN)).toBe("none");
+  });
+
+  describe("on a work item whose routing names a framer (#55, Scope item 7, scenario 6)", () => {
+    const FRAMED: NonNullable<Parameters<typeof gateBefore>[4]> = { ...RECORDS, planning: "framer", framed: true };
+    const fold = (round: number, findings: number[]): Fold => ({ round, findings, grounds: "Finding 1 needs a record the frame does not hold." });
+
+    it("owes the orchestrator's fold before the fix pass on a round that left a finding open, after the judgment of convergence where both are owed, and none where the routing names no framer, the head holds no design, the round left nothing open or no frame is given", () => {
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, FRAMED)).toBe("fold");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2)], 6, RUN, FRAMED)).toBe("judgment");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, { ...RUN, judged: true }, FRAMED)).toBe("fold");
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, { ...FRAMED, planning: "the session" })).toBe("none");
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, { ...FRAMED, framed: false })).toBe("none");
+      expect(gateBefore({ round: 1, open: [] }, [stage("round", 1)], 6, RUN, FRAMED)).toBe("none");
+      // The chain command gives no frame: a pane's session judges the fold itself.
+      expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN)).toBe("none");
+      // The settlement at the ceiling comes before the fold, which then reads the findings it left to fix (#538 scenario 1).
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN, FRAMED)).toBe("settlement");
+      expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6), stage("judgment", 6)], 6, RUN, { ...FRAMED, settlements: [settlement(6)] })).toBe("fold");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, { ...FRAMED, unconverged: [2] })).toBe("settlement");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, { ...FRAMED, unconverged: [2], settlements: [settlement(2)] })).toBe("fold");
+    });
+
+    it("asks no second fold and no second judgment of convergence for a round the record holds a fold of, owes the reframe where that fold folded findings and the design holds no `Reframed` line after that round, and none once it holds one", () => {
+      expect(gateBefore({ round: 2, open: [1] }, [], 6, RUN, { ...FRAMED, folds: [fold(2, [])] })).toBe("none");
+      const folded = { ...FRAMED, folds: [fold(2, [1])] };
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2)], 6, RUN, folded)).toBe("reframe");
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("judgment", 2), stage("frame", 2, "failed")], 6, { ...RUN, first: true }, folded)).toBe("reframe");
+      expect(gateBefore({ round: 2, open: [1] }, [], 6, RUN, { ...folded, reframed: [2] })).toBe("none");
+      // A fold or a reframe after another round answers nothing of this one.
+      expect(gateBefore({ round: 3, open: [1] }, [], 6, { ...RUN, judged: true }, { ...folded, reframed: [2] })).toBe("fold");
+      expect(gateBefore({ round: 3, open: [1] }, [], 6, RUN, { ...folded, folds: [fold(2, [1]), fold(3, [1])], reframed: [2] })).toBe("reframe");
+      // A fix pass that finished on the record passes the gate whole.
+      expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2)], 6, RUN, folded)).toBe("none");
+    });
+
+    it("asks no second judgment of convergence after a round whose yes the record holds, as a chain the daemon's end cut during the fold starts again, and owes the fold, or nothing where the routing names no framer (round 1 of #55, finding 6)", () => {
+      const cut = [stage("round", 2), stage("judgment", 2), stage("judgment", 2, "failed")];
+      expect(gateBefore({ round: 2, open: [1] }, cut, 6, RUN, { ...FRAMED, converged: [2] })).toBe("fold");
+      expect(gateBefore({ round: 2, open: [1] }, cut, 6, RUN, { ...FRAMED, planning: "the session", converged: [2] })).toBe("none");
+      // A yes after another round answers nothing of this one.
+      expect(gateBefore({ round: 3, open: [1] }, [stage("round", 3)], 6, RUN, { ...FRAMED, converged: [2] })).toBe("judgment");
+    });
   });
 
   it("asks nothing and stops nothing before a second fix pass on one record, which a fix pass that finished after the round's own stage makes it", () => {
@@ -501,7 +528,8 @@ describe("what a chain does before a fix pass", () => {
     expect(gateBefore({ round: 2, open: [1] }, asked, 2, RUN)).toBe("none");
     // A pass that failed is none, and neither is the pass of an earlier round or of an earlier record of that number.
     expect(passedBefore([stage("round", 2), stage("fix-pass", 2, "failed")], 2)).toBe(false);
-    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2, "failed")], 2, RUN)).toBe("ceiling");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2, "failed")], 2, RUN, RECORDS)).toBe("settlement");
+    expect(gateBefore({ round: 2, open: [1] }, [stage("round", 2), stage("fix-pass", 2, "failed")], 2, PANE)).toBe("ceiling");
     expect(passedBefore([stage("round", 1), stage("fix-pass", 1), stage("round", 2)], 2)).toBe(false);
     expect(passedBefore([stage("fix-pass", 2), stage("round", 2)], 2)).toBe(false);
     expect(passedBefore([stage("fix-pass", 2), stage("judgment", 3)], 2)).toBe(false);
@@ -509,1410 +537,128 @@ describe("what a chain does before a fix pass", () => {
   });
 });
 
-describe("the questions a stage's answer asks", () => {
-  const BASE = askBlock({ asks: "Which base does the fix start from?", grounds: "No document names the base of a hotfix.", options: [["main", "The release's fixes are not in it."], ["release", ""]], default: "main" });
-  const FREE = askBlock({ asks: "May the pass change the protocol?", grounds: "The frame names no such change." });
+describe("what a chain does at the step `inspection`", () => {
+  const asks = (...is: Verdict["is"][]): Pick<Standing, "verdicts" | "unruled" | "carried"> => ({ verdicts: is.map((each) => verdict(each)), unruled: false, carried: [] });
+  const CEILING = UNDECIDED_CEILING;
+  const DAEMON = { settles: true };
 
-  it("are its asks blocks, in its order, each with its grounds, its options and its default, and none where it holds no such block", () => {
-    expect(asksOf(`The pass met two questions.\n\n${BASE}\nAnd one more.\n\n${FREE}`)).toEqual([
-      { asks: "Which base does the fix start from?", grounds: "No document names the base of a hotfix.", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release", implies: "" }], default: "main" },
-      { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", options: [], default: null },
-    ]);
-    expect(asksOf("The fix pass is done. May it also change the protocol?")).toEqual([]);
-    expect(asksOf("")).toEqual([]);
+  it("runs the inspector, offering all three verdicts, while the inspection holds no more undecided verdicts than the ceiling of rulings, a verdict that withheld or cleared counting for none of them (#538 scenario 12)", () => {
+    expect(CEILING).toBe(2);
+    expect(inspectionBefore(asks(), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+    expect(inspectionBefore(asks("withheld", "undecided"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
+    expect(inspectionBefore(asks("undecided", "cleared", "undecided"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
   });
 
-  it("are read past what else an answer holds: a block of another kind, a comment's line and a fence that never closes are no question and stop nothing", () => {
-    const answer = `<!-- a note -->\n\nI appended this block:\n\n${closeBlock("rejected")}\n${FREE}\n\`\`\`\nan open fence\n`;
-    expect(asksOf(answer).map(({ asks }) => asks)).toEqual(["May the pass change the protocol?"]);
+  it("owes the newest undecided verdict's ruling before another inspection where no ruling follows it, with `defer` offered once the inspection holds more undecided verdicts than the ceiling, and its run and question as the verdict names them (#538 scenarios 13 and 16)", () => {
+    const unruled = (...is: Verdict["is"][]) => ({ ...asks(...is), unruled: true });
+    expect(inspectionBefore(unruled("undecided"), CEILING, DAEMON)).toEqual({ is: "ruling", run: 1, question: "The changelog names a file the tree does not hold.", defers: false });
+    expect(inspectionBefore(unruled("withheld", "undecided", "undecided"), CEILING, DAEMON)).toMatchObject({ is: "ruling", run: 3, defers: false });
+    expect(inspectionBefore(unruled("undecided", "undecided", "undecided"), CEILING, DAEMON)).toMatchObject({ is: "ruling", run: 3, defers: true });
+    expect(inspectionBefore(unruled("undecided", "undecided", "undecided"), 5, DAEMON)).toMatchObject({ is: "ruling", defers: false });
+    // A ruling is owed to an undecided newest verdict alone, whatever the flag says of an older one.
+    expect(inspectionBefore(unruled("undecided", "withheld"), CEILING, DAEMON)).toEqual({ is: "inspect", carried: null });
   });
 
-  it("stop the stage where the reader refuses an asks block, with the line and the reader's reason", () => {
-    const refused = (text: string): string => {
-      try {
-        asksOf(text);
-      } catch (error) {
-        expect(error).toBeInstanceOf(ChainStop);
-        return (error as Error).message;
-      }
-      return "taken";
-    };
-    expect(refused("Prose.\n\n```iadd\nasks: May it?\n```\n")).toBe("the reader refuses line 3 of its answer's question: the question block holds no `grounds:` line, and it holds one");
-    expect(refused("```iadd\nasks: May it?\ngrounds: None.\noption: `a` One.\noption: `a` Two.\n```\n")).toBe("the reader refuses line 1 of its answer's question: two `option:` lines hold the label `a`: a question block holds each label once");
-    expect(refused("```iadd\nasks: May it?\ngrounds: None.\noption: `a` One.\ndefault: `b`\n```\n")).toBe("the reader refuses line 1 of its answer's question: `default:` names `b`, and no `option:` line of the block holds that label");
-    expect(refused("```iadd\nasks:\ngrounds: None.\n```\n")).toContain("the reader refuses line 2 of its answer's question: `asks:` does not read whole");
+  it("offers the inspector `cleared` and `withheld` alone, with each question carried to the person named, once the inspection holds more undecided verdicts than the ceiling and the newest is ruled on (#538 scenario 14)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, CEILING, DAEMON)).toEqual({ is: "inspect", carried });
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried: [] }, CEILING, DAEMON)).toEqual({ is: "inspect", carried: [] });
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), carried }, 3, DAEMON)).toEqual({ is: "inspect", carried: null });
   });
 
-  it("are a proofer's only above its record: a record that holds an asks block is one the record's reader refuses", () => {
-    const record = roundRecord(HEADING(1), `${HEAD} against main`, [1]);
-    const given = { round: 1, workItem: NAME, target: `${HEAD} against main`, earlier: [] };
-    expect(roundRecordOf(`${FREE}\n${record}`, given)).toBe(record);
-    expect(() => roundRecordOf(`${record}\n${FREE}`, given)).toThrow(/^the reader refuses line 20 of its record: .*`asks: May the pass change the protocol\?` opens no `iadd` block this record holds/u);
+  it("keeps a pane's chain as it is: the inspector offered all three verdicts and no ruling owed, whatever the standing holds (#538, Alternatives row 11a)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    const PANE = { settles: false };
+    expect(inspectionBefore({ ...asks("undecided", "undecided", "undecided"), unruled: true, carried }, CEILING, PANE)).toEqual({ is: "inspect", carried: null });
   });
 });
 
-describe("the orchestrator's answer", () => {
-  const refused = (read: () => unknown): string => {
-    try {
-      read();
-    } catch (error) {
-      expect(error).toBeInstanceOf(ChainStop);
-      return (error as Error).message;
-    }
-    return "taken";
+describe("the questions a record of decisions carries to the person", () => {
+  const route = { id: 3, kind: "route" as const, decided: carriedDecided("Does run 3 read the frame as the build does?") };
+
+  it("reads each decision of the kind `route` whose sentence opens as the daemon writes a carried question, in the record's order, with the question that follows, and none of another kind, another sentence or no question (#538 scenario 14)", () => {
+    expect(carriedOf([route, { ...route, id: 5, decided: carriedDecided("May both stand?") }])).toEqual([{ id: 3, question: "Does run 3 read the frame as the build does?" }, { id: 5, question: "May both stand?" }]);
+    expect(carriedOf([{ ...route, kind: "chosen" }, { ...route, decided: "The inspector's question is answered: yes." }, { ...route, decided: carriedDecided("") }, { ...route, decided: `A ruling that says: ${carriedDecided("May both stand?")}` }])).toEqual([]);
+    expect(carriedOf([])).toEqual([]);
+    expect(carriedHeavy()).toBe("The question stands unanswered in the merged code unless the person acts on it: neither the code nor a policy settles it.");
+  });
+});
+
+describe("the order after the person's change of the route in the work item's view", () => {
+  /** The standing of a branch nothing is built on, under the rows a routing reads as. */
+  const standingOf = (text: string): Standing => {
+    const rows = routeRows(text);
+    if (rows === null) throw new Error("the routing reads as no route");
+    return { ...NOTHING, review: rows.review, inspection: rows.inspection, left: rows.left, planning: rows.planning };
   };
 
-  it("is its judgment of convergence where it holds one block that reads yes or no, with its grounds, whatever stands around the block", () => {
-    expect(convergenceOf(`I read both records.\n\n${convergenceBlock("yes", "Each round found less.")}\nThat is all.\n`)).toEqual({ converging: true, grounds: "Each round found less." });
-    expect(convergenceOf(convergenceBlock("no", "Round 3 reopened round 1's finding."))).toEqual({ converging: false, grounds: "Round 3 reopened round 1's finding." });
-  });
-
-  it("is no judgment where it holds no such block or more than one, and where the reader refuses the block", () => {
-    expect(refused(() => convergenceOf("The rounds are converging: yes."))).toBe("its answer holds no judgment: no `iadd` block of it opens with `converging:`");
-    expect(refused(() => convergenceOf(`${convergenceBlock("yes")}\n${convergenceBlock("no")}`))).toBe("its answer holds 2 blocks that open with `converging:`, and a judgment is one");
-    expect(refused(() => convergenceOf("```iadd\nconverging: maybe\ngrounds: Unsure.\n```\n"))).toBe("the reader refuses line 2 of its judgment: `converging: maybe` does not read whole as `converging: <value>`: it is `yes` or `no`");
-    expect(refused(() => convergenceOf("```iadd\nconverging: yes\n```\n"))).toBe("the reader refuses line 1 of its judgment: the judgment block holds no `grounds:` line, and it holds one");
-  });
-
-  it("is its rulings where it holds one for each question it was given: a decision of its kind with what was decided, or a park, each with its grounds, in the questions' order", () => {
-    const answer = `${rulingBlock(2, "park", null, "Only the person can approve a push.")}\nAnd the first:\n\n${rulingBlock(1, "default", "The fix starts from main.", "The question's default, and `docs/roadmap.md` names no other base.")}`;
-    expect(rulingsOf(answer, 2)).toEqual([
-      { question: 1, is: "default", decided: "The fix starts from main.", grounds: "The question's default, and `docs/roadmap.md` names no other base." },
-      { question: 2, is: "park", grounds: "Only the person can approve a push." },
-    ]);
-    expect(rulingsOf(rulingBlock(1, "scope", "The protocol stays as it is.", "The frame's scope names no such change."), 1).map((ruling) => ruling.is)).toEqual(["scope"]);
-    expect(rulingsOf(rulingBlock(1, "answered", "It may.", "Read in the frame."), 1).map((ruling) => ruling.is)).toEqual(["answered"]);
-  });
-
-  it("is no ruling where a question has none, where two rule on one, where one rules on a number that is no question's, and where the reader refuses a block", () => {
-    const one = rulingBlock(1, "answered", "It may.", "Read in the frame.");
-    expect(refused(() => rulingsOf(one, 2))).toBe("its answer holds no ruling on question 2: no `iadd` block of it opens with `rules: 2 `");
-    expect(refused(() => rulingsOf("I would park both.", 2))).toBe("its answer holds no ruling on questions 1 and 2: no `iadd` block of it opens with `rules: 1 `");
-    expect(refused(() => rulingsOf(`${one}\n${one}`, 1))).toBe("its answer rules on question 1 twice");
-    expect(refused(() => rulingsOf(`${one}\n${rulingBlock(2, "park", null, "A credential.")}`, 1))).toBe("its answer rules on question 2, and it was given one question");
-    expect(refused(() => rulingsOf(`${one}\n${rulingBlock(3, "park", null, "A credential.")}`, 2))).toBe("its answer rules on question 3, and it was given 2 questions");
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 park\ndecided: Wait.\ngrounds: A credential.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block parks its question and holds a `decided:` line: a park decides nothing");
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `park` says what was decided");
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
+  it("owes the orchestrator's judgment after a change to a route left to it, and none after a change from a judged one to the inspection alone, whose block goes (#393 scenario 30)", () => {
+    const whole = routingText(NAME, "feature", TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY });
+    expect(stepOwed(standingOf(whole))).toMatchObject({ is: "round", round: 1 });
+    const left = changedInView(whole, { route: "left", destination: "pull-request" }, "The orchestrator reads the diff.", TODAY);
+    expect(routeRows(left)?.left).toEqual({ judged: null });
+    expect(stepOwed(standingOf(left))).toEqual({ is: "route", built: false });
+    const judged = judgedRoutingText(left, { route: "inspection", grounds: "One file of copy.", look: null }, null, TODAY);
+    expect(routeRows(judged)?.left?.judged).not.toBeNull();
+    const inspection = changedInView(judged, { route: "inspection", destination: "pull-request" }, "The person reads the copy.", TODAY);
+    expect([routeRows(inspection)?.left, inspection.includes("```iadd\nroute:")]).toEqual([null, false]);
+    expect(stepOwed(standingOf(inspection))).toEqual({ is: "gate", round: 0, head: HEAD });
   });
 });
 
-describe("a judgment's prompt", () => {
-  it("gives the judgment of convergence its round, the directory, every round record, the record of decisions where one stands, and the block its answer holds", () => {
-    const prompt = convergencePrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, rounds: [1, 2], decisions: true });
-    expect(prompt.shown.split("\n")).toEqual([
-      `The judgment after review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
-      "",
-      `- The work item's directory: \`${DIRECTORY}\``,
-      `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
-      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
-      "",
-      "Round 2 left a finding open, and a fix pass on its record is owed. Judge from the records whether the review rounds are converging. Your answer holds one `iadd` block, written so:",
-      "",
-      "```iadd",
-      "converging: <yes or no>",
-      "grounds: <why, on one line>",
-      "```",
-      "",
-      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` stops the chain for the person. Write no file and run no command: read the files of that worktree.",
-      "",
-    ]);
-    expect(prompt.diff).toBe("");
-    expect(convergencePrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, rounds: [1, 2, 3], decisions: false }).shown).not.toContain("decisions.md");
-    expect(givenQuestions(prompt.shown)).toBe(0);
-  });
+describe("a fix pass after a settlement (#538, with S17)", () => {
+  const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+  /** Round 1 after its settlement deferred finding 1 and the fix pass closed finding 2 `fixed`. */
+  const left = (close: string): Standing["rounds"] => [round(1, closedRecord(1, `${A} against main`, { 1: "deferred decision 4", 2: close }))];
 
-  it("gives the judgment on a stage's questions who asks and in which stage, each question under its number with its grounds, its options and its default, and the block its answer holds for each", () => {
-    const asks = [
-      { asks: "Which base does the fix start from?", grounds: "No document names the base of a hotfix.", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release", implies: "" }], default: "main" },
-      { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", options: [], default: null },
-    ];
-    const prompt = rulingPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, by: "crafter", asked: "fix-pass", asks, decisions: true });
-    expect(prompt.shown.split("\n")).toEqual([
-      `The judgment after review round 1 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
-      "",
-      `- The work item's directory: \`${DIRECTORY}\``,
-      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
-      "- Who asks: the crafter, in the fix pass of round 1",
-      "",
-      "Its questions:",
-      "",
-      "1. Which base does the fix start from?",
-      "   - Why the crafter cannot answer it: No document names the base of a hotfix.",
-      "   - Option `main`: The release's fixes are not in it.",
-      "   - Option `release`",
-      "   - Its default: `main`",
-      "2. May the pass change the protocol?",
-      "   - Why the crafter cannot answer it: The frame names no such change.",
-      "",
-      "Decide each question from the code and the policy, and park only one they cannot answer. Your answer holds one `iadd` block for each question, written so:",
-      "",
-      "```iadd",
-      "rules: <the question's number> <default, scope, answered or park>",
-      "decided: <what was decided, on one line; a park holds no such line>",
-      "grounds: <why, on one line>",
-      "```",
-      "",
-      "Owlery records each decision as one made without asking, and parks the work item with each question you park. Write no file and run no command: read the files of that worktree.",
-      "",
-    ]);
-    expect(prompt.diff).toBe("");
-    const one = rulingPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, by: "proofer", asked: "round", asks: asks.slice(1), decisions: false }).shown;
-    expect(one).toContain("- Who asks: the proofer, in review round 2\n\nIts question:\n\n1. May the pass");
-    expect(one).not.toContain("decisions.md");
-    expect([givenQuestions(prompt.shown), givenQuestions(one)]).toEqual([2, 1]);
+  it("owes the gate and the inspection, naming the finding left to fix alone and not the one deferred, and no round, where the pass is small by count; and the round where the pass is over the bound or the settlement rejected a finding, whatever the count (S17)", () => {
+    const rounds = left(`fixed ${B}`);
+    const small = { ...NOTHING, rounds, count: SMALL, changed: ["feature.txt", `${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-1.md`] };
+    expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD });
+    const gated = { ...small, gateCommit: HEAD, inspected: HEAD };
+    expect(stepOwed(gated)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#2"] });
+    expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#2"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
+    // Over the bound the pass owes the round, which is round 2 as after any round.
+    expect(stepOwed({ ...small, count: OVER })).toEqual(verifying);
+    expect(stepOwed({ ...small, count: null })).toEqual(verifying);
+    // The settlement's `reject` closes a finding `rejected`, which owes the round whatever the count.
+    expect(stepOwed({ ...small, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: "rejected", 2: `fixed ${B}` }))] })).toEqual(verifying);
   });
 });
 
-describe("the inspection's prompt", () => {
-  const given = { run: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${A} against main`, rounds: [1, 2], decisions: true, frame: true, phases: true, changelog: true, earlier: null, paths: ["feature.txt", `${DIRECTORY}/routing.md`], diff: "diff --git a/feature.txt b/feature.txt\n" };
-
-  it("gives an inspector its run, the directory, the heading and the target line its verdict carries, the routing, every round record, the gate's record, the decisions, the frame, the phase records and the changelog where each stands, that no issue is named, the paths the branch changed and their diff", () => {
-    const prompt = inspectionPrompt(given);
-    expect(prompt.shown.split("\n")).toEqual([
-      `Run 2 of the inspector on the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
-      "",
-      `- The work item's directory: \`${DIRECTORY}\``,
-      "- Your section's heading: `## Run 2`",
-      `- Your verdict's target line: \`target: ${A} against main\``,
-      `- The routing: \`${DIRECTORY}/routing.md\``,
-      `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
-      `- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``,
-      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
-      `- The frame: \`${DIRECTORY}/frame/\``,
-      `- The phase records: \`${DIRECTORY}/trail/phases/\``,
-      `- The changelog fragment: \`${DIRECTORY}/changelog.md\``,
-      "- The issue: the work item names none, so no issue's text is among what you read",
-      "",
-      `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${DIRECTORY}/inspection.md\` and commits it. Write no file of that worktree: read its files.`,
-      "",
-      "The branch changed these paths since it left its base:",
-      "- `feature.txt`",
-      `- \`${DIRECTORY}/routing.md\``,
-      "",
-    ]);
-    expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/feature.txt b/feature.txt\n");
-    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main` });
-  });
-
-  it("names no record that does not stand, says where the branch changed no path, and cuts a diff longer than the bound at the bound", () => {
-    const bare = inspectionPrompt({ ...given, run: 1, decisions: false, frame: false, phases: false, changelog: false, paths: [], diff: "" });
-    for (const absent of ["decisions.md", "/frame/", "/trail/phases/", "changelog.md"]) expect(bare.shown, absent).not.toContain(absent);
-    // A route with no review round, the inspection alone, has no round record to name.
-    expect(inspectionPrompt({ ...given, rounds: [] }).shown).toContain("\n- The round records: none, since the work item's route takes no review round\n");
-    expect(bare.shown).toContain("- Your section's heading: `## Run 1`\n");
-    expect(bare.shown).toContain("The branch changed no path since it left its base.\n");
-    expect(bare.diff).toBe("");
-    const long = inspectionPrompt({ ...given, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) });
-    expect(long.diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
-  });
-
-  it("names the inspection a later commit lapsed, by its run and its cleared commit, and says that the paths and the diff are what changed since that commit, while the target line stays the gate's commit against the base", () => {
-    const after = inspectionPrompt({ ...given, run: 3, earlier: { run: 2, commit: B }, paths: ["later.txt"], diff: "diff --git a/later.txt b/later.txt\n" });
-    expect(after.shown.split("\n").slice(4, 16)).toEqual([
-      `- Your verdict's target line: \`target: ${A} against main\``,
-      `- The routing: \`${DIRECTORY}/routing.md\``,
-      `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
-      `- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``,
-      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
-      `- The frame: \`${DIRECTORY}/frame/\``,
-      `- The phase records: \`${DIRECTORY}/trail/phases/\``,
-      `- The changelog fragment: \`${DIRECTORY}/changelog.md\``,
-      "- The issue: the work item names none, so no issue's text is among what you read",
-      `- The inspection this run follows: run 2 of \`${DIRECTORY}/inspection.md\` cleared \`${B}\`, and a commit after it lapsed that inspection`,
-      "",
-      `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${DIRECTORY}/inspection.md\` and commits it. Write no file of that worktree: read its files.`,
-    ]);
-    expect(after.shown.split("\n").slice(-4)).toEqual(["", "The branch changed these paths since the commit run 2 cleared:", "- `later.txt`", ""]);
-    expect(after.diff).toBe("Their diff:\n\ndiff --git a/later.txt b/later.txt\n");
-    expect(inspectionPrompt({ ...given, earlier: { run: 1, commit: B }, paths: [], diff: "" }).shown).toContain("\nThe branch changed no path since the commit run 1 cleared.\n");
-    expect(inspectionPrompt(given).shown).not.toContain("The inspection this run follows");
-  });
-
-  it("gives the ruling on an inspector's question who asks and in which stage, and the question with the run it stands in and no option", () => {
-    const prompt = rulingPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, by: "inspector", asked: "inspection", asks: [undecidedAsk(3, "Does the frame's item 4 cover a renamed branch?")], decisions: false }).shown;
-    expect(prompt).toContain("- Who asks: the inspector, in the inspector's session\n\nIts question:\n\n1. Does the frame's item 4 cover a renamed branch?\n   - Why the inspector cannot answer it: The inspector asked it in place of a verdict, in run 3 of inspection.md.\n\nDecide each question");
-    expect(undecidedAsk(3, "Does it?")).toEqual({ asks: "Does it?", grounds: "The inspector asked it in place of a verdict, in run 3 of inspection.md.", options: [], default: null });
-  });
-});
-
-describe("the record of the calls a role's rule refused", () => {
-  const HEAD_LINES = [`# Refused calls: ${NAME}`, "", "| Stage | Role | Tool | What the call does | Rule |", "|---|---|---|---|---|"];
-
-  it("opens with a heading and one table, and holds one row for each call: the stage, the role, the tool, what the call does and the rule", () => {
-    const text = refusalsText(null, NAME, { kind: "round", round: 2, role: "proofer", calls: [{ tool: "Write", action: "write", rule: "no-write" }, { tool: "Bash", action: "run", rule: "no-command" }] });
-    expect(text.split("\n")).toEqual([...HEAD_LINES, "| round 2 | proofer | Write | writes a file | no-write |", "| round 2 | proofer | Bash | runs a command | no-command |", ""]);
-  });
-
-  it("adds the rows of a later stage below the ones the file holds, whether or not the file ends with a line end, and names a fix pass, a judgment and a ruling by their rounds", () => {
-    const first = refusalsText(null, NAME, { kind: "fix-pass", round: 1, role: "crafter", calls: [{ tool: "Write", action: "write", rule: "outside-worktree" }] });
-    const second = refusalsText(first, NAME, { kind: "judgment", round: 2, role: "orchestrator", calls: [{ tool: "WebFetch", action: "other", rule: "other" }, { tool: "Read", action: "read", rule: "other" }] });
-    const rows = ["| fix pass 1 | crafter | Write | writes a file | outside-worktree |", "| judgment 2 | orchestrator | WebFetch | something else | other |", "| judgment 2 | orchestrator | Read | reads a file | other |"];
-    expect(second.split("\n")).toEqual([...HEAD_LINES, ...rows, ""]);
-    expect(refusalsText(first.trimEnd(), NAME, { kind: "judgment", round: 2, role: "orchestrator", calls: [{ tool: "WebFetch", action: "other", rule: "other" }, { tool: "Read", action: "read", rule: "other" }] })).toBe(second);
-    expect(refusalsText(second, NAME, { kind: "ruling", round: 2, role: "orchestrator", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")).toEqual([...HEAD_LINES, ...rows, "| ruling 2 | orchestrator | Bash | runs a command | no-command |", ""]);
-  });
-
-  it("writes a tool's name on one line of one cell, 100 characters of it at most", () => {
-    const text = refusalsText(null, NAME, { kind: "round", round: 1, role: "proofer", calls: [{ tool: " mcp|a\nb\t c ", action: "other", rule: "other" }, { tool: "x".repeat(101), action: "other", rule: "other" }] });
-    expect(text.split("\n").slice(4)).toEqual(["| round 1 | proofer | mcp/a b c | something else | other |", `| round 1 | proofer | ${"x".repeat(100)} | something else | other |`, ""]);
-  });
-});
-
-describe("the routing a first start writes", () => {
-  it("declares the branch through the review chain, names the session as planner and implementer, and holds no Automation row but where an answer is given, which it holds before the branch's row with a sentence on who gave it", () => {
-    const text = routingText(NAME, "owlery/cleared-work", "2026-11-23");
-    expect(declaredBranch(text)).toBe("owlery/cleared-work");
-    expect(text.split("\n")).toEqual([
-      `# Routing: ${NAME}`,
-      "",
-      "| Axis | Answer |",
-      "|---|---|",
-      "| Review | through the review chain |",
-      "| Destination | open the pull request |",
-      "| Planning | the session |",
-      "| Implementation | the session |",
-      "| Branch | owlery/cleared-work |",
-      "",
-      "Answered 2026-11-23 by Owlery, at the first start of the work item's chain.",
-      "",
-      "## Why this way",
-      "",
-      "The branch was built in the person's own session, and its chain was started for an inspection of it.",
-      "",
-    ]);
-    for (const answer of ["yes", "no"] as const) {
-      const answered = routingText(NAME, "owlery/cleared-work", "2026-11-23", answer);
-      expect(answered.split("\n")).toEqual(text.replace("| Branch |", `| Automation | ${answer} |\n| Branch |`).replace("an inspection of it.", "an inspection of it. The session that started the chain gave the answer on `Automation`.").split("\n"));
-      expect([declaredBranch(answered), routingAnswer(answered, "Automation")]).toEqual(["owlery/cleared-work", answer]);
-    }
-    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null)).toBe(text);
-    expect(routingAnswer(text, "Automation")).toBeNull();
-  });
-
-  it("answers who implemented as the routing's row says it, which a verdict names as a builder: the session of a routing the daemon wrote, another answer as it stands, and none where no such row stands, where the row is written twice, and where a renderer hides it", () => {
-    const text = routingText(NAME, "owlery/cleared-work", "2026-11-23");
-    expect(routingAnswer(text, "Implementation")).toBe("the session");
-    expect(routingAnswer(text.replace("| Implementation | the session |", "| Implementation | crafter |"), "Implementation")).toBe("crafter");
-    expect(routingAnswer(text.replace("| Implementation | the session |\n", ""), "Implementation")).toBeNull();
-    expect(routingAnswer(text.replace("| Implementation | the session |", "| Implementation | crafter |\n| Implementation | the session |"), "Implementation")).toBeNull();
-    expect(routingAnswer(text.replace("| Implementation | the session |", "<!--\n| Implementation | the session |\n-->"), "Implementation")).toBeNull();
-    expect(routingAnswer("", "Implementation")).toBeNull();
-  });
-
-  const answer = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]): RouteAnswer => ({ route, destination, answered: "2026-11-29" });
-
-  it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
-    const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
-    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work" };
-    expect(rows("whole", "pull-request")).toEqual(whole);
-    expect(rows("whole", "stop")).toEqual({ ...whole, destination: "stop before the pull request" });
-    expect(rows("whole", "merge")).toEqual({ ...whole, merge: "Owlery" });
-    expect(rows("left", "merge")).toEqual({ ...whole, merge: "Owlery" });
-    expect(rows("inspection", "pull-request")).toEqual({ ...whole, review: "straight to the PR" });
-    expect(rows("inspection", "merge")).toEqual({ ...whole, review: "straight to the PR", merge: "Owlery" });
-    expect(rows("review", "stop")).toEqual({ ...whole, destination: "stop before the pull request", inspection: "none" });
-
-    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("review", "stop")).split("\n")).toEqual([
-      `# Routing: ${NAME}`,
-      "",
-      "| Axis | Answer |",
-      "|---|---|",
-      "| Review | through the review chain |",
-      "| Destination | stop before the pull request |",
-      "| Inspection | none |",
-      "| Planning | the session |",
-      "| Implementation | the session |",
-      "| Branch | owlery/cleared-work |",
-      "",
-      'Answered 2026-11-29 by the person, in the "New work item" form of Owlery\'s window.',
-      "",
-      "## Why this way",
-      "",
-      'The person chose the route "Review only" and "Stop at the branch". The person\'s own session plans and builds the work.',
-      "",
-    ]);
-    const merged = routingText(NAME, "owlery/cleared-work", "2026-11-23", "no", answer("inspection", "merge"));
-    expect(merged).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | Owlery |\n| Planning | the session |\n| Implementation | the session |\n| Automation | no |\n| Branch | owlery/cleared-work |\n");
-    expect(merged).toContain('The person chose the route "Inspection only" and "Merge into the work item\'s base". The person\'s own session plans and builds the work. The session that started the chain gave the answer on `Automation`.\n');
-    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("whole", "pull-request"))).toContain('\n| Merge | the person |\n');
-    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("whole", "pull-request"))).toContain('The person chose the route "Whole Owl Chain" and "Open the pull request".');
-    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null)).toBe(routingText(NAME, "owlery/cleared-work", "2026-11-23"));
-  });
-
-  it("writes the whole Owl Chain's rows and `Automation` `yes` for a route left to the orchestrator, and says that Owlery's code holds no judgment of the route yet", () => {
-    const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "pull-request"));
-    expect(left).toContain("| Review | through the review chain |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | the person |\n| Planning | the session |\n| Implementation | the session |\n| Automation | yes |\n| Branch | owlery/cleared-work |\n");
-    expect(left).toContain("\nAnswered 2026-11-29 by the person, who left the route to the orchestrator.\n");
-    expect(left).toContain('\nThe person left the route to the orchestrator and chose "Open the pull request". Owlery\'s code holds no judgment of the route yet (#51), so it wrote the rows of the whole Owl Chain, and the run goes on without stopping for a question. The person\'s own session plans and builds the work.\n');
-    expect(routingAnswer(left, "Automation")).toBe("yes");
-    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", "yes", answer("left", "pull-request"))).toBe(left);
-  });
-
-  it("reads the route a pane's environment names in `OWLERY_ROUTE`: a route with its destination and the day, the direct route, and none for a value that does not read", () => {
-    expect(routeAnswerOf('{"route":"review","destination":"stop","answered":"2026-11-29"}')).toEqual({ route: "review", destination: "stop", answered: "2026-11-29" });
-    for (const route of ["whole", "left", "inspection"] as const) {
-      for (const destination of ["stop", "pull-request", "merge"] as const) expect(routeAnswerOf(JSON.stringify({ route, destination, answered: "2026-11-29" })), `${route} ${destination}`).toEqual({ route, destination, answered: "2026-11-29" });
-    }
-    expect(routeAnswerOf('{"route":"direct","destination":null,"answered":"2026-11-29"}')).toBe("direct");
-    for (const unread of [
-      "",
-      "review",
-      "null",
-      "[]",
-      '{"route":"review","destination":"pull-request","answered":"2026-11-29"}',
-      '{"route":"review","destination":"merge","answered":"2026-11-29"}',
-      '{"route":"direct","destination":"stop","answered":"2026-11-29"}',
-      '{"route":"whole","destination":null,"answered":"2026-11-29"}',
-      '{"route":"whole","destination":"pull-request"}',
-      '{"route":"whole","destination":"pull-request","answered":"29 November"}',
-      '{"route":"constructor","destination":"pull-request","answered":"2026-11-29"}',
-      '{"route":"whole","destination":"toString","answered":"2026-11-29"}',
-    ])
-      expect(routeAnswerOf(unread), unread).toBeNull();
-  });
-});
-
-describe("a chain as the store reads it", () => {
-  const stage = (more: Partial<ChainStage> = {}): ChainStage => ({ kind: "round", round: 1, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: 4, refusals: 0, gate: null, ...more });
-  const GATE: ChainStage = stage({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: 0, output: true } });
-  const chain = (more: Partial<Chain> = {}): Chain => ({ state: "rested", says: "The inspector cleared ccccccc, after round 1.", stages: [stage()], since: 5, ...more });
-
-  it("reads a chain that rests as it was stored, with the time it took its state, each stage naming no headless session, and none as none", () => {
-    expect(chainRead(chain(), 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
-    expect(chainRead(null, 9)).toBeNull();
-    expect(chainRead(undefined, 9)).toBeNull();
-    // Only the fields of a chain, whatever else the file's entry carries.
-    expect(chainRead({ ...chain(), extra: 1 } as Chain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
-  });
-
-  it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {
-    const { since: _since, ...written } = chain({ stages: [stage(), stage({ round: 2, startedAt: 3, endedAt: 4 })] });
-    expect(isChain(written)).toBe(true);
-    expect(chainRead(written, 9)?.since).toBe(4);
-    expect(chainRead({ ...written, stages: [stage({ startedAt: 3, endedAt: null, state: "failed" })] }, 9)?.since).toBe(3);
-    expect(chainRead({ ...written, stages: [] }, 9)?.since).toBe(0);
-  });
-
-  it("reads a chain an earlier build stored with a stage of the kind `seal` as one whose stage is of the kind `inspection`, so the file that holds it is read whole", () => {
-    const earlier = { ...chain(), stages: [stage(), { ...stage({ round: 1, startedAt: 3, endedAt: 4 }), kind: "seal" }] } as unknown;
-    expect(isChain(earlier)).toBe(true);
-    expect(chainRead(earlier as Chain, 9)?.stages.map(({ kind }) => kind)).toEqual(["round", "inspection"]);
-  });
-
-  it("reads no chain whose stage names a kind no build stored, a member name of Object.prototype among them", () => {
-    for (const kind of ["constructor", "toString", "__proto__", "hasOwnProperty", "sealed"]) expect(isChain({ ...chain(), stages: [{ ...stage(), kind }] }), kind).toBe(false);
-  });
-
-  it("reads a chain stored running as stopped: its sentence says that the daemon ended while the stage ran, and the stage that was working has failed", () => {
-    const working = stage({ kind: "fix-pass", round: 2, state: "working", endedAt: null, headlessId: 9 });
-    expect(chainRead(chain({ state: "running", says: "The fix pass of round 2 is running.", stages: [stage(), working] }), 9)).toEqual({
-      state: "stopped",
-      // Stopped since the clock of the daemon that reads it, not since the chain began to run.
-      since: 9,
-      says: "The daemon ended while the fix pass of round 2 ran.",
-      stages: [stage({ headlessId: null }), { ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }],
-    });
-    expect(chainRead(chain({ state: "running", says: "Review round 1 is running.", stages: [stage({ state: "working", endedAt: null })] }), 9)?.says).toBe("The daemon ended while review round 1 ran.");
-    const gate = stage({ kind: "gate", round: 2, state: "working", endedAt: null, headlessId: null, gate: { command: "true", exitCode: null, output: false } });
-    expect(chainRead(chain({ state: "running", says: "The broad gate is running.", stages: [gate] }), 9)).toMatchObject({ says: "The daemon ended while the broad gate ran.", stages: [{ ...gate, state: "failed", failure: "the daemon ended while the stage ran" }] });
-    // A chain that was between two stages had none working.
-    expect(chainRead(chain({ state: "running", says: "Owlery is reading the work item's records." }), 9)).toMatchObject({ state: "stopped", since: 9, says: "The daemon ended while the chain ran.", stages: [stage({ headlessId: null })] });
-  });
-
-  it("reads a stage that a build before the gate stored, which holds no gate field, with no gate's run, and a gate's stage with its run: the command, the exit code and whether output is kept, and nothing else the file's entry carries", () => {
-    const { gate: _gate, ...before } = stage();
-    const written = { ...chain(), stages: [before, GATE] };
-    expect(isChain(written)).toBe(true);
-    expect(chainRead(written, 9)?.stages).toEqual([stage({ headlessId: null }), GATE]);
-    const more = { ...chain(), stages: [{ ...GATE, gate: { ...GATE.gate, pid: 7 } }] };
-    expect(isChain(more)).toBe(true);
-    expect(chainRead(more as Chain, 9)?.stages).toEqual([GATE]);
-    // A run whose command still runs, and one no process exited of, hold no exit code.
-    expect(isChain(chain({ stages: [stage({ kind: "gate", gate: { command: "true", exitCode: null, output: false } })] }))).toBe(true);
-    for (const gate of [{}, "true", 0, [], { command: 1, exitCode: 0, output: true }, { command: "true", exitCode: "0", output: true }, { command: "true", exitCode: 0, output: "yes" }, { command: "true", exitCode: 0 }, { command: "true", output: true }, { exitCode: 0, output: true }]) {
-      expect(isChain({ ...chain(), stages: [{ ...GATE, gate }] }), JSON.stringify(gate)).toBe(false);
-    }
-  });
-
-  it("names the broad gate in a chain's sentences, whatever round it follows", () => {
-    expect(runningSays("gate", 2)).toBe("The broad gate is running.");
-    expect(stoppedSays("gate", 2, "the command exited with code 3")).toBe("The broad gate failed: the command exited with code 3.");
-    expect(refusalsText(null, NAME, { kind: "gate", round: 2, role: "inspector", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")[4]).toBe("| gate 2 | inspector | Bash | runs a command | no-command |");
-  });
-
-  it("names the inspector's session in a chain's sentences, whatever round it follows, and says an inspection and a withheld verdict", () => {
-    expect(runningSays("inspection", 2)).toBe("The inspector's session is running.");
-    expect(stoppedSays("inspection", 2, "its answer holds no section of the inspection")).toBe("The inspector's session failed: its answer holds no section of the inspection.");
-    expect(clearedSays(2, HEAD)).toBe("The inspector cleared ccccccc, after round 2.");
-    expect(withheldSays("The changelog names `gone.ts`, which the tree does not hold.")).toBe("The inspector withheld its verdict: The changelog names `gone.ts`, which the tree does not hold.");
-    expect(withheldSays("no reason is given")).toBe("The inspector withheld its verdict: no reason is given.");
-    expect(refusalsText(null, NAME, { kind: "inspection", round: 2, role: "inspector", calls: [{ tool: "Bash", action: "run", rule: "no-command" }] }).split("\n")[4]).toBe("| inspection 2 | inspector | Bash | runs a command | no-command |");
-    const inspection = stage({ kind: "inspection", round: 2, state: "working", endedAt: null, headlessId: 3 });
-    expect(chainRead(chain({ state: "running", says: "The inspector's session is running.", stages: [inspection] }), 9)).toMatchObject({ state: "stopped", says: "The daemon ended while the inspector's session ran.", stages: [{ ...inspection, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }] });
-  });
-
-  it("names the pull request stage in a chain's sentences, whatever round it follows, says the pull request it opened and the inspection it gave an open one, and keeps a chain whose newest stage is one", () => {
-    expect(runningSays("pull-request", 2)).toBe("The pull request stage is running.");
-    expect(stoppedSays("pull-request", 2, "gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login")).toBe("The pull request stage failed: gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login.");
-    expect(pullRequestOpenSays(12)).toBe("Pull request #12 is open.");
-    expect(pullRequestCarriesSays(12, HEAD)).toBe("Pull request #12 carries the inspection at ccccccc.");
-    const opening = stage({ kind: "pull-request", round: 2, state: "working", endedAt: null, headlessId: null });
-    expect(isChain(chain({ stages: [opening] }))).toBe(true);
-    expect(chainRead(chain({ state: "running", says: "The pull request stage is running.", stages: [opening] }), 9)).toMatchObject({ state: "stopped", says: "The daemon ended while the pull request stage ran.", stages: [{ ...opening, state: "failed", failure: "the daemon ended while the stage ran" }] });
-  });
-
-  it("reads a chain that an earlier build stored as reviewed, with the commit it settled at or without, or as sealed as no chain, and takes it as a chain of the file", () => {
-    const reviewed = { ...chain(), state: "reviewed", says: "The review rounds settled at ccccccc, after round 1.", reviewedAt: HEAD };
-    expect(isChain(reviewed)).toBe(true);
-    expect(chainRead(reviewed as unknown as WrittenChain, 9)).toBeNull();
-    const { reviewedAt: _at, ...bare } = reviewed;
-    expect(isChain(bare)).toBe(true);
-    expect(chainRead(bare as unknown as WrittenChain, 9)).toBeNull();
-    // An earlier build of this release rested a chain `sealed` once nothing was owed, and the state stayed after the branch moved on.
-    const sealed = { ...chain(), state: "sealed" };
-    expect(isChain(sealed)).toBe(true);
-    expect(chainRead(sealed as unknown as WrittenChain, 9)).toBeNull();
-    // A chain of this build that an earlier build's field rides on is read without it.
-    expect(isChain({ ...chain(), reviewedAt: null })).toBe(true);
-    expect(chainRead({ ...chain(), reviewedAt: null } as unknown as WrittenChain, 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
-  });
-
-  it("tells a chain from what is none: a state, a stage's kind or a stage's state the protocol does not list, and a field of another type", () => {
-    expect(isChain(chain())).toBe(true);
-    expect(isChain(chain({ stages: [] }))).toBe(true);
-    // Each kind of stage and each state the protocol lists is a chain's.
-    for (const kind of ["round", "fix-pass", "judgment", "ruling", "inspection"] as const) expect(isChain(chain({ stages: [stage({ kind })] })), kind).toBe(true);
-    for (const state of ["running", "parked", "stopped", "rested"] as const) expect(isChain(chain({ state })), state).toBe(true);
-    for (const wrong of [null, {}, { ...chain(), state: "reviewing" }, { ...chain(), says: 1 }, { ...chain(), reviewedAt: 1 }, { ...chain(), state: "reviewed", reviewedAt: 1 }, { ...chain(), stages: "none" }, { ...chain(), since: "5" }, { ...chain(), since: null }, chain({ stages: [stage({ kind: "audit" as "round" })] }), chain({ stages: [stage({ state: "stopped" as "failed" })] }), chain({ stages: [{ ...stage(), refusals: "0" } as unknown as ChainStage] }), chain({ stages: [{ ...stage(), round: null } as unknown as ChainStage] })]) {
-      expect(isChain(wrong), JSON.stringify(wrong)).toBe(false);
-    }
-  });
-});
-
-// Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
-describe("a work item's chain", { timeout: 60_000 }, () => {
-  /** A stage as a chain lists one that ended. */
-  const ended = (kind: ChainStage["kind"], round: number, headlessId: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId, refusals: 0, gate: null, ...more });
-  /** The stage of a broad gate whose command, the stand-in `true`, passed after the round given. */
-  const passed = (round: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind: "gate", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: { command: "true", exitCode: 0, output: false }, ...more });
-  /** The stage that pushed the cleared branch and opened its pull request at the stand-in for gh, after the round given. */
-  const opened = (round: number): ChainStage => ({ kind: "pull-request", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: null });
-  const recordAt = (worktree: string, round: number): string => join(worktree, DIRECTORY, "trail", "rounds", `round-${String(round)}.md`);
-  const VERDICT_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [`${DIRECTORY}/inspection.md`] };
-
-  it("runs two rounds, one fix pass, the broad gate and the inspection: the branch holds, in order, the commit of routing.md, of round 1's record, the crafter's fix, the commit of the closed record, of round 2's record, of the broad gate's run on that record's commit and of the inspector's verdict on that same commit, each of the daemon's with the trailer and the fix pass's with its session's id, each record is the proofer's text unchanged, the verdict block holds the inspector's two lines and the daemon's four, the chain is cleared, each stage's entry of the ledger names the stage's kind and its round, and a second start runs no stage", async () => {
-    const answers: string[] = [];
-    const proofer = (given: { round: number; heading: string; target: string }): string => {
-      answers.push(proofs(given));
-      return `I read the branch.\n\n${answers.at(-1) ?? ""}`;
-    };
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer }) });
-    const a = workItems[0]!;
-    const built = head(a.worktree);
-    expect(c.workItem(a.id)?.chain).toBeNull();
-
-    expect(await c.startChain(a.id)).toBe("done");
-    // Once the chain has started, every client was sent the lists that carry it as running.
-    expect(c.messages.some((m) => m.type === "inbox" && m.workItems[0]?.chain?.state === "running")).toBe(true);
-    const chain = await c.chain(a.id, "rested");
-
-    const record = (round: number): string => `${DIRECTORY}/trail/rounds/round-${String(round)}.md`;
-    expect(commitsAfterMain(a.worktree)).toEqual([
-      { subject: "feat: greet", body: "", paths: ["feature.txt"] },
-      { subject: "chore: declare the work item's routing", body: TRAILER, paths: [`${DIRECTORY}/routing.md`] },
-      { subject: "chore: record review round 1", body: TRAILER, paths: [record(1)] },
-      { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
-      // The crafter's session named itself `fake-2`, the second session of the case's adapter.
-      { subject: "chore: record the fix pass of round 1", body: `${TRAILER}\nIADD-Built-By: fake-2`, paths: [record(1)] },
-      { subject: "chore: record review round 2", body: TRAILER, paths: [record(2)] },
-      { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
-      VERDICT_COMMIT,
-    ]);
-    expect(git(a.worktree, "log", "-1", "--format=%an <%ae>, %cn <%ce>").trim()).toBe("Owlery Test <test@owlery.invalid>, Owlery Test <test@owlery.invalid>");
-    expect(status(a.worktree)).toEqual([]);
-    const [routing, first, fix, , second] = git(a.worktree, "log", "--reverse", "--format=%H", `${built}..HEAD`).trim().split("\n") as [string, string, string, string, string];
-    expect(git(a.worktree, "show", `${routing}:${DIRECTORY}/routing.md`)).toBe(routingText(NAME, branchOf(a), TODAY));
-    // Round 1 read the commit that holds the routing, against the work item's base, and round 2 the commits after that target.
-    expect(answers[0]).toBe(roundRecord(HEADING(1), `${routing} against ${a.baseBranch ?? a.baseCommit}`, [1]));
-    expect(git(a.worktree, "show", `${first}:${record(1)}`)).toBe(answers[0]);
-    const closed = (answers[0] ?? "").replace("finding 1 leaves a sentence with no end.\n", `finding 1 leaves a sentence with no end.\n${closeBlock(`fixed ${fix}`)}`);
-    expect(readFileSync(recordAt(a.worktree, 1), "utf8")).toBe(closed);
-    const fixed = git(a.worktree, "rev-parse", `${second}~1`).trim();
-    expect(answers[1]).toBe(roundRecord(HEADING(2), `${fixed}, fixes ${routing}..${fixed}`, [], ["round-1#1"]));
-    expect(readFileSync(recordAt(a.worktree, 2), "utf8")).toBe(answers[1]);
-
-    // The gate ran on the commit of round 2's record, and the verdict names that same commit: no inspection is written for another.
-    expect(git(a.worktree, "rev-parse", "HEAD~2").trim()).toBe(second);
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateRecord(NAME, [[second, a.baseCommit ?? ""]]));
-    // The inspector wrote the target and the verdict, and the daemon who built, who judged, the model and its version: the routing names the session, the fix pass's session is `fake-2`, and the inspector's is `fake-4`.
-    const section = runSection({ heading: "## Run 1", target: `${second} against ${a.baseBranch ?? a.baseCommit}` });
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toBe(inspectionRecord(NAME, [withOwleryLines(section, "the session, fake-2", "fake-4")]));
-    const cleared: Chain = { state: "rested", says: "Pull request #1 is open.", since: NOW, stages: [ended("round", 1, 1), ended("fix-pass", 1, 2), ended("round", 2, 3), passed(2), ended("inspection", 2, 4), opened(2)] };
-    expect(chain).toEqual(cleared);
-    // Each session's entry and the gate's name the chain's stage they are for, and the pull request stage, which is no session, has none.
-    const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: a.id });
-    expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, chain }) => [stage, chain]) : ledger).toEqual([
-      [{ role: "proofer", stage: "round" }, { kind: "round", round: 1 }],
-      [{ role: "crafter", stage: "fix-pass" }, { kind: "fix-pass", round: 1 }],
-      [{ role: "proofer", stage: "round" }, { kind: "round", round: 2 }],
-      [{ role: null, stage: "gate" }, { kind: "gate", round: 2 }],
-      [{ role: "inspector", stage: "inspection" }, { kind: "inspection", round: 2 }],
-    ]);
-
-    // Nothing is owed, so a second start runs no stage and makes no commit.
-    const before = c.messages.length;
-    const at = head(a.worktree);
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.until(() => (c.messages.slice(before).some((m) => m.type === "inbox" && m.workItems[0]?.chain?.state === "running") ? true : undefined));
-    expect(await c.chain(a.id, "rested")).toEqual(cleared);
-    expect(head(a.worktree)).toBe(at);
-    expect(c.messages.flatMap((m) => (m.type === "headless" ? [m.headless.id] : [])).every((id) => id <= 4)).toBe(true);
-  });
-
-  it("rests at the step `reviewed` under a routing whose route takes no inspection: the branch holds round 1's record after the routing and no gate's run and no verdict, and the chain says that the route ends it there", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
-    const a = workItems[0]!;
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
-    commitAll(a.worktree, "chore: declare the work item's routing");
-
-    expect(await c.startChain(a.id)).toBe("done");
-    expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)] });
-    expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"]);
-    for (const file of ["trail/gate.md", "inspection.md"]) expect(existsSync(join(a.worktree, DIRECTORY, file)), file).toBe(false);
-    expect(status(a.worktree)).toEqual([]);
-  });
-
-  it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
-    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
-    const a = workItems[0]!;
-    await c.until(() => (c.workItem(a.id)?.newCommits === 1 ? true : undefined));
-    // The read of the commits a branch holds after its base, which the read of a branch alone makes, waits until the release.
-    const held = heldGit(cleanups, made.base, '[ "$4" = --diff-merges=first-parent ]');
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    await c.until(() => (held.waiting() ? true : undefined));
-    let closed = false;
-    const closing = d.close().then(() => {
-      closed = true;
-    });
-    // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(closed).toBe(false);
-    held.release();
-    await closing;
-  });
-
-  it("starts the sessions that wait for the machine in their order, a stage of a chain that already ran one, then a chain's first stage and a session no chain started, each rank in the order they joined, and counts a stage's start and its entry in the ledger from its session's start (scenarios 6 and 7)", async () => {
-    let clock = 1_000;
-    // The first two runs are held at their start, so each counts as an agent that runs until the case lets it go.
-    const holds = [0, 1].map(() => {
-      let resolve = (): void => {};
-      const promise = new Promise<void>((done) => (resolve = done));
-      return { promise, resolve };
-    });
-    const { adapter, started } = noted(roles());
-    let starts = 0;
-    const roleAdapter: RoleAdapter = { ...adapter, start: async (options, listener) => (await holds[starts++]?.promise, adapter.start(options, listener)) };
-    const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
-    const { c, d, workItems } = await standing(cleanups, ["First", "Second"], { roleAdapter, machine, now: () => clock });
-    // A case that fails lets its runs go before the daemon closes, which waits for its chains.
-    cleanups.push(() => holds.forEach(({ resolve }) => resolve()));
-    const [a, b] = workItems as [(typeof workItems)[number], (typeof workItems)[number]];
-    expect(await c.asked({ type: "setCaps", requestId: 1, agents: 1 })).toMatchObject({ type: "done" });
-    /** The sessions of a queue, each by its role and its work item's title. */
-    const named = (queue: number[]): string[] =>
-      queue.map((id) => {
-        const info = c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === id ? [m.headless] : [])).at(-1);
-        return `${info?.role?.role ?? "none"} ${info?.workItemId === a.id ? "First" : "Second"}`;
-      });
-    const queued = (expected: string[]) => c.until(() => c.messages.find((m) => m.type === "machine" && JSON.stringify(named(m.machine.agents.queue)) === JSON.stringify(expected)));
-
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.message("machine", (m) => m.machine.agents.running === 1);
-    expect(await c.startChain(b.id)).toBe("done");
-    await queued(["proofer Second"]);
-    // A session no chain started waits at the last rank, behind the first stage that joined before it.
-    expect((await d.startRoleSession(b.id, "Which file?", { role: "inspector", stage: "inspection" })).state).toBe("queued");
-    await queued(["proofer Second", "inspector Second"]);
-    clock = 5_000;
-    holds[0]?.resolve();
-    // Round 1 of the first chain ended and freed its place, which the second chain's first stage took, so the fix pass waits, before the session that joined before it.
-    await queued(["crafter First", "inspector Second"]);
-    holds[1]?.resolve();
-    await c.chain(a.id, "rested");
-    const second = await c.chain(b.id, "rested");
-    expect(started.slice(0, 3).map(({ role }) => role?.role)).toEqual(["proofer", "proofer", "crafter"]);
-    // The second chain's round waited from 1,000 and started at 5,000: the stage and its entry count from the start.
-    expect(second.stages[0]).toMatchObject({ kind: "round", round: 1, startedAt: 5_000 });
-    const round = c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === second.stages[0]?.headlessId ? [m.headless] : [])).at(-1);
-    expect(round).toMatchObject({ queuedAt: 1_000, startedAt: 5_000 });
-    const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: b.id });
-    expect(ledger.type === "ledger" ? ledger.entries.find(({ chain }) => chain?.kind === "round")?.startedAt : ledger).toBe(5_000);
-  });
-
-  it("waits as a chain's first stage again where the chain is started anew after it stopped, behind a first stage that joined before it", async () => {
-    const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
-    const { c, workItems } = await standing(cleanups, ["First", "Second"], { roleAdapter: roles(), machine });
-    const [a, b] = workItems as [(typeof workItems)[number], (typeof workItems)[number]];
-    expect(await c.asked({ type: "setCaps", requestId: 1, agents: 1 })).toMatchObject({ type: "done" });
-    // A Claude Code pane takes the one place, so every stage waits.
-    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: a.id });
-    await c.message("machine", (m) => m.machine.agents.running === 1);
-    /** The newest queue every client was told, once it holds `length` sessions and none of `gone`. */
-    const queueOf = (length: number, gone: number[] = []) =>
-      c.until(() => {
-        const newest = c.messages.findLast((m) => m.type === "machine");
-        const queue = newest?.type === "machine" ? newest.machine.agents.queue : [];
-        return queue.length === length && !queue.some((id) => gone.includes(id)) ? queue : undefined;
-      });
-    expect(await c.startChain(a.id)).toBe("done");
-    const [round] = (await queueOf(1)) as [number];
-    // The person stops the waiting round, and the chain stops with it.
-    expect(await c.asked({ type: "stopHeadless", requestId: 3, id: round })).toMatchObject({ type: "done" });
-    await c.chain(a.id, "stopped");
-    expect(await c.startChain(b.id)).toBe("done");
-    const [second] = (await queueOf(1, [round])) as [number];
-    expect(await c.startChain(a.id)).toBe("done");
-    const queue = await queueOf(2);
-    expect(queue[0]).toBe(second);
-  });
-
-  it("goes on with no client connected: the chain is cleared after the client left, the daemon asks for no exit before it rests and holds the Mac awake from the start to the rest with no gap, the display too while the broad gate holds its turn, and a client that connects later is sent the chain in its ready", async () => {
-    let idle = 0;
-    const holds: string[] = [];
-    const { c, url, workItems } = await standing(cleanups, ["Left alone"], {
-      roleAdapter: roles(),
-      idleExitMs: 1,
-      onIdle: () => {
-        idle += 1;
-        holds.push("asked to exit");
-      },
-      holdAwake: (_lost, display) => {
-        holds.push(display ? "held with the display" : "held");
-        return { release: () => void holds.push("released") };
-      },
-    });
-    const a = workItems[0]!;
-    // A daemon with no client asks to exit at its start, before the case's client connected: what follows is counted from here.
-    idle = 0;
-    holds.length = 0;
-    expect(await c.startChain(a.id)).toBe("done");
-    c.socket.close();
-    // No client is connected, so the daemon's own request to exit says when the chain has rested.
-    const end = Date.now() + 30_000;
-    while (idle === 0) {
-      expect(Date.now()).toBeLessThan(end);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    // A hold from the chain's start to its rest, and no exit asked before it: between two stages no session works, git runs for longer than the idle wait of 1 ms, and the hold and the daemon both stood. The broad gate is a heavy command, so for its turn the hold is replaced by one that holds the display too, each release followed at once by the next hold.
-    expect(holds).toEqual(["held", "released", "held with the display", "released", "held", "released", "asked to exit"]);
-    const later = await client(url, cleanups);
-    const ready = await later.message("ready");
-    expect(ready.workItems[0]?.chain).toMatchObject({ state: "rested", says: "Pull request #1 is open." });
-    expect(ready.workItems[0]?.chain?.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
-  });
-
-  it("ends each stage's process before the next stage starts: every stage's run is stopped and has exited before the next one's start, the broad gate's command has exited before the inspector's start, and the inspector's run has exited before the chain rests", async () => {
-    const { adapter, events } = noted(roles());
-    // The gate's command notes its own process, and the case reads whether that process still lives when the inspector starts.
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-inspection-case-")));
-    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-    const notes = join(folder, "noted");
-    const order: string[] = [];
-    const watching: RoleAdapter = {
-      ...adapter,
-      start: (options, listener) => {
-        if (options.role?.role === "inspector") {
-          let lives = true;
-          try {
-            process.kill(Number(readFileSync(notes, "utf8").trim()), 0);
-          } catch {
-            lives = false;
-          }
-          order.push(`the inspector starts, and the gate's process ${lives ? "lives" : "has exited"}`);
-        }
-        return adapter.start(options, listener);
-      },
-    };
-    const { c, workItems } = await standing(cleanups, ["In order"], { roleAdapter: watching, gate: 'echo $$ > "$NOTED"; sleep 0.2', gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", NOTED: notes } });
-    expect(await c.startChain(workItems[0]!.id)).toBe("done");
-    c.until(() => (c.workItem(workItems[0]!.id)?.chain?.state === "rested" ? true : undefined)).then(() => order.push(`the chain rests, after ${events.at(-1) ?? "nothing"}`), () => undefined);
-    await c.chain(workItems[0]!.id, "rested");
-    expect(events).toEqual(["start proofer 1", "stop proofer 1", "exit proofer 1", "start crafter 2", "stop crafter 2", "exit crafter 2", "start proofer 3", "stop proofer 3", "exit proofer 3", "start inspector 4", "stop inspector 4", "exit inspector 4"]);
-    await c.until(() => (order.length === 2 ? true : undefined));
-    expect(order).toEqual(["the inspector starts, and the gate's process has exited", "the chain rests, after exit inspector 4"]);
-  });
-
-  it("lists a stage's session with its prompt and no diff, gives the agent the diff of what the branch changed since it left its base, launches a round as the proofer and a fix pass as the crafter in the worktree, and counts on the stage the calls the role's rule refused", async () => {
-    const { adapter, started } = noted(roles({}, { asks: (_prompt, role) => (role?.role === "proofer" ? [{ tool: "Write", action: "write", path: "notes.md", text: "notes.md" }] : []) }));
-    const { c, made, workItems } = await standing(cleanups, ["Listed"], { roleAdapter: adapter });
-    const a = workItems[0]!;
-    // The base gains a commit after the branch was cut, which is no part of what the branch changed.
-    write(made.repo, "on-main.txt", "on main\n");
-    commitAll(made.repo, "feat: on main");
-    expect(await c.startChain(a.id)).toBe("done");
-    const chain = await c.chain(a.id, "rested");
-    expect(started.map(({ cwd, role }) => [cwd, role])).toEqual([[a.worktree, { role: "proofer", stage: "round" }], [a.worktree, { role: "crafter", stage: "fix-pass" }], [a.worktree, { role: "proofer", stage: "round" }], [a.worktree, { role: "inspector", stage: "inspection" }]]);
-    // Each prompt names the worktree the session was launched in, the session's own folder.
-    for (const { cwd, prompt } of started) expect(prompt.split("\n")[0]).toContain(`, in its worktree \`${cwd}\`. Every path below is from that worktree's top.`);
-    const sessions = c.messages.flatMap((m) => (m.type === "headless" && m.headless.state === "finished" ? [m.headless] : []));
-    expect(sessions.map(({ id, workItemId, role }) => [id, workItemId, role?.role])).toEqual([[1, a.id, "proofer"], [2, a.id, "crafter"], [3, a.id, "proofer"], [4, a.id, "inspector"]]);
-    // The agent was given the diff of the reviewed commits, and the listed prompt is the same text up to it.
-    expect(started[0]?.prompt).toMatch(/\nTheir diff:\n\n(?:[^\n]*\n)*?diff --git a\/feature\.txt b\/feature\.txt\n/u);
-    expect(started[0]?.prompt).toContain("+A greeting\n");
-    expect(sessions[0]?.prompt).not.toContain("diff --git");
-    expect(started[0]?.prompt).not.toContain("on-main.txt");
-    // No record of decisions stands, so no prompt of a round names one.
-    expect(started[0]?.prompt).not.toContain("decisions.md");
-    expect(started[0]?.prompt.startsWith(`${sessions[0]?.prompt ?? "none"}\nTheir diff:`)).toBe(true);
-    expect(sessions[0]?.prompt).toContain("- The work item's directory: `agentory/threads/1795388700-listed`\n");
-    expect(sessions[0]?.prompt).toContain("The reviewed commits changed these paths:\n- `agentory/threads/1795388700-listed/routing.md`\n- `feature.txt`\n");
-    // Round 2 is given the commits after round 1's target: the record's two commits and the fix.
-    expect(started[2]?.prompt).toContain("+A greeting.\n");
-    expect(started[2]?.prompt).toContain("- Earlier round records: `agentory/threads/1795388700-listed/trail/rounds/round-1.md`\n");
-    // The fix pass's agent was given the listed prompt and the paragraph that names its scratch folder (#310).
-    expect(started[1]?.prompt.startsWith(`${(sessions[1]?.prompt ?? "none").replace(/\n+$/u, "")}\n\nYour scratch folder is \`${started[1]?.scratch ?? "none"}\`, made new for this session. Your commands write there as well as in the worktree`)).toBe(true);
-    // The proofer's write was refused by its grant in each round, and nothing was written.
-    expect(chain.stages.map(({ kind, refusals }) => [kind, refusals])).toEqual([["round", 1], ["fix-pass", 0], ["round", 1], ["gate", 0], ["inspection", 0], ["pull-request", 0]]);
-    expect(existsSync(join(a.worktree, "notes.md"))).toBe(false);
-    // The inspector is given the commit the gate passed on, the records to read, and the diff of what the branch changed since it left its base, as round 1 was: nothing the base gained since.
-    const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    const directory = "agentory/threads/1795388700-listed";
-    for (const absent of ["decisions.md", "/frame/", "/trail/phases/", "changelog.md"]) expect(sessions[3]?.prompt, absent).not.toContain(absent);
-    expect(sessions[3]?.prompt).toContain(`- Your section's heading: \`## Run 1\`\n- Your verdict's target line: \`target: ${gate} against main\`\n- The routing: \`${directory}/routing.md\`\n- The round records, the oldest first: \`${directory}/trail/rounds/round-1.md\`, \`${directory}/trail/rounds/round-2.md\`\n- The broad gate's record: \`${directory}/trail/gate.md\`\n- The issue: `);
-    expect(sessions[3]?.prompt).toContain(`The branch changed these paths since it left its base:\n- \`${directory}/routing.md\`\n- \`${directory}/trail/refusals.md\`\n- \`${directory}/trail/rounds/round-1.md\`\n- \`${directory}/trail/rounds/round-2.md\`\n- \`feature.txt\`\n`);
-    expect(started[3]?.prompt.startsWith(`${sessions[3]?.prompt ?? "none"}\nTheir diff:\n\ndiff --git a/${directory}/routing.md b/${directory}/routing.md\n`)).toBe(true);
-    expect(started[3]?.prompt).toContain("+A greeting.\n");
-    expect(started[3]?.prompt).not.toContain("on-main.txt");
-    expect(sessions[3]?.prompt).not.toContain("diff --git");
-  });
-
-  it("commits no person's word by itself while the chain runs, between two stages too, and commits the work item's record of decisions with the next stage's record", async () => {
-    const stood = await standing(cleanups, ["Decided"], { roleAdapter: roles() });
-    const { c, d } = stood;
-    const a = stood.workItems[0]!;
-    const directory = "agentory/threads/1795388700-decided";
-    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-decided", branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
-    d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
-    expect(status(a.worktree)).toEqual([`?? ${directory}/decisions.md`]);
-    const before = commitsAfterMain(a.worktree).length;
-    // The chain is held where it reads round 1's diff: it is running, and no session of it works.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$2" = --name-only ]');
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.until(() => (held.waiting() ? true : undefined));
-    expect(c.messages.some((m) => m.type === "headless")).toBe(false);
-    c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Start from the release branch." });
-    await c.message("done", (m) => m.requestId === 2);
-    // A wait that measures time on purpose: a commit of the reversal that did not wait for the chain would start within it.
-    await new Promise((r) => setTimeout(r, 300));
-    held.release();
-    // The reversal stands written, and no commit of its own carried it.
-    expect([commitsAfterMain(a.worktree).length, status(a.worktree)]).toEqual([before, [`?? ${directory}/decisions.md`]]);
-    // Round 1's commit carries the record of decisions with the round's record, and the fix pass's commit the reversal it took in.
-    await c.chain(a.id, "rested");
-    const commits = commitsAfterMain(a.worktree);
-    expect(commits.find(({ subject }) => subject === "chore: record review round 1")).toEqual({ subject: "chore: record review round 1", body: "IADD-Routing: 1795388700-decided", paths: [`${directory}/decisions.md`, `${directory}/trail/rounds/round-1.md`] });
-    expect(commits.map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the routing by hand", "chore: record review round 1", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
-    expect(git(a.worktree, "show", `HEAD~5:${directory}/decisions.md`)).toContain("state: reversed\nreversal: Start from the release branch.\n");
-    expect(commits.at(-4)?.paths).toEqual([`${directory}/decisions.md`, `${directory}/trail/rounds/round-1.md`]);
-    // The verdict's commit holds the inspection alone, a closing record: the record of decisions was committed before the gate.
-    expect(commits.at(-1)?.paths).toEqual([`${directory}/inspection.md`]);
-    // The inspector's prompt names the record of decisions, which stood when it started.
-    expect(c.messages.flatMap((m) => (m.type === "headless" && m.headless.role?.role === "inspector" ? [m.headless.prompt] : []))[0]).toContain(`- The decisions and the answers to hold to: \`${directory}/decisions.md\`\n`);
-    expect(status(a.worktree)).toEqual([]);
-    expect(git(a.worktree, "show", `HEAD:${directory}/decisions.md`)).toMatch(/\nstate: applied [0-9a-f]{40}\nreversal: Start from the release branch\.\n/u);
-    // The record of decisions stood when round 1 started, so the round's prompt names it.
-    expect(c.messages.flatMap((m) => (m.type === "headless" && m.headless.role?.role === "proofer" ? [m.headless.prompt] : []))[0]).toContain(`- The decisions and the answers to hold to: \`${directory}/decisions.md\`\n`);
-  });
-
-  it("starts no stage where the worktree left the work item's branch between two stages, and none where a second directory came to name the branch", async () => {
-    const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
-    const a = stood.workItems[0]!;
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
-    // Round 1's session has ended, and the chain is held at the commit of its record while the worktree's HEAD is detached.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    await stood.c.until(() => (held.waiting() ? true : undefined));
-    git(a.worktree, "checkout", "--quiet", "--detach");
-    held.release();
-    expect((await stood.c.chain(a.id, "stopped")).says).toBe(`The chain stopped: the worktree is not on the branch ${a.branch}.`);
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
-
-    // A crafter that commits a second directory naming the branch leaves the work item's own untold.
-    const second = await standing(cleanups, ["Cleared work"], { world: builtWork,
-      roleAdapter: roles({
-        crafter: (cwd, prompt) => {
-          fixes(cwd, prompt);
-          write(cwd, "agentory/threads/2-second/routing.md", routingText("2-second", git(cwd, "symbolic-ref", "--short", "HEAD").trim(), TODAY));
-          git(cwd, "add", "agentory/threads/2-second");
-          git(cwd, "commit", "--quiet", "-m", "chore: declare the routing twice");
-        },
-      }),
-    });
-    const b = second.workItems[0]!;
-    expect(await second.c.startChain(b.id)).toBe("done");
-    const chain = await second.c.chain(b.id, "stopped");
-    expect(chain.says).toBe(`The chain stopped: two directories of the worktree's records name the branch ${b.branch}.`);
-    expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["fix-pass", "finished"]]);
-  });
-
-  it("reads round 1 against the commit the branch was cut at where the work item's base branch is gone", async () => {
-    const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
-    const a = stood.workItems[0]!;
-    // The run folder as it stands for a work item cut from a branch that was deleted since, read by a second daemon.
-    await stood.d.close();
-    writeFileSync(join(stood.runDir, "work-items.json"), JSON.stringify([{ ...a, baseBranch: "gone-branch" }]));
-    rmSync(join(stood.runDir, "repositories.json"), { force: true });
-    const c = await client(await stood.start(), cleanups);
-    await c.message("ready");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(givenRound(started[0]?.prompt ?? "").target).toMatch(/^[0-9a-f]{40} against gone-branch$/u);
-    expect(started[0]?.prompt).toMatch(/\nTheir diff:\n\n(?:[^\n]*\n)*?diff --git a\/feature\.txt b\/feature\.txt\n/u);
-  });
-
-  it("reads round 1 against the commit the branch was cut at where the round block's target line does not take the base branch's name, so the round's record is one the reader takes", async () => {
-    const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
-    const a = stood.workItems[0]!;
-    // The run folder as it stands for a work item cut from a branch git allows and the target line's shape does not, read by a second daemon.
-    await stood.d.close();
-    writeFileSync(join(stood.runDir, "work-items.json"), JSON.stringify([{ ...a, baseBranch: "feat/a+b" }]));
-    rmSync(join(stood.runDir, "repositories.json"), { force: true });
-    const c = await client(await stood.start(), cleanups);
-    await c.message("ready");
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(a.baseCommit).toMatch(/^[0-9a-f]{40}$/u);
-    expect(givenRound(started[0]?.prompt ?? "").target).toMatch(new RegExp(`^[0-9a-f]{40} against ${a.baseCommit ?? "none"}$`, "u"));
-  });
-
-  it("starts only once a commit of a person's word that is under way in the worktree has ended, so round 1's target holds a renamed branch's routing", async () => {
-    const stood = await standing(cleanups, ["First name"], { roleAdapter: roles() });
-    const { c } = stood;
-    const a = stood.workItems[0]!;
-    write(a.worktree, "agentory/threads/1795388700-first-name/routing.md", routingText("1795388700-first-name", branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
-    // The commit of the routing's new row is held, and the start waits for it.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
-    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
-    await c.message("done", (m) => m.requestId === 1);
-    let answer: string | undefined;
-    const started = c.startChain(a.id).then((said) => (answer = said));
-    await c.until(() => (held.waiting() ? true : undefined));
-    // A wait that measures time on purpose: a start that did not wait for the commit would answer within it.
-    await new Promise((r) => setTimeout(r, 300));
-    expect(answer).toBeUndefined();
-    held.release();
-    expect(await started).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(2, 4)).toEqual(["chore: name the renamed branch in the work item's routing", "chore: record review round 1"]);
-    expect(status(a.worktree)).toEqual([]);
-  });
-
-  it("sends every client the lists that carry the chain as running once it has started, before the chain's own first read of the worktree has ended", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
-    const { c, d } = stood;
-    const a = stood.workItems[0]!;
-    // The start reads whether the worktree can take a commit, and the chain reads it again before its first stage. That second read is held, so the chain itself has told no client anything yet.
-    const seen = join(stood.made.base, "seen-one-read");
-    const held = heldGit(cleanups, stood.made.base, `[ "$1" = rev-parse ] && [ "$2" = --git-path ] && if [ -e '${seen}' ]; then true; else touch '${seen}'; false; fi`);
-    c.messages.length = 0;
-    await d.startChain(a.id, true);
-    await c.until(() => (held.waiting() ? true : undefined));
-    // A wait that measures time on purpose: a chain that told its clients more before its first read ended would have told them within it.
-    await new Promise((r) => setTimeout(r, 200));
-    const chain = c.workItem(a.id)?.chain;
-    expect([chain?.state, chain?.says, chain?.stages]).toEqual(["running", "Owlery is reading the work item's records.", []]);
-    held.release();
-    await c.chain(a.id, "rested");
-  });
-
-  it("reads where the worktree stands with one git process at its start and before each stage, the base branch's commit among it: no `symbolic-ref` and no read of the base's commit of its own", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
-    const a = stood.workItems[0]!;
-    const started = await traced(async () => {
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      await stood.c.chain(a.id, "rested");
-    });
-    const stands = started.filter((args) => args[0] === "rev-parse" && args[1] === "--git-path");
-    // The start, the stages and each commit of a record read where the worktree stands, and each read is one process.
-    expect(stands.length).toBeGreaterThan(3);
-    expect(stands.filter((args) => !args.includes("--symbolic-full-name"))).toEqual([]);
-    expect(started.filter((args) => args[0] === "symbolic-ref" || args.join(" ") === "rev-parse --verify --quiet main^{commit}")).toEqual([]);
-  });
-
-  it("starts only once a rename of the branch that is under way has ended, so the chain runs on the branch's new name", async () => {
-    const stood = await standing(cleanups, ["First name"], { roleAdapter: roles({ proofer: clean }) });
-    const { c } = stood;
-    const a = stood.workItems[0]!;
-    // The rename is held at git's own rename of the branch, and the start waits behind it.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = branch ] && [ "$2" = -m ]');
-    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
-    await c.until(() => (held.waiting() ? true : undefined));
-    let answer: string | undefined;
-    const started = c.startChain(a.id).then((said) => (answer = said));
-    // A wait that measures time on purpose: a start that did not wait would have answered by now, since its reads of the worktree take a fraction of this.
-    await new Promise((r) => setTimeout(r, 1500));
-    expect([answer, c.workItem(a.id)?.chain ?? null]).toEqual([undefined, null]);
-    held.release();
-    await c.message("done", (m) => m.requestId === 1);
-    expect(await started).toBe("done");
-    await c.chain(a.id, "rested");
-    expect(git(a.worktree, "symbolic-ref", "--short", "HEAD").trim()).toBe("owlery/second-name");
-    expect(declaredBranch(git(a.worktree, "show", "HEAD:agentory/threads/1795388700-second-name/routing.md"))).toBe("owlery/second-name");
-  });
-
-  it("starts no stage in a work item that was archived between two stages: the chain stops and says so, with the round's record committed", async () => {
-    const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Shelved"], { roleAdapter: adapter });
-    const { c } = stood;
-    const a = stood.workItems[0]!;
-    write(a.worktree, "agentory/threads/1795388700-shelved/routing.md", routingText("1795388700-shelved", branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
-    // Round 1's session has ended, and the chain is held at the commit of its record.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.until(() => (held.waiting() ? true : undefined));
-    c.send({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] } });
-    await c.message("done", (m) => m.requestId === 2);
-    held.release();
-    const chain = await c.until(() => {
-      const found = c.workItem(a.id)?.chain;
-      return found?.state === "stopped" ? found : undefined;
-    });
-    expect(chain.says).toBe(`The chain stopped: work item ${String(a.id)} is archived, restore it first.`);
-    expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"]]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
-    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("chore: record review round 1");
-  });
-
-  it("stops where the directory a first start would make stands already under another branch's routing, and writes nothing over it", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
-    const a = stood.workItems[0]!;
-    const other = routingText(NAME, "owlery/another-branch", TODAY);
-    write(a.worktree, `${DIRECTORY}/routing.md`, other);
-    const at = commitAll(a.worktree, "chore: declare another branch's routing");
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    expect(await stood.c.chain(a.id, "stopped")).toEqual({ state: "stopped", says: `The chain stopped: ${DIRECTORY} stands already, and its routing names another branch.`, stages: [], since: NOW });
-    expect([readFileSync(join(a.worktree, DIRECTORY, "routing.md"), "utf8"), head(a.worktree), status(a.worktree)]).toEqual([other, at, []]);
-  });
-
-  describe("a stage that fails or is stopped", () => {
-    /** Two work items whose chains run side by side: the first one's round 1 goes as `first` has it, and the second one's chain is the plain one. */
-    const beside = async (options: Parameters<typeof standing>[2]) => {
-      const stood = await standing(cleanups, ["Stopped here", "Goes on"], options);
-      const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
-      return { ...stood, a, b };
-    };
-    const nameOf = (slug: string): string => `1795388700-${slug}`;
-    /** Whether the worktree's branch holds a round record, committed or written. */
-    const noRecord = (worktree: string, slug: string): void => {
-      expect(existsSync(join(worktree, "agentory", "threads", nameOf(slug), "trail"))).toBe(false);
-      expect(commitsAfterMain(worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing"]);
-      expect(status(worktree)).toEqual([]);
-    };
-
-    it("stops its one chain where a round's session fails: the chain says that round 1 failed and why, no record is written, the other work item's chain is cleared, and a later start runs round 1 again", async () => {
-      let failing = true;
-      const inner = roles();
-      const failed = fakeAdapter({ fail: "result" });
-      const { c, a, b } = await beside({ roleAdapter: { ...inner, start: (options, listener) => (failing && options.cwd.endsWith("stopped-here") ? failed.start(options, listener) : inner.start(options, listener)) } });
-      expect(await c.startChain(a.id)).toBe("done");
-      expect(await c.startChain(b.id)).toBe("done");
-      const stopped = await c.chain(a.id, "stopped");
-      expect(stopped).toEqual({ state: "stopped", says: "Review round 1 failed: the fake adapter was told to fail.", since: NOW, stages: [{ kind: "round", round: 1, state: "failed", failure: "the fake adapter was told to fail", startedAt: NOW, endedAt: NOW, headlessId: stopped.stages[0]?.headlessId, refusals: 0, gate: null }] });
-      noRecord(a.worktree, "stopped-here");
-      expect((await c.chain(b.id, "rested")).stages.map(({ state }) => state)).toEqual(["finished", "finished", "finished", "finished", "finished", "finished"]);
-      failing = false;
-      expect(await c.startChain(a.id)).toBe("done");
-      const again = await c.chain(a.id, "rested");
-      // The stages of the first start stay, and the chain went on from the records: round 1 again.
-      expect(again.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "failed"], ["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
-    });
-
-    it("stops its one chain where a client stops a round's session: the chain names the round and what stopped it, no record is written, and the other work item's chain runs to its end", async () => {
-      const slow = roles({}, { delayMs: 150 });
-      const quick = roles();
-      const { c, a, b } = await beside({ roleAdapter: { ...quick, start: (options, listener) => (options.cwd.endsWith("stopped-here") ? slow : quick).start(options, listener) } });
-      expect(await c.startChain(a.id)).toBe("done");
-      const { headless } = await c.message("headless", (m) => m.headless.workItemId === a.id);
-      c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
-      expect((await c.chain(a.id, "stopped")).says).toBe("Review round 1 failed: the session was stopped at a request before it finished.");
-      noRecord(a.worktree, "stopped-here");
-      // The other work item's chain was not started, stopped or refused by it.
-      expect(await c.startChain(b.id)).toBe("done");
-      await c.chain(b.id, "rested");
-    });
-
-    it("stops the chain where a round's session reaches its time limit", async () => {
-      const { c, workItems } = await standing(cleanups, ["Stopped here"], { headlessLimitMs: 60, roleAdapter: roles({}, { delayMs: 300 }) });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "stopped");
-      expect(chain.says).toBe("Review round 1 failed: the session reached its time limit and was stopped.");
-      expect(chain.stages.map(({ state, failure }) => [state, failure])).toEqual([["failed", "the session reached its time limit and was stopped"]]);
-      noRecord(a.worktree, "stopped-here");
-    });
-
-    it("stops the chain where a round's answer holds no record, and where an archive ends the round's session", async () => {
-      let answer = "I read the branch and have nothing to add.";
-      const { c, workItems } = await standing(cleanups, ["Stopped here"], { roleAdapter: roles({ proofer: () => answer }, { delayMs: 60 }) });
-      const a = workItems[0]!;
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "stopped");
-      expect(chain.says).toBe(`Review round 1 failed: its answer holds no round record: no line of it reads \`# Review round 1: ${nameOf("stopped-here")}\`.`);
-      // The session itself finished: it is the stage that failed.
-      expect(c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === chain.stages[0]?.headlessId ? [m.headless.state] : [])).at(-1)).toBe("finished");
-      noRecord(a.worktree, "stopped-here");
-
-      answer = "still nothing";
-      expect(await c.startChain(a.id)).toBe("done");
-      const { headless } = await c.message("headless", (m) => m.headless.id !== chain.stages[0]?.headlessId && m.headless.state === "working");
-      c.send({ type: "archiveWorkItem", requestId: 3, id: a.id, running: { panes: [], headless: [headless.id] } });
-      await c.message("done", (m) => m.requestId === 3);
-      const archived = await c.until(() => {
-        const found = c.workItem(a.id);
-        return found?.archivedAt != null && found.chain?.state === "stopped" && found.chain.stages.length === 2 ? found.chain : undefined;
-      });
-      expect(archived.says).toBe("Review round 1 failed: ended when the work item was archived.");
-    });
-  });
-
-  describe("a start that is refused", () => {
-    /** Asserts that the start was refused with the sentence, and that it started no session and wrote and committed nothing. */
-    const refusedWith = async (stood: Awaited<ReturnType<typeof standing>>, id: number, says: string | RegExp, before: { status: string[]; head: string }): Promise<void> => {
-      const { c, workItems } = stood;
-      const answer = await c.startChain(id);
-      if (typeof says === "string") expect(answer).toBe(says);
-      else expect(answer).toMatch(says);
-      const item = workItems.find((each) => each.id === id);
-      if (item === undefined || !existsSync(item.worktree)) return;
-      expect({ status: status(item.worktree), head: head(item.worktree) }).toEqual(before);
-    };
-    const stands = (worktree: string) => ({ status: status(worktree), head: head(worktree) });
-
-    it("refuses a work item it does not list, an archived one and one whose folder is gone", async () => {
-      const stood = await standing(cleanups, ["Archived", "Gone"]);
-      const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
-      await refusedWith(stood, 77, "no work item 77", stands(a.worktree));
-      stood.c.send({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] } });
-      await stood.c.message("done", (m) => m.requestId === 2);
-      await refusedWith(stood, a.id, `work item ${String(a.id)} is archived, restore it first`, stands(a.worktree));
-      rmSync(b.worktree, { recursive: true });
-      await refusedWith(stood, b.id, `the folder of work item ${String(b.id)} is gone: ${b.worktree}`, { status: [], head: "" });
-      expect(stood.c.messages.some((m) => m.type === "headless")).toBe(false);
-    });
-
-    it("refuses a second start while the chain runs, and a start while a headless session of the work item is working or a pane of it says it is working", async () => {
-      const stood = await standing(cleanups, ["Busy", "Asked in"], { roleAdapter: roles({}, { delayMs: 200 }) });
-      const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
-      const { c, d } = stood;
-      expect(await c.startChain(a.id)).toBe("done");
-      expect(await c.startChain(a.id)).toBe(`The chain of work item ${String(a.id)} is already running.`);
-
-      const before = stands(b.worktree);
-      await d.startRoleSession(b.id, "Still there?", { role: "proofer", stage: "round" });
-      const working = `A session of work item ${String(b.id)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
-      await refusedWith(stood, b.id, working, before);
-      await c.message("headless", (m) => m.headless.workItemId === b.id && m.headless.state === "finished");
-      c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 5, workItemId: b.id });
-      const { session } = await c.message("started");
-      d.agentEvent(session.id, "UserPromptSubmit", {});
-      await c.until(() => (c.messages.some((m) => m.type === "inbox" && m.sessions.some((each) => each.id === session.id && each.state === "working")) ? true : undefined));
-      await refusedWith(stood, b.id, working, before);
-      // Only the session the case started and the first chain's stages ever started.
-      expect(new Set(c.messages.flatMap((m) => (m.type === "headless" && m.headless.workItemId === b.id ? [m.headless.id] : []))).size).toBe(1);
-      expect(c.workItem(b.id)?.chain).toBeNull();
-    });
-
-    it("starts the chain of a work item whose one working pane's turn the person interrupted, read from its session log, where the start was refused while the pane worked", async () => {
-      const stood = await standing(cleanups, ["Interrupted"], { roleAdapter: roles() });
-      const a = stood.workItems[0]!;
-      const { c, d } = stood;
-      c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: a.id });
-      const { session } = await c.message("started");
-      const paneIs = (state: string) => c.until(() => (c.messages.some((m) => m.type === "inbox" && m.sessions.some((each) => each.id === session.id && each.state === state)) ? true : undefined));
-      d.agentEvent(session.id, "UserPromptSubmit", {});
-      await paneIs("working");
-      await refusedWith(stood, a.id, `A session of work item ${String(a.id)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`, stands(a.worktree));
-      // The person presses Esc during the pane's Bash call, and the pane's process stays.
-      await interruptToolCall(d, session.id, sessionLog(cleanups));
-      await paneIs("waiting");
-      expect(await c.startChain(a.id)).toBe("done");
-    });
-
-    it("refuses a work item with no branch yet, with what makes one, and writes nothing", async () => {
-      const stood = await standing(cleanups, ["No branch yet"], { branchless: true });
-      const a = stood.workItems[0]!;
-      await refusedWith(stood, a.id, "The work item has no branch yet. Owlery makes one at the first commit in its worktree, or when it is renamed.", stands(a.worktree));
-    });
-
-    it("refuses a worktree that is not on the work item's branch, and one with a merge under way", async () => {
-      const stood = await standing(cleanups, ["Detached"]);
-      const a = stood.workItems[0]!;
-      git(a.worktree, "checkout", "--quiet", "--detach");
-      await refusedWith(stood, a.id, `Owlery cannot commit a record in the worktree now: the worktree is not on the branch ${a.branch}.`, stands(a.worktree));
-      git(a.worktree, "checkout", "--quiet", branchOf(a));
-      writeFileSync(join(git(a.worktree, "rev-parse", "--absolute-git-dir").trim(), "MERGE_HEAD"), `${head(a.worktree)}\n`);
-      await refusedWith(stood, a.id, "Owlery cannot commit a record in the worktree now: a merge is under way in the worktree.", stands(a.worktree));
-    });
-
-    it("refuses a worktree that holds a tracked file with a change no commit holds, or an untracked file, outside the work item's directory, and takes one whose only such file is inside it", async () => {
-      const stood = await standing(cleanups, ["Changed"], { roleAdapter: roles() });
-      const a = stood.workItems[0]!;
-      writeFileSync(join(a.worktree, "feature.txt"), "A greeting, changed\n");
-      await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
-      writeFileSync(join(a.worktree, "notes.txt"), "notes\n");
-      await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at feature.txt and 1 more. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
-      git(a.worktree, "checkout", "--quiet", "--", "feature.txt");
-      await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
-      rmSync(join(a.worktree, "notes.txt"));
-      // With no directory of the work item yet, a file under the records root is outside it too.
-      write(a.worktree, "agentory/threads/9-other/notes.md", "notes\n");
-      await refusedWith(stood, a.id, /^The worktree holds a change no commit holds, at agentory\/threads\/9-other\/notes\.md\./u, stands(a.worktree));
-      rmSync(join(a.worktree, "agentory/threads/9-other"), { recursive: true });
-      // Inside the work item's directory a file no commit holds refuses nothing.
-      write(a.worktree, "agentory/threads/1795388700-changed/routing.md", routingText("1795388700-changed", branchOf(a), TODAY));
-      commitAll(a.worktree, "chore: declare the routing by hand");
-      write(a.worktree, "agentory/threads/1795388700-changed/notes.md", "notes\n");
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      await stood.c.chain(a.id, "rested");
-    });
-
-    it("refuses a worktree with no records root, and one in which two directories name the branch", async () => {
-      const bare = await standing(cleanups, ["Rootless"], { root: false });
-      const a = bare.workItems[0]!;
-      await refusedWith(bare, a.id, "The worktree holds no place for work records, so a round's record has nowhere to stand. Set up the records in the repository, and bring them onto this branch.", stands(a.worktree));
-
-      const stood = await standing(cleanups, ["Twice named"]);
-      const b = stood.workItems[0]!;
-      write(b.worktree, "agentory/threads/1-one/routing.md", routingText("1-one", branchOf(b), TODAY));
-      write(b.worktree, "agentory/threads/2-two/routing.md", routingText("2-two", branchOf(b), TODAY));
-      commitAll(b.worktree, "chore: declare the routing twice");
-      await refusedWith(stood, b.id, `Two directories of the worktree's records name the branch ${b.branch}: agentory/threads/1-one and agentory/threads/2-two. Owlery cannot tell which is the work item's.`, stands(b.worktree));
-    });
-
-    it("refuses a worktree whose records stand in the earlier form, a root of it in place of the records root or the work item's own directory under one, with the sentence that names the chain command's `migrate`", async () => {
-      const migrate = "The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.";
-      const bare = await standing(cleanups, ["Earlier root"], { root: false });
-      const a = bare.workItems[0]!;
-      write(a.worktree, "seal/README.md", "# What AgenticSeal maintains in seal/\n");
-      write(a.worktree, "seal/config.json", '{ "Broad gate": "true" }\n');
-      commitAll(a.worktree, "chore: the plugin's root");
-      await refusedWith(bare, a.id, `The worktree's work records stand in seal/, in the form the AgenticSeal plugin wrote, which Owlery reads no record of. ${migrate}`, stands(a.worktree));
-
-      const stood = await standing(cleanups, ["Kept under the earlier root"]);
-      const b = stood.workItems[0]!;
-      write(b.worktree, "seal/threads/1-kept/routing.md", routingText("1-kept", branchOf(b), TODAY));
-      commitAll(b.worktree, "chore: the routing a merge left under the earlier root");
-      await refusedWith(stood, b.id, `This work item's records stand in seal/threads/1-kept/, in the form the AgenticSeal plugin wrote, and the branch's records root is agentory/. ${migrate}`, stands(b.worktree));
-    });
-
-    it("refuses a work item with no base commit, and one whose branch holds no commit after its base", async () => {
-      const stood = await standing(cleanups, ["No base", "Nothing new"]);
-      const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
-      // The run folder as a build before the base commit was recorded wrote it, read by a second daemon.
-      await stood.d.close();
-      writeFileSync(join(stood.runDir, "work-items.json"), JSON.stringify(stood.workItems.map(({ baseCommit: _baseCommit, ...item }, index) => (index === 0 ? item : { ...item, baseCommit: head(b.worktree) }))));
-      rmSync(join(stood.runDir, "repositories.json"), { force: true });
-      const c = await client(await stood.start(), cleanups);
-      await c.message("ready");
-      const second = { ...stood, c };
-      await refusedWith(second, a.id, "The work item records no commit its branch was cut at, so a round has no base to read the branch against.", stands(a.worktree));
-      await refusedWith(second, b.id, "The branch holds no commit after its base, so a round has nothing to read.", stands(b.worktree));
-    });
-
-    it("refuses a work item whose branch left its base, with a sentence that names the commit it was cut at and says how a base is named, and writes nothing: a branch reset onto a line that does not hold that commit", async () => {
-      const stood = await standing(cleanups, ["Moved"]);
-      const a = stood.workItems[0]!;
-      // Another line from the repository's first commit, with the records root brought onto it, which does not hold the commit the work item's branch was cut at.
-      git(stood.made.repo, "checkout", "--quiet", "-b", "aside", "main~1");
-      git(stood.made.repo, "checkout", "--quiet", "main", "--", "agentory");
-      write(stood.made.repo, "aside.txt", "Aside\n");
-      const aside = commitAll(stood.made.repo, "feat: aside");
-      git(stood.made.repo, "checkout", "--quiet", "main");
-      git(a.worktree, "reset", "--quiet", "--hard", aside);
-      write(a.worktree, "feature.txt", "A greeting\n");
-      commitAll(a.worktree, "feat: greet again");
-      await refusedWith(stood, a.id, `The branch no longer holds ${a.baseCommit.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${BASE_NAMED_IN_A_PANE}`, stands(a.worktree));
-    });
-
-    it("refuses where the adapter does not declare both features of a role, and where the work item's record holds an open question", async () => {
-      const lacking = await standing(cleanups, ["No role"], { roleAdapter: fakeAdapter({ features: ["role-tools"] }) });
-      const a = lacking.workItems[0]!;
-      await refusedWith(lacking, a.id, "the fake adapter cannot launch a role: it does not declare permission-requests", stands(a.worktree));
-
-      const stood = await standing(cleanups, ["Parked"], { roleAdapter: roles() });
-      const b = stood.workItems[0]!;
-      const directory = "agentory/threads/1795388700-parked";
-      write(b.worktree, `${directory}/routing.md`, routingText("1795388700-parked", branchOf(b), TODAY));
-      commitAll(b.worktree, "chore: declare the routing by hand");
-      stood.d.park(b.id, { by: "crafter", questions: [{ asks: "May the pass change the protocol?", grounds: "The frame names no such change." }] });
-      await refusedWith(stood, b.id, "The work item waits for the answers to its open questions. Answer them first.", stands(b.worktree));
-      // A record that stands and cannot be read refuses the start with the reader's own reason.
-      rmSync(join(b.worktree, directory, "decisions.md"));
-      symlinkSync(join(b.worktree, "feature.txt"), join(b.worktree, directory, "decisions.md"));
-      await refusedWith(stood, b.id, /decisions\.md is a link, and Owlery reads it only as a file of its own/u, stands(b.worktree));
-      expect(stood.c.messages.some((m) => m.type === "headless")).toBe(false);
-      expect(stood.c.workItem(b.id)?.chain).toBeNull();
-    });
-  });
-
-  describe("a chain that starts again from the records", () => {
-    /** A work item whose branch holds its routing and round 1's record with finding 1, written by hand as a chain that ran elsewhere left them, and a daemon that holds no chain for it. */
-    const withRoundOne = async (options: Parameters<typeof standing>[2], close: boolean) => {
-      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, ...options });
-      const a = stood.workItems[0]!;
-      write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-      const target = commitAll(a.worktree, "chore: declare the work item's routing");
-      const record = `${DIRECTORY}/trail/rounds/round-1.md`;
-      write(a.worktree, record, roundRecord(HEADING(1), `${target} against main`, [1]));
-      commitAll(a.worktree, "chore: record review round 1");
-      if (close) {
-        closeFinding(a.worktree, record, 1, `fixed ${commitFix(a.worktree)}`);
-        commitAll(a.worktree, "chore: record the fix pass of round 1");
+describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3)", () => {
+  const stage = (kind: ChainStage["kind"], round: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
+  const RUN = { judged: false, first: false, settles: true };
+  const EDITED = { merge: B, paths: ["src/a.ts"], why: null };
+  const UNREAD = { merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" };
+  /** The records of round `at` after its settlement closed every open finding `deferred`, as the settlement of a round past the ceiling leaves them. */
+  const settledAt = (at: number): Standing["rounds"] => [round(at, closedRecord(at, `${A} against main`, { 1: "deferred decision 4", 2: "deferred decision 4" }))];
+  const settlement = (at: number): Settlement => ({ id: 4, round: at, settled: [{ finding: 1, settles: "defer", grounds: "No policy settles it." }, { finding: 2, settles: "defer", grounds: "No policy settles it." }] });
+
+  it("owes a verifying round after the last round's settlement, at the ceiling and past it, where a merge's resolution changed a path outside the work item's directory or cannot be read, and the broad gate where none did", () => {
+    for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
+      const rounds = settledAt(at);
+      // The settlement's own commit changes the work item's directory alone, so the broad gate follows it.
+      expect(stepOwed({ ...NOTHING, rounds, changed: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-${String(at)}.md`] }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      // A merge git made, whose resolution holds nothing of a party's, owes no round.
+      expect(stepOwed({ ...NOTHING, rounds }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      for (const resolved of [[EDITED], [UNREAD]]) {
+        expect(stepOwed({ ...NOTHING, rounds, resolved }), JSON.stringify(resolved)).toEqual({ is: "round", round: at + 1, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A });
       }
-      return { ...stood, a, target, record };
-    };
-
-    it("starts with a fix pass where the records hold round 1 with an open finding", async () => {
-      const { adapter, started } = noted(roles());
-      const { c, a, record } = await withRoundOne({ roleAdapter: adapter }, false);
-      expect(c.workItem(a.id)?.chain).toBeNull();
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
-      expect(started[0]?.role).toEqual({ role: "crafter", stage: "fix-pass" });
-      expect(givenFix(started[0]?.prompt ?? "")).toEqual({ record, open: [1] });
-    });
-
-    it("starts with a verifying round where the records hold a closed round 1 and no round 2: its target is the head, with the range from round 1's target to the head", async () => {
-      const { adapter, started } = noted(roles());
-      const { c, a, target } = await withRoundOne({ roleAdapter: adapter }, true);
-      const at = head(a.worktree);
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      expect(chain.stages.map(({ kind, round }) => [kind, round])).toEqual([["round", 2], ["gate", 2], ["inspection", 2], ["pull-request", 2]]);
-      expect(givenRound(started[0]?.prompt ?? "")).toEqual({ round: 2, heading: HEADING(2), target: `${at}, fixes ${target}..${at}` });
-      expect(readRoundRecord(readFileSync(recordAt(a.worktree, 2), "utf8")).target?.said).toBe(`${at}, fixes ${target}..${at}`);
-    });
-
-    it("reads a round record as the branch's head holds it: a close block the worktree holds and no commit does leaves the finding open, and the fix pass that follows is held to the committed record, so its commit carries that block", async () => {
-      const { adapter, started } = noted(roles({ crafter: () => undefined }));
-      const { c, a, record } = await withRoundOne({ roleAdapter: adapter }, false);
-      closeFinding(a.worktree, record, 1, "rejected");
-      expect(await c.startChain(a.id)).toBe("done");
-      const chain = await c.chain(a.id, "rested");
-      // Read from the worktree, the finding would stand rejected and a verifying round would be first.
-      expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer", "inspector"]);
-      expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
-      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-4)).toEqual(["chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
-    });
-
-    it("runs the gate and the inspection, and no round, where the records hold a round that left nothing open and no commit after it changed a path outside the directory, reads the rounds in the order of their numbers, and stops where a round record the head holds does not read or names a target the repository does not hold", async () => {
-      const { adapter, started } = noted(roles());
-      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
-      const a = stood.workItems[0]!;
-      const record = (number: number): string => `${DIRECTORY}/trail/rounds/round-${String(number)}.md`;
-      write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-      const target = commitAll(a.worktree, "chore: declare the work item's routing");
-      write(a.worktree, record(1), roundRecord(HEADING(1), `${target} against main`));
-      const at = commitAll(a.worktree, "chore: record review round 1");
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      const first = await stood.c.chain(a.id, "rested");
-      expect(git(a.worktree, "rev-parse", "HEAD~2").trim()).toBe(at);
-      expect(first).toEqual({ state: "rested", says: "Pull request #1 is open.", stages: [passed(1), ended("inspection", 1, 1), opened(1)], since: NOW });
-      // Round 10 is the last record, though git lists `round-10.md` before `round-2.md`.
-      write(a.worktree, record(2), roundRecord(HEADING(2), `${at}, fixes ${target}..${at}`));
-      write(a.worktree, record(10), roundRecord(HEADING(10), `${at}, fixes ${target}..${at}`));
-      const later = commitAll(a.worktree, "chore: record two more rounds");
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      // Two round records follow the gate's commit, so the gate runs again, on the head that holds them, and the inspection that stands names another commit than that gate's, so the inspector runs again.
-      const second = await stood.c.until(() => {
-        const found = stood.c.workItem(a.id)?.chain;
-        return found?.state === "rested" && found.stages.length === 6 ? found : undefined;
-      });
-      expect(git(a.worktree, "rev-parse", "HEAD~2").trim()).toBe(later);
-      expect([second.says, ...second.stages.slice(-3)]).toEqual(["Pull request #1 is open.", passed(10), ended("inspection", 10, 2), opened(10)]);
-      expect(readFileSync(join(a.worktree, DIRECTORY, "inspection.md"), "utf8")).toContain(`\n## Run 2\n`);
-      write(a.worktree, record(2), `${HEADING(2)}\n\nA record with no block.\n`);
-      commitAll(a.worktree, "chore: break round 2's record");
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      expect((await stood.c.chain(a.id, "stopped")).says).toMatch(new RegExp(`^The chain stopped: the reader refuses ${DIRECTORY}/trail/rounds/round-2\\.md: no round block: `, "u"));
-      // A last record whose target names a commit the repository does not hold stops the chain with the record and the target.
-      write(a.worktree, record(2), roundRecord(HEADING(2), `${at}, fixes ${target}..${at}`));
-      write(a.worktree, record(10), roundRecord(HEADING(10), `${A}, fixes ${target}..${A}`));
-      commitAll(a.worktree, "chore: name a target no commit bears");
-      expect(await stood.c.startChain(a.id)).toBe("done");
-      await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.says.includes("names the target") ? true : undefined));
-      expect(stood.c.workItem(a.id)?.chain?.says).toBe(`The chain stopped: ${DIRECTORY}/trail/rounds/round-10.md names the target ${A}, and the repository holds no such commit.`);
-      // No round and no fix pass ran: each session of the case is an inspector's.
-      expect(started.map(({ role }) => role?.role)).toEqual(["inspector", "inspector"]);
-    });
+    }
   });
 
-  it("reads a chain stored running as stopped at the daemon's start: its sentence says that the daemon ended while the stage ran, and no stage starts", async () => {
-    const { adapter, started } = noted(roles({}, { delayMs: 300 }));
-    const stood = await standing(cleanups, ["Cut short"], { roleAdapter: adapter });
-    const a = stood.workItems[0]!;
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
-    // The daemon ends while round 1's session works, and its run folder holds the chain as running.
-    await stood.d.close();
-    expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "Review round 1 is running.", stages: [{ state: "working", headlessId: 1 }] });
-    const count = started.length;
-    const c = await client(await stood.start(), cleanups);
-    const ready = await c.message("ready");
-    expect(ready.workItems[0]?.chain).toEqual({ state: "stopped", says: "The daemon ended while review round 1 ran.", since: NOW, stages: [{ kind: "round", round: 1, state: "failed", failure: "the daemon ended while the stage ran", startedAt: NOW, endedAt: null, headlessId: null, refusals: 0, gate: null }] });
-    // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
-    await new Promise((r) => setTimeout(r, 300));
-    expect(started.length).toBe(count);
-    expect(ready.headless).toEqual([]);
-    expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing"]);
-  });
-
-  it("parks a running chain where the record holds an open question at its next step: no stage starts, and the chain says that it waits for the answers", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { delayMs: 80 }) });
-    const a = stood.workItems[0]!;
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the work item's routing");
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
-    // A question written during round 1 is read once the round's record is committed, before the fix pass its finding owes.
-    write(a.worktree, `${DIRECTORY}/decisions.md`, withQuestion(`# Decisions and questions: ${NAME}\n\n`, { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "proofer", options: [], default: null }));
-    const chain = await stood.c.chain(a.id, "parked");
-    expect(chain).toMatchObject({ state: "parked", says: "The chain waits for the answers to the work item's open questions." });
-    expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"]]);
-    expect(readRoundRecord(readFileSync(recordAt(a.worktree, 1), "utf8")).findings.map(({ number, close }) => [number, close])).toEqual([[1, null]]);
-  });
-
-  it("keeps the newest stages of a chain, as many as the bound: a stage that starts on a chain that holds that many takes the oldest one's place", async () => {
-    // Round 3 answers no closed finding, so its record confirms none.
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }) });
-    const a = stood.workItems[0]!;
-    expect(await stood.c.startChain(a.id)).toBe("done");
-    await stood.c.chain(a.id, "rested");
-    await stood.d.close();
-    // The run folder as a chain of many starts left it: as many stages as the bound, the oldest numbered 1000.
-    const file = join(stood.runDir, "repositories.json");
-    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] };
-    const chain = stored.repositories[0]!.workItems[0]!.chain;
-    chain.stages = Array.from({ length: CHAIN_STAGES_KEPT }, (_, index) => ({ ...chain.stages[0]!, round: 1000 + index }));
-    writeFileSync(file, JSON.stringify(stored));
-    const c = await client(await stood.start(), cleanups);
-    await c.message("ready");
-    // A commit after the last round's target that changes a path outside the directory owes a verifying round.
-    commitFix(a.worktree);
-    expect(await c.startChain(a.id)).toBe("done");
-    const after = await c.chain(a.id, "rested");
-    expect(after.stages.length).toBe(CHAIN_STAGES_KEPT);
-    // The verifying round, the broad gate after it, the inspection and the pull request stage each took the place of the oldest stage kept.
-    expect(after.stages.map(({ kind, round }) => (round < 1000 ? `${kind} ${String(round)}` : round))).toEqual([...Array.from({ length: CHAIN_STAGES_KEPT - 4 }, (_, index) => 1004 + index), "round 3", "gate 3", "inspection 3", "pull-request 3"]);
+  it("counts the round the resolution owes toward the ceiling: it is settled once it leaves a finding open, whichever round it is, and the pass and the judgment are not owed once that settlement stands (the values it offers stand in chain-settlement.test.ts)", () => {
+    const stages = (at: number): ChainStage[] => [stage("round", at)];
+    // The round after round 5's settlement is the ceiling's, and the round after the ceiling's settlement is past it.
+    for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
+      const owed = stepOwed({ ...NOTHING, rounds: settledAt(at - 1), resolved: [EDITED] });
+      expect(owed, String(at)).toMatchObject({ is: "round", round: at });
+      const records = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [settlement(at - 1)] };
+      // The round the resolution owed leaves a finding open, and no settlement of its own round stands.
+      expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, records), String(at)).toBe("settlement");
+      // Once that settlement stands, the pass and the judgment are not owed.
+      expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, { ...records, settlements: [...records.settlements, settlement(at)] }), String(at)).toBe("none");
+    }
   });
 });

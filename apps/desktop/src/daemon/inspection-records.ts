@@ -6,8 +6,11 @@
 // (`pr-check/skills/code-review/scripts/chain_check.py#broad_gate` and
 // `#inspection`), and `record-blocks.ts` holds the grammar the two share.
 //
-// An inspector writes the two lines of a verdict block it can judge,
-// `target:` and `Verdict:`. Owlery's code writes the six it holds exactly, in
+// An inspector writes the lines of a verdict block it can judge: `target:`,
+// a `confirms:` line for each finding of the last round record whose close
+// it confirmed in place of a verifying round, which its prompt names
+// (`chain/step.ts#confirmationsOwed`), and `Verdict:`. Owlery's code writes
+// the six it holds exactly, in
 // the daemon's chain and in the chain command a pane's session runs
 // (`stage-records.ts#recordVerdict`): who built the work, who inspected it,
 // the inspecting model, the version of the rules, and the workflow and the
@@ -57,7 +60,8 @@ export interface GateRecord {
 
 /**
  * One verdict block of an inspection: the `target:` value as written, the
- * audited commit and its base, the verdict's word with the reason of a
+ * audited commit and its base, the value of each `confirms:` line in the
+ * block's order, as `round-<N>#<n>`, the verdict's word with the reason of a
  * `withheld` or the question of an `undecided`, each session that built the
  * work, the session that inspected it, the inspecting model, the rules, the
  * workflow and the inspector module that produced it, and the
@@ -68,6 +72,7 @@ export interface Verdict {
   target: string;
   commit: string;
   base: string;
+  confirms: string[];
   is: "cleared" | "withheld" | "undecided";
   says: string | null;
   builtBy: string[];
@@ -117,6 +122,7 @@ function verdictOf(block: Block): Verdict {
     target: target?.value ?? "",
     commit: target?.groups.commit ?? "",
     base: target?.groups.base ?? "",
+    confirms: (block.fields.get("confirms:") ?? []).map(({ value }) => value),
     is: reason !== undefined ? "withheld" : question !== undefined ? "undecided" : "cleared",
     says: reason ?? question ?? null,
     builtBy: builders(block),
@@ -151,17 +157,29 @@ function above(stood: string): string {
  * The text of a work item's `trail/gate.md` with one run more: the heading
  * `# Broad gate: <work item>` where no record stands, then what stands,
  * unchanged, then the sentence of an earlier run where one is given
- * (`chain.ts#earlierRunSays`), and below them one run block that names the
- * head the gate passed on against the base's commit. `before` is the file
- * as it stands, or null.
- * It throws, saying which, where the reader refuses a line of what stands,
- * where the head or the base is no commit's hash, and where the reader would
- * not read the run below what stands.
+ * (`chain/says.ts#earlierRunSays`), then the notes the run's command left
+ * (`gate.ts#gateNotes`) with their ending line ends cut, where any text is
+ * left of them, and below them one run block that names the head the gate
+ * passed on against the base's commit. `before` is the file as it stands,
+ * or null.
+ * It throws, saying which, where the reader refuses a line of what stands or
+ * of the notes, where the notes hold a run block, where the head or the base
+ * is no commit's hash, and where the reader would not read the run below
+ * what stands.
  */
-export function gateText(before: string | null, workItem: string, run: { head: string; base: string }, earlier: string | null = null): string {
+export function gateText(before: string | null, workItem: string, run: { head: string; base: string }, earlier: string | null = null, notes: string | null = null): string {
   const refused = refusedAt(before === null ? [] : readGate(before).refusals, `${GATE_FILE} holds a line Owlery cannot read`);
   if (refused !== null) throw new Error(refused);
-  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${assemble([["run:", `${run.head} against ${run.base}`]], [RUN_BLOCK])}`;
+  const noted = (notes ?? "").replace(/[\r\n]+$/u, "");
+  if (noted !== "") {
+    const got = readGate(noted);
+    const unread = refusedAt(got.refusals, "the notes the broad gate's command left hold a line Owlery cannot read");
+    if (unread !== null) throw new Error(unread);
+    // A run block among the notes would read as a run the gate passed, which only the exit of Owlery's own run of the command writes.
+    const [forged] = got.runs;
+    if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
+  }
+  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${assemble([["run:", `${run.head} against ${run.base}`]], [RUN_BLOCK])}`;
   // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);
@@ -191,12 +209,18 @@ function inspectorsBlock(section: string): Block {
  * where the answer holds no such line, where that heading is not this run's,
  * where the reader refuses a line of the section, where the section holds no
  * verdict block or more than one, where the block's `target:` line is not
- * the one the prompt gave, and where the block holds a line the daemon
- * writes. The first heading decides, as a round record's does
- * (`chain.ts#roundRecordOf`): a section taken from a later heading would
- * leave another run's heading out of the record it was written under.
+ * the one the prompt gave, where the block holds a line the daemon
+ * writes, where a `confirms:` line names no finding of `confirmable`, the
+ * findings of the last round record closed `fixed`, and where the verdict
+ * reads `cleared` and holds no `confirms:` line for a finding of `owed`, the
+ * findings the prompt named as owed a confirmation. A `withheld` or
+ * `undecided` verdict may confirm some of them and not others. Each finding
+ * is named `round-<N>#<n>`. The first heading decides, as a round record's
+ * does (`chain/answers.ts#roundRecordOf`): a section taken from a later
+ * heading would leave another run's heading out of the record it was
+ * written under.
  */
-export function sectionOf(answer: string, given: { run: number; target: string }): string {
+export function sectionOf(answer: string, given: { run: number; target: string; owed?: readonly string[]; confirmable?: readonly string[] }): string {
   const heading = runHeading(given.run);
   const lines = answer.split("\n");
   const at = lines.findIndex((line) => line.startsWith("## Run "));
@@ -204,8 +228,14 @@ export function sectionOf(answer: string, given: { run: number; target: string }
   const headed = (lines[at] ?? "").replace(/\r$/u, "");
   if (headed !== heading) throw new Error(`its section is headed \`${headed}\`, and the run was given \`${heading}\``);
   const section = lines.slice(at).join("\n");
-  const target = field(inspectorsBlock(section), "target:")?.value ?? "";
+  const block = inspectorsBlock(section);
+  const target = field(block, "target:")?.value ?? "";
   if (target !== given.target) throw new Error(`its verdict's target line reads \`${target}\`, and the run was given \`${given.target}\``);
+  const verdict = verdictOf(block);
+  const stray = verdict.confirms.find((said) => !(given.confirmable ?? []).includes(said));
+  if (stray !== undefined) throw new Error(`its verdict block's \`confirms: ${stray}\` line names no finding of the last round record closed \`fixed\`: a \`confirms:\` line names a close the inspector read in place of a verifying round`);
+  const unconfirmed = verdict.is === "cleared" ? (given.owed ?? []).filter((owed) => !verdict.confirms.includes(owed)) : [];
+  if (unconfirmed.length > 0) throw new Error(`its verdict reads \`cleared\` and holds no \`confirms:\` line for ${unconfirmed.map((owed) => `\`${owed}\``).join(", ")}, which the prompt named as owed a confirmation: a \`cleared\` verdict confirms each, and a finding the inspector does not confirm is named in a \`withheld\` reason`);
   return section;
 }
 

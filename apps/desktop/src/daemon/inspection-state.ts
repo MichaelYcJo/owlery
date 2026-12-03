@@ -4,24 +4,31 @@
 // as every reader of the daemon finds it. Every record under that directory
 // is then read as the head commit holds it: the inspection here, and the
 // round records, `decisions.md`, `trail/gate.md` and the inspection again
-// through `chain.ts#standingOf`. No stored chain, no pane's output and no
-// session's event is read, so an edit, a file git ignores and a record
+// through `chain/standing.ts#standingOf`. No stored chain, no pane's output and
+// no session's event is read, so an edit, a file git ignores and a record
 // written and not committed decide nothing. The same reading says what the
 // readers refuse of those records (`refusedAt`), which the plan that moves a
 // repository's check names, and what the routing at the head says of the
-// work item's route (`routeAt`), which the window shows.
+// work item's route and of who plans and who builds it (`routeAt`), which
+// the daemon sends with the work item.
 //
-// Whether an inspection holds is the order's own answer (`chain.ts#stepOwed`):
-// it holds where the order owes nothing more at the head. This module holds no
-// rule of its own on what may follow an inspection, and stores nothing; the daemon
+// Whether an inspection holds is the order's own answer
+// (`chain/step.ts#stepOwed`): it holds where the order owes nothing more at the
+// head. This module holds no rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
-import type { Inspection, RouteChoice, WorkItem } from "../shared/protocol";
-import { ChainStop, type Step, closingRecord, roundBase, stageName, standingOf, stepOwed } from "./chain";
+import type { Inspection } from "../shared/protocol-chain";
+import type { WorkItemRoute } from "../shared/protocol-route";
+import type { WorkItem, WorkItemRoles } from "../shared/protocol-work-item";
 import { lastVerdict } from "./chain-records";
-import { ROUTING_FILE, routeRows, workItemDirectory } from "./decision-record";
+import { routeChoiceOf } from "./chain/routing";
+import { ChainStop, ROUTE_OWED_SAYS, stageName } from "./chain/says";
+import { roundBase, standingOf } from "./chain/standing";
+import { type Step, closingRecord, confirmationsOwed, stepOwed, unconfirmedBy } from "./chain/step";
+import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./commit-reads";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
-import { commitNamed, fileAt, holdsCommit, pathsBetween } from "./worktrees";
+import { routeRows } from "./routing-declaration";
 
 /** A commit as a sentence shows it: its first seven characters. */
 function shown(commit: string): string {
@@ -33,12 +40,30 @@ function lapsed(commit: string, why: string): Inspection {
   return { state: "lapsed", commit, why };
 }
 
-/** The sentence of a lapsed inspection where no path but a closing record differs from the cleared commit: which step the order owes. */
+/** The sentence of a lapsed inspection at a path or a merge (`commit-reads.ts#pathsSinceCleared`): whether the head's content there moved, by a commit or by a merge's resolution, which it names, or the base's and the head does not hold it, or which merge's resolution cannot be read, and why. */
+function lapsedSays(lapse: LapsedPath, commit: string): string {
+  if (lapse.on === "unread") return `The resolution of merge \`${shown(lapse.merge)}\` after the cleared commit \`${shown(commit)}\` cannot be read: ${lapse.why}.`;
+  if (lapse.on === "resolution") return `The resolution of merge \`${shown(lapse.merge)}\` changed \`${lapse.path}\` after the cleared commit \`${shown(commit)}\`.`;
+  if (lapse.on === "head") return `\`${lapse.path}\` changed after the cleared commit \`${shown(commit)}\`.`;
+  return `The base's \`${lapse.path}\` changed after the cleared commit \`${shown(commit)}\` forked from it, and the head does not hold the base's content there.`;
+}
+
+/** The sentence of a lapsed inspection where no path but a closing record lapsed it: which step the order owes. */
 function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): string {
   const after = `after the cleared commit \`${shown(commit)}\``;
   if (step.is === "parked") return `The work item waits for the answers to its open questions ${after}.`;
+  if (step.is === "route") return ROUTE_OWED_SAYS;
+  if (step.is === "frame") return `The frame is owed ${after}.`;
+  if (step.is === "framed") return `The build of the frame is owed ${after}.`;
+  if (step.is === "build") return `${stageName("build", step.phase)} is owed ${after}.`;
+  if (step.is === "unplanned") return `A plan for the crafter to build to is owed ${after}.`;
   if (step.is === "reviewed") return `The work item's route takes no inspection, so the order owes none ${after}.`;
   return `${stageName(step.is, step.round)} is owed ${after}.`;
+}
+
+/** The sentence of a lapsed inspection whose cleared verdict confirms no close of a finding the last fix pass owes a confirmation: the verifying round is owed, which answers it. */
+function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: string): string {
+  return `The verdict that cleared \`${shown(commit)}\` holds no \`confirms:\` line for ${unconfirmed.map((name) => `\`${name}\``).join(", ")}, so ${stageName("round", round)}, the verifying round, is owed.`;
 }
 
 /**
@@ -55,9 +80,14 @@ function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): strin
  *   `ChainStop`): lapsed, and the sentence says what the reader refuses.
  * - The order owes nothing at the head (`stepOwed` answers `cleared`):
  *   cleared.
- * - Otherwise lapsed, and the sentence names the first path that is no
- *   closing record and differs between the cleared commit and the head, or,
- *   where none does, the step the order owes.
+ * - Otherwise lapsed, and the sentence names the first merge whose
+ *   resolution cannot be read or path that is no closing record at which
+ *   the inspection lapsed by the head, read against the base the order
+ *   reads (`commit-reads.ts#pathsSinceCleared`), or, where none did, the
+ *   step the order owes: the gate, after a merge of the base whose
+ *   resolution git made, or the verifying round, where the verdict confirms
+ *   no close of a finding a small last fix pass owes a confirmation
+ *   (`chain/step.ts#unconfirmedBy`), naming those findings.
  *
  * `base` is what round 1's target names the branch against (`roundBase`).
  * It throws what git throws other than through a `ChainStop`.
@@ -72,17 +102,23 @@ export async function inspectionAt(worktree: string, directory: string, head: st
   if (!(await holdsCommit(worktree, head, whole))) return lapsed(whole, `The branch no longer holds the cleared commit \`${shown(whole)}\`.`);
   let step: Step;
   let read: string;
+  let against: string;
+  let unconfirmed: string[] = [];
   try {
     const standing = await standingOf(worktree, directory, head, base, "head");
     step = stepOwed(standing);
     read = standing.directory;
+    against = standing.base;
+    const last = standing.rounds.at(-1);
+    if (step.is === "round" && last !== undefined) unconfirmed = unconfirmedBy(standing, confirmationsOwed(last, standing.recordsOnly));
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
     return lapsed(whole, `The records at the head do not read: ${error.message.replace(/\.+$/u, "")}.`);
   }
   if (step.is === "cleared") return { state: "cleared", commit: whole, why: null };
-  const changed = (await pathsBetween(worktree, whole, head)).find((path) => !closingRecord(path, read));
-  return lapsed(whole, changed === undefined ? owedSays(step, whole) : `\`${changed}\` changed after the cleared commit \`${shown(whole)}\`.`);
+  const at = (await pathsSinceCleared(worktree, whole, head, against, read)).find(({ path }) => path === null || !closingRecord(path, read));
+  if (at === undefined && step.is === "round" && unconfirmed.length > 0) return lapsed(whole, unconfirmedSays(step.round, unconfirmed, whole));
+  return lapsed(whole, at === undefined ? owedSays(step, whole) : lapsedSays(at, whole));
 }
 
 /**
@@ -101,29 +137,34 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * What the routing the commit `head` of a work item's branch holds says of
  * its route, found as `workItemInspection` finds the directory: `route`, the
  * route the window shows (`WorkItem.route`), as the whole Owl Chain, the
- * inspection alone or the review alone, with the destination its rows give,
- * and `reviewed`, the head itself where the route takes no inspection and
- * the order owes the step `reviewed` there (`chain.ts#stepOwed`). Both are
- * null where the worktree holds no directory the routing of the branch
+ * inspection alone, the review alone or direct
+ * (`chain/routing.ts#routeChoiceOf`), with the destination its rows give
+ * and, where its `route` block leaves the route to the orchestrator, `left`,
+ * `reviewed`, the head itself where the route takes no inspection and
+ * the order owes the step `reviewed` there (`chain/step.ts#stepOwed`), and
+ * `roles`, who plans and who builds as its `Planning` and `Implementation`
+ * rows answer (`WorkItem.roles`), from the same read of the file. All three
+ * are null where the worktree holds no directory the routing of the branch
  * names, where the head holds no routing there that declares a work item,
  * and `reviewed` is null where the records at the head do not read
  * (`standingOf` throws a `ChainStop`), which the inspection says where one
  * stands. The order is read only where the routing answers `Inspection`
  * `none`. It throws what git throws other than through a `ChainStop`.
  */
-export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: RouteChoice | null; reviewed: string | null }> {
+export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
   const directory = workItemDirectory(item.worktree, item.branch);
   const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
-  if (directory === null || rows === null) return { route: null, reviewed: null };
-  const route = rows.review === "straight to the PR" ? "inspection" : rows.inspection === "none" ? "review" : "whole";
-  const destination = rows.destination === "stop before the pull request" ? "stop" : rows.merge === "Owlery" ? "merge" : "pull-request";
-  if (rows.inspection !== "none") return { route: { route, destination }, reviewed: null };
+  if (directory === null || rows === null) return { route: null, reviewed: null, roles: null };
+  const { route, destination } = routeChoiceOf(rows);
+  const shown: WorkItemRoute = rows.left === null ? { route, destination } : { route, destination, left: rows.left };
+  const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
+  if (rows.inspection !== "none") return { route: shown, reviewed: null, roles };
   try {
     const step = stepOwed(await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
-    return { route: { route, destination }, reviewed: step.is === "reviewed" ? head : null };
+    return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
-    return { route: { route, destination }, reviewed: null };
+    return { route: shown, reviewed: null, roles };
   }
 }
 
@@ -134,7 +175,8 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
  * none and where the worktree holds no directory the routing of the branch
  * names. The readers are those of the round records, the broad gate's run
  * and the inspection, which cases hold to the pull request check's answers,
- * and none of the check's other arms. It throws what git throws other than
+ * and none of the check's other arms, and, where the routing names a
+ * crafter and the head holds no round record, the reader of the plan's phases (`plan-record.ts#readPhases`). It throws what git throws other than
  * through a `ChainStop`.
  */
 export async function refusedAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<string | null> {

@@ -1,13 +1,19 @@
 // The broad gate's run: one command of a repository's, started as a check on
 // another machine starts it, with what it printed kept and its process group
-// ended at a stop. This module starts the process and reads no record: its
+// ended at a stop. The command of `Tests reading paths` that lists the test
+// files reading given paths runs the same way, bounded in time
+// (`runListing`). This module starts the process, and makes and reads the
+// file a run may leave its notes in (`gateNotes`), and reads no record: its
 // caller reads the command from the work item's worktree, holds the tree to
 // the head around the run, and writes the run's record, through
-// `stage-records.ts`. The callers are the daemon's chain (`Daemon#runGate`)
+// `stage-records.ts`. The callers are the daemon's chain (`daemon-gate.ts#GateSubject.runGate`)
 // and the chain command a pane's session runs (`chain-command.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { execFile, spawn } from "node:child_process";
-import { withoutPaneVariables } from "./hooks";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { shellQuote, withoutPaneVariables } from "./hooks";
 import { terminalEnv } from "./pty";
 
 /** How long a broad gate's command may run, from its start, before the daemon ends it, where the options name no time. */
@@ -18,6 +24,55 @@ export const GATE_OUTPUT_CHARS = 262_144;
 
 /** The folder of the daemon's run folder that holds what each work item's newest broad gate printed, in `<work item's id>.txt`. */
 export const GATE_OUTPUT_FOLDER = "gate-output";
+
+/** The variable that names to a broad gate's command the file it may leave its notes in, which a run that passes places above its run block (`inspection-records.ts#gateText`). */
+export const GATE_NOTES_VARIABLE = "OWLERY_GATE_NOTES";
+
+/** The file one run of a broad gate's command may leave its notes in. */
+export interface GateNotes {
+  /** The file's path, which no file holds when the run starts. */
+  file: string;
+  /** The text the command left in the file, or null where it left no file Owlery can read. It never throws. */
+  read(): string | null;
+  /** Removes the file and the folder made for it. It never throws. */
+  remove(): void;
+}
+
+/**
+ * Makes the folder of one run's notes, outside every worktree, in the
+ * system's folder of temporary files and readable by the user alone, and
+ * gives the file in it that the command is handed in `GATE_NOTES_VARIABLE`.
+ * Each run has its own, so two gates on the machine never share one, and a
+ * run that fails leaves nothing for the next to read. It throws an `Error`
+ * whose message is the second half of a sentence where the folder was not
+ * made.
+ */
+export function gateNotes(): GateNotes {
+  let folder: string;
+  try {
+    folder = mkdtempSync(join(tmpdir(), "owlery-gate-notes-"));
+  } catch (error) {
+    throw new Error(`the folder of the command's notes was not made: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const file = join(folder, "notes.md");
+  return {
+    file,
+    read: () => {
+      try {
+        return readFileSync(file, "utf8");
+      } catch {
+        return null;
+      }
+    },
+    remove: () => {
+      try {
+        rmSync(folder, { recursive: true, force: true });
+      } catch (error) {
+        console.error(`the folder of a broad gate's notes, ${folder}, was not removed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    },
+  };
+}
 
 /** How long a stop waits, after it signalled the command's process group to end, before it kills the group where the command has not exited by then: the wait a role session's stop has. */
 export const GATE_KILL_AFTER_MS = 2000;
@@ -151,4 +206,32 @@ export function startGate(options: { command: string; cwd: string; env: Record<s
       clearTimeout(kill);
     })());
   return { pid: child.pid, ended, stop };
+}
+
+/** How long the command of `Tests reading paths` may run before it is ended, where the caller names no time (`runListing`). */
+export const LISTING_LIMIT_MS = 120_000;
+
+/**
+ * Runs the command of `Tests reading paths` of a records root's
+ * `config.json` once, as `startGate` starts a command, in `cwd`, with each
+ * path appended as one word quoted for a POSIX shell (`hooks.ts#shellQuote`),
+ * and gives the code it exited with and what it printed, the last
+ * `GATE_OUTPUT_CHARS` characters of it. It ends the command's process group
+ * once `limitMs` has passed, `LISTING_LIMIT_MS` where none is named, and once
+ * `ended` is aborted, and gives the null code a signal's end gives then; it
+ * starts nothing where `ended` was aborted before the call. A
+ * command that did not start gives 127, the code a shell gives a command it
+ * does not find, with the system's words.
+ */
+export async function runListing(options: { command: string; paths: readonly string[]; cwd: string; env: Record<string, string>; limitMs?: number; ended?: AbortSignal }): Promise<{ exitCode: number | null; output: string }> {
+  if (options.ended?.aborted === true) return { exitCode: null, output: "" };
+  const started = startGate({ command: [options.command, ...options.paths.map(shellQuote)].join(" "), cwd: options.cwd, env: options.env });
+  const stop = (): void => void started.stop();
+  const limit = setTimeout(stop, options.limitMs ?? LISTING_LIMIT_MS);
+  options.ended?.addEventListener("abort", stop, { once: true });
+  const end = await started.ended;
+  clearTimeout(limit);
+  options.ended?.removeEventListener("abort", stop);
+  if (end.error !== null) return { exitCode: 127, output: `the command did not start: ${end.error}` };
+  return { exitCode: end.exitCode, output: end.output };
 }

@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { LastLook } from "../src/daemon/last-look";
-import type { AskedQuestion, Chain, Decision, Look, PullRequest, Question, Inspection, SessionInfo, Unread, WorkItem, WorktreeSetup } from "../src/shared/protocol";
+import type { Look } from "../src/shared/protocol";
+import type { Chain, Inspection } from "../src/shared/protocol-chain";
+import type { Decision, Question, Unread } from "../src/shared/protocol-decisions";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { AskedQuestion, SessionInfo } from "../src/shared/protocol-sessions";
+import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -28,6 +33,8 @@ const FILE = { path: "src/form.ts", added: 3, removed: 1 };
 const ASK = { id: 3, headlessId: 2, tool: "Bash", action: "run", text: "printf x >> README.md", at: 1150 };
 const DECISION: Decision = { id: 3, kind: "default", says: "Start from main.", grounds: "frame/questions.md Q1 states main as its default.", by: "orchestrator", state: "decided", reversal: null, landed: null, since: 1150 };
 const REVERSED: Decision = { id: 5, kind: "route", says: "Build it with no framer.", grounds: "The issue names one file.", by: null, state: "applied", reversal: "Frame it first.", landed: "abc1234", since: null };
+/** A fold, the orchestrator's judgment before a fix pass of whether a round's findings change the design, which a look keeps as every kind (#55). */
+const FOLD: Decision = { id: 6, kind: "fold", says: "Round 1's open findings change no design.", grounds: "Each is a fix in the code.", by: "orchestrator", state: "decided", reversal: null, landed: null, since: 1170 };
 const QUESTIONS: Question[] = [
   { id: 6, asks: "Which base does the branch start from?", grounds: "No document names it.", by: "inspector", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release/v0.0.2", implies: "It merges after the release." }], default: "main", answer: null, since: 1170 },
   { id: 7, asks: "May the session push?", grounds: "A push needs an approval.", by: null, options: [], default: null, answer: "Yes.", since: null },
@@ -58,7 +65,7 @@ const WORK_ITEM: WorkItem = {
   muted: true,
   groupId: 2,
   archivedAt: null,
-  decisions: [DECISION, REVERSED],
+  decisions: [DECISION, REVERSED, FOLD],
   questions: QUESTIONS,
   unread: UNREAD,
   setup: SETUP,
@@ -160,7 +167,7 @@ describe("LastLook", () => {
       note: "x",
       commits: WORK_ITEM.commits!.map((commit) => ({ ...commit, author: "someone" })),
       changes: { ...WORK_ITEM.changes!, binary: 1, list: WORK_ITEM.changes!.list.map((file) => ({ ...file, mode: "100644" })) },
-      decisions: [{ ...DECISION, model: "x" }, { ...REVERSED, at: 1160 }],
+      decisions: [{ ...DECISION, model: "x" }, { ...REVERSED, at: 1160 }, { ...FOLD, note: "x" }],
       questions: QUESTIONS.map((question) => ({ ...question, kind: "choice", options: question.options.map((option) => ({ ...option, note: "x" })) })),
       unread: UNREAD.map((unread) => ({ ...unread, block: 39 })),
       setup: { ...SETUP, shell: "/bin/zsh", failedCopies: SETUP.failedCopies.map((entry) => ({ ...entry, code: "EACCES" })) },
@@ -289,7 +296,7 @@ describe("LastLook", () => {
     expect(new LastLook(dir).get()).toEqual({ ...LOOK, workItems: [{ ...before, ...none, decisions: [DECISION] }, { ...before, ...none, questions: QUESTIONS }, { ...before, ...none, unread: UNREAD }] });
     const look = new LastLook(dir);
     look.record(1234, [SESSION], [WORK_ITEM, { ...WORK_ITEM, id: 2, ...none }]);
-    const held = [[[DECISION, REVERSED], QUESTIONS, UNREAD], [[], [], []]];
+    const held = [[[DECISION, REVERSED, FOLD], QUESTIONS, UNREAD], [[], [], []]];
     expect(JSON.parse(readFileSync(file, "utf8")).workItems.map((item: WorkItem) => [item.decisions, item.questions, item.unread])).toEqual(held);
     expect(new LastLook(dir).get()?.workItems.map((item) => [item.decisions, item.questions, item.unread])).toEqual(held);
   });

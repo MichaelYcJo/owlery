@@ -6,7 +6,9 @@ record, and nothing else opens it. The crafter opens it at step 9 of
 `skills/implement/SKILL.md` *5. Incorporate review — read the round records
 first*. The pass runs in the work item's worktree, and its prompt holds
 the worktree's absolute path, the round record's path, the numbers of its
-open findings and each decision the person reversed. Owlery commits the round record after the pass: the
+open findings and each decision the person reversed, and ends with the heavy
+runs the pass owes, which `agents/crafter.md` *Order of work* step 4 states.
+Owlery commits the round record after the pass: the
 daemon in a chain it runs, and the chain command in a pane.
 
 ## Read the round records first
@@ -65,7 +67,8 @@ last close block it appends.
 **A fix pass appends close blocks and writes no phase record.** It appends
 one close block per finding it answers, the `iadd` block
 `templates/records/sdd-round.md` places in the finding's section after its
-paste-ready fix, each line spelt as `lib/fields.py` reads it. Two
+paste-ready fix, each line spelt as `docs/forms/the-round-record.md`
+gives it. Two
 paragraphs of the form state what the block holds, and the fix pass reads
 both before it writes the first block: `docs/forms/the-round-record.md` *A
 finding's `verdict:` decides it, and severity is for people* gives the
@@ -89,12 +92,9 @@ record only where it differs from the committed one by close blocks alone,
 each `fixed <commit>` names a commit the branch holds and the round's
 target does not, and the worktree holds no change outside the work item's
 directory, so every fix is committed before the pass ends.
-check: tests/text/test_a_moved_rule_leaves_its_definition.py
 
 ## The changelog fragment comes along
 
 A fix that changes what the work item ships brings the work item's
 `changelog.md` along, because the release note is built from that fragment as
-it stands at the tag;
-`docs/layout/the-record-layout.md` *A commit after the build brings its changelog
-fragment along* owns that rule.
+it stands at the tag.

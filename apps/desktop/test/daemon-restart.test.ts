@@ -12,21 +12,31 @@
 // they started: the bystander daemon by the id its start gave, and the
 // app's own daemon through `BuiltApp.stop`. The lines the daemon's log
 // holds of how a daemon ended are read from the built daemon's script,
-// started by the case on a run folder of its own. The inspection a work item's head
+// started by the case on a run folder of its own, once with the preload
+// ./fixtures/signal-at-discovery.cjs, which signals the daemon as its
+// daemon.json lands. The inspection a work item's head
 // holds is read again by a daemon that starts on the same run folder, which
-// the last describe shows with two daemons of the suite's own process and
-// no built app.
+// the describe of the inspection shows with two daemons of the suite's own
+// process and no built app, and so does the last describe, which closes a
+// daemon while the person's change of a work item's route waits for its
+// commit.
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { alive, BuiltApp, freePort, untilGone } from "./built-app";
+import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
-import { type Cleanups, clean, client, commitInspection, roles, standing } from "./chain-run";
+import { clean, commitInspection, roles } from "./chain-roles";
+import { client, standing } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { routingText } from "../src/daemon/chain/routing";
+import { standIn } from "./stand-ins";
 import { branchOf, git, temporaryRepository } from "./repositories";
+import { leastSpan } from "./timer-bounds";
 
 /** The title `openReceiverPane` gives the work item it creates. */
 const TITLE = "Korean input";
@@ -186,7 +196,8 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
     expect(named(bystanderDir)).toBe(bystander.pid);
   });
 
-  it("leaves the daemon and its sessions running at a plain Quit, and the harness then ends the daemon the run folder names", async () => {
+  // The app's own quit, the harness's stop and the waits around them.
+  it("leaves the daemon and its sessions running at a plain Quit, and the harness then ends the daemon the run folder names", { timeout: APP_END_MS + STOP_MS + 30_000 }, async () => {
     const daemon = app.daemonPid() as number;
     // A pane of the new daemon: the receiver writes its process id anew.
     rmSync(`${received}.pid`, { force: true });
@@ -201,7 +212,7 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
     // What the quit entry's role runs, called once the inspector's session is closed: a main process whose inspector holds a session waits for it at its end.
     await app.evaluateMain("(setTimeout(() => electron.app.quit(), 200), true)");
     app.leaveMain();
-    expect(await untilGone([app.pid], 10_000), "the app's process, still there").toEqual([]);
+    expect(await untilGone([app.pid], APP_END_MS), "the app's process, still there").toEqual([]);
     // A quit that stopped the daemon has ended it by now.
     await sleep(1000);
     expect([daemon, pane].map(alive)).toEqual([true, true]);
@@ -237,7 +248,7 @@ describe("a complete quit in the built app", { timeout: 60_000 }, () => {
     // A main process whose inspector holds a session waits for it at its end.
     app.leaveMain();
     await app.click("#daemon-submit");
-    expect(await untilGone([app.pid, daemon, pane], 10_000), "the app, its daemon and the pane's process, still there").toEqual([]);
+    expect(await untilGone([app.pid, daemon, pane], APP_END_MS), "the app, its daemon and the pane's process, still there").toEqual([]);
     // A window that lost its daemon reloads a second later, and a load asks for the daemon.
     await sleep(2000);
     expect(existsSync(join(runDir, "daemon.json"))).toBe(false);
@@ -294,8 +305,8 @@ describe("a request a daemon of an earlier build leaves unanswered, in the built
     await app.click("#refresh-lists");
     await app.until(`document.getElementById("refresh-lists").getAttribute("aria-busy") === "true"`, "the refresh button at work");
     await app.until(`document.getElementById("status")?.textContent === ${JSON.stringify(NOT_ANSWERED)}`, "the status line's sentence for a request the daemon has not answered", 15_000);
-    // The window's wait ended the request, not the refresh's own longer one.
-    expect(Date.now() - pressed).toBeGreaterThanOrEqual(10_000);
+    // The window's wait ended the request, not the refresh's own longer one: the one timer of the page's wait.
+    expect(Date.now() - pressed).toBeGreaterThanOrEqual(leastSpan(10_000));
     expect(await app.evaluate(STATUS)).toEqual({ text: NOT_ANSWERED, notice: true });
     expect(await app.evaluate(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`)).toBe(false);
     // The stand-in received the press's request, answered nothing, and was kept.
@@ -332,13 +343,18 @@ describe("the daemon's log of how a daemon ended", { timeout: 60_000 }, () => {
     return folder;
   }
 
-  /** Starts the built daemon's script on the run folder, its output appended to the folder's `daemon.log` as the app opens it, and waits until it wrote its `daemon.json`. */
-  async function startDaemon(runDir: string): Promise<number> {
+  /** Starts the built daemon's script on the run folder, with `env` over the case's environment, its output appended to the folder's `daemon.log` as the app opens it. */
+  function spawnDaemon(runDir: string, env: NodeJS.ProcessEnv = {}): ChildProcess {
     const log = openSync(join(runDir, "daemon.log"), "a", 0o600);
-    const child = spawn(process.execPath, [join(__dirname, "..", "dist", "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, SHELL: RECEIVER }, stdio: ["ignore", log, log] });
+    const child = spawn(process.execPath, [join(__dirname, "..", "dist", "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, SHELL: RECEIVER, ...env }, stdio: ["ignore", log, log] });
     closeSync(log);
-    const pid = child.pid as number;
-    started.push(pid);
+    started.push(child.pid as number);
+    return child;
+  }
+
+  /** Starts the built daemon's script on the run folder, as `spawnDaemon` does, and waits until it wrote its `daemon.json`. */
+  async function startDaemon(runDir: string): Promise<number> {
+    const pid = spawnDaemon(runDir).pid as number;
     await eventually(() => (named(runDir) === pid ? true : undefined), "the started daemon's daemon.json");
     return pid;
   }
@@ -376,11 +392,30 @@ describe("the daemon's log of how a daemon ended", { timeout: 60_000 }, () => {
 
   it("holds no such line where the daemon starts on a run folder without a daemon.json, or on one whose daemon.json names a daemon that still answers", async () => {
     const runDir = runFolder();
-    await startDaemon(runDir);
+    const first = await startDaemon(runDir);
     // The second start finds the first daemon's file, and the first daemon answers at its address.
-    await startDaemon(runDir);
-    expect(readFileSync(join(runDir, "daemon.log"), "utf8").split("\n").filter((line) => line.includes(" listening on 127.0.0.1:"))).toHaveLength(2);
+    const second = await startDaemon(runDir);
+    // A daemon logs `listening on` after it wrote its daemon.json, so the case waits for the second daemon's line. A start's line of a daemon that ended without stopping comes before the file.
+    const listening = await eventually(() => {
+      const lines = logLines(runDir, " listening on 127.0.0.1:");
+      return lines.some((line) => line.startsWith(`owlery daemon ${String(second)} listening on `)) ? lines : undefined;
+    }, "the second daemon's `listening on` line");
+    expect(listening.map((line) => Number(line.split(" ")[2])).sort((a, b) => a - b)).toEqual([first, second].sort((a, b) => a - b));
     expect(logLines(runDir, " ended without stopping")).toEqual([]);
+  });
+
+  it("holds one line of a daemon that SIGTERM reached as its daemon.json landed, and the daemon exits 0 and removes the file", async () => {
+    const runDir = runFolder();
+    const preload = join(__dirname, "fixtures", "signal-at-discovery.cjs");
+    const child = spawnDaemon(runDir, { NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require "${preload}"`].filter(Boolean).join(" ") });
+    let end: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    child.on("exit", (code, signal) => (end = { code, signal }));
+    // A daemon whose handlers were set after it wrote the file meets the signal's default action, which ends it by the signal with no stop line.
+    expect(await eventually(() => end, "the daemon's exit")).toEqual({ code: 0, signal: null });
+    const lines = logLines(runDir, " stopped at ");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(new RegExp(`^owlery daemon ${String(child.pid)} stopped at ${TIME}: signal SIGTERM, panes alive 0, agents working 0$`));
+    expect(existsSync(join(runDir, "daemon.json"))).toBe(false);
   });
 });
 
@@ -424,5 +459,61 @@ describe("the inspection after a restart of the daemon", { timeout: 60_000 }, ()
     const c = await client(await stood.start(), cleanups);
     await c.message("ready");
     expect(await c.until(inspections(c))).toEqual(before);
+  });
+});
+
+describe("the person's change of the route across a close of the daemon", { timeout: 60_000 }, () => {
+  const cleanups: Cleanups = [];
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  });
+  const CHANGED = "chore: record the person's change of the work item's route";
+  const subject = (worktree: string): string => git(worktree, "log", "-1", "--format=%s").trim();
+
+  it("keeps the change a working session held at the close, and the next daemon on the same run folder commits it once nothing works; a commit of the change that the close ended leaves `routing.md` as it stood and nothing staged, and the next daemon commits the change (#393 scenario 23)", async () => {
+    const stood = await standing(cleanups, ["Waiting work"], { roleAdapter: fakeAdapter({ delayMs: 3000 }), wordPassMs: 50, wordRetryMs: 200, commitCloseWaitMs: 300 });
+    const a = stood.workItems[0]!;
+    mkdirSync(join(stood.made.repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(stood.made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    const routing = join(a.worktree, DIRECTORY, "routing.md");
+    await stood.d.startRoleSession(a.id, "Quick?", { role: "proofer", stage: "round" });
+    expect(await stood.c.asked({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." })).toEqual({ type: "done", requestId: 1 });
+    await stood.c.until(() => (stood.c.workItem(a.id)?.routeOwed?.waits === "session" ? true : undefined));
+    const at = head(a.worktree);
+    await stood.d.close();
+    const owed = (): unknown => (JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { routeChange: unknown }[] }[] }).repositories[0]?.workItems[0]?.routeChange;
+    expect(owed()).toMatchObject({ grounds: "One file of copy." });
+    expect(head(a.worktree)).toBe(at);
+    const second = await stood.start({ roleAdapter: fakeAdapter() });
+    const c = await client(second, cleanups);
+    await c.message("ready");
+    await c.until(() => (head(a.worktree) !== at ? true : undefined));
+    expect(subject(a.worktree)).toBe(CHANGED);
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("| Review | straight to the PR |\n");
+    // The store clears the change once its commit has ended, after git made it; a change sent before that would carry the same time on the cases' clock, and the clearing would take it too.
+    await c.until(() => (owed() === null ? true : undefined));
+
+    // The next change's commit waits in a hook that does not end until the case says so, and the daemon closes meanwhile.
+    const arrived = join(stood.made.base, "arrived");
+    const ends = join(stood.made.base, "ends");
+    const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
+    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${ends}' ] && [ -e "$0" ]; do sleep 0.1; done`);
+    cleanups.push(() => writeFileSync(ends, ""));
+    const text = readFileSync(routing, "utf8");
+    const moved = head(a.worktree);
+    expect(await c.asked({ type: "changeRoute", requestId: 2, workItemId: a.id, route: { route: "review", destination: "stop" }, grounds: "A review is enough." })).toEqual({ type: "done", requestId: 2 });
+    await c.until(() => (existsSync(arrived) ? true : undefined));
+    await second.d.close();
+    expect([readFileSync(routing, "utf8"), head(a.worktree), git(a.worktree, "status", "--porcelain").trim()]).toEqual([text, moved, ""]);
+    writeFileSync(ends, "");
+    rmSync(hook);
+    const third = await stood.start({ roleAdapter: fakeAdapter() });
+    const later = await client(third, cleanups);
+    await later.message("ready");
+    await later.until(() => (head(a.worktree) !== moved ? true : undefined));
+    expect(subject(a.worktree)).toBe(CHANGED);
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("| Destination | stop before the pull request |\n");
   });
 });

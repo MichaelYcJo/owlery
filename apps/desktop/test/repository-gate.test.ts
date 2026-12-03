@@ -1,23 +1,29 @@
 // layer: process
 // The repository's broad gate, `scripts/gate.mjs` at its top, which
 // `agentory/config.json` names under `Broad gate` and the job `changes` of
-// `.github/workflows/check.yml` runs with `--decide`. Each case takes a copy
+// `.github/workflows/check.yml` runs with `--decide`, and the notice of the
+// files past the guide it prints after the documents' leg
+// (`scripts/file-sizes-notice.mjs`). Each case takes a copy
 // of one repository built once for the file: a commit on `main` that holds
 // documents and code, a release branch one commit further on, which changes
 // code, and the branch `topic` cut from it, with remote-tracking branches of
 // `origin` for both. The suite's command is a stand-in `pnpm` first on PATH,
-// which notes its arguments and exits with the code a case gives it.
+// which notes its arguments and exits with the code a case gives it. It
+// writes no record of its failures, so a suite that fails reaches the gate's
+// reruns (`scripts/gate-reruns.mjs`), which say that no file runs alone; the
+// reruns' own cases stand in `apps/desktop/test/gate-reruns.test.ts`.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SUITE_READS } from "../../../scripts/suite-reads.mjs";
-import { ownFile } from "./own-repository";
+import { FOLDERS, GUIDE } from "../../../scripts/file-sizes.mjs";
+import { SCRIPT_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { ownFile, ownScript } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
-const GATE = join(__dirname, "..", "..", "..", "scripts", "gate.mjs");
+const GATE = ownScript("scripts/gate.mjs", __filename);
 const RELEASE = "origin/release/v0.2.2";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -78,6 +84,12 @@ function gate(copy: { base: string; repo: string; bin: string }, args: string[] 
 /** The leg's line for the built repository's three documents. */
 const LEG = "The documents' leg passed: 3 documents, each with its Korean twin.\n";
 
+/** The reruns' line where the suite failed with the code 3 and wrote no record of its failures (`scripts/gate-reruns.mjs`). */
+const NO_RECORD = "The whole run left no record of its failures, so no file runs alone and the gate fails with the whole run's code, 3.\n";
+
+/** The notice's line where the change since the nearest base grew no file past the guide (`scripts/file-sizes-notice.mjs`). */
+const GREW_NONE = `No file under ${FOLDERS.join(" or ")} grew past the guide of ${GUIDE} lines since the merge base with ${RELEASE}.\n`;
+
 describe("a change of documents alone", () => {
   it("runs the documents' leg and no suite, against the release branch that leaves the fewest commits, and says the base, its commit and the count of paths", async () => {
     const copy = await repository.copy(cleanups);
@@ -90,7 +102,7 @@ describe("a change of documents alone", () => {
     const ran = gate(copy);
     expect(ran).toEqual({
       status: 0,
-      stdout: `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 5 paths, each a document the suite does not read, so the suite did not run.\n`,
+      stdout: `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} is 5 paths, each a document the suite does not read, so the suite did not run.\n`,
       stderr: "",
       pnpm: [],
     });
@@ -127,7 +139,7 @@ describe("a change the suite reads", () => {
     }
     // The branch now changes the list's last document alone.
     const ran = gate(copy, [], { PNPM_EXIT: "3" });
-    expect(ran).toEqual({ status: 3, stdout: `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds ${SUITE_READS.at(-1) ?? ""}, which the suite reads (scripts/suite-reads.mjs), so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+    expect(ran).toEqual({ status: 3, stdout: `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds ${SUITE_READS.at(-1) ?? ""}, which the suite reads (scripts/suite-reads.mjs), so the suite runs: pnpm -r run check.\n${NO_RECORD}`, stderr: "", pnpm: ["-r run check"] });
   });
 
   it("runs the suite where the change holds a path outside the documents, committed, staged, changed in the working tree or not tracked", async () => {
@@ -144,7 +156,7 @@ describe("a change the suite reads", () => {
     write(copy.repo, "scripts/new.mjs", "export {};\n");
     expect(gate(copy, ["--decide", "--base", RELEASE]).stderr).toBe(outside("scripts/new.mjs"));
     const ran = gate(copy);
-    expect([ran.status, ran.stdout, ran.pnpm]).toEqual([0, `${LEG}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds scripts/new.mjs, which is no document, so the suite runs: pnpm -r run check.\n`, ["-r run check"]]);
+    expect([ran.status, ran.stdout, ran.pnpm]).toEqual([0, `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds scripts/new.mjs, which is no document, so the suite runs: pnpm -r run check.\n`, ["-r run check"]]);
   });
 
   // Git names a moved file by its new path alone unless told otherwise, and the new path here is a document.
@@ -171,7 +183,168 @@ describe("a change the suite reads", () => {
     git(copy.repo, "update-ref", "refs/remotes/origin/main/old", RELEASE);
     git(copy.repo, "update-ref", "-d", "refs/remotes/origin/release/v0.2.2");
     const ran = gate(copy);
-    expect(ran).toEqual({ status: 0, stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+    expect(ran).toEqual({ status: 0, stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.\nNo remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+  });
+});
+
+describe("a change since the work item's newest run", () => {
+  const RUN_AT = "agentory/threads/1-x/trail/gate.md";
+  /** Commits the work item's `routing.md`, whose `Branch` row names `branch` in the template's spelling. */
+  const routed = (repo: string, branch = "topic"): void => {
+    write(repo, "agentory/threads/1-x/routing.md", `# Routing: 1-x\n\n| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${branch} |\n`);
+    commitAll(repo, "docs: route the work item");
+  };
+  /** Commits the gate's record with one run block naming `commit`, as the daemon writes it, and gives the commit it names. */
+  const ranAt = (repo: string, commit = git(repo, "rev-parse", "HEAD").trim()): string => {
+    write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${commit} against ${git(repo, "rev-parse", RELEASE).trim()}\n\`\`\`\n`);
+    commitAll(repo, "chore: record the broad gate's run");
+    return commit;
+  };
+  /** Has the release branch gain what `gain` writes, in a commit of its own, and merges it into `topic`. */
+  const mergedRelease = (repo: string, gain: (repo: string) => void): void => {
+    git(repo, "checkout", "--quiet", "-b", "moving", RELEASE);
+    gain(repo);
+    commitAll(repo, "the release moves");
+    git(repo, "update-ref", `refs/remotes/${RELEASE}`, "HEAD");
+    git(repo, "checkout", "--quiet", "topic");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", RELEASE);
+  };
+  const SINCE_RUN = (run: string): string => `The change since the newest run of ${RUN_AT} at ${run.slice(0, 12)}`;
+
+  it("runs no suite where a merge of the base after the run brought documents alone, though the branch changed code before the run, and names the run's commit as the base", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+    commitAll(copy.repo, "feat: the branch's code");
+    const run = ranAt(copy.repo);
+    mergedRelease(copy.repo, (repo) => write(repo, "CLAUDE.md", "# Notes\n\nA heavy check runs where its input changed.\n"));
+    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}${GREW_NONE}${SINCE_RUN(run)} is 2 paths, each a document the suite does not read, so the suite did not run.\n`, stderr: "", pnpm: [] });
+    // `--decide`, which `check.yml` runs, still reads from the base it is given.
+    expect(gate(copy, ["--decide", "--base", RELEASE]).stdout).toBe("suite\n");
+  });
+
+  it("runs the suite where a merge of the base after the run brought a code file, though the branch changed documents alone", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
+    commitAll(copy.repo, "docs: a line");
+    const run = ranAt(copy.repo);
+    mergedRelease(copy.repo, (repo) => write(repo, "apps/desktop/src/y.ts", "export const y = 1;\n"));
+    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/y.ts, which is no document, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+  });
+
+  it("reads from the nearest base, as where no run stands, where the run names a commit HEAD does not hold or none of the repository, where the run line stands in no block, where no routing names HEAD's branch or two do, and where HEAD is on no branch", async () => {
+    const histories: [string, (repo: string) => void][] = [
+      ["a run of a commit HEAD does not hold", (repo) => void ranAt(repo, git(repo, "commit-tree", "HEAD^{tree}", "-m", "aside").trim())],
+      ["a run of no commit of the repository", (repo) => void ranAt(repo, "f".repeat(40))],
+      ["a run line outside a block", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\n`);
+        commitAll(repo, "chore: a run written by hand");
+      }],
+      ["a run block that holds a second line", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\nby: a person\n\`\`\`\n`);
+        commitAll(repo, "chore: a run block written by hand");
+      }],
+      ["a fence left open below the run block", (repo) => {
+        ranAt(repo);
+        write(repo, RUN_AT, `${readFileSync(join(repo, RUN_AT), "utf8")}\n\`\`\`iadd\nrun: ${"e".repeat(40)} against ${"e".repeat(40)}\n`);
+        commitAll(repo, "chore: a block left open");
+      }],
+      ["a routing whose Branch row stands twice", (repo) => {
+        write(repo, "agentory/threads/1-x/routing.md", `${readFileSync(join(repo, "agentory/threads/1-x/routing.md"), "utf8")}| Branch | topic |\n`);
+        commitAll(repo, "docs: a second Branch row");
+        ranAt(repo);
+      }],
+      ["a routing of another branch", (repo) => {
+        routed(repo, "another");
+        ranAt(repo);
+      }],
+      ["two routings that name the branch", (repo) => {
+        ranAt(repo);
+        write(repo, "agentory/threads/2-y/routing.md", readFileSync(join(repo, "agentory/threads/1-x/routing.md"), "utf8"));
+        commitAll(repo, "docs: a second routing of the branch");
+      }],
+      ["a detached HEAD", (repo) => {
+        ranAt(repo);
+        git(repo, "checkout", "--quiet", "--detach");
+      }],
+    ];
+    for (const [name, make] of histories) {
+      const copy = await repository.copy(cleanups);
+      routed(copy.repo);
+      write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+      commitAll(copy.repo, "feat: the branch's code");
+      make(copy.repo);
+      const ran = gate(copy);
+      expect([ran.status, ran.stdout, ran.pnpm], name).toEqual([0, `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n`, ["-r run check"]]);
+    }
+  });
+
+  it("names the run's commit as the base where only the run's record followed it, and runs the suite once the working tree changes code after the run", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+    commitAll(copy.repo, "feat: the branch's code");
+    const run = ranAt(copy.repo);
+    // The run's record is the one commit after the run, so the change is the record alone.
+    expect(gate(copy).stdout).toBe(`${LEG}${GREW_NONE}${SINCE_RUN(run)} is 1 path, a document the suite does not read, so the suite did not run.\n`);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 6;\n");
+    expect(gate(copy).stdout).toBe(`${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n`);
+  });
+
+  // The notice reads the nearest base though the run decides the suite, so a notice that fails there must change nothing the run decides.
+  it("says in one line that the notice failed and goes on to the gate's own reading with its exit code, where the nearest base shares no history with HEAD and where no base can be read for a HEAD with no commit (S13 of #532)", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+    commitAll(copy.repo, "feat: the branch's code");
+    const run = ranAt(copy.repo);
+    const decided = `${SINCE_RUN(run)} is 1 path, a document the suite does not read, so the suite did not run.\n`;
+    const aside = git(copy.repo, "commit-tree", "HEAD^{tree}", "-m", "aside").trim();
+    git(copy.repo, "update-ref", "-d", "refs/remotes/origin/main");
+    git(copy.repo, "update-ref", `refs/remotes/${RELEASE}`, aside);
+    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}The notice of the files past the guide against ${RELEASE} failed: git merge-base ${aside} HEAD exited 1.\n${decided}`, stderr: "", pnpm: [] });
+    // A HEAD with no commit stops the reading of the nearest base itself, and then the gate's own reading of it, at the code it ends with without the notice.
+    const unborn = await repository.copy(cleanups);
+    git(unborn.repo, "checkout", "--quiet", "--orphan", "unborn");
+    const ran = gate(unborn);
+    const failed = ran.stderr.trim();
+    expect(failed).toMatch(/^git rev-list --count refs\/remotes\/origin\/main\.\.HEAD exited 128: \S/u);
+    expect(ran).toEqual({ status: 1, stdout: `${LEG}The notice of the files past the guide could not take a base: ${failed.split("\n").join(" ")}\n`, stderr: `${failed}\n`, pnpm: [] });
+  });
+});
+
+describe("the notice of the files past the guide", () => {
+  it("prints after the documents' leg each file past the guide that the change since the nearest base grew, and exits with the suite's code, and prints no notice with --decide (S13 of #532)", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/big.ts", "export {};\n".repeat(GUIDE + 1));
+    const ran = gate(copy, [], { PNPM_EXIT: "3" });
+    expect(ran).toEqual({
+      status: 3,
+      stdout: `${LEG}apps/desktop/src/big.ts: ${GUIDE + 1} lines, past the guide of ${GUIDE}, and no file at this path at the merge base with ${RELEASE}.\nThe change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/big.ts, which is no document, so the suite runs: pnpm -r run check.\n${NO_RECORD}`,
+      stderr: "",
+      pnpm: ["-r run check"],
+    });
+    expect(gate(copy, ["--decide", "--base", RELEASE])).toEqual({ status: 0, stdout: "suite\n", stderr: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/big.ts, which is no document.\n`, pnpm: [] });
+  });
+
+  // Mode 000 stops a read only for a user who is not root, as the runner of `check` and a person's session are.
+  it("says in one line that the notice failed where a file under the folders cannot be read, naming the file, and exits with the suite's code (S13 of #532)", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/locked.ts", "export {};\n");
+    const locked = join(copy.repo, "apps/desktop/src/locked.ts");
+    chmodSync(locked, 0o000);
+    cleanups.push(() => chmodSync(locked, 0o644));
+    const ran = gate(copy, [], { PNPM_EXIT: "3" });
+    const [leg, said, ...rest] = ran.stdout.split("\n");
+    expect(`${leg}\n`).toBe(LEG);
+    expect(said).toMatch(new RegExp(`^The notice of the files past the guide against ${RELEASE.replaceAll(".", "\\.")} failed: apps/desktop/src/locked\\.ts could not be read: EACCES: `, "u"));
+    expect({ ...ran, stdout: rest.join("\n") }).toEqual({
+      status: 3,
+      stdout: `The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/locked.ts, which is no document, so the suite runs: pnpm -r run check.\n${NO_RECORD}`,
+      stderr: "",
+      pnpm: ["-r run check"],
+    });
   });
 });
 
@@ -190,10 +363,24 @@ describe("the gate's refusals", () => {
   });
 });
 
-describe("the documents the suite reads", () => {
-  it("gives each by its path under the repository's top, and throws for a path the list does not name", () => {
-    const top = join(__dirname, "..", "..", "..");
-    expect(SUITE_READS.map(ownFile)).toEqual(SUITE_READS.map((read) => join(top, read)));
-    expect(() => ownFile("docs/product.md")).toThrow("The suite reads docs/product.md of this repository, which scripts/suite-reads.mjs does not name. Add it there, so a change of it alone runs the suite.");
+describe("the documents the suite reads and the scripts it runs by their paths", () => {
+  const top = join(__dirname, "..", "..", "..");
+  /** A map of `scripts/suite-reads.mjs` as its entries, each path with its readers. */
+  const entries = (map: object): [string, readonly string[]][] => Object.entries(map as Record<string, readonly string[]>);
+
+  it("gives each document by its path under the repository's top to a test file the list names among its readers, and throws for a path the list does not name and for a reader it does not name", () => {
+    expect(entries(SUITE_READERS).map(([read, readers]) => ownFile(read, join(top, readers[0] ?? "")))).toEqual(SUITE_READS.map((read) => join(top, read)));
+    expect(() => ownFile("docs/product.md", __filename)).toThrow("The suite reads docs/product.md of this repository, which scripts/suite-reads.mjs does not name. Add it there, so a change of it alone runs the suite.");
+    expect(() => ownFile("docs/design.md", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts opens docs/design.md, and SUITE_READERS of scripts/suite-reads.mjs does not name it among the readers of docs/design.md. Add it there, so the listing of the test files that read given paths names it.");
+  });
+
+  it("gives each script by its path under the repository's top to a test file the map names among its readers, and throws for a script the map does not name and for a reader it does not name", () => {
+    expect(entries(SCRIPT_READERS).map(([script, readers]) => ownScript(script, join(top, readers[0] ?? "")))).toEqual(Object.keys(SCRIPT_READERS).map((script) => join(top, script)));
+    expect(() => ownScript("scripts/new.mjs", __filename)).toThrow("A case runs scripts/new.mjs of this repository by its path, which SCRIPT_READERS of scripts/suite-reads.mjs does not name. Add it there with the test files that run it, so the listing of the test files that read given paths names them.");
+    expect(() => ownScript("scripts/documents-check.mjs", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts runs scripts/documents-check.mjs, and SCRIPT_READERS of scripts/suite-reads.mjs does not name it among the readers of scripts/documents-check.mjs. Add it there, so the listing of the test files that read given paths names it.");
+  });
+
+  it("names in both maps only files the tree holds, so a path moved or removed fails here and not as a listing that names nothing", () => {
+    for (const [path, readers] of [...entries(SUITE_READERS), ...entries(SCRIPT_READERS)]) for (const file of [path, ...readers]) expect(existsSync(join(top, file)), file).toBe(true);
   });
 });

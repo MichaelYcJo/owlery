@@ -1,0 +1,7 @@
+# Changelog: the screenshot run passes the view `tabs` and every view after it
+
+Issue #560. `pnpm --filter @owlery/desktop run screenshots` stopped at the view `tabs` with "the window never showed the blue tab's menu", so no shot of `tabs` or of a later view was written. A work item that changes what the window draws could not take its shots past that view.
+
+- **The cause is the case's press point, not the machine's load.** The run pressed the right button at a point read from the blue tab label's box. At the window's size of 1440 by 900, the work item at review shows the inspection sheet's tab beside its four panes' tabs, and those tabs are wider than the tab strip, which scrolls. The blue tab stood past the strip's visible end, and the point fell on the "Side by side" button.
+- **The view scrolls the strip to its last tab before it presses**, as a person scrolls it, and waits until the three marked tabs stand whole in the strip. The shot of `tabs` now shows the strip scrolled to its end, with the green, blue and pink tabs and the blue tab's menu open.
+- **The screenshot run's right presses wait until their point belongs to the element they aim at.** Right after the strip scrolled, each point read in the lower half of the blue tab's label belonged to the strip itself, so a press there would have opened no menu. A point that never comes free fails the run with the name of the element that stands there. Before, such a miss failed later at the wait for the menu, which named neither the press nor what stood under it.

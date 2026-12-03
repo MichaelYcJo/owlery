@@ -9,8 +9,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import type { ServerMessage, SessionInfo } from "../src/shared/protocol";
-import { atRestAfterFailure, BuiltApp, formPlanOf } from "./built-app";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { SessionInfo } from "../src/shared/protocol-sessions";
+import { atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 
@@ -105,7 +106,7 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
   afterAll(async () => {
     await app?.stop();
     made?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));

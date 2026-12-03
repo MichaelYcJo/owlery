@@ -1,0 +1,478 @@
+// The creation of a work item, a part of the work items' subject of the
+// daemon: a creation from the form, from issues and by hand-over among it,
+// its plan, the fetch of the base it starts from, and the lists, the
+// searches and the reads of the issues it picks from. The rest of the work
+// items stands in `daemon-work-items.ts`. The root (`daemon.ts#Daemon`)
+// builds it once, and passes it by name the state it reads that other
+// subjects share and the acts of other subjects it calls (`CreationUses`).
+import type { WebSocket } from "ws";
+import { basename, isAbsolute } from "node:path";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
+import { type RouteAnswer, dayOf } from "./chain/routing";
+import type { MachineSubject } from "./daemon-machine";
+import { type PanesSubject, shownCommand } from "./daemon-panes";
+import type { RecordSubject } from "./daemon-record";
+import type { RepositoriesSubject } from "./daemon-repositories";
+import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
+import type { GitHubCli } from "./github";
+import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
+import type { RecordTimes } from "./record-times";
+import { onOwlChain, rootOf } from "./records-place";
+import type { Held, RepositoryStore } from "./repositories";
+import { recordIssue } from "./stages-before-build";
+import type { BaseFetches } from "./worktree-bases";
+import { removeBranch, removeWorktree } from "./worktree-loss";
+import { repositoryOf } from "./worktree-repository";
+import { beginSetup, readSetup } from "./worktree-setup";
+import type { CommitBounds } from "./worktree-stands";
+import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
+
+/**
+ * Refuses the fields that name a work item, in a creation and in a plan, where
+ * they are not the protocol's. An empty title is one of the protocol's. A
+ * repository folder that is not absolute, the empty one among them, is
+ * refused: git would answer for it from the folder the daemon itself runs in.
+ * The path's text alone is read, as a POSIX path.
+ */
+function checkNaming(message: { repo: unknown; title: unknown; name?: unknown }): void {
+  if (typeof message.repo !== "string" || typeof message.title !== "string") throw new Error("a work item needs a repository folder and a title");
+  checkFolder(message.repo);
+  if (message.name !== undefined && typeof message.name !== "string") throw new Error("a work item's name, where one is sent, is a string");
+}
+
+/**
+ * Removes what a creation from issue `number` made, once a later step of it
+ * failed: the worktree, with every file the creation wrote there, and then
+ * `owned`, the branch the creation made, where it made one, since git deletes
+ * no branch a worktree has checked out. An undo that fails is logged, and the
+ * failure that called it is what the creation answers.
+ */
+async function undoCreation(place: Worktree, owned: string | null, number: number): Promise<void> {
+  try {
+    await removeWorktree(place.repo, place.worktree, true);
+    if (owned !== null) await removeBranch(place.repo, owned);
+  } catch (undo) {
+    console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);
+  }
+}
+
+/** Refuses a repository folder that is no whole path from /, as `checkNaming` does, for a creation of several issues, which reads no title and no name. */
+function checkFolder(repo: unknown): void {
+  if (typeof repo !== "string") throw new Error("a work item needs a repository folder");
+  if (!isAbsolute(repo)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(repo)} is not`);
+}
+
+/**
+ * The issues a creation names, in the order the person picked them, and none
+ * where it names none. It refuses, before anything is made, a value that is
+ * no list, a number that is no whole number from 1, and an issue named twice.
+ */
+function issuesOf(message: { issues?: unknown }): number[] {
+  const { issues } = message;
+  if (issues === undefined) return [];
+  if (!Array.isArray(issues)) throw new Error(`a work item starts from issues named by their numbers, and ${JSON.stringify(issues)} names none`);
+  const numbers: number[] = [];
+  for (const number of issues as unknown[]) {
+    if (!(typeof number === "number" && Number.isSafeInteger(number) && number > 0)) throw new Error(`a work item starts from an issue by its number, and ${JSON.stringify(number)} is none`);
+    if (numbers.includes(number)) throw new Error(`issue #${String(number)} is named twice, so no work item was created`);
+    numbers.push(number);
+  }
+  return numbers;
+}
+
+/**
+ * Whether a creation of one issue hands it over, with no pane, as a creation
+ * of two issues or more does (`createWorkItem`'s `handOver`): true where it
+ * says so, false where it says nothing. It refuses, before anything is made,
+ * any other value, and a hand-over of `numbers` that names no issue.
+ */
+function handsOver(message: { handOver?: unknown }, numbers: readonly number[]): boolean {
+  const { handOver } = message;
+  if (handOver === undefined) return false;
+  if (handOver !== true) throw new Error(`a creation hands its issues over with true, and ${JSON.stringify(handOver)} is not it, so no work item was created`);
+  if (numbers.length === 0) throw new Error("a hand-over hands over the issues a creation names, and this one names none, so no work item was created");
+  return true;
+}
+
+/** The options of the daemon a creation reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface CreationOptions {
+  worktreesRoot?: string;
+  random?: () => number;
+  now?: () => number;
+}
+
+/** The state of the daemon a creation reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface CreationUses {
+  /** The repositories and their work items. */
+  store: RepositoryStore;
+  /** When the daemon first read each block of each work item's record. */
+  times: RecordTimes;
+  /** The new commits last read for each work item, by its id. */
+  commitCounts: Map<number, number | null>;
+  /** How far each work item's branch was last read to be from its base branch, by the work item's id. */
+  aheadCounts: Map<number, { ahead: number; behind: number } | null>;
+  /** What was last read of each work item's branch, by the work item's id. */
+  branches: Map<number, BranchReading>;
+  /** The fetches of the bases work items start from. */
+  fetches: BaseFetches;
+  /** Fired once the daemon's close has waited for the commits under way. */
+  ending: { readonly signal: AbortSignal };
+  /** The acts of other subjects a creation calls, by the name the root holds each subject under. */
+  machine: Pick<MachineSubject, "measureWorktree" | "planDisk">;
+  panes: Pick<PanesSubject, "startSetup" | "startSession">;
+  record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Sends every client the lists, after any change of a work item. */
+  broadcastInbox: () => void;
+  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
+  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Reads one work item's branch, and says whether anything the lists carry changed. */
+  readBranch: (held: Held) => Promise<boolean>;
+  /** Removes what is kept of a work item's broad gate. */
+  dropGateOutput: (workItemId: number) => void;
+  /** The environment the person's `gh` runs with. */
+  commandEnvironment: () => Promise<Record<string, string>>;
+  /** The person's `gh` in a folder, run with the environment given. */
+  githubCli: (env: Record<string, string>, worktree: string, does: "list the issues" | "search the issues" | "read the issue") => GitHubCli;
+  /** The bounds of every commit the daemon makes. */
+  commitBounds: () => CommitBounds;
+  /** Starts the judgment of the route a creation from an issue left to the orchestrator. */
+  judgeRoute: (workItemId: number) => void;
+  /** Starts the chain of a work item a hand-over made. */
+  startHandedOver: (workItemId: number) => void;
+  /** The acts of the repositories a creation calls. */
+  chosenBase: RepositoriesSubject["chosenBase"];
+  mergeBase: RepositoriesSubject["mergeBase"];
+  personMergesOf: RepositoriesSubject["personMergesOf"];
+  readRecords: RepositoriesSubject["readRecords"];
+  /** The acts of the work items a creation calls. */
+  workItemOf: WorkItemsSubject["workItemOf"];
+}
+
+export class CreationSubject {
+  private readonly store: CreationUses["store"];
+  private readonly times: CreationUses["times"];
+  private readonly commitCounts: CreationUses["commitCounts"];
+  private readonly aheadCounts: CreationUses["aheadCounts"];
+  private readonly branches: CreationUses["branches"];
+  private readonly fetches: CreationUses["fetches"];
+  private readonly ending: CreationUses["ending"];
+  private readonly machine: CreationUses["machine"];
+  private readonly panes: CreationUses["panes"];
+  private readonly record: CreationUses["record"];
+  private readonly send: CreationUses["send"];
+  private readonly broadcastInbox: CreationUses["broadcastInbox"];
+  private readonly queueChange: CreationUses["queueChange"];
+  private readonly readBranch: CreationUses["readBranch"];
+  private readonly dropGateOutput: CreationUses["dropGateOutput"];
+  private readonly commandEnvironment: CreationUses["commandEnvironment"];
+  private readonly githubCli: CreationUses["githubCli"];
+  private readonly commitBounds: CreationUses["commitBounds"];
+  private readonly judgeRoute: CreationUses["judgeRoute"];
+  private readonly startHandedOver: CreationUses["startHandedOver"];
+  private readonly chosenBase: CreationUses["chosenBase"];
+  private readonly mergeBase: CreationUses["mergeBase"];
+  private readonly personMergesOf: CreationUses["personMergesOf"];
+  private readonly readRecords: CreationUses["readRecords"];
+  private readonly workItemOf: CreationUses["workItemOf"];
+
+  constructor(private readonly options: CreationOptions, uses: CreationUses) {
+    this.store = uses.store;
+    this.times = uses.times;
+    this.commitCounts = uses.commitCounts;
+    this.aheadCounts = uses.aheadCounts;
+    this.branches = uses.branches;
+    this.fetches = uses.fetches;
+    this.ending = uses.ending;
+    this.machine = uses.machine;
+    this.panes = uses.panes;
+    this.record = uses.record;
+    this.send = uses.send;
+    this.broadcastInbox = uses.broadcastInbox;
+    this.queueChange = uses.queueChange;
+    this.readBranch = uses.readBranch;
+    this.dropGateOutput = uses.dropGateOutput;
+    this.commandEnvironment = uses.commandEnvironment;
+    this.githubCli = uses.githubCli;
+    this.commitBounds = uses.commitBounds;
+    this.judgeRoute = uses.judgeRoute;
+    this.startHandedOver = uses.startHandedOver;
+    this.chosenBase = uses.chosenBase;
+    this.mergeBase = uses.mergeBase;
+    this.personMergesOf = uses.personMergesOf;
+    this.readRecords = uses.readRecords;
+    this.workItemOf = uses.workItemOf;
+  }
+
+  /** Creates a work item, from issues or by hand-over among it, at a client's `createWorkItem`, and answers it. */
+  createWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>): void {
+    const create = async (): Promise<void> => {
+      try {
+        // The issues are read first: two or more hand them over in one request, and so does one where the creation says so, whose work items take their names and branches from their issues, so its title, name, branch and kind of pane are not read.
+        const numbers = issuesOf(message);
+        const several = numbers.length > 1;
+        const handing = handsOver(message, numbers) || several;
+        if (handing) checkFolder(message.repo);
+        else checkNaming(message);
+        // A base that is no string never reaches git, and one that is reaches it only as a ref the repository holds.
+        if (message.base !== undefined && typeof message.base !== "string") throw new Error(`a work item starts from a branch's name, and ${JSON.stringify(message.base)} is none`);
+        // So does a branch to check out.
+        if (!handing && message.branch !== undefined && typeof message.branch !== "string") throw new Error(`a work item checks out a branch by its name, and ${JSON.stringify(message.branch)} is none`);
+        // A route is read before anything is made, and so is the base a merge would go into.
+        const route = message.route === undefined ? null : message.route;
+        if (route !== null && !isRouteChoice(route)) throw new Error(`${JSON.stringify(route)} names no route of a work item, so no work item was created.`);
+        // The issue's record stands in the records, which the direct route does not write (docs/iadd.md, "A work item's route").
+        if (numbers.length > 0 && route?.route === "direct") throw new Error(`the direct route makes no records, and a work item made from an issue keeps the issue's record in them, so no work item was created. Choose another route, or clear the ${several ? "issues" : "issue"}.`);
+        if (route?.destination === "merge") await this.mergeBase(message.repo, message.base, handing ? { title: "" } : message);
+        if (handing) {
+          await this.handOver(socket, message, numbers, route);
+          return;
+        }
+        const [number] = numbers;
+        // The issue is read again, so its record holds it as it stood when the person pressed Create, and nothing is made where gh cannot read it.
+        const picked = number === undefined ? null : await this.pickedIssue(message.repo, number);
+        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches });
+        // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
+        const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
+        // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it.
+        const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
+        // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden. A work item made from an issue is handed over, in a request of its own, whose batch the daemon holds it to.
+        const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route, picked === null ? null : this.store.newRequest());
+        // The times of the records are keyed by a work item's id, which `repositories.json` gives. Where that file was lost, or was refused and stated no counts, its ids begin again, so what the store holds under the id given now was an earlier work item's. It is dropped here, as the id is given, and not at the daemon's start. A refused file that states its counts keeps them (`repositories.ts#RepositoryStore`), so no id given after it is one of that file's.
+        this.times.drop([stored.item.id]);
+        this.record.flushTimes();
+        // What an earlier work item's broad gate printed is kept under its id too, and is none of this one's.
+        this.dropGateOutput(stored.item.id);
+        // A creation is also how a repository is added, so the inbox below says what it holds of the records place.
+        this.readRecords(stored.repository);
+        // The issue's record was committed a moment ago, so the answer carries the issue.
+        if (picked !== null) this.record.readRecord(stored);
+        if (place.branch === null) {
+          // The worktree was checked out at its base commit a moment ago, so it holds nothing new and git is not asked.
+          this.commitCounts.set(stored.item.id, 0);
+          if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, took: null, buildCommits: 0 });
+        } else {
+          // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
+          await this.readBranch(stored);
+        }
+        // The setup pane starts first, and the answer carries the pane the creation named. A worktree whose setup runs no pane is measured now, and one whose setup runs at that pane's exit.
+        if (this.panes.startSetup(socket, message, stored.item.id, place.worktree, setup)?.state !== "running") this.machine.measureWorktree(stored.item.id);
+        const workItem = this.workItemOf(stored);
+        const session = this.panes.startSession(socket, message, workItem.worktree, workItem.id);
+        this.send(socket, { type: "workItemCreated", requestId: message.requestId, workItem, session });
+        this.broadcastInbox();
+        // The route the person left to the orchestrator is judged from the issue once its records stand (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`).
+        if (picked !== null && route?.route === "left") this.judgeRoute(stored.item.id);
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void this.queueChange(create);
+  }
+
+  /** Answers a client's `listIssues` with the open issues of a repository. */
+  listIssues(socket: WebSocket, message: Extract<ClientMessage, { type: "listIssues" }>): void {
+    const list = async (): Promise<void> => {
+      try {
+        const repo = await this.issuesRepository(message.repo);
+        const listed = await listIssues(this.githubCli(await this.commandEnvironment(), repo, "list the issues"));
+        this.send(socket, { type: "issues", requestId: message.requestId, ...listed });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    // A list is a read of GitHub, so it waits behind no creation.
+    void list();
+  }
+
+  /** Answers a client's `readIssue` with one issue of a repository. */
+  readIssue(socket: WebSocket, message: Extract<ClientMessage, { type: "readIssue" }>): void {
+    const view = async (): Promise<void> => {
+      try {
+        const { number } = message as { number: unknown };
+        if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) throw new Error(`an issue is read by its number, and ${JSON.stringify(number)} is none`);
+        const repo = await this.issuesRepository(message.repo);
+        const issue = await readIssue(this.githubCli(await this.commandEnvironment(), repo, "read the issue"), number);
+        this.send(socket, { type: "issue", requestId: message.requestId, issue });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void view();
+  }
+
+  /** Answers a client's `searchIssues` with the issues of a repository its words find. */
+  searchIssues(socket: WebSocket, message: Extract<ClientMessage, { type: "searchIssues" }>): void {
+    const search = async (): Promise<void> => {
+      try {
+        const { words } = message as { words: unknown };
+        if (typeof words !== "string" || words.trim() === "") throw new Error(`issues are searched by words, and ${JSON.stringify(words)} holds none`);
+        const repo = await this.issuesRepository(message.repo);
+        const found = await searchIssues(this.githubCli(await this.commandEnvironment(), repo, "search the issues"), words);
+        this.send(socket, { type: "foundIssues", requestId: message.requestId, words, ...found });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    // A search is a read of GitHub, as a list is, so it waits behind no creation.
+    void search();
+  }
+
+  /** Answers a client's `planWorkItem` with what a creation of the work item would make. */
+  planWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "planWorkItem" }>): void {
+    const plan = async (): Promise<void> => {
+      try {
+        checkNaming(message);
+        const planned = await planWorktree({ folder: message.repo, title: message.title, name: message.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase });
+        // The files are read from the main checkout, as a creation reads them. One that cannot be read names nothing here, and a creation says why.
+        const repo = await repositoryOf(message.repo).catch(() => null);
+        const named = repo === null ? { include: false, command: null } : await readSetup(repo).catch(() => ({ include: false, command: null }));
+        const disk = this.machine.planDisk(repo);
+        // Whether the form offers a route is read from the main checkout, as a repository's chain is (`daemon-repositories.ts#RepositoriesSubject.readRecords`).
+        this.send(socket, { type: "workItemPlan", requestId: message.requestId, ...planned, setupCommand: named.command, includes: named.include, ...(disk === undefined ? {} : { disk }), owl: repo !== null && onOwlChain(repo), personMerges: this.personMergesOf(repo) });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    // A plan is a read, so it is answered while a creation is under way and can name what that creation is about to take.
+    void plan();
+  }
+
+  /** Fetches a remote's branch a creation would start from at a client's `fetchBase`, and answers it. */
+  fetchBase(socket: WebSocket, message: Extract<ClientMessage, { type: "fetchBase" }>): void {
+    const fetch = async (): Promise<void> => {
+      try {
+        // A folder that is not absolute would have git answer for the folder the daemon itself runs in, and a base that is no string never reaches git.
+        if (typeof message.repo !== "string" || !isAbsolute(message.repo)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(message.repo)} is not`);
+        if (typeof message.base !== "string") throw new Error(`a fetch names a branch, and ${JSON.stringify(message.base)} is none`);
+        const fetched = await this.fetches.fetch(await repositoryOf(message.repo), message.base, { reuse: false });
+        this.send(socket, { type: "baseFetched", requestId: message.requestId, ...fetched });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    // A fetch takes no branch and no folder, so it waits behind no creation, and a creation of the same base joins it.
+    void fetch();
+  }
+
+  /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
+  private async issuesRepository(folder: unknown): Promise<string> {
+    if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error(`the repository folder has to be a whole path from /, and ${JSON.stringify(folder)} is not`);
+    return repositoryOf(folder);
+  }
+
+  /**
+   * The issue a creation names, read again with its body and its comments through the person's `gh` in the repository's main
+   * checkout (`issues.ts#readPickedIssue`). The daemon's close ends the read, which comes before the creation makes anything,
+   * so a creation the close ended leaves nothing made (`daemon.ts#Daemon.close`).
+   */
+  private async pickedIssue(folder: string, number: number): Promise<PickedIssue> {
+    return readPickedIssue({ ...this.githubCli(await this.commandEnvironment(), await this.issuesRepository(folder), "read the issue"), ended: this.ending.signal }, number);
+  }
+
+  /**
+   * The steps a creation from an issue takes once its worktree stands, before
+   * anything else of the work item: it makes the work item's branch where
+   * none was picked, named by `worktrees.ts#branchName` from the title and
+   * made by `worktrees.ts#makeBranch`, so the work item owns it; it refuses
+   * a worktree that holds no records root, with a sentence that names the
+   * base or the picked branch; and it writes and commits the issue's record
+   * (`stages-before-build.ts#recordIssue`) under the daemon's bounds of a
+   * commit, with the routing of the route the person chose in the form where
+   * `route` gives one, answered on the day of the creation, and with the
+   * framer and the crafter in its rows where `handedOver` says a hand-over
+   * made it (`chain/routing.ts#routingText`).
+   * It gives the worktree as the work item is stored, with its branch. Where
+   * a step fails, it removes the worktree, with every file the creation wrote
+   * there, and the branch the creation made, a local branch made to track a
+   * remote's among them, and throws what failed: no work item is kept. A
+   * branch the person picked that was theirs stays.
+   */
+  private async recordPicked(place: Worktree, title: string, issue: PickedIssue, route: RouteChoice | null, handedOver = false): Promise<Worktree> {
+    let made: string | null = null;
+    try {
+      let { branch } = place;
+      if (branch === null) {
+        branch = await branchName(place.repo, title, place.worktree);
+        // The name was free a moment ago, inside the queue of changes, and git makes the branch before a post-checkout hook can refuse the switch, so a branch at this name after a failure is the creation's.
+        made = branch;
+        await makeBranch(place.worktree, branch);
+      }
+      if (rootOf(place.worktree) === null) {
+        const [holder, on] = place.branch !== null ? [`the branch ${place.branch}`, place.branch] : place.baseBranch !== null ? [`the base ${place.baseBranch}`, place.baseBranch] : ["the commit the work item starts from", "that commit"];
+        throw new Error(`${holder} holds no records place, and a work item made from an issue keeps the issue's record there: the records place has to stand on ${on} first`);
+      }
+      const now = (this.options.now ?? Date.now)();
+      // The direct route is refused before a creation from an issue reaches here, so a route stands with its destination.
+      const answer: RouteAnswer | null = route === null || route.route === "direct" || route.destination === null ? null : { route: route.route, destination: route.destination, answered: dayOf(now) };
+      await recordIssue(place.worktree, branch, issue, now, this.commitBounds(), answer, handedOver);
+      return { ...place, branch, ownsBranch: place.ownsBranch || made !== null };
+    } catch (error) {
+      await undoCreation(place, made ?? (place.ownsBranch ? place.branch : null), issue.number);
+      throw error;
+    }
+  }
+
+  /**
+   * A creation that hands over its issues in one request: two or more
+   * (`createWorkItem`'s `issues`), or one where the creation says so
+   * (`createWorkItem`'s `handOver`). It reads every issue first, then makes
+   * each work item as a creation from one issue does, named by its issue's
+   * title, on a branch made from that title, from the base the creation
+   * names: every worktree and its records' commit (`recordPicked`) before
+   * any setup copies a path or runs a command. Where a step fails before the
+   * first setup, it removes every worktree and every branch the creation
+   * made, keeps no work item, and throws a sentence that names the issue it
+   * failed at. Each routing names the framer and the crafter. Each work
+   * item is then stored under one request, its setup runs as one creation's
+   * does, and no pane of the creation's kind starts: the work is handed
+   * over, and nobody drives it from a pane. It answers `done` after the
+   * lists that hold the work items, and then starts each work item's chain
+   * (`daemon-chain-start.ts#ChainStartSubject.startHandedOver`).
+   */
+  private async handOver(socket: WebSocket, message: Extract<ClientMessage, { type: "createWorkItem" }>, numbers: readonly number[], route: RouteChoice | null): Promise<void> {
+    const failedAt = async <T>(number: number, step: () => Promise<T>): Promise<T> => {
+      try {
+        return await step();
+      } catch (error) {
+        throw new Error(`Issue #${String(number)} could not be handed over, so no work item was created: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
+    const picked: PickedIssue[] = [];
+    for (const number of numbers) picked.push(await failedAt(number, () => this.pickedIssue(message.repo, number)));
+    const places: { place: Worktree; title: string; number: number }[] = [];
+    try {
+      for (const issue of picked) {
+        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches }));
+        const title = issue.title.trim() || basename(made.worktree);
+        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true)), title, number: issue.number });
+      }
+    } catch (error) {
+      // The last made goes first, so each undo meets the repository as its creation left it.
+      for (const { place, number } of places.reverse()) await undoCreation(place, place.ownsBranch ? place.branch : null, number);
+      throw error;
+    }
+    const request = this.store.newRequest();
+    const stored: Held[] = [];
+    for (const { place, title } of places) {
+      // The included paths are copied, and the command runs only as the form showed it, as for one creation.
+      const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
+      const held = this.store.addWorkItem({ title, ...place }, route, request);
+      this.times.drop([held.item.id]);
+      this.dropGateOutput(held.item.id);
+      stored.push(held);
+      this.readRecords(held.repository);
+      this.record.readRecord(held);
+      await this.readBranch(held);
+      if (this.panes.startSetup(socket, message, held.item.id, place.worktree, setup)?.state !== "running") this.machine.measureWorktree(held.item.id);
+    }
+    this.record.flushTimes();
+    this.broadcastInbox();
+    this.send(socket, { type: "done", requestId: message.requestId });
+    // Nobody drives the work from a pane, so the daemon starts each chain, a judgment of a route left to the orchestrator among its stages.
+    for (const held of stored) this.startHandedOver(held.item.id);
+  }
+}

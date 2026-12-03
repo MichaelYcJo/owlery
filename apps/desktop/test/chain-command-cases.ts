@@ -1,0 +1,79 @@
+// What the cases of the chain command's test files share beside
+// `chain-command-run.ts`: the cleanups each file runs after a case, the work
+// item's directory, a proofer's answer that raises a finding and the fix
+// pass that closes it, the run of a chain to a round through them, and a
+// daemon's turn socket that keeps each stage line the command tells it or
+// keeps the work item's route.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect } from "vitest";
+import type { DestinationChoice, RouteName } from "../src/shared/protocol-route";
+import { MachineTurns } from "../src/daemon/machine-turns";
+import { type RouteLine, type RouteReply, type StageLine, type StoredAnswer, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
+import { closeFinding, commitFix, givenRound, roundRecord } from "./chain-roles";
+import { until } from "./chain-run";
+import { type Cleanups, TODAY } from "./chain-work-item";
+import type { commandOn } from "./chain-command-run";
+
+export const cleanups: Cleanups = [];
+
+/** The directory the command declares for the cases' branch, from the daemon's clock in the cases. */
+export const DIRECTORY = "agentory/threads/1795388700-greet";
+
+export const read = (file: string | undefined): string => readFileSync(file ?? "", "utf8");
+
+/** A round record of the cases' work item, by its path from the repository's top. */
+export const recordOf = (round: number): string => `${DIRECTORY}/trail/rounds/round-${String(round)}.md`;
+
+/** A proofer's answer that raises one finding, and after round 1 confirms the fix of the round before. */
+export const finds = (given: { round: number; heading: string; target: string }): string => roundRecord(given.heading, given.target, [1], given.round === 1 ? [] : [`round-${String(given.round - 1)}#1`]);
+
+/** A fix pass on a round's record: a commit of the fix, and the record's one finding closed `fixed` with it, which no commit holds. */
+export const closesFixed = (repo: string, round: number): void => {
+  closeFinding(repo, recordOf(round), 1, `fixed ${commitFix(repo)}`);
+};
+
+/** Runs the chain through the command to the record of round `last`, each round raising one finding and each fix pass before it, which `owed` hands with no word, closing that finding and recorded by the session. `start` takes `options`. */
+export async function findingTo(on: Awaited<ReturnType<typeof commandOn>>, last: number, options: string[] = []): Promise<void> {
+  await on.said(["start", ...options]);
+  for (let round = 1; ; round += 1) {
+    const owed = await on.said(["owed"]);
+    await on.said(["round", on.answer(`round-${String(round)}.md`, finds(givenRound(read(owed.prompt))))]);
+    if (round === last) return;
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round, open: [1] });
+    closesFixed(on.repo, round);
+    await on.said(["fix-pass", "--by", "the session"]);
+  }
+}
+
+/** A daemon's turn socket in the run folder of the command's repository, which gives each ask its turn and keeps each stage line the command tells it, in the order it read them; `count` waits until it has read that many. */
+export async function stagesTold(on: Awaited<ReturnType<typeof commandOn>>): Promise<{ told: StageLine[]; count: (lines: number) => Promise<StageLine[]> }> {
+  const told: StageLine[] = [];
+  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), (line) => told.push(line));
+  cleanups.push(() => server.close());
+  return { told, count: (lines) => until(() => (told.length >= lines ? told : undefined)) };
+}
+
+/**
+ * A daemon's turn socket in the run folder of the command's repository that
+ * keeps the work item's route as the daemon's store does: it answers `route`
+ * with what `keeper.stored` holds, `stored` to begin with, keeps a pane's
+ * answer once where it holds none, and refuses with `keeper.refuses` where
+ * that names a sentence. `kept` holds each `keep-route` line it read.
+ */
+export async function routesKept(on: Awaited<ReturnType<typeof commandOn>>, stored: StoredAnswer | null = null): Promise<{ kept: RouteLine[]; keeper: { stored: StoredAnswer | null; refuses: string | null } }> {
+  const kept: RouteLine[] = [];
+  const keeper: { stored: StoredAnswer | null; refuses: string | null } = { stored, refuses: null };
+  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), () => {}, {
+    asked: (): RouteReply => (keeper.refuses === null ? { is: "route", stands: keeper.stored } : { is: "refused", why: keeper.refuses }),
+    kept: (line): RouteReply => {
+      kept.push(line);
+      if (keeper.refuses !== null) return { is: "refused", why: keeper.refuses };
+      if (keeper.stored !== null) return { is: "refused", why: "The work item's route stands." };
+      keeper.stored = { route: line.route as RouteName, destination: line.destination as DestinationChoice | null, answered: TODAY, in: "pane" };
+      return { is: "route", stands: keeper.stored };
+    },
+  });
+  cleanups.push(() => server.close());
+  return { kept, keeper };
+}

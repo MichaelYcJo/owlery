@@ -10,7 +10,7 @@
 // pair's grant, which is code.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RoleStage } from "../../shared/protocol";
+import type { RoleStage } from "../../shared/protocol-roles";
 import { grantOf, type RoleGrant } from "../role-grants";
 import type { Stage } from "../workflow";
 
@@ -58,7 +58,7 @@ export type Launch = "session" | "pane";
 /**
  * What a role session's head says of where its commands write, by the place
  * the grant gives them (`RoleGrant.commands`). It names the places the
- * daemon refuses them by name (`Daemon#commandsOf`) and the bundle's root,
+ * daemon refuses them by name (`daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`) and the bundle's root,
  * which the adapter adds, and the terminal device, which the launch grants
  * no role (`claude.ts#sandboxOf`), and leaves the rest to the sandbox.
  */
@@ -66,6 +66,18 @@ const COMMANDS_WRITE: Record<RoleGrant["commands"], string> = {
   worktree: "Write with them only in the worktree your prompt names, in its repository's git folder and in the scratch folder your prompt names: the system refuses their writes to that git folder's hooks and config and to the bundle's root, and refuses them a terminal device.",
   scratch: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
   nowhere: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+};
+
+/**
+ * What a role session's head says of where its file tools write, by the
+ * place the grant gives them (`RoleGrant.writes`), where the head says
+ * more than the tools it names: a grant that writes the frame holds the two
+ * tools that write and lets them write in one folder (`daemon-role-sessions.ts#RoleSessionsSubject.writableOf`).
+ */
+const FILES_WRITE: Record<RoleGrant["writes"], string> = {
+  worktree: "",
+  frame: " Your file tools write only in the `frame/` folder of the work item's directory that your prompt names: the daemon refuses their writes anywhere else, a source file of the worktree among them.",
+  nowhere: "",
 };
 
 /**
@@ -97,7 +109,7 @@ export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "ses
     "",
     launch === "pane"
       ? "You hold, of the tools your definition names, those the session that started you offers, and that session's tools where your definition names none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call."
-      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked. Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
+      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
     "",
     "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
     "",

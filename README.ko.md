@@ -8,13 +8,15 @@
 
 Owlery(아울러리)는 사용자의 저장소에서 IADD를 돌리는 데스크톱 앱입니다. 사람은 이슈 하나에 대한 질문에 한 번 답하고 자리를 비웁니다. 그 뒤로 설계, 구현, 리뷰 회차, 검수가 사람 없이 이어지고, 누구나 GitHub에서 읽을 수 있는 검수가 달린 PR이 돌아옵니다.
 
-**IADD, 곧 Independent AI-Driven Development가 방법론입니다.** 한 줄 문구는 *Zero Self-Approval*, 어떤 AI도 자기 작업을 승인하지 않는다는 것입니다. 작업을 설계하고, 만들고, 검토하고, 검수하는 AI들은 서로 독립되어 있고, 검수자는 자기가 검수하는 것을 하나도 만들지 않았습니다. 검수는 커밋 하나에 묶이고, 검수 뒤에 들어와 마감 기록보다 많이 바꾼 커밋은 PR에 효력을 잃음으로 보입니다. 방법론은 [IADD 명세](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.ko.md)가 정의하고, Owlery가 그것을 어떻게 따르는지는 [docs/iadd.ko.md](docs/iadd.ko.md)가 밝힙니다.
+**IADD, 곧 Independent AI-Driven Development가 방법론입니다.** 한 줄 문구는 *Zero Self-Approval*, 어떤 AI도 자기 작업을 승인하지 않는다는 것입니다. 작업을 설계하고, 만들고, 검토하고, 검수하는 AI들은 서로 독립되어 있고, 검수자는 자기가 검수하는 것을 하나도 만들지 않았습니다. 검수는 커밋 하나에 묶이고, 검수 뒤에 들어와 마감 기록보다 많이 바꾼 커밋은 PR에 효력을 잃음으로 보입니다. 방법론은 [IADD 명세](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.ko.md)가 정의하고, Owlery가 그것을 어떻게 따르는지는 [docs/iadd.ko.md](docs/iadd.ko.md)가 밝힙니다. 방법을 한 페이지로 보려면 [IADD 사이트](https://iadd-workflows.pages.dev/ko/)를 여세요.
 
 **Owlery는 IADD를 돌리는 도구 가운데 하나이고, Owl Chain은 그 기본 워크플로입니다.** Owl Chain은 Owlery가 싣고 관리하는 워크플로입니다. proofer의 리뷰 회차, crafter의 수정 패스, 저장소의 전체 검사(broad gate), 검수자의 판정으로 이어집니다. 지금은 Owl Chain에 있는 저장소의 Claude Code 칸이 그것을 싣고, [로드맵](docs/roadmap.ko.md#마일스톤)의 마일스톤 3에서 사람이 넘긴 이슈에 대해 Owlery의 데몬이 그것을 돌립니다.
 
 owlery는 올빼미가 사는 곳을 뜻합니다. 올빼미는 에이전트입니다. Owlery의 엠블럼은 밀랍 없는 올빼미이고, 붉은 밀랍 위의 올빼미는 검수 표식으로, 창은 합격한 검수의 자리에 그것을 그립니다. 자세한 것은 [docs/name.ko.md](docs/name.ko.md)에 있습니다.
 
 ## 설치
+
+**Owlery는 아직 완성되지 않은 미리보기입니다.** 마일스톤 3의 이슈 맡기기는 만들어지고 테스트를 거쳤지만, 실제 이슈로 처음부터 끝까지 돌려 본 적은 아직 없고, 첫 공개 릴리스 전에 앱의 여러 부분이 바뀝니다. 실패해도 잃을 것이 없는 저장소에서 쓰고, 깨지는 것은 이슈로 올려 주세요.
 
 Owlery는 Apple 실리콘, 곧 M1 칩 이후의 칩을 쓰고 macOS 13 Ventura 이후를 쓰는 Mac에서 돌아갑니다. Intel Mac이나 그보다 이전의 macOS에서는 열리지 않습니다.
 
@@ -25,7 +27,7 @@ Owlery는 Apple 실리콘, 곧 M1 칩 이후의 칩을 쓰고 macOS 13 Ventura �
 빌드가 Apple의 Developer ID 인증서로 서명되기 전까지는 macOS가 처음 열기를 막습니다. 알림은 Apple이 이 앱에 악성 소프트웨어가 있는지 확인할 수 없다고 말하고, 앱을 여는 단추는 보여 주지 않습니다. 알림의 문구는 macOS 버전마다 다릅니다. 앱은 이렇게 엽니다.
 
 4. 시스템 설정을 열고, 개인정보 보호 및 보안을 누른 뒤, 아래로 내립니다.
-5. Owlery에 관한 줄 옆의 "그래도 열기"(영어 화면에서는 "Open Anyway")를 누르고, "열기"로 확인합니다.
+5. Owlery에 관한 줄 옆의 "그래도 열기"(macOS 버전에 따라 "확인 없이 열기", 영어 화면에서는 "Open Anyway")를 누르고, "열기"로 확인합니다.
 
 Owlery는 작업함에서 열립니다. Owlery는 로그인 셸을 거쳐 사용자의 `claude`, `git`, `gh`를 실행합니다. 그래서 셋 다 설치되어 있고, 로그인 셸이 정하는 `PATH`에 있어야 합니다.
 
@@ -46,14 +48,15 @@ pnpm --filter @owlery/desktop start
 
 ## GitHub의 검수 검사
 
-저장소를 연결하면 Owlery는 그 저장소에 워크플로 `.github/workflows/owlery-inspection.yml`을 커밋합니다. 이 워크플로는 PR마다 Owlery의 PR 검사를 돌리고, 검사는 작업이 `agentory/` 아래에 커밋한 기록을 읽습니다. 검사는 판정을 PR의 head 커밋에 `inspection`이라는 이름의 GitHub 검사로 올립니다. 워크플로 자신의 잡 `records`는 `inspection`이 실패하면 실패하고, 통과하거나 중립이면 통과합니다. 앱이 없는 사람도 거기서 판정을 읽고, PR 본문 맨 위의 검수 구역에서도 읽습니다. 검수 구역은 작업의 `inspection.md`에 있는 가장 새 판정 블록을 그대로 옮긴 것입니다. 검수 뒤에 커밋을 올리면 검수가 효력을 잃고, 새 검수가 합격할 때까지 검사가 실패합니다. 검사는 앱과 같은 커밋된 기록을 읽고, 앱이 합격시킨 검수 뒤에 들어온 것은 둘이 똑같이 판정합니다. 앱의 체인이 커밋하지 않은 기록, 곧 손으로 쓰거나 다른 도구가 쓴 기록은 둘이 다르게 판정할 수 있습니다. 합격한 검수와 효력을 잃은 검수의 제목은, 제목이 가리키는 판정 블록마다 `workflow: owl-chain` 줄이 있으면 Owl Chain을 밝히고, 그렇지 않으면 어떤 워크플로도 밝히지 않습니다. 이 줄은 검수를 낸 워크플로를 밝히려고 Owlery가 쓰는 줄입니다.
+저장소를 연결하면 Owlery는 그 저장소에 워크플로 `.github/workflows/owlery-inspection.yml`을 커밋합니다. 이 워크플로는 PR마다 Owlery의 PR 검사를 돌리고, 검사는 작업이 `agentory/` 아래에 커밋한 기록을 읽습니다. 검사는 판정을 PR의 head 커밋에 `inspection`이라는 이름의 GitHub 검사로 올립니다. 워크플로 자신의 잡 `records`는 `inspection`이 실패하면 실패하고, 통과하거나 중립이면 통과합니다. 앱이 없는 사람도 거기서 판정을 읽고, PR 본문 맨 위의 검수 구역에서도 읽습니다. 검수 구역은 작업의 `inspection.md`에 있는 가장 새 판정 블록을 그대로 옮긴 것입니다. 검수 뒤에 커밋을 올리면 검수가 효력을 잃고, 새 검수가 합격할 때까지 검사가 실패합니다. 해결을 git이 만든 베이스 머지는 검수를 그대로 두고, 브랜치와 베이스가 함께 바꿨는데 git이 충돌 없이 머지한 파일도 그렇습니다. 그 머지 뒤에는 머지한 커밋에서 전체 검사가 돌 때까지 검사가 실패합니다. 검사는 앱과 같은 커밋된 기록을 읽고, 앱이 합격시킨 검수 뒤에 들어온 것은 둘이 똑같이 판정합니다. 앱의 체인이 커밋하지 않은 기록, 곧 손으로 쓰거나 다른 도구가 쓴 기록은 둘이 다르게 판정할 수 있습니다. 합격한 검수와 효력을 잃은 검수의 제목은, 제목이 가리키는 판정 블록마다 `workflow: owl-chain` 줄이 있으면 Owl Chain을 밝히고, 그렇지 않으면 어떤 워크플로도 밝히지 않습니다. 이 줄은 검수를 낸 워크플로를 밝히려고 Owlery가 쓰는 줄입니다.
 
 | `inspection`의 결과 | 제목 | 언제 |
 |---|---|---|
 | 통과 | "Cleared by the Owl Chain at"과 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Cleared at"과 검수한 커밋 | head 커밋에 합격한 검수가 있는 ready 상태의 PR, 그리고 ready가 되면 통과할 draft |
-| 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR. 베이스를 머지한 커밋도 검수의 효력을 잃게 합니다 |
+| 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR, 그리고 베이스 머지가 전체 검사의 가장 새 실행을 head 뒤에 남긴 PR. 베이스 머지가 검수 자체의 효력을 잃게 하는 곳은 PR이 여전히 바꾸는 경로 가운데, 머지의 해결이 head의 내용을 바꾼 경로, 곧 머지 커밋이 두 부모를 git이 스스로 머지한 결과와 다른 경로나 검수한 커밋이 갈라진 뒤로 베이스의 내용이 바뀐 경로, PR의 변경을 머지나 브랜치 자신의 커밋이 되돌린 경로, 곧 베이스가 바꾼 적 없는 경로는 갈라진 곳의 내용으로, 베이스가 바꾼 경로는 검수한 커밋이 바꿨던 경우에 한해 베이스의 내용으로 되돌린 경로, 그리고 부모가 둘보다 많은 머지처럼 해결을 읽을 수 없는 머지뿐입니다 |
 | 실패 | "Not cleared: no inspection at the head commit" | head 커밋에 합격한 검수가 없는 ready 상태의 PR |
 | 실패 | "Not cleared: the work item's route takes no inspection" | 같은 PR에서, 합격한 검수가 없는 작업마다 그 `routing.md`의 `Inspection`이 `none`일 때([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)) |
+| 실패 | "The body lacks a screenshot's link" | head 커밋에서 작업의 `screenshots/` 아래 있는 파일 가운데, head 커밋과 같은 그 파일이 든 커밋을 가리키는 링크가 본문에 없는 파일이 있고([docs/design.ko.md](docs/design.ko.md#창을-바꾸는-pr은-스크린샷을-싣습니다)), 검사의 다른 부분은 거절하지 않은 ready 상태의 PR |
 | 실패 | "The records are refused" | 기록이 검사의 다른 부분에서 거절된 ready 상태의 PR |
 | 중립 | "Draft: judged when it is ready" | ready가 되면 거절될 draft |
 | 통과 | "Not judged: no work item is declared" | 작업을 하나도 밝히지 않은 PR |

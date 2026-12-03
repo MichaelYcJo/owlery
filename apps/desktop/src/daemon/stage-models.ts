@@ -1,0 +1,210 @@
+// The model each stage runs on: the person's default of each stage, which the
+// daemon keeps in its run folder, the work item's choice in the `Models` row
+// of its routing, the order of precedence that gives a stage its model, which
+// the daemon's launch and a pane's chain command both call (docs/iadd.md, A
+// workflow as data), and the record of the models the stages ran on, which a
+// recommendation at routing cites. Nothing here knows the `Daemon` class, and
+// the chain command reads the same files from the run folder its environment
+// names.
+import { readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { LedgerEntry } from "../shared/protocol-ledger";
+import { ROLE_STAGES, type RoleStage } from "../shared/protocol-roles";
+import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { ROUTING_FILE } from "./decision-record";
+import { chosenModels, routeRows } from "./routing-declaration";
+import { type Stage, type Workflow, stageFor } from "./workflow";
+import { writeWholeFile } from "./whole-file";
+import { fileAt } from "./commit-reads";
+
+/** The items of a list as a sentence names them: joined by commas, the last by `last`. */
+export function listed(items: readonly string[], last: "and" | "or"): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${last} ${items.at(-1) ?? ""}`;
+}
+
+/** The refusal of a stage that is none of `ROLE_STAGES`, which names the stages. */
+export function noStageSays(stage: unknown): string {
+  return `There is no stage ${JSON.stringify(stage)}: the stages are ${listed(ROLE_STAGES.map(({ stage: name }) => name), "and")}.`;
+}
+
+/** The refusal of a model that is none of `MODEL_CHOICES`, which names the choices. */
+export function noChoiceSays(model: unknown): string {
+  return `A stage runs on ${listed(MODEL_CHOICES, "or")}, and ${JSON.stringify(model)} is none of them.`;
+}
+
+/** The file of the run folder the person's defaults stand in. */
+export const STAGE_MODELS_FILE = "stage-models.json";
+
+/** Where a stage's model came from: the work item's `Models` row, the person's default, the stage's model in its workflow or module file, or the CLI's own default. */
+export type Rung = "routing" | "person" | "workflow" | "cli";
+
+/**
+ * The model a stage runs on: the work item's choice `routed`, then the
+ * person's default `personal`, then the stage's `model`, then null, the
+ * CLI's own default, with the rung it came from.
+ */
+export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null, personal: ModelChoice | null): { model: string | null; from: Rung } {
+  if (routed !== null) return { model: routed, from: "routing" };
+  if (personal !== null) return { model: personal, from: "person" };
+  if (stage.model !== null) return { model: stage.model, from: "workflow" };
+  return { model: null, from: "cli" };
+}
+
+/**
+ * The person's default model of each stage. It is the daemon's state: it
+ * lives in `stage-models.json` in the run folder, as `{"round":"sonnet"}`, one
+ * key for each stage that holds a choice, readable by the user alone, and is
+ * read at the store's start, so the defaults outlive the daemon. Only the
+ * keys of the stages of `ROLE_STAGES` are read, a value that is no choice is
+ * read as no default for its stage, and a file that holds no object, or none,
+ * as no default at all. Given no run folder, the defaults are kept in memory
+ * alone.
+ */
+export class StageModelsStore {
+  private readonly chosen = new Map<StageName, ModelChoice>();
+  private readonly file: string | undefined;
+
+  constructor(runDir: string | undefined) {
+    this.file = runDir === undefined ? undefined : join(runDir, STAGE_MODELS_FILE);
+    if (this.file === undefined) return;
+    let value: unknown;
+    try {
+      value = JSON.parse(readFileSync(this.file, "utf8"));
+    } catch {
+      // No person has chosen here, or the file is not ours.
+      return;
+    }
+    if (typeof value !== "object" || value === null) return;
+    // Only the stages' own keys are read, so a key that names no stage is never taken.
+    for (const { stage } of ROLE_STAGES) {
+      const model = (value as Record<string, unknown>)[stage];
+      if (isModelChoice(model)) this.chosen.set(stage, model);
+    }
+  }
+
+  /** The person's default of a stage, or null where the stage follows its workflow's model. */
+  get(stage: StageName): ModelChoice | null {
+    return this.chosen.get(stage) ?? null;
+  }
+
+  /** Sets a stage's default, or takes it out at null. It is held before it is written, so a write that throws leaves the store with it in memory. */
+  set(stage: StageName, model: ModelChoice | null): void {
+    if (model === null) this.chosen.delete(stage);
+    else this.chosen.set(stage, model);
+    if (this.file === undefined) return;
+    const whole = Object.fromEntries(ROLE_STAGES.flatMap(({ stage: name }) => {
+      const kept = this.chosen.get(name);
+      return kept === undefined ? [] : [[name, kept]];
+    }));
+    writeWholeFile(this.file, JSON.stringify(whole));
+  }
+}
+
+/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, and the stage's model in `workflow`, or null where no workflow was read. */
+export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null): StageModels {
+  return { stages: ROLE_STAGES.map((pair) => ({ pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model })) };
+}
+
+/** One pair of `ROLE_STAGES` with the model it runs on now and the rung that came from, as `modelFor` gives them, which a pane's `models` prints and the judgment of a route is given. */
+export interface StageInForce {
+  role: RoleStage["role"];
+  stage: StageName;
+  model: string | null;
+  from: Rung;
+}
+
+/** Each pair of `ROLE_STAGES` in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, and the stage's model in `workflow`, which is none where no workflow was read. */
+export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null): StageInForce[] {
+  return ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage)) }));
+}
+
+/**
+ * The work item's choice of models, from the `Models` row of its
+ * `routing.md` as the commit `head` holds it, so a row edited and not
+ * committed chooses nothing: none where no row stands, where `directory` is
+ * null and where the head holds no routing that declares a route. It throws
+ * a `ModelsRowRefusal` with the row's sentence where the row does not read
+ * (`routing-declaration.ts#chosenModels`).
+ */
+export async function routedModels(worktree: string, directory: string | null, head: string): Promise<ReadonlyMap<StageName, ModelChoice>> {
+  if (directory === null) return new Map();
+  const route = routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
+  return route === null ? new Map() : chosenModels(route.models);
+}
+
+/** One line of the record of the models the stages ran on: a stage and a model, with what its entries say. `workItems` and `meanRounds` stand on a line of the round alone. */
+export interface ModelLine {
+  stage: StageName;
+  model: string;
+  /** The entries of the stage on the model. */
+  runs: number;
+  /** Those that failed or were stopped. */
+  stopped: number;
+  /** The mean cost in US dollars of those whose usage carried a cost, to four places, or null where none did. */
+  meanCostUsd: number | null;
+  /** Whether a cost the mean counts was converted at API prices. */
+  converted: boolean;
+  /** The work items every round entry of which names the model. */
+  workItems?: number;
+  /** The mean of their highest round, to two places, or null where no work item is counted. */
+  meanRounds?: number | null;
+}
+
+/** A number to the places given. */
+const placed = (value: number, places: number): number => Math.round(value * 10 ** places) / 10 ** places;
+
+/**
+ * The record a recommendation of a model cites, from the ledger's entries:
+ * one line for each stage of `ROLE_STAGES` and model an entry names, the
+ * stages in that order and each stage's models in the order the entries
+ * first name them, and how many entries of a stage named no model, which no
+ * line counts. An entry of the broad gate, and one that names no stage, is
+ * no stage's. For the round, a work item counts for a model where every one
+ * of its round entries names it, and its highest round is the highest round
+ * of a chain's stage its entries name.
+ */
+export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLine[]; unnamed: number } {
+  const staged = entries.flatMap((entry) => (entry.stage !== null && entry.stage.role !== null && isStageName(entry.stage.stage) ? [{ entry, stage: entry.stage.stage }] : []));
+  const unnamed = staged.filter(({ entry }) => (entry.model ?? null) === null).length;
+  const record = ROLE_STAGES.flatMap(({ stage }) => {
+    const ofStage = staged.filter((each) => each.stage === stage).map(({ entry }) => entry);
+    const models = [...new Set(ofStage.flatMap(({ model }) => (model === undefined || model === null ? [] : [model])))];
+    return models.map((model): ModelLine => {
+      const ran = ofStage.filter((entry) => entry.model === model);
+      const costed = ran.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
+      const line: ModelLine = {
+        stage,
+        model,
+        runs: ran.length,
+        stopped: ran.filter((entry) => entry.state === "failed" || entry.stopped !== null).length,
+        meanCostUsd: costed.length === 0 ? null : placed(costed.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0) / costed.length, 4),
+        converted: costed.some(({ converted }) => converted),
+      };
+      if (stage !== "round") return line;
+      const highest = [...new Set(ran.map(({ workItemId }) => workItemId))]
+        .filter((workItemId) => ofStage.every((entry) => entry.workItemId !== workItemId || entry.model === model))
+        .map((workItemId) => Math.max(0, ...ofStage.flatMap((entry) => (entry.workItemId === workItemId && entry.chain !== null ? [entry.chain.round] : []))));
+      return { ...line, workItems: highest.length, meanRounds: highest.length === 0 ? null : placed(highest.reduce((sum, round) => sum + round, 0) / highest.length, 2) };
+    });
+  });
+  return { record, unnamed };
+}
+
+/** What the orchestrator's judgment of a route is given to recommend a model from: each pair of `ROLE_STAGES` with its model in force, and the record of the models the stages ran on (`modelRecord`). */
+export interface RouteModels {
+  stages: readonly StageInForce[];
+  record: readonly ModelLine[];
+  unnamed: number;
+}
+
+/** A cost in US dollars, as a line of the record says it. */
+const dollars = (value: number): string => `$${value.toFixed(2)}`;
+
+/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost, and for the round, the work items that ran every round on the model and their mean rounds. */
+export function recordSays(line: ModelLine): string {
+  const runs = `${String(line.runs)} ${line.runs === 1 ? "run" : "runs"}, ${String(line.stopped)} failed or stopped`;
+  const cost = line.meanCostUsd === null ? "no cost reported" : `a mean cost of ${dollars(line.meanCostUsd)}${line.converted ? ", converted at API prices" : ""}`;
+  const counted = line.workItems ?? 0;
+  const rounds = line.stage !== "round" ? "" : counted === 0 || line.meanRounds === undefined || line.meanRounds === null ? "; no work item ran every round on it" : `; ${String(counted)} ${counted === 1 ? "work item" : "work items"} ran every round on it, ${String(line.meanRounds)} rounds on average`;
+  return `\`${line.stage}\` on \`${line.model}\`: ${runs}, ${cost}${rounds}`;
+}

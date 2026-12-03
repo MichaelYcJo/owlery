@@ -21,8 +21,9 @@ except `agentory/`, the records root `skills/implement/SKILL.md` *Document
 layout — two roots, three lifetimes* places. `agentory/` is that root's name in
 every text this plugin ships, except where a text says an `agentory/` is the
 project's own or that its `README.md` does not open with the marker: that is
-the directory named `agentory`. The root has one name, and the same marker,
-`lib/optin.py#MARKER`, as the first line of its `README.md`, tells it.
+the directory named `agentory`. The root has one name, and the same marker
+tells it: the first line of its `README.md` reads
+`# What IADD keeps in agentory/`.
 
 ## The first value: efficient development through the AgenticSeal process
 
@@ -89,10 +90,21 @@ none.
 **Asking a person is the most expensive step.** Between two designs that
 catch the same defect, the one that stops to ask a person costs more, and
 the design that asks argues why its question is worth that cost. Whatever
-needs a person is asked once, together, before the first edit of the
-person's request, for every issue it names, as
-`skills/implement/orchestration.md` *Orchestrator: what needs a person is
-asked in one batch, before the first edit* states with its reasoning.
+needs a person is asked once, together, in the work item's batch that
+Owlery asks before the first edit of the person's request, for every work
+item the request hands over. A pane's session asks at its start only what
+`skills/inspection/SKILL.md` *The route, before the first edit* names: the
+route where none stands, and with it the question of the stages' models. A
+question that arises after the batch is first decided from the code and the
+policy, as `agents/orchestrator.md` *A question is first decided from the
+code and the policy* states.
+
+**A role session takes no action that leaves the machine.** A
+deployment, a publication, a write to an outside service, a message sent
+and a push are prepared and left for the person as a `leaves:` block of
+the session's answer, which Owlery writes as a step of the work item while
+the work goes on. Owlery's own acts stay its own: the push of the work
+item's branch, the pull request, and a merge the person delegated.
 
 **Judgment is not licence to skip a party.** A few invariants hold the chain
 and are not open to judgment. Each names what it protects and is held by a
@@ -101,15 +113,14 @@ one of those protections, is guidance.
 
 | Invariant | What it protects | Held by |
 |---|---|---|
-| No review without a build | a round reads a committed tree and its record names the commit | `skills/code-review/scripts/chain_check.py`'s records arm: every record carries one `target:` line, and HEAD descends from the last record's commit and from every `fixed` commit |
-| No fix that no round reads | every change after the last round is read by a round, or by the inspector where it touched the work item's records alone and each finding it closed is located in those records alone | the same check: the last record is at HEAD or only the work item's records follow it, and every `fixed` or `rejected` finding is named by the next record |
-| No inspection without the broad run at HEAD | the inspector clears a tree the command in the repository's `Broad gate` key of `agentory/config.json` passed at HEAD | Owlery's order owes the inspector's stage only where the newest run of `trail/gate.md` holds at the branch's head, and Owlery writes no verdict where the head moved (`agents/inspector.md` *Owlery holds that the gate passed on the audited commit*); the same check's broad gate arm |
+| No review without a build | a round reads a committed tree and its record names the commit | the pull request check's records arm: every record carries one `target:` line, and HEAD descends from the last record's commit and from every `fixed` commit |
+| No fix that no round reads | every change after the last round is read by a round, or by the inspector where it touched the work item's records alone and each finding it closed is located in those records alone, or where it is small by the count of `Small change` in `agentory/config.json` and the inspector's verdict confirms each close it made, read as a verifying round reads one and against the two judged clauses of a small change | the same check: the last record is at HEAD or only the work item's records follow it, or the commits after it are small by count and the newest verdict block holds a `confirms:` line for each `fixed` finding of the last record but a records-only fix, one located in the records alone whose `fixed` commit touched them alone; every other `fixed` finding, and every `rejected` one, is named by the next record |
+| No inspection without the broad run at the gate's input | the inspector clears a tree that, at every path of the gate's input, is the tree the command in the repository's `Broad gate` key of `agentory/config.json` passed on, the input being what `Check inputs` of that file names | Owlery's order owes the inspector's stage only where the newest run of `trail/gate.md` holds at the branch's head, where no path of the gate's input differs since its commit, and Owlery writes no verdict where the head moved (`agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input*); the same check's broad gate arm |
 | No pull request without a cleared inspection | nothing reaches the base that the last independent party did not clear | the same check's inspection arm: a ready pull request fails without `Verdict: cleared` at HEAD; and its body arm: a ready pull request fails where its body's inspection section, which Owlery composes, holds a verdict block other than the newest of the work item's `inspection.md` at HEAD |
 
 The check refuses only a ready pull request, where its GitHub Actions
 workflow is installed; before the pull request, and in local mode, the four
-rows are held by Owlery's order of the stages and by the orchestrator keeping
-the section AgenticSeal's `skills/code-review/orchestration.md` names *Orchestrator: the pull request opens once the sealer seals*.
+rows are held by Owlery's order of the stages.
 
 ## The rule a mechanism is kept against
 

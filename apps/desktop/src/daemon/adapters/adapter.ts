@@ -3,7 +3,8 @@
 // adapter reports names its vendor (docs/architecture.md, "Agent adapters" and
 // "Rules that keep it portable").
 
-import type { RoleStage, Usage } from "../../shared/protocol";
+import type { Usage } from "../../shared/protocol-ledger";
+import type { RoleStage } from "../../shared/protocol-roles";
 
 /** What a call does, as its adapter reads it: it reads or writes the file at a path, runs a command, or does something else. */
 export type PermissionAction = "read" | "write" | "run" | "other";
@@ -48,6 +49,7 @@ export interface RoleStart {
   refresh?: true;
   commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[] };
   scratch?: string;
+  model?: string | null;
 }
 
 export interface RoleAdapter {
@@ -77,7 +79,11 @@ export interface RoleAdapter {
    * the session's config folder; one that cannot, or that is given a role
    * with no `commands`, starts no session. `scratch`, which the daemon gives
    * where the role's commands write in a scratch folder of the session's
-   * own, is that folder, which the session's file tools reach as well. The promise
+   * own, is that folder, which the session's file tools reach as well.
+   * `model`, which the daemon gives with a role where the order of
+   * precedence names one (`stage-models.ts#modelFor`), is the model the
+   * session is launched on, and null the agent's own default; absent, the
+   * adapter launches the role on the model its stage names. The promise
    * rejects, with a message a person can read, where no session started.
    */
   start(options: RoleStart, listener: (event: RoleEvent) => void): Promise<RoleRun>;
@@ -135,10 +141,12 @@ export interface LoginCommand {
 export interface AccountLogins {
   /**
    * Gives a folder the daemon made for an account what belongs to the person
-   * in the agent's default login, as the adapter's agent shares it, and adds
-   * only what the folder lacks. It writes nothing into the default login's
-   * folder, does nothing while the adapter has not found that folder, and
-   * does not throw: a name it cannot give stays missing until the next call.
+   * in the agent's default login, as the adapter's agent shares it, such as
+   * the person's own files or an answer the person gave the agent once, and
+   * adds only what the folder lacks. It writes nothing into the default
+   * login's folder, does nothing while the adapter has not found that
+   * folder, and does not throw: what it cannot give stays missing until the
+   * next call.
    */
   furnish(folder: string): void;
   /** The process of a pane in which the person signs the folder in, through the agent's own sign-in. It rejects, with a sentence a person reads, where the adapter cannot find its agent. */

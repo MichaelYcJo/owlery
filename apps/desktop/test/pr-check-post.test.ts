@@ -1,0 +1,277 @@
+// layer: pty
+// The pull request check's post (`pr-check/`): the check `inspection` that a
+// run with `--post` posts on the payload's head commit, to a server on the
+// loopback address in GitHub's place, with its conclusion and its title for
+// a cleared, a lapsed and a missing inspection and for a route that takes
+// none, and the run's exit where GitHub refuses the post.
+import { afterEach, describe, expect, it } from "vitest";
+import { git } from "./repositories";
+import { world } from "./worlds";
+import { bodySection, cleanups, clearedBuild, commitAll, DAEMONS_LINES, gated, inspected, mergeMain, posting, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, type Sent, server, write } from "./pr-check-cases";
+
+runsTheCheck(__filename);
+
+// Each run of the check starts Python and its git, which takes seconds while the rest of the suite runs beside it.
+describe("the pull request check", { timeout: 30_000 }, () => {
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  });
+
+  // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
+  const rootedWork = world(rootedBuild);
+  const reviewedWork = world(() => reviewedBuild());
+  const clearedWork = world(() => clearedBuild());
+
+  /** A copy of the repository `rootedBuild` builds. */
+  const rootedRepository = (): Promise<{ base: string; repo: string }> => rootedWork.copy(cleanups);
+
+  /** A copy of the branch `reviewedBuild` builds. */
+  const reviewed = (): Promise<{ base: string; repo: string; gate: string }> => reviewedWork.copy(cleanups);
+
+  /** A copy of the branch `clearedBuild` builds. */
+  const clearedBranch = (): Promise<{ base: string; repo: string; gate: string; block: string[] }> => clearedWork.copy(cleanups);
+
+  it("posts its verdict with --post as the check `inspection` on the payload's head commit, one request a run: success titled with the cleared commit and the owl chain that wrote its verdict block, failure where the head has no inspection or other records are refused, neutral for a draft that would be refused, success for a pull request that declares no work item, and failure where the check could not run; the job's exit stays the check's", async () => {
+    const { url, sent } = await server();
+    const env = posting(url);
+    const last = (): Sent["body"] | undefined => sent.at(-1)?.body;
+
+    const made = await clearedBranch();
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    const cleared = await run(made, { body: null, args: ["--post"], env });
+    expect(cleared.exit, cleared.output).toBe(0);
+    expect(sent.map((request) => [request.method, request.url, request.authorization, request.accept])).toEqual([["POST", "/repos/owner/project/check-runs", "Bearer t0ken", "application/vnd.github+json"]]);
+    expect(last()).toMatchObject({ name: "inspection", head_sha: head, status: "completed", conclusion: "success", output: { title: `Cleared by the Owl Chain at ${made.gate.slice(0, 7)}` } });
+    expect(last()?.output.summary).toContain(["```iadd", ...made.block, "```"].join("\n"));
+    expect(cleared.output).toContain(`chain-check: posted \`inspection\`, success: Cleared by the Owl Chain at ${made.gate.slice(0, 7)}\n`);
+
+    // The inspection stands, and the body's section names another commit: the body arm alone refuses.
+    const base = git(made.repo, "rev-parse", "main").trim();
+    const other = await run(made, { body: bodySection(`target: ${base} against main`, ...made.block.slice(1)).join("\n"), args: ["--post"], env });
+    expect(other.exit).toBe(1);
+    expect(last()).toMatchObject({ head_sha: head, conclusion: "failure", output: { title: "The records are refused" } });
+    expect(last()?.output.summary).toContain(`- agentory/threads/1-x:0  the pull request's body, line 7: the section's verdict block holds \`target: ${base} against main\``);
+
+    const uninspected = await reviewed();
+    gated(uninspected);
+    const none = await run(uninspected, { args: ["--post"], env });
+    expect(none.exit).toBe(1);
+    expect(last()).toMatchObject({ head_sha: git(uninspected.repo, "rev-parse", "HEAD").trim(), conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+    expect(last()?.output.summary).toContain("- agentory/threads/1-x/inspection.md:0  git carries no inspection file");
+
+    const draft = await run(uninspected, { draft: true, args: ["--post"], env });
+    expect(draft.exit).toBe(0);
+    expect(last()).toMatchObject({ conclusion: "neutral", output: { title: "Draft: judged when it is ready" } });
+    expect(last()?.output.summary).toContain("- agentory/threads/1-x/inspection.md:0  git carries no inspection file");
+
+    const outside = await rootedRepository();
+    git(outside.repo, "checkout", "--quiet", "-b", "outside");
+    write(outside.repo, "x", "x\n");
+    commitAll(outside.repo, "an outside contributor's change");
+    const undeclared = await run(outside, { args: ["--post"], env });
+    expect(undeclared.exit).toBe(0);
+    expect(last()).toMatchObject({ conclusion: "success", output: { title: "Not judged: no work item is declared" } });
+
+    const broken = await run(made, { baseline: "no-such-branch", args: ["--post"], env });
+    expect(broken.exit).toBe(2);
+    expect(last()).toMatchObject({ head_sha: head, conclusion: "failure", output: { title: "The inspection check could not run" } });
+    expect(sent).toHaveLength(6);
+  }, 60_000);
+
+  it("keeps its exit code where GitHub refuses the post and prints one notice with GitHub's status, and sends nothing without --post, without GITHUB_TOKEN, under --worktree or under --inspecting", async () => {
+    const refusing = await server(403);
+    const made = await clearedBranch();
+    const uninspected = await reviewed();
+    for (const [branch, exit] of [[made, 0], [uninspected, 1]] as const) {
+      const answer = await run(branch, { body: null, args: ["--post"], env: posting(refusing.url) });
+      expect(answer.exit, answer.output).toBe(exit);
+      expect(answer.output.split("`inspection` was not posted: GitHub answered 403")).toHaveLength(2);
+    }
+    expect(refusing.sent).toHaveLength(2);
+
+    const quiet = await server();
+    const { GITHUB_TOKEN: _token, ...tokenless } = posting(quiet.url);
+    expect((await run(made, { body: null, env: posting(quiet.url) })).exit).toBe(0);
+    const noToken = await run(made, { body: null, args: ["--post"], env: tokenless });
+    expect(noToken.exit).toBe(0);
+    expect(noToken.output).toContain("`inspection` was not posted: the environment holds no `GITHUB_TOKEN`");
+    // The working tree is not what CI posts on, and the broad gate's own run comes before the inspection.
+    for (const [flag, why] of [["--worktree", "--worktree reads the working tree, and CI posts the check from HEAD"], ["--inspecting", "--inspecting runs before the inspector writes `inspection.md`"]] as const) {
+      expect((await run(made, { body: null, args: ["--post", flag], env: posting(quiet.url) })).output).toContain(`\`inspection\` was not posted: ${why}\n`);
+    }
+    expect(quiet.sent).toEqual([]);
+  }, 60_000);
+
+  it("posts a ready pull request whose inspection a later commit lapsed as a failure titled with the lapsed inspection and its cleared commit, naming the Owl Chain where each lapsed verdict block holds `workflow: owl-chain` and no workflow where one holds none, though it holds a `rules:` line, also where the commit after the inspection was taken back and the inspection arm refuses nothing, posts the same head as a draft as neutral, keeps the title of no inspection for a head with no inspection and for one whose newest verdict is withheld, which no later commit lapses, and titles as lapsed an inspection whose commit HEAD does not descend from or the repository cannot resolve", async () => {
+    const { url, sent } = await server();
+    const env = posting(url);
+    const last = (): Sent["body"] | undefined => sent.at(-1)?.body;
+    const LAPSED = (gate: string): string => `Inspection of the Owl Chain lapsed: a commit landed after ${gate.slice(0, 7)}`;
+
+    const changed = await clearedBranch();
+    write(changed.repo, "x", "x, changed\n");
+    commitAll(changed.repo, "fix: x", "1-x");
+    const lapsed = await run(changed, { body: null, args: ["--post"], env });
+    expect(lapsed.exit, lapsed.output).toBe(1);
+    expect(last()).toMatchObject({ head_sha: git(changed.repo, "rev-parse", "HEAD").trim(), conclusion: "failure", output: { title: LAPSED(changed.gate) } });
+    expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection lapsed: \`x\` changed after the cleared commit \`${changed.gate.slice(0, 7)}\``);
+    expect(lapsed.output).toContain(`chain-check: posted \`inspection\`, failure: ${LAPSED(changed.gate)}\n`);
+
+    // A verdict block that names no workflow is not the Owl Chain's, though it holds Owlery's `rules:` line, so the title of its lapsed inspection names no workflow.
+    const unnamed = await reviewed();
+    gated(unnamed);
+    inspected(unnamed, section(1, unnamed.gate, ...DAEMONS_LINES.slice(0, 4)));
+    write(unnamed.repo, "x", "x, changed\n");
+    commitAll(unnamed.repo, "fix: x", "1-x");
+    expect((await run(unnamed, { body: null, args: ["--post"], env })).exit).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: `Inspection lapsed: a commit landed after ${unnamed.gate.slice(0, 7)}` } });
+    // A verdict block with none of the daemon's lines is not the Owl Chain's either.
+    const plugins = await reviewed();
+    gated(plugins);
+    inspected(plugins, section(1, plugins.gate));
+    write(plugins.repo, "x", "x, changed\n");
+    commitAll(plugins.repo, "fix: x", "1-x");
+    expect((await run(plugins, { body: null, args: ["--post"], env })).exit).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: `Inspection lapsed: a commit landed after ${plugins.gate.slice(0, 7)}` } });
+    // Nor where one of two lapsed inspections is the owl chain's: a second work item on the branch, cleared at the same commit by a block with no `rules:` line.
+    const two = await clearedBranch();
+    write(two.repo, "agentory/threads/2-y/routing.md", routing("2-y", "feature"));
+    write(two.repo, "agentory/threads/2-y/trail/gate.md", ["# Broad gate: 2-y", "", "```iadd", `run: ${two.gate} against ${git(two.repo, "rev-parse", "main").trim()}`, "```", ""].join("\n"));
+    write(two.repo, "agentory/threads/2-y/inspection.md", ["# Inspection: 2-y", "", section(1, two.gate)].join("\n"));
+    commitAll(two.repo, "chore: record the second work item's inspection", "2-y");
+    write(two.repo, "x", "x, changed\n");
+    commitAll(two.repo, "fix: x", "1-x");
+    const both = await run(two, { body: null, args: ["--post"], env });
+    expect(both.exit).toBe(1);
+    expect(both.output).toContain("agentory/threads/2-y/inspection.md:0  the inspection lapsed");
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: `Inspection lapsed: a commit landed after ${two.gate.slice(0, 7)}` } });
+
+    // The tree at the head is the cleared tree, and the gate arm reads the two commits after the inspection.
+    const back = await clearedBranch();
+    write(back.repo, "x", "x, changed\n");
+    commitAll(back.repo, "fix: x", "1-x");
+    write(back.repo, "x", "x\n");
+    commitAll(back.repo, "revert: x", "1-x");
+    const taken = await run(back, { body: null, args: ["--post"], env });
+    expect(taken.exit, taken.output).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: LAPSED(back.gate) } });
+    expect(last()?.output.summary).not.toContain("inspection.md:");
+    // The two commits change `x` by one line each and leave the tree as it was, so the commits after the record are small by count, and the rounds arm refuses nothing (#579).
+    expect(last()?.output.summary).not.toContain("trail/rounds/round-1.md");
+
+    const draft = await run(changed, { draft: true, body: null, args: ["--post"], env });
+    expect(draft.exit).toBe(0);
+    expect(last()).toMatchObject({ conclusion: "neutral", output: { title: "Draft: judged when it is ready" } });
+
+    const uninspected = await reviewed();
+    gated(uninspected);
+    expect((await run(uninspected, { body: null, args: ["--post"], env })).exit).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+    // A withheld verdict is no inspection, so a commit after it lapses none.
+    const withheld = await reviewed();
+    gated(withheld);
+    inspected(withheld, section(1, withheld.gate, ...DAEMONS_LINES).replace("Verdict: cleared", "Verdict: withheld reason: x"));
+    write(withheld.repo, "x", "x, changed\n");
+    commitAll(withheld.repo, "fix: x", "1-x");
+    expect((await run(withheld, { body: null, args: ["--post"], env })).exit).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+    expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection is behind HEAD: \`x\` changed after the commit it names, \`${withheld.gate.slice(0, 7)}\`, outside the closing records\n`);
+    expect(last()?.output.summary).not.toContain("the inspection lapsed");
+    // A withheld verdict and a merge of the base after it that keeps the branch's tree over the base's change of `README.md`: no inspection lapsed, and the arm names the path whose content on the base the head does not hold.
+    const withheldMerged = await reviewed();
+    gated(withheldMerged);
+    inspected(withheldMerged, section(1, withheldMerged.gate, ...DAEMONS_LINES).replace("Verdict: cleared", "Verdict: withheld reason: x"));
+    mergeMain(withheldMerged.repo, (repo) => write(repo, "README.md", "a repository, changed on the base\n"), ["-s", "ours"]);
+    expect((await run(withheldMerged, { body: null, args: ["--post"], env })).exit).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+    expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection is behind HEAD: the base's \`README.md\` changed after the commit it names, \`${withheldMerged.gate.slice(0, 7)}\`, forked from it, and HEAD does not hold the base's content there\n`);
+
+    // An inspection whose commit HEAD does not descend from, and one whose commit the repository does not hold, have lapsed, as the daemon reads them.
+    const off = await reviewed();
+    gated(off);
+    git(off.repo, "checkout", "--quiet", "-b", "aside", "main");
+    write(off.repo, "aside.txt", "Aside\n");
+    commitAll(off.repo, "feat: aside");
+    const aside = git(off.repo, "rev-parse", "HEAD").trim();
+    git(off.repo, "checkout", "--quiet", "feature");
+    inspected(off, section(1, aside, ...DAEMONS_LINES));
+    expect((await run(off, { body: null, args: ["--post"], env })).exit).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: LAPSED(aside) } });
+    expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection lapsed: HEAD does not descend from the cleared commit \`${aside.slice(0, 7)}\`; a new inspection is owed at HEAD`);
+    const nowhere = await reviewed();
+    gated(nowhere);
+    inspected(nowhere, section(1, "d".repeat(40), ...DAEMONS_LINES));
+    expect((await run(nowhere, { body: null, args: ["--post"], env })).exit).toBe(1);
+    expect(last()).toMatchObject({ conclusion: "failure", output: { title: LAPSED("d".repeat(40)) } });
+    expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection lapsed: this repository cannot resolve the cleared commit \`${"d".repeat(40)}\`; a new inspection is owed at HEAD`);
+    expect(sent).toHaveLength(11);
+  }, 60_000);
+
+  /** Commits the work item's `routing.md` with the row `Inspection` answered so, beside its other rows. */
+  const routedWith = (made: { repo: string }, item: string, answer: string): void => {
+    write(made.repo, `agentory/threads/${item}/routing.md`, routing(item, "feature").replace("| Automation | yes |", `| Automation | yes |\n| Inspection | ${answer} |`));
+    commitAll(made.repo, `docs: route ${item} with the inspection answered ${answer}`, item);
+  };
+
+  it("posts a ready pull request whose one work item's route takes no inspection, and whose rounds hold with no inspection, as a failure titled with the route", async () => {
+    const { url, sent } = await server();
+    const made = await reviewed();
+    routedWith(made, "1-x", "none");
+    const failed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+    expect(failed.exit, failed.output).toBe(1);
+    expect(sent.at(-1)?.body).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: the work item's route takes no inspection" } });
+    expect(failed.output).toContain("agentory/threads/1-x/inspection.md:0  git carries no inspection file");
+  });
+
+  it("keeps the title of no inspection for the same branch where its routing answers `Inspection` with `the inspector`, or with an answer outside the row's two", async () => {
+    const { url, sent } = await server();
+    for (const answer of ["the inspector", "None"]) {
+      const made = await reviewed();
+      routedWith(made, "1-x", answer);
+      expect((await run(made, { body: null, args: ["--post"], env: posting(url) })).exit).toBe(1);
+      expect(sent.at(-1)?.body, answer).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+    }
+  });
+
+  it("keeps the title of no inspection where one of two judged work items with no inspection takes none by its route and the other takes one", async () => {
+    const { url, sent } = await server();
+    const made = await reviewed();
+    routedWith(made, "1-x", "none");
+    write(made.repo, "agentory/threads/2-y/routing.md", routing("2-y", "feature"));
+    commitAll(made.repo, "docs: route the second work item", "2-y");
+    const failed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+    expect(failed.exit).toBe(1);
+    expect(failed.output).toContain("agentory/threads/2-y/inspection.md:0  git carries no inspection file");
+    expect(sent.at(-1)?.body).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
+  });
+
+  it("passes the records the AgenticSeal plugin's process leaves, each commit in them short, as a ready pull request whose body the plugin composed with no inspection section, and posts it as cleared at the verdict's commit: a routing that names a framer and a crafter, a design whose rule changes are none and that ends with the framer's mark, its plan, a round, the gate's run, and a verdict block of a target and a verdict alone", async () => {
+    const { url, sent } = await server();
+    const made = await rootedRepository();
+    const base = git(made.repo, "rev-parse", "--short=7", "main").trim();
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "agentory/threads/1-x/routing.md", routing("1-x", "feature", "framer", "crafter"));
+    commitAll(made.repo, "docs: route the 1-x work item", "1-x");
+    write(made.repo, "agentory/threads/1-x/frame/design.md", ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- nothing", "  why: The work states no rule.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-24 by framer, before the build.", ""].join("\n"));
+    write(made.repo, "agentory/threads/1-x/frame/plan.md", ["# Implementation Plan: x (#1)", "", "## Phases", "", "| Phase | Delivers | Verified by | Status |", "|---|---|---|---|", "| 1 | x | Scenario 1 | |", ""].join("\n"));
+    commitAll(made.repo, "docs: frame the 1-x work item", "1-x");
+    write(made.repo, "x", "x\n");
+    commitAll(made.repo, "feat: x", "1-x");
+    const built = git(made.repo, "rev-parse", "--short=7", "HEAD").trim();
+    write(made.repo, "agentory/threads/1-x/trail/rounds/round-1.md", ["# Review round 1: 1-x", "", "```iadd", `target: ${built} against ${base}`, "```", "", "The round read the diff whole.", "", "## Findings", "", "## Confirmations", ""].join("\n"));
+    commitAll(made.repo, "chore: record review round 1", "1-x");
+    const gate = git(made.repo, "rev-parse", "--short=7", "HEAD").trim();
+    write(made.repo, "agentory/threads/1-x/trail/gate.md", ["# 1-x — broad gate", "", "```iadd", `run: ${gate} against ${base}`, "```", ""].join("\n"));
+    commitAll(made.repo, "chore: record the broad gate's run", "1-x");
+    const inspection = ["# Inspection: 1-x", "", `Audited at \`${gate}\` against the base \`main\`, resolved to \`${base}\`.`, "", "## The parties", "", "| Party | Says | Agrees with | Disagrees with |", "|---|---|---|---|", "| The design | x | the diff | none |", "", "```iadd", `target: ${gate} against ${base}`, "Verdict: cleared", "```", ""];
+    write(made.repo, "agentory/threads/1-x/inspection.md", inspection.join("\n"));
+    commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
+    const body = ["x holds one line.", "", "## From the records", "", "## Broad gate", "", "From `trail/gate.md`.", "", "```iadd", `run: ${gate} against ${base}`, "```", ""].join("\n");
+
+    const passed = await run(made, { body, args: ["--post"], env: posting(url) });
+    expect(passed.exit, passed.output).toBe(0);
+    expect(passed.output).toContain("not read: an inspection section in the pull request's body, since it holds no `<!-- owlery:inspection -->` line and no `<!-- /owlery:inspection -->` line");
+    expect(passed.output).not.toContain("agentory/threads/1-x/");
+    expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${gate}` } }]);
+  }, 60_000);
+});

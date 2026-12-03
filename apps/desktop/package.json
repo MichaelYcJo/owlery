@@ -1,6 +1,6 @@
 {
   "name": "@owlery/desktop",
-  "version": "0.2.2",
+  "version": "0.3.3",
   "private": true,
   "description": "The Owlery desktop app",
   "license": "Apache-2.0",
@@ -23,7 +23,15 @@
     "role:refusal": "OWLERY_ROLE_REFUSAL=1 node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:refusal:inspector": "OWLERY_ROLE_REFUSAL=inspector node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:refusal:crafter": "OWLERY_ROLE_REFUSAL=crafter node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:refusal:crafter:build": "OWLERY_ROLE_REFUSAL=crafter-build node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:refusal:framer": "OWLERY_ROLE_REFUSAL=framer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:run:framer": "OWLERY_ROLE_RUN=framer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:run:crafter": "OWLERY_ROLE_RUN=crafter node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:run:cut": "OWLERY_ROLE_RUN=cut node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:run:proofer": "OWLERY_ROLE_RUN=proofer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "pane:run": "OWLERY_PANE_RUN=1 node scripts/test-in-electron.mjs test/pane-session.test.ts",
+    "pane:memory": "OWLERY_PANE_MEMORY=1 node scripts/test-in-electron.mjs test/pane-memory.test.ts --reporter=default",
+    "pane:first-start": "OWLERY_PANE_FIRST_START=1 node scripts/test-in-electron.mjs test/pane-first-start.test.ts --reporter=default",
     "settle": "node scripts/settle.mjs",
     "screenshots": "OWLERY_SCREENSHOTS=1 node scripts/test-in-electron.mjs test/screenshots.test.ts"
   },

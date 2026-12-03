@@ -7,9 +7,9 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { earlierRunSays, endedWith } from "../src/daemon/chain";
+import { earlierRunSays, endedWith } from "../src/daemon/chain/says";
 import { gateText } from "../src/daemon/inspection-records";
-import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, ROUND_RECORD, RULING_BLOCK, RUN_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
 
 const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
 
@@ -100,11 +100,18 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "a fence run after a tag left open and a comment's closer", text: `prose <span\nmore -->\n${F}a\`b\n`, blocks: 0, refusals: [3], notices: [] },
 ];
 
+/** The six values a finding's `kind:` line takes, each as AgenticSeal 0.45.0's reader spells it. */
+const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"];
+/** What both readers say of a `kind:` line whose value is none of the six, and of a `recurs:` line of another shape: AgenticSeal 0.45.0's sentences. */
+const KIND_SAYS = "a kind is one of `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect` or `acted-on record`, written exactly so";
+const RECURS_SAYS = "it names the earlier finding whose unit this one stands in, so the reference is `round-<N>#<n>`";
+
 /**
  * Each fixture of a round record's four kinds with what both readers return
- * of it, as `FIXTURES` gives it for the verdict kind and the run kind.
+ * of it, as `FIXTURES` gives it for the verdict kind and the run kind, and
+ * where `why` is given, the sentence of each refusal.
  */
-const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: number[]; notices: number[] }[] = [
+const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: number[]; notices: number[]; why?: string[] }[] = [
   { name: "a round block that names a base", text: fenced("target: 0123abc against release/v0.0.2"), blocks: 1, refusals: [], notices: [] },
   { name: "a round block of a verifying round, with its original", text: fenced("target: 0123abc, fixes 89abcde..0123abc", "original: 89abcde"), blocks: 1, refusals: [], notices: [] },
   { name: "a target with neither a base nor a range", text: fenced("target: 0123abc"), blocks: 0, refusals: [2], notices: [] },
@@ -130,6 +137,35 @@ const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: nu
   { name: "a location that holds a no-break space", text: fenced("severity: must", "location: `src/a\u00a0b.ts`"), blocks: 0, refusals: [3], notices: [] },
   { name: "two locations joined by a comma alone", text: fenced("severity: must", "location: `a.ts`,`b.ts`"), blocks: 0, refusals: [3], notices: [] },
   { name: "a round numbered from zero", text: fenced("severity: must", "location: `a.ts`", "regression: round-0#1"), blocks: 0, refusals: [4], notices: [] },
+  {
+    name: "a finding block with every key, a regression among them, and a recurrence beside it",
+    text: fenced("severity: must", "kind: unforeseen defect", "location: `a.ts:1`", "evidence: read `a.ts:1`", "regression: round-1#2", "recurs: round-1#1"),
+    blocks: 1,
+    refusals: [],
+    notices: [],
+  },
+  { name: "a finding block for each kind", text: FINDING_KINDS.map((each) => fenced("severity: should", `kind: ${each}`, "location: `a.ts`")).join("\n"), blocks: 6, refusals: [], notices: [] },
+  { name: "a recurrence beside a reopening", text: fenced("severity: should", "location: `a.ts:1`", "reopens: round-1#1", "recurs: round-2#3"), blocks: 1, refusals: [], notices: [] },
+  { name: "a kind of none of the six values", text: fenced("severity: must", "kind: defect", "location: `a.ts`"), blocks: 0, refusals: [3], notices: [], why: [`\`kind: defect\` does not read whole as \`kind: <value>\`: ${KIND_SAYS}`] },
+  {
+    name: "a kind spelt in capitals, and one with a space after it",
+    text: `${fenced("severity: must", "kind: Frame gap", "location: `a.ts`")}\n${fenced("severity: must", "kind: frame gap ", "location: `a.ts`")}`,
+    blocks: 0,
+    refusals: [3, 9],
+    notices: [],
+    why: [`\`kind: Frame gap\` does not read whole as \`kind: <value>\`: ${KIND_SAYS}`, `\`kind: frame gap \` does not read whole as \`kind: <value>\`: ${KIND_SAYS}`],
+  },
+  { name: "a second kind", text: fenced("severity: must", "kind: frame gap", "kind: frame gap", "location: `a.ts`"), blocks: 0, refusals: [4], notices: [], why: ["a second `kind:` line: a finding block holds one"] },
+  { name: "a second recurrence", text: fenced("severity: must", "location: `a.ts`", "recurs: round-1#1", "recurs: round-1#2"), blocks: 0, refusals: [5], notices: [], why: ["a second `recurs:` line: a finding block holds one"] },
+  { name: "a recurrence that names a round alone", text: fenced("severity: must", "location: `a.ts`", "recurs: round-1"), blocks: 0, refusals: [4], notices: [], why: [`\`recurs: round-1\` does not read whole as \`recurs: <value>\`: ${RECURS_SAYS}`] },
+  {
+    name: "a line of a key a finding block does not take",
+    text: fenced("severity: must", "location: `a.ts`", "confirms: round-1#1"),
+    blocks: 0,
+    refusals: [4],
+    notices: [],
+    why: ["`confirms: round-1#1` is no field of a finding block, which takes `severity:`, `kind:`, `location:`, `evidence:`, `regression:`, `reopens:` and `recurs:`, each written `<key>: <value>`"],
+  },
   { name: "a close block that reads fixed, with its answer and a location", text: fenced("verdict: fixed 0123abc", "answer: The guard moved above the read.", "location: `src/c.ts`"), blocks: 1, refusals: [], notices: [] },
   { name: "a close block that reads rejected, and one deferred to an issue", text: `${fenced("verdict: rejected", "answer:")}\n${fenced("verdict: deferred #42")}`, blocks: 2, refusals: [], notices: [] },
   { name: "a deferral whose home is several words", text: fenced("verdict: deferred the frame, at its next fold"), blocks: 1, refusals: [], notices: [] },
@@ -142,9 +178,54 @@ const ROUND_FIXTURES: { name: string; text: string; blocks: number; refusals: nu
   { name: "a verdict block of an inspection, which a round record holds no kind for", text: VERDICT, blocks: 0, refusals: [3], notices: [] },
 ];
 
+const CONFIRMS_SAYS = "it is `round-<N>#<n>`, the finding of the last round record whose close the inspector confirmed";
+const VERDICT_ORDER = "`target:`, `original:`, `confirms:`, `Verdict:`, `built-by:`, `inspected-by:`, `model:`, `rules:`, `workflow:` and `inspector:`";
+
+/**
+ * The verdict blocks that hold `confirms:` lines, each with what both readers return of it and the sentence of each
+ * refusal: the lines in their place, and the ways a line stands out of it or names no finding.
+ */
+const CONFIRMS_FIXTURES: { name: string; text: string; blocks: number; refusals: number[]; why?: string[] }[] = [
+  { name: "two confirmations between the target and the verdict", text: fenced("target: 0123abc against main", "confirms: round-1#1", "confirms: round-1#2", "Verdict: cleared"), blocks: 1, refusals: [] },
+  { name: "a confirmation after the original, and the daemon's six lines after the verdict", text: fenced("target: 0123abc against main", "original: 89abcde", "confirms: round-2#3", "Verdict: cleared", "built-by: s-1", "inspected-by: s-2", "model: owl", "rules: owlery 0.0.2", "workflow: owl-chain", "inspector: owl-chain"), blocks: 1, refusals: [] },
+  { name: "a confirmation beside a withheld verdict", text: fenced("target: 0123abc against main", "confirms: round-1#1", "Verdict: withheld reason: the gate did not run"), blocks: 1, refusals: [] },
+  { name: "a block with no confirmation", text: judged(), blocks: 1, refusals: [] },
+  {
+    name: "a confirmation after the verdict",
+    text: fenced("target: 0123abc against main", "Verdict: cleared", "confirms: round-1#1"),
+    blocks: 0,
+    refusals: [4],
+    why: [`\`confirms: round-1#1\` stands after \`Verdict:\`: a verdict block holds ${VERDICT_ORDER}, in that order`],
+  },
+  {
+    name: "a confirmation after one of the daemon's six lines",
+    text: fenced("target: 0123abc against main", "built-by: s-1", "confirms: round-1#1", "Verdict: cleared"),
+    blocks: 0,
+    refusals: [4],
+    why: [`\`confirms: round-1#1\` stands after \`built-by:\`: a verdict block holds ${VERDICT_ORDER}, in that order`],
+  },
+  {
+    name: "the original after a confirmation",
+    text: fenced("target: 0123abc against main", "confirms: round-1#1", "original: 89abcde", "Verdict: cleared"),
+    blocks: 0,
+    refusals: [4],
+    why: [`\`original: 89abcde\` stands after \`confirms:\`: a verdict block holds ${VERDICT_ORDER}, in that order`],
+  },
+  {
+    name: "a second confirmation of one finding",
+    text: fenced("target: 0123abc against main", "confirms: round-1#1", "confirms: round-1#2", "confirms: round-1#1", "Verdict: cleared"),
+    blocks: 0,
+    refusals: [5],
+    why: ["a second `confirms:` line naming `round-1#1`: a verdict block names each once"],
+  },
+  { name: "a confirmation that names a round alone", text: fenced("target: 0123abc against main", "confirms: round-1", "Verdict: cleared"), blocks: 0, refusals: [3], why: [`\`confirms: round-1\` does not read whole as \`confirms: <value>\`: ${CONFIRMS_SAYS}`] },
+  { name: "a confirmation that reads none, which a round record's confirmation block takes and a verdict block does not", text: fenced("target: 0123abc against main", "confirms: none", "Verdict: cleared"), blocks: 0, refusals: [3], why: [`\`confirms: none\` does not read whole as \`confirms: <value>\`: ${CONFIRMS_SAYS}`] },
+  { name: "a confirmation with no value", text: fenced("target: 0123abc against main", "confirms:", "Verdict: cleared"), blocks: 0, refusals: [3] },
+];
+
 /** What a reader returned, in the one shape both readers are compared in. */
 interface Compared {
-  blocks: { kind: string; line: number; end: number; fields: Record<string, { value: string; line: number; groups: Record<string, string | null> }> }[];
+  blocks: { kind: string; line: number; end: number; fields: Record<string, { value: string; line: number; groups: Record<string, string | null> }[]> }[];
   refusals: [number, string][];
   notices: [number, string][];
 }
@@ -159,7 +240,7 @@ function pythonRead(texts: string[], kinds: "INSPECTION + fields.GATE" | "ROUND_
     "for text in json.loads(sys.stdin.buffer.read().decode('utf-8')):",
     `    got = fields.read(text, fields.${kinds})`,
     "    out.append({",
-    "        'blocks': [{'kind': b.kind.name, 'line': b.line, 'end': b.end, 'fields': {k: {'value': f.value, 'line': f.line, 'groups': f.match.groupdict()} for k, f in b.fields.items()}} for b in got.blocks],",
+    "        'blocks': [{'kind': b.kind.name, 'line': b.line, 'end': b.end, 'fields': {k: [{'value': f.value, 'line': f.line, 'groups': f.match.groupdict()} for f in fields.lines(b, k)] for k in b.fields}} for b in got.blocks],",
     "        'refusals': [list(r) for r in got.refusals],",
     "        'notices': [list(n) for n in got.notices],",
     "    })",
@@ -175,7 +256,7 @@ function pythonRead(texts: string[], kinds: "INSPECTION + fields.GATE" | "ROUND_
   return JSON.parse(run.stdout) as Compared[];
 }
 
-/** This module's answer in the shape the Python reader's is compared in. Neither compared kind holds a key of any number, so each key's first field is its only one. */
+/** This module's answer in the shape the Python reader's is compared in: each key's lines, in the file's order. */
 function compared(got: BlocksRead): Compared {
   return {
     blocks: got.blocks.map((block) => ({
@@ -183,9 +264,7 @@ function compared(got: BlocksRead): Compared {
       line: block.line,
       end: block.end,
       fields: Object.fromEntries(
-        [...block.fields].flatMap(([key, [first]]) =>
-          first === undefined ? [] : [[key, { value: first.value, line: first.line, groups: Object.fromEntries(Object.entries(first.groups).map(([name, value]) => [name, value ?? null])) }]],
-        ),
+        [...block.fields].map(([key, held]) => [key, held.map((each) => ({ value: each.value, line: each.line, groups: Object.fromEntries(Object.entries(each.groups).map(([name, value]) => [name, value ?? null])) }))]),
       ),
     })),
     refusals: got.refusals.map(({ line, why }) => [line, why]),
@@ -211,6 +290,24 @@ describe("the reader of an iadd block", () => {
     }
   });
 
+  it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", { timeout: 30_000 }, () => {
+    const python = pythonRead(
+      CONFIRMS_FIXTURES.map((fixture) => fixture.text),
+      "INSPECTION + fields.GATE",
+    );
+    for (const [index, fixture] of CONFIRMS_FIXTURES.entries()) {
+      const own = compared(read(fixture.text, [VERDICT_BLOCK, RUN_BLOCK]));
+      expect(own, fixture.name).toEqual(python[index]);
+      expect({ blocks: own.blocks.length, refusals: own.refusals.map(([line]) => line) }, fixture.name).toEqual({ blocks: fixture.blocks, refusals: fixture.refusals });
+      if (fixture.why !== undefined) expect(own.refusals.map(([, why]) => why), fixture.name).toEqual(fixture.why);
+    }
+    const [two] = read(CONFIRMS_FIXTURES[0]?.text ?? "", [VERDICT_BLOCK]).blocks;
+    expect(two?.fields.get("confirms:")?.map((each) => [each.line, each.groups.round, each.groups.finding])).toEqual([
+      [3, "1", "1"],
+      [4, "1", "2"],
+    ]);
+  });
+
   it("returns, for the four kinds of a round record, the blocks, the refusals and the notices the pull request check's reader returns, for every fixture", { timeout: 30_000 }, () => {
     const python = pythonRead(
       ROUND_FIXTURES.map((fixture) => fixture.text),
@@ -224,6 +321,7 @@ describe("the reader of an iadd block", () => {
         refusals: fixture.refusals,
         notices: fixture.notices,
       });
+      if (fixture.why !== undefined) expect(own.refusals.map(([, why]) => why), fixture.name).toEqual(fixture.why);
     }
   });
 
@@ -298,9 +396,55 @@ describe("the reader of an iadd block", () => {
     expect(twice.refusals).toEqual([{ line: 9, why: "a second `default:` line: a question block holds one", block: 1 }]);
   });
 
+  it("reads a routing's route block as left to the orchestrator alone, or with the four lines of a judgment, and refuses another route, a day, a read and a who it does not take, and some of the four lines without the rest", () => {
+    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const refusal = (text: string): string => read(text, [ROUTE_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+    const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+    const four = (read = COMMIT): string[] => ["judged: 2026-11-29", `read: ${read}`, "by: orchestrator", "grounds: One heading's words change."];
+    const alone = read(block("route: left to the orchestrator"), [ROUTE_BLOCK]);
+    expect(alone.refusals).toEqual([]);
+    expect(alone.blocks.map((each) => [each.kind.name, [...each.fields.keys()]])).toEqual([["route", ["route:"]]]);
+    const judged = read(block("route: left to the orchestrator", ...four()), [ROUTE_BLOCK]);
+    expect(judged.refusals).toEqual([]);
+    expect(judged.blocks.map((each) => [field(each, "judged:")?.value, field(each, "read:")?.groups.commit, field(each, "by:")?.value, field(each, "grounds:")?.value])).toEqual([["2026-11-29", COMMIT, "orchestrator", "One heading's words change."]]);
+    expect(read(block("route: left to the orchestrator", ...four("nothing built")), [ROUTE_BLOCK]).blocks.map((each) => [field(each, "read:")?.value, field(each, "read:")?.groups.commit])).toEqual([["nothing built", undefined]]);
+
+    expect(refusal(block("route: whole"))).toBe("2: `route: whole` does not read whole as `route: <value>`: it reads `left to the orchestrator`");
+    expect(refusal(block("route: left to the orchestrator", "judged: 29 November", ...four().slice(1)))).toBe("3: `judged: 29 November` does not read whole as `judged: <value>`: it is the day of the judgment, written `YYYY-MM-DD`");
+    expect(refusal(block("route: left to the orchestrator", ...four("0123abc")))).toBe("4: `read: 0123abc` does not read whole as `read: <value>`: it is the commit whose diff the judgment read, whole, as 40 hex digits, or `nothing built`");
+    expect(refusal(block("route: left to the orchestrator", ...four().slice(0, 2), "by: proofer", ...four().slice(3)))).toBe("5: `by: proofer` does not read whole as `by: <value>`: it reads `orchestrator`");
+    expect(refusal(block("route: left to the orchestrator", "judged: 2026-11-29", "by: orchestrator"))).toBe("1: the route block holds `judged:` and `by:` and not `read:` or `grounds:`: a judgment writes the four lines together, and a route not judged yet holds none of them");
+    expect(refusal(block("route: left to the orchestrator", "grounds: Small."))).toBe("1: the route block holds `grounds:` and not `judged:`, `read:` or `by:`: a judgment writes the four lines together, and a route not judged yet holds none of them");
+  });
+
+  it("reads a step left for the person as its id, what it does, how and why, at most one who, and `left` or `taken`, and refuses another state, a key twice and a step that names nothing it does", () => {
+    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const refusal = (text: string): string => read(text, [STEP_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+    const STEP = ["step: 4", "does: Look at the work.", "how: Open `site/index.html` in a browser and read the hero.", "grounds: The person's eye decides that the page is done.", "by: orchestrator", "state: left"];
+    const got = read(`${block(...STEP)}\n${block(...STEP.slice(0, 4), "state: taken")}`, [STEP_BLOCK]);
+    expect(got.refusals).toEqual([]);
+    expect(got.blocks.map((each) => [each.kind.name, field(each, "step:")?.groups.id, field(each, "does:")?.value, field(each, "how:")?.value, field(each, "grounds:")?.value, field(each, "by:")?.value, field(each, "state:")?.value])).toEqual([
+      ["step", "4", "Look at the work.", "Open `site/index.html` in a browser and read the hero.", "The person's eye decides that the page is done.", "orchestrator", "left"],
+      ["step", "4", "Look at the work.", "Open `site/index.html` in a browser and read the hero.", "The person's eye decides that the page is done.", undefined, "taken"],
+    ]);
+    expect(refusal(block(...STEP.slice(0, 5), "state: done"))).toBe("7: `state: done` does not read whole as `state: <value>`: a step's state is `left` or `taken`");
+    expect(refusal(block(...STEP.slice(0, 2), "does: Look again.", ...STEP.slice(2)))).toBe("4: a second `does:` line: a step block holds one");
+    expect(refusal(block(STEP[0] ?? "", ...STEP.slice(2)))).toBe("1: the step block holds no `does:` line, and it holds one");
+  });
+
   describe("the kinds a stage's answer holds", () => {
     const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
     const refusal = (text: string, kinds: Parameters<typeof read>[1]): string => read(text, kinds).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+
+    it("reads the judgment of a route as a route's name, its grounds and at most one look, any name and a look under any name, and refuses a judgment with no grounds, another key, a second line of either key and a second look", () => {
+      const got = read(`${block("route: inspection", "grounds: One heading's words change.")}\n${block("route: review", "grounds: Only the rounds.", "look: Read the hero.")}`, [ROUTE_ANSWER_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "route:")?.value, field(each, "grounds:")?.value, field(each, "look:")?.value])).toEqual([["route", "inspection", "One heading's words change.", undefined], ["route", "review", "Only the rounds.", "Read the hero."]]);
+      expect(refusal(block("route: whole"), [ROUTE_ANSWER_BLOCK])).toBe("1: the route block holds no `grounds:` line, and it holds one");
+      expect(refusal(block("route: whole", "grounds: Large.", "read: nothing built"), [ROUTE_ANSWER_BLOCK])).toBe("4: `read: nothing built` is no field of a route block, which takes `route:`, `grounds:` and `look:`, each written `<key>: <value>`");
+      expect(refusal(block("route: whole", "route: inspection", "grounds: Both."), [ROUTE_ANSWER_BLOCK])).toBe("3: a second `route:` line: a route block holds one");
+      expect(refusal(block("route: direct", "grounds: Taste.", "look: Read the hero.", "look: And the footer."), [ROUTE_ANSWER_BLOCK])).toBe("5: a second `look:` line: a route block holds one");
+    });
 
     it("reads a stage's question: what it asks and its grounds, any number of options each with a label and what it implies, and at most one default that names an option", () => {
       const got = read(block("asks: May the pass push the branch to `origin`?", "grounds: No document grants it.", "option: `yes` The branch is pushed.", "option: `no`", "default: `no`"), [ASK_BLOCK]);
@@ -328,22 +472,81 @@ describe("the reader of an iadd block", () => {
       expect(refusal(block("converging: yes", "converging: no", "grounds: Both."), [CONVERGENCE_BLOCK])).toBe("3: a second `converging:` line: a judgment block holds one");
     });
 
-    it("reads a ruling as the question's number and one of four words, with what was decided for every word but park, and refuses a park that decides, a decision that says nothing, and another word", () => {
-      const text = ["default", "scope", "answered"].map((word, index) => block(`rules: ${String(index + 1)} ${word}`, "decided: It stays.", "grounds: The frame.")).join("\n");
-      const got = read(`${text}\n${block("rules: 4 park", "grounds: A credential.")}`, [RULING_BLOCK]);
+    it("reads the orchestrator's fold before a fix pass as yes with the findings it folds or no, with its grounds, and refuses another word, findings under no, no findings under yes, a finding that is no number and a fold with no grounds (#55, scenario 6)", () => {
+      const got = read(`${block("fold: yes", "findings: 2, 3", "grounds: Finding 2 needs a record the frame does not hold.")}\n${block("fold: no", "grounds: Each finding is a fix in the code.")}`, [FOLD_BLOCK]);
       expect(got.refusals).toEqual([]);
-      expect(got.blocks.map((each) => [each.kind.name, field(each, "rules:")?.groups.question, field(each, "rules:")?.groups.ruling, field(each, "decided:")?.value])).toEqual([
-        ["ruling", "1", "default", "It stays."],
-        ["ruling", "2", "scope", "It stays."],
-        ["ruling", "3", "answered", "It stays."],
-        ["ruling", "4", "park", undefined],
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "fold:")?.groups.fold, field(each, "findings:")?.value, field(each, "grounds:")?.value])).toEqual([
+        ["fold", "yes", "2, 3", "Finding 2 needs a record the frame does not hold."],
+        ["fold", "no", undefined, "Each finding is a fix in the code."],
       ]);
-      expect(refusal(block("rules: 1 park", "decided: Wait.", "grounds: A credential."), [RULING_BLOCK])).toBe("1: the ruling block parks its question and holds a `decided:` line: a park decides nothing");
-      expect(refusal(block("rules: 1 answered", "grounds: The frame."), [RULING_BLOCK])).toBe("1: the ruling block holds no `decided:` line, and every ruling but `park` says what was decided");
-      expect(refusal(block("rules: 1 route", "decided: Go.", "grounds: The frame."), [RULING_BLOCK])).toBe(
-        "2: `rules: 1 route` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered` and `park`",
+      expect(refusal(block("fold: maybe", "grounds: It is."), [FOLD_BLOCK])).toBe("2: `fold: maybe` does not read whole as `fold: <value>`: it is `yes` or `no`");
+      expect(refusal(block("fold: no", "findings: 1", "grounds: It is."), [FOLD_BLOCK])).toBe("1: the fold block answers `no` and names findings: a fold of no finding names none");
+      expect(refusal(block("fold: yes", "grounds: It is."), [FOLD_BLOCK])).toBe("1: the fold block answers `yes` and names no finding: a fold names the findings it folds into the frame");
+      expect(refusal(block("fold: yes", "findings: 2 and 3", "grounds: It is."), [FOLD_BLOCK])).toBe(
+        "3: `findings: 2 and 3` does not read whole as `findings: <value>`: it names each finding by its number, a whole number from 1 with no leading zero and at most 15 digits, joined by `, `",
       );
-      expect(refusal(block("rules: 0 park", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 0 park` does not read whole");
+      expect(refusal(block("fold: no"), [FOLD_BLOCK])).toBe("1: the fold block holds no `grounds:` line, and it holds one");
+    });
+
+    it("reads a `defer` ruling as the question's number and its `grounds:` line alone, and refuses one that holds a line of any other kind of ruling (#538 H3)", () => {
+      const got = read(block("rules: 1 defer", "grounds: Neither the frame nor a policy settles it."), [RULING_BLOCK]);
+      expect([got.refusals, got.blocks.map((each) => [field(each, "rules:")?.groups.ruling, field(each, "grounds:")?.value])]).toEqual([[], [["defer", "Neither the frame nor a policy settles it."]]]);
+      for (const stray of ["decided: Go.", "does: Publish.", "how: `make`", "heavy: Costly."]) {
+        expect(refusal(block("rules: 1 defer", stray, "grounds: The frame."), [RULING_BLOCK]), stray).toBe(`1: the ruling block carries the question to the person and holds a \`${stray.split(":")[0]}:\` line: a \`defer\` holds its \`grounds:\` line alone`);
+      }
+    });
+
+    it("reads a ruling as the question's number and one of its words: `default`, `scope`, `answered` and `chosen` with what was decided, `step` with what the step does and how, any of those with at most one `heavy:` line but a step; and refuses a decision that says nothing, a step that says no command, a step that decides, a decision that holds a step's lines, a weight on a step, a second weight, and another word, the park of an earlier bundle among them (#55, scenario 8)", () => {
+      const text = ["default", "scope", "answered", "chosen"].map((word, index) => block(`rules: ${String(index + 1)} ${word}`, "decided: It stays.", ...(word === "chosen" ? ["heavy: A record format."] : []), "grounds: The frame.")).join("\n");
+      const step = block("rules: 5 step", "does: Publish the page.", "how: `pnpm run deploy` after the merge.", "grounds: A publication leaves the machine.");
+      const got = read(`${text}\n${step}`, [RULING_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [field(each, "rules:")?.groups.question, field(each, "rules:")?.groups.ruling, field(each, "decided:")?.value, field(each, "heavy:")?.value, field(each, "does:")?.value, field(each, "how:")?.value])).toEqual([
+        ["1", "default", "It stays.", undefined, undefined, undefined],
+        ["2", "scope", "It stays.", undefined, undefined, undefined],
+        ["3", "answered", "It stays.", undefined, undefined, undefined],
+        ["4", "chosen", "It stays.", "A record format.", undefined, undefined],
+        ["5", "step", undefined, undefined, "Publish the page.", "`pnpm run deploy` after the merge."],
+      ]);
+      expect(refusal(block("rules: 1 answered", "grounds: The frame."), [RULING_BLOCK])).toBe("1: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
+      expect(refusal(block("rules: 1 step", "does: Publish.", "grounds: It leaves."), [RULING_BLOCK])).toBe("1: the ruling block leaves a step and holds no `how:` line: a step says what it does and how the person takes it");
+      expect(refusal(block("rules: 1 step", "does: Publish.", "how: `make`", "decided: Go.", "grounds: It leaves."), [RULING_BLOCK])).toBe("1: the ruling block leaves a step and holds a `decided:` line: a step is left for the person, who decides it");
+      expect(refusal(block("rules: 1 default", "decided: Go.", "how: `make`", "grounds: The frame."), [RULING_BLOCK])).toBe("1: the ruling block holds a `how:` line and leaves no step: only a step says what it does and how");
+      expect(refusal(block("rules: 1 step", "does: Publish.", "how: `make`", "heavy: Costly.", "grounds: It leaves."), [RULING_BLOCK])).toBe("1: the ruling block leaves a step and holds a `heavy:` line: a step holds the merge until the person takes it, and weighs nothing more");
+      expect(refusal(block("rules: 1 chosen", "decided: Go.", "heavy: One.", "heavy: Two.", "grounds: The frame."), [RULING_BLOCK])).toBe("5: a second `heavy:` line: a ruling block holds one");
+      expect(refusal(block("rules: 1 route", "decided: Go.", "grounds: The frame."), [RULING_BLOCK])).toBe(
+        "2: `rules: 1 route` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen`, `step` and `defer`",
+      );
+      expect(refusal(block("rules: 0 chosen", "decided: Go.", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 0 chosen` does not read whole");
+      expect(refusal(block("rules: 1 park", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 1 park` does not read whole as `rules: <value>`");
+    });
+
+    it("reads an action that leaves the machine as what it is, how the person takes it and why, and refuses one with no command, a second line of a key, and another key (#55, scenario 10)", () => {
+      const got = read(`${block("leaves: Publish the page.", "how: `pnpm run deploy` after the merge.", "grounds: A publication leaves the machine.")}\n${block("leaves: Write the release notes on GitHub.", "how: Paste `changelog.md` into the release.", "grounds: A write to an outside service.")}`, [LEAVES_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "leaves:")?.value, field(each, "how:")?.value, field(each, "grounds:")?.value])).toEqual([
+        ["leaves", "Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine."],
+        ["leaves", "Write the release notes on GitHub.", "Paste `changelog.md` into the release.", "A write to an outside service."],
+      ]);
+      expect(refusal(block("leaves: Publish.", "grounds: It leaves."), [LEAVES_BLOCK])).toBe("1: the leaves block holds no `how:` line, and it holds one");
+      expect(refusal(block("leaves: Publish.", "how: `make`", "how: `make again`", "grounds: It leaves."), [LEAVES_BLOCK])).toBe("4: a second `how:` line: a leaves block holds one");
+      expect(refusal(block("leaves: Publish.", "how: `make`", "grounds: It leaves.", "state: left"), [LEAVES_BLOCK])).toBe("5: `state: left` is no field of a leaves block, which takes `leaves:`, `how:` and `grounds:`, each written `<key>: <value>`");
+    });
+  });
+
+  describe("the kind the record of a picked issue holds", () => {
+    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const refusal = (text: string): string => read(text, [ISSUE_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
+    const WHOLE = ["issue: 7", "url: https://github.com/owner/project/issues/7", "title: Start from an issue", "state: closed", "picked: 2026-11-29T10:00:00Z"];
+
+    it("reads the issue's number, address, title, state and time of the pick, and refuses another state, a time not written as GitHub writes one, an address that is not https and a block with no title", () => {
+      const got = read(block(...WHOLE), [ISSUE_BLOCK]);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, field(each, "issue:")?.groups.number, field(each, "state:")?.value])).toEqual([["issue", "7", "closed"]]);
+      expect(refusal(block(...WHOLE.slice(0, 3), "state: merged", WHOLE[4] ?? ""))).toBe("5: `state: merged` does not read whole as `state: <value>`: it is `open` or `closed`");
+      expect(refusal(block(...WHOLE.slice(0, 4), "picked: 2026-11-29 10:00"))).toBe("6: `picked: 2026-11-29 10:00` does not read whole as `picked: <value>`: it is the time the issue was picked, written as `2026-11-29T10:00:00Z`");
+      expect(refusal(block(WHOLE[0] ?? "", "url: http://github.com/owner/project/issues/7", ...WHOLE.slice(2)))).toBe("3: `url: http://github.com/owner/project/issues/7` does not read whole as `url: <value>`: it is the issue's address, `https://` and no white space after it");
+      expect(refusal(block(...WHOLE.slice(0, 2), ...WHOLE.slice(3)))).toBe("1: the issue block holds no `title:` line, and it holds one");
     });
   });
 

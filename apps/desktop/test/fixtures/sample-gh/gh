@@ -3,19 +3,46 @@
 # (sample-pane.sh) puts this folder first on its PATH. It reaches no GitHub.
 # The daemon reads a stored pull request again while a window is connected,
 # and this answers that read: the pull request open into `main`, with the
-# worktree's head as its head and two checks that passed. Each call's
+# worktree's head as its head and two checks that passed. It answers the list
+# of the repository's open issues with two issues, the list of the ones
+# assigned to the person with the first of them, the search of the open issues
+# for any words with one more open issue that neither list holds, and the read
+# of each of the two by its number, which the "New work item" form asks for. Each call's
 # arguments are noted on one line of `sample-gh.calls` in the daemon's run
-# folder, so the run reads that every call came here and was a read. A call that is no `pr view` exits
-# 97: the run starts no chain, so nothing opens or edits a pull request. The
-# address and the checks are invented examples.
+# folder, so the run reads that every call came here and was a read. A call
+# that is no `pr view`, no `issue list` and no `issue view` exits 97: the run
+# starts no chain, so nothing opens or edits a pull request, and nothing
+# writes to an issue. The addresses, the checks and the issues are invented
+# examples.
 [ -z "$OWLERY_RUN_DIR" ] || printf '%s\n' "$*" >> "$OWLERY_RUN_DIR/sample-gh.calls"
 url='https://github.com/owner/project/pull/12'
+redirect='"number":41,"title":"The login redirect drops the query string","url":"https://github.com/owner/project/issues/41","labels":[{"name":"bug"}],"assignees":[{"login":"dana"}],"updatedAt":"2026-11-28T09:00:00Z"'
+scroll='"number":38,"title":"Keep the scroll position of a pane","url":"https://github.com/owner/project/issues/38","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-20T09:00:00Z","state":"OPEN"'
+history='"number":43,"title":"Export the history as CSV","url":"https://github.com/owner/project/issues/43","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-27T09:00:00Z"'
 case "$1 $2" in
   "pr view")
     printf '{"number":12,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "$url" "$(git rev-parse HEAD)"
     ;;
+  "issue list")
+    # The person the stand-in is logged in as, dana, is assigned the first issue.
+    case "$*" in
+      *"--assignee @me"*) printf '[{%s}]\n' "$redirect" ;;
+      *" --search "*) printf '[{%s}]\n' "$scroll" ;;
+      *) printf '[{%s},{%s}]\n' "$redirect" "$history" ;;
+    esac
+    ;;
+  "issue view")
+    case "$3" in
+      41) printf '{%s,"state":"OPEN"}\n' "$redirect" ;;
+      43) printf '{%s,"state":"OPEN"}\n' "$history" ;;
+      *)
+        echo "GraphQL: Could not resolve to an issue or pull request with the number of $3. (repository.issue)" >&2
+        exit 1
+        ;;
+    esac
+    ;;
   *)
-    echo "the stand-in for gh answers pr view alone" >&2
+    echo "the stand-in for gh answers pr view, issue list and issue view alone" >&2
     exit 97
     ;;
 esac

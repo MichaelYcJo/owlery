@@ -9,8 +9,7 @@ description: |
   Use when: writing a review comment, PR body, investigation report, a reply
   to another team, an answer to the user in conversation, or text an agent or
   a check reads (a skill, an agent definition, a template, a frame).
-  NOT for: code comments/docstrings; commit, PR-title and branch format
-  (commit-pr-convention).
+  NOT for: code comments/docstrings; commit, PR-title and branch format.
 ---
 
 # writing-style — 리뷰·PR·리포트·대화
@@ -37,16 +36,15 @@ description: |
 
 PR 본문의 기준은 이것이다 — **파일을 하나도 열지 않고 읽어도 무엇이 어떻게 바뀌는지 알 수 있는가.**
 
-**대화는 이 표에서 가장 자주 쓰는 글이고, 문체가 가장 다르다.** 다른 넷의
-문체를 대화로 가져오면 읽히지 않는다 — `outside-the-review.md` 의
-「사용자와의 대화에만 해당하는 것」이 그 절이다.
+**이 묶음은 PR 본문, 다른 팀에 답하는 코멘트, 사용자와의 대화에만 더해지는
+규칙을 두지 않는다.** PR 본문은 Owlery 가 기록에서 짓고, Owl Chain 의 어느
+역할도 나머지 둘을 쓰지 않는다.
 
 ## 문장 규칙
 
 **이 절만 열었다면**: 어느 언어로 쓰든 위의 `## 먼저` 표와 아래의 `## 구성 규칙` 이
 함께 적용되고, 쓰는 글의 절이 그 위에 더해진다. 리뷰 코멘트면
-`## 리뷰 코멘트에만 해당하는 것` 이고, PR 본문·다른 팀에 답하는 코멘트·사용자와의
-대화면 `outside-the-review.md` 의 절이다.
+`## 리뷰 코멘트에만 해당하는 것` 이다.
 
 에이전트나 검사가 읽는 글(스킬, 에이전트 정의, 템플릿, 프레임)을 쓴다면
 `## 구성 규칙` 아래 *에이전트와 검사가 읽는 글은 한 가지로만 읽히게 쓴다* 의 세
@@ -264,7 +262,6 @@ inspection* 은 감사하는 쪽만 밝히고 감사받는 것은 밝히지 않�
 필드는 `iadd` 블록 안에만 쓴다. 블록 안의 줄이 필드로 해석되지 않으면 검사는
 그 줄을 짚어 거절한다. 블록 밖의 줄은 필드처럼 보여도 산문이고, 검사는 그
 줄을 필드로 읽지 않는다.
-check: tests/github/test_rules.py tests/skills/test_chain_check.py tests/skills/test_rule_changes.py tests/test_censuses.py tests/text/test_the_agent_contract_holds_the_universal_rules.py tests/behaviour/test_a_cited_section_stands_in_its_file.py
 
 **저장소가 정의한 용어는 정의한 뜻으로만 쓰고, 같은 것을 다른 말로 바꿔 부르지
 않는다.** 한 대상을 두 낱말로 부르면 읽는 쪽은 둘을 다른 것으로 읽는다. 한
@@ -288,10 +285,9 @@ crafter, proofer, inspector 처럼 이름으로 적는다. 두 당사자가 함�
 
 ## 리뷰 코멘트에만 해당하는 것
 
-<!-- 이 절과 `outside-the-review.md` 의 세 절은 각 글에만 더해지는 규칙이다.
-앞의 「문장 규칙」·「구성 규칙」을 대체하지 않는다 — 그 사실을 각 절 머리에 다시
-적는 이유는, 이 파일을 PR 본문 쓰려고 연 사람이 여기서부터 읽기 시작하면 표가
-전부인 줄 알기 때문이다. -->
+<!-- 이 절은 리뷰 코멘트에만 더해지는 규칙이다. 앞의 「문장 규칙」·「구성 규칙」을
+대체하지 않는다 — 그 사실을 절 머리에 다시 적는 이유는, 이 파일을 연 사람이
+여기서부터 읽기 시작하면 표가 전부인 줄 알기 때문이다. -->
 
 **여기에 오기 전에**: 출력 언어의 문장 규칙이 먼저 적용된다 — 한국어면
 「문장 규칙」, 영어면 「English prose rules」. 아래는 그 위에 **더해지는** 것이지
@@ -301,24 +297,13 @@ crafter, proofer, inspector 처럼 이름으로 적는다. 두 당사자가 함�
 - **심각도 이름에 행동을 담는다.** `CRITICAL` 같은 일반 등급보다 "무엇을 해야 하는지"가 이름에 있는 것이 낫다 (`code-review` 스킬의 등급 체계를 따른다).
 - **수정 제안은 붙여 넣을 수 있게** 쓴다. 왜 그렇게 고치는지는 코드 옆 주석이 아니라 본문 문장으로 설명한다.
 
-## 리뷰 코멘트가 아닌 글은 `outside-the-review.md` 에 있다
-
-PR 본문·다른 팀에 답하는 코멘트·사용자와의 대화, 이 셋의 절은
-`skills/writing-style/outside-the-review.md` 에 있다. 위 표에서 그 셋 중
-하나를 쓰고 있다면 그 파일을 열고, 이 파일의 문장 규칙과 구성 규칙을 그
-위에 함께 적용한다.
-
-리뷰어에게는 이 파일만 필요하다 — 리뷰 코멘트가 리뷰어가 쓰는 글의 전부이고,
-나머지 셋은 스폰마다 함께 도착할 이유가 없다.
-
 ## English prose rules
 
 **If you opened this section alone**: the table under `## 먼저` and the
 structure rules under `## 구성 규칙` apply in every language, and the section
 for the text being written adds to them. That is
-`## 리뷰 코멘트에만 해당하는 것` for a review comment, and
-`outside-the-review.md` for a PR body, a reply to another team or a
-conversation.
+`## 리뷰 코멘트에만 해당하는 것` for a review comment. The bundle holds no
+such section for a PR body, a reply to another team or a conversation.
 
 Text an agent or a check reads (a skill, an agent definition, a template, a
 frame) also follows the three rules of *에이전트와 검사가 읽는 글은 한 가지로만

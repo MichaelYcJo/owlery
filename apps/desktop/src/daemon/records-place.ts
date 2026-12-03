@@ -5,18 +5,16 @@
 // to the app's version once the person read it (docs/architecture.md,
 // "Records are committed to the repository"). Git runs with arguments,
 // never through a shell: the setup's `git add` and `git commit` through
-// `worktrees.ts#commitRunner`, under its limit, and every other git with
+// `worktree-stands.ts#commitRunner`, under its limit, and every other git with
 // execFile.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol";
+import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { repositoryFileText } from "./repository-file";
-import { commitRunner } from "./worktrees";
+import { commitRunner } from "./worktree-stands";
 
-// The marker and the root's name are declared once, beside `RecordsPlace` in `shared/protocol.ts`, which the renderer reads too; the daemon's readers import them from here.
-export { MARKER, ROOT };
 /** The subject of the commit a setup makes. */
 export const SUBJECT = "chore: add the place for work records and the pull request check";
 
@@ -34,7 +32,7 @@ const FILE_MODES = ["100644", "100755"];
  * a phase and a round under other numbers, and a later release may add a
  * record.
  */
-const RECORDS = ["routing.md", "frame/design.md", "frame/plan.md", "frame/questions.md", "gaps.md", "changelog.md", "pr.md", "decisions.md", "trail/phases/phase-1.md", "trail/rounds/round-1.md", "trail/gate.md", "inspection.md"] as const;
+const RECORDS = ["routing.md", "issue.md", "frame/design.md", "frame/plan.md", "frame/questions.md", "gaps.md", "changelog.md", "pr.md", "decisions.md", "trail/phases/phase-1.md", "trail/rounds/round-1.md", "trail/gate.md", "inspection.md"] as const;
 
 /** What a new root's `README.md` holds. Its first line is the marker. */
 function readmeText(): string {
@@ -217,14 +215,9 @@ export function readRecordsPlace(folder: string, version?: string): RecordsPlace
   return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null };
 }
 
-/** The keys of the root's `config.json` in a working tree, or null where it holds no JSON object. A config.json that is no JSON holds no key. */
+/** The keys of the root's `config.json` in a working tree, or null where it holds no JSON object (`configFrom`). A config.json that is no JSON holds no key. */
 function configOf(folder: string, root: string): Record<string, unknown> | null {
-  try {
-    const config = JSON.parse(textOf(join(folder, root, "config.json")) ?? "null") as unknown;
-    return typeof config === "object" && config !== null && !Array.isArray(config) ? (config as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
+  return configFrom(textOf(join(folder, root, "config.json")));
 }
 
 /**
@@ -242,9 +235,135 @@ export function readHeavyCommands(folder: string): Record<string, string> {
 
 /** The heavy commands `config.json` of the root at `root` in a working tree names, read as `readHeavyCommands` reads its root's: `records-migration.ts` reads a root in the earlier form's with it. */
 export function heavyCommandsIn(folder: string, root: string): Record<string, string> {
-  const value = configOf(folder, root)?.["Heavy commands"];
+  return heavyCommandsFrom(textOf(join(folder, root, "config.json")));
+}
+
+/** The JSON object a text of a records root's `config.json` holds, read past a byte order mark an editor wrote, or null where the text is null or holds no JSON object. */
+function configFrom(configText: string | null): Record<string, unknown> | null {
+  if (configText === null) return null;
+  try {
+    const config = JSON.parse(configText.replace(/^\uFEFF/u, "")) as unknown;
+    return typeof config === "object" && config !== null && !Array.isArray(config) ? (config as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The heavy commands the text of a records root's `config.json` names under `Heavy commands`, each by its name with its command line, as `readHeavyCommands` reads them: none where the text holds no JSON object or the value is no object, and nothing for an entry that holds no text or an empty one. */
+export function heavyCommandsFrom(configText: string | null): Record<string, string> {
+  const value = configFrom(configText)?.["Heavy commands"];
   if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim() !== ""));
+}
+
+/** The key of a records root's `config.json` that names each check's input, and its entry that names the broad gate's. The pull request check reads the same two (`pr-check/lib/config.py#CHECK_INPUTS_KEY`). */
+export const CHECK_INPUTS_KEY = "Check inputs";
+export const GATE_INPUT_KEY = "Broad gate";
+
+/** The broad gate's input as a reader takes it: the git pathspecs it hands git after `--`, and why the declaration was not read, or null where it was read or none stands. */
+export interface GateInput {
+  pathspecs: string[];
+  unread: string | null;
+}
+
+/** The broad gate's input where the records root declares none, or declares one that does not read: every path outside the work item's directory, a folder from the repository's top. */
+export function defaultGateInput(directory: string): string[] {
+  return [`:(top,exclude,literal)${directory.split("\\").join("/").replace(/\/+$/u, "")}`];
+}
+
+/** The JSON name of a parsed value's type, as a sentence of `gateInputOf` names it. */
+function jsonType(value: unknown): string {
+  if (Array.isArray(value)) return "array";
+  if (value === null) return "null";
+  return typeof value === "object" ? "object" : typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "string";
+}
+
+/**
+ * The broad gate's input that the text of a records root's `config.json`
+ * names for the work item whose directory is `directory`, from the
+ * repository's top: the list of git pathspecs that the entry `Broad gate` of
+ * `Check inputs` holds, as written. Where the text is null, the key is
+ * absent or its object holds no `Broad gate` entry, the input is
+ * `defaultGateInput`'s, with nothing unread. Where the text is no JSON
+ * object, `Check inputs` holds no object, or the entry holds no list of
+ * pathspecs each a text that is not white space alone, it is
+ * `defaultGateInput`'s too, and `unread` says which value was not read, as
+ * the pull request check says it (`pr-check/lib/config.py#gate_input`). It
+ * matches no path itself: the caller hands the pathspecs to git, and takes
+ * `defaultGateInput`'s where git refuses one.
+ */
+export function gateInputOf(configText: string | null, directory: string): GateInput {
+  const fallback = (unread: string | null): GateInput => ({ pathspecs: defaultGateInput(directory), unread });
+  if (configText === null) return fallback(null);
+  const config = configFrom(configText);
+  if (config === null) return fallback("config.json does not read as one JSON object");
+  if (!(CHECK_INPUTS_KEY in config)) return fallback(null);
+  const inputs = config[CHECK_INPUTS_KEY];
+  if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) return fallback(`\`${CHECK_INPUTS_KEY}\` holds a JSON ${jsonType(inputs)}, and its value is an object`);
+  if (!(GATE_INPUT_KEY in inputs)) return fallback(null);
+  const listed = (inputs as Record<string, unknown>)[GATE_INPUT_KEY];
+  if (!pathspecList(listed)) return fallback(`\`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
+  return { pathspecs: [...listed], unread: null };
+}
+
+/** Whether an entry of `Check inputs` holds a list of git pathspecs, each a text that is not white space alone, as `gateInputOf` reads the broad gate's. */
+function pathspecList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.every((spec): spec is string => typeof spec === "string" && spec.trim() !== "");
+}
+
+/** One heavy command's input as `heavyInputsOf` reads it: the command's name, the git pathspecs its entry of `Check inputs` holds, as written, and null with why the entry was not read where it holds no list of them. */
+export interface HeavyInput {
+  name: string;
+  pathspecs: string[] | null;
+  unread: string | null;
+}
+
+/**
+ * The input of each heavy command that the text of a records root's
+ * `config.json` names in `Check inputs`, in the entries' order: each entry
+ * whose key `heavy`, the commands of `Heavy commands`, names, with its git
+ * pathspecs as written, and with null and the sentence that says so where
+ * it holds no list of pathspecs each a text that is not white space alone,
+ * so its caller takes every path outside the work item's directory in its
+ * place. `unread` holds a sentence for each entry whose key is neither
+ * `Broad gate` nor a heavy command's name, which no command takes, and for
+ * a text that holds no JSON object or a `Check inputs` that holds no
+ * object, which then names no input. A null text, and a text with no
+ * `Check inputs`, name none and leave nothing unread. It matches no path
+ * itself: the caller hands the pathspecs to git.
+ */
+export function heavyInputsOf(configText: string | null, heavy: Readonly<Record<string, string>>): { inputs: HeavyInput[]; unread: string[] } {
+  if (configText === null) return { inputs: [], unread: [] };
+  const config = configFrom(configText);
+  if (config === null) return { inputs: [], unread: ["config.json does not read as one JSON object"] };
+  if (!(CHECK_INPUTS_KEY in config)) return { inputs: [], unread: [] };
+  const entries = config[CHECK_INPUTS_KEY];
+  if (typeof entries !== "object" || entries === null || Array.isArray(entries)) return { inputs: [], unread: [`\`${CHECK_INPUTS_KEY}\` holds a JSON ${jsonType(entries)}, and its value is an object`] };
+  const inputs: HeavyInput[] = [];
+  const unread: string[] = [];
+  for (const [name, value] of Object.entries(entries as Record<string, unknown>)) {
+    if (name === GATE_INPUT_KEY) continue;
+    if (!Object.hasOwn(heavy, name)) unread.push(`\`${name}\` of \`${CHECK_INPUTS_KEY}\` names neither \`${GATE_INPUT_KEY}\` nor a command of \`Heavy commands\`, so no command takes its paths`);
+    else if (pathspecList(value)) inputs.push({ name, pathspecs: [...value], unread: null });
+    else inputs.push({ name, pathspecs: null, unread: `\`${name}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone` });
+  }
+  return { inputs, unread };
+}
+
+/** The key of a records root's `config.json` that names the command which lists the test files reading given paths (`build-stages.ts#heavyRunsOf`). */
+export const TESTS_READING_KEY = "Tests reading paths";
+
+/**
+ * The command line `Tests reading paths` of the text of a records root's
+ * `config.json` names, or the sentence that says its value is no text that
+ * is not white space alone. Null where the text is null, holds no JSON
+ * object, or holds no such key: the repository names no such command.
+ */
+export function testsReadingOf(configText: string | null): { command: string } | { unread: string } | null {
+  const config = configFrom(configText);
+  if (config === null || !(TESTS_READING_KEY in config)) return null;
+  const command = config[TESTS_READING_KEY];
+  return typeof command === "string" && command.trim() !== "" ? { command } : { unread: `\`${TESTS_READING_KEY}\` holds no command line, a text that is not white space alone` };
 }
 
 /**
@@ -543,7 +662,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
  * holds git's words, a hook's output among them.
  *
  * The `git add` and the `git commit` run together under `limitMs`,
- * `COMMIT_LIMIT_MS` where none is given, as `worktrees.ts#commitRunner`
+ * `COMMIT_LIMIT_MS` where none is given, as `worktree-stands.ts#commitRunner`
  * states. The one under way at the limit is ended, and the setup fails as
  * above with the sentence that it did not end in the limit and was ended. A
  * `git commit` ended after it made the commit, in a hook that runs after it

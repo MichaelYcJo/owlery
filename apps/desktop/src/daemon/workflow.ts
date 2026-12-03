@@ -8,9 +8,9 @@
 // which is the adapter's name, and its model, where null is the CLI's own
 // default. Each path is read from the bundle's root.
 //
-// What stays code: the skeleton, which is the order (`chain.ts#stepOwed`
+// What stays code: the skeleton, which is the order (`chain/step.ts#stepOwed`
 // for `rounds-then-inspection`) and the pairs of the protocol it runs
-// (`shared/protocol.ts#ROLE_STAGES`), and each pair's grant
+// (`shared/protocol-roles.ts#ROLE_STAGES`), and each pair's grant
 // (`role-grants.ts`), which no file states or widens. This version loads the
 // two files of the Owl Chain and no other, so the name `owl-chain` that a
 // verdict block's `workflow:` and `inspector:` lines write is the name the
@@ -24,14 +24,13 @@
 // (`writeDefinitionModels`).
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
-import type { RoleStage } from "../shared/protocol";
+import { type RoleStage, type PairKey, pairKey } from "../shared/protocol-roles";
 import { BROAD_GATE_NAME } from "./machine-turns";
-import { type PairKey, pairKey } from "./role-grants";
 
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `workflow:` and `inspector:` lines name. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
 export const OWL_CHAIN = "owl-chain";
 
-/** The one skeleton of this version: review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain.ts#stepOwed` reads from the records. */
+/** The one skeleton of this version: the frame, where the routing names a framer and nothing is built, then the build of the plan's phases, one stage each, where the routing names a crafter, then review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain/step.ts#stepOwed` reads from the records. */
 export const SKELETON = "rounds-then-inspection";
 
 /** The providers a stage may name, by their adapter's name: the one adapter that launches a role. */
@@ -39,6 +38,8 @@ const PROVIDERS = ["claude"] as const;
 
 /** The pairs of the skeleton whose content the workflow file's `stages` holds, each under its stage kind, in the order the file states them. */
 const WORKFLOW_PAIRS: readonly RoleStage[] = [
+  { role: "framer", stage: "frame" },
+  { role: "crafter", stage: "build" },
   { role: "proofer", stage: "round" },
   { role: "crafter", stage: "fix-pass" },
   { role: "orchestrator", stage: "judgment" },
@@ -231,18 +232,36 @@ export function withModel(text: string, model: string, agent: string): string {
  * built copy, it writes into the definition of each stage that names a model
  * that model (`withModel`), so a pane's session that starts the stage's
  * subagent with no model still runs it on the stage's. A role session of the
- * daemon is given the model on its command line as well. It loads the
+ * daemon is given the model on its command line as well. A definition that
+ * two stages share, as the crafter's build and fix pass share theirs, is
+ * written once, and the build refuses stages that share a definition and
+ * name two models, a model and null among them, since a subagent started
+ * from the definition runs on the one model it names. It loads the
  * workflow from that bundle first, so a file the loader refuses stops the
- * build, and gives the definitions it wrote, by their paths in the bundle.
+ * build, checks every shared definition before it writes one, and gives
+ * the definitions it wrote, by their paths in the bundle.
  */
 export function writeDefinitionModels(bundleDir: string): string[] {
   const workflow = loadWorkflow(bundleDir);
-  const written: string[] = [];
+  const byAgent = new Map<string, Stage>();
   for (const stage of Object.values(workflow.stages)) {
+    const first = byAgent.get(stage.agent);
+    if (first === undefined) byAgent.set(stage.agent, stage);
+    else if (first.model !== stage.model) throw new Error(`The stages ${first.pair.stage} and ${stage.pair.stage} share the agent definition ${stage.agent} and name ${modelsSaid(first.model, stage.model)}: a pane's subagent runs on the one model its definition names, so stages that share a definition name one model.`);
+  }
+  const written: string[] = [];
+  for (const stage of byAgent.values()) {
     if (stage.model === null) continue;
     const file = join(bundleDir, stage.agent);
     writeFileSync(file, withModel(readFileSync(file, "utf8"), stage.model, stage.agent));
     written.push(stage.agent);
   }
   return written;
+}
+
+/** Two models that stages sharing a definition name, as the build's refusal says them: "the models opus and sonnet", or "the CLI's default" for null. */
+function modelsSaid(first: string | null, second: string | null): string {
+  if (first !== null && second !== null) return `the models ${first} and ${second}`;
+  const said = (model: string | null): string => (model === null ? "the CLI's default" : `the model ${model}`);
+  return `${said(first)} and ${said(second)}`;
 }

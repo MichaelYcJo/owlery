@@ -1,17 +1,35 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with nine work items, one in each state a work item has, one
+// repository with sixteen work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose inspection
 // a later commit lapsed, one whose line carries the count of its
-// decisions, its failed setup and its badge beside its agent's words, and
+// decisions, its failed setup and its badge beside its agent's words,
 // one made through the form on "Review only" whose rounds hold, so its line
-// says that its route took no inspection, and writes one PNG file for each view (the summary,
-// the inbox, a work item's view, the find bar over that view's pane, the
-// view of the parked work item, the view of the finished work item, the
-// view of the lapsed one, the view of the one whose setup failed, a work item's menu, the view of the work item at
+// says that its route took no inspection, one made through the form on
+// "Inspection only", whose routing the run commits, one made through
+// the form on "Direct, no records", which holds one commit and no records,
+// so its line's inspection place draws nothing and its view's foot says
+// that its route takes no inspection, one whose route the orchestrator judged direct on its built branch,
+// whose routing and step for the person's look the run commits,
+// one whose routing names a framer and whose chain stopped where its frame
+// stage failed, one whose routing names a crafter and whose chain stopped
+// where the build of its second phase failed, whose record holds the step
+// its first phase's build left and, once the look is taken, a heavy
+// decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
+// base does not hold, so its line waits and says how to take that work, and
+// two handed over together from two invented issues as one request, whose
+// questions wait for the person's answers,
+// and writes one PNG file for each view (the summary,
+// the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
+// view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
+// proofer's place pressed and round 1's record shown, the view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
 // the dialog that renames that tab, the "New work item" form with "Review only" chosen, the
+// "New work item" form listing a repository's issues, the form with a word
+// typed and the issue GitHub's search found, the form with two issues picked, the
+// form with one issue picked, asking what Create does, the form with one issue
+// picked and the remembered "Nothing: Owlery builds it" in "Open", the
 // repository's settings, the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
@@ -22,7 +40,9 @@
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
 // account's field. The parked work item's shell pane runs under it, so its
-// row in the Accounts dialog offers no refresh. After the view of the
+// row in the Accounts dialog offers no refresh. The person's default model of
+// the review rounds is set to Sonnet, so the Settings dialog shows that stage
+// off its default and the others on the Owl Chain's model. After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
 // the CLI holds the login while the run's file `HOLD_LOGIN` stands, so the
 // next view shows the sign-in pane of the new account. The run then takes
@@ -37,7 +57,9 @@
 // where its broad gate failed, so the gate's line at the view's foot shows
 // the mark and the words of a failure, the inspector's place says "Gate
 // failed", and the run presses "Show output" there, so the view shows what
-// the gate printed. That work item carries no decision made without asking
+// the gate printed. Its routing leaves the route to the orchestrator, which
+// judged the whole Owl Chain, so its facts show the route with the
+// judgment's day and grounds. That work item carries no decision made without asking
 // and no setup's words on its line, so the line's second row gives its whole
 // width to the chain's sentence. The run then sets the cap on agents to the
 // agents that run, as a person sets it in the Machine dialog, and answers
@@ -104,7 +126,31 @@
 // fix, the gate's run and the inspection. The daemon reads the stored pull
 // request again through `gh` while the window is connected, and the login
 // shell's PATH names a stand-in first (fixtures/sample-gh/gh), which
-// answers that read and notes each call, so no call reaches GitHub. The run
+// answers that read and the form's list and read of the repository's two
+// invented issues, the first of them assigned to the person, and its search
+// with one more invented issue that neither list holds, and notes each
+// call, so no call reaches GitHub. The view's
+// work item holds an `issue.md` of the first of them, committed with its
+// routing, so its line shows the issue's number, its view the row "Issue",
+// and the form's list names it on that issue's row. The view of the form
+// listing the issues puts the focus in "Issue" and presses ↓ once, and the
+// view after it types a word no listed issue holds and waits until the
+// issue the search found stands under "Found on GitHub". The view of the
+// form with two issues picked adds both listed issues with ↓ and ⌘Return
+// and presses the form's head, which closes the list. The view of the form
+// with one issue picked highlights the second listed issue with ↓ twice and
+// picks it with Return, which closes the list and leaves "Open" asking what
+// Create does, since the scene remembers no choice; the view after it writes
+// `create-choice.json` as the app keeps it, with the hand-over, and picks again,
+// so "Open" stands on the remembered "Nothing: Owlery builds it", and the view of
+// the app's Settings dialog writes it too, so the field of what Create does
+// stands on it; each view takes the file away once its dialog is closed. The request's two
+// work items are stored with no pane, and each holds its routing, its
+// `issue.md` and its batch, committed with git: the first a route question
+// of the orchestrator's judgment, the second two questions of its frame. So
+// both lines wait for answers, the sidebar's "Questions" counts the
+// request, the view of the question screen opens it from that item, and the
+// view of the work item whose batch waits opens the first one. The run
 // appends the entries of that chain's stages to the daemon's ledger, each
 // with what the stage used, so that work item's view opens to the back of
 // its inspection, with the finding, the commit that fixed it and each stage's
@@ -113,10 +159,13 @@
 // an inspection and one commit after them, and no entry of the ledger, so its line
 // waits and says "Inspection lapsed", its view opens to the inspection sheet,
 // which names that commit and says that its stages ran outside the daemon,
-// and its view's foot shows the lapsed inspection and the inspection's sentence. No shot
+// and its view's foot shows the lapsed inspection and the inspection's sentence.
+// Its commits mark the commit its round read, the commit its gate's run and
+// its inspection name, with the parted inspection's place, and the commit
+// that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
-// daemon's start (`chain.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the nine
+// daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
+// daemon resumes waits for the machine. Once the sixteen
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -151,454 +200,24 @@
 // `OWLERY_SCREENSHOT_THEMES` it captures other themes too: `all`, or names
 // with commas between them. It writes into `screenshots/<the run's start>`
 // under the app's folder, or into the folder `OWLERY_SCREENSHOT_DIR` names.
-// Without `OWLERY_SCREENSHOTS` the file is the cases of the run's own
-// functions, and starts no app. docs/design.md states when a pull request
+// Without `OWLERY_SCREENSHOTS` the file starts no app, and the cases of the
+// run's own functions stand in ./screenshot-command.test.ts. The scene
+// stands in ./screenshots-scene.ts, its making in the app in
+// ./screenshots-app.ts, and each view's way to the front in
+// ./screenshots-views.ts. docs/design.md states when a pull request
 // carries the files.
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { createConnection, type Socket } from "node:net";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RECORD_FILE, withDecision, withQuestion, withReversal } from "../src/daemon/decision-record";
-import { PARKED_SAYS, pullRequestOpenSays, routingText, stoppedSays } from "../src/daemon/chain";
-import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
-import { MARKER, workflowText } from "../src/daemon/records-place";
-import { copyIncluded } from "../src/daemon/worktree-setup";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { type Chain, type ChainStage, type ClientMessage, type Machine, type PullRequest, type ServerMessage, type SessionInfo, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, TAB_COLOURS, type WorkItem, type WorktreeSetup } from "../src/shared/protocol";
-import { BuiltApp } from "./built-app";
-import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { chainEntry, commitAll, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord, TODAY, write } from "./chain-run";
-import { createdPane, pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
-import { REVIEWED_LINE } from "../src/renderer/view";
-import { standIn } from "./stand-ins";
-
-/** The run, started by `pnpm run screenshots`. Without it the file is the cases. */
-const RUN = process.env.OWLERY_SCREENSHOTS === "1";
-
-const APP_DIR = join(__dirname, "..");
-
-/** The pane's process of the run. */
-const SAMPLE_PANE = join(__dirname, "fixtures", "sample-pane.sh");
-
-/** What the agent of the work item whose setup failed said last, an invented example longer than its line's second row. */
-const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tries, and a file that still fails stays in the queue with its error beside it.";
-
-/**
- * The work items of the run, which are invented examples, each with the kind
- * of its pane, the events its pane's hook is fed, as the hook's own input,
- * and the state its setup shows, or null where its repository names no
- * setup when it is made. A shell's work item has no agent. The first five
- * are the ones the run stores in the daemon's run folder before the app
- * starts (`STORED`), and every other is made through the form. The fourth
- * is the one whose view and menu are captured, and it is the one that needs
- * the person; the run stores its setup as succeeded. The fifth is the one
- * whose line carries its agent's words beside the count of its decisions,
- * its failed setup and its badge, and the run stores its setup as failed.
- * The last one made names a setup, so the form the run opens afterwards
- * names the setup's command.
- */
-const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Record<string, unknown>[]; setup: "running" | "succeeded" | "failed" | null; route?: "review" }[] = [
-  { title: "Choose the base of the hotfix", kind: "shell", events: [], setup: null },
-  { title: "Add an export of the history", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: "The history exports as a CSV file from the menu of the history screen, and four cases hold the columns." }], setup: null },
-  { title: "Rename the settings file", kind: "shell", events: [], setup: null },
-  {
-    title: "Fix the login redirect",
-    kind: "claude",
-    events: [
-      { hook_event_name: "UserPromptSubmit" },
-      {
-        hook_event_name: "PreToolUse",
-        tool_name: "AskUserQuestion",
-        tool_input: {
-          questions: [
-            {
-              question: "Should the redirect keep the query string of the page the person came from?",
-              header: "Redirect",
-              multiSelect: false,
-              options: [
-                { label: "Keep it", description: "The person lands on the page they left, with its filters." },
-                { label: "Drop it", description: "The person lands on the page's plain address." },
-              ],
-            },
-          ],
-        },
-      },
-    ],
-    setup: "succeeded",
-  },
-  { title: "Retry the failed uploads", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", last_assistant_message: UPLOADS_SAYS }], setup: "failed" },
-  { title: "Sort the history by date", kind: "shell", events: [], setup: null },
-  { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
-  { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
-  { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
-];
-/**
- * The ignored files of the repository's main checkout, each with what it
- * holds, which `.gitignore` names. They are invented examples.
- */
-const IGNORED: Record<string, string> = {
-  ".env": "API_URL=http://localhost:3000\n",
-  "apps/web/.env.local": "SESSION_SECRET=local\n",
-  "node_modules/left-pad/index.js": "module.exports = (text) => text;\n",
-  "certs/localhost-key.pem": "-----BEGIN PRIVATE KEY-----\n",
-};
-/** What the main checkout's `.worktreeinclude` and `.worktreesetup` hold where a work item is made with a setup. No pane of the run runs the command. */
-const SETUP_FILES = { ".worktreeinclude": ".env\n**/.env.local\nnode_modules/\n*.pem\n", ".worktreesetup": "pnpm install\n" };
-/** The code the command of a setup ends with: the stored setup of the view's work item records it, and so does the stored setup of the work item whose copy failed, and the run types it into the setup pane of a work item it makes with a setup that succeeds. */
-const SETUP_ENDS_WITH = 0;
-/** The work item whose view and menu are captured, which the run stores with its setup succeeded and a chain that stopped where its broad gate failed. */
-const SHOWN = "Fix the login redirect";
-/** The first work item, which the run stores with a parked chain whose broad gate passed: its worktree holds the records of a round and of the broad gate's run, in the folder of the records this name gives, and its record of questions holds `ASKED_OF_PARKED` and the reversal of `DECIDED_FOR_PARKED`, whose commit the hook the run writes refuses. Its view is the view "parked". */
-const PARKED = WORK_ITEMS[0]?.title ?? "";
-/** The account the run hands over by its folder, and the id the daemon keeps it under. */
-const HANDED = "Work";
-const HANDED_ID = 1;
-/** The invented email the run's stand-in for the CLI names a login by, which names the account "Add an account" adds (fixtures/sample-cli.sh). */
-const ADDED = "dana@example.com";
-/** The file in the daemon's run folder that holds the stand-in's login while it stands, so the sign-in pane of that add stays open with its process running. */
-const HOLD_LOGIN = "sample-cli.hold-login";
-const PARKED_RECORDS = "1795396351-choose-the-base-of-the-hotfix";
-/** The repository's broad gate command, as its `config.json` names it, the script it runs, which the repository holds, and what a run of it prints, which the run stores as the output of the parked chain's gate. No chain runs a gate, so nothing runs the command. */
-const GATE = "sh scripts/check.sh";
-const GATE_PRINTED = " Test Files  2 passed\n      Tests  12 passed\n";
-const GATE_SCRIPT = "#!/bin/sh\nprintf ' Test Files  2 passed\\n      Tests  12 passed\\n'\n";
-/** Why the shown work item's broad gate failed, as the daemon writes it, and what that run printed, which the run stores as the output of the shown chain's gate. */
-const GATE_FAILURE = "the command exited with code 1";
-const GATE_FAILED_PRINTED = " FAIL  redirect.test.ts > keeps the query string\n AssertionError: expected '/login' to be '/login?next=%2Fhistory'\n Test Files  1 failed | 1 passed\n      Tests  1 failed | 11 passed\n";
-/** The finished work item, which the run stores with a rested chain and a pull request whose checks passed: the run commits the records of a chain that cleared it after one fix in its worktree, in the folder of the records this name gives, and appends that chain's stages to the daemon's ledger. Its view is the view "finished". */
-const FINISHED = "Add an export of the history";
-/** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine and never starts. */
-const QUEUED = "Rename the settings file";
-const QUEUED_RECORDS = "1795396353-rename-the-settings-file";
-/**
- * The work item whose line carries, beside its agent's words, the count of
- * the decisions made for it without asking with a reversal, the words of its
- * failed setup and the badge of a commit since the look. The run stores it
- * before the app starts. Its setup's copy met `UNREADABLE`, which the main
- * checkout keeps unreadable while that copy runs, so the setup names the
- * path the copy could not copy with the error the copy was given, and its
- * command ended with `SETUP_ENDS_WITH`. Its record, in the folder of the
- * records this name gives, holds the first of `DECIDED_FOR_UPLOADS` with
- * the person's reversal of it, committed before the app starts, so no word
- * of the person's is owed. Once the look is taken the run commits the other
- * two to the record, which the look does not hold. Neither its title nor
- * its branch holds `NARROWED_QUERY`. Its view is the view "setup-failed".
- */
-const UPLOADS = "Retry the failed uploads";
-const UPLOADS_RECORDS = "1795396358-retry-the-failed-uploads";
-/** The ignored file of the main checkout that the copy of that work item's setup could not read. */
-const UNREADABLE = "certs/localhost-key.pem";
-/** The decisions made without asking that the run writes into that work item's record, the first before the app starts and the other two once the look is taken, and the person's message that reverses the first. They are invented examples. */
-const DECIDED_FOR_UPLOADS = [
-  { kind: "default", decided: "A failed upload retries three times.", grounds: "The issue names no limit, and three is the upload client's default.", by: "crafter" },
-  { kind: "scope", decided: "The retry leaves the uploads of archived work as they are.", grounds: "The issue names the uploads of the open work alone.", by: "framer" },
-  { kind: "answered", decided: "The wait doubles after each try, from one second.", grounds: "docs/uploads.md has every retry of the app back off by doubling its wait.", by: "crafter" },
-] as const;
-const REVERSED_FOR_UPLOADS = "Retry five times: the uploads often run on a train's Wi-Fi.";
-/** The words of that work item's line the inbox's view waits for: the count of the two decisions the look does not hold and of the reversal, and the badge of the one commit after the look. */
-const UPLOADS_MARK = "2 decided, 1 reversed";
-const UPLOADS_BADGE = "1 new";
-/** The work items the run stores in the daemon's run folder before the app starts, which are the first five of `WORK_ITEMS`, so their ids are 1 to 5. */
-const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS];
-/** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
-const PULL_REQUEST_NUMBER = 12;
-const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
-const PULL_REQUEST = `Pull request #${String(PULL_REQUEST_NUMBER)}`;
-const CHECKS = ["records", "inspection"];
-const FINISHED_RECORDS = "1795396352-add-an-export-of-the-history";
-/** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
-const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
-/** The work item whose inspection a later commit lapsed: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, and one commit after them. Its view is the view "lapsed". */
-const LAPSED = "Cache the user avatars";
-const LAPSED_RECORDS = "1795396354-cache-the-user-avatars";
-/** The file of the commit that lapses the inspection, which the inspection's sentence names. */
-const AFTER_THE_INSPECTION = "avatars.ts";
-/** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
-const REVIEWED = "Trim the log's timestamps";
-const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";
-/** A work item whose branch holds one commit and no record. The run gives it three more panes, whose tabs it marks with the tabs' colours, and names the blue one `MARKED_NAME`. Its view is the view "tabs". */
-const AT_REVIEW = "Sort the history by date";
-const MARKED_NAME = "build";
-/** The folder of the records of the shown work item, which hold its routing and one round. */
-const SHOWN_RECORDS = "1795396357-fix-the-login-redirect";
-/** The two questions the run writes into the parked work item's record, each asked by the inspector. */
-const ASKED_OF_PARKED = [
-  { asks: "Which base does the hotfix merge into?", grounds: "No document names the base of a hotfix, and the choice decides which release ships it.", by: "inspector" },
-  { asks: "May the run push the branch to the remote?", grounds: "A push needs the person's approval.", by: "inspector", options: [{ label: "Yes", implies: "The branch is pushed once the inspection is given." }, { label: "No", implies: "The branch stays on this Mac." }] },
-];
-/** The decision made without asking that the run writes into the parked work item's record after its questions, so it takes the id after theirs, and the person's message that reverses it. */
-const DECIDED_FOR_PARKED = { kind: "scope", decided: "The hotfix leaves its changelog entry to the release script.", grounds: "The issue names no changelog entry, and the release script writes one for each tag.", by: "crafter" } as const;
-const REVERSED_SAYS = "Write the changelog entry in the hotfix: the release script skips a hotfix's tag.";
-/** The line the `pre-commit` hook the run writes prints where it refuses a commit holding the parked work item's record, which it does at every try of the daemon's, and the line's words and the sentence of the parked view the run waits for. */
-const HOOK_SAYS = "a hotfix branch takes no commit of its record of decisions.";
-const PARKED_MARK = "1 reversed, word not committed";
-const PARKED_OWED = `The record holds a word of yours that was not committed: ${HOOK_SAYS.replace(/\.$/u, "")}. Owlery tries again.`;
-/** The subjects of the commits the run makes on the branch of `QUEUED`, the work item whose stage waits for the machine, before the look is taken, oldest first, none of which another branch holds, so its delete dialog lists more commits than the list shows at once. Some are longer than a row of the dialog, which cuts them. They are invented examples. */
-const QUEUED_COMMITS = [
-  "Read the settings from settings.json beside the old settings.ini",
-  "Add a reader for the JSON settings file",
-  "Keep the INI reader for one release",
-  "Name the settings file's path in one place",
-  "Move the defaults out of the settings reader",
-  "Test the JSON reader against every key the INI file held",
-  "Write the settings back as JSON",
-  "Keep the order of the keys when the settings are written back",
-  "Say in the log which file the settings were read from",
-  "Rename settings.ini to settings.json at the first start after an update, and keep the old file beside it until the next release",
-  "Refuse a settings file that is neither JSON nor INI",
-  "Name the key that failed to parse",
-  "Test a settings file with a key the app does not know",
-  "Drop the unknown keys on write",
-  "Keep the unknown keys on write, since another version of the app may read them",
-  "Name the settings file in the README",
-  "Read the theme from the renamed file",
-  "Read the editor's path from the renamed file",
-  "Read the proxy from the renamed file",
-  "Read the update channel from the renamed file",
-  "Move the window's size and position, which the INI file kept as two keys each, into one object of the JSON file",
-  "Test the move of the window's size",
-  "Test a settings file with no window section",
-  "Keep the settings file's mode at 0600",
-  "Write the settings file through a temporary file and a rename",
-  "Test a write that stops half way",
-  "Read the settings again when the file changes on disk",
-  "Wait for a file that changes on disk to settle before reading it",
-  "Test two writes in quick succession",
-  "Remove the settings path from the old constants",
-  "Rename SettingsIni to SettingsFile across the app, its tests and the two scripts that import it from the old path",
-  "Fix the type of the update channel's key",
-  "Name the settings file in the crash report",
-  "Test the settings line of the crash report",
-  "Fall back to the defaults where the settings file cannot be read, and say in the status line which file failed and why",
-  "Test the fall back to the defaults",
-  "Remove the INI reader's branch for Windows line endings",
-  "Take the screenshots of the settings again",
-  "Note the rename in the changelog",
-];
-/** The heads of that work item's delete dialog the view waits for, given how many commits its branch holds that no other branch holds: its commits', which counts them, its untracked file's and its ignored file's. Its branch holds `QUEUED_COMMITS` and the commits of its records: its routing, the question its chain was parked on and the daemon's commit of the answer. */
-const queuedHeads = (commits: number): string[] => [`${String(commits)} commits no other branch, no remote and no tag holds`, "1 untracked file", "1 ignored file or folder, which goes with the folder"];
-/** The session sections of that work item's delete dialog the view waits for, each head with its lines: the shell pane that runs, and apart from it the stage of its chain that waits for the machine. */
-const QUEUED_SESSIONS = [
-  ["Running sessions that end", ["Shell"]],
-  ["Sessions waiting for the machine that leave the queue", ["Proofer, round 1"]],
-];
-/** The untracked file at a nested path and the ignored file the run writes into that work item's worktree once its stage waits, with what each holds, so its delete dialog lists the untracked files and the ignored files and folders. They are invented examples. */
-const QUEUED_UNTRACKED = { path: "notes/settings/keys-to-move.md", text: "theme, editor, proxy, channel\n" };
-const QUEUED_IGNORED = { path: ".env", text: "SETTINGS_FILE=settings.json\n" };
-
-describe.skipIf(RUN)("the screenshot command, without the app", () => {
-  it("captures the theme a first run opens in where no theme is asked for", () => {
-    expect(themesAsked(undefined)).toEqual(["night-watch"]);
-    expect(themesAsked("")).toEqual(["night-watch"]);
-  });
-
-  it("captures every theme where it is asked for all, and a named theme beside the first run's, in the themes' own order", () => {
-    expect(themesAsked("all")).toEqual(["night-watch", "register", "desk"]);
-    expect(themesAsked("desk")).toEqual(["night-watch", "desk"]);
-    expect(themesAsked("desk, register")).toEqual(["night-watch", "register", "desk"]);
-    expect(themesAsked("night-watch")).toEqual(["night-watch"]);
-  });
-
-  it("refuses a name that is no theme's, and names it", () => {
-    expect(() => themesAsked("desk,letter")).toThrow("OWLERY_SCREENSHOT_THEMES names letter, and the themes are night-watch, register, desk, or all");
-  });
-
-  it("names one file for each view in each appearance of each theme", () => {
-    expect(shots(["night-watch"]).map((shot) => shot.file)).toEqual([
-      "night-watch-dark-summary.png",
-      "night-watch-dark-inbox.png",
-      "night-watch-dark-view.png",
-      "night-watch-dark-find.png",
-      "night-watch-dark-parked.png",
-      "night-watch-dark-finished.png",
-      "night-watch-dark-lapsed.png",
-      "night-watch-dark-setup-failed.png",
-      "night-watch-dark-menu.png",
-      "night-watch-dark-tabs.png",
-      "night-watch-dark-rename.png",
-      "night-watch-dark-dialog.png",
-      "night-watch-dark-settings.png",
-      "night-watch-dark-accounts.png",
-      "night-watch-dark-accounts-adding.png",
-      "night-watch-dark-accounts-added.png",
-      "night-watch-dark-machine.png",
-      "night-watch-dark-app-settings.png",
-      "night-watch-dark-delete.png",
-      "night-watch-dark-narrowed.png",
-      "night-watch-dark-check-move.png",
-      "night-watch-light-summary.png",
-      "night-watch-light-inbox.png",
-      "night-watch-light-view.png",
-      "night-watch-light-find.png",
-      "night-watch-light-parked.png",
-      "night-watch-light-finished.png",
-      "night-watch-light-lapsed.png",
-      "night-watch-light-setup-failed.png",
-      "night-watch-light-menu.png",
-      "night-watch-light-tabs.png",
-      "night-watch-light-rename.png",
-      "night-watch-light-dialog.png",
-      "night-watch-light-settings.png",
-      "night-watch-light-accounts.png",
-      "night-watch-light-accounts-adding.png",
-      "night-watch-light-accounts-added.png",
-      "night-watch-light-machine.png",
-      "night-watch-light-app-settings.png",
-      "night-watch-light-delete.png",
-      "night-watch-light-narrowed.png",
-      "night-watch-light-check-move.png",
-    ]);
-    const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(126);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(126);
-    expect(all[125]).toEqual({ theme: "desk", appearance: "light", view: "check-move", file: "desk-light-check-move.png" });
-  });
-
-  it("writes into a folder named by the run's start, or into the folder it is given", () => {
-    expect(runFolder(undefined, "/app", new Date(Date.UTC(2026, 10, 22, 9, 15, 0, 123)))).toBe("/app/screenshots/20261122T091500Z");
-    expect(runFolder("", "/app", new Date(Date.UTC(2026, 0, 2, 3, 4, 5)))).toBe("/app/screenshots/20260102T030405Z");
-    expect(runFolder("/elsewhere/shots", "/app", new Date(0))).toBe("/elsewhere/shots");
-    expect(runFolder("shots", "/app", new Date(0))).toBe(resolve("shots"));
-  });
-
-  it("reads a PNG file's width and height, and refuses bytes that are not a PNG file's", () => {
-    // The first 24 bytes of a PNG file of 1440 by 900: its signature, and the length, the name and the first two fields of its header.
-    const head = Buffer.from("89504e470d0a1a0a0000000d49484452000005a000000384", "hex");
-    expect(pngSize(head)).toEqual({ width: 1440, height: 900 });
-    expect(() => pngSize(Buffer.from("not a PNG file, and long enough to hold a header"))).toThrow("the bytes are not a PNG file's");
-    expect(() => pngSize(head.subarray(0, 20))).toThrow("the bytes are not a PNG file's");
-    const noHeader = Buffer.from(head);
-    noHeader.write("IDAT", 12, "latin1");
-    expect(() => pngSize(noHeader)).toThrow("the bytes are not a PNG file's");
-    const noSignature = Buffer.from(head);
-    noSignature[0] = 0x88;
-    expect(() => pngSize(noSignature)).toThrow("the bytes are not a PNG file's");
-  });
-
-  it("feeds a work item's events to the pane its creation named, never to the setup pane that started before it, and refuses a work item without that pane", () => {
-    const workItems = [
-      { id: 1, title: "Rename the settings file", setup: null },
-      { id: 2, title: "Fix the login redirect", setup: { paneId: 3 } },
-      { id: 3, title: "Set up alone", setup: { paneId: 5 } },
-    ];
-    const sessions = [
-      { id: 1, workItemId: 1 },
-      { id: 3, workItemId: 2 },
-      { id: 4, workItemId: 2 },
-      { id: 5, workItemId: 3 },
-    ];
-    expect(createdPane({ workItems, sessions }, "Rename the settings file").id).toBe(1);
-    expect(createdPane({ workItems, sessions }, "Fix the login redirect").id).toBe(4);
-    expect(() => createdPane({ workItems, sessions }, "Set up alone")).toThrow("the daemon lists no pane of Set up alone");
-    expect(() => createdPane({ workItems, sessions }, "Add an export of the history")).toThrow("the daemon lists no pane of Add an export of the history");
-  });
-});
+import { pngSize, runFolder, type Shot, shots, themesAsked } from "./screenshots";
+import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
+import { app, startApp } from "./screenshots-app";
+import { leave, show } from "./screenshots-views";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
-  let app: BuiltApp;
-  let made: ReturnType<typeof temporaryRepository>;
-
-  const SHOWN_ID = WORK_ITEMS.findIndex(({ title }) => title === SHOWN) + 1;
-  const SIDEBAR_LINE = `#repositories button[data-work-item="${SHOWN_ID}"]`;
-  const PARKED_LINE = `#repositories button[data-work-item="1"]`;
-  /** The folder of the account the run hands over, once the run's temporary folders stand. */
-  let handedFolder = "";
-  const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
-  const LAPSED_ID = WORK_ITEMS.findIndex(({ title }) => title === LAPSED) + 1;
-  const REVIEWED_ID = WORK_ITEMS.findIndex(({ title }) => title === REVIEWED) + 1;
-  const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
-  const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
-  /** The paths the copy of that work item's setup could not copy, joined with commas, once the run has made the copy. */
-  let uploadsNotCopied = "";
-  /** The id of the question the queued work item is stored parked on, once the run has written it. */
-  let queuedQuestion = 0;
-  /** The connections of the two commands that ask for their turn on the machine, held until the run ends. */
-  const asking: Socket[] = [];
-  /** The commit the lapsed work item's inspection names, and the commit after it that lapsed it, once the run has committed them. */
-  let lapsedClearedAt = "";
-  let lapsedBy = "";
-  /** The summary's lines, in the order it draws them. */
-  const SUMMARY_LINES = `[...document.querySelectorAll("#summary-lines button[data-work-item]")]`;
-  /** The names of the Accounts dialog's rows, in the order it draws them, joined with commas. */
-  const ACCOUNT_NAMES = `[...document.querySelectorAll("#accounts-list li")].map((row) => row.querySelector(".account-name > span")?.textContent).join()`;
-  /** A role's place of the approval line in the view's right column. */
-  const place = (role: string): string => `#view-detail section.approval .place[data-role="${role}"]`;
-  const MENU = `[role="menu"]`;
-  const dialogOpen = (id: string): Promise<void> => app.until(`document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id}`);
-  const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
-  const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
-  const AT_REVIEW_ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
-  /** The marks of the panes' tabs of the view on screen, in the tabs' order: each tab's colour, or nothing for a tab with none, with commas between them. */
-  const TAB_COLOURS_DRAWN = `[...document.querySelectorAll("#tabs .tab:not(.back)")].map((tab) => tab.dataset.colour ?? "").join()`;
-  /** What the narrowed view types into the sidebar's search field: a word only the titles of work items that hold no decision made without asking hold. */
-  const NARROWED_QUERY = "history";
-  /** What the sidebar says once "Decided without asking" and that search leave the scene's one repository unlisted. */
-  const NARROWED_SAYS = `No work item under "Decided without asking" matches "${NARROWED_QUERY}", so the sidebar does not list its repository.`;
-  /** Types into the sidebar's search field, as a person's typing arrives there. */
-  const searchSidebar = (query: string): Promise<void> =>
-    app.evaluate(`(() => { const field = document.getElementById("search-field"); field.value = ${JSON.stringify(query)}; field.dispatchEvent(new Event("input")); })()`);
-  /** Owlery's workflow, and the older version the view of the move commits it at. */
-  const WORKFLOW = ".github/workflows/owlery-inspection.yml";
-  const OLDER_CHECK = "0.0.4";
-  /** The button of the older check on the scene's repository's row. */
-  const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-check`;
-
-  /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle, as a person's press arrives. */
-  const openMenu = async (line: string): Promise<void> => {
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(line)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
-    await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
-  };
-
-  /** Opens the settings of the run's one repository from its menu in the sidebar. */
-  const openSettings = async (): Promise<void> => {
-    await app.click("#sidebar section[data-repository] .repository-menu");
-    await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
-    await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Settings"); })()`);
-    await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-    await dialogOpen("settings-dialog");
-  };
-
-  /** The work items, the sessions and the machine the daemon lists, read as a second client of it, which then hands the daemon `told` where it is given. */
-  async function listed(told?: ClientMessage): Promise<{ workItems: WorkItem[]; sessions: SessionInfo[]; machine: Machine | undefined }> {
-    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
-    const socket = new WebSocket(`ws://127.0.0.1:${port}`);
-    try {
-      return await new Promise((resolve, reject) => {
-        socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "hello", token })));
-        socket.addEventListener("error", () => reject(new Error("the daemon refused a second client")));
-        socket.addEventListener("message", (event) => {
-          const message = JSON.parse(String(event.data)) as ServerMessage;
-          if (message.type !== "ready") return;
-          if (told) socket.send(JSON.stringify(told));
-          resolve({ workItems: message.workItems, sessions: message.sessions, machine: message.machine });
-        });
-      });
-    } finally {
-      socket.close();
-    }
-  }
-
-  /** The setup of the work item of that title, as the daemon lists it. */
-  async function setupOf(title: string): Promise<WorktreeSetup | null> {
-    return (await listed()).workItems.find((item) => item.title === title)?.setup ?? null;
-  }
-
-  /** Makes the main checkout name a setup, or none, before a work item is made: its two files. */
-  function nameSetup(setup: (typeof WORK_ITEMS)[number]["setup"]): void {
-    for (const [file, text] of Object.entries(SETUP_FILES)) {
-      if (setup === null) rmSync(join(made.repo, file), { force: true });
-      else writeFileSync(join(made.repo, file), text);
-    }
-  }
-
-  /** Hands the daemon a hook's event for a pane, as the hook's own command does: the pane's id on a line and the event's JSON after it, to the socket named from inside its folder. */
-  function feed(pane: number, event: Record<string, unknown>): void {
-    execFileSync("/usr/bin/nc", ["-U", "-w", "2", "hooks.sock"], { cwd: join(app.userData, "run"), input: `${pane}\n${JSON.stringify(event)}` });
-  }
+  startApp();
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
@@ -610,544 +229,12 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
     app.evaluate(`(() => { const choices = document.getElementById(${JSON.stringify(control)}); choices.value = ${JSON.stringify(choice)}; choices.dispatchEvent(new Event("change", { bubbles: true })); })()`);
 
-  /** Chooses a state in the sidebar's filter, as a person picks it from the filter's list. */
-  const filterSidebar = (choice: "all" | "decided"): Promise<void> =>
-    app.evaluate(`(() => { const filter = document.getElementById("sidebar-filter"); filter.value = ${JSON.stringify(choice)}; filter.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-
-  /** Opens the "New work item" form with a name typed in it, and waits for the branch the first commit or a rename would make for the name, with no branch picked. */
-  const openForm = async (name: string): Promise<void> => {
-    await app.click("#new-work-item");
-    await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
-    if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) !== made.repo) {
-      await app.evaluate(`document.getElementById("work-item-repo").select()`);
-      await app.cdp("Input.insertText", { text: made.repo });
-    }
-    const branch = `document.getElementById("work-item-branch").textContent`;
-    const later = `${branch}.startsWith("No branch yet. The first commit or a rename makes owlery/")`;
-    await app.until(`${later} && !document.getElementById("work-item-base").disabled && !document.getElementById("work-item-branch-menu").disabled`, "the branch, the base and the Branch menu of the name the form generated");
-    const generated = await app.evaluate<string>(branch);
-    await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: name });
-    await app.until(`${later} && ${branch} !== ${JSON.stringify(generated)}`, `the branch of ${name}`);
-  };
-
-  /** Chooses a route in the form's "Route" field, as a person picks it from the field's list, and waits until "When it is done" offers what that route takes. */
-  const chooseRoute = async (route: "review"): Promise<void> => {
-    await app.until(`!document.getElementById("work-item-route-fields").hidden`, "the route's fields of a repository on the owl chain");
-    await app.evaluate(`(() => { const menu = document.getElementById("work-item-route"); menu.value = ${JSON.stringify(route)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    await app.until(`[...document.getElementById("work-item-destination").options].map((option) => option.value).join() === "stop"`, "Stop at the branch alone under Review only");
-  };
-
-  /** Brings a view to the front, as a person does, and waits until it is drawn. */
-  const show: Record<View, () => Promise<void>> = {
-    summary: async () => {
-      await app.click("#nav-summary");
-      await app.until(`!document.getElementById("summary-screen").hidden && document.getElementById("summary-sentence").textContent.startsWith("1 cleared, 1 inspection lapsed") && ${SUMMARY_LINES}.slice(0, 2).map((line) => line.dataset.workItem + " " + line.querySelector(".mark").dataset.inspection).join() === "${FINISHED_ID} cleared,${LAPSED_ID} lapsed"`, `the summary, leading with the inspection given on ${FINISHED} and the inspection lapsed on ${LAPSED}`);
-    },
-    inbox: async () => {
-      // The inbox selects the work item whose view was open last, so the shown one's view opens first and the preview shows its question in each appearance.
-      await show.view();
-      await app.click("#nav-inbox");
-      await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Checks passed" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)}`, `the inbox with its lines, the pull request and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, and the preview of ${SHOWN}`);
-    },
-    view: async () => {
-      await app.click(SIDEBAR_LINE);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)} && document.querySelector("#stage .pane .xterm-scrollable-element") && document.querySelector("#view-detail section.setup") && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("crafter")} .state-icon.finished') && document.querySelector('${place("inspector")} .note')?.textContent === "Gate failed" && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.failed") && document.querySelector("#view-chain li.gate .answer")?.textContent === "The command exited with code 1."`, "the work item's view with its terminal, its setup, its approval line, whose inspector's place says that the gate failed, and the line of its broad gate, which failed");
-      // What the failed gate printed, as a press of "Show output" draws it under the gate's line.
-      await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
-      await app.until(`document.querySelector("#view-chain li.gate .error-output")?.textContent === ${JSON.stringify(GATE_FAILED_PRINTED)}`, "what the failed gate printed, under its line");
-      // The approval line stands under what the agent says, past the column's first screen, so the column is scrolled until the line is the last thing in it.
-      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
-    },
-    find: async () => {
-      await show.view();
-      // Command+F, as a person's key arrives: the bar opens over the pane in front, the Claude Code pane, whose lines name the login's files three times.
-      const key = { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" };
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
-      await app.until(`document.getElementById("find-bar").hidden === false && document.activeElement === document.getElementById("find-field")`, "the find bar with the keyboard in its field");
-      await app.cdp("Input.insertText", { text: "login" });
-      await app.until(`document.getElementById("find-count").textContent === "1 of 3" && document.querySelectorAll("#stage .pane:not([hidden]) .xterm-find-result-decoration").length === 4`, 'the find bar over the pane, with the three matches of "login" marked and the newest in front');
-    },
-    parked: async () => {
-      await app.click(PARKED_LINE);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(PARKED)} && !document.getElementById("questions").hidden && document.querySelectorAll("#questions fieldset[data-question]").length === ${ASKED_OF_PARKED.length} && document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelector('${place("inspector")} .state-icon.waiting') && !document.getElementById("view-chain").hidden && document.querySelector("#view-chain li.gate .state.finished") && document.querySelector("#view-chain li.gate .command")?.textContent === ${JSON.stringify(GATE)} && [...document.querySelectorAll("#view-chain li.gate button")].map((button) => button.textContent).join() === "Show output" && document.querySelector("#view-detail .word-owed.failed")?.textContent === ${JSON.stringify(PARKED_OWED)}`, "the parked work item's view with its questions, its approval line, the line of its broad gate, which passed, and the sentence of the reversal whose commit the hook refused");
-      // The sentence of the word not committed stands above the decisions, past the column's first screen, which the questions fill, so the column is scrolled until the decisions are the last thing in it.
-      await app.evaluate(`document.querySelector("#view-detail section.decisions").scrollIntoView({ block: "end" })`);
-    },
-    finished: async () => {
-      await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && !document.getElementById("view-pull-request").hidden && document.getElementById("pull-request-number").textContent === ${JSON.stringify(PULL_REQUEST)} && document.getElementById("pull-request-checks").textContent === "Checks passed" && [...document.querySelectorAll("#pull-request-list .name")].map((name) => name.textContent).join() === ${JSON.stringify(CHECKS.join())} && document.querySelector('${place("inspector")} .note')?.textContent === "Cleared" && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#tabs .tab.back.active") && document.querySelectorAll("#back .round").length === 2 && document.querySelector("#back .finding .close")?.textContent.startsWith("Fixed in ") && [...document.querySelectorAll("#back .stage .cost")].filter((cost) => cost.textContent.endsWith("converted")).length === 4`, "the finished work item's view with the inspection sheet in front, its finding fixed and its four turns' converted costs, its pull request with its number, its state and each check under the lit inspection's place, and its inspector's place cleared");
-      // The approval line stands under what the agent says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
-      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
-    },
-    lapsed: async () => {
-      await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(LAPSED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Inspection lapsed, cleared at ${lapsedClearedAt.slice(0, 7)}`)} && document.getElementById("view-inspection-why").textContent === ${JSON.stringify(`\`${AFTER_THE_INSPECTION}\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.`)} && document.querySelectorAll("#view-inspection button").length === 0 && document.querySelector('${place("inspector")} .note')?.textContent === "Inspection lapsed" && document.querySelector("#tabs .tab.back.active") && document.querySelector("#back .lapsed-by")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${lapsedBy.slice(0, 7)}`)}) && [...document.querySelectorAll("#back .sum")].some((sum) => sum.textContent.includes("ran outside Owlery's daemon"))`, "the lapsed work item's view with the inspection sheet in front, naming the commit that lapsed it and saying that its stages ran outside the daemon, and the lapsed inspection and its sentence at its foot, with nothing to press");
-      // The approval line stands under what the work item says, so the column is scrolled until the line is the last thing in it, as in the view's shot.
-      await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
-    },
-    "setup-failed": async () => {
-      await app.click(`#repositories button[data-work-item="${UPLOADS_ID}"]`);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(UPLOADS)} && document.querySelector("#view-detail section.setup .setup-says")?.textContent === ${JSON.stringify(`The command ended with code ${String(SETUP_ENDS_WITH)}.`)} && [...document.querySelectorAll("#view-detail section.setup .not-copied .path")].map((path) => path.textContent).join() === ${JSON.stringify(uploadsNotCopied)} && [...document.querySelectorAll("#view-detail section.setup .not-copied")].every((path) => (path.querySelector(".why")?.textContent ?? "") !== "") && [...document.querySelectorAll("#view-detail section.setup button")].some((button) => button.textContent === "Run setup again") && document.querySelectorAll("#view-detail section.decisions .decision").length === ${DECIDED_FOR_UPLOADS.length}`, `the view of ${UPLOADS} with its setup that failed, each path its copy could not copy with its error, "Run setup again", and its decisions`);
-      // The setup stands last in the right column, under the decisions, the commits and the changes, so the column is scrolled until the setup is the last thing in it.
-      await app.evaluate(`document.querySelector("#view-detail section.setup").scrollIntoView({ block: "end" })`);
-    },
-    menu: async () => {
-      await show.inbox();
-      await openMenu(SIDEBAR_LINE);
-    },
-    tabs: async () => {
-      await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab:not(.back) .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
-      // The menu of the blue tab checks Blue in its row. It is opened by a press of the right button at the bottom left of the tab's label, so it opens under the strip and leaves the tabs' bars in sight.
-      const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#tabs .tab[data-colour="blue"] .label').getBoundingClientRect(); return { x: box.x + 4, y: box.y + box.height - 1 }; })()`);
-      await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-      await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
-      await app.until(`document.querySelector('${MENU}')`, "the blue tab's menu");
-      await app.until(`document.querySelector('${MENU} [role="menuitemradio"][aria-checked="true"]')?.getAttribute("aria-label") === "Blue"`, "the tab's menu with Blue checked");
-    },
-    rename: async () => {
-      // "Rename…" of the blue tab's menu opens the dialog, with the tab's name in its field, selected.
-      await show.tabs();
-      await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Rename…"); })()`);
-      await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-      await dialogOpen("pane-name-dialog");
-      await app.until(`document.getElementById("pane-name-head").textContent === ${JSON.stringify(`Rename ${MARKED_NAME}`)} && document.getElementById("pane-name-field").value === ${JSON.stringify(MARKED_NAME)} && document.activeElement === document.getElementById("pane-name-field")`, `the rename dialog of ${MARKED_NAME}, with the keyboard in its field`);
-    },
-    dialog: async () => {
-      await show.inbox();
-      await openForm("Show the inspection on a line");
-      await chooseRoute("review");
-    },
-    settings: async () => {
-      await show.inbox();
-      await openSettings();
-    },
-    accounts: async () => {
-      await show.inbox();
-      await app.click("#accounts-button");
-      await app.until(`document.getElementById("accounts-dialog").open && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED}`)}`, "the Accounts dialog with System default and the account handed over");
-    },
-    "accounts-adding": async () => {
-      writeFileSync(join(app.userData, "run", HOLD_LOGIN), "");
-      await show.accounts();
-      await app.click("#accounts-add");
-      await app.until(`!document.getElementById("accounts-sign-in").hidden && document.getElementById("accounts-sign-in-head").textContent === "Signing in to a new account" && document.getElementById("accounts-add").disabled && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED}`)}`, "the Accounts dialog with the sign-in pane of a new account under the list, its login held, no row of it yet, and Add an account disabled");
-    },
-    "accounts-added": async () => {
-      // The view before it left the dialog open with the add's login held, and the login now ends.
-      rmSync(join(app.userData, "run", HOLD_LOGIN));
-      await app.until(`document.getElementById("accounts-sign-in").hidden && !document.getElementById("accounts-add").disabled && document.getElementById("accounts-error").textContent === "" && ${ACCOUNT_NAMES} === ${JSON.stringify(`${SYSTEM_DEFAULT_NAME},${HANDED},${ADDED}`)} && document.querySelector("#accounts-list li:last-child .account-sign-in")?.textContent.startsWith("Signed in, the login ends in ")`, `the Accounts dialog with the row the login named ${ADDED}, signed in, the sign-in pane closed and Add an account enabled again`);
-      // The list scrolls once it holds the new row, so it is scrolled until that row is the last thing in it, as the view's shot scrolls its column.
-      await app.evaluate(`document.querySelector("#accounts-list li:last-child").scrollIntoView({ block: "end" })`);
-    },
-    machine: async () => {
-      await show.inbox();
-      await app.click("#machine-button");
-      await app.until(`document.getElementById("machine-dialog").open && [...document.querySelectorAll("#machine-caps .cap-queue li")].map((entry) => entry.querySelector(".name").textContent + " / " + entry.querySelector(".detail").textContent).join() === ${JSON.stringify(`${QUEUED} / Proofer, round 1`)} && document.querySelectorAll("#machine-caps .heavy-queue li").length === 2 && document.querySelectorAll("#machine-caps .heavy-ran li").length === 3`, `the Machine dialog with the stage of ${QUEUED}'s chain that waits for the machine under the cap on agents, and the heavy commands that run, wait and ran under their limit`);
-      // The dialog keeps the scroll the theme before left it at (`leave.machine`), so each shot starts at its heading.
-      await app.evaluate(`document.getElementById("machine-dialog").scrollTop = 0`);
-    },
-    "app-settings": async () => {
-      await show.inbox();
-      // The dialog opens from "Settings…" of the application menu, which the main process holds.
-      await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-      await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0`, "the Settings dialog with its editors and Finder");
-    },
-    delete: async () => {
-      await show.inbox();
-      await openMenu(QUEUED_LINE);
-      await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Delete"); })()`);
-      await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-      const queued = (await listed()).workItems.find((item) => item.title === QUEUED);
-      if (!queued) throw new Error(`the daemon lists no work item ${QUEUED}`);
-      // The run stores it on a branch (`parkedOnAQuestion`), and its commits are on that branch.
-      const { branch } = queued;
-      if (branch === null) throw new Error(`the daemon lists ${QUEUED} with no branch, though the run stored it on one that holds its commits`);
-      const commits = Number(git(queued.worktree, "rev-list", "--count", branch, "--not", `--exclude=${branch}`, "--branches", "--remotes", "--tags").trim());
-      if (commits < QUEUED_COMMITS.length) throw new Error(`the branch of ${QUEUED} holds ${String(commits)} commits no other branch holds, fewer than the run made`);
-      await app.until(`document.getElementById("delete-dialog").open && ${JSON.stringify(queuedHeads(commits))}.every((wanted) => [...document.querySelectorAll("#delete-loss h3")].some((head) => head.textContent === wanted)) && JSON.stringify([...document.querySelectorAll("#delete-sessions section")].map((section) => [section.querySelector("h3").textContent, [...section.querySelectorAll("li")].map((item) => item.textContent)])) === ${JSON.stringify(JSON.stringify(QUEUED_SESSIONS))}`, `the delete dialog of ${QUEUED}, its heading counting its ${String(commits)} commits, the heads of its untracked file and its ignored file, its shell pane under "Running sessions that end", and its stage that waits for the machine under "Sessions waiting for the machine that leave the queue"`);
-    },
-    narrowed: async () => {
-      // The work item of the view "parked" and the one whose setup failed hold decisions made without asking, and no title or branch of theirs holds "history", so the choice and the search together leave the scene's one repository unlisted, and the sentence takes the one-repository end.
-      await show.inbox();
-      await filterSidebar("decided");
-      await searchSidebar(NARROWED_QUERY);
-      await app.until(`document.getElementById("sidebar-empty")?.textContent === ${JSON.stringify(NARROWED_SAYS)} && document.getElementById("show-every")?.textContent === "Show every work item" && document.querySelectorAll("#repositories section").length === 0 && (() => { const control = document.getElementById("sidebar-filter-control"); return control.classList.contains("on") && control.title === ${JSON.stringify(`Showing: Decided without asking, matching "${NARROWED_QUERY}"`)} && getComputedStyle(control).boxShadow !== "none"; })()`, `the inbox with "Decided without asking" chosen in the sidebar's filter and "${NARROWED_QUERY}" typed in its search, the filter's icon inside its edge and the sidebar saying "${NARROWED_SAYS}"`);
-    },
-    "check-move": async () => {
-      await show.inbox();
-      // Owlery's workflow of an older version, committed on the repository's branch, so the daemon reads the repository's check as older than its own and its row holds the button. The leave takes the commit back.
-      writeFileSync(join(made.repo, WORKFLOW), workflowText(OLDER_CHECK));
-      git(made.repo, "add", WORKFLOW);
-      git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
-      await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`, 20_000);
-      await app.click(CHECK_BUTTON);
-      await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move", 20_000);
-    },
-  };
-
-  /** Closes what a view opened over the window, so the next view starts from the window alone. */
-  const leave: Partial<Record<View, () => Promise<void>>> = {
-    find: async () => {
-      // Escape in the bar's field closes it, with its marks.
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-      await app.until(`document.getElementById("find-bar").hidden === true`, "the find bar closed");
-    },
-    menu: async () => {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-      await app.until(`!document.querySelector('${MENU}')`, "the menu closed");
-    },
-    tabs: async () => {
-      await leave.menu?.();
-    },
-    rename: async () => {
-      await app.click("#pane-name-cancel");
-      await dialogClosed("pane-name-dialog");
-    },
-    dialog: async () => {
-      await app.click("#work-item-cancel");
-      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
-    },
-    settings: async () => {
-      await app.click("#settings-cancel");
-      await dialogClosed("settings-dialog");
-    },
-    accounts: async () => {
-      await app.click("#accounts-close");
-      await dialogClosed("accounts-dialog");
-    },
-    // Nothing closes after the view of the add's sign-in: the view after it ends that login in the same dialog.
-    "accounts-added": async () => {
-      // The account the add made is removed from its row, as a person removes it, which signs it out and removes its folder, so every appearance draws the same rows.
-      const id = await app.evaluate<string>(`[...document.querySelectorAll("#accounts-list li")].find((row) => row.querySelector(".account-name > span")?.textContent === ${JSON.stringify(ADDED)}).dataset.account`);
-      const row = `#accounts-list li[data-account="${id}"]`;
-      for (const text of ["Remove…", "Remove the account"]) {
-        await app.until(`[...document.querySelectorAll('${row} button')].some((button) => button.textContent === ${JSON.stringify(text)})`, `"${text}" on the row of ${ADDED}`);
-        await app.evaluate(`(() => { for (const button of document.querySelectorAll('${row} button')) button.toggleAttribute("data-pressed-here", button.textContent === ${JSON.stringify(text)}); })()`);
-        await app.click(`${row} button[data-pressed-here]`);
-      }
-      await app.until(`!document.querySelector('${row}')`, `the row of ${ADDED} removed`);
-      await leave.accounts?.();
-    },
-    machine: async () => {
-      // A cancel keeps every cap as the run set it. The run's queues make the dialog taller than the window, so its buttons stand below the fold until the dialog is scrolled to them, as a person scrolls it.
-      await app.evaluate(`document.getElementById("machine-cancel").scrollIntoView({ block: "nearest" })`);
-      await app.click("#machine-cancel");
-      await dialogClosed("machine-dialog");
-    },
-    "app-settings": async () => {
-      // A cancel keeps no choice.
-      await app.click("#app-settings-cancel");
-      await dialogClosed("app-settings-dialog");
-    },
-    delete: async () => {
-      // A cancel deletes nothing.
-      await app.click("#delete-cancel");
-      await dialogClosed("delete-dialog");
-    },
-    narrowed: async () => {
-      // The shots after this one click lines of the sidebar and count the inbox's lines, so the search is emptied and the filter shows every work item again.
-      await searchSidebar("");
-      await filterSidebar("all");
-      await app.until(`!document.getElementById("sidebar-empty") && document.querySelectorAll("#repositories section").length === 1 && document.getElementById("search-field").value === "" && !document.getElementById("sidebar-filter-control").classList.contains("on")`, "the sidebar listing its repository again, the search empty and the filter at All");
-    },
-    "check-move": async () => {
-      // A cancel commits nothing. The commit of the older workflow is taken back, and the row loses its button before the next view.
-      await app.click("#records-cancel");
-      await dialogClosed("records-dialog");
-      git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-      await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check", 20_000);
-    },
-  };
-
   /** The window as it is drawn, as a PNG file of the window's own size on a screen of any density. */
   const capture = async (): Promise<Buffer> => {
     const density = await app.evaluate<number>("window.devicePixelRatio");
     const { data } = await app.cdp<{ data: string }>("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: WINDOW_SIZE.width, height: WINDOW_SIZE.height, scale: 1 / density } });
     return Buffer.from(data, "base64");
   };
-
-  beforeAll(async () => {
-    made = temporaryRepository();
-    // The ignored files a setup copies, in the main checkout, and the `.gitignore` that ignores them, committed before any work item starts from the branch. The place for work records is committed with it, with the broad gate command its `config.json` names and the script that command runs, so the records the run commits in a worktree stand under a records root that is whole. Owlery's workflow is committed with it too, so the repository is on the owl chain.
-    writeFileSync(join(made.repo, ".gitignore"), ".env\n.env.*\nnode_modules/\n*.pem\n");
-    mkdirSync(join(made.repo, "agentory"));
-    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
-    writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify({ "Broad gate": GATE })}\n`);
-    mkdirSync(join(made.repo, "scripts"));
-    writeFileSync(join(made.repo, "scripts", "check.sh"), GATE_SCRIPT);
-    mkdirSync(join(made.repo, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
-    git(made.repo, "add", ".gitignore", "agentory/README.md", "agentory/config.json", "scripts/check.sh", ".github/workflows/owlery-inspection.yml");
-    git(made.repo, "commit", "--quiet", "-m", "ignore");
-    for (const [path, text] of Object.entries(IGNORED)) {
-      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
-      writeFileSync(join(made.repo, path), text);
-    }
-    // The Claude Code config folder the app's daemon and its panes are given, which is the run's own. Nothing of it is run.
-    const config = join(made.base, "claude-config");
-    mkdirSync(config, { recursive: true });
-    handedFolder = join(made.base, "claude-work");
-    mkdirSync(handedFolder, { recursive: true });
-    // The five work items the run stores before the app starts, each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain.
-    const stored = Date.now();
-    const parkedAt = await branchedWorktree({ folder: made.repo, title: PARKED, root: made.root });
-    commitFile(parkedAt.worktree, "hotfix.ts");
-    commitInspection(parkedAt.worktree, { workItem: PARKED_RECORDS, branch: parkedAt.branch, base: parkedAt.baseCommit, inspection: false });
-    const parkedRecord = `agentory/threads/${PARKED_RECORDS}/${RECORD_FILE}`;
-    writeFileSync(join(parkedAt.worktree, parkedRecord), withReversal(withDecision(ASKED_OF_PARKED.reduce(withQuestion, ""), DECIDED_FOR_PARKED), ASKED_OF_PARKED.length + 1, REVERSED_SAYS));
-    // The record is committed by no commit of the run's, and the reversal is a word of the person's that the daemon tries to commit from its first read of the records. So the hook stands before the app starts, and refuses a commit that holds that record and no other: the commits the run makes in the worktrees after it pass. A worktree runs the hooks of its repository.
-    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `if git diff --cached --name-only | grep -qxF '${parkedRecord}'; then\n  echo '${HOOK_SAYS}' >&2\n  exit 1\nfi`);
-    const finishedAt = await branchedWorktree({ folder: made.repo, title: FINISHED, root: made.root });
-    const uninspected = commitFile(finishedAt.worktree, "export.ts");
-    commitClearedAfterAFix(finishedAt.worktree, { workItem: FINISHED_RECORDS, branch: finishedAt.branch, base: finishedAt.baseCommit });
-    const clearedAt = git(finishedAt.worktree, "rev-parse", "HEAD").trim();
-    git(finishedAt.worktree, "reset", "--quiet", "--hard", uninspected);
-    /** A stage as a daemon stores one that finished. */
-    const ran = (kind: ChainStage["kind"], round: number, place: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: stored - (60 - place * 5) * 60_000, endedAt: stored - (56 - place * 5) * 60_000, headlessId: null, refusals: 0, gate: kind === "gate" ? { command: GATE, exitCode: 0, output: true } : null });
-    const item = (id: number, title: string, at: typeof parkedAt) => ({ id, title, branch: at.branch, worktree: at.worktree, createdAt: stored - 2 * 60 * 60_000, baseCommit: at.baseCommit, baseBranch: at.baseBranch, pinned: false, muted: false, groupId: null, archivedAt: null });
-    const parkedChain: Chain = { state: "parked", says: PARKED_SAYS, since: stored - 50 * 60_000, stages: [ran("round", 1, 0), ran("gate", 1, 1)] };
-    const finishedChain: Chain = { state: "rested", says: pullRequestOpenSays(PULL_REQUEST_NUMBER), since: stored - 30 * 60_000, stages: [...FINISHED_STAGES.map(([kind, round], place) => ran(kind, round, place)), ran("pull-request", 2, FINISHED_STAGES.length)] };
-    const pullRequest: PullRequest = { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS, state: "open", head: clearedAt, pushed: clearedAt, checks: "passed", list: CHECKS.map((name) => ({ name, state: "passed", link: null })), listCount: CHECKS.length, readAt: stored, failure: null };
-    const queued = await parkedOnAQuestion({ repo: made.repo, root: made.root, id: QUEUED_ID, title: QUEUED, workItem: QUEUED_RECORDS, asks: "Which keys does the settings file hold?", at: stored - 2 * 60 * 60_000 });
-    queuedQuestion = queued.questionId;
-    nameSetup("succeeded");
-    const shownAt = await branchedWorktree({ folder: made.repo, title: SHOWN, root: made.root });
-    const copy = await copyIncluded(made.repo, shownAt.worktree);
-    if (copy.failure !== null || copy.failed.length > 0) throw new Error(`the setup of ${SHOWN} did not copy every ignored path: ${JSON.stringify(copy)}`);
-    const shownSetup: WorktreeSetup = { copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: [], command: SETUP_FILES[".worktreesetup"], paneId: null, state: "succeeded", exitCode: SETUP_ENDS_WITH, failure: null, startedAt: stored - 110 * 60_000, endedAt: stored - 109 * 60_000 };
-    const failedGate: ChainStage = { ...ran("gate", 1, 1), state: "failed", failure: GATE_FAILURE, gate: { command: GATE, exitCode: 1, output: true } };
-    const shownChain: Chain = { state: "stopped", says: stoppedSays("gate", 1, GATE_FAILURE), since: failedGate.endedAt ?? stored, stages: [ran("round", 1, 0), failedGate] };
-    // The parked work item is set to the account the run hands over, which its repository does not give, so its line names it.
-    // The work item whose line carries the count of its decisions, its failed setup and its badge beside its agent's words: one commit, then its routing and its record with the decision the person reversed, committed with git, so no word of the person's is owed. Its setup's copy meets the ignored key, which the main checkout keeps unreadable while that copy runs and gets its mode back before any other copy.
-    const uploadsAt = await branchedWorktree({ folder: made.repo, title: UPLOADS, root: made.root });
-    commitFile(uploadsAt.worktree, "uploads.ts");
-    const uploadsRecord = `agentory/threads/${UPLOADS_RECORDS}/${RECORD_FILE}`;
-    write(uploadsAt.worktree, `agentory/threads/${UPLOADS_RECORDS}/routing.md`, routingText(UPLOADS_RECORDS, uploadsAt.branch, TODAY));
-    write(uploadsAt.worktree, uploadsRecord, withReversal(withDecision("", DECIDED_FOR_UPLOADS[0]), 1, REVERSED_FOR_UPLOADS));
-    commitAll(uploadsAt.worktree, "chore: record a decision made without asking and its reversal");
-    const unreadable = join(made.repo, UNREADABLE);
-    const readable = statSync(unreadable).mode & 0o777;
-    chmodSync(unreadable, 0o000);
-    const uploadsCopy = await copyIncluded(made.repo, uploadsAt.worktree).finally(() => chmodSync(unreadable, readable));
-    uploadsNotCopied = uploadsCopy.failed.map(({ path }) => path).join();
-    if (uploadsCopy.failure !== null || uploadsNotCopied !== UNREADABLE || uploadsCopy.copied.length === 0) throw new Error(`the setup of ${UPLOADS} did not copy its paths but ${UNREADABLE}: ${JSON.stringify(uploadsCopy)}`);
-    const uploadsSetup: WorktreeSetup = { copied: uploadsCopy.copied, copiedCount: uploadsCopy.copiedCount, failedCopies: uploadsCopy.failed, command: SETUP_FILES[".worktreesetup"], paneId: null, state: "failed", exitCode: SETUP_ENDS_WITH, failure: null, startedAt: stored - 100 * 60_000, endedAt: stored - 99 * 60_000 };
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }] };
-    app = await BuiltApp.start(
-      { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config },
-      {
-        // The Settings dialog opens from the application menu, which the main process holds.
-        inspectMain: true,
-        writeRun: (runDir) => {
-          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
-          // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so its row offers no refresh, and no refresh starts. Its row says it is signed in, as the CLI last said, so the dialog draws a sign-in, and holds the limit values a session last handed over, so the dialog draws them.
-          const limits = [
-            { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
-            { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
-          ];
-          writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HANDED_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }], systemLimits: [] }), { mode: 0o600 });
-          // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
-          const run = { askedAt: 0, startedAt: 0, exitCode: 0, load: 2.4, beside: false, alone: false };
-          const ran = [
-            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 11 * 60_000, peakMemory: 6.2 * 1024 ** 3, highestLoad: 11.6 },
-            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 14 * 60_000, peakMemory: 7.9 * 1024 ** 3, highestLoad: 12.3 },
-            { ...run, repo: made.repo, workItemId: 1, folder: parkedAt.worktree, name: "test", endedAt: 3 * 60_000, peakMemory: 4.1 * 1024 ** 3, highestLoad: 9.8 },
-            { ...run, repo: null, workItemId: null, folder: join(made.root, "scratch"), name: "test", endedAt: 40_000, peakMemory: null, highestLoad: 5.1 },
-          ];
-          writeFileSync(join(runDir, "heavy-runs.jsonl"), ran.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });
-          // What the parked chain's gate and the shown chain's gate printed, which each line's "Show output" draws.
-          mkdirSync(join(runDir, GATE_OUTPUT_FOLDER), { mode: 0o700 });
-          writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, "1.txt"), GATE_PRINTED, { mode: 0o600 });
-          writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, `${String(SHOWN_ID)}.txt`), GATE_FAILED_PRINTED, { mode: 0o600 });
-        },
-      },
-    );
-    // The app starts in the background, and the page of a window without the system's focus draws as one a person has left.
-    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
-    for (const { title, kind, events, setup, route } of WORK_ITEMS) {
-      if (STORED.includes(title)) {
-        // A stored work item has no pane: a second client of the daemon starts one of its kind, and its events follow.
-        const id = STORED.indexOf(title) + 1;
-        await listed({ type: "start", kind, cols: 80, rows: 24, requestId: id, workItemId: id });
-        for (const deadline = Date.now() + 15_000; !(await listed()).sessions.some((session) => session.workItemId === id); await new Promise((resolve) => setTimeout(resolve, 100))) {
-          if (Date.now() >= deadline) throw new Error(`the daemon started no pane of ${title}`);
-        }
-        for (const event of events) feed(createdPane(await listed(), title).id, event);
-        continue;
-      }
-      // Before the form opens, since the form names the setup its plan read and the creation runs that one alone.
-      nameSetup(setup);
-      await openForm(title);
-      await app.evaluate(`document.getElementById("work-item-kind").value = ${JSON.stringify(kind)}`);
-      if (route !== undefined) await chooseRoute(route);
-      await app.click("#work-item-create");
-      await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of ${title}`);
-      // The events follow the pane's start at once: a Claude Code pane that says nothing for ten seconds is listed as waiting.
-      for (const event of events) feed(createdPane(await listed(), title).id, event);
-      // A rename to its own name gives the work item its branch, as a person gives one with no branch yet its branch, so its line and its view show a branch as a work item that has commits does.
-      const created = (await listed()).workItems.find((item) => item.title === title);
-      if (!created) throw new Error(`the daemon lists no work item ${title}`);
-      await listed({ type: "renameWorkItem", requestId: 900 + created.id, id: created.id, title, branch: true });
-      for (const deadline = Date.now() + 15_000; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
-        if (Date.now() >= deadline) throw new Error(`the rename gave ${title} no branch`);
-      }
-      if (setup === null) continue;
-      const begun = await setupOf(title);
-      if (begun?.state !== "running" || begun.paneId === null) throw new Error(`the setup of ${title} is not running in a pane: ${JSON.stringify(begun)}`);
-      if (setup === "running") continue;
-      // The setup pane waits for the code its command ends with, on a line.
-      await listed({ type: "input", id: begun.paneId, data: `${SETUP_ENDS_WITH}\n` });
-      for (const deadline = Date.now() + 15_000; (await setupOf(title))?.state !== "succeeded"; await new Promise((resolve) => setTimeout(resolve, 100))) {
-        if (Date.now() >= deadline) throw new Error(`the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}`);
-      }
-    }
-    // The shown work item's view is brought to the front, as a person brings it.
-    await app.click(SIDEBAR_LINE);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)}`, `the view of ${SHOWN}`);
-    await app.until(`document.getElementById("strip-state").classList.contains("waiting")`, `${SHOWN} as the one that needs the person`);
-
-    // Two commits in the shown work item's worktree, for the commits and the changed files of the preview and the view.
-    const shown = (await listed()).workItems.find((item) => item.title === SHOWN);
-    if (!shown) throw new Error(`the daemon lists no work item ${SHOWN}`);
-    commitFile(shown.worktree, "redirect.ts");
-    commitFile(shown.worktree, "redirect.test.ts");
-    await app.until(`document.querySelectorAll("#view-detail .commit").length === 2 && document.querySelectorAll("#view-detail .file").length === 2`, "the two commits and the two changed files", 15_000);
-    // The commits no other branch holds on the branch of the work item whose stage waits for the machine, for its delete dialog. They are made before the look, so no line says them since it.
-    const toDelete = (await listed()).workItems.find((item) => item.title === QUEUED);
-    if (!toDelete) throw new Error(`the daemon lists no work item ${QUEUED}`);
-    for (const subject of QUEUED_COMMITS) {
-      writeFileSync(join(toDelete.worktree, "settings.ts"), `// ${subject}\n`);
-      git(toDelete.worktree, "add", "settings.ts");
-      git(toDelete.worktree, "commit", "--quiet", "-m", subject);
-    }
-
-    // The look the summary is read against, taken before any inspection: a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
-    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (data !== '{"type":"looked"}') send.call(this, data); }; })()`);
-    const lookFile = join(app.userData, "run", "last-look.json");
-    const lookAsked = Date.now();
-    await listed({ type: "looked" });
-    const lookTaken = (): boolean => existsSync(lookFile) && (JSON.parse(readFileSync(lookFile, "utf8")) as { at: number }).at >= lookAsked;
-    for (const deadline = Date.now() + 10_000; !lookTaken(); await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error("the daemon wrote no look taken at the second client's `looked`");
-    }
-
-    // The parked work item stands as the run stored it: the daemon reads the two questions of its record, and its line waits for the person.
-    await app.until(`document.querySelector('${PARKED_LINE} .state-icon.waiting')`, "the parked work item as one that needs the person", 15_000);
-
-    // The two decisions the look does not hold, committed to the record of the work item whose setup failed in one commit after the look, so its line counts them beside its reversal and its badge counts the commit.
-    const uploads = (await listed()).workItems.find((workItem) => workItem.title === UPLOADS);
-    if (!uploads || uploads.newCommits === null) throw new Error(`the daemon lists no work item ${UPLOADS} with a count of its commits`);
-    write(uploads.worktree, uploadsRecord, DECIDED_FOR_UPLOADS.slice(1).reduce(withDecision, readFileSync(join(uploads.worktree, uploadsRecord), "utf8")));
-    commitAll(uploads.worktree, "chore: record two decisions made without asking");
-    const ofUploads = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === uploads.id);
-    for (let deadline = Date.now() + 20_000, now = await ofUploads(); now?.decisions.length !== DECIDED_FOR_UPLOADS.length || now.newCommits !== (uploads.newCommits ?? 0) + 1; now = await ofUploads()) {
-      if (Date.now() >= deadline) throw new Error(`${UPLOADS} never read with its ${String(DECIDED_FOR_UPLOADS.length)} decisions and one more commit: ${JSON.stringify({ decisions: now?.decisions, newCommits: now?.newCommits })}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    // The finished work item: its branch takes the commits of the chain that cleared it, made before the start, so its inspection is given after the look, and the entries of that chain's stages are appended to the daemon's ledger, which the daemon reads at each `readLedger`. The stored pull request names the cleared commit as the one pushed, and the daemon's next read of it through the stand-in for `gh` gives that commit as its head.
-    const finished = (await listed()).workItems.find((workItem) => workItem.title === FINISHED);
-    if (!finished?.baseCommit) throw new Error(`the daemon lists no work item ${FINISHED} with its base commit`);
-    git(finished.worktree, "merge", "--quiet", "--ff-only", clearedAt);
-    const ended = Date.now();
-    appendFileSync(join(app.userData, "run", "ledger.jsonl"), FINISHED_STAGES.map(([kind, round], place) => `${JSON.stringify(chainEntry(finished, kind, round, ended + place * 5 * 60_000))}\n`).join(""), { mode: 0o600 });
-    const ofFinished = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === finished.id);
-    for (let deadline = Date.now() + 60_000, now = await ofFinished(); now?.inspection?.state !== "cleared" || now.pullRequest?.head !== clearedAt || now.pullRequest.checks !== "passed" || now.pullRequest.failure !== null; now = await ofFinished()) {
-      if (Date.now() >= deadline) throw new Error(`${FINISHED} never read cleared with its pull request at the cleared commit: ${JSON.stringify({ inspection: now?.inspection, pullRequest: now?.pullRequest })}`);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-
-    // The lapsed work item's inspection: the records of a chain that cleared it, committed with git in its worktree, and one commit after them, which lapses the inspection. The ledger holds no entry of it.
-    const lapsed = (await listed()).workItems.find((workItem) => workItem.title === LAPSED);
-    if (!lapsed?.baseCommit) throw new Error(`the daemon lists no work item ${LAPSED} with its base commit`);
-    lapsedClearedAt = commitInspection(lapsed.worktree, { workItem: LAPSED_RECORDS, branch: branchOf(lapsed), base: lapsed.baseCommit });
-    lapsedBy = commitFile(lapsed.worktree, AFTER_THE_INSPECTION);
-    const inspectionOfLapsed = async (): Promise<WorkItem["inspection"]> => (await listed()).workItems.find((workItem) => workItem.id === lapsed.id)?.inspection ?? null;
-    for (let deadline = Date.now() + 20_000, inspection = await inspectionOfLapsed(); inspection?.state !== "lapsed" || inspection.commit !== lapsedClearedAt; inspection = await inspectionOfLapsed()) {
-      if (Date.now() >= deadline) throw new Error(`the inspection of ${LAPSED} never read lapsed at ${lapsedClearedAt}: ${JSON.stringify(inspection)}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    // One commit on the branch of a work item with no record, and the shown work item's routing and one round's record, each in a commit of its own as a chain commits them.
-    const atReview = (await listed()).workItems.find((item) => item.title === AT_REVIEW);
-    if (!atReview) throw new Error(`the daemon lists no work item ${AT_REVIEW}`);
-    commitFile(atReview.worktree, "history.ts");
-    // Three more panes of the work item at review, whose tabs a person marked green, blue and pink, as its tab's menu marks them, and the blue one renamed. Its own pane keeps no colour.
-    const panesOf = async (): Promise<SessionInfo[]> => (await listed()).sessions.filter((session) => session.workItemId === atReview.id).sort((a, b) => a.id - b.id);
-    for (const [at] of TAB_COLOURS.entries()) await listed({ type: "start", requestId: 20 + at, kind: "shell", cols: 80, rows: 24, workItemId: atReview.id });
-    for (const deadline = Date.now() + 10_000; (await panesOf()).length !== 1 + TAB_COLOURS.length; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`${AT_REVIEW} never held ${String(1 + TAB_COLOURS.length)} panes: ${JSON.stringify(await panesOf())}`);
-    }
-    const added = (await panesOf()).slice(1);
-    for (const [at, colour] of TAB_COLOURS.entries()) await listed({ type: "setPane", requestId: 30 + at, id: added[at]?.id ?? 0, colour, ...(colour === "blue" ? { name: MARKED_NAME } : {}) });
-    for (const deadline = Date.now() + 10_000; (await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the tabs of ${AT_REVIEW} never held their colours: ${JSON.stringify(await panesOf())}`);
-    }
-    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, routingText(SHOWN_RECORDS, branchOf(shown), TODAY));
-    const routed = commitAll(shown.worktree, "chore: declare the work item's routing");
-    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${SHOWN_RECORDS}`, `${routed} against main`));
-    commitAll(shown.worktree, "chore: record review round 1");
-    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4`, "the shown work item's round as recorded, and the two commits of its records", 20_000);
-
-    // The work item made on "Review only": its routing, which the form's route writes, and a round that left no finding, each in a commit of its own as a chain commits them.
-    const reviewed = (await listed()).workItems.find((item) => item.title === REVIEWED);
-    if (!reviewed) throw new Error(`the daemon lists no work item ${REVIEWED}`);
-    write(reviewed.worktree, `agentory/threads/${REVIEWED_RECORDS}/routing.md`, routingText(REVIEWED_RECORDS, branchOf(reviewed), TODAY, null, { route: "review", destination: "stop", answered: TODAY }));
-    const reviewedRouting = commitAll(reviewed.worktree, "chore: declare the work item's routing");
-    write(reviewed.worktree, `agentory/threads/${REVIEWED_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${REVIEWED_RECORDS}`, `${reviewedRouting} against main`));
-    const reviewedAt = commitAll(reviewed.worktree, "chore: record review round 1");
-    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === reviewed.id)?.reviewed !== reviewedAt; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`${REVIEWED} was never read as reviewed at ${reviewedAt}`);
-    }
-
-    // The cap on agents, set as a person sets it to the agents that run, and the answer to the queued work item's question, after which the daemon resumes its chain, whose first stage then waits for the machine.
-    const running = (await listed()).machine?.agents.running;
-    if (running === undefined) throw new Error("the daemon sends no machine");
-    await listed({ type: "setCaps", requestId: 1, agents: running });
-    for (const deadline = Date.now() + 10_000; (await listed()).machine?.agents.set !== running; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the daemon never kept the cap on agents at ${String(running)}`);
-    }
-    await listed({ type: "answerQuestions", requestId: 2, workItemId: QUEUED_ID, answers: [{ questionId: queuedQuestion, answer: "The window's size and its theme." }] });
-    for (const deadline = Date.now() + 20_000; (await listed()).machine?.agents.queue.length !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the chain of ${QUEUED} never had a stage wait for the machine: ${JSON.stringify({ agents: (await listed()).machine?.agents, chain: (await listed()).workItems.find((item) => item.id === QUEUED_ID)?.chain })}`);
-    }
-    // An untracked file at a nested path and the ignored `.env` in that work item's worktree, for its delete dialog. They are written once its stage waits: the daemon resumes a chain only in a worktree whose every change a commit holds, and an untracked file is such a change.
-    for (const { path, text } of [QUEUED_UNTRACKED, QUEUED_IGNORED]) {
-      mkdirSync(dirname(join(toDelete.worktree, path)), { recursive: true });
-      writeFileSync(join(toDelete.worktree, path), text);
-    }
-
-    // A command of the work item at review takes the one turn on the machine, and one in a folder no work item names waits behind it.
-    for (const [folder, name, place] of [[atReview.worktree, "test", "review"], [join(made.root, "scratch"), "install", "outside"]] as const) {
-      const socket = createConnection(join(app.userData, "run", "turns.sock"));
-      asking.push(socket);
-      await new Promise<void>((resolve, reject) => {
-        socket.once("connect", () => resolve());
-        socket.once("error", reject);
-      });
-      socket.write(`${JSON.stringify({ is: "ask", folder, name, place, alone: false })}\n`);
-    }
-    for (const deadline = Date.now() + 10_000; (await listed()).machine?.heavy.queue.length !== 2; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the two heavy commands never stood in the queue: ${JSON.stringify((await listed()).machine?.heavy)}`);
-    }
-
-    // The page loads again, and opens on the summary of the look taken before the inspections. The new page is a new document, and its focus is emulated again. Its preload tells it again that the app started in the background, so it keeps its notifications and raises none of the system's.
-    await app.cdp("Page.reload");
-    await app.until(`document.getElementById("summary-screen")?.hidden === false`, "the summary in front of the page loaded again", 20_000);
-    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-  }, 240_000);
-
-  afterAll(async () => {
-    for (const socket of asking) socket.destroy();
-    await app?.stop();
-    made?.remove();
-  }, 30_000);
 
   it("writes a PNG file of the window's size for each view, in each appearance of each theme it was asked for", async () => {
     const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
@@ -1170,9 +257,11 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read of the stored pull request: the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, and no call reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, and the form's list of the repository's issues and its search of a word. No call wrote to an issue, and none reached GitHub.
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `))).toEqual([]);
+    expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
   }, 300_000);
 });

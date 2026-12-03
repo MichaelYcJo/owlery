@@ -1,0 +1,158 @@
+// The names a work item's records go by, as the chain writes and reads them:
+// the record files and folders, a phase's and a round's file, the subjects
+// of the commits that carry records alone (`isRecordSubject`), the trailers
+// of a chain's commits, and the foot of a design as the pull request check
+// reads it.
+import { join } from "node:path";
+import { GATE_FILE, INSPECTION_FILE } from "../inspection-records";
+
+/** The file of a work item's directory that holds each call a role's rule refused. */
+export const REFUSALS_FILE = join("trail", "refusals.md");
+
+/** The folder of a work item's directory that holds its round records. */
+export const ROUNDS_FOLDER = join("trail", "rounds");
+
+/** The folder of a work item's directory that holds its frame, the one folder a framer's file tools write in, and the frame's three files in it. */
+export const FRAME_FOLDER = "frame";
+export const DESIGN_FILE = "design.md";
+export const PLAN_FILE = "plan.md";
+export const FRAME_FILES: readonly string[] = [DESIGN_FILE, PLAN_FILE, "questions.md"];
+
+/** The folder of a work item's directory that holds a phase's record, and the record of a phase in it. */
+export const PHASES_FOLDER = join("trail", "phases");
+export function phaseFile(phase: number): string {
+  return `phase-${String(phase)}.md`;
+}
+
+/** The phase a file's name is the record of, the name `phaseFile` gives, or null where it is no phase's record. */
+export function phaseNumber(name: string): number | null {
+  const [, digits] = /^phase-([1-9][0-9]*)\.md$/u.exec(name) ?? [];
+  return digits === undefined ? null : Number(digits);
+}
+
+/** The heading a phase's record holds (`templates/records/sdd-phase.md` of the bundle). */
+export const PHASE_FOUND = "## What this phase found";
+
+/** The subject of the commit that records a phase a crafter built. */
+export function buildSubject(phase: number): string {
+  return `chore: record phase ${String(phase)} of the build`;
+}
+
+/** The subject of the commit that records the fix pass of a round (`build-stages.ts#recordFixPass`). */
+export function fixPassSubject(round: number): string {
+  return `chore: record the fix pass of round ${String(round)}`;
+}
+
+/** The subject of the commit that records a frame a framer wrote. */
+export const FRAME_SUBJECT = "chore: record the frame of the work item";
+
+/** The subject of the commit that records the frame a framer rewrote after a round, where the orchestrator's fold folded that round's findings into it. */
+export function reframeSubject(round: number): string {
+  return `chore: record the reframe after round ${String(round)}`;
+}
+
+/**
+ * The closing records of a work item's directory: the files that may follow
+ * the commit an inspection names, and that are never input of the broad
+ * gate, whatever `Check inputs` names. The pull request check holds the same
+ * list
+ * (`pr-check/skills/code-review/scripts/chain_check.py#CLOSING_RECORDS`).
+ */
+export const CLOSING_RECORDS: readonly string[] = [GATE_FILE, INSPECTION_FILE, REFUSALS_FILE];
+
+/** The subject of the commit that records a passed run of the broad gate. */
+export const GATE_SUBJECT = "chore: record the broad gate's run";
+
+/** The subject of the commit that records an inspector's verdict. */
+export const VERDICT_SUBJECT = "chore: record the inspector's verdict";
+
+/** The subject of the commit that records the orchestrator's judgment of a route the person left to it. */
+export const ROUTE_SUBJECT = "chore: record the orchestrator's judgment of the work item's route";
+
+/** The subject of the commit that records the orchestrator's ruling on the question of an inspector's `undecided` verdict. */
+export const INSPECTION_RULING_SUBJECT = "chore: record the orchestrator's ruling on the inspector's question";
+
+/** The subject of the commit of the batch the daemon writes before the first stage that builds (`stages-before-build.ts#recordNoBatch`). */
+export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build asked the person";
+
+/** The subject of the commit that holds the person's change of a work item's route in its view (`daemon-route.ts#RouteSubject.commitRouteChange`), which writes the work item's `routing.md` alone. */
+export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
+
+/**
+ * Whether a commit's subject is one that Owlery's commits of a work item's
+ * records carry: the subjects above, and those the modules that commit a
+ * stage's record or a person's word write with a number or a word of their
+ * own in them, each matched whole here:
+ * `stages-before-build.ts#declaredDirectory` and `#recordIssue`,
+ * `build-stages.ts#recordRound` and `#recordFixPass`, and the daemon's
+ * subjects of the person's words (`daemon-word.ts#wordSubject`), of a renamed branch's
+ * routing (`daemon-work-items.ts#WorkItemsSubject.renameWorkItem`), of the judgment of convergence, of a ruling (`daemon-chain-run.ts#ChainRunSubject.runConvergence`, `#runRuling`) and of a failed
+ * stage's edit of an ignored `.env` (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
+ * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
+ * commit that carries such a subject and changes no path outside the work
+ * item's directory is Owlery's own, and no commit of the crafter's. A
+ * subject Owlery writes and this reads as none would have a build refuse
+ * that commit where it changed a record the build does not write.
+ */
+export function isRecordSubject(subject: string): boolean {
+  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT].includes(subject)) return true;
+  return [
+    /^chore: record phase \d+ of the build$/u,
+    /^chore: record review round \d+$/u,
+    /^chore: record the fix pass of round \d+$/u,
+    /^chore: record the reframe after round \d+$/u,
+    /^chore: record the orchestrator's judgment (?:after round|during the build of phase) \d+$/u,
+    /^chore: record the person's (?:answers(?: and the work item's routing)?|word|reversal of decision \d+)$/u,
+    /^chore: record that the person took step \d+$/u,
+    /^chore: record what a failed stage changed on the machine$/u,
+    /^chore: (?:declare|name the renamed branch in) the work item's routing$/u,
+    /^chore: (?:record issue #\d+, which the work item is made from|declare the routing of the work item made from issue #\d+, and record the issue)$/u,
+  ].some((pattern) => pattern.test(subject));
+}
+
+/** The trailer of each commit that writes a work item's records: the work item's directory, which the pull request check reads (`pr-check/skills/code-review/scripts/chain_check.py#TRAILER`). */
+export const ROUTING_TRAILER = "IADD-Routing";
+
+/** The trailer a commit of a work item's records carried before the rename to IADD, which the pull request check reads beside `ROUTING_TRAILER` (`pr-check/skills/code-review/scripts/chain_check.py#EARLIER_TRAILER`). Owlery writes `ROUTING_TRAILER` alone. */
+export const EARLIER_ROUTING_TRAILER = "Seal-Routing";
+
+/** The trailer of the commit that records a fix pass: the id its crafter's session named, which a verdict block then names among the sessions that built the work. */
+export const BUILT_BY_TRAILER = "IADD-Built-By";
+
+/** The trailer a fix pass's commit carried before the rename to IADD, which no commit can rewrite, so the sessions that built a work item are read from both. Owlery writes `BUILT_BY_TRAILER` alone. */
+export const EARLIER_BUILT_BY_TRAILER = "Seal-Built-By";
+
+/** The name of a round's record. */
+export function roundFile(round: number): string {
+  return `round-${String(round)}.md`;
+}
+
+/** The round a file's name gives as `round-<N>.md`, as `pr-check/lib/routing.py#round_number` reads it, or null. */
+export function roundNumber(name: string): number | null {
+  const [, digits] = /^round-(\d+)\.md$/u.exec(name) ?? [];
+  return digits === undefined ? null : Number(digits);
+}
+
+/**
+ * The foot of a design as the pull request check reads it
+ * (`chain_check.py#frame_foot`), from its last line that is not empty up:
+ * each `Reframed <date> by <who>, after round <N>.` line, the first first,
+ * then the line above them, the framer's mark `Framed <date> by <who>,
+ * before the build.` with when and who made it, or null where that line is
+ * no mark.
+ */
+export function frameFoot(text: string): { mark: { when: string; who: string } | null; reframes: { when: string; who: string; round: string }[] } {
+  const reframes: { when: string; who: string; round: string }[] = [];
+  for (const line of text.split(/\r\n|\r|\n/u).reverse()) {
+    const read = line.trim();
+    if (read === "") continue;
+    const reframe = /^Reframed\s+(.+?)\s+by\s+(.+?),\s+after round\s+(.+?)\.$/u.exec(read);
+    if (reframe !== null) {
+      reframes.unshift({ when: (reframe[1] ?? "").trim(), who: (reframe[2] ?? "").trim(), round: (reframe[3] ?? "").trim() });
+      continue;
+    }
+    const mark = /^Framed\s+(.+?)\s+by\s+(.+?),\s+before the build\.$/u.exec(read);
+    return { mark: mark === null ? null : { when: (mark[1] ?? "").trim(), who: (mark[2] ?? "").trim() }, reframes };
+  }
+  return { mark: null, reframes };
+}

@@ -1,0 +1,76 @@
+// The logins of the person's agent that the daemon keeps as accounts,
+// with their usage limits and the refresh of their usage, and the account
+// a new session takes.
+import type { Usage } from "./protocol-ledger";
+import type { Repository } from "./protocol-repository";
+import type { WorkItem } from "./protocol-work-item";
+
+/** The id of "System default": the login the person's shell gives with nothing passed. It is always an account, has no folder and is never removed. */
+export const SYSTEM_DEFAULT_ID = 0;
+
+/** The name of the account `SYSTEM_DEFAULT_ID`. */
+export const SYSTEM_DEFAULT_NAME = "System default";
+
+/**
+ * One login of the person's agent, kept as the agent's config folder. `folder`
+ * is null for System default alone, and `made` says whether Owlery made the
+ * folder, and false for a folder the person handed over. `signedIn` and
+ * `loginEndsAt` are the agent's last word on the folder's login: whether one
+ * stood, and the daemon's clock at which it is expected to end, each null
+ * where the agent has said nothing yet, and always for System default, whose
+ * login the person keeps in their own terminal.
+ */
+export interface Account {
+  id: number;
+  name: string;
+  made: boolean;
+  folder: string | null;
+  signedIn: boolean | null;
+  loginEndsAt: number | null;
+  /** The last limit value the account's headless sessions handed over, one for each `window`, in the order each window first arrived. The daemon keeps them in its run folder, so they outlive it. */
+  limits: AccountLimit[];
+  /** The refresh of the account's usage that runs, or how the last one ended, and null where none ran since the daemon started. */
+  refresh: AccountRefresh | null;
+  /**
+   * The real path of the folder the account's agent keeps its conversations
+   * in, which the daemon asks of the adapter and reads each time it sends the
+   * accounts, and it sends them again where the adapter's lookup, which
+   * finds System default's folder, changed System default's value. Null
+   * where the account's folder holds none and, for System default, while
+   * the adapter has found no folder. Two accounts whose values
+   * are one and not null keep the same conversations, so a pane's account
+   * changes from one to the other (`changeAccount`). The window compares the
+   * values and reads nothing at the path. The value can be old by the time a
+   * change is asked, and the daemon's own reading at the request decides. A
+   * daemon of an earlier build sends no such field, and a client reads its
+   * absence as null.
+   */
+  conversations?: string | null;
+}
+
+/**
+ * What a session's agent last said of its account's usage limit, each value
+ * null where the agent gave none: whether the limit is far, near or
+ * reached, the part of it used as a fraction from 0 to 1, the daemon's clock
+ * at which it resets, the limit's name where the agent names one, and the
+ * daemon's clock at the value's arrival.
+ */
+export interface AccountLimit {
+  status: "ok" | "near" | "reached" | null;
+  used: number | null;
+  resetsAt: number | null;
+  window: string | null;
+  at: number;
+}
+
+/** A refresh of an account's usage: running since the daemon's clock `startedAt`, or ended at `at`, with how many limit values its session handed over, what its turn reported it used, and why it failed, or null where it gave its result. */
+export type AccountRefresh = { state: "running"; startedAt: number } | { state: "ended"; at: number; handed: number; usage: Usage | null; error: string | null };
+
+/**
+ * The account a new session of a work item takes: the session's own where
+ * one is given, then the work item's, then its repository's, then the
+ * default, whichever is first set. The daemon resolves it at each launch.
+ */
+export function accountFor(own: number | null, workItem: Pick<WorkItem, "accountId">, repository: Pick<Repository, "accountId">, defaultId: number): number {
+  return own ?? workItem.accountId ?? repository.accountId ?? defaultId;
+}

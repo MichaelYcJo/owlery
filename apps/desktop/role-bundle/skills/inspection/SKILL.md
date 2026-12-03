@@ -3,16 +3,18 @@ name: inspection
 description: |
   How the session of a Claude Code pane runs the Owl Chain on the branch it
   built, through the chain command its environment names in `OWLERY_CHAIN`.
-  Use when: the work on the branch is built and committed, before its pull
-  request is opened or the work is called done.
+  Use when: before the first edit of the work a person hands the session, to
+  ask the route; and when the work on the branch is built and committed,
+  before its pull request is opened or the work is called done.
   NOT for: a role's own rules (`agents/<role>.md`), or a session whose
   environment names no `OWLERY_CHAIN`.
 ---
 
 # inspection: the Owl Chain in a pane
 
-The session of a pane opens this file where its branch is built and owes an
-inspection. A role of the chain never opens it.
+The session of a pane opens this file before its first edit of the work a
+person hands it, and where its branch is built and owes an inspection. A
+role of the chain never opens it.
 
 **Owlery's code runs the Owl Chain, and your session carries it.** The
 chain command is the program your environment names in `OWLERY_CHAIN`. It
@@ -22,6 +24,36 @@ the record. You type no record, choose no order and skip no step: the order
 is the command's, and this file restates none of it. Where your environment
 names no `OWLERY_CHAIN`, the pane carries no chain: tell the person so, and
 run nothing of this file.
+
+## The route, before the first edit
+
+**Before your first edit of the work a person hands you, run
+`"$OWLERY_CHAIN" choose-route`.** It prints one JSON object whose `stands` says
+whether the work item's route stands. A conversation that edits nothing is
+no such work, and you run nothing of this section for it.
+
+- Where `stands` names a route, the route stands: ask the person nothing of
+  it, and start the work. It came from the work item's `routing.md`, from
+  the "New work item" form, or from an earlier answer in a pane.
+- Where `stands` is null, put the call `ask` holds, unchanged, as the input
+  of one `AskUserQuestion` call, with the one question *The models of the
+  stages* below adds after its questions where you recommend a model. Where
+  the person chose the option that stands for the two routes of `apart`, put
+  the call `apart` holds the same way. Then run `choose-route` with
+  `--answer <label>` for each label the person chose in the questions the
+  command printed, as it was printed, and with no other label. `choose-route` prints the
+  route it kept. For the direct route it also prints `direct`, the sentence
+  you then work by, and you run nothing more of this file.
+- Where `choose-route` refuses, its sentence says why. Where it says that no daemon
+  answers, ask the person nothing of the route: `start` then writes the
+  whole Owl Chain.
+
+Ask nothing else at the start but the one question of the models that
+*The models of the stages* adds to that call: not whether the run stops for
+a question, which the route decides, not the branch, which is the
+worktree's, and not the base, which `OWLERY_BASE` names. Where the person says in this run,
+unasked, whether the run stops for a question, *A run under `Automation`
+`yes`* below says what `start` takes.
 
 ## The loop
 
@@ -37,14 +69,15 @@ work around it.
 
 | `step` | What you do |
 |---|---|
-| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`. *A run under `Automation` `yes`* below says when it takes `--automation`. |
+| `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |
+| `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands. Start the orchestrator's subagent as *A role is a subagent of the bundle* says, write its answer, unchanged, to a file outside the worktree, and run `route <file>`. The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit. `built` says whether the branch holds a build yet. Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round <file>`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
 | `fix-pass` | The round left open the findings `open` lists. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
 | `gate` | Run `gate`. The command runs the repository's broad gate itself and reads its exit code, so a run of yours is no gate. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
 | `inspection` | Start the role. Write its answer, unchanged, to a file outside the worktree, and run `inspect`, as `inspect <file> --inspected-by <id> --model <name>`: the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`. A session that built the work judges none of it, so the command refuses `the session` and the id of a fix pass's subagent. |
 | `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request, run `body` and hand the file its `body` names to `gh pr create --body-file`. |
-| `reviewed` | Round `round` left nothing open, and the work item's route takes no inspection, so the chain ends here. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
+| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either. Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
 | `parked` | The work item's `decisions.md` holds a question that waits for the person. Tell the person, and run nothing more until it is answered. |
 
 **Records in the earlier form are moved with `migrate`.** Where the
@@ -64,12 +97,67 @@ is to be read against another, pass `--base <branch or commit>` to `owed`,
 `start` and `round` until round 1's record stands. From then on the chain
 follows the base that record names, whatever is passed.
 
+**Another work item's work is taken through the base, once it has
+squash-merged.** Merge no other work item's branch before it has
+squash-merged into the base: its commits carry that work item's
+`IADD-Routing:` trailers, which the pull request check refuses, and they
+stay on the branch after its squash merge. Read that work with
+`git show <branch>:<path>`, and once it has squash-merged, merge the base.
+Where the branch already took such a commit, `owed` refuses with a sentence
+that names the commit that took it, the commit it took and that commit's
+work item, and says to rebuild the branch without the commit that took it.
+
+## The models of the stages
+
+**At routing you recommend which model each stage still to run is worth,
+and the person decides.** Before the call that asks the route, run
+`models`, which takes no option. It prints `stages`, each stage with the model it runs on now and
+`from`, as `owed` names them, and `record`, a line for each stage and model
+that Owlery's ledger holds for this repository: `runs`, `stopped`, the runs
+that failed or were stopped, `meanCostUsd`, with `converted` true where a
+cost was converted at API prices, and for `round`, `workItems` and
+`meanRounds`, the work items whose every round ran on that model and the
+mean of their last round. `unnamed` counts the entries that named no
+model. The ledger holds the stages Owlery's daemon ran: a pane's stages
+make no entry.
+
+- Where every stage's model fits the work, say so in one sentence and
+  recommend nothing.
+- Where a stage still to run is worth another model, a more capable one for
+  work at the core of a design or a less costly one for a small change, and
+  `choose-route` printed `stands` null, add one question headed "Models" to
+  the call `ask` holds, after its questions and with them unchanged. What it
+  asks names each stage you recommend as `<stage>: <model>`, with your
+  grounds and what the record says it costs. Where the record holds too few
+  runs to say, say so, and give the size of the change as your grounds. Its
+  options are "Take the recommendation" and "Keep the models", and a person
+  who wants another model for a stage writes it as the tool's own other
+  answer.
+- Where `stands` named a route, ask nothing at the start, of the models
+  either: say your recommendation in one sentence, and pass `--models` only
+  where the person answers it, unasked, in this run.
+
+Keep the person's answer until `start`, which is owed after the build, and
+pass it there as `--models`: the stages you recommended where the person
+took the recommendation, the stages the person wrote where they wrote their
+own, such as `--models 'round: sonnet, inspection: fable'`, and no
+`--models` where the person kept the models. The models are `fable`, `opus`, `sonnet` and
+`haiku`, and the stages are the ones `stages` names. `start` writes the work
+item's `Models` row, and `owed` then prints its model with `from`
+`routing`. After `start` nothing moves a stage to another model. Where the
+person asks for another later in the run, the row is changed in
+`routing.md` and committed, and `owed` refuses a row that does not read
+with a sentence that names it.
+
 ## A role is a subagent of the bundle
 
-For `round`, `fix-pass` and `inspection`, `owed` prints four more values:
-`agent`, the name of the bundle's agent, `model`, the model the stage runs
-on, or null where the stage names none, `rules`, the path of the role's
-rules file, and `prompt`, the path of the stage's prompt. Start a subagent of
+For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values beside
+the step: `agent`, the name of the bundle's agent, `model`, the model the
+stage runs on, the work item's choice in the `Models` row of its
+`routing.md`, the person's default from Owlery's Settings or the stage's
+own, or null where none names one, `from`, which of them it is (`routing`,
+`person`, `workflow` or `cli`), `rules`, the path of the role's rules file,
+and `prompt`, the path of the stage's prompt. Start a subagent of
 the type `agent` names, on the model `model` names where it names one, and
 with no model where it is null, so that it runs on the model your subagent
 tool gives it by default. Tell it to read the file at
@@ -98,9 +186,13 @@ it is yours where you make the pass.
 
 ## What you judge
 
-You make the two judgments that Owlery's daemon asks its orchestrator agent
-in its own chain. `agents/orchestrator.md` holds the rule of each, and you
-judge by that rule.
+You judge the convergence of the rounds and the questions of a stage, which
+Owlery's daemon asks its orchestrator agent in its own chain.
+`agents/orchestrator.md` holds the rule of each, and you judge by that rule.
+The route of a work item the person left to the orchestrator is the
+orchestrator's subagent's to judge, at the step `route`, and never yours:
+the session that builds would otherwise choose whether its own build is
+reviewed.
 
 - Before a fix pass on the record of round 2 or a later round below the
   ceiling of rounds, judge whether the review rounds are converging, by
@@ -109,8 +201,10 @@ judge by that rule.
   grounds. A fix pass that `owed` handed on the person's word follows no
   judgment, since the person's word is the answer.
 - For each question a stage asks, rule by *A question is first decided from
-  the code and the policy* and *Only what a person alone can give parks a
-  work item*. A question you cannot decide goes to the person in the pane.
+  the code and the policy*. A question only the person can answer, a
+  permission, a credential, an approval, a choice of what the product
+  should be that no document makes, or a value somebody has to be
+  accountable for, goes to the person in the pane.
 
 ## A run under `Automation` `yes`
 
@@ -120,19 +214,23 @@ write the question with that default as a row of the work item's
 `frame/questions.md`. The bundle's hook holds this: it refuses a call of
 the tool `AskUserQuestion` in such a run. It lets a call through where one
 of its questions opens with the words `No default can be taken: ` and the
-reason after them. Use that form only for what *Only what a person alone
-can give parks a work item* names, and write the reason as a sentence the
-person can check.
+reason after them. Use that form only for a question only the person can
+answer, as the rule of a stage's question above names it, and write the
+reason as a sentence the person can check.
 
 **The step `ceiling` is no question, and takes no default.** Under
 `Automation` `yes` the run stops there as well, and waits for the person's
 word.
 
-`start` writes that row. Pass `--automation yes` where the person said in
-this run that it goes on without stopping for questions, and
-`--automation no` where the person said that it stops for them. Pass
-neither where the person said nothing of it, and the routing then holds no
-such row. `start` writes a routing only where none names the branch: in a
+`start` writes that row from the route: a route left to the orchestrator
+writes `yes`, and every other route writes no row. Ask the person nothing of
+it. Where the person left the route to the orchestrator, the run does not
+stop for a question from the answer on, before `start` writes the row: the
+hook refuses as it does under the row, and its sentence says where the
+question goes before the work item's directory stands. Pass
+`--automation yes` or `--automation no` only where the person said in this
+run, unasked, that the run goes on without stopping for questions or that
+it stops for them. `start` writes a routing only where none names the branch: in a
 routing that stands, the row is changed in the file and committed.
 
 **A run rule is followed only from a source the run can name.** A run rule

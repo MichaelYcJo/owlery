@@ -5,16 +5,24 @@
 // inspection, and the inspection section and the back's section replaced in a body a
 // person may have edited. Each case runs on a temporary repository, and none
 // reaches a remote.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain";
+import { OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
+import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, CHECKS_KEPT, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, checksOf, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection } from "../src/daemon/github";
-import { type Cleanups, bareRemote, commitAll, write } from "./chain-run";
-import type { BackFinding, ChainStageKind, Inspection, LedgerEntry, PullRequest, PullRequestCheck, BackRecords } from "../src/shared/protocol";
+import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
+import { bareRemote } from "./chain-run";
+import { type Cleanups, commitAll, write } from "./chain-work-item";
+import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
+import type { ChainStageKind, Inspection } from "../src/shared/protocol-chain";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { composeBack } from "../src/shared/inspection-sheet";
+import { withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { leastSpan } from "./timer-bounds";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -72,6 +80,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     inspection: CLEARED,
     personMerges: ["~DEFAULT_BRANCH"],
     facts: FACTS,
+    unread: { heavy: 0, steps: 0 },
     ...more,
   });
 
@@ -87,12 +96,12 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const state of ["merged", "closed"] as const) expect(mergeOwed(given({}, { state })), state).toEqual({ owed: false, why: null });
   });
 
-  it("owes none where the person did not choose the merge in the form, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge", () => {
-    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: 'The routing answers Merge Owlery, and the person chose no merge for this work item in the "New work item" form, so Owlery does not merge it.' });
+  it("owes none where the person did not choose the merge in Owlery's window, in the form or in the view, though the routing at the head answers Merge Owlery, since any session on the branch can write that row: an edit of the routing never grants the merge (scenario 4)", () => {
+    expect(mergeOwed(given({ chosen: false }))).toEqual({ owed: false, why: "The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it." });
   });
 
   it("owes none into a base other than the one the person chose the merge into, as a round's record, a pane's gh pr create --base or a gh pr edit --base can name, nor where the work item stores no base, and says which", () => {
-    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: 'The pull request merges into release/y, and the person chose the merge into release/x in the "New work item" form, so Owlery does not merge it.' });
+    expect(mergeOwed(given({}, { base: "release/y" }))).toEqual({ owed: false, why: "The pull request merges into release/y, and the person chose the merge into release/x in Owlery's window, so Owlery does not merge it." });
     expect(mergeOwed(given({ chosenBase: null }))).toEqual({ owed: false, why: "The pull request merges into release/x, and the work item stores no base the person chose the merge into, so Owlery does not merge it." });
   });
 
@@ -127,6 +136,13 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     }
     // A NEUTRAL or SKIPPED inspection, such as the draft's "judged when it is ready", passes the line's mark and judged nothing.
     expect(mergeOwed(given({}, { inspected: false }))).toEqual({ owed: false, why: none });
+  });
+
+  it("owes none while a heavy decision the person's look does not hold stands decided, or a step stands left, and says so; and owes it once the person has read the one and taken the other (#55, scenarios 9 and 10)", () => {
+    for (const unread of [{ heavy: 1, steps: 0 }, { heavy: 0, steps: 1 }, { heavy: 2, steps: 3 }]) expect(mergeOwed(given({ unread })), JSON.stringify(unread)).toEqual({ owed: false, why: heavyUnreadSays });
+    expect(mergeOwed(given({ unread: { heavy: 0, steps: 0 } }))).toEqual({ owed: true, method: "squash" });
+    // Where nothing was asked of Owlery, a heavy decision holds nothing either.
+    expect(mergeOwed(given({ merge: "the person", unread: { heavy: 1, steps: 1 } }))).toEqual({ owed: false, why: null });
   });
 });
 
@@ -211,8 +227,27 @@ describe("a call of gh past its time limit", () => {
     expect(runs(pid)).toBe(false);
     began = Date.now();
     expect(await refusal(calling(made, 'trap "" TERM; exec sleep 30'))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
-    expect(Date.now() - began).toBeGreaterThanOrEqual(3500);
+    // The limit's timer, and the kill's timer 2 seconds after the signal.
+    expect(Date.now() - began).toBeGreaterThanOrEqual(leastSpan(1500, 2000));
     expect(Date.now() - began).toBeLessThan(10_000);
+  });
+
+  it("is ended by the signal its caller gives as by its limit, and a call whose turn comes after the signal fired starts no process", async () => {
+    const made = repository();
+    const started = join(made.base, "started");
+    const gh = join(made.base, "gh");
+    standIn(gh, `echo $$ >> '${started}'\nexec sleep 30`);
+    const ending = new AbortController();
+    const cli = { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 60_000, ended: ending.signal };
+    const call = refusal(openPullRequests(cli, "feature"));
+    const end = Date.now() + 5000;
+    while (!existsSync(started) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    const [pid] = readFileSync(started, "utf8").trim().split("\n").map(Number);
+    ending.abort();
+    expect(await call).toBe("the signal SIGTERM ended gh pr list");
+    expect(runs(pid!)).toBe(false);
+    expect(await refusal(openPullRequests(cli, "feature"))).toBe("gh pr list did not start: it was ended before it started");
+    expect(readFileSync(started, "utf8").trim().split("\n")).toHaveLength(1);
   });
 });
 
@@ -353,7 +388,7 @@ const ENTRIES = [entry("round", 1, 4, 0.28), entry("fix-pass", 1, 6, 0.41), entr
 /** Round 1's finding, closed by a fix. */
 const FIXED: BackFinding = { number: 1, says: "The greeting misses its full stop.", severity: "must", places: [{ path: "feature.txt", lines: "1" }], close: { verdict: "fixed", commit: OLDER.slice(0, 7), home: null, answer: "The greeting ends with a full stop." }, reopens: null, regression: null };
 
-/** What the records of a cleared chain of two rounds say for the inspection sheet: round 1 left one finding, which a fix pass closed, and round 2 left none. */
+/** What the records of a cleared chain of two rounds say for the inspection sheet: the frame and phase 1's build, which ran in a pane and so have no entry of the ledger; round 1, which left one finding, which a fix pass closed; round 2, which left none; the gate and the inspection. */
 const RECORDS: BackRecords = {
   head: GATE,
   record: { commit: GATE, branch: null, base: BASE, item: NAME, gate: GATE, rounds: 2, builtBy: ["the session"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2" },
@@ -364,6 +399,15 @@ const RECORDS: BackRecords = {
   ],
   refusals: [],
   unreadRefusals: 0,
+  left: [
+    { kind: "frame", round: null, paths: ["frame/design.md", "frame/plan.md", "frame/questions.md"], read: null },
+    { kind: "build", round: 1, paths: ["trail/phases/phase-1.md"], read: null },
+    { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: GATE },
+    { kind: "fix-pass", round: 1, paths: ["trail/rounds/round-1.md"], read: null },
+    { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: GATE },
+    { kind: "gate", round: null, paths: ["trail/gate.md"], read: GATE },
+    { kind: "inspection", round: null, paths: ["inspection.md"], read: GATE },
+  ],
 };
 
 /** The back of that inspection, and its section as the body writes it. */
@@ -411,6 +455,45 @@ describe("the body of a pull request", () => {
     expect(body.split(`${SECTION_OPEN}\n`)).toHaveLength(2);
   });
 
+  it("opens with Read before merging above the inspection section, outside both pairs of markers, where a heavy decision stands decided or a step stands left: each such decision with its weight and grounds, then each such step with how and why, and never cuts it; and holds none where neither stands (#55, Scope item 10, scenarios 9 and 10)", async () => {
+    const made = repository();
+    let text = withDecision(DECISIONS, { kind: "chosen", decided: "The ledger keeps the new field as an optional key.", grounds: "No document names the format.", heavy: "A record format that a later build reads.", by: "orchestrator" });
+    text = withDecision(text, { kind: "chosen", decided: "The cache stays in memory.", grounds: "The choice easiest to undo.", heavy: "A migration of the store.", by: "orchestrator" });
+    text = withReversal(text, 4, "Write it to disk.");
+    text = withStep(text, { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: "crafter" });
+    text = withStepTaken(withStep(text, { does: "Tag the release.", how: "`git tag v1`", grounds: "A push.", by: "crafter" }), 6);
+    const head = records(made, { decisions: text });
+    const read = await bodyRecords(made.repo, head, DIRECTORY);
+    expect([read.heavy, read.steps]).toEqual([
+      [{ decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", grounds: "No document names the format." }],
+      [{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }],
+    ]);
+    const first = [
+      "## Read before merging",
+      "",
+      "### Heavy decisions",
+      "",
+      "- The ledger keeps the new field as an optional key.",
+      "  Heavy: A record format that a later build reads.",
+      "  Grounds: No document names the format.",
+      "",
+      "### Steps left for you",
+      "",
+      "- Publish the page.",
+      "  How: `pnpm run deploy` after the merge.",
+      "  Grounds: A publication leaves the machine.",
+    ].join("\n");
+    const body = pullRequestBody(read, BACK);
+    expect(body.startsWith(`${first}\n\n${SECTION}\n\n${BACK_PART}\n\n`)).toBe(true);
+    // The limit takes every part below the back's section and the rounds' findings, and never this one.
+    const least = pullRequestBody(read, BACK, 10);
+    expect([least.startsWith(`${first}\n\n${SECTION}\n\n${BACK_OPEN}\n`), least.endsWith(`${held("## Decided without asking", "decisions.md")}\n`)]).toEqual([true, true]);
+    // A body whose inspection section is replaced keeps it as it stands.
+    expect(withInspectionSection(body, SECTION).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
+    const plain = await bodyRecords(made.repo, records(made, { decisions: DECISIONS }), DIRECTORY);
+    expect([plain.heavy, plain.steps, pullRequestBody(plain, BACK).startsWith(SECTION)]).toEqual([[], [], true]);
+  });
+
   it("leaves out a part whose record does not stand: no changelog and no record of decisions", async () => {
     const made = repository();
     const head = records(made);
@@ -431,7 +514,7 @@ describe("the body of a pull request", () => {
     expect(await refusal(bodyRecords(made.repo, head, DIRECTORY))).toBe(`${DIRECTORY}/inspection.md holds no verdict block at the head commit`);
   });
 
-  it("replaces a part whose text holds a marker line of the inspection section or of the back's by the line that names its record, whatever the body's length, so the body holds each marker once", async () => {
+  it("replaces a part whose text holds a marker line of the inspection section, of the back's or of the screenshots' links by the line that names its record, whatever the body's length, so the body holds each marker once", async () => {
     const made = repository();
     const changelog = ["- The body opens with the inspection section:", "", "```", SECTION_OPEN, "## Inspection", `  ${SECTION_CLOSE}  `, "```", ""].join("\n");
     const head = records(made, { changelog, decisions: DECISIONS });
@@ -439,8 +522,8 @@ describe("the body of a pull request", () => {
     expect(body).toBe(`${[SECTION, BACK_PART, held("## What changed", "changelog.md"), GATE_PART, DECIDED].join("\n\n")}\n`);
     const lines = body.split("\n").map((line) => line.trim());
     expect([SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE].map((marker) => lines.filter((line) => line === marker).length)).toEqual([1, 1, 1, 1]);
-    // A marker alone with a tab and a space at its ends is a marker line too, of either section.
-    for (const marker of [SECTION_CLOSE, BACK_OPEN]) {
+    // A marker alone with a tab and a space at its ends is a marker line too, of any of the sections.
+    for (const marker of [SECTION_CLOSE, BACK_OPEN, SHOTS_OPEN, SHOTS_CLOSE]) {
       const closing = records(made, { changelog: `- The section ends at:\n\n\t${marker} \n` });
       expect(pullRequestBody(await bodyRecords(made.repo, closing, DIRECTORY), BACK, 1_000_000), marker).toBe(`${[SECTION, BACK_PART, held("## What changed", "changelog.md"), GATE_PART, DECIDED].join("\n\n")}\n`);
     }
@@ -545,7 +628,25 @@ describe("the inspection sheet in a pull request's body", () => {
     );
   });
 
-  it("writes where the costs are, and no table of the stages, where the records hold rounds and a verdict and the ledger holds no stage of the chain", () => {
+  it("writes the frame's line and each phase's build's first in the table of the stages, before the rounds', as the window's sheet stands them, so the table holds every stage the sums count (#55, scenario 1)", () => {
+    const entries = [entry("frame", 0, 2, 0.1), entry("build", 1, 5, 0.2), entry("build", 2, 4, 0.2), entry("round", 1, 4, 0.28), entry("inspection", 2, 3, 0.22)];
+    const rows = backSection(composeBack(RECORDS, entries, 0), DIRECTORY)
+      .split("\n")
+      .filter((line) => line.startsWith("| ") && !line.startsWith("| Stage "))
+      .map((line) => line.split(" | ")[0]);
+    expect(rows).toEqual(["| Framer", "| Build of phase 1", "| Build of phase 2", "| Round 1", "| Inspector"]);
+  });
+
+  it("writes the reframe after a round among that round's stages in the table of the stages, after the fold and before the fix pass, and not with the frame before the rounds (#55, Scope item 7, scenario 6)", () => {
+    const entries = [entry("frame", 0, 2, 0.1), entry("build", 1, 5, 0.2), entry("round", 1, 4, 0.28), entry("judgment", 1, 1, 0.05), entry("frame", 1, 2, 0.1), entry("fix-pass", 1, 3, 0.2), entry("inspection", 2, 3, 0.22)];
+    const rows = backSection(composeBack(RECORDS, entries, 0), DIRECTORY)
+      .split("\n")
+      .filter((line) => line.startsWith("| ") && !line.startsWith("| Stage "))
+      .map((line) => line.split(" | ")[0]);
+    expect(rows).toEqual(["| Framer", "| Build of phase 1", "| Round 1", "| Judgment after round 1", "| Reframe after round 1", "| Fix pass on round 1", "| Inspector"]);
+  });
+
+  it("writes where the costs are, and no table of the stages, where the records hold rounds and a verdict and the ledger holds no stage of the chain: no line of a stage the records alone name enters the table (scenario 3 of #425)", () => {
     const section = backSection(composeBack(RECORDS, [], 0), DIRECTORY);
     expect(section).toContain("\n\nThe stages of this chain ran outside Owlery's daemon, in a pane's session or in another tool, and Owlery read no cost of them.\n");
     expect(section).not.toContain("| Stage |");
@@ -553,7 +654,7 @@ describe("the inspection sheet in a pull request's body", () => {
   });
 
   it("says that no review round is recorded and holds no table where the records hold no round and the ledger no entry", () => {
-    expect(backSection(composeBack({ ...RECORDS, record: null, rounds: [] }, [], 0), DIRECTORY)).toBe([BACK_OPEN, "## Inspection sheet", "", "No review round is recorded.", BACK_CLOSE].join("\n"));
+    expect(backSection(composeBack({ ...RECORDS, record: null, rounds: [], left: [] }, [], 0), DIRECTORY)).toBe([BACK_OPEN, "## Inspection sheet", "", "No review round is recorded.", BACK_CLOSE].join("\n"));
   });
 });
 

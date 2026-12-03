@@ -14,5 +14,6 @@
 
 ```iadd
 target: <the line your prompt gives, `<sha> against <base>`, each one word>
+confirms: <one line for each finding your prompt names whose close you confirmed, `round-<N>#<n>`; where your prompt names none, delete this line>
 Verdict: <`cleared`, `withheld reason: <reason>` or `undecided question: <question>`>
 ```

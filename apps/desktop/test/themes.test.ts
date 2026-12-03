@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { APPEARANCES, appearanceFor, lookChoice, THEME_CHOICES, THEMES } from "../src/shared/appearance";
-import { TAB_COLOURS } from "../src/shared/protocol";
+import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { ownFile } from "./own-repository";
 
 // The rules of the page's look that hold as text: a theme in an appearance is
@@ -211,14 +211,16 @@ const AT_REST = [[WINDOW], [SIDE], [COLUMN], [CARD], [FIELD], [WINDOW, "--group-
 const UNDER_THE_POINTER = [[WINDOW, "--hover"], [SIDE, "--hover"], [CARD, "--hover"]];
 /** The grounds of the selected line and of the sidebar's item of what is in front. */
 const SELECTED = [[WINDOW, "--selected"], [SIDE, "--selected"]];
+/** The grounds of a view's right column that a press reaches: a place of the approval line under the pointer, and the picked place and the lit marks of the view's commits, which take the selected ground (#425). The marked stages of the inspection sheet stand on the window's ground, which `SELECTED` holds. */
+const PICKED_IN_THE_COLUMN = [[COLUMN, "--hover"], [COLUMN, "--selected"]];
 /** The grounds under the letters a search matched, in a line and in a sidebar's item. */
 const MATCHED = [[WINDOW], [SIDE], [WINDOW, "--hover"], [SIDE, "--hover"], ...SELECTED].map((ground) => [...ground, "--mark"]);
 /** Each token that sets words, with the grounds its words stand on. A ground under a press lasts as long as the press, and is in no list. */
 const WORDS: Record<string, string[][]> = {
-  "--ink-strong": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...MATCHED],
-  "--ink": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED],
+  "--ink-strong": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...MATCHED, ...PICKED_IN_THE_COLUMN],
+  "--ink": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...PICKED_IN_THE_COLUMN],
   // The key that puts the keyboard in the search field is in the muted ink on a badge, over the field.
-  "--ink-muted": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, [FIELD, "--badge"]],
+  "--ink-muted": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...PICKED_IN_THE_COLUMN, [FIELD, "--badge"]],
   // On a selected ground an age and a count are in the muted ink, which the first case below holds, so the faint ink sets no word there.
   "--ink-faint": [...AT_REST, ...UNDER_THE_POINTER],
   // A state's words stand in the preview and under a view's panes, on the window's ground, and in a view's right column.
@@ -243,9 +245,9 @@ const WORDS: Record<string, string[][]> = {
   "--terminal-strong": [[TERMINAL]],
 };
 /** The grounds around a state's mark: in a line, in a sidebar's item and in a view's right column, at rest, under the pointer and selected. */
-const AROUND_A_MARK = [[WINDOW], [SIDE], [COLUMN], [WINDOW, "--hover"], [SIDE, "--hover"], ...SELECTED];
+const AROUND_A_MARK = [[WINDOW], [SIDE], [COLUMN], [WINDOW, "--hover"], [SIDE, "--hover"], ...SELECTED, ...PICKED_IN_THE_COLUMN];
 /** The grounds around the ring of the keyboard's focus: the ring stands inside the edge of a button, an icon's button, a line, an item and a field, and outside the edge of the main button. */
-const AROUND_THE_RING = [...AT_REST, [WINDOW, "--control"], [COLUMN, "--control"], [CARD, "--control"], ...UNDER_THE_POINTER, ...SELECTED];
+const AROUND_THE_RING = [...AT_REST, [WINDOW, "--control"], [COLUMN, "--control"], [CARD, "--control"], ...UNDER_THE_POINTER, ...SELECTED, ...PICKED_IN_THE_COLUMN];
 
 /** Each pair of a token and a ground that stands under a floor, in every block, as one line that names the block, the pair and its ratio. */
 function under(floor: number, pairs: (properties: [string, string][]) => [string, string[][]][]): string[] {
@@ -332,8 +334,8 @@ describe("what a theme draws can be seen", () => {
     expect(ruled(".line.selected .age, .side-item[aria-current] .age, .side-item[aria-current] .count")).toEqual([["color", "var(--ink-muted)"]]);
     // So is a line's count of the decisions made without asking.
     expect(ruled(".line.selected .decided")).toEqual([["color", "var(--ink-muted)"]]);
-    // The option chosen among a question's is marked in the strong ink, and not in the system's accent, which is a blue in every theme.
-    expect(ruled('#questions input[type="radio"]')).toContainEqual(["accent-color", "var(--ink-strong)"]);
+    // The option chosen among a question's is marked in the strong ink, and not in the system's accent, which is a blue in every theme, in a park's form and on the question screen alike.
+    expect(ruled(':is(#questions, #questions-screen) input[type="radio"]')).toContainEqual(["accent-color", "var(--ink-strong)"]);
     expect(ruled("mark")).toContainEqual(["color", "var(--ink-strong)"]);
     // The close mark of a tab on the terminal's ground is in the terminal's inks, and never in an ink of the window's.
     expect(ruled("#tabs .tab.shown .close")).toEqual([["color", "var(--terminal-ink)"]]);
@@ -464,7 +466,7 @@ describe("docs/design.md", () => {
     const labels = THEMES.map((theme) => THEME_CHOICES.find(({ value }) => value === theme)?.label);
     const found: string[] = [];
     for (const edition of EDITIONS) {
-      const [layout, ...tables] = tokenTables(readFileSync(ownFile(edition), "utf8"));
+      const [layout, ...tables] = tokenTables(readFileSync(ownFile(edition, __filename), "utf8"));
       // The first table is the layout's measures, and then each theme has one under its own name, in the themes' order.
       expect(tables.map(({ heading }) => heading)).toEqual(labels);
       // A row of the measures holds one value, and a row of a theme one for each appearance, in the appearances' order.

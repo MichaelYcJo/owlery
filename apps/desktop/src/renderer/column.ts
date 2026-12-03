@@ -1,0 +1,394 @@
+// The right column of a work item's view, below its facts and its detail:
+// the questions the work item is parked with, which it answers there, the
+// questions of its batch, the list of the daemon's chain with the line of
+// its broad gate, the inspection's place with the sentence of the work
+// item's chain, and its pull request. What each says is a function of a
+// module of ./view/. The column's facts and its detail above them are drawn
+// by ./work-item-view, `showView`.
+import type { HeadlessInfo } from "../shared/protocol-sessions";
+import type { WorkItem } from "../shared/protocol-work-item";
+import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
+import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
+import { untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
+import { stageAhead } from "./view/machine";
+import { answersFor, askedSection, batchSection } from "./view/questions";
+import { GATE_HEAD } from "./view/stages";
+import { viewed, screenOf, front } from "./screens";
+
+// The key of the section of questions as it is drawn (./view/questions, `askedSection`). The section is drawn again only where the key differs, so what a person chose and typed in it stays through the lists the daemon sends meanwhile.
+let questionsDrawn: string | undefined;
+// The key of the lines of the list of the daemon's chain as they are drawn (./view/facts, `headlessKey`). They are drawn again only where the key differs, so a button the keyboard is on stays through the lists the daemon sends meanwhile.
+let chainDrawn: string | undefined;
+// The request the section's answers are waiting on: "Send answers" stays off until the daemon answers.
+let answersRequest: number | undefined;
+// The address of the pull request the view shows, which a press of its row opens.
+let pullRequestUrl: string | undefined;
+// What the window last read of a broad gate's output (./view/facts, `GateOutput`), which stands under the line of the run it was read of.
+let gateRead: GateOutput | null = null;
+// The request a press of "Show output" is waiting on, with the work item and the run whose line was pressed.
+let gateRequest: { requestId: number; workItemId: number; startedAt: number } | undefined;
+// What a press of "Answer the questions" does: it opens the question screen at the request it names.
+let openQuestions: (batch: number) => void = () => {};
+// The request "Answer the questions" opens the question screen at, while the section holds the button.
+let batchOpens: number | null = null;
+const chainListElement = byId<HTMLUListElement>("view-chain");
+const questionsSection = byId("questions");
+const questionsHead = byId("questions-head");
+const questionsAge = byId("questions-age");
+const questionsList = byId("questions-list");
+const questionsError = byId("questions-error");
+const questionsSubmit = byId<HTMLButtonElement>("questions-submit");
+const batchElement = byId("batch");
+const batchHead = byId("batch-head");
+const batchList = byId("batch-list");
+const batchOpen = byId<HTMLButtonElement>("batch-open");
+const inspectionHead = byId("view-inspection-head");
+const inspectionWhy = byId("view-inspection-why");
+// The inspection's place at the view's foot is made once, and drawn again for each work item the view shows.
+const viewMark = markPlace("view", null, null);
+const inspectionSays = byId("inspection-says");
+const pullRequestSection = byId("view-pull-request");
+const pullRequestList = byId("pull-request-list");
+
+/** The broad gate's line of the list of the daemon's chain, in the form of a headless session's line: the mark and the word of its state, the words "Broad gate" with the command, "Stop" while the command runs, "Show output" where the daemon kept what it printed, the failure of a gate that failed, and what the window last read of this run's output. */
+function gateItem(workItemId: number, line: GateLine): HTMLLIElement {
+  const item = document.createElement("li");
+  item.className = "gate";
+  const prompt = part("prompt", `${GATE_HEAD} `);
+  // The command is plain text, never markup.
+  prompt.append(part("command", line.command));
+  const head = row(headlessIcon(line.state, line.words), prompt, part(`state ${line.state}`, line.words));
+  if (line.stop) {
+    const stop = document.createElement("button");
+    stop.className = "quiet";
+    stop.textContent = "Stop";
+    stop.title = "Stop the broad gate's command";
+    stop.dataset.answer = "gate:stop";
+    stop.addEventListener("click", () => send({ type: "stopGate", requestId: request(), workItemId }));
+    head.append(stop);
+  }
+  if (line.output) {
+    const show = document.createElement("button");
+    show.className = "quiet";
+    show.textContent = GATE_OUTPUT_SHOWS;
+    show.title = "Show what the broad gate's command printed";
+    show.dataset.answer = "gate:output";
+    show.addEventListener("click", () => {
+      gateRequest = { requestId: request(), workItemId, startedAt: line.startedAt };
+      send({ type: "readGateOutput", requestId: gateRequest.requestId, workItemId });
+    });
+    head.append(show);
+  }
+  item.append(head, part("answer", line.text));
+  if (line.printed) {
+    if (line.printed.note) item.append(part("output-note", line.printed.note));
+    // What the command printed is plain text, never markup, whole, with its line breaks kept by the style.
+    item.append(part("error-output", line.printed.text));
+  }
+  return item;
+}
+
+/**
+ * Takes what the daemon answered a press of "Show output" with, and answers
+ * whether the request was that press's: the text stands under the line of
+ * the run whose line was pressed, where the view still draws that run.
+ */
+export function takeGateOutput(requestId: number, output: { text: string; cut: boolean }): boolean {
+  if (requestId !== gateRequest?.requestId) return false;
+  gateRead = { workItemId: gateRequest.workItemId, startedAt: gateRequest.startedAt, ...output };
+  gateRequest = undefined;
+  showChainList();
+  return true;
+}
+
+/**
+ * Draws the list of the daemon's chain at the view's foot, above the inspection's
+ * place (./view/facts, `chainList`): the line of the work item's newest broad
+ * gate, first, and the work item's headless sessions, or no list where it
+ * holds no line. The line of a working session offers
+ * "Stop", which asks the daemon to stop it; the daemon answers
+ * `done`, and the `headless` that follows carries the session as failed.
+ * The lines are drawn again only where the list's key is another (./view/facts,
+ * `headlessKey`), so every `inbox` that changes nothing they show leaves
+ * them, and the keyboard, as they are. Where they are drawn again while the
+ * keyboard is on a button of the gate's line, the same button takes it
+ * back, where it is still drawn.
+ */
+export function showChainList(): void {
+  const workItem = viewed();
+  if (!workItem) return;
+  const { gate, lines, drawn } = chainList(held.headless, workItem, gateRead);
+  const key = headlessKey(workItem.id, lines, gate);
+  if (key === chainDrawn) return;
+  chainDrawn = key;
+  chainListElement.hidden = !drawn;
+  const focused = document.activeElement;
+  const kept = focused instanceof HTMLElement && chainListElement.contains(focused) ? focused.dataset.answer : undefined;
+  chainListElement.replaceChildren(
+    ...(gate ? [gateItem(workItem.id, gate)] : []),
+    ...lines.map((line) => {
+      const item = document.createElement("li");
+      const head = row(headlessIcon(line.mark, line.words), part("prompt", line.prompt), part(`state ${line.mark}`, line.words));
+      if (line.stop) {
+        const stop = document.createElement("button");
+        stop.className = "quiet";
+        stop.textContent = "Stop";
+        stop.title = "Stop this session";
+        stop.addEventListener("click", () => send({ type: "stopHeadless", requestId: request(), id: line.id }));
+        head.append(stop);
+      }
+      item.append(head);
+      // The answer and the error output are plain text, never markup, and their line breaks are kept by the style.
+      item.append(part("answer", line.text));
+      if (line.errorOutput) item.append(part("error-output", line.errorOutput));
+      return item;
+    }),
+  );
+  if (kept !== undefined) chainListElement.querySelector<HTMLElement>(`button[data-answer="${kept}"]`)?.focus();
+}
+
+/**
+ * Draws the section that holds the questions the view's work item is parked
+ * with: every question at once, each with who asks where the record says
+ * it, its grounds, its options as radio buttons, what each implies, and a
+ * field for another answer, the question's default chosen. A question that
+ * names no option has the field alone. While the work item is parked the
+ * section carries the class of what needs the person, and the theme gives
+ * it that edge. After the answer the section lists each question with its
+ * answer, until the look the window holds has each as answered. It is
+ * hidden from then on, and for a work item that never was parked. The age
+ * is said anew at each call. The questions are drawn again only where the
+ * section's key is another, so a choice and a typed answer stay, with the
+ * keyboard and a composition under way, through every `inbox` that arrives
+ * meanwhile.
+ */
+export function showQuestions(workItem: WorkItem): void {
+  const section = askedSection(workItem, Date.now(), held.lastLook);
+  questionsSection.hidden = !section;
+  if (!section) {
+    questionsDrawn = undefined;
+    questionsList.replaceChildren();
+    return;
+  }
+  questionsSection.classList.toggle("waiting", section.parked);
+  questionsHead.textContent = section.head;
+  questionsAge.textContent = section.age;
+  if (section.key === questionsDrawn) return;
+  questionsDrawn = section.key;
+  answersRequest = undefined;
+  questionsError.textContent = "";
+  questionsSubmit.hidden = !section.parked;
+  questionsSubmit.disabled = false;
+  questionsList.replaceChildren(
+    ...section.questions.map((question) => {
+      // A question's text, an option and an answer are plain text, never markup.
+      if (!section.parked) {
+        const answered = document.createElement("div");
+        answered.className = "question";
+        answered.append(part("asks", question.asks), part("answer", question.answer ?? ""));
+        return answered;
+      }
+      const field = document.createElement("fieldset");
+      field.className = "question";
+      field.dataset.question = String(question.id);
+      const asks = document.createElement("legend");
+      asks.className = "asks";
+      asks.textContent = question.asks;
+      const other = document.createElement("input");
+      other.className = "other-answer";
+      other.autocomplete = "off";
+      other.setAttribute("aria-label", `Another answer to: ${question.asks}`);
+      const choice = (value: string, checked: boolean, ...words: HTMLElement[]): HTMLElement => {
+        const label = document.createElement("label");
+        label.className = "option";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = `question-${question.id}`;
+        radio.value = value;
+        radio.checked = checked;
+        label.append(radio, ...words);
+        return label;
+      };
+      // Who asks and why the question is the person's are plain text, never markup.
+      field.append(asks, part("by", question.by), part("grounds", question.grounds), ...question.options.map((option, index) => choice(String(index), index === question.chosen, part("label", option.label), part("default", option.mark), part("implies", option.implies))));
+      if (question.options.length > 0) {
+        field.append(choice("other", false, part("label", "Another answer")));
+        // Words typed as another answer choose it.
+        other.addEventListener("input", () => {
+          const radio = field.querySelector<HTMLInputElement>('input[type="radio"][value="other"]');
+          if (radio) radio.checked = true;
+        });
+      }
+      field.append(other);
+      return field;
+    }),
+  );
+}
+
+/**
+ * Draws the section that lists the questions of the batch of the view's
+ * work item (./view/questions, `batchSection`): while one stands open, the open ones
+ * without fields, with the edge of what needs the person and "Answer the
+ * questions" where its request is ready, which opens the question screen at
+ * that request; afterwards each question with its answer, until the look
+ * the window holds has each as answered. It is hidden from then on, and for
+ * a work item that holds no question of the batch.
+ */
+export function showBatch(workItem: WorkItem): void {
+  const section = batchSection(workItem, held.workItems, held.lastLook);
+  batchElement.hidden = !section;
+  batchOpens = section?.opens ?? null;
+  batchOpen.hidden = batchOpens === null;
+  if (!section) {
+    batchList.replaceChildren();
+    return;
+  }
+  batchElement.classList.toggle("waiting", section.waiting);
+  batchHead.textContent = section.head;
+  // A question's text and an answer are plain text, never markup.
+  batchList.replaceChildren(
+    ...section.questions.map(({ asks, answer }) => {
+      const line = document.createElement("div");
+      line.className = "question";
+      line.append(part("asks", asks), ...(answer === null ? [] : [part("answer", answer)]));
+      return line;
+    }),
+  );
+}
+
+/**
+ * Sends the answers of the section as "Send answers" asks: for each
+ * question the option chosen or the words typed as another answer. The
+ * daemon writes them into the work item's record, which ends the park, and
+ * the `inbox` after its `done` carries the questions as answered. It refuses
+ * an empty answer, and the section shows its refusal.
+ */
+function sendAnswers(): void {
+  const workItem = viewed();
+  const section = workItem && askedSection(workItem, Date.now(), held.lastLook);
+  // One request per answer: a second press before the daemon has answered would send the answers twice.
+  if (!workItem || !section?.parked || answersRequest !== undefined) return;
+  const fields = section.questions.map((question) => questionsList.querySelector<HTMLElement>(`[data-question="${question.id}"]`));
+  const choices = fields.map((field) => {
+    // A question that names no option has the field alone, whose words are its answer.
+    if (!field?.querySelector('input[type="radio"]')) return "other";
+    const chosen = field.querySelector<HTMLInputElement>('input[type="radio"]:checked');
+    return chosen ? (chosen.value === "other" ? "other" : Number(chosen.value)) : null;
+  });
+  const typed = fields.map((field) => field?.querySelector<HTMLInputElement>("input.other-answer")?.value ?? "");
+  answersRequest = request();
+  questionsError.textContent = "";
+  questionsSubmit.disabled = true;
+  send({ type: "answerQuestions", requestId: answersRequest, workItemId: workItem.id, answers: answersFor(section.questions, choices, typed) });
+}
+
+/**
+ * Draws the view's foot for the view's work item: the inspection's place and its
+ * words for the inspection its branch's head holds, or the words of its route
+ * where it holds none and the route takes none (./view/inspection-words,
+ * `inspectionShown`; ./view/inspection, `untakenSays`), with the inspection's
+ * sentence under its head where the inspection lapsed, and the sentence of the
+ * work item's chain (./view/facts, `chainSays`) under them. The foot holds nothing to press.
+ */
+export function showInspection(workItem: WorkItem): void {
+  const untaken = untakenSays(workItem);
+  drawMark(viewMark, workItem.inspection, untaken);
+  const shown = inspectionShown(workItem.inspection, untaken);
+  inspectionHead.textContent = shown.words;
+  // The daemon's sentence is plain text, never markup.
+  inspectionWhy.textContent = shown.why;
+  inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
+}
+
+/**
+ * Draws the view's work item's pull request under the inspection's place (./view/facts,
+ * `pullRequestFacts`), or hides the section where it has none: its number
+ * and its state on a row that opens it, the result of its checks, a row for
+ * each check, which opens the check where GitHub gave it an address, how
+ * many more checks GitHub listed, why Owlery holds a merge it was delegated,
+ * and why the last read failed. Each address
+ * goes to the main process, which opens an `http` or `https` one alone, and
+ * none in an app started in the background.
+ */
+export function showPullRequest(workItem: WorkItem): void {
+  const facts = pullRequestFacts(workItem);
+  pullRequestSection.hidden = facts === null;
+  pullRequestUrl = facts?.url;
+  if (facts === null) {
+    pullRequestList.replaceChildren();
+    return;
+  }
+  byId("pull-request-number").textContent = facts.head;
+  byId("pull-request-state").textContent = facts.state;
+  byId("pull-request-open").title = `Open ${facts.head} on GitHub`;
+  byId("pull-request-checks").textContent = facts.checks;
+  pullRequestList.replaceChildren(
+    ...facts.rows.map(({ name, mark, words, link }) => {
+      const item = document.createElement("li");
+      const check = document.createElement(link === null ? "div" : "button");
+      check.className = "row check";
+      // A check's name is plain text, never markup.
+      check.append(headlessIcon(mark, words), part("name", name), part(`words state ${mark}`, words));
+      if (link !== null) {
+        (check as HTMLButtonElement).type = "button";
+        check.title = `Open the check ${name} on GitHub`;
+        check.addEventListener("click", () => void window.owlery.openLink(link));
+      }
+      item.append(check);
+      return item;
+    }),
+  );
+  byId("pull-request-more").textContent = facts.foot;
+  byId("pull-request-held").textContent = facts.held;
+  byId("pull-request-failure").textContent = facts.failure;
+}
+
+/**
+ * Takes the daemon's answer to the section's request, `refusal` being its
+ * refusal or null for `done`, and answers whether the request was the
+ * section's. A refusal is shown in the section, with "Send answers" on
+ * again. After `done` the keyboard goes back to the pane in front, since
+ * the `inbox` that follows takes the section's controls away.
+ */
+export function takeAnswers(requestId: number, refusal: string | null): boolean {
+  if (requestId !== answersRequest) return false;
+  answersRequest = undefined;
+  questionsSubmit.disabled = false;
+  questionsError.textContent = refusal ?? "";
+  if (refusal === null) screenOf(front)?.term.focus();
+  return true;
+}
+
+/** Takes a headless session the daemon sent into the window's sessions and the list of the daemon's chain. */
+export function takeHeadless(headless: HeadlessInfo): void {
+  held.headless = withHeadless(held.headless, headless);
+  showChainList();
+}
+
+/** Takes a headless session the daemon took off its list, as its bound keeps the sessions that ended last, out of the window's sessions and the list of the daemon's chain. */
+export function dropHeadless(id: number): void {
+  held.headless = withoutHeadless(held.headless, id);
+  showChainList();
+}
+
+/** Takes the daemon's refusal of a request: where it was a press of "Show output", no answer is waited for. */
+export function requestRefused(requestId: number): void {
+  if (requestId === gateRequest?.requestId) gateRequest = undefined;
+}
+
+/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot, and wires the buttons of the pull request, of the questions and of the batch. */
+export function initColumn(answerBatch: (batch: number) => void): void {
+  openQuestions = answerBatch;
+  byId("view-inspection-place").replaceWith(viewMark);
+  byId("pull-request-open").addEventListener("click", () => {
+    if (pullRequestUrl !== undefined) void window.owlery.openLink(pullRequestUrl);
+  });
+  byId<HTMLFormElement>("questions-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendAnswers();
+  });
+  batchOpen.addEventListener("click", () => {
+    if (batchOpens !== null) openQuestions(batchOpens);
+  });
+}

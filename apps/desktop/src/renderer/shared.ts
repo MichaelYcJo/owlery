@@ -1,11 +1,28 @@
 // What the window's parts share: the daemon's lists as the window holds them,
 // the window's own state, the connection to the daemon, and the pieces every
 // part draws with. Each part, a module of its own, draws what the functions
-// of ./view return.
+// of the modules of ./view/ return.
 import type { InstalledApp } from "../shared/ipc";
-import type { AgentState, AskedQuestion, ClientMessage, HeadlessInfo, HeavyRan, KeepAwake, Look, Machine, PaneKindInfo, Repository, Inspection, ServerMessage, SessionInfo, WorkItem } from "../shared/protocol";
+import type { ClientMessage, Look, ServerMessage } from "../shared/protocol";
+import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
+import type { Repository } from "../shared/protocol-repository";
+import type { Inspection } from "../shared/protocol-chain";
+import type { WorkItem } from "../shared/protocol-work-item";
+import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
-import { type HeadlessMark, type HeldAccounts, answerWaits, APPROVAL_HEAD, approvalPlaces, changesOf, choiceNote, codeParts, commitLines, decisionLines, DECISIONS_HEAD, fileLines, lineMarks, matchWorkItems, placeWords, RUN_SETUP_SAYS, inspectionShown, SETUP_HEAD, setupSection, stateHeading, stateSays, stateWithAge, unreadLines, wordOwedSays, workItemEntries, type Change, type ChangedSet, type Entry, type StateFilter } from "./view";
+import { type HeldAccounts } from "./view/accounts";
+import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
+import { answerWaits } from "./view/connection";
+import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
+import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
+import { inspectionShown } from "./view/inspection-words";
+import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
+import { matchWorkItems, type StateFilter } from "./view/lists";
+import { type Role } from "./view/stages";
+import { changesOf, type Change, type ChangedSet } from "./view/summary";
+import { SETUP_HEAD } from "./view/words";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -20,25 +37,27 @@ export const held = {
   archived: [] as WorkItem[],
   /** The editors and the terminals the main process found installed, asked for once at load. A menu offers to open a folder in each. */
   apps: [] as InstalledApp[],
-  /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view, `daemonNotice`). A notice of the window's own stands before it. */
+  /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view/connection, `daemonNotice`). A notice of the window's own stands before it. */
   daemonNotice: "",
-  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view, `statusNotice`). */
+  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
   storeNotice: null as string | null,
-  /** What the daemon's adapter said a person should know of its agent, as `ready` and each `agentNotice` since said it, or null where it said nothing: the status line says it after the window's own notice, the daemon's and the store's (./view, `statusNotice`). */
+  /** What the daemon's adapter said a person should know of its agent, as `ready` and each `agentNotice` since said it, or null where it said nothing: the status line says it after the window's own notice, the daemon's and the store's (./view/connection, `statusNotice`). */
   agentNotice: null as string | null,
   /** The headless sessions as the daemon listed them at `ready`, each replaced whole at every `headless` since, and taken out at the `headlessDropped` that names it. */
   headless: [] as HeadlessInfo[],
   /** The look the daemon held when this window said hello, or null where no person looked before. The window keeps none of its own. */
   lastLook: null as Look | null,
-  /** The accounts the daemon keeps and the default one, as `ready` and each `accounts` since said them, or null against a daemon of an earlier build, which sends none: the window then shows no account control and no account's name (./view, `heldAccounts`). */
+  /** The accounts the daemon keeps and the default one, as `ready` and each `accounts` since said them, or null against a daemon of an earlier build, which sends none: the window then shows no account control and no account's name (./view/accounts, `heldAccounts`). */
   accounts: null as HeldAccounts | null,
   /** When the daemon keeps the Mac awake and whether it does now, as `ready` and each `keepAwake` since said it, or null against a daemon that sends none: one of an earlier build, or one that can hold nothing. */
   keepAwake: null as KeepAwake | null,
-  /** What the daemon read of the machine and the caps it keeps there, as `ready` and each `machine` since said them, or null against a daemon that sends none: one of an earlier build, or one given no reader. The Machine button is then hidden (./view, `machineDialog`). */
+  /** What the daemon read of the machine and the caps it keeps there, as `ready` and each `machine` since said them, or null against a daemon that sends none: one of an earlier build, or one given no reader. The Machine button is then hidden (./view/machine, `machineDialog`). */
   machine: null as Machine | null,
-  /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view, `heavyRanRows`). */
+  /** The stages with the person's default model of each and its workflow's model, as `ready` and each `stageModels` since said them, or null against a daemon of an earlier build, which sends none: the Settings dialog then draws no row of a stage (./app-settings). */
+  stageModels: null as StageModels | null,
+  /** What each heavy command of each repository took, as the daemon last answered the Machine dialog's `readHeavyRuns`, or none before it answered (./view/machine, `heavyRanRows`). */
   heavyRan: [] as HeavyRan[],
-  /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
+  /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view/summary, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
   changed: { ids: [], unread: [] } as ChangedSet,
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,
@@ -69,7 +88,7 @@ export function whenUnanswered(take: typeof unanswered): void {
   unanswered = take;
 }
 
-/** The waits on the daemon's answers (./view, `answerWaits`): `send` tells them of each request, and ./renderer of the daemon's `ready` and of each message the daemon sends. */
+/** The waits on the daemon's answers (./view/connection, `answerWaits`): `send` tells them of each request, and ./renderer of the daemon's `ready` and of each message the daemon sends. */
 export const waits = answerWaits({
   after(ms, run) {
     const timer = setTimeout(run, ms);
@@ -103,7 +122,7 @@ export function narrowed(): Entry[] {
   return matchWorkItems(entries(), held.query, held.filter);
 }
 
-/** The changes the summary draws now: each work item of the changed set, as the lists the window holds give it, against the look of the hello (./view, `changesOf`). None where no look is recorded. */
+/** The changes the summary draws now: each work item of the changed set, as the lists the window holds give it, against the look of the hello (./view/summary, `changesOf`). None where no look is recorded. */
 export function changes(): Change[] {
   return held.lastLook ? changesOf(held.lastLook, held.changed.ids, held.workItems, held.sessions, held.paneKinds) : [];
 }
@@ -127,7 +146,7 @@ export function row(...parts: HTMLElement[]): HTMLElement {
   return element;
 }
 
-/** A text of the inspection sheet, its code in the fixed-width face (./view, `codeParts`). Each part is plain text, never markup. */
+/** A text of the inspection sheet, its code in the fixed-width face (./view/inspection, `codeParts`). Each part is plain text, never markup. */
 export function withCode(className: string, text: string, tag = "span"): HTMLElement {
   const element = document.createElement(tag);
   element.className = className;
@@ -163,25 +182,28 @@ export function titleClass(workItemId: number): string {
 }
 
 /**
- * The inspection's place for a work item's inspection (./view, `inspectionShown`): on a line
- * the small mark, and in the preview and at the foot of a view's right
- * column the inspection's own drawing. `data-inspection` says which form the page's
+ * The inspection's place for a work item's inspection (./view/inspection-words, `inspectionShown`): on a line
+ * the small mark, which a commit's row also carries before the mark of the
+ * verdict the inspection names (`commitTail`), and in the preview and at the
+ * foot of a view's right column the inspection's own drawing. `data-inspection` says which form the page's
  * style draws: pressed blank into the ground before an inspection, the inspection lit
- * where it holds at the branch's head, and the inspection parted in two where a
- * later commit lapsed it. The place says its words to a pointer and to a
+ * where it holds at the branch's head, the inspection parted in two where a
+ * later commit lapsed it, and nothing where the work item holds no
+ * inspection and `untaken` gives the words of its route, which takes none
+ * (./view/inspection, `untakenSays`). The place says its words to a pointer and to a
  * screen reader.
  */
-export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined): HTMLElement {
+export function markPlace(where: "line" | "preview" | "view", inspection: Inspection | null | undefined, untaken: string | null): HTMLElement {
   const place = document.createElement("span");
   place.className = where === "line" ? "mark" : where === "preview" ? "mark drawn" : "mark drawn large";
   place.setAttribute("role", "img");
-  drawMark(place, inspection);
+  drawMark(place, inspection, untaken);
   return place;
 }
 
 /** Draws an inspection's place again for another inspection, as the preview and the view's foot do for each work item they show. */
-export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined): void {
-  const shown = inspectionShown(inspection);
+export function drawMark(place: HTMLElement, inspection: Inspection | null | undefined, untaken: string | null): void {
+  const shown = inspectionShown(inspection, untaken);
   place.dataset.inspection = shown.state;
   place.setAttribute("aria-label", shown.words);
   place.title = shown.words;
@@ -297,6 +319,29 @@ function counts(text: string): HTMLElement {
   return element;
 }
 
+/**
+ * What stands after a commit's subject: the marks the records at the
+ * branch's head name of it, then its lines. Each mark is its words, and says
+ * its whole words to a pointer and to a screen reader; a verdict's mark that
+ * the work item's inspection names carries the inspection's place, lit or
+ * parted, before its words. A mark whose commit a stage of the picked role
+ * named is lit (./view/inspection, `litBy`).
+ */
+function commitTail(line: CommitLine, workItem: WorkItem, picked: Role | null): HTMLElement {
+  const tail = part("tail", "");
+  for (const mark of line.marks) {
+    const element = part(`commit-mark ${mark.by}${litBy(mark.by, picked) ? " lit" : ""}`, "");
+    if (mark.inspection) element.append(markPlace("line", workItem.inspection, null));
+    element.append(mark.words);
+    element.setAttribute("role", "img");
+    element.setAttribute("aria-label", mark.says);
+    element.title = mark.says;
+    tail.append(element);
+  }
+  tail.append(counts(line.counts));
+  return tail;
+}
+
 function section(className: string, heading: HTMLElement, ...parts: HTMLElement[]): HTMLElement {
   const element = document.createElement("section");
   element.className = className;
@@ -326,29 +371,53 @@ function item(className: string, ...parts: HTMLElement[]): HTMLElement {
 
 /**
  * The approval line's section, or null for a work item that carries no
- * record of its chain: the four places in order, each its mark, which says
- * the place's whole words, the role's name and a note under the name. A
- * rule after each name joins it to the next place, where the theme draws
- * one, and the inspector's place holds the inspection's place. Under the places
- * stands each place's line of text, plain text and never markup, in the
- * colour of a failure for a place that failed.
+ * record of its chain and for one on the direct route: the route's words
+ * after the heading where the work item carries a route, and the places in
+ * order (./view/approval-line, `approvalPlaces`), each its mark, which says the place's
+ * whole words, the role's name and a note under the name. A rule after
+ * each name but the last place's joins it to the next place, where the
+ * theme draws one, and the inspector's place holds the inspection's place
+ * there. Under the places stands each place's line of text, plain text and
+ * never markup, in the colour of a failure for a place that failed. Where
+ * `pick` is given, as a view gives it, each place that has started
+ * (./view/approval-line, `placeStarted`) holds its mark, its name and its note in a
+ * button whose words are the mark's, whose press hands `pick` the place's
+ * role, and the place of the `picked` role is drawn picked. A place not
+ * started stays a mark, as does every place where `pick` is not given.
  */
-function approvalSection(entry: Entry): HTMLElement | null {
+function approvalSection(entry: Entry, pick: ((role: Role) => void) | undefined, picked: Role | null): HTMLElement | null {
   const places = approvalPlaces(entry.workItem);
   if (places === null) return null;
   const now = Date.now();
   const line = document.createElement("ol");
   line.className = "places";
   line.append(
-    ...places.map((place) => {
-      const head = row(iconOf(place.state, placeWords(place, now)), part("name", place.name), place.role === "inspector" ? markPlace("line", entry.workItem.inspection) : part("join", ""));
-      const element = item(`place ${place.state}`, head, part("note", place.note));
+    ...places.map((place, index) => {
+      const after = place.role === "inspector" ? [markPlace("line", entry.workItem.inspection, untakenSays(entry.workItem))] : index < places.length - 1 ? [part("join", "")] : [];
+      const words = placeWords(place, now);
+      const head = row(iconOf(place.state, words), part("name", place.name), ...after);
+      const note = part("note", place.note);
+      if (pick === undefined || !placeStarted(place)) {
+        const element = item(`place ${place.state}`, head, note);
+        element.dataset.role = place.role;
+        return element;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "press";
+      button.setAttribute("aria-label", words);
+      button.title = `Show the ${place.role}'s stages on the inspection sheet`;
+      if (place.role === picked) button.setAttribute("aria-current", "true");
+      button.append(head, note);
+      button.addEventListener("click", () => pick(place.role));
+      const element = item(place.role === picked ? `place ${place.state} picked` : `place ${place.state}`, button);
       element.dataset.role = place.role;
       return element;
     }),
   );
   const under = places.flatMap((place) => (place.under === null ? [] : [part(place.state === "failed" ? "under failed" : "under", place.under)]));
-  return section("approval", heading(APPROVAL_HEAD), line, ...under);
+  const route = approvalRoute(entry.workItem);
+  return section("approval", heading(APPROVAL_HEAD, ...(route === null ? [] : [part("route", route)])), line, ...under);
 }
 
 /**
@@ -377,9 +446,13 @@ function askedPart(question: AskedQuestion): HTMLElement {
 /**
  * What the preview and a view's right column say of a work item alike: what
  * its agent says, the questions it asks with their choices in place of its
- * text, its approval line, the decisions made for it in place of asking,
- * its commits, its changed files and its setup, each left out where the
- * daemon sent none.
+ * text, its approval line, the steps left for the person, the decisions
+ * made for it in place of asking, its commits, its changed files and its
+ * setup, each left out where the daemon sent none.
+ * After the approval line and before the steps stands the whole sentence of
+ * the commit the branch took from another work item's unmerged work, which
+ * says how to take that work, in the colour of a failure, while the line
+ * waits for it (`tookUnmerged`).
  * Above the decisions stands the sentence of a word of the person's that no
  * commit holds yet, while the work item owes one, in the colour of a
  * failure where its commit failed.
@@ -387,23 +460,54 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * that the daemon did not read, and the section is drawn for those lines
  * alone where the record gave no decision. The first `gained` commits carry
  * the dot of a commit the branch gained since the person last looked. A
- * view gives both of `acts`, and a preview neither. Where `reverse` is
+ * view gives every one of `acts`, and a preview none. Where `reverse` is
  * given, each decision that stands offers "Reverse", whose press hands
- * `reverse` the decision's id. Where `runSetup` is given, the setup offers
+ * `reverse` the decision's id. Where `take` is given, each step left offers
+ * "Mark taken", whose press hands `take` the step's id, and a step taken
+ * reads "Taken" in either place. Where `runSetup` is given, the setup offers
  * "Run setup again" while it does not run, whose press calls `runSetup`
  * with the command the section names, whole, the one the daemon may then
- * run.
+ * run. Where `pick` is given, each place of the approval line that has
+ * started is a button whose press hands `pick` its role, and `picked` is
+ * the role whose place is drawn picked and whose stages' marks of the
+ * commits are lit.
  */
-export function detail(entry: Entry, gained: number, { reverse, runSetup }: { reverse?: (decisionId: number) => void; runSetup?: (command: string | null) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
   if (says) parts.push(section(says.waiting ? "says waiting" : "says", heading(says.head), ...(says.questions.length > 0 ? says.questions.map(askedPart) : [part("said", says.text)])));
-  const approval = approvalSection(entry);
+  const approval = approvalSection(entry, pick, picked ?? null);
   if (approval) parts.push(approval);
+  // The sentence of the commit the branch took from another work item's unmerged work, whole: the line cuts it at its width, and its second half says how to take that work. It is the daemon's words, plain text, never markup.
+  const took = tookUnmerged(entry.workItem);
+  if (took) parts.push(part("took", took.says));
+  const steps = stepLines(entry.workItem);
+  if (steps.length > 0) {
+    const lines = steps.map((line) => {
+      const head = row(part("does", line.does));
+      if (line.taken) head.append(part("taken", "Taken"));
+      else if (take) {
+        const button = document.createElement("button");
+        button.className = "quiet";
+        button.textContent = "Mark taken";
+        button.title = "Mark this step as taken";
+        button.addEventListener("click", () => take(line.id));
+        head.append(button);
+      }
+      // What the step asks, how and why are the orchestrator's words, plain text, never markup.
+      const element = item(line.taken ? "step taken" : "step", head, part("how", line.how), part("grounds", line.grounds));
+      element.dataset.step = String(line.id);
+      return element;
+    });
+    parts.push(section("steps", heading(STEPS_HEAD), listOf(lines)));
+  }
   // The sentence of a word of the person's that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
   const owed = wordOwedSays(entry.workItem);
   if (owed) parts.push(part(owed.failed ? "word-owed failed" : "word-owed", owed.text));
+  // The person's change of the route that no commit holds stands beside it, in the same form. Its reason is plain text, never markup.
+  const rerouted = routeOwedSays(entry.workItem);
+  if (rerouted) parts.push(part(rerouted.failed ? "word-owed route-owed failed" : "word-owed route-owed", rerouted.text));
   const decisions = decisionLines(entry.workItem, Date.now());
   const unread = unreadLines(entry.workItem);
   if (decisions.length > 0 || unread.length > 0) {
@@ -418,7 +522,8 @@ export function detail(entry: Entry, gained: number, { reverse, runSetup }: { re
         head.append(button);
       }
       // What was decided, its grounds and a person's message are plain text, never markup.
-      const element = item(line.reversed ? "decision reversed" : "decision", head, part("what", line.says), part("grounds", line.grounds));
+      // A heavy decision says why it is costly to undo under what was decided, and stands first in the list.
+      const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds));
       if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message));
       return element;
     });
@@ -434,7 +539,7 @@ export function detail(entry: Entry, gained: number, { reverse, runSetup }: { re
         mark.setAttribute("aria-label", "New since you were last here");
         mark.title = "New since you were last here";
       }
-      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), counts(line.counts), part("age", line.age));
+      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem, picked ?? null), part("age", line.age));
     });
     parts.push(section("commits", heading("Commits"), ...(lines.length > 0 ? [listOf(lines)] : []), ...(commits.foot ? [part("hint foot", commits.foot)] : [])));
   }
@@ -463,26 +568,90 @@ export function detail(entry: Entry, gained: number, { reverse, runSetup }: { re
   return parts;
 }
 
-/** One stage's line of the back: its name, how it ended, its time, its tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`. */
-function stageLine(line: StageLine): HTMLElement {
+/** A record's text as the sheet shows it under a stage's line: its path, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
+export interface RecordShown {
+  path: string;
+  text: string | null;
+  cut: boolean;
+  refusal: string | null;
+}
+
+/**
+ * What a work item's view draws its sheet with beyond the back: the role
+ * whose stages are marked, the sentence of a picked role with no stage on
+ * the sheet, the records shown under a line, or nothing where its record is
+ * hidden, and the act a press of a line's "Show the record" calls.
+ */
+export interface SheetActs {
+  picked: Role | null;
+  noStage: string | null;
+  shown: (line: StageLine) => readonly RecordShown[] | undefined;
+  show: (line: StageLine) => void;
+}
+
+/** A stage line's key in the sheet: its kind and its round, which name the records it left. */
+export function stageKey(line: StageLine): string {
+  return `${line.kind} ${String(line.round)}`;
+}
+
+/**
+ * One stage's line of the back: its name, how it ended, its time, its
+ * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
+ * under them, spanning them, its second row: the line's facts as sentences
+ * (./view/inspection, `stageFacts`), "Show the record" where the line names a record,
+ * and each record's text the person asked for, under its path where the line
+ * names more than one, whole and plain, never markup. A line of the picked
+ * role's kinds is marked.
+ */
+function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
   const cost = part("cost", "");
   if (line.cost === "none") cost.append("No cost reported");
   else if (line.cost !== null) cost.append(line.cost.amount, ...(line.cost.converted ? [" ", part("converted", "converted")] : []));
-  return item(
-    "stage",
+  const element = item(
+    acts !== undefined && markedBy(line.kind, acts.picked) ? "stage marked" : "stage",
     part("name", line.name),
     part(line.failed ? "ended failed" : "ended", line.ended ?? ""),
-    part("time", line.time),
+    part("time", line.time ?? ""),
     part("tokens", line.tokens === null ? "" : `${line.tokens.input} / ${line.tokens.output}`),
     part("cache", line.tokens === null ? "" : `${line.tokens.cacheRead} / ${line.tokens.cacheWritten}`),
     cost,
   );
+  element.dataset.line = stageKey(line);
+  const facts = stageFacts(line);
+  const offers = acts !== undefined && line.record.length > 0;
+  if (facts.length === 0 && !offers) return element;
+  const second = document.createElement("div");
+  second.className = "second";
+  if (facts.length > 0) second.append(withCode("facts", facts.join(" ")));
+  if (offers) {
+    const shown = acts.shown(line);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet show";
+    button.textContent = shown === undefined ? RECORD_SHOWS : RECORD_HIDES;
+    button.title = shown === undefined ? "Show the record this stage left, as the branch's head commit holds it" : "Hide the record this stage left";
+    button.setAttribute("aria-expanded", String(shown !== undefined));
+    button.addEventListener("click", () => acts.show(line));
+    second.append(button);
+    for (const record of shown ?? []) {
+      if (line.record.length > 1) second.append(withCode("record-path", `\`${record.path}\``, "p"));
+      if (record.refusal !== null) second.append(withCode("record-refused", record.refusal, "p"));
+      else if (record.text === null) second.append(part("record-reading", RECORD_READING));
+      else {
+        // The record's text is plain text, never markup, whole, with its line breaks kept by the style.
+        second.append(part("record-text", record.text));
+        if (record.cut) second.append(part("record-cut", recordCutSays(record.text)));
+      }
+    }
+  }
+  element.append(second);
+  return element;
 }
 
 /** A list of stages' lines under the words of their columns, or nothing where there is no stage. Every list of the back sets its cells in the same columns. */
-function stageLines(lines: readonly StageLine[]): HTMLElement[] {
+function stageLines(lines: readonly StageLine[], acts: SheetActs | undefined): HTMLElement[] {
   if (lines.length === 0) return [];
-  const list = listOf([item("columns", ...STAGE_COLUMNS.map((words) => part("caption", words))), ...lines.map(stageLine)]);
+  const list = listOf([item("columns", ...STAGE_COLUMNS.map((words) => part("caption", words))), ...lines.map((line) => stageLine(line, acts))]);
   list.className = "stages";
   return [list];
 }
@@ -498,10 +667,10 @@ function findingLine(line: FindingLine): HTMLElement {
   return item("finding", part("number", `${String(line.number)}.`), withCode("says", line.says), withCode(line.open ? "close open" : "close", line.close), row(part("severity", line.severity), places), ...(line.names === null ? [] : [part("names", line.names)]));
 }
 
-/** One round's part of the back: its title with the commit it read, its findings or the sentence of a round with none, the lines of its record not read, and the stages that ran for it. */
-function roundPart(round: RoundPart): HTMLElement {
+/** One round's part of the back: its title with the commit it read, its findings or the sentence of a round with none, the lines of its record not read, and the stages that ran for it. The part is marked where the proofer is picked, since its title and its findings are the round's record. */
+function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
   const element = document.createElement("section");
-  element.className = "round";
+  element.className = acts?.picked === "proofer" ? "round marked" : "round";
   element.append(withCode("caption", round.title, "h3"));
   if (round.findings.length > 0) {
     const list = document.createElement("ol");
@@ -511,24 +680,28 @@ function roundPart(round: RoundPart): HTMLElement {
   }
   if (round.says !== null) element.append(withCode("round-says", round.says, "p"));
   if (round.unread !== null) element.append(withCode("unread", round.unread, "p"));
-  element.append(...stageLines(round.stages));
+  element.append(...stageLines(round.stages, acts));
   return element;
 }
 
 /**
  * The inspection sheet as the window draws it in the back's place
  * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
- * the work item's `inspection` as the lists carry it, with the words of its state,
+ * the work item's `inspection` as the lists carry it, or the words of its route
+ * where `untaken` gives them (./view/inspection, `untakenSays`), with the words of its state,
  * a lapsed inspection's sentence and the commit that lapsed it; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
  * converted cost; the refused calls; and the lines not read. Where `back` is
  * a sentence, as before the answers come and where one was refused, the
- * place holds that sentence alone. Every text is plain, never markup.
+ * place holds that sentence alone. Every text is plain, never markup. A
+ * view's `acts` mark the picked role's stages, put the sentence of a
+ * picked role with no stage first, and give each line that names a record
+ * its "Show the record".
  */
-export function backParts(back: Back | string, inspection: Inspection | null | undefined): HTMLElement[] {
+export function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null, acts?: SheetActs): HTMLElement[] {
   if (typeof back === "string") return [part("back-waits", back)];
-  const shown = inspectionShown(inspection);
+  const shown = inspectionShown(inspection, untaken);
   const words = part("words", "");
   words.append(withCode("head", shown.words, "h2"), ...(shown.why === "" ? [] : [withCode("why", shown.why, "p")]));
   if (back.lapsedBy !== null) {
@@ -538,8 +711,8 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   }
   const head = document.createElement("header");
   head.className = "back-head";
-  head.append(markPlace("view", inspection), words);
-  const parts: HTMLElement[] = [head];
+  head.append(markPlace("view", inspection, untaken), words);
+  const parts: HTMLElement[] = [...(acts?.noStage ? [withCode("no-stage", acts.noStage, "p")] : []), head];
   if (back.record.length > 0) {
     const record = document.createElement("dl");
     record.className = "back-record";
@@ -550,14 +723,20 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   says.className = "back-says";
   says.append(...back.head.map((sentence) => withCode("", sentence, "p")));
   parts.push(says);
-  if (back.rounds.length > 0 || back.after.length > 0) {
+  if (back.before.length > 0 || back.rounds.length > 0 || back.after.length > 0) {
     const chain = document.createElement("div");
     chain.className = "back-chain";
-    chain.append(...back.rounds.map(roundPart));
+    if (back.before.length > 0) {
+      const before = document.createElement("section");
+      before.className = "before";
+      before.append(...stageLines(back.before, acts));
+      chain.append(before);
+    }
+    chain.append(...back.rounds.map((round) => roundPart(round, acts)));
     if (back.after.length > 0) {
       const after = document.createElement("section");
       after.className = "after";
-      after.append(...stageLines(back.after));
+      after.append(...stageLines(back.after, acts));
       chain.append(after);
     }
     parts.push(chain);

@@ -583,3 +583,72 @@ def baseline_commit(text):
             "commit is that value alone, 7 to 40 lowercase hex digits"
         )
     return value, None
+
+
+# -- Check inputs -------------------------------------------------------------
+#
+# The paths each check reads, by the check's name: a list of git pathspecs
+# written from the repository's top. The pull request check reads the
+# broad gate's entry, as Owlery's daemon does
+# (`apps/desktop/src/daemon/records-place.ts#gateInputOf`), and hands the
+# pathspecs to git, so neither matches a path itself.
+
+CHECK_INPUTS_KEY = "Check inputs"
+GATE_INPUT_KEY = "Broad gate"
+
+
+def default_gate_input(item):
+    """The broad gate's input where the records root declares none, or one
+    that does not read: every path outside ITEM, the work item's directory
+    from the repository's top."""
+    return [f":(top,exclude,literal){item.rstrip('/')}"]
+
+
+def gate_input(text, item):
+    """`(pathspecs, unread)` for the broad gate's input that TEXT, a records
+    root's `config.json`, names for the work item at ITEM: the list the
+    `Broad gate` entry of `Check inputs` holds, as written, and None.
+
+    Where TEXT is None, the key is absent or its object holds no `Broad
+    gate` entry, the input is `default_gate_input`'s and `unread` is None.
+    Where TEXT is no JSON object, `Check inputs` is written twice or holds no
+    object, or the entry is written twice or holds no list of pathspecs each
+    a text that is not white space alone, the input is `default_gate_input`'s
+    too, and `unread` says which value was not read, in the daemon's words.
+    A declaration that does not read then costs a run and never skips one.
+    A byte order mark an editor wrote reads, as it does in `config.json`."""
+    default = default_gate_input(item)
+    if text is None:
+        return default, None
+    try:
+        parsed = json.loads(text.removeprefix(BOM), object_pairs_hook=Members)
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, Members):
+        return default, "config.json does not read as one JSON object"
+    found = [value for key, value in parsed if key == CHECK_INPUTS_KEY]
+    if not found:
+        return default, None
+    if len(found) > 1:
+        return default, doubled_row(CHECK_INPUTS_KEY, len(found))
+    if not isinstance(found[0], Members):
+        return default, (
+            f"`{CHECK_INPUTS_KEY}` holds a JSON {json_type(found[0])}, and its "
+            "value is an object"
+        )
+    entries = [value for key, value in found[0] if key == GATE_INPUT_KEY]
+    if not entries:
+        return default, None
+    if len(entries) > 1:
+        return default, doubled_row(GATE_INPUT_KEY, len(entries))
+    listed = entries[0]
+    if (
+        not isinstance(listed, list)
+        or not listed
+        or not all(isinstance(spec, str) and spec.strip() for spec in listed)
+    ):
+        return default, (
+            f"`{GATE_INPUT_KEY}` of `{CHECK_INPUTS_KEY}` holds no list of git "
+            "pathspecs, each a text that is not white space alone"
+        )
+    return list(listed), None

@@ -1,0 +1,373 @@
+// The dialogs that name what an act ends or loses before the person sends
+// it: a repository's removal, with its two choices to delete from disk and
+// the move of its folder to the Trash once the daemon removed it, a work
+// item's archive with the dialog that names the sessions it ends, its delete
+// with the dialog that names what would be lost, and the dialog that asks
+// before the daemon ends, for a restart or for a complete quit, at a choice
+// of the application menu. What each says is ./view/removal's.
+import type { DaemonEnd } from "../shared/ipc";
+import type { WorkItemLoss } from "../shared/protocol-work-item";
+import { byId, held, request, send } from "./shared";
+import { tell } from "./sidebar";
+import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, removalChoice, removalOf, runningSessions, sessionSections, type Removal } from "./view/removal";
+import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
+import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
+
+export const removeDialog = byId<HTMLDialogElement>("remove-dialog");
+export const sessionsDialog = byId<HTMLDialogElement>("sessions-dialog");
+export const deleteDialog = byId<HTMLDialogElement>("delete-dialog");
+export const daemonDialog = byId<HTMLDialogElement>("daemon-dialog");
+const deleteForce = byId<HTMLInputElement>("delete-force");
+const removeDelete = byId<HTMLInputElement>("remove-delete");
+const removeForce = byId<HTMLInputElement>("remove-force");
+const removeTrash = byId<HTMLInputElement>("remove-trash");
+const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), button: byId<HTMLButtonElement>("remove-submit") };
+const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit") };
+const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit") };
+// The dialog that asks before the daemon ends waits on the main process's answer, not on the daemon's: the main process is the one that stops the daemon.
+const DAEMON: Asking = { dialog: daemonDialog, error: byId("daemon-error"), button: byId<HTMLButtonElement>("daemon-submit") };
+// The repository the removal's dialog is open on.
+let removing: number | undefined;
+// What the removal's dialog names, which is what its request tells the daemon the person was told of.
+let removal: Removal | undefined;
+// The work item the dialog before an archive is open on, and the running sessions the dialog names, which is what its request tells the daemon the person was told of.
+let archiving: number | undefined;
+let archival: ReturnType<typeof archivalOf> | undefined;
+// The losses the removal's dialog read, of the repository's work items, by each one's id, while its choice to delete them is taken, and the reads the daemon has not answered, each with its work item.
+const removeLosses = new Map<number, WorkItemLoss>();
+const removeLossAsked = new Map<number, number>();
+// The removal whose answer moves the repository's folder to the Trash: its request, and the folder the dialog was open on.
+let trashing: { requestId: number; folder: string } | undefined;
+// The work item the delete dialog is open on, the loss the daemon answered with, or null until it answers, the read it waits on, and the running sessions the dialog names.
+let deleting: number | undefined;
+let deleteLoss: WorkItemLoss | null = null;
+let deleteLossRequest: number | undefined;
+let deletion: ReturnType<typeof archivalOf> | undefined;
+// What the dialog that asks before the daemon ends is open for: a restart, or a complete quit.
+let ending: DaemonEnd | undefined;
+
+/**
+ * Draws what the removal's dialog names, from the daemon's lists as they are
+ * now: the repository, each work item it holds, each session that runs and
+ * apart from them each that waits for the machine, and its two choices as
+ * ./view/removal's `removalChoice` has them. Where the
+ * choice to delete the work items is taken, it asks the daemon for the loss
+ * of each work item it holds none of, and names each loss under its work
+ * item. It closes the dialog where the daemon no longer keeps the
+ * repository.
+ */
+export function showRemove(): void {
+  const repository = repositoryOf(removing);
+  if (!repository) {
+    if (removeDialog.open) removeDialog.close();
+    return;
+  }
+  removal = removalOf(repository, held.workItems, held.archived, held.sessions, held.headless, held.paneKinds);
+  byId("remove-head").textContent = `Remove ${repository.name} from Owlery`;
+  const workItems = byId("remove-work-items");
+  workItems.hidden = removal.workItems.length === 0;
+  const listed = removal.workItems.map(({ title, archived }) => (archived ? `${title} (archived)` : title));
+  const list = workItems.querySelector("ul");
+  if (list) drawWhereChanged(list, listed, () => namedRows(listed));
+  drawSessions("remove-sessions", removal.sessions);
+  const deletes = removeDelete.checked && removal.workItems.length > 0;
+  if (deletes) {
+    for (const { id } of removal.workItems) {
+      if (removeLosses.has(id) || [...removeLossAsked.values()].includes(id)) continue;
+      const requestId = request();
+      removeLossAsked.set(requestId, id);
+      send({ type: "readLoss", requestId, id });
+    }
+  }
+  const losses = removal.workItems.map(({ id }) => removeLosses.get(id));
+  // A choice that cannot be taken is not taken.
+  if (!removalChoice(removal.workItems.length, deletes, false, losses, false).trashEnabled) removeTrash.checked = false;
+  const choice = removalChoice(removal.workItems.length, deletes, removeTrash.checked, losses, removeForce.checked);
+  byId("remove-says").textContent = choice.says;
+  byId("remove-delete-label").hidden = !choice.deleteShown;
+  byId("remove-force-label").hidden = !choice.forceShown;
+  removeTrash.disabled = !choice.trashEnabled;
+  REMOVE.button.disabled = !choice.enabled || waiting(REMOVE);
+  const named = byId("remove-losses");
+  named.hidden = !deletes;
+  // Drawn from the choice to delete, which names no work item where it is not taken, and from each work item's id, title, loss and branch, with whether Owlery made the branch, so a check of "Force delete" or an `inbox` that changes none of them leaves the lists as they are.
+  const drawn = (deletes ? removal.workItems : []).map(({ id, title }) => {
+    const known = [...held.workItems, ...held.archived].find((workItem) => workItem.id === id);
+    return { id, title, loss: removeLosses.get(id) ?? null, branch: known?.branch, ownsBranch: known?.ownsBranch, known };
+  });
+  drawWhereChanged(
+    named,
+    drawn.flatMap(({ id, title, loss, branch, ownsBranch }) => [id, title, loss, branch, ownsBranch]),
+    () =>
+      drawn.flatMap(({ title, loss, known }) => {
+        const head = document.createElement("h3");
+        head.className = "work-item";
+        head.textContent = title;
+        const says = document.createElement("p");
+        says.className = "says";
+        says.textContent = deleteSays(loss, known);
+        return [head, says, ...(loss === null ? [] : lossParts(loss))];
+      }),
+  );
+}
+
+/** Forgets the losses the removal's dialog read, and its choice to force, so each is read and chosen anew. */
+export function forgetRemoveLosses(): void {
+  removeLosses.clear();
+  removeLossAsked.clear();
+  removeForce.checked = false;
+}
+
+/** Takes the daemon's answer to a read the removal's dialog asked for: a loss, which the dialog then names, or a refusal, which it shows. A read of a work item the dialog no longer names, such as one a removal deleted before it was refused, is dropped: its answer is "no work item", which would take the place of the removal's own refusal. It answers whether the read was the dialog's. */
+export function takeRemoveLoss(requestId: number, answered: { loss: WorkItemLoss } | { error: string }): boolean {
+  const id = removeLossAsked.get(requestId);
+  if (id === undefined) return false;
+  removeLossAsked.delete(requestId);
+  if (!removeDialog.open || !removeDelete.checked || !removal?.workItems.some((workItem) => workItem.id === id)) return true;
+  if ("error" in answered) {
+    REMOVE.error.textContent = answered.error;
+    return true;
+  }
+  removeLosses.set(id, answered.loss);
+  showRemove();
+  return true;
+}
+
+/** Opens the dialog of a repository's removal, with the keyboard on the button that removes nothing. */
+export function openRemove(repositoryId: number): void {
+  if (!repositoryOf(repositoryId) || !opened(REMOVE)) return;
+  removing = repositoryId;
+  // Both choices are open at each opening, and no loss is held from the one before.
+  removeDelete.checked = false;
+  removeTrash.checked = false;
+  forgetRemoveLosses();
+  showRemove();
+  byId("remove-cancel").focus();
+}
+
+/**
+ * Sends the removal the dialog holds, with the work items and the running
+ * sessions it named, so the daemon removes and ends what the person read
+ * and nothing else. Where the choice to delete the work items is taken, it
+ * carries the stamp of each loss the dialog named and whether the deletes
+ * are forced. Where the Trash's choice is taken, the repository's folder is
+ * moved there once the daemon answers that the repository is removed, and
+ * not before.
+ */
+function remove(): void {
+  const told = removal;
+  const id = removing;
+  const folder = repositoryOf(id)?.folder;
+  if (told === undefined || id === undefined || folder === undefined) return;
+  const workItems = told.workItems.map((workItem) => workItem.id);
+  const chosen = removeDelete.checked && workItems.length > 0 ? { delete: deletionOf(workItems, removeLosses, removeForce.checked) } : {};
+  const trash = removeTrash.checked && !removeTrash.disabled;
+  ask(REMOVE, (requestId) => {
+    trashing = trash ? { requestId, folder } : undefined;
+    return { type: "removeRepository", requestId, id, workItems, running: told.running, ...chosen };
+  });
+}
+
+/** Takes the daemon's `done` of a request: where it answers the removal whose folder goes to the Trash, the folder goes there now. */
+export function takeTrashed(message: { requestId: number }): void {
+  if (trashing?.requestId === message.requestId) {
+    // The daemon no longer keeps the repository, so its folder goes to the Trash now, as the person chose. A failure is said in the status line.
+    const { folder } = trashing;
+    trashing = undefined;
+    void window.owlery.trashFolder(folder).then((failure) => {
+      if (failure !== null) tell(failure);
+    });
+  }
+}
+
+/** Takes the daemon's refusal of a request: where it refuses the removal whose folder would go to the Trash, no folder goes there. */
+export function takeTrashRefused(message: { requestId: number }): void {
+  if (trashing?.requestId === message.requestId) trashing = undefined;
+}
+
+/**
+ * Draws the delete dialog, from the daemon's lists as they are now and from
+ * the loss the daemon answered with: the work item, what ./view/removal's
+ * `deleteSays` says of the loss, each thing the loss names, each session
+ * that runs and apart from them each that waits for the machine, and the
+ * two controls as `deleteChoice` has them. It closes the
+ * dialog where the window's lists no longer hold the work item.
+ */
+export function showDelete(): void {
+  const workItem = [...held.workItems, ...held.archived].find((known) => known.id === deleting);
+  if (!workItem) {
+    if (deleteDialog.open) deleteDialog.close();
+    return;
+  }
+  deletion = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
+  byId("delete-head").textContent = `Delete ${workItem.title}`;
+  byId("delete-says").textContent = deleteSays(deleteLoss, workItem);
+  // The loss is a new object at each read, so the lists are drawn anew at a read and are left as they are at an `inbox` or a check of "Force delete".
+  const loss = deleteLoss;
+  drawWhereChanged(byId("delete-loss"), [loss], () => (loss === null ? [] : lossParts(loss)));
+  drawSessions("delete-sessions", deletion.sessions);
+  const choice = deleteChoice(deleteLoss, deleteForce.checked);
+  byId("delete-force-label").hidden = !choice.forceShown;
+  DELETE.button.disabled = !choice.enabled || waiting(DELETE);
+}
+
+/** Asks the daemon what a delete of the dialog's work item would lose. Until it answers the dialog names no loss, its choice to force is not taken, and its button is off. */
+export function readDeleteLoss(): void {
+  const id = deleting;
+  if (id === undefined) return;
+  deleteLoss = null;
+  deleteForce.checked = false;
+  deleteLossRequest = request();
+  send({ type: "readLoss", requestId: deleteLossRequest, id });
+  showDelete();
+}
+
+/** Takes the daemon's answer to the read the delete dialog waits on: a loss, which the dialog then names, or a refusal, which it shows. It answers whether the read was the dialog's. */
+export function takeDeleteLoss(requestId: number, answered: { loss: WorkItemLoss } | { error: string }): boolean {
+  if (requestId !== deleteLossRequest) return false;
+  deleteLossRequest = undefined;
+  if (!deleteDialog.open) return true;
+  if ("error" in answered) {
+    DELETE.error.textContent = answered.error;
+    return true;
+  }
+  deleteLoss = answered.loss;
+  showDelete();
+  return true;
+}
+
+/** Opens the delete dialog of a work item, archived or not, with the keyboard on the button that deletes nothing, and asks the daemon what the delete would lose. */
+export function openDelete(workItemId: number): void {
+  if (![...held.workItems, ...held.archived].some((known) => known.id === workItemId) || !opened(DELETE)) return;
+  deleting = workItemId;
+  readDeleteLoss();
+  byId("delete-cancel").focus();
+}
+
+/** Sends the delete the dialog holds, with the stamp of the loss it names, whether "Force delete" is checked, and the running sessions it named, so the daemon deletes what the person read and nothing else. */
+function deleteNamed(): void {
+  const told = deletion;
+  const id = deleting;
+  const loss = deleteLoss;
+  if (told === undefined || id === undefined || loss === null) return;
+  const force = deleteChoice(loss, deleteForce.checked).forceShown && deleteForce.checked;
+  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }));
+}
+
+/** Draws what the dialog before an archive names, from the daemon's lists as they are now: the work item, each of its sessions that run, and apart from them each that waits for the machine. It closes the dialog where the window's list no longer holds the work item. */
+export function showArchive(): void {
+  const workItem = held.workItems.find((known) => known.id === archiving);
+  if (!workItem) {
+    if (sessionsDialog.open) sessionsDialog.close();
+    return;
+  }
+  archival = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
+  byId("sessions-head").textContent = `Archive ${workItem.title}`;
+  drawSessions("sessions-list", archival.sessions);
+}
+
+/**
+ * Archives a work item, at the press of its menu's item. Where none of its
+ * sessions runs or waits for the machine, the archive is sent at once: a
+ * restore undoes it. Where one does, a dialog names each first, with the
+ * keyboard on the button that ends nothing.
+ */
+export function archive(workItemId: number): void {
+  const workItem = held.workItems.find((known) => known.id === workItemId);
+  if (!workItem) return;
+  const told = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
+  if (sessionSections(told.sessions).length === 0) {
+    send({ type: "archiveWorkItem", requestId: request(), id: workItemId, running: told.running });
+    return;
+  }
+  if (!opened(SESSIONS)) return;
+  archiving = workItemId;
+  showArchive();
+  byId("sessions-cancel").focus();
+}
+
+/** Sends the archive the dialog holds, with the sessions it named, those that run and those that wait for the machine, so the daemon ends the sessions the person read and no other. */
+function archiveNamed(): void {
+  const told = archival;
+  const id = archiving;
+  if (told === undefined || id === undefined) return;
+  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, running: told.running }));
+}
+
+/** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
+export function showDaemonEnding(): void {
+  if (ending === undefined) return;
+  const words = daemonEnding(ending);
+  byId("daemon-head").textContent = words.head;
+  byId("daemon-says").textContent = words.says;
+  DAEMON.button.textContent = words.button;
+  drawSessions("daemon-sessions", runningSessions(held.workItems, held.archived, held.sessions, held.headless, held.paneKinds));
+}
+
+/**
+ * Opens the dialog that asks before the daemon ends, at a person's choice
+ * of "Restart Daemon…" or "Quit Owlery Completely…" in the application
+ * menu, with the keyboard on the button that ends nothing. It opens over no
+ * other dialog and over no menu.
+ */
+function openDaemonEnding(chosen: DaemonEnd): void {
+  if (!opened(DAEMON)) return;
+  ending = chosen;
+  showDaemonEnding();
+  byId("daemon-cancel").focus();
+}
+
+/**
+ * Asks the main process to end the daemon, at the press of the dialog's
+ * button, which stays off until the answer. A refusal is shown in the
+ * dialog. After a restart the window reloads at once: the load finds no
+ * daemon and starts the one of the running build. After a complete quit the
+ * app quits, and the window with it.
+ */
+function endDaemon(): void {
+  const then = ending;
+  if (then === undefined) return;
+  DAEMON.error.textContent = "";
+  DAEMON.button.disabled = true;
+  void window.owlery.endDaemon(then).then((refusal) => {
+    if (refusal === null) {
+      if (then === "restart") window.location.reload();
+      return;
+    }
+    DAEMON.error.textContent = refusal;
+    DAEMON.button.disabled = false;
+  });
+}
+
+/** Wires the buttons and the choices of the removal's dialog, the delete dialog and the dialog before an archive, and the dialog that asks before the daemon ends, which the application menu opens. */
+export function initRemoval(): void {
+  byId("remove-cancel").addEventListener("click", () => removeDialog.close());
+  byId<HTMLFormElement>("remove-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    remove();
+  });
+  removeDelete.addEventListener("change", () => {
+    // The losses are read when the choice is taken, and not kept once it is taken back.
+    forgetRemoveLosses();
+    showRemove();
+  });
+  removeForce.addEventListener("change", showRemove);
+  removeTrash.addEventListener("change", showRemove);
+  byId("delete-cancel").addEventListener("click", () => deleteDialog.close());
+  deleteForce.addEventListener("change", showDelete);
+  byId<HTMLFormElement>("delete-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    deleteNamed();
+  });
+  byId("sessions-cancel").addEventListener("click", () => sessionsDialog.close());
+  byId<HTMLFormElement>("sessions-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    archiveNamed();
+  });
+  byId("daemon-cancel").addEventListener("click", () => daemonDialog.close());
+  byId<HTMLFormElement>("daemon-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    endDaemon();
+  });
+  window.owlery.onDaemonMenu(openDaemonEnding);
+}

@@ -1,0 +1,475 @@
+// layer: pty
+// A hand-over (#55) whose chain the daemon's end cut, and which the next
+// daemon's start starts again from the records (Scope item 8, scenario 7).
+// Each case starts a daemon on a copy of a world that holds the records root
+// and one other work item, hands over an issue a stand-in for `gh` reads,
+// ends that daemon, most cases as a crash ends it, and starts another on the
+// same run folder. Every stage runs on the fake adapter, but the build a case
+// cuts runs on a stand-in shell for the agent's CLI (`cutBuild`), so no case
+// starts an agent or reaches GitHub. The other cases of a hand-over stand in
+// `chain-handover.test.ts` and `chain-handover-pane.test.ts`.
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import type { RouteAnswer } from "../src/daemon/chain/routing";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { asksFold, builds, clean, closeFinding, givenFix, givenInspection, givenRound, judges, noted, phaseOf, planOf, proofs, roundRecord, runSection } from "./chain-roles";
+import { client, standing, standingWorld } from "./chain-run";
+import { type Cleanups, write } from "./chain-work-item";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** A world with the records root, a broad gate that passes, and one work item, which a case's pane runs in. */
+const otherWork = world(() => standingWorld(["Other work"]));
+
+/** The issue the cases hand over, as `gh issue view` prints it. Its title names the directory the daemon makes, `1795388700-cleared-work` at the cases' clock. */
+const ISSUE = {
+  number: 7,
+  title: "Cleared work",
+  url: "https://github.com/owner/project/issues/7",
+  state: "OPEN",
+  labels: [],
+  assignees: [],
+  updatedAt: "2026-11-28T00:00:00Z",
+  author: { login: "owner" },
+  createdAt: "2026-11-20T09:00:00Z",
+  body: "Greet the person.",
+  comments: [],
+};
+
+/** A second issue, whose title names the directory `1795388700-second-work`. */
+const SECOND = { ...ISSUE, number: 8, title: "Second work", url: "https://github.com/owner/project/issues/8" };
+
+/**
+ * A stand-in for the person's `gh` in a folder under `base`, which answers
+ * `issue view` of `ISSUE` and of `SECOND` from their files and hands every
+ * other call to `rest`, the stand-in `standing` made, whose cleanup refuses
+ * a call that is none of its six.
+ */
+function issueGh(base: string, rest: string): [string] {
+  const folder = join(base, "gh-handover");
+  mkdirSync(folder);
+  for (const issue of [ISSUE, SECOND]) write(folder, `issue-${String(issue.number)}.json`, JSON.stringify(issue));
+  standIn(join(folder, "gh"), [`d='${folder}'`, 'if [ "$1 $2" = "issue view" ]; then cat "$d/issue-$3.json"; exit $?; fi', `exec '${rest}' "$@"`].join("\n"));
+  return [join(folder, "gh")];
+}
+
+/** What a framer writes: a plan of `phases` phases, one where none is given, and, where `asks` is given, one open row of `frame/questions.md` a person answers. Where `held` is given, the framer writes once it settles. A reframe after a round adds a sentence to the design and the `Reframed` line of that round under its mark, and leaves the plan and the questions as they stand, unless `unmarked` is given: then it adds no such line. */
+interface Frame {
+  phases?: number;
+  asks?: string;
+  held?: Promise<void>;
+  unmarked?: true;
+}
+
+/** The directory a stage's prompt names, from the worktree's top. */
+const directoryOf = (prompt: string): string => /^- The work item's directory: `(.+)`$/mu.exec(prompt)?.[1] ?? "";
+
+/** A framer that writes the frame given into the `frame/` folder of the directory its prompt names, with the mark at the design's foot. */
+async function frames(cwd: string, prompt: string, frame: Frame): Promise<void> {
+  await frame.held;
+  const directory = directoryOf(prompt);
+  const after = /^The reframe after review round (\d+) /u.exec(prompt)?.[1];
+  if (after !== undefined) {
+    const design = readFileSync(join(cwd, `${directory}/frame/design.md`), "utf8").replace("## Rule changes", "The greeting ends with a full stop.\n\n## Rule changes");
+    write(cwd, `${directory}/frame/design.md`, `${design}${frame.unmarked ? "" : `Reframed 2026-12-01 by framer, after round ${after}.\n`}`);
+    return;
+  }
+  write(cwd, `${directory}/frame/design.md`, "# Design: cleared work\n\n## Rule changes\n\n- nothing\n  why: the work changes no rule.\n\nFramed 2026-11-30 by framer, before the build.\n");
+  write(cwd, `${directory}/frame/plan.md`, planOf(Array.from({ length: frame.phases ?? 1 }, () => "")));
+  const rows = frame.asks === undefined ? "" : `\n| # | Question | Who can answer | Options & what each implies | Default until answered | Status |\n|---|---|---|---|---|---|\n| Q1 | ${frame.asks} | a person | (a) It does. (b) It does not. | (a) | open |\n`;
+  write(cwd, `${directory}/frame/questions.md`, `# Questions for the planner: cleared work\n${rows}`);
+}
+
+/** What the fake roles of `handed` do where a case says otherwise. */
+interface Hands {
+  /** The orchestrator's answer; `judges` where absent. */
+  orchestrator?: (prompt: string) => string;
+  /** What the framer writes for the prompt; a frame of one phase with no question where absent. */
+  frame?: (prompt: string) => Frame;
+  /** The proofer's answer to a round; a round with no finding where absent. */
+  proofer?: (given: { round: number; heading: string; target: string }) => string;
+  /** The crafter's work in the worktree; `builds` where absent. */
+  crafter?: (cwd: string, prompt: string) => void | Promise<void>;
+  /** The crafter's answer; that the phase is built where absent. */
+  crafterSays?: (prompt: string) => string;
+  /** What each session used; none where absent. */
+  usage?: Usage;
+}
+
+/** A fake adapter whose framer frames, whose crafter builds each phase and fixes, whose proofer finds nothing, whose inspector clears and whose orchestrator answers as `judges` does, each but the inspector as `hands` says otherwise. */
+function handed(hands: Hands = {}): RoleAdapter {
+  return fakeAdapter({
+    pieces: (prompt, role) => {
+      if (role?.role === "framer") return ["The frame is written."];
+      if (role?.role === "proofer") return [(hands.proofer ?? clean)(givenRound(prompt))];
+      if (role?.role === "orchestrator") return [(hands.orchestrator ?? judges)(prompt)];
+      if (role?.role === "inspector") return [runSection(givenInspection(prompt))];
+      return [hands.crafterSays?.(prompt) ?? "The phase is built."];
+    },
+    work: async (cwd, prompt, role) => {
+      if (role?.role === "framer") await frames(cwd, prompt, hands.frame?.(prompt) ?? {});
+      else if (role?.role === "crafter") await (hands.crafter ?? builds)(cwd, prompt);
+    },
+    ...(hands.usage === undefined ? {} : { usage: () => hands.usage ?? null }),
+  });
+}
+
+/** The stages of a chain, each by its kind. */
+const kinds = (chain: Chain): string[] => chain.stages.map(({ kind }) => kind);
+
+/** A crafter that builds each phase as `builds` does, and whose fix pass commits an end to the first phase's file and closes each open finding `fixed` with that commit: the hand-over's branch holds no `feature.txt`. */
+const buildsAndFixes = (cwd: string, prompt: string): void => {
+  if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
+  const { record, open } = givenFix(prompt);
+  write(cwd, "src/part-1.ts", "export const part = 1;\n// The greeting ends.\n");
+  git(cwd, "commit", "--quiet", "-am", "fix: end the greeting");
+  const commit = git(cwd, "rev-parse", "HEAD").trim();
+  for (const finding of open) closeFinding(cwd, record, finding, `fixed ${commit}`);
+};
+
+/** Round 1 finds the first phase's file, and round 2 confirms its fix. */
+const findsPart = (given: Parameters<typeof proofs>[0]): string => proofs(given).replaceAll("feature.txt", "src/part-1.ts");
+
+/**
+ * A daemon on a copy of `otherWork`, or of the world given, that runs
+ * `adapter`, with the stand-in for `gh` that reads `ISSUE` and `SECOND`;
+ * `handMany`, which hands the issues given over in one creation on the
+ * route given, as the form sends it with "Nothing: Owlery builds it", and
+ * gives the ids of the work items it made, in the issues' order, once the
+ * daemon answers `done`; and `hand`, which hands `ISSUE` alone over so and
+ * gives its work item's id. The stand-in stands
+ * in the world's copy, so the daemon `standing` started is closed and
+ * another starts on the same run folder with it. `gh` is the stand-in
+ * `standing` made, which answers every call but `issue view`.
+ */
+async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof standing>[2]> = {}, from: typeof otherWork = otherWork) {
+  const stood = await standing(cleanups, ["Other work"], { world: from, roleAdapter: adapter });
+  await stood.d.close();
+  const started = await stood.start({ roleAdapter: adapter, gh: issueGh(stood.made.base, stood.gh.gh[0]), ...more });
+  const c = await client(started, cleanups);
+  await c.message("ready");
+  let requestId = 100;
+  const lists = (): WorkItem[] => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? [...m.workItems, ...m.archived] : []));
+  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[]): Promise<number[]> => {
+    requestId += 1;
+    const id = requestId;
+    const before = new Set(lists().map((item) => item.id));
+    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination } });
+    await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id));
+    const answer = c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id);
+    if (answer?.type === "error") throw new Error(answer.message);
+    return c.until(() => {
+      const made = issues.map((number) => lists().find((item) => !before.has(item.id) && item.issue?.number === number)?.id);
+      return made.every((made) => made !== undefined) ? (made as number[]) : undefined;
+    });
+  };
+  const hand = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"] = "stop"): Promise<number> => (await handMany(route, destination, [ISSUE.number]))[0] ?? 0;
+  return { ...stood, c, d: started.d, hand, handMany };
+}
+
+/**
+ * An adapter whose first build stage runs a stand-in for the agent's CLI: a
+ * shell that leads a process group of its own, ignores the signals
+ * `ignores` names, the hangup among them, and reports nothing, and whose
+ * run's stop ends nothing, as a daemon that crashes ends no process. Every
+ * other session is `inner`'s. `pid` names the stand-in once it started; the
+ * case's cleanup kills its group.
+ */
+function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM"): { adapter: RoleAdapter; pid: () => number | undefined } {
+  let child: ChildProcess | undefined;
+  cleanups.push(() => {
+    try {
+      if (child?.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The group ended.
+    }
+  });
+  const start: RoleAdapter["start"] = (given, listener) => {
+    if (given.role?.stage !== "build" || child !== undefined) return inner.start(given, listener);
+    child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; while :; do sleep 1; done`], { detached: true, stdio: "ignore" });
+    child.unref();
+    return Promise.resolve({ ...(child.pid === undefined ? {} : { pid: child.pid }), stop: () => Promise.resolve(), answer: () => undefined });
+  };
+  return { adapter: { ...inner, start }, pid: () => child?.pid };
+}
+
+/** Whether a process of the group `pid` leads still runs. */
+function groupRuns(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ends the daemon as a crash ends it: the run folder keeps the store and the
+ * ledger as they stood while the stage worked, so the chain stays stored
+ * `running` with the stage's process id, the ledger holds no entry of the
+ * stage, and no process the stage started is ended. `change` rewrites the
+ * stored file first, as a case needs it.
+ */
+async function crash(stood: { d: { close(): Promise<void> }; runDir: string }, change: (stored: { repositories: { workItems: { id: number; chain: Chain }[] }[] }) => void = () => undefined): Promise<void> {
+  const kept = ["repositories.json", "ledger.jsonl"].map((name) => {
+    const path = join(stood.runDir, name);
+    return { path, text: existsSync(path) ? readFileSync(path, "utf8") : null };
+  });
+  await stood.d.close();
+  for (const { path, text } of kept) {
+    if (text === null) rmSync(path, { force: true });
+    else writeFileSync(path, text);
+  }
+  const store = kept[0]!.path;
+  const stored = JSON.parse(readFileSync(store, "utf8")) as Parameters<typeof change>[0];
+  change(stored);
+  writeFileSync(store, JSON.stringify(stored));
+}
+
+/** The ledger's entries of the work item's stages of the kind given, in the order they were written. */
+function entriesOf(runDir: string, id: number, kind: string): LedgerEntry[] {
+  return readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as LedgerEntry).filter((entry) => entry.workItemId === id && entry.chain?.kind === kind);
+}
+
+describe("a chain the daemon's end cut starts again at the next daemon's start (#55, Scope item 8, scenario 7)", () => {
+  /** A daemon on the run folder of `stood`, which `handing` started, that runs `adapter` on the daemon's own clock, and a client of it that holds the first lists. */
+  async function restart(stood: Awaited<ReturnType<typeof handing>>, adapter: RoleAdapter, more: Parameters<typeof stood.start>[0] = {}) {
+    const started = await stood.start({ roleAdapter: adapter, gh: [join(stood.made.base, "gh-handover", "gh")], now: Date.now, ...more });
+    const c = await client(started, cleanups);
+    await c.message("ready");
+    return c;
+  }
+
+  /** The stored build stage once its process has started and the stage holds its id. */
+  const buildWorks = (stood: Awaited<ReturnType<typeof handing>>, id: number) =>
+    stood.c.until(() => {
+      const stage = stood.c.workItem(id)?.chain?.stages.at(-1);
+      return stage?.kind === "build" && stage.pid !== undefined ? stage : undefined;
+    });
+
+  it("ends the cut build stage's process that ignores the hangup, enters the stage stopped with the daemon with no usage, starts the build again from the records, and the chain goes on to its end", { timeout: 40_000 }, async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const working = await buildWorks(stood, id);
+    expect(working.pid).toBe(cut.pid());
+    await crash(stood);
+    expect(groupRuns(working.pid ?? 0)).toBe(true);
+    const noting = noted(handed());
+    const { started } = noting;
+    // Each run of the next daemon names a process id, which no stage keeps once it ended.
+    const adapter: RoleAdapter = { ...noting.adapter, start: async (given, listener) => ({ ...(await noting.adapter.start(given, listener)), pid: 999_999 }) };
+    // A wait past the case's bound: the process ends at the hangup's `TERM`, not at the `KILL` after the wait.
+    const c = await restart(stood, adapter, { cutWaitMs: 60_000 });
+    const chain = await c.chain(id, "rested");
+    expect(groupRuns(working.pid ?? 0)).toBe(false);
+    expect([kinds(chain), chain.atEnd, chain.stages[1]?.state, chain.stages[1]?.failure]).toEqual([["frame", "build", "build", "gate", "inspection"], true, "failed", "the daemon ended while the stage ran"]);
+    expect(chain.stages.filter((stage) => stage.pid !== undefined)).toEqual([]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "inspector"]);
+    const entries = entriesOf(stood.runDir, id, "build");
+    expect(entries.map(({ startedAt, state, stopped, usage }) => ({ startedAt, state, stopped, usage }))).toEqual([
+      { startedAt: working.startedAt, state: "failed", stopped: "daemon", usage: null },
+      { startedAt: chain.stages[2]?.startedAt, state: "finished", stopped: null, usage: null },
+    ]);
+    expect(entries[0]?.endedAt).toBeGreaterThan(working.startedAt);
+  });
+
+  it("sends KILL to the cut stage's process group where it outlives TERM past the wait", { timeout: 40_000 }, async () => {
+    const cut = cutBuild(handed(), "HUP TERM");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const working = await buildWorks(stood, id);
+    await crash(stood);
+    const c = await restart(stood, handed(), { cutWaitMs: 300 });
+    const chain = await c.chain(id, "rested");
+    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([false, ["frame", "build", "build", "gate", "inspection"]]);
+  });
+
+  it("signals nothing where ps names a start of the stored process before the stage's start, enters the stage as ending at its start, and starts the chain again", { timeout: 40_000 }, async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const working = await buildWorks(stood, id);
+    // The stage started an hour after the process that holds its id now.
+    const later = working.startedAt + 3_600_000;
+    await crash(stood, (stored) => {
+      const stage = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain.stages.at(-1);
+      if (stage) stage.startedAt = later;
+    });
+    const c = await restart(stood, handed());
+    const chain = await c.chain(id, "rested");
+    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([true, ["frame", "build", "build", "gate", "inspection"]]);
+    expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", usage: null });
+  });
+
+  it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", { timeout: 40_000 }, async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const working = await buildWorks(stood, id);
+    // The store as a daemon left it that ended between the build's end and the next stage, with the stage's id still written.
+    await crash(stood, (stored) => {
+      const stage = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain.stages.at(-1);
+      if (stage) Object.assign(stage, { state: "finished", endedAt: working.startedAt + 1 });
+    });
+    const c = await restart(stood, handed());
+    await c.chain(id, "rested");
+    expect([groupRuns(working.pid ?? 0), entriesOf(stood.runDir, id, "build").filter(({ startedAt }) => startedAt === working.startedAt)]).toEqual([true, []]);
+  });
+
+  it("leaves the cut chain of an archived work item as the load read it, and starts nothing in it", { timeout: 40_000 }, async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    await buildWorks(stood, id);
+    await crash(stood, (stored) => {
+      const item = stored.repositories[0]?.workItems.find((each) => each.id === id) as unknown as { archivedAt: number | null } | undefined;
+      if (item) item.archivedAt = Date.now();
+    });
+    const { adapter, started } = noted(handed());
+    const c = await restart(stood, adapter);
+    // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect([started.length, c.workItem(id)?.chain?.says]).toEqual([0, "The daemon ended while the build of phase 1 ran."]);
+  });
+
+  it("starts no chain stored stopped by a stage that failed", { timeout: 40_000 }, async () => {
+    const { adapter, started } = noted(handed({ crafter: (cwd, prompt) => (directoryOf(prompt).endsWith("second-work") ? undefined : builds(cwd, prompt)) }));
+    const stood = await handing(adapter, { now: Date.now });
+    const [failing = 0] = await stood.handMany("inspection", "stop", [SECOND.number]);
+    const stopped = await stood.c.chain(failing, "stopped");
+    await stood.d.close();
+    const count = started.length;
+    const c = await restart(stood, adapter);
+    // A wait that measures time on purpose: a stage the daemon started on its own would have started within it.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect([started.length, c.workItem(failing)?.chain?.says]).toEqual([count, stopped.says]);
+  });
+
+  it("keeps the request of a hand-over cut while it framed, so its request's other work item waits for its frame, and frames it again", { timeout: 40_000 }, async () => {
+    let hold: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    const stood = await handing(handed({ frame: () => ({ held }) }), { now: Date.now });
+    const [first = 0, second = 0] = await stood.handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    await stood.c.until(() => ([first, second].every((id) => stood.c.workItem(id)?.chain?.stages.at(-1)?.state === "working") ? true : undefined));
+    const request = stood.c.workItem(first)?.request;
+    await crash(stood);
+    hold();
+    const c = await restart(stood, handed());
+    expect([c.workItem(first)?.request, c.workItem(second)?.request]).toEqual([request, request]);
+    for (const id of [first, second]) {
+      const chain = await c.until(() => {
+        const now = c.workItem(id)?.chain;
+        return now?.atEnd === true ? now : undefined;
+      });
+      expect(kinds(chain)).toEqual(["frame", "frame", "build", "gate", "inspection"]);
+    }
+  });
+
+  it("stops a cut chain whose start the next daemon refuses, with the reason after the daemon's end", { timeout: 40_000 }, async () => {
+    let hold: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    const stood = await handing(handed({ frame: () => ({ held }) }), { now: Date.now });
+    const id = await stood.hand("inspection");
+    await stood.c.until(() => (stood.c.workItem(id)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
+    const worktree = stood.c.workItem(id)?.worktree ?? "";
+    await crash(stood);
+    hold();
+    // A file no commit holds, outside the work item's directory, refuses a start before the build.
+    write(worktree, "notes.txt", "A note.\n");
+    const c = await restart(stood, handed());
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now?.says.startsWith("The chain did not start again after the daemon's end. ") ? now : undefined;
+    });
+    expect([chain.state, kinds(chain)]).toEqual(["stopped", ["frame"]]);
+  });
+
+  it("starts a chain cut during a fix pass again though the pass left an edit no commit holds, gives the next fix pass that edit as its draft, and goes on to the end of the route", { timeout: 40_000 }, async () => {
+    let hold: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    cleanups.push(() => hold());
+    const FIXED = "export const part = 1;\n// The greeting ends.\n";
+    // The first daemon's fix pass edits the first phase's file and waits, uncommitted, while the daemon ends.
+    const cutFix = async (cwd: string, prompt: string): Promise<void> => {
+      if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
+      write(cwd, "src/part-1.ts", FIXED);
+      await held;
+    };
+    const stood = await handing(handed({ proofer: findsPart, crafter: cutFix }), { now: Date.now });
+    const id = await stood.hand("whole");
+    const worktree = await stood.c.until(() => {
+      const item = stood.c.workItem(id);
+      const stage = item?.chain?.stages.at(-1);
+      const file = join(item?.worktree ?? "", "src/part-1.ts");
+      return stage?.kind === "fix-pass" && stage.state === "working" && existsSync(file) && readFileSync(file, "utf8") === FIXED ? item?.worktree : undefined;
+    });
+    await crash(stood);
+    const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
+    const c = await restart(stood, adapter);
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now?.atEnd === true || now?.says.startsWith("The chain did not start again after the daemon's end. ") === true ? now : undefined;
+    });
+    expect([chain.state, kinds(chain), chain.stages[4]?.failure]).toEqual(["rested", ["frame", "build", "round", "judgment", "fix-pass", "fix-pass", "round", "gate", "inspection"], "the daemon ended while the stage ran"]);
+    expect(started[0]?.role?.stage).toBe("fix-pass");
+    expect(started[0]?.prompt).toContain("- `src/part-1.ts`");
+    expect(git(worktree, "status", "--porcelain").trim()).toBe("");
+  });
+
+  it("asks no second judgment of convergence of a chain cut during the fold after it, since the record holds that judgment's yes, and asks the fold again", { timeout: 40_000 }, async () => {
+    let hold: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    cleanups.push(() => hold());
+    // Rounds 1 and 2 each leave finding 1 open, and each later round confirms the fix of the round before it.
+    const proofer = (given: Parameters<typeof proofs>[0]): string => roundRecord(given.heading, given.target, given.round <= 2 ? [1] : [], given.round === 1 ? [] : [`round-${String(given.round - 1)}#1`]).replaceAll("feature.txt", "src/part-1.ts");
+    const crafter = (cwd: string, prompt: string): void => {
+      if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
+      const { record, open } = givenFix(prompt);
+      write(cwd, "src/part-1.ts", `export const part = 1;\n// The greeting ends, after ${record}.\n`);
+      git(cwd, "commit", "--quiet", "-am", "fix: end the greeting");
+      const commit = git(cwd, "rev-parse", "HEAD").trim();
+      for (const finding of open) closeFinding(cwd, record, finding, `fixed ${commit}`);
+    };
+    // The first daemon's fold after round 2 waits while the daemon ends.
+    const holdsFold = fakeAdapter({
+      pieces: (prompt, role) => (role?.role === "framer" ? ["The frame is written."] : role?.role === "proofer" ? [proofer(givenRound(prompt))] : role?.role === "orchestrator" ? [judges(prompt)] : role?.role === "inspector" ? [runSection(givenInspection(prompt))] : ["The phase is built."]),
+      work: async (cwd, prompt, role) => {
+        if (role?.role === "orchestrator" && asksFold(prompt) && /\bround 2\b/u.test(prompt)) await held;
+        if (role?.role === "framer") await frames(cwd, prompt, {});
+        else if (role?.role === "crafter") crafter(cwd, prompt);
+      },
+    });
+    const stood = await handing(holdsFold, { now: Date.now });
+    const id = await stood.hand("review");
+    await stood.c.until(() => {
+      const stages = stood.c.workItem(id)?.chain?.stages ?? [];
+      return stages.filter((stage) => stage.kind === "judgment" && stage.round === 2).length === 2 && stages.at(-1)?.state === "working" ? true : undefined;
+    });
+    await crash(stood);
+    const { adapter, started } = noted(handed({ proofer, crafter }));
+    const c = await restart(stood, adapter);
+    const chain = await c.until(() => {
+      const now = c.workItem(id)?.chain;
+      return now?.atEnd === true || now?.says.startsWith("The chain did not start again after the daemon's end. ") === true ? now : undefined;
+    });
+    expect([chain.state, kinds(chain).slice(5)]).toEqual(["rested", ["round", "judgment", "judgment", "judgment", "fix-pass", "round"]]);
+    expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => asksFold(prompt))).toEqual([true]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    const record = readDecisionRecord(git(worktree, "show", `HEAD:${git(worktree, "ls-files", "--", "agentory/threads/*/decisions.md").trim()}`));
+    expect(record.decisions.filter(({ decided }) => decided.startsWith("The review rounds are converging after round 2")).length).toBe(1);
+  });
+});

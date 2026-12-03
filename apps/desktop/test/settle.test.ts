@@ -7,8 +7,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MARKER } from "../src/daemon/records-place";
 import { command, listMarkdown, readSettle } from "../src/daemon/settle";
+import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 
 const SCRIPT = join(__dirname, "..", "scripts", "settle.mjs");
@@ -172,6 +172,16 @@ describe("the directories a settle keeps", () => {
     expect(got.out).not.toContain("kept agentory/threads/");
   });
 
+  it("keeps a directory whose batch waits, an open question of the batch being an open row, and keeps none for a batch that held no question or whose questions are answered", () => {
+    const repo = repository();
+    const asked = ["question: 1", "asks: Which route does this work item take?", "grounds: The person left the route to the orchestrator.", "asked: batch", "sets: route", "option: `Whole Owl Chain`", "option: `Inspection only`", "default: `Whole Owl Chain`"];
+    write(repo, "agentory/threads/1-a/decisions.md", record([...asked, "state: open"]));
+    write(repo, "agentory/threads/2-b/decisions.md", record(["batch: none", 'grounds: The person chose the route in the "New work item" form, and the route runs no design stage.']));
+    write(repo, "agentory/threads/3-c/decisions.md", record([...asked, "state: answered", "answer: Inspection only"]));
+    const reading = readSettle(repo);
+    expect([reading.kept, reading.notices]).toEqual([[{ directory: "agentory/threads/1-a", rows: [{ line: 3, why: "question 1 is open; asks: Which route does this work item take?" }] }], []]);
+  });
+
   it("keeps no directory whose decisions are decided, applied or carried and whose questions are answered, nor one without a record", () => {
     const repo = repository();
     write(
@@ -260,7 +270,7 @@ describe("the release's decisions made without asking", () => {
     );
     commit(repo, "chore: frame the second work item");
     write(repo, "agentory/threads/3-c/routing.md", "# Routing: 3-c\n");
-    write(repo, "agentory/threads/3-c/decisions.md", record(["decision: 1 default", "decided: No push.", "grounds: None asked.", "state: carried #20", "reversal: Push it."]));
+    write(repo, "agentory/threads/3-c/decisions.md", record(["decision: 1 default", "decided: No push.", "grounds: None asked.", "state: carried #20", "reversal: Push it."], ["decision: 2 fold", "decided: Round 1's open findings change no design.", "grounds: Each is a fix in the code.", "by: orchestrator", "state: decided"]));
     commit(repo, "feat: the third work item (#12)");
     return { repo, before };
   }
@@ -271,7 +281,7 @@ describe("the release's decisions made without asking", () => {
     expect(reading.since).toBe("v0.0.1");
     expect(reading.release.map((item) => [item.id, item.pullRequest, item.decisions.map((decision) => decision.id)])).toEqual([
       ["2-b", null, [1, 2]],
-      ["3-c", 12, [1]],
+      ["3-c", 12, [1, 2]],
     ]);
     // The work item of the earlier release is kept for its reversal and is not listed again.
     expect(reading.kept.map((kept) => kept.directory)).toEqual(["agentory/threads/1-a", "agentory/threads/2-b"]);
@@ -279,6 +289,7 @@ describe("the release's decisions made without asking", () => {
       [
         "- `route`: 1 decision, 0 reversed by the person",
         "- `default`: 2 decisions, 2 reversed by the person",
+        "- `fold`: 1 decision, 0 reversed by the person",
         "",
         "### 2-b",
         "",
@@ -295,6 +306,10 @@ describe("the release's decisions made without asking", () => {
         "- Decision 1, `default`: No push.",
         "  - Grounds: None asked.",
         "  - State: `carried #20`: Push it.",
+        "- Decision 2, `fold`: Round 1's open findings change no design.",
+        "  - Grounds: Each is a fix in the code.",
+        "  - By: orchestrator",
+        "  - State: `decided`",
         "",
       ].join("\n"),
     );

@@ -3,29 +3,36 @@
 // person's `gh` that list, open, edit, read and merge a pull request and read
 // the repository's default branch and merge method, the body composed from
 // the records the branch's head commit holds, which opens with the inspection
-// section and the inspection sheet, and the pull request's checks read into
-// three states.
-// This module reads no stored state and writes none: `Daemon#runPullRequest`
-// and `Daemon#readPullRequest` store what it gives, and the daemon arranges
+// section and the inspection sheet, followed by the section of the
+// screenshots' links where the work item committed screenshots
+// (`shot-links.ts`), and the pull request's checks read into three states.
+// This module reads no stored state and writes none: `daemon-pull-request.ts#PullRequestSubject.runPullRequest`
+// and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
-// nothing else: it writes no review, and it merges a pull request only where
-// `chain.ts#mergeOwed` owes the merge, naming the head it read so that GitHub
-// refuses a head that moved (docs/iadd.md, "What holds for every workflow" 7).
+// nothing else but the calls that list and read a repository's issues, which
+// are `issues.ts`'s: it writes no review, and it merges a pull request only
+// where `chain/pull-request.ts#mergeOwed` owes the merge, naming the head it
+// read so that GitHub refuses a head that moved (docs/iadd.md, "What holds for
+// every workflow" 7).
 //
 // Every process starts with no shell and no terminal, as the leader of a
 // process group of its own, and is ended with that group where it passes its
-// time limit, as a broad gate's command is (`gate.ts#startGate`).
+// time limit or its caller's signal fires, as a broad gate's command is
+// (`gate.ts#startGate`).
 import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
-import type { PullRequest, PullRequestCheck } from "../shared/protocol";
+import type { PullRequest, PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText } from "../shared/inspection-sheet";
-import { INSPECTION_CHECK, type MergeMethod, ROUNDS_FOLDER, type RepositoryFacts, roundFile } from "./chain";
-import { readDecisionRecord } from "./decision-record";
-import { gfmLines } from "./record-blocks";
+import { INSPECTION_CHECK, type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
+import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
+import { readDecisionRecord } from "./decision-record-text";
+import { gfmLines } from "./markdown-walk";
 import { readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
-import { baseRef, fileAt, remoteOf } from "./worktrees";
+import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
+import { baseRef, remoteOf } from "./worktree-bases";
+import { fileAt } from "./commit-reads";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
@@ -57,8 +64,8 @@ export const BACK_OPEN = "<!-- owlery:back -->";
 /** The line that closes the body's section of the inspection sheet. */
 export const BACK_CLOSE = "<!-- /owlery:back -->";
 
-/** Every marker line Owlery writes into a body. */
-const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE];
+/** Every marker line Owlery writes into a body, the two of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) among them. */
+const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE];
 
 /**
  * Which marker a line is, or null: a line is a marker line where it is one
@@ -92,10 +99,12 @@ export interface GitHubCli {
   /** The work item's worktree, where `gh` resolves the repository. */
   cwd: string;
   limitMs: number;
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, and `issues.ts` for `gh issue`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
+  ended?: AbortSignal;
 }
 
 /** How a process ended: its code, the signal that ended it, why it did not start, what it printed on each stream, and whether its time limit ended it. */
-interface Ended {
+export interface Ended {
   code: number | null;
   signal: string | null;
   error: string | null;
@@ -104,9 +113,20 @@ interface Ended {
   stopped: boolean;
 }
 
-/** Runs one command with its arguments, with no shell and no terminal, and ends its process group where it passes `limitMs`. It never rejects. */
-function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number }): Promise<Ended> {
+/**
+ * Runs one command with its arguments, with no shell and no terminal, and
+ * ends its process group where it passes `limitMs` or `ended` fires: SIGTERM
+ * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
+ * after `ended` fired is not started, and its end says so in `error`. It
+ * never rejects. The calls of `gh issue` run through it too (`issues.ts`).
+ */
+export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal }): Promise<Ended> {
   return new Promise((resolve) => {
+    const { ended } = options;
+    if (ended?.aborted) {
+      resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
+      return;
+    }
     const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     const printed = { out: "", err: "" };
     for (const [stream, key] of [
@@ -132,14 +152,21 @@ function runProcess(command: string, args: readonly string[], options: { cwd: st
         // The group is gone already.
       }
     };
-    const limit = setTimeout(() => {
-      stopped = true;
+    // The limit and the signal end the group the same way, once.
+    const endGroup = (): void => {
+      if (kill !== undefined) return;
       signal("SIGTERM");
       kill = setTimeout(() => signal("SIGKILL"), GATE_KILL_AFTER_MS);
+    };
+    const limit = setTimeout(() => {
+      stopped = true;
+      endGroup();
     }, options.limitMs);
+    ended?.addEventListener("abort", endGroup, { once: true });
     const finish = (end: Pick<Ended, "code" | "signal" | "error">): void => {
       if (settled) return;
       settled = true;
+      ended?.removeEventListener("abort", endGroup);
       clearTimeout(limit);
       clearTimeout(kill);
       clearTimeout(grace);
@@ -165,7 +192,7 @@ function firstLine(text: string): string | null {
 }
 
 /** Why a process did not end well, as the second half of a sentence that names it as `name`, or null where it exited with 0. */
-function whyFailed(name: string, ended: Ended, limitMs: number): string | null {
+export function whyFailed(name: string, ended: Ended, limitMs: number): string | null {
   if (ended.stopped) return `${name} did not end within ${String(limitMs / 1000)} seconds and was stopped`;
   if (ended.error !== null) return `${name} did not start: ${ended.error}`;
   if (ended.signal !== null) return `the signal ${ended.signal} ended ${name}`;
@@ -205,7 +232,7 @@ export function ghEnvironment(env: Record<string, string>): Record<string, strin
 /**
  * The remote a work item's branch is pushed to, and the base its pull
  * request is opened against, as GitHub names a branch. Where the base branch
- * names a remote's branch, as a base is read (`worktrees.ts#baseRef`), the
+ * names a remote's branch, as a base is read (`worktree-bases.ts#baseRef`), the
  * remote is that branch's and the base is its name there. Otherwise the base
  * is the local branch's name, or null where the work item has no base
  * branch, and the remote is the clone's one remote, or `origin` among
@@ -279,7 +306,7 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
 /** Runs `gh <group> <call>` with the arguments, and gives what it printed. It throws, with the second half of a sentence, where the call did not end well. */
 async function ghCall(cli: GitHubCli, group: "pr" | "repo", call: string, args: readonly string[]): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs });
+  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
   return ended.out;
@@ -338,9 +365,9 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * is a draft, and its checks; and `inspected`, which they do not store:
  * whether a check `INSPECTION_CHECK` that GitHub lists on the head, among
  * all it lists and not only the kept ones, concluded `SUCCESS`, which
- * `chain.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED` one, such as
- * the check's "Draft: judged when it is ready", passes the line's mark and
- * judged nothing.
+ * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
+ * one, such as the check's "Draft: judged when it is ready", passes the line's
+ * mark and judged nothing.
  */
 export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 
@@ -441,6 +468,12 @@ export interface BodyRecords {
   gate: string[] | null;
   /** Each decision of `decisions.md`: what was decided, its grounds and its state. */
   decisions: { decided: string; grounds: string; state: string }[];
+  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: what was decided, why it is costly to undo, and its grounds. */
+  heavy: { decided: string; heavy: string; grounds: string }[];
+  /** Each step of `decisions.md` that stands `left`: what it does, how the person takes it, and why. */
+  steps: { does: string; how: string; grounds: string }[];
+  /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
+  shots: string | null;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -463,12 +496,16 @@ export async function bodyRecords(worktree: string, head: string, directory: str
   const gateText = (await at("trail/gate.md")) ?? "";
   const run = readGate(gateText).runs.at(-1);
   const decisionText = await at("decisions.md");
+  const record = decisionText === null ? null : readDecisionRecord(decisionText);
   return {
     directory,
     block: gfmLines(inspection).slice(verdict.line - 1, verdict.end),
     changelog: await at("changelog.md"),
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
-    decisions: decisionText === null ? [] : readDecisionRecord(decisionText).decisions.map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
+    decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
+    heavy: (record?.decisions ?? []).flatMap(({ decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ decided, heavy, grounds }] : [])),
+    steps: (record?.steps ?? []).flatMap(({ does, how, grounds, state }) => (state === "left" ? [{ does, how, grounds }] : [])),
+    shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
   };
 }
 
@@ -499,7 +536,7 @@ function tableRow(cells: readonly string[]): string {
 /** One stage's row of the back's table, under `STAGE_COLUMNS`. */
 function stageRow(line: StageLine): string {
   const { tokens } = line;
-  return tableRow([line.name, line.ended ?? "", line.time, tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
+  return tableRow([line.name, line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
 }
 
 /** How many rounds of the back hold findings, which are the rounds whose list can give way at the limit. */
@@ -511,7 +548,11 @@ function listedRounds(back: Back): number {
  * The back's section of a body, as Markdown between its two marker lines:
  * the head's sentences, each round under its title with one line for each
  * finding, the sentence of a round with none and the lines of its record not
- * read, one table of every stage that ran, the rounds' stages first, then the
+ * read, one table of every stage the ledger holds, the frame's, each phase's
+ * build's and a ruling during the build's first, as the window's sheet
+ * stands them before the rounds, then the rounds' stages and those after
+ * them, and no line of a stage the records alone name, which ran outside
+ * the daemon and has no cost, then the
  * sums with the sentence on a converted cost, the sessions outside the
  * chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
@@ -530,7 +571,7 @@ export function backSection(back: Back, directory: string, held = 0): string {
     if (round.says !== null) blocks.push(round.says);
     if (round.unread !== null) blocks.push(round.unread);
   }
-  const stages = [...back.rounds.flatMap((round) => round.stages), ...back.after];
+  const stages = [...back.before, ...back.rounds.flatMap((round) => round.stages), ...back.after].filter((line) => !line.outside);
   if (stages.length > 0) blocks.push([tableRow(STAGE_COLUMNS), `|${STAGE_COLUMNS.map(() => "---").join("|")}|`, ...stages.map(stageRow)].join("\n"));
   const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted])];
   if (sums.length > 0) blocks.push(sums.join(" "));
@@ -541,19 +582,40 @@ export function backSection(back: Back, directory: string, held = 0): string {
 }
 
 /**
- * A new pull request's body: the inspection section, the back's section
- * (`backSection`), then, each under its own heading and each only where its
- * record stands, the changelog whole, the newest run of the broad gate and
- * each decision made without asking. Where the body would pass `limit`
- * UTF-16 code units, the parts below the back's section are replaced, the
- * last first, by a line under the part's heading that names its record, and
- * then each round's list of findings gives way, the last round first, until
- * the body fits. The back's table of the stages and its sums stay, since no
- * committed record holds a cost. A part whose text holds a marker line
- * (`markerOf`) of either section is replaced so whatever the body's length,
- * since neither the replacing of a section nor the check reads a fence when
- * it counts marker lines: the body holds each marker once. The inspection section
- * is never cut.
+ * What a person reads before a merge, above a new body's inspection section
+ * and outside both of Owlery's pairs of markers: each heavy decision that
+ * stands decided, with why it is costly to undo and its grounds, then each
+ * step left for the person, with how they take it and why, under
+ * `## Read before merging`. Null where neither stands. Every line it writes
+ * opens with `#` or `-`, is two spaces and a word, or is empty, so none is a
+ * marker line.
+ */
+export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">): string | null {
+  if (records.heavy.length === 0 && records.steps.length === 0) return null;
+  const parts = ["## Read before merging"];
+  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}`).join("\n"));
+  if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => `- ${does}\n  How: ${how}\n  Grounds: ${grounds}`).join("\n"));
+  return parts.join("\n\n");
+}
+
+/**
+ * A new pull request's body: Read before merging where a heavy decision or
+ * a step stands (`readFirstSection`), the inspection section, the back's section
+ * (`backSection`), the section of the screenshots' links where the work
+ * item committed screenshots, then, each under its own heading and each only
+ * where its record stands, the changelog whole, the newest run of the broad
+ * gate and each decision made without asking. Where the body would pass
+ * `limit` UTF-16 code units, the parts below the section of the links are
+ * replaced, the last first, by a line under the part's heading that names
+ * its record, and then each round's list of findings gives way, the last
+ * round first, until the body fits. The back's table of the stages and its
+ * sums stay, since no committed record holds a cost. A part whose text holds
+ * a marker line (`markerOf`) of any of Owlery's sections is replaced so
+ * whatever the body's length, since neither the replacing of a section nor
+ * the check reads a fence when it counts marker lines: the body holds each
+ * marker once. Read before merging, the inspection section and the links are
+ * never cut, since a body that lacks a link is refused
+ * (`shot-links.ts#refuseUnlinked`).
  */
 export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT): string {
   const held = (heading: string, path: string): string => `${heading}\n\n\`${under(records.directory, path)}\` holds this part.`;
@@ -567,7 +629,8 @@ export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_L
   const marked = (text: string): boolean => gfmLines(text).some((line) => markerOf(line) !== null);
   const texts = parts.map(({ whole, held: line }) => (marked(whole) ? line : whole));
   let given = 0;
-  const body = (): string => `${[inspectionSection(records), backSection(back, records.directory, given), ...texts].join("\n\n")}\n`;
+  const first = readFirstSection(records);
+  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -582,28 +645,34 @@ interface Section {
 
 const INSPECTION: Section = { open: SECTION_OPEN, close: SECTION_CLOSE, named: "inspection section" };
 const BACK: Section = { open: BACK_OPEN, close: BACK_CLOSE, named: "section of the inspection sheet" };
+const SHOTS: Section = { open: SHOTS_OPEN, close: SHOTS_CLOSE, named: "section of the screenshots' links" };
 
 /**
  * A body with one of its sections replaced: the lines from the section's
  * opening marker to its closing marker, each read as `markerOf` reads a line,
  * give way to the section, and no other line changes. The section's lines end
  * as the body's first line does. Where the body holds neither marker, the
- * section is put after the line `after` names, with a blank line on each
- * side, or before the body's first line where `after` names none. It throws,
- * with the second half of a sentence, where the body holds more than one
- * opening or closing marker of the section, or no closing marker after its
- * opening one.
+ * section is put after the line of the first marker of `after` that the
+ * body holds, with a blank line on each side, or before the body's first
+ * line where it holds none of them. A null section takes the lines out, with
+ * the blank line after them where the body's start or a blank line stands
+ * before them, or the blank line before them where they end the body, and
+ * leaves a body that holds neither marker as it is. It throws, with the
+ * second half of a sentence, where the body holds more than one opening or
+ * closing marker of the section, or no closing marker after its opening one.
  */
-function withSection(body: string, section: string, which: Section, after: string | null): string {
+function withSection(body: string, section: string | null, which: Section, after: readonly string[]): string {
   const pieces = body.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/gu) ?? [];
   const ending = (piece: string): string => /(?:\r\n|\r|\n)$/u.exec(piece)?.[0] ?? "";
   const eol = pieces.map(ending).find((end) => end !== "") ?? "\n";
-  const text = section.split("\n").join(eol);
+  const text = section?.split("\n").join(eol) ?? null;
   const markers = pieces.map((piece) => markerOf(piece.replace(/(?:\r\n|\r|\n)$/u, "")));
   const opens = markers.flatMap((marker, index) => (marker === which.open ? [index] : []));
   const closes = markers.flatMap((marker, index) => (marker === which.close ? [index] : []));
   if (opens.length === 0 && closes.length === 0) {
-    const at = after === null ? -1 : markers.indexOf(after);
+    if (text === null) return body;
+    const found = after.find((marker) => markers.includes(marker));
+    const at = found === undefined ? -1 : markers.indexOf(found);
     if (at === -1) return body === "" ? `${text}${eol}` : `${text}${eol}${eol}${body}`;
     const before = `${pieces.slice(0, at + 1).join("")}${ending(pieces[at] ?? "") === "" ? eol : ""}`;
     const rest = pieces.slice(at + 1).join("");
@@ -619,7 +688,14 @@ function withSection(body: string, section: string, which: Section, after: strin
   const [open] = opens;
   const [close] = closes;
   if (open === undefined || close === undefined || close < open) throw new Error(`the body holds no \`${which.close}\` line after its \`${which.open}\` line, so Owlery cannot tell where its ${which.named} ends`);
-  return [...pieces.slice(0, open), `${text}${ending(pieces[close] ?? "")}`, ...pieces.slice(close + 1)].join("");
+  if (text !== null) return [...pieces.slice(0, open), `${text}${ending(pieces[close] ?? "")}`, ...pieces.slice(close + 1)].join("");
+  // The blank line that set the section apart goes with it: the one after it, or the one before it where it ends the body.
+  const blank = (index: number): boolean => pieces[index] !== undefined && pieces[index] === ending(pieces[index]);
+  let from = open;
+  let to = close + 1;
+  if (blank(to) && (from === 0 || blank(from - 1))) to += 1;
+  else if (to >= pieces.length && blank(from - 1)) from -= 1;
+  return [...pieces.slice(0, from), ...pieces.slice(to)].join("");
 }
 
 /**
@@ -628,7 +704,7 @@ function withSection(body: string, section: string, which: Section, after: strin
  * line.
  */
 export function withInspectionSection(body: string, section: string): string {
-  return withSection(body, section, INSPECTION, null);
+  return withSection(body, section, INSPECTION, []);
 }
 
 /**
@@ -642,12 +718,25 @@ export function withInspectionSection(body: string, section: string): string {
  */
 export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT): string {
   let given = 0;
-  let text = withSection(body, backSection(back, directory, given), BACK, SECTION_CLOSE);
+  let text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
   while (given < listedRounds(back) && text.length > limit) {
     given += 1;
-    text = withSection(body, backSection(back, directory, given), BACK, SECTION_CLOSE);
+    text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
   }
   return text;
+}
+
+/**
+ * A body with its section of the screenshots' links replaced by the section
+ * given (`withSection`), or taken out where the section is null because the
+ * work item's `screenshots/` holds no file any longer. Where the body holds
+ * no marker line of the links, the section is put after the back's section,
+ * or after the inspection section where the body holds no back's, or before
+ * the body's first line where it holds neither. No other line changes, and
+ * no link gives way to the body's limit.
+ */
+export function withShotsSection(body: string, section: string | null): string {
+  return withSection(body, section, SHOTS, [BACK_CLOSE, SECTION_CLOSE]);
 }
 
 // ---------------------------------------------------------------------------

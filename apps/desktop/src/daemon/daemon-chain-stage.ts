@@ -1,0 +1,271 @@
+// The chain's stage, one part of the chain's run: one stage of a work
+// item's chain as a headless session of its role, with what it changed on
+// the machine, the commit of its records in the worktree's turn, where those
+// records are written, and the listing a crafter's stage runs. The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
+// the broad gate (`daemon-gate.ts`) call it.
+import { join } from "node:path";
+import type { ModelChoice } from "../shared/stage-models";
+import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
+import type { RoleStage } from "../shared/protocol-roles";
+import { CHAIN_STAGES_KEPT } from "./chain/store";
+import { ChainStop, ENV_HEAVY, StageStopped, envDecided, envEdits, runningSays, stageName, stoppedSays } from "./chain/says";
+import { type StagePrompt, promptText } from "./chain/prompts";
+import { type StageRefusals, leftStepsOf } from "./chain/answers";
+import type { QueueRank } from "./agent-queue";
+import { chainBranch } from "./daemon-chain-branch";
+import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
+import type { PullRequestSubject } from "./daemon-pull-request";
+import { type HeadlessSession, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
+import type { RouteSubject } from "./daemon-route";
+import type { WordSubject } from "./daemon-word";
+import { RECORD_FILE, workItemDirectory } from "./decision-record";
+import { ModelsRowRefusal } from "./routing-declaration";
+import { withDecision, withStep } from "./decision-record-text";
+import { runListing } from "./gate";
+import type { Held, RepositoryStore } from "./repositories";
+import { grantOf } from "./role-grants";
+import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
+import type { Lists } from "./build-stages";
+import type { CommitBounds } from "./worktree-stands";
+import { ignoredEnvFiles } from "./commit-reads";
+
+/** Who a decision of the kind `local` names as having made it: Owlery's own read of the worktree, and no role's. */
+const OWLERY_DECIDES = "owlery";
+
+/** The grounds of a decision of the kind `local`. */
+const ENV_GROUNDS = "Owlery read the hash of each ignored `.env` file of the worktree before the stage and after it.";
+
+/** The options of the daemon the chain's stage reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface ChainStageOptions {
+  now?: () => number;
+}
+
+/** The state of the daemon the chain's stage reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface ChainStageUses {
+  /** The repositories and their work items. */
+  store: RepositoryStore;
+  /** The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as. */
+  chainStaged: Set<number>;
+  /** Settled once the daemon closes. */
+  closes: Promise<void>;
+  /** Fired once the daemon's close has waited for the commits under way. */
+  ending: { readonly signal: AbortSignal };
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** The acts of other subjects the chain's stage calls, by the name the root holds each subject under. */
+  route: Pick<RouteSubject, "routedModel">;
+  roleSessions: Pick<RoleSessionsSubject, "writableOf" | "beginHeadless">;
+  word: Pick<WordSubject, "inWorktree">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment">;
+  chainStart: Pick<ChainStartSubject, "chainSet">;
+  /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
+  commitBounds: () => CommitBounds;
+}
+
+export class ChainStageSubject {
+  private readonly store: ChainStageUses["store"];
+  private readonly chainStaged: ChainStageUses["chainStaged"];
+  private readonly closes: ChainStageUses["closes"];
+  private readonly ending: ChainStageUses["ending"];
+  private readonly isClosed: ChainStageUses["isClosed"];
+  private readonly route: ChainStageUses["route"];
+  private readonly roleSessions: ChainStageUses["roleSessions"];
+  private readonly word: ChainStageUses["word"];
+  private readonly pullRequest: ChainStageUses["pullRequest"];
+  private readonly chainStart: ChainStageUses["chainStart"];
+  private readonly commitBounds: ChainStageUses["commitBounds"];
+
+  constructor(private readonly options: ChainStageOptions, uses: ChainStageUses) {
+    this.store = uses.store;
+    this.chainStaged = uses.chainStaged;
+    this.closes = uses.closes;
+    this.ending = uses.ending;
+    this.isClosed = uses.isClosed;
+    this.route = uses.route;
+    this.roleSessions = uses.roleSessions;
+    this.word = uses.word;
+    this.pullRequest = uses.pullRequest;
+    this.chainStart = uses.chainStart;
+    this.commitBounds = uses.commitBounds;
+  }
+
+  /** Whether the daemon closed (`ChainStageUses.isClosed`). */
+  private get closed(): boolean {
+    return this.isClosed();
+  }
+
+  /**
+   * The hashes of the ignored `.env` files of a worktree
+   * (`commit-reads.ts#ignoredEnvFiles`), or null where git could not list them,
+   * which the log then says: a stage is then marked with no edit.
+   */
+  private async envFiles(worktree: string): Promise<Map<string, string> | null> {
+    try {
+      return await ignoredEnvFiles(worktree);
+    } catch (error) {
+      console.error(`the ignored .env files of ${worktree} were not read: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** Makes one commit of a chain in a work item's worktree (`stage-commit.ts#commitRecords`), after every commit that was asked for there before it. */
+  chainCommit(item: Held["item"], directory: string, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[]; left?: RecordChange | null } = {}): Promise<void> {
+    const { left = null, ...rest } = stage;
+    return commitRecords({ ...this.placeOf(item, directory), left }, files, subject, rest, this.turnOf(item));
+  }
+
+  /** Where a work item's records are written, as the module of a stage's records takes it. */
+  placeOf(item: Held["item"], directory: string): Place {
+    return { worktree: item.worktree, branch: chainBranch(item), directory, bounds: this.commitBounds() };
+  }
+
+  /** The turn of a work item's worktree, which a record's commit takes: after every commit of a person's word that was asked for there (`daemon-word.ts#WordSubject.inWorktree`). */
+  turnOf(item: Held["item"]): InTurn {
+    return (act) => this.word.inWorktree(item.worktree, act);
+  }
+
+  /**
+   * Runs one stage of a chain: a headless session launched as the role, in
+   * the work item's worktree, listed with the chain as its newest stage.
+   * When the session is no longer working, the stage's run is stopped and
+   * its process has exited before anything else of the chain happens in the
+   * worktree. `after` is then given a finished session's answer, the
+   * calls its role's rule refused, the id and the model the session
+   * named as its own, or null where it named none, and the change of the
+   * record of decisions the stage's commit carries (`stage-commit.ts#Place.left`),
+   * or null where none is owed: a step `left` for each action that leaves
+   * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
+   * role, and, for a role whose grant writes, a decision of the kind `local`,
+   * by `owlery`, with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where an
+   * ignored `.env` file of the worktree was made, changed or removed between
+   * the session's start and its end (`commit-reads.ts#ignoredEnvFiles`). It
+   * takes and commits what the stage left, and what it gives is what this
+   * gives. An answer whose `leaves:` block the reader refuses fails the stage,
+   * as `after` throwing does. The stage is `finished` where it
+   * did, and `failed`, with why, where the session failed or was stopped or
+   * `after` threw; a failed stage throws a `StageStopped` with the chain's
+   * sentence, and its refused calls are counted on the stage and written to
+   * no record. A failed stage's edit of an ignored `.env` file that no
+   * commit of `after` took in is recorded as the same decision in a commit
+   * of the record of decisions alone, before the throw, since the next
+   * stage's hash before it already holds the edit; a commit that fails is
+   * logged. A stage the daemon's end cut leaves its edit unmarked: its
+   * hashes end with the daemon. A daemon that closed meanwhile throws too, and stores
+   * nothing. A role that writes the frame, where the worktree holds no
+   * directory for the branch, starts no session: it throws a `ChainStop`
+   * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
+   * item's `Models` row does not read, it starts no session and throws a
+   * `StageStopped` with the row's sentence (`daemon-route.ts#RouteSubject.routedModel`), so the chain
+   * stops on it.
+   */
+  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>): Promise<T> {
+    const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
+    let routed: ModelChoice | null = null;
+    try {
+      routed = directory === null ? null : await this.route.routedModel(worktree, directory, role.stage);
+    } catch (error) {
+      if (error instanceof ModelsRowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+    const held = this.store.workItem(workItemId);
+    const before = held?.item.chain;
+    if (!held || !before) throw new ChainStop("the daemon no longer keeps the work item");
+    const writable = this.roleSessions.writableOf(role, worktree, held.item.branch);
+    if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
+    // A role whose grant writes may edit an ignored `.env` file, which no commit carries: its files are read before the session and after it.
+    const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree);
+    // A chain's first stage waits for the machine after a stage of a chain that already ran one in its run.
+    const rank: QueueRank = this.chainStaged.has(workItemId) ? "running-chain" : "first-stage";
+    this.chainStaged.add(workItemId);
+    // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
+    let working!: ChainStage;
+    // Once the session's process has started, the stage holds its id, which the next daemon reads where this one ends before the stage does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
+    const holdsPid = (run: { pid?: number } | undefined): void => {
+      const chain = this.store.workItem(workItemId)?.item.chain;
+      const was = working;
+      if (run?.pid === undefined || !chain?.stages.includes(was)) return;
+      working = { ...was, pid: run.pid };
+      this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === was ? working : stage)) });
+    };
+    const session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, routed, (info) => {
+      const chain = this.store.workItem(workItemId)?.item.chain;
+      const was = working;
+      working = { ...was, startedAt: info.startedAt };
+      if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === was ? working : stage)) });
+      void session.started.then(holdsPid);
+    });
+    working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
+    this.chainStart.chainSet(workItemId, { ...before, says: runningSays(kind, round), stages: [...before.stages, working].slice(-CHAIN_STAGES_KEPT) });
+    void session.started.then(holdsPid);
+    await Promise.race([session.ended, this.closes]);
+    // The stage's process is ended before the next stage starts, and before the daemon reads or commits what the stage left.
+    await (await session.started)?.stop();
+    if (this.closed) throw new ChainStop("the daemon closed");
+    let failure: string | null = null;
+    let left: { gave: T } | undefined;
+    const envAfter = envBefore === null ? null : await this.envFiles(worktree);
+    if (this.closed) throw new ChainStop("the daemon closed");
+    // The edits of ignored `.env` files are read whether or not the stage finished: the next stage's hash before it already holds them.
+    const edits = envBefore === null || envAfter === null ? [] : envEdits(envBefore, envAfter);
+    const local = edits.length === 0 ? null : { kind: "local" as const, decided: envDecided(stageName(kind, round), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by: OWLERY_DECIDES };
+    // Whether the stage's own commit took the decision in: `after` may throw after that commit.
+    let marked = false;
+    if (session.info.state !== "finished") failure = session.info.error ?? "the session failed";
+    else {
+      try {
+        const steps = leftStepsOf(session.info.answer);
+        const change: RecordChange | null =
+          steps.length === 0 && local === null
+            ? null
+            : (text) => {
+                const stepped = steps.reduce((written, step) => withStep(written, { ...step, by: role.role }), text);
+                if (local === null) return stepped;
+                marked = true;
+                return withDecision(stepped, local);
+              };
+        left = { gave: await after(session.info.answer, { kind, round, role: role.role, calls: session.refusals }, session.named, change) };
+      } catch (error) {
+        if (this.closed) throw error;
+        failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
+      }
+    }
+    const listed = working;
+    const ended: ChainStage = { ...withoutPid(listed), state: failure === null ? "finished" : "failed", failure, endedAt: (this.options.now ?? Date.now)(), refusals: session.refusals.length };
+    const chain = this.store.workItem(workItemId)?.item.chain;
+    if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? ended : stage)) });
+    if (left === undefined) {
+      // A stage that failed commits nothing of its own, so its edit of an ignored `.env` is recorded in a commit of its own, which `chain/record-names.ts#isRecordSubject` reads as Owlery's.
+      if (local !== null && !marked && directory !== null) {
+        await this.chainCommit(held.item, directory, [join(directory, RECORD_FILE)], "chore: record what a failed stage changed on the machine", { left: (text) => withDecision(text, local) }).catch((error: unknown) => {
+          console.error(`the edit of an ignored file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      }
+      throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
+    }
+    return left.gave;
+  }
+
+  /**
+   * What a crafter's stage runs the command of `Tests reading paths` with
+   * (`build-stages.ts#Lists`): the command in the worktree, with the
+   * environment a broad gate's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
+   * no turn on the machine. Nothing starts once the daemon has closed: the
+   * stage then fails with the daemon's close. A close during the listing
+   * ends it through the close's end of the commands it started
+   * (`gate.ts#runListing`), which the close waits for through the chain's
+   * run, and the stage then fails with the close too, so no session starts
+   * after it (`daemon.ts#Daemon.close`).
+   */
+  listing(): Lists {
+    return async (command, paths, worktree) => {
+      const env = await this.pullRequest.commandEnvironment();
+      if (this.closed) throw new ChainStop("the daemon closed");
+      const listed = await runListing({ command, paths, cwd: worktree, env, ended: this.ending.signal });
+      if (this.closed) throw new ChainStop("the daemon closed");
+      return listed;
+    };
+  }
+}

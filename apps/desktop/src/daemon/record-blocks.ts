@@ -1,10 +1,11 @@
 // The daemon's reader and writer of the `iadd` blocks a work item's records
 // hold their fields in. The pull request check reads the same blocks in
 // Python, on GitHub, where the daemon does not run: this module follows the
-// grammar of `pr-check/lib/fields.py` and the walk of `pr-check/lib/blocks.py`,
-// and `test/record-blocks.test.ts` hands one set of fixtures to both readers
-// and compares what they return. A change to the grammar is a change to both,
-// with a fixture for it in that case.
+// grammar of `pr-check/lib/fields.py`, and `test/record-blocks.test.ts` hands
+// one set of fixtures to both readers and compares what they return. A change
+// to the grammar is a change to both, with a fixture for it in that case. The
+// module reads a text's lines, and which of them stand inside a fence or a
+// comment, through `markdown-walk.ts`.
 //
 // A block is a fenced code block outside every other fence, whose opener is
 // the line of three backticks and `iadd` and nothing else. Each line inside it
@@ -12,252 +13,31 @@
 // shape takes nothing. The first line's key names the block's kind among the
 // kinds the caller gives.
 //
-// This module adds two things to the Python grammar: a key a block may hold
-// any number of, and a kind's own check, a rule that spans two keys of the
-// kind, run after the block's lines parse. The Python reader has neither, and
-// the six kinds it shares with this module use neither: the inspector's verdict,
-// the broad gate's run, and the four kinds of a round record.
+// A key a block may hold any number of is in both readers: the verdict
+// block's `confirms:` lines. This module's `option:` and `recommends:` lines
+// are the same count, which the Python reader holds for no kind it shares.
+// A key of any number the verdict kind holds stands in its place in the kind's
+// order and names each value once, as `pr-check/lib/fields.py` reads it; the
+// other keys of any number of this module have neither rule. This module adds
+// one thing the Python reader has not: a kind's own check, a rule that spans
+// two keys of the kind, run after the block's lines parse. The six kinds the
+// two share use none: the inspector's verdict, the broad gate's run, and the
+// four kinds of a round record.
 //
-// It reads no file and imports nothing, so a test and the daemon read alike.
+// It imports the walk's module alone and reads no file, so a test and the
+// daemon read alike.
+
+import { COMMENT_OPENER, FENCE_RUN, NOT_SPACE, SPACE, SPACES, containerOf, gfmLines, leftStripped, stripped, walk } from "./markdown-walk";
 
 /** The one line that opens a block. */
 export const OPENER = "```iadd";
 const FENCE = "```";
 const INFO = "iadd";
-const COMMENT_OPENER = "<!--";
-const COMMENT_CLOSER = "-->";
-
-/**
- * The characters Python's `str.strip`, `str.split` and `\s` take as white
- * space. JavaScript's own list differs: it holds U+FEFF, and lacks U+001C to
- * U+001F and U+0085. The Python reader decides a blank line, the first word
- * of a fence's info string and the shape of a value by this list, so this
- * module spells it out and uses neither `trim` nor `\s`.
- */
-const SPACE = "\\t\\n\\x0b\\x0c\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
-/** One character that is no white space, for a value's shape. */
-export const NOT_SPACE = `[^${SPACE}]`;
-const LEADING_SPACE = new RegExp(`^[${SPACE}]+`, "u");
-const TRAILING_SPACE = new RegExp(`[${SPACE}]+$`, "u");
-const SPACES = new RegExp(`[${SPACE}]+`, "u");
-
-const leftStripped = (text: string): string => text.replace(LEADING_SPACE, "");
-/** The text without the white space at its two ends, as Python's `str.strip` gives it. */
-export const stripped = (text: string): string => leftStripped(text).replace(TRAILING_SPACE, "");
-/** The text without the spaces and tabs at its two ends, which is all CommonMark counts as blank. */
-const withoutBlanks = (text: string): string => text.replace(/^[ \t]+/, "").replace(/[ \t]+$/, "");
-
-// ---------------------------------------------------------------------------
-// The walk: which lines stand inside a fenced code block or an HTML comment
-// block, and where the walk cannot say. A port of `pr-check/lib/blocks.py#walk`,
-// whose docstring holds the reasons for each rule.
-
-/** A fence's delimiter line: up to three spaces, a run of three or more backticks or tildes, then the info string. */
-const FENCE_LINE = /^ {0,3}(?<run>`{3,}|~{3,})(?<info>.*)$/su;
-/** A container's marker run in front of a line: indentation, a block quote's `>`, a list item's bullet or number. */
-const CONTAINER = /^(?:[ \t]*(?:>|(?:[-+*]|\p{Nd}{1,9}[.)])(?=[ \t]|$)))*[ \t]*/u;
-/** What a line that starts a block the walk does not follow looks like, once the container run is taken off. */
-const BLOCK_LOOKING = /^(?:`{3,}|~{3,}|<)/u;
-/** Another kind of HTML block, at the top level. */
-const OTHER_HTML = /^<[A-Za-z/?!]/u;
-/** A fence run at the start of what follows a line's container run. */
-const FENCE_RUN = /^(?:`{3,}|~{3,})/u;
-/** Inline raw HTML other than a comment, by its opener: CDATA, a processing instruction, a declaration, or a tag. */
-const INLINE_HTML = /<(?:(!\[CDATA\[)|(\?)|(![A-Za-z])|\/?[A-Za-z])/gu;
-/** A tag's end: the first `>` outside a quoted attribute value. */
-const TAG_END = /(?:[^>"']|"[^"]*"|'[^']*')*>/suy;
-
-export type Fence = { character: string; length: number };
-
-/** The text's lines as GFM ends them, at LF, CR or CRLF and nowhere else, with no empty line after the last line end. */
-export function gfmLines(text: string): string[] {
-  const lines = text.split(/\r\n|\r|\n/);
-  if (lines[lines.length - 1] === "") lines.pop();
-  return lines;
-}
-
-/** The run and the info string of a fence's delimiter line, or null for any other line. */
-function fenceLine(line: string): { run: string; info: string } | null {
-  const [, run, info] = FENCE_LINE.exec(line) ?? [];
-  return run === undefined || info === undefined ? null : { run, info };
-}
-
-/** The fence a line opens, or null. A run of backticks whose info string holds a backtick opens none. */
-export function fenceOpener(line: string): Fence | null {
-  const found = fenceLine(line);
-  if (found === null) return null;
-  if (found.run.startsWith("`") && found.info.includes("`")) return null;
-  return { character: found.run.charAt(0), length: found.run.length };
-}
-
-/** Whether a line closes the fence that opener opened. */
-export function fenceCloses(line: string, opener: Fence): boolean {
-  const found = fenceLine(line);
-  return found !== null && found.run.charAt(0) === opener.character && found.run.length >= opener.length && stripped(found.info) === "";
-}
-
-/** Whether the text after the line's fence run is white space CommonMark does not count: anything but spaces and tabs. */
-function notSpacesAfterTheRun(line: string): boolean {
-  const info = fenceLine(line)?.info ?? "";
-  return stripped(info) === "" && withoutBlanks(info) !== "";
-}
-
-/** The container run in front of a line, which may be empty. */
-function containerOf(line: string): string {
-  return CONTAINER.exec(line)?.[0] ?? "";
-}
-
-/** How far the line's leading spaces and tabs reach, a tab to the next multiple of four. */
-function columns(line: string): number {
-  let width = 0;
-  for (const character of line) {
-    if (character === " ") width += 1;
-    else if (character === "\t") width += 4 - (width % 4);
-    else break;
-  }
-  return width;
-}
-
-/** Whether the text ends inside an inline comment that began in it. */
-function leavesOpen(text: string): boolean {
-  const at = text.lastIndexOf(COMMENT_OPENER);
-  return at !== -1 && !text.slice(at + 2).includes(COMMENT_CLOSER);
-}
-
-/** Whether the text ends inside inline raw HTML other than a comment that began in it. Every opener is asked. */
-function leavesHtmlOpen(text: string): boolean {
-  for (const found of text.matchAll(INLINE_HTML)) {
-    const after = found.index + found[0].length;
-    const [, cdata, instruction, declaration] = found;
-    if (cdata !== undefined || instruction !== undefined || declaration !== undefined) {
-      const closer = cdata !== undefined ? "]]>" : instruction !== undefined ? "?>" : ">";
-      if (text.indexOf(closer, after) === -1) return true;
-    } else {
-      TAG_END.lastIndex = after;
-      if (TAG_END.exec(text) === null) return true;
-    }
-  }
-  return false;
-}
-
-/** What the walk found, one entry per line. */
-export interface Walk {
-  /** What the walk says each line is. */
-  kinds: ("live" | "fence" | "comment")[];
-  /** True where the walk does not know. */
-  uncertain: boolean[];
-  /** The index of every fence opener that never closes, which the walk read as an ordinary line. */
-  unclosed: number[];
-  /** The info string of every fence the walk paired, by its opener's index. */
-  opens: Map<number, string>;
-}
-
-/** The walk over the lines of a markdown text, each without its line end. */
-export function walk(lines: readonly string[]): Walk {
-  const count = lines.length;
-  const kinds: Walk["kinds"] = new Array(count).fill("live");
-  const uncertain: boolean[] = new Array(count).fill(false);
-  const unclosed: number[] = [];
-  const opens = new Map<number, string>();
-
-  let allFrom: number | null = null;
-  let liveFrom: number | null = null;
-  // `pending`: the paragraph this line continues was left inside inline raw
-  // HTML. `sticky`: what left it open is not a comment, so only a blank line
-  // or a block the walk follows ends it.
-  let pending = false;
-  let sticky = false;
-  let indented = false;
-  let index = 0;
-  while (index < count) {
-    const line = lines[index] ?? "";
-    const prefix = containerOf(line);
-    const rest = line.slice(prefix.length);
-    if ((prefix !== "" && BLOCK_LOOKING.test(rest)) || (prefix === "" && OTHER_HTML.test(rest) && !rest.startsWith(COMMENT_OPENER))) {
-      allFrom = index;
-      break;
-    }
-    if (prefix === "") {
-      const opener = fenceOpener(line);
-      if (opener !== null) {
-        let end = -1;
-        for (let below = index + 1; below < count; below += 1) {
-          if (fenceCloses(lines[below] ?? "", opener)) {
-            end = below;
-            break;
-          }
-        }
-        if (end !== -1 && notSpacesAfterTheRun(lines[end] ?? "")) {
-          // Which block such a line closes is not certain, so nothing below the opener is claimed.
-          allFrom = index;
-          break;
-        }
-        if (end !== -1) {
-          kinds.fill("fence", index, end + 1);
-          opens.set(index, fenceLine(line)?.info ?? "");
-          pending = false;
-          indented = false;
-          index = end + 1;
-          continue;
-        }
-        unclosed.push(index);
-        liveFrom ??= index;
-      } else if (line.startsWith(COMMENT_OPENER)) {
-        let end = -1;
-        for (let below = index; below < count; below += 1) {
-          if (lines[below]?.includes(COMMENT_CLOSER)) {
-            end = below;
-            break;
-          }
-        }
-        if (end !== -1) {
-          kinds.fill("comment", index, end + 1);
-          pending = false;
-          indented = false;
-          index = end + 1;
-          continue;
-        }
-        liveFrom ??= index;
-      }
-    }
-    if (withoutBlanks(line) === "") {
-      // A blank line between two indented lines is no surer than they are.
-      pending = false;
-      uncertain[index] = indented;
-    } else {
-      if (pending) {
-        uncertain[index] = true;
-        sticky = sticky || leavesHtmlOpen(line);
-        if (line.includes(COMMENT_CLOSER) && !sticky) pending = leavesOpen(line.slice(line.indexOf(COMMENT_CLOSER) + COMMENT_CLOSER.length));
-      } else if (leavesOpen(line) || leavesHtmlOpen(line)) {
-        pending = true;
-        sticky = leavesHtmlOpen(line);
-      }
-      // A line behind a container's marker, or indented four columns or more, may be an indented code block.
-      indented = withoutBlanks(prefix) !== "" || columns(line) >= 4;
-      if (indented) uncertain[index] = true;
-    }
-    index += 1;
-  }
-
-  if (allFrom !== null) {
-    for (let below = allFrom; below < count; below += 1) {
-      kinds[below] = "live";
-      uncertain[below] = true;
-    }
-  }
-  if (liveFrom !== null) {
-    for (let below = liveFrom; below < count; below += 1) {
-      if (kinds[below] === "live") uncertain[below] = true;
-    }
-  }
-  return { kinds, uncertain, unclosed, opens };
-}
 
 // ---------------------------------------------------------------------------
 // The kinds.
 
-/** How many lines of a key a block holds. `any number` is the count this module adds to the Python grammar. */
+/** How many lines of a key a block holds. */
 export type Count = "one" | "at most one" | "any number";
 
 /** One key of a kind: the shape its value matches whole, how many a block holds, and what a refusal of its value says. */
@@ -265,6 +45,8 @@ export interface Spec {
   shape: RegExp;
   many: Count;
   says: string;
+  /** Whether a key of any number stands in its place in the kind's order, and names each value once: a line of it after a later key, a key after a line of it that the order puts before, and a repeated value, are each refused. */
+  placed: boolean;
 }
 
 /** A block's kind: its name, its keys in order, the first of which opens it, and its own check. */
@@ -314,8 +96,8 @@ export interface BlocksRead {
   notices: Notice[];
 }
 
-function spec(shape: string, many: Count, says: string): Spec {
-  return { shape: new RegExp(`^(?:${shape})$`, "su"), many, says };
+function spec(shape: string, many: Count, says: string, placed = false): Spec {
+  return { shape: new RegExp(`^(?:${shape})$`, "su"), many, says, placed };
 }
 
 function kind(name: string, keys: [string, Spec][], check: Kind["check"] = null, oneOf: Kind["oneOf"] = []): Kind {
@@ -361,15 +143,25 @@ export const ROUND_BLOCK = kind("round", [
   ["original:", ORIGINAL_SPEC],
 ]);
 
-/** A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. */
+/** The six values of a finding's `kind:` line, as `pr-check/lib/fields.py#FINDING_KINDS` spells them: which of a round's reads found the finding. None holds a character a pattern reads, so each value is its own pattern. */
+const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"] as const;
+
+/**
+ * A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. Its
+ * `kind:` and `recurs:` may each be left out, since a record written before
+ * those lines holds neither, and `recurs:` may stand beside either reference
+ * of the pair: it closes nothing.
+ */
 export const FINDING_BLOCK = kind(
   "finding",
   [
     ["severity:", spec(".*", "one", "a severity is words after the key")],
+    ["kind:", spec(FINDING_KINDS.join("|"), "at most one", `a kind is one of ${listed([...FINDING_KINDS], "or")}, written exactly so`)],
     ["location:", spec(PLACES, "one", PLACES_SAYS)],
     ["evidence:", spec(".*", "at most one", "evidence is words after the key")],
     ["regression:", spec("round-(?<round>[1-9][0-9]*)(?:#(?<finding>[1-9][0-9]*))?", "at most one", "a reference is `round-<N>#<n>` or `round-<N>`")],
     ["reopens:", spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "at most one", "a reopened close is a finding's, so the reference is `round-<N>#<n>`")],
+    ["recurs:", spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "at most one", "it names the earlier finding whose unit this one stands in, so the reference is `round-<N>#<n>`")],
   ],
   null,
   [["regression:", "reopens:"]],
@@ -402,7 +194,9 @@ const BUILDER = `(?:${THE_SESSION}|${SESSION})`;
 
 /**
  * The inspector's verdict, as `pr-check/lib/fields.py#VERDICT_BLOCK` spells it.
- * The six keys after `Verdict:` are the lines the daemon writes into the
+ * Its `confirms:` lines name each finding of the last round record whose close
+ * the inspector read in place of a verifying round, each once, between the
+ * `original:` line and the `Verdict:` line. The six keys after `Verdict:` are the lines the daemon writes into the
  * inspector's block: who built the work, who inspected it, the inspecting
  * model, the version of the rules, the workflow and the inspector module that
  * produced the inspection. A block written before the daemon wrote them holds
@@ -411,6 +205,10 @@ const BUILDER = `(?:${THE_SESSION}|${SESSION})`;
 export const VERDICT_BLOCK = kind("verdict", [
   ["target:", spec(`(?<commit>${COMMIT}) against (?<base>${NOT_SPACE}+)`, "one", "it names the audited commit as `<sha> against <base>`, each one word")],
   ["original:", ORIGINAL_SPEC],
+  [
+    "confirms:",
+    spec("round-(?<round>[1-9][0-9]*)#(?<finding>[1-9][0-9]*)", "any number", "it is `round-<N>#<n>`, the finding of the last round record whose close the inspector confirmed", true),
+  ],
   [
     "Verdict:",
     spec(
@@ -436,16 +234,21 @@ export function builders(block: Block): string[] {
 /** The broad gate's run, as `pr-check/lib/fields.py#RUN_BLOCK` spells it. */
 export const RUN_BLOCK = kind("run", [["run:", spec(`(?<commit>${COMMIT}) against (?<base>${COMMIT})`, "one", "a run is `<tree> against <base commit>`, each a commit's SHA")]]);
 
-/** A decision made for a work item without asking the person. */
+/** A decision made for a work item without asking the person, with at most one `heavy:` line, why the decision is costly to undo. */
 export const DECISION_BLOCK = kind(
   "decision",
   [
     [
       "decision:",
-      spec(`(?<id>${ID}) (?<kind>route|default|scope|answered)`, "one", `it is \`<id> <kind>\`: the id ${ID_SAYS}, the kind one of \`route\`, \`default\`, \`scope\` and \`answered\``),
+      spec(
+        `(?<id>${ID}) (?<kind>route|default|scope|answered|chosen|fold|local)`,
+        "one",
+        `it is \`<id> <kind>\`: the id ${ID_SAYS}, the kind one of \`route\`, \`default\`, \`scope\`, \`answered\`, \`chosen\`, \`fold\` and \`local\``,
+      ),
     ],
     ["decided:", spec(TEXT, "one", TEXT_SAYS)],
     ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+    ["heavy:", spec(TEXT, "at most one", TEXT_SAYS)],
     ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
     [
       "state:",
@@ -479,7 +282,16 @@ function brokenOptions(block: Block): string | null {
   return null;
 }
 
-/** A question a work item is parked with. */
+/**
+ * A question of a work item's record: one asked in the batch at the outset,
+ * which holds `asked: batch`, or one the work item is parked with, which
+ * holds no `asked:` line. A question of the batch whose answer rewrites the
+ * work item's route holds `sets: route`, and offers each route as an
+ * `option:`; one whose answer sets the model a stage runs on holds
+ * `sets: model <stage>`, and offers each model as an `option:`. The stage is
+ * any lower-case name here, and the reader of a record
+ * (`decision-record-text.ts#readDecisionRecord`) refuses one that is no stage.
+ */
 export const QUESTION_BLOCK = kind(
   "question",
   [
@@ -487,6 +299,8 @@ export const QUESTION_BLOCK = kind(
     ["asks:", spec(TEXT, "one", TEXT_SAYS)],
     ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
     ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["asked:", spec("batch", "at most one", "it reads `batch`, for a question asked in the batch at the outset")],
+    ["sets:", spec("route|model (?<stage>[a-z][a-z-]*)", "at most one", "it reads `route`, for a question whose answer rewrites the work item's route, or `model <stage>`, for one whose answer sets the model a stage runs on")],
     ["option:", OPTION_SPEC],
     ["default:", DEFAULT_SPEC],
     ["state:", spec("open|answered", "one", "a question's state is `open` or `answered`")],
@@ -497,14 +311,65 @@ export const QUESTION_BLOCK = kind(
     const answer = field(block, "answer:");
     if (state === "answered" && answer === undefined) return "the question block's state is `answered` and it holds no `answer:` line";
     if (state !== "answered" && answer !== undefined) return "the question block holds an `answer:` line and its state is `open`: an open question holds none";
+    if (block.fields.has("sets:") && !block.fields.has("asked:")) return "the question block holds a `sets:` line and no `asked: batch`: only a question of the batch rewrites the work item's route or a stage's model";
+    if (block.fields.has("sets:") && !block.fields.has("option:")) return "the question block holds a `sets:` line and no `option:` line: a question that rewrites the route or a stage's model offers each answer as an option";
     return brokenOptions(block);
+  },
+);
+
+/** The block of a record whose batch held no question for the person: `batch: none`, and why. No check reads it, so the pull request check spells none of it. */
+export const BATCH_BLOCK = kind("batch", [
+  ["batch:", spec("none", "one", "it reads `none`: the batch held no question for the person")],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
+export const STEP_BLOCK = kind("step", [
+  ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],
+  ["does:", spec(TEXT, "one", TEXT_SAYS)],
+  ["how:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["by:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ["state:", spec("left|taken", "one", "a step's state is `left` or `taken`")],
+]);
+
+/** The four lines a route block holds once the orchestrator judged the route, in their order. */
+const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
+
+/**
+ * A route the person left to the orchestrator, as `routing.md` of the work
+ * item's directory holds it: `route: left to the orchestrator` alone until
+ * the orchestrator judges, and with the day of the judgment, the commit
+ * whose diff it read or `nothing built`, who judged and the grounds after
+ * it, and after them, any number of them, the orchestrator's recommendations
+ * of a model for a stage, each `recommends: <stage> <model>: <grounds>`,
+ * which the batch asks the person (`chain/routing.ts#modelQuestions`). The
+ * stage and the model are any lower-case names here, and that reader refuses
+ * one that is no stage after the batch or no choice. No check reads it, so the
+ * pull request check spells none of it.
+ */
+export const ROUTE_BLOCK = kind(
+  "route",
+  [
+    ["route:", spec("left to the orchestrator", "one", "it reads `left to the orchestrator`")],
+    ["judged:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}", "at most one", "it is the day of the judgment, written `YYYY-MM-DD`")],
+    ["read:", spec("(?<commit>[0-9a-f]{40})|nothing built", "at most one", "it is the commit whose diff the judgment read, whole, as 40 hex digits, or `nothing built`")],
+    ["by:", spec("orchestrator", "at most one", "it reads `orchestrator`")],
+    ["grounds:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["recommends:", spec(`(?<stage>[a-z][a-z-]*) (?<model>[a-z]+): (?<grounds>${TEXT})`, "any number", "it is `<stage> <model>: <grounds>`, the orchestrator's recommendation of a model for a stage")],
+  ],
+  (block) => {
+    const held = JUDGED_KEYS.filter((key) => block.fields.has(key));
+    if (held.length === 0 && block.fields.has("recommends:")) return "the route block holds a `recommends:` line and no judgment: the orchestrator recommends a model in its judgment of the route";
+    if (held.length === 0 || held.length === JUDGED_KEYS.length) return null;
+    return `the route block holds ${listed([...held])} and not ${listed(JUDGED_KEYS.filter((key) => !block.fields.has(key)), "or")}: a judgment writes the four lines together, and a route not judged yet holds none of them`;
   },
 );
 
 // The kinds a stage's answer holds. Each is read in an answer and written to
 // no record, so the pull request check spells none of them.
 
-/** A question a stage of a chain asks in its answer: the daemon has it decided from the code and the policy, or parks the work item with it. */
+/** A question a stage of a chain asks in its answer: the daemon has the orchestrator decide it from the code and the policy, or leave it as a step for the person where its answer is an action that leaves the machine. */
 export const ASK_BLOCK = kind(
   "question",
   [
@@ -522,22 +387,107 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's ruling on one question of a stage: a decision of one of three kinds, or a park. */
-export const RULING_BLOCK = kind(
-  "ruling",
+/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, with its grounds. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`) names a value it refuses and one the prompt did not offer. */
+export const SETTLEMENT_BLOCK = kind("settlement", [
+  ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <fix, reject or defer>\`: the finding's number, ${ID_SAYS}, and the value`)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/** The orchestrator's fold before a fix pass on a framed work item: whether the round's open findings change the design, `yes` with the findings it folds into the frame by their numbers, or `no` with none. */
+export const FOLD_BLOCK = kind(
+  "fold",
   [
-    ["rules:", spec(`(?<question>${ID}) (?<ruling>default|scope|answered|park)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\` and \`park\``)],
-    ["decided:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["fold:", spec("(?<fold>yes|no)", "one", "it is `yes` or `no`")],
+    ["findings:", spec(`${ID}(?:, ${ID})*`, "at most one", `it names each finding by its number, ${ID_SAYS}, joined by \`, \``)],
     ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
   ],
   (block) => {
-    const parks = field(block, "rules:")?.groups.ruling === "park";
-    const decided = field(block, "decided:");
-    if (parks && decided !== undefined) return "the ruling block parks its question and holds a `decided:` line: a park decides nothing";
-    if (!parks && decided === undefined) return "the ruling block holds no `decided:` line, and every ruling but `park` says what was decided";
+    const yes = field(block, "fold:")?.groups.fold === "yes";
+    const named = field(block, "findings:") !== undefined;
+    if (yes && !named) return "the fold block answers `yes` and names no finding: a fold names the findings it folds into the frame";
+    if (!yes && named) return "the fold block answers `no` and names findings: a fold of no finding names none";
     return null;
   },
 );
+
+/** The orchestrator's judgment of a route the person left to it, with at most one `look:` line, what the person looks at under a judgment of direct. The route's name is any text here, and a `look:` line stands under any route, so the reader of the answer (`chain/judgments.ts#routeJudgmentOf`) names the value it refuses and the route a look stands under. */
+export const ROUTE_ANSWER_BLOCK = kind("route", [
+  ["route:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["look:", spec(TEXT, "at most one", TEXT_SAYS)],
+]);
+
+/** The orchestrator's recommendation of a model for one stage after the batch, beside its judgment of a route left to it. The stage and the model are any text here, so the reader of the answer (`chain/judgments.ts#routeJudgmentOf`) names the value it refuses. */
+export const RECOMMEND_ANSWER_BLOCK = kind("recommend", [
+  ["recommend:", spec(TEXT, "one", TEXT_SAYS)],
+  ["model:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/**
+ * The orchestrator's ruling on one question of a stage: a decision of one of
+ * four kinds, with what was decided and at most one `heavy:` line, why it is
+ * costly to undo, or a step left for the person, with what it does and how
+ * the person takes it, or a `defer`, which carries the question to the
+ * person and holds its `grounds:` line alone. Any other word is refused, the
+ * park an orchestrator of an earlier bundle answers among them. That a
+ * `defer` is offered only to the ruling on an inspector's question past the
+ * ceiling of rulings is the reader's of the answer
+ * (`chain/judgments.ts#rulingsOf`).
+ */
+export const RULING_BLOCK = kind(
+  "ruling",
+  [
+    [
+      "rules:",
+      spec(`(?<question>${ID}) (?<ruling>default|scope|answered|chosen|step|defer)`, "one", `it is \`<question> <ruling>\`: the question's number, ${ID_SAYS}, and one of \`default\`, \`scope\`, \`answered\`, \`chosen\`, \`step\` and \`defer\``),
+    ],
+    ["decided:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["does:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["how:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["heavy:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ],
+  (block) => {
+    const ruling = field(block, "rules:")?.groups.ruling;
+    const has = (key: string): boolean => block.fields.has(key);
+    if (ruling === "defer") {
+      const stray = ["decided:", "does:", "how:", "heavy:"].find(has);
+      return stray === undefined ? null : `the ruling block carries the question to the person and holds a \`${stray}\` line: a \`defer\` holds its \`grounds:\` line alone`;
+    }
+    if (ruling === "step") {
+      if (has("decided:")) return "the ruling block leaves a step and holds a `decided:` line: a step is left for the person, who decides it";
+      if (has("heavy:")) return "the ruling block leaves a step and holds a `heavy:` line: a step holds the merge until the person takes it, and weighs nothing more";
+      const lacks = ["does:", "how:"].find((key) => !has(key));
+      return lacks === undefined ? null : `the ruling block leaves a step and holds no \`${lacks}\` line: a step says what it does and how the person takes it`;
+    }
+    const stepLine = ["does:", "how:"].find(has);
+    if (stepLine !== undefined) return `the ruling block holds a \`${stepLine}\` line and leaves no step: only a step says what it does and how`;
+    if (!has("decided:")) return "the ruling block holds no `decided:` line, and every ruling but `step` says what was decided";
+    return null;
+  },
+);
+
+/** An action that leaves the machine, which a stage's answer prepares and leaves for the person: what the action is, `how:` the command or the instructions that take it, and `grounds:`. The daemon writes each as a step of the work item's record (`decision-record-text.ts#withStep`). */
+export const LEAVES_BLOCK = kind("leaves", [
+  ["leaves:", spec(TEXT, "one", TEXT_SAYS)],
+  ["how:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/**
+ * The issue a work item was picked from, as `issue.md` of its directory holds
+ * it (`issue-record.ts`): its number, its address, its title, its state and
+ * the time it was picked, written as GitHub writes a time. No check reads
+ * it, so the pull request check spells none of it.
+ */
+export const ISSUE_BLOCK = kind("issue", [
+  ["issue:", spec(`(?<number>${ID})`, "one", `it is the issue's number, ${ID_SAYS}`)],
+  ["url:", spec(`https://${NOT_SPACE}+`, "one", "it is the issue's address, `https://` and no white space after it")],
+  ["title:", spec(TEXT, "one", TEXT_SAYS)],
+  ["state:", spec("open|closed", "one", "it is `open` or `closed`")],
+  ["picked:", spec("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", "one", "it is the time the issue was picked, written as `2026-11-29T10:00:00Z`")],
+]);
 
 // ---------------------------------------------------------------------------
 // What each refusal and notice says. The sentences shared with the Python
@@ -586,9 +536,13 @@ function blockAt(lines: readonly string[], first: number, last: number, kinds: r
       const other = pair.find((each) => each !== key && fields.has(each));
       if (pair.includes(key) && other !== undefined) return refused(number, `\`${key}\` beside \`${other}\`: a ${found.name} block holds one of the two`);
     }
+    const order = [...found.keys.keys()];
+    const later = [...fields.keys()].find((other) => order.indexOf(other) > order.indexOf(key) && (its.placed || found.keys.get(other)?.placed === true));
+    if (later !== undefined) return refused(number, `\`${line}\` stands after \`${later}\`: a ${found.name} block holds ${listed(order)}, in that order`);
     const value = line.slice(key.length + 1);
     const match = its.shape.exec(value);
     if (match === null) return refused(number, `\`${line}\` does not read whole as \`${key} <value>\`: ${its.says}`);
+    if (its.placed && (fields.get(key) ?? []).some((held) => held.value === value)) return refused(number, `a second \`${key}\` line naming \`${value}\`: a ${found.name} block names each once`);
     fields.set(key, [...(fields.get(key) ?? []), { value, line: number, groups: { ...match.groups } }]);
   }
   for (const [key, its] of found.keys) {

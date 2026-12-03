@@ -1,0 +1,102 @@
+// The commit of a stage's records of a work item, and the checks of the
+// worktree that stand before it. Each stage of the daemon's chain
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`) and of the chain command (`chain-command.ts`) commits
+// its record through `commitRecords`, so a record is committed under one set
+// of checks whoever ran the stage (docs/architecture.md, "Records are
+// committed to the repository"). The stages themselves are
+// `stages-before-build.ts`'s, `build-stages.ts`'s and `stage-records.ts`'s.
+//
+// The module runs no session and no command, keeps no stage and no ledger,
+// and reads no stored work item: it is given a worktree, the work item's
+// directory and what to commit. Each refusal is thrown as a `ChainStop`, with
+// nothing written, unless the function says otherwise.
+import { existsSync } from "node:fs";
+import { basename, join, relative } from "node:path";
+import { ROUTING_TRAILER, REFUSALS_FILE } from "./chain/record-names";
+import { ChainStop } from "./chain/says";
+import { type StageRefusals, refusalsText } from "./chain/answers";
+import { inFolder } from "./chain/step";
+import { RECORD_FILE, changedRecord } from "./decision-record";
+import { writeRecordFile } from "./record-writer";
+import { repositoryFileText } from "./repository-file";
+import { uncommittedPaths } from "./commit-reads";
+import { type CommitBounds, commitPaths } from "./worktree-stands";
+
+/** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
+export interface Place {
+  worktree: string;
+  branch: string;
+  directory: string;
+  bounds?: CommitBounds;
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
+  left?: RecordChange | null;
+}
+
+/** A change of the text of a work item's record of decisions. */
+export type RecordChange = (text: string) => string;
+
+/**
+ * Runs what writes or commits in a worktree in its turn. The daemon gives its
+ * queue of the worktree's commits, so a record's commit follows every commit
+ * of a person's word that was asked for there. The chain command gives none,
+ * and the act then runs at once: nothing else of its process commits.
+ */
+export type InTurn = <T>(act: () => Promise<T>) => Promise<T>;
+
+export const AT_ONCE: InTurn = (act) => act();
+
+/**
+ * Makes one commit of a chain in a work item's worktree: it runs `write`,
+ * applies the place's `left` to the record of decisions, written into the
+ * file only where it changes it, appends one row to `trail/refusals.md` for each call the stage's role's
+ * rule refused (`chain/answers.ts#refusalsText`), then commits the files given,
+ * each a file of the work item's directory, with the work item's record of
+ * decisions and its refusals where each stands, together and nothing else
+ * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
+ * `IADD-Routing:` that names the directory, and below it each trailer the
+ * stage gives. It throws a `ChainStop` with what a write refused, or with
+ * git's first words where the commit failed, a hook's refusal among them:
+ * the files then stand written and not committed.
+ */
+export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[] } = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
+  const { worktree, branch, directory, bounds } = place;
+  return inTurn(async () => {
+    const record = join(directory, RECORD_FILE);
+    const refusals = join(directory, REFUSALS_FILE);
+    try {
+      stage.write?.();
+      if (place.left) {
+        const changed = changedRecord(directory, place.left);
+        if (changed.after !== changed.before) writeRecordFile(worktree, record, changed.after);
+      }
+      if (stage.refused !== undefined && stage.refused.calls.length > 0) writeRecordFile(worktree, refusals, refusalsText(repositoryFileText(refusals), basename(directory), stage.refused));
+    } catch (error) {
+      throw new ChainStop(error instanceof Error ? error.message : String(error));
+    }
+    const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file))])].map((file) => relative(worktree, file));
+    try {
+      await commitPaths(worktree, branch, [first ?? "", ...others], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])], bounds);
+    } catch (error) {
+      const [said] = (error instanceof Error ? error.message : String(error)).split("\n");
+      throw new ChainStop(`${relative(worktree, files[0])} was written and not committed: ${said ?? ""}`);
+    }
+  });
+}
+
+/** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */
+export async function noChangeOutside(worktree: string, directory: string): Promise<void> {
+  const inside = relative(worktree, directory);
+  const loose = (await uncommittedPaths(worktree)).filter((path) => !inFolder(path, inside));
+  if (loose.length > 0) throw new ChainStop(`the worktree holds a change no commit holds outside the work item's directory, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}`);
+}
+
+/** Why a broad gate cannot run on the worktree as the head's tree, as the second half of a sentence, or null where it can: the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */
+export async function looseOutside(worktree: string, directory: string): Promise<string | null> {
+  try {
+    await noChangeOutside(worktree, directory);
+    return null;
+  } catch (error) {
+    if (!(error instanceof ChainStop)) throw error;
+    return error.message;
+  }
+}

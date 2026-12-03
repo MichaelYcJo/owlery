@@ -22,10 +22,13 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MARKER } from "../src/daemon/records-place";
-import type { ServerMessage, WorkItem } from "../src/shared/protocol";
-import { BuiltApp } from "./built-app";
-import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-run";
+import { APPEARANCES, THEMES } from "../src/shared/appearance";
+import type { ServerMessage } from "../src/shared/protocol";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import { MARKER } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -38,6 +41,8 @@ const LATER = { title: "Tidy the changelog" };
 /** The symptom of the cleared work item's finding, and the subject of the commit that lapses its inspection, each with a word in backticks. */
 const SYMPTOM = "The greeting in `feature.txt` misses its full stop";
 const LAPSING = "feat: add `later`";
+/** The model each agent's stage of the cleared work item names in the ledger. */
+const MODEL = "claude-opus-4-1";
 
 describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   let app: BuiltApp;
@@ -128,7 +133,10 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     // The ledger's lines of the cleared work item's chain, in the order its stages ended, each after the work item was made.
     const at = Date.now();
     const stages = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
-    appendFileSync(join(app.userData, "run", "ledger.jsonl"), stages.map(([kind, round], place) => `${JSON.stringify(chainEntry(cleared, kind, round, at + place * 5 * 60_000))}\n`).join(""), { mode: 0o600 });
+    // Each agent's stage names its session, its account, its model and what its launch was given, as a headless session's entry does; the gate's names none of them.
+    const agentOf = { round: "agents/proofer.md", "fix-pass": "agents/crafter.md", inspection: "agents/inspector.md" } as const;
+    const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
+    appendFileSync(join(app.userData, "run", "ledger.jsonl"), stages.map(([kind, round], place) => `${JSON.stringify({ ...chainEntry(cleared, kind, round, at + place * 5 * 60_000), ...ranAs(kind, round) })}\n`).join(""), { mode: 0o600 });
     commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
     lapsedBy = commitFile(lapsed.worktree, "avatars.ts");
 
@@ -140,7 +148,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     socket?.close();
     await app?.stop();
     made?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   it("opens a cleared work item to its back, with the inspection's record, a finding at its file and line with the commit that fixed it and each stage's converted cost, draws the code of a finding's symptom and of the subject of a commit that lapsed an inspection in the fixed-width face, draws it again for no list that leaves its inspection, records and chain as they were, lets the back's answers go while a pane is in front and asks again when the back comes back, asks again when a commit lapses the inspection while the back is in front, names the commit that lapsed a lapsed inspection, and gives no back to a work item with no inspection, no round and no chain", async () => {
     // Each view is opened once its line shows the inspection the daemon read at the branch's head. The sidebar's lines draw no inspection, and the inbox's do.
@@ -211,6 +219,88 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     await openView(plain);
     expect(await tabs()).toEqual([{ label: "Shell", active: true, closes: true }]);
     expect((await backShown()).shown).toBe(false);
+  });
+
+  /** A person's choice in one of the two controls of the sidebar's foot. */
+  const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
+    app.evaluate(`(() => { const choices = document.getElementById(${JSON.stringify(control)}); choices.value = ${JSON.stringify(choice)}; choices.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+  /** The marked line of round 1 on the sheet, its own and not its fix pass's. */
+  const ROUND_LINE = `[...document.querySelectorAll("#back .round .stage.marked")].find((line) => line.querySelector(".name").textContent === "Round 1")`;
+
+  it('draws under each stage line a second row of what it read, its session under its account on its model, what it was given and its record, and on a press of "Show the record" the record\'s text under the row in the fixed-width face, whole, selectable and within the sheet\'s width in every theme and appearance, which a second press hides, and says nowhere the refusal of a record the person hid or whose view the person left while its read waited (#425)', async () => {
+    await openView(cleared);
+    await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] .note')?.textContent === "2 rounds"`, "the cleared work item's proofer's place as its records give it", 30_000);
+    await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
+    await app.until(`${ROUND_LINE}?.querySelector(".second .show")`, "round 1's line marked, with its button");
+    // The round's own line names no commit read, which its part's title names; the gate's names no session and nothing given, and the commit its record names is the one it read.
+    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .facts").textContent`)).toBe(`Session s-round-1 under Work, on ${MODEL}. Given agents/proofer.md and skills/code-review/SKILL.md. Record trail/rounds/round-1.md.`);
+    expect(await app.evaluate(`[...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Broad gate").querySelector(".second .facts").textContent`)).toBe(`Read ${git(cleared.worktree, "log", "-1", "--format=%H", "--grep=record review round 2").trim().slice(0, 7)}. Record trail/gate.md.`);
+    await app.evaluate(`window.sentOfBack = []`);
+    await app.click(`#back .round .stage.marked .second .show`);
+    await app.until(`${ROUND_LINE}.querySelector(".record-text")`, "round 1's record under its line");
+    expect(await app.evaluate(`window.sentOfBack.filter((type) => type === "readRecordFile").length`)).toBe(1);
+    // The button now hides the record, and the keyboard stays on it though the sheet was drawn again.
+    expect(await app.evaluate(`[${ROUND_LINE}.querySelector(".second .show").textContent, document.activeElement === ${ROUND_LINE}.querySelector(".second .show")]`)).toEqual(["Hide the record", true]);
+    const record = await app.evaluate<{ text: string; font: string; code: string; select: string }>(`(() => { const text = ${ROUND_LINE}.querySelector(".record-text"); return { text: text.textContent, font: getComputedStyle(text).fontFamily, code: getComputedStyle(document.querySelector("#back code")).fontFamily, select: getComputedStyle(text).userSelect }; })()`);
+    expect(record.text).toContain(`# Review round 1: ${CLEARED.records}`);
+    expect(record.text).toContain(SYMPTOM);
+    expect(record.font).toBe(record.code);
+    expect(record.select).toBe("text");
+    // The text keeps within the sheet in every theme and appearance: it wraps, and nothing of the sheet scrolls sideways.
+    const found: string[] = [];
+    for (const theme of THEMES) {
+      for (const appearance of APPEARANCES) {
+        await choose("theme", theme);
+        await choose("appearance", appearance);
+        await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(appearance)}`, `the window in ${theme}, ${appearance}`);
+        const over = await app.evaluate<string[]>(`(() => {
+          const back = document.getElementById("back");
+          const text = ${ROUND_LINE}.querySelector(".record-text");
+          const edge = back.getBoundingClientRect().right;
+          return [...(back.scrollWidth > back.clientWidth ? ["the sheet " + back.scrollWidth + " in " + back.clientWidth] : []), ...(text.scrollWidth > text.clientWidth ? ["the record " + text.scrollWidth + " in " + text.clientWidth] : []), ...(text.getBoundingClientRect().right > edge + 0.5 ? ["the record past the sheet"] : [])];
+        })()`);
+        found.push(...over.map((line) => `${theme} ${appearance}: ${line}`));
+      }
+    }
+    expect(found).toEqual([]);
+    // With the record shown the sheet is taller than its place, and a press of the inspector's place scrolls it to the gate's line, the first it marks: to the sheet's top, or as far as the sheet scrolls.
+    await app.evaluate(`document.getElementById("back").scrollTop = 0`);
+    await app.click('#view-detail section.approval .place[data-role="inspector"] button.press');
+    await app.until(`document.querySelector("#back .after .stage.marked")`, "the inspector's stages marked");
+    expect(
+      await app.evaluate(`(() => {
+        const back = document.getElementById("back");
+        const first = back.querySelector(".marked");
+        const top = first.getBoundingClientRect().top - back.getBoundingClientRect().top;
+        return [first.querySelector(".name").textContent, back.scrollTop > 0, Math.abs(top) < 1 || (back.scrollTop >= back.scrollHeight - back.clientHeight - 1 && top >= 0 && top < back.clientHeight)];
+      })()`),
+    ).toEqual(["Broad gate", true, true]);
+    await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
+    await app.until(`${ROUND_LINE}?.querySelector(".record-text")`, "round 1's line marked again, its record still shown");
+    await app.evaluate(`${ROUND_LINE}.querySelector(".second .show").scrollIntoView({ block: "center" })`);
+    await app.click(`#back .round .stage.marked .second .show`);
+    await app.until(`${ROUND_LINE}.querySelector(".record-text") === null`, "round 1's record hidden by a second press");
+    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .show").textContent`)).toBe("Show the record");
+    // A refusal of a record the person let go while its read waited is let go too, and the status line does not say it: the page holds each read back from the daemon, and gives the refusal once the person hid the record, and once the person left the view.
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { const message = JSON.parse(data); if (message.type === "readRecordFile" && window.heldRecords !== undefined) { window.heldRecords.push({ socket: this, requestId: message.requestId }); return; } send.call(this, data); }; })()`);
+    const refuse = (said: string): Promise<string> =>
+      app.evaluate(`(() => { const { socket, requestId } = window.heldRecords.shift(); socket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "error", requestId, message: ${JSON.stringify(said)} }) })); return document.getElementById("status").textContent; })()`);
+    for (const [letGo, said] of [["hid", "A refusal of a record the person hid."], ["left", "A refusal of a record whose view the person left."]] as const) {
+      await app.evaluate(`window.heldRecords = []`);
+      await app.click(`#back .round .stage.marked .second .show`);
+      await app.until(`window.heldRecords.length === 1 && ${ROUND_LINE}.querySelector(".second .show").textContent === "Hide the record"`, "round 1's record asked for and held back from the daemon");
+      if (letGo === "hid") {
+        await app.click(`#back .round .stage.marked .second .show`);
+        await app.until(`${ROUND_LINE}.querySelector(".second .show").textContent === "Show the record"`, "round 1's record hidden while its read waits");
+        expect(await refuse(said)).not.toContain(said);
+      } else {
+        // The next case opens the cleared work item's view from another's.
+        await openView(plain);
+        expect(await refuse(said)).not.toContain(said);
+      }
+    }
+    await app.evaluate(`delete window.heldRecords`);
   });
 
   it("opens the view of a work item whose sidebar line is pressed, while the button is held the window takes an `inbox` that pins another work item, and the release falls on the same point, and then draws the pin with no message after it", async () => {

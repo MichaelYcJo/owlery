@@ -15,7 +15,8 @@
 // own, word for word.
 //
 // It reads no file, so a test and the daemon read alike.
-import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, fenceCloses, fenceOpener, field, gfmLines, read, stripped } from "./record-blocks";
+import { fenceCloses, fenceOpener, gfmLines, stripped } from "./markdown-walk";
+import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, field, read } from "./record-blocks";
 
 /** A reference to an earlier round's record, and to one of its findings where it names one, at its 1-based line. */
 export interface Reference {
@@ -149,6 +150,31 @@ function findingSpans(lines: readonly string[]): { spans: [number, number][]; re
 /** The digits of the `n` of a heading that reads `### <n>. <symptom>`, or null. Two headings name one finding where the digits are the same. */
 function findingNumber(heading: string): string | null {
   return FINDING_HEADING.exec(heading)?.groups?.number ?? null;
+}
+
+/**
+ * Where each finding's section stands in a round record's text, by the
+ * finding's number: the 0-based index of its heading's line and of the line
+ * its section ends before, the next finding's heading or the end of the
+ * findings section, as the reader places a block (`readRoundRecord`). A
+ * number two headings hold is left out, and so is every finding of a record
+ * with no findings section or with two. A close block a writer appends
+ * stands before that end (`chain/settlement.ts#withSettlementCloses`).
+ */
+export function findingSections(text: string): Map<number, { first: number; stop: number }> {
+  const lines = readable(text);
+  const { spans } = findingSpans(lines);
+  const sections = new Map<number, { first: number; stop: number }>();
+  const twice = new Set<number>();
+  for (const [first, stop] of spans) {
+    const digits = findingNumber(stripped(lines[first] ?? ""));
+    if (digits === null) continue;
+    const number = Number(digits);
+    if (sections.has(number)) twice.add(number);
+    sections.set(number, { first, stop });
+  }
+  for (const number of twice) sections.delete(number);
+  return sections;
 }
 
 /** A reference from the named parts of its value's shape. */

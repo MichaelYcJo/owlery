@@ -16,6 +16,23 @@ const APP_DIR = join(__dirname, "..");
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * How long the app's main process, and each of its helpers, is given to end
+ * once it is asked to, by the harness's stop or by the app's own quit,
+ * before a case reads it as left. On 2026-11-29, with three built apps
+ * started at once on a machine at loads of 46 to 85, the main process of an
+ * app started in the background stayed runnable and got 30 ms of CPU or less
+ * in the 10 s it was given before, while its daemon ended within 0.6 s; the
+ * main processes that got CPU ended in 1.5 and 2.3 s (issue #444).
+ */
+export const APP_END_MS = 30_000;
+
+/** How long `stop` waits for what it killed to be gone. */
+const KILLED_MS = 5_000;
+
+/** The longest `stop` takes, and a margin: what a hook or a case that awaits it gives itself. Vitest gives a hook 10 s unless it names another time. */
+export const STOP_MS = APP_END_MS + KILLED_MS + 10_000;
+
+/**
  * The machine every start of the app reads in place of the one the suite runs
  * on, as `OWLERY_MACHINE` holds it: the owner's Mac as the framer's probe read
  * it on 2026-11-25, 36 GB of memory, 12 cores of which 6 are performance
@@ -76,6 +93,41 @@ export async function untilGone(pids: readonly number[], ms: number): Promise<nu
   return pids.filter(alive);
 }
 
+/** The ids of the processes whose parent is the process, as `pgrep -P` lists them at this call: none where it has no child or has ended. */
+function childrenOf(pid: number): number[] {
+  try {
+    return execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).split("\n").filter((line) => line.trim() !== "").map(Number);
+  } catch {
+    // `pgrep` exits 1 where no process has the parent.
+    return [];
+  }
+}
+
+/**
+ * Asks the main process and the others to end, and waits `ms` at most for
+ * them and for the main process's helpers, its children as they stood before
+ * the signal, which end with it and are not asked. It kills each one still
+ * there then, waits for those to be gone, and answers with them, the main
+ * process and the others first. A helper still running once its main process
+ * has ended has another parent, so the helpers are read before the signal.
+ */
+export async function endWithHelpers(main: number, others: readonly number[], ms: number): Promise<number[]> {
+  const helpers = childrenOf(main);
+  const asked = [main, ...others];
+  for (const pid of asked) if (alive(pid)) process.kill(pid, "SIGTERM");
+  // The daemon is a child of the main process while both run, so it is named once.
+  const left = await untilGone([...new Set([...asked, ...helpers])], ms);
+  for (const pid of left) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // It ended after the wait read it.
+    }
+  }
+  await untilGone(left, KILLED_MS);
+  return left;
+}
+
 /** True while the process runs. One that ended and that its parent has not read yet is listed by the system and does not run. */
 function running(pid: number): boolean {
   try {
@@ -109,8 +161,38 @@ export function endNow(pids: readonly number[], ms: number): number[] {
 }
 
 interface Pending {
+  /** The call, as `PortError` names it: its method, and for an evaluate the start of its expression. */
+  call: string;
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
+}
+
+/** What a debugging port answers a call still out with where the page starts a navigation. */
+const NAVIGATED = "Inspected target navigated or closed";
+
+/** How much of an evaluate's expression an error that names the call quotes. */
+const CALL_QUOTE = 80;
+
+/** The call as an error names it. */
+function describeCall(method: string, params: Record<string, unknown>): string {
+  const expression = typeof params.expression === "string" ? params.expression.replace(/\s+/g, " ").trim() : undefined;
+  if (expression === undefined) return method;
+  return `${method} of ${JSON.stringify(expression.length > CALL_QUOTE ? `${expression.slice(0, CALL_QUOTE)}...` : expression)}`;
+}
+
+/** An error the port answered a call with. It names the call, so a failed run's log says which call met it. */
+class PortError extends Error {
+  constructor(
+    call: string,
+    readonly answer: unknown,
+  ) {
+    super(`${call}: ${JSON.stringify(answer)}`);
+  }
+
+  /** Whether the page started a navigation while the call was out. */
+  get navigated(): boolean {
+    return (this.answer as { message?: unknown } | null)?.message === NAVIGATED;
+  }
 }
 
 /** One session of a debugging port: of the window's page, or of the main process's inspector. */
@@ -124,7 +206,7 @@ class DebugSession {
       const waiting = message.id === undefined ? undefined : this.pending.get(message.id);
       if (!waiting || message.id === undefined) return;
       this.pending.delete(message.id);
-      if (message.error) waiting.reject(new Error(JSON.stringify(message.error)));
+      if (message.error) waiting.reject(new PortError(waiting.call, message.error));
       else waiting.resolve(message.result);
     });
   }
@@ -143,7 +225,7 @@ class DebugSession {
   call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { resolve: resolve as (result: unknown) => void, reject });
+      this.pending.set(id, { call: describeCall(method, params), resolve: resolve as (result: unknown) => void, reject });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -171,6 +253,9 @@ interface Target {
 export class BuiltApp {
   private stopped: Promise<number[]> | undefined;
   private focused = false;
+  /** The mark the page's current document carries, which the start sets and each `reload` sets again. A document that loaded under the case in any other way carries none. */
+  private document = "";
+  private documents = 0;
 
   private constructor(
     private readonly child: ChildProcess,
@@ -243,6 +328,7 @@ export class BuiltApp {
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
       const started = new BuiltApp(child, page, main, port, userData);
       started.focused = await started.evaluate<boolean>("document.hasFocus()");
+      await started.markDocument();
       if (!keepBackground) {
         const size = await started.evaluate<[number, number]>("[window.innerWidth, window.innerHeight]");
         if (size[0] !== WINDOW_SIZE.width || size[1] !== WINDOW_SIZE.height) throw new Error(`the window's page is ${size.join(" by ")} and not ${WINDOW_SIZE.width} by ${WINDOW_SIZE.height}`);
@@ -250,7 +336,7 @@ export class BuiltApp {
       return started;
     } catch (error) {
       child.kill("SIGTERM");
-      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], 10_000)) process.kill(pid, "SIGKILL");
+      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
       rmSync(userData, { recursive: true, force: true });
       throw error;
     }
@@ -271,9 +357,67 @@ export class BuiltApp {
     return this.page.call<T>(method, params);
   }
 
-  /** The value of an expression in the window's page. A promise is awaited. */
-  evaluate<T>(expression: string): Promise<T> {
-    return this.page.evaluate<T>(expression);
+  /** The value of an expression in the window's page. A promise is awaited. Where it fails and the page has loaded anew since the case's last reload, the message says so. */
+  async evaluate<T>(expression: string): Promise<T> {
+    try {
+      return await this.page.evaluate<T>(expression);
+    } catch (error) {
+      const loaded = await this.loadedAnew();
+      if (loaded === "" || !(error instanceof Error)) throw error;
+      throw new Error(error.message + loaded, { cause: error });
+    }
+  }
+
+  /** Marks the page's current document, so that a later document is told from it. */
+  private async markDocument(): Promise<void> {
+    this.documents += 1;
+    const mark = `${Date.now()}-${this.documents}`;
+    await this.page.evaluate(`void (window.__builtAppDocument = ${JSON.stringify(mark)})`);
+    this.document = mark;
+  }
+
+  /** What a message adds where the page has loaded anew under the case, and nothing where it has not or where it cannot be read. */
+  private async loadedAnew(): Promise<string> {
+    try {
+      const mark = await this.page.evaluate<string | undefined>("window.__builtAppDocument");
+      return mark === this.document ? "" : "; the page loaded anew under the case, since the app's start or the case's last reload through `reload`";
+    } catch {
+      return "";
+    }
+  }
+
+  /**
+   * Loads the window's page again, as the page asks for it with
+   * `location.reload()`, which the window's guard lets through where the page
+   * stays on its own (src/main/navigation.ts), and returns once the new
+   * document has loaded and `shown` holds in it. The port answers a call that
+   * is still out when the page starts a navigation with an error, and the
+   * calls of this wait are the ones that meet the navigation this call asked
+   * for, so it reads that answer as the old page leaving and asks again. A
+   * navigation the case did not ask for fails the call that meets it, in
+   * every other call of the app. `what` names `shown` in the message of a
+   * wait that ran out.
+   */
+  async reload(shown: string, what: string, ms = 15_000): Promise<void> {
+    const deadline = Date.now() + ms;
+    const mark = `${Date.now()}-${this.documents + 1}`;
+    try {
+      await this.page.evaluate("void (window.__builtAppLeaving = true, location.reload())");
+    } catch (error) {
+      if (!(error instanceof PortError && error.navigated)) throw error;
+    }
+    const arrived = `(window.__builtAppLeaving === undefined && document.readyState === "complete" && Boolean(${shown})) ? (window.__builtAppDocument = ${JSON.stringify(mark)}, true) : false`;
+    for (;;) {
+      try {
+        if (await this.page.evaluate<boolean>(arrived)) break;
+      } catch (error) {
+        if (!(error instanceof PortError && error.navigated)) throw error;
+      }
+      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}`);
+      await sleep(100);
+    }
+    this.documents += 1;
+    this.document = mark;
   }
 
   /**
@@ -294,24 +438,30 @@ export class BuiltApp {
 
   /**
    * Waits until an expression of the page is true, and says `what` never came
-   * where it is not within `ms`. Where the press of the last `click` landed on
-   * something other than the element it aimed at, the message says so too.
+   * where it is not within `ms`. Where the last `click` did not click the
+   * element it aimed at, the message says so too, and where the press and the
+   * release of it landed; a message that names no click is one whose last
+   * click reached its element, or one whose page could not be read. Where the
+   * page has loaded anew since the app's start or the case's last `reload`,
+   * the message says that too.
    */
   async until(expression: string, what: string, ms = 15_000): Promise<void> {
     const deadline = Date.now() + ms;
     for (;;) {
       if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}`);
+      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}${await this.loadedAnew()}`);
       await sleep(100);
     }
   }
 
   /**
    * A click of the mouse in the middle of the element a selector finds, as a
-   * person's click arrives. The element's middle is read in one call and the
-   * press arrives in another, so what the page draws between them can move
-   * the element away from the press. The page notes what the press arrived
-   * on, for `until` to name where it missed.
+   * person's click arrives. The element's middle is read in one call, and the
+   * press and the release arrive in two more, so what the page draws between
+   * any two of them can move the element away from the press or from the
+   * release, and a release away from the press raises no click on the element.
+   * The page notes what the press and the release arrived on, and whether a
+   * click reached the element, for `until` to name where it missed.
    */
   async click(selector: string): Promise<void> {
     const at = await this.evaluate<{ x: number; y: number }>(
@@ -321,18 +471,35 @@ export class BuiltApp {
         const box = element.getBoundingClientRect();
         // One press is noted at a time: the last click's.
         window.__builtAppPress?.stop();
-        const press = { selector, arrived: false, missed: null, stop: () => window.removeEventListener("pointerdown", arrived, true) };
-        function arrived(event) {
-          press.stop();
-          press.arrived = true;
-          const on = event.target;
-          // The element the selector finds when the press arrives is the one aimed at too, where the page drew it anew in between.
-          if (element.contains(on) || document.querySelector(selector)?.contains(on)) return;
-          const named = on instanceof Element ? on.tagName.toLowerCase() + (on.id ? "#" + on.id : "") + (typeof on.className === "string" && on.className.trim() !== "" ? "." + on.className.trim().split(/\\s+/).join(".") : "") : String(on);
+        const listened = [["pointerdown", arrived], ["pointerup", released], ["click", clicked]];
+        const press = { selector, arrived: false, missed: null, released: false, releaseMissed: null, clicked: false, stop: () => { for (const [type, listener] of listened) window.removeEventListener(type, listener, true); } };
+        // The element the selector finds when an event arrives is the one aimed at too, where the page drew it anew in between.
+        const aimed = (on) => element.contains(on) || document.querySelector(selector)?.contains(on);
+        // An element as its tag, its id, its classes and the first of its words.
+        const named = (on) => {
+          const name = on instanceof Element ? on.tagName.toLowerCase() + (on.id ? "#" + on.id : "") + (typeof on.className === "string" && on.className.trim() !== "" ? "." + on.className.trim().split(/\\s+/).join(".") : "") : String(on);
           const words = (on.textContent ?? "").trim().replace(/\\s+/g, " ").slice(0, 40).trim();
-          press.missed = words === "" ? named : named + ' saying "' + words + '"';
+          return words === "" ? name : name + ' saying "' + words + '"';
+        };
+        // Each listener takes the first event of its type after the press, so a later press of another kind notes nothing here.
+        function arrived(event) {
+          window.removeEventListener("pointerdown", arrived, true);
+          press.arrived = true;
+          if (!aimed(event.target)) press.missed = named(event.target);
         }
-        window.addEventListener("pointerdown", arrived, true);
+        function released(event) {
+          if (!press.arrived) return;
+          window.removeEventListener("pointerup", released, true);
+          press.released = true;
+          if (!aimed(event.target)) press.releaseMissed = named(event.target);
+        }
+        // The page raises a click on the element under both the press and the release, so a release away from the press clicks something else or nothing.
+        function clicked(event) {
+          if (!press.released) return;
+          press.stop();
+          press.clicked = aimed(event.target);
+        }
+        for (const [type, listener] of listened) window.addEventListener(type, listener, true);
         window.__builtAppPress = press;
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       })()`,
@@ -341,14 +508,23 @@ export class BuiltApp {
     await this.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
   }
 
-  /** Where the press of the last `click` landed on something other than the element it aimed at, or raised no pointerdown in the page, the words a failed wait adds to say so; nothing otherwise, and nothing where the page cannot be read. */
+  /**
+   * Where the last `click` did not click the element it aimed at, the words a failed wait adds to say so: its press raised no
+   * pointerdown in the page, or landed on something else, or it arrived on the element and no click reached the element after
+   * it, with where its release landed. Nothing where the click reached the element, and nothing where the page cannot be read.
+   */
   private async missedPress(): Promise<string> {
     try {
-      const press = await this.evaluate<{ selector: string; arrived: boolean; missed: string | null } | null>(`window.__builtAppPress ? { selector: window.__builtAppPress.selector, arrived: window.__builtAppPress.arrived, missed: window.__builtAppPress.missed } : null`);
-      if (!press) return "";
+      const press = await this.evaluate<{ selector: string; arrived: boolean; missed: string | null; released: boolean; releaseMissed: string | null; clicked: boolean } | null>(
+        `window.__builtAppPress ? (({ selector, arrived, missed, released, releaseMissed, clicked }) => ({ selector, arrived, missed, released, releaseMissed, clicked }))(window.__builtAppPress) : null`,
+      );
+      if (!press || press.clicked) return "";
+      const aimed = `; the last click aimed at ${press.selector}`;
       // A press outside the page, past its edge for one, raises no pointerdown in it.
-      if (!press.arrived) return `; the last click aimed at ${press.selector} and no pointerdown of its press reached the page`;
-      return press.missed === null ? "" : `; the last click aimed at ${press.selector} and its press landed on ${press.missed}`;
+      if (!press.arrived) return `${aimed} and no pointerdown of its press reached the page`;
+      if (press.missed !== null) return `${aimed} and its press landed on ${press.missed}`;
+      const release = !press.released ? "no pointerup of its release reached the page" : press.releaseMissed === null ? "its release arrived on it too" : `its release landed on ${press.releaseMissed}`;
+      return `${aimed} and its press arrived on it, ${release}, and no click reached it`;
     } catch {
       return "";
     }
@@ -383,9 +559,12 @@ export class BuiltApp {
   /**
    * Stops the app and the daemon its run folder names at this call, each by
    * its process id, and removes the user data folder. The daemon outlives
-   * the app while a pane's process runs, so it is stopped here. It answers with the process ids that
-   * were still there ten seconds after they were asked to end, which it then
-   * kills. A second call answers what the first did.
+   * the app while a pane's process runs, so it is stopped here. It waits
+   * too for the app's helpers, the main process's children as they stood
+   * before the signal, which end with the main process. It answers with the
+   * process ids of the app, its helpers and the daemon that were still there
+   * `APP_END_MS` after the app and the daemon were asked to end, which it
+   * then kills. A second call answers what the first did.
    */
   stop(): Promise<number[]> {
     this.stopped ??= this.end();
@@ -400,7 +579,7 @@ export class BuiltApp {
   stopNow(): void {
     endNow(
       [this.child.pid, this.daemonPid()].filter((pid): pid is number => pid !== undefined),
-      10_000,
+      APP_END_MS,
     );
     rmSync(this.userData, { recursive: true, force: true });
   }
@@ -408,18 +587,20 @@ export class BuiltApp {
   private async end(): Promise<number[]> {
     this.page.close();
     this.main?.close();
-    const pids = [this.child.pid, this.daemonPid()].filter((pid): pid is number => pid !== undefined);
-    for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGTERM");
-    const left = await untilGone(pids, 10_000);
-    for (const pid of left) process.kill(pid, "SIGKILL");
-    await untilGone(left, 5_000);
+    const daemon = this.daemonPid();
+    const left = await endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS);
     rmSync(this.userData, { recursive: true, force: true });
     return left;
   }
 }
 
-/** What the window shows open that keeps it from opening another: each modal dialog by its id, and each menu by its label. */
-const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"]')].map((part) => part.tagName === "DIALOG" ? "the dialog " + (part.id || "with no id") : "the menu " + JSON.stringify(part.getAttribute("aria-label") ?? part.id))`;
+/**
+ * What the window shows open that Escape closes: each modal dialog by its id, each menu by its label, and each combobox whose
+ * list is expanded by its id, such as the "Issue" field of the "New work item" form. Escape closes such a list before the
+ * dialog it stands in, so a press that closed only the list counts as one that closed something (issue #440). A combobox is
+ * named alone, since a fold of the sidebar is expanded too and Escape does not fold it.
+ */
+const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"], [role="combobox"][aria-expanded="true"]')].map((part) => part.tagName === "DIALOG" ? "the dialog " + (part.id || "with no id") : part.getAttribute("role") === "combobox" ? "the list of " + (part.id || "a field with no id") : "the menu " + JSON.stringify(part.getAttribute("aria-label") ?? part.id))`;
 /** Escape, as `Input.dispatchKeyEvent` takes it. */
 const ESCAPE = { code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 };
 
@@ -428,7 +609,8 @@ const ESCAPE = { code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 };
  * `app` gives. The window opens no dialog and no menu while one stands
  * open, so a case that fails with one open would fail every later case that
  * opens one. After a case that failed, it presses Escape, as a person closes
- * a dialog or a menu, until nothing stands open, and it throws with what
+ * a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands
+ * open, and it throws with what
  * stays open where a press closes nothing. After a case that passed it does
  * nothing: a passing case that leaves something open still fails the next.
  */

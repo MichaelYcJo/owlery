@@ -1,0 +1,333 @@
+// layer: pty
+// What the inbox says of a work item's branch (`src/daemon/daemon-reads.ts`):
+// its new commits and changes, how far it is ahead of its base and behind
+// it, and the branch the read makes for a work item that has none yet.
+// Every daemon runs on the fake adapter, on a temporary repository, and no
+// case starts an agent. The other cases of the group "the inbox" stand in
+// `daemon-inbox.test.ts` and `daemon-panes-agent-state.test.ts`.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
+import { NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
+import { world } from "./worlds";
+import { type Inbox, pause, repository, commit, inboxes } from "./daemon-inbox-cases";
+
+/** The world of `daemonWithoutBranch`, built once for this file. */
+const noBranch = world(() => noBranchWorld());
+/** The world of `daemonWithoutBranch` for the case whose work item's name holds no letter. */
+const oddTitle = world(() => noBranchWorld("?!"));
+
+describe("the inbox", () => {
+  it("shows a commit made in a work item's worktree as one new commit, with its hash, its subject, its time, its lines and the file it changed, on the branch the read makes at it, and no agent state for its shell pane", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 40 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Committed to", kind: "shell", cols: 80, rows: 24 });
+    const { workItem, session } = await c.message("workItemCreated");
+    expect(workItem).toMatchObject(NOTHING_NEW);
+    /** The newest commit of the worktree's branch, as the daemon lists one that adds a file of one line. */
+    const newest = (subject: string) => ({ hash: git(workItem.worktree, "rev-parse", "--short", "HEAD").trim(), subject, at: Number(git(workItem.worktree, "log", "-1", "--format=%ct").trim()) * 1000, added: 1, removed: 0 });
+    commit(workItem.worktree, "one.txt");
+    const one = newest("add one.txt");
+    // The work item has no branch until a read finds the commit, and the read makes it there. The branch's making and the read's counts each send an inbox, in either order.
+    const inbox = await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 1 && m.workItems[0].aheadOfBase === 1 && m.workItems[0].branch !== null);
+    expect(inbox.workItems).toEqual([{ ...workItem, branch: "owlery/committed-to", ownsBranch: true, aheadOfBase: 1, newCommits: 1, buildCommits: 1, commits: [one], changes: { files: 1, added: 1, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }] } }]);
+    expect(inbox.sessions).toEqual([{ ...session, state: null }]);
+    commit(workItem.worktree, "two.txt");
+    const two = newest("add two.txt");
+    const later = await c.message("inbox", (m) => m.workItems[0]?.newCommits === 2);
+    // Newest first.
+    expect(later.workItems[0]?.commits).toEqual([two, one]);
+    expect(later.workItems[0]?.changes).toEqual({ files: 2, added: 2, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }, { path: "two.txt", added: 1, removed: 0 }] });
+  });
+
+  it("asks git for a branch's log and diff only where its head moved since it last read them, and tells every client of a head that moved though the count stayed", async () => {
+    const { repo, root, base } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Amended", kind: "shell", cols: 80, rows: 24 });
+    // A rename gives the work item its branch, so each read is of the branch.
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    const watched = watchedGit(base);
+    /** Waits until the daemon has read the counts three more times. A read of a repository's branches runs one `for-each-ref` with an `ahead-behind` atom (`branch-since-base.ts#readBranches`), and nothing but a read of a branch runs one, as `daemon-run.ts#READ_OF_THE_BRANCHES` says. */
+    const reads = (): number => watched.noted().filter((line) => line.startsWith("for-each-ref ") && line.includes("%(ahead-behind:")).length;
+    const threeReads = async (): Promise<void> => {
+      const before = reads();
+      await c.until(() => (reads() >= before + 3 ? true : undefined));
+    };
+    // The branch was just made, and its head is where the creation left the worktree.
+    await threeReads();
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([0, 0]);
+    commit(workItem.worktree, "one.txt");
+    await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one.txt");
+    await threeReads();
+    // Two logs at a head: the branch's commits (`branch-since-base.ts#branchCommits`) and the work it took from another work item's branch (`commit-reads.ts#takenWork`).
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 1]);
+    git(workItem.worktree, "commit", "--quiet", "--amend", "-m", "add one, said better");
+    const amended = await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one, said better");
+    expect(amended.workItems[0]).toMatchObject({ newCommits: 1, commits: [{ subject: "add one, said better", added: 1, removed: 0 }] });
+    await threeReads();
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 2]);
+    // One for the creation, one for the rename, one for the commit and one for the amended one.
+    expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
+  });
+
+  it("reads the branches of a repository's two work items with one git process at each read where nothing moved, and every client keeps the counts it holds", async () => {
+    const { repo, root, base } = repository();
+    const runDir = join(base, "run");
+    mkdirSync(runDir);
+    const one = await branchedWorktree({ folder: repo, title: "One", root });
+    const two = await branchedWorktree({ folder: repo, title: "Two", root });
+    commit(one.worktree, "one.txt");
+    writeFileSync(join(runDir, "work-items.json"), JSON.stringify([{ id: 1, title: "One", createdAt: 1, ...one }, { id: 2, title: "Two", createdAt: 2, ...two }]));
+    // No interval passes in the case, so each read of the commits is a `readLists`'s.
+    const { url } = await daemon({ runDir, worktreesRoot: root, commitPollMs: 60_000, readyWaitMs: 5000 });
+    const c = await client(url);
+    const other = await client(url);
+    const counts = (m: { workItems: WorkItem[] }) => m.workItems.map((w) => [w.newCommits, w.aheadOfBase, w.behindBase]);
+    const held = [
+      [1, 1, 0],
+      [0, 0, 0],
+    ];
+    expect([counts(await c.message("ready")), counts(await other.message("ready"))]).toEqual([held, held]);
+    const watched = watchedGit(base);
+    const otherFrom = other.messages.length;
+    for (let requestId = 1; requestId <= 3; requestId++) {
+      const from = watched.noted().length;
+      c.send({ type: "readLists", requestId });
+      await c.message("done", (m) => m.requestId === requestId);
+      expect(watched.noted().slice(from)).toEqual([expect.stringMatching(/^for-each-ref --format=.*%\(ahead-behind:/)]);
+      expect(counts(c.messages.at(-2) as Inbox)).toEqual(held);
+    }
+    expect(other.messages.slice(otherFrom)).toEqual([]);
+  });
+
+  it("tells every client how far a work item's branch is ahead of its base branch and how far behind it: behind by a commit the base gained while the branch's head stayed, not ahead by the commits the base gained and the branch merged in, and by none either way once the base holds the branch", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Ahead", kind: "shell", cols: 80, rows: 24 });
+    // A rename gives the work item its branch, which the base later merges.
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    expect([workItem.baseBranch, workItem.aheadOfBase, workItem.behindBase]).toEqual(["main", 0, 0]);
+    const counts = (m: Inbox) => [m.workItems[0]?.aheadOfBase, m.workItems[0]?.behindBase, m.workItems[0]?.newCommits];
+    commit(workItem.worktree, "own.txt");
+    await c.message("inbox", (m) => counts(m).join() === "1,0,1");
+    const head = git(workItem.worktree, "rev-parse", "HEAD").trim();
+    commit(repo, "on-main.txt");
+    // The branch's head and its counts since the base commit stay, and the inbox is for the base that moved.
+    const behind = await c.message("inbox", (m) => counts(m).join() === "1,1,1");
+    expect(git(workItem.worktree, "rev-parse", "HEAD").trim()).toBe(head);
+    expect(behind.workItems[0]?.commits?.map((each) => each.subject)).toEqual(["add own.txt"]);
+    git(workItem.worktree, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
+    // Three commits since the base commit: the branch's own, the base's and the merge. The base holds its own.
+    await c.message("inbox", (m) => counts(m).join() === "2,0,3");
+    git(repo, "merge", "--quiet", "--ff-only", branchOf(workItem));
+    // The branch's head and its count stay, and the inbox is for the base that moved.
+    await c.message("inbox", (m) => counts(m).join() === "0,0,3");
+  });
+
+  it("tells every client how far a work item's branch is ahead of a remote's branch: by its own commit, by none once a fetch brought that commit to the remote's branch, and by no count once a fetch pruned it", async () => {
+    const { repo, origin, root } = clone();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Ahead of the remote", kind: "shell", cols: 80, rows: 24 });
+    // A rename gives the work item its branch, which the remote later pulls.
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    expect([workItem.baseBranch, workItem.aheadOfBase, workItem.behindBase]).toEqual(["origin/main", 0, 0]);
+    const counts = (m: Inbox) => [m.workItems[0]?.baseBranch, m.workItems[0]?.aheadOfBase, m.workItems[0]?.behindBase, m.workItems[0]?.newCommits].join();
+    commit(workItem.worktree, "own.txt");
+    await c.message("inbox", (m) => counts(m) === "origin/main,1,0,1");
+    git(origin, "pull", "--quiet", "--ff-only", repo, branchOf(workItem));
+    git(repo, "fetch", "--quiet", "origin");
+    await c.message("inbox", (m) => counts(m) === "origin/main,0,0,1");
+    git(origin, "checkout", "--quiet", "-b", "renamed");
+    git(origin, "branch", "--quiet", "-D", "main");
+    git(repo, "fetch", "--quiet", "--prune", "origin");
+    await c.message("inbox", (m) => counts(m) === "origin/main,,,1");
+  });
+
+  it("gives a work item cut from no branch, and one whose base branch is gone, no count of commits ahead and none behind", async () => {
+    const { repo, root } = repository();
+    git(repo, "checkout", "--quiet", "--detach");
+    // No local branch and no remote: the repository has no default base.
+    git(repo, "branch", "--quiet", "-D", "main");
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "From a commit", kind: "shell", cols: 80, rows: 24 });
+    const detached = (await c.message("workItemCreated", (m) => m.requestId === 1)).workItem;
+    expect([detached.baseBranch, detached.aheadOfBase, detached.behindBase]).toEqual([null, null, null]);
+    git(repo, "checkout", "--quiet", "-b", "feature");
+    c.send({ type: "createWorkItem", requestId: 2, repo, title: "From a feature", kind: "shell", cols: 80, rows: 24 });
+    const cut = (await c.message("workItemCreated", (m) => m.requestId === 2)).workItem;
+    expect([cut.baseBranch, cut.aheadOfBase, cut.behindBase]).toEqual(["feature", 0, 0]);
+    commit(detached.worktree, "one.txt");
+    git(repo, "checkout", "--quiet", "--detach");
+    git(repo, "branch", "--quiet", "-D", "feature");
+    const inbox = await c.message("inbox", (m) => m.workItems[1]?.aheadOfBase === null && m.workItems[0]?.newCommits === 1);
+    expect(inbox.workItems.map((w) => [w.baseBranch, w.aheadOfBase, w.behindBase, w.newCommits])).toEqual([[null, null, null, 1], ["feature", null, null, 0]]);
+  });
+
+  it("lists the 20 newest of a work item's commits, beside the count of all of them", async () => {
+    const made = repository();
+    const { runDir, workItem } = await runFolderWithWorkItem(made, "Long");
+    for (let n = 2; n <= 25; n++) git(workItem.worktree, "commit", "--quiet", "--allow-empty", "-m", `commit ${n}`);
+    const { url } = await daemon({ runDir, worktreesRoot: made.root, readyWaitMs: 5000 });
+    const listed = (await (await client(url)).message("ready")).workItems[0];
+    expect(listed?.newCommits).toBe(25);
+    expect(listed?.commits?.map((each) => each.subject)).toEqual(Array.from({ length: 20 }, (_, i) => `commit ${25 - i}`));
+  });
+
+  it("gives a work item whose branch is gone no count, no commits and no changes", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Removed", kind: "shell", cols: 80, rows: 24 });
+    // A rename gives the work item its branch, which the case then removes.
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    commit(workItem.worktree, "one.txt");
+    await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 1);
+    git(repo, "worktree", "remove", "--force", workItem.worktree);
+    git(repo, "branch", "--quiet", "-D", branchOf(workItem));
+    const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
+    // Nor an inspection, nor the work it took, nor who plans and who builds, nor the build's commits: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles` and no `buildCommits`.
+    const { inspection: _inspection, took: _took, roles: _roles, buildCommits: _built, ...read } = workItem;
+    expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
+    expect("inspection" in gone.workItems[0]!).toBe(false);
+    // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.
+    expect(inboxes(c).flatMap((m) => m.workItems).filter((item) => item.commits === null && item.newCommits !== null)).toEqual([]);
+  });
+
+  it("reads a work item with no branch yet at its worktree's HEAD: its commit there, which a tag holds, is one new commit, ahead of the base by one, with the file it changed and no inspection, and no branch is made", async () => {
+    const { c, worktree, lone, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    const before = branches();
+    const read = await c.until(() => c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).find((item) => item.newCommits === 1 && item.inspection !== undefined));
+    expect(read).toMatchObject({
+      branch: null,
+      ownsBranch: false,
+      aheadOfBase: 1,
+      behindBase: 0,
+      newCommits: 1,
+      commits: [{ hash: git(worktree, "rev-parse", "--short", lone).trim(), subject: "add lone.txt" }],
+      changes: { files: 1, added: 1, removed: 0, list: [{ path: "lone.txt", added: 1, removed: 0 }] },
+      inspection: null,
+      // No routing names the directory of a work item with no branch, so every commit counts as the build's.
+      buildCommits: 1,
+    });
+    expect(branches()).toBe(before);
+  });
+
+  /** The first list that carries the work item number 1 with a branch. */
+  const branched = (c: Awaited<ReturnType<typeof client>>) => c.message("inbox", (m) => typeof m.workItems.find((w) => w.id === 1)?.branch === "string").then((m) => m.workItems.find((w) => w.id === 1));
+
+  it("makes the branch owlery/<slug of the title> at a commit made in the worktree of a work item with no branch yet, at the next read, puts the worktree on it, and keeps that Owlery made it", async () => {
+    const { c, made, runDir, worktree } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    const first = commitFile(worktree, "first.txt");
+    expect(await branched(c)).toMatchObject({ branch: "owlery/no-branch-yet", ownsBranch: true });
+    expect(git(worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/no-branch-yet");
+    expect(git(made.repo, "rev-parse", "refs/heads/owlery/no-branch-yet").trim()).toBe(first);
+    const later = await daemon({ runDir, worktreesRoot: made.root });
+    expect((await (await client(later.url)).message("ready")).workItems).toMatchObject([{ branch: "owlery/no-branch-yet", ownsBranch: true }]);
+  });
+
+  it("names the branch it makes after the worktree's folder where the work item's title leaves no slug", async () => {
+    const { c, worktree } = await daemonWithoutBranch(oddTitle, { commitPollMs: 20 });
+    commitFile(worktree, "first.txt");
+    expect((await branched(c))?.branch).toBe(`owlery/${basename(worktree)}`);
+  });
+
+  it("numbers the branch it makes -2 where a local branch bears the name the title gives, and leaves that branch as it was", async () => {
+    const { c, made, worktree } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    git(made.repo, "branch", "--quiet", "owlery/no-branch-yet", "main");
+    const first = commitFile(worktree, "first.txt");
+    expect((await branched(c))?.branch).toBe("owlery/no-branch-yet-2");
+    expect(git(made.repo, "rev-parse", "refs/heads/owlery/no-branch-yet-2").trim()).toBe(first);
+    expect(git(made.repo, "rev-parse", "refs/heads/owlery/no-branch-yet").trim()).toBe(git(made.repo, "rev-parse", "main").trim());
+  });
+
+  it("takes up the branch its worktree's HEAD names, as one Owlery did not make, and makes no branch of its own", async () => {
+    const { c, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    git(worktree, "switch", "--quiet", "-c", "fix/x");
+    expect(await branched(c)).toMatchObject({ branch: "fix/x", ownsBranch: false });
+    expect(branches()).toBe("fix/x\nmain\n");
+  });
+
+  it("takes up the branch its worktree's HEAD names at the base commit, before any commit is made there", async () => {
+    const { c, worktree, branches } = await daemonAtBase(false);
+    git(worktree, "switch", "--quiet", "-c", "fix/x");
+    expect(await branched(c)).toMatchObject({ branch: "fix/x", ownsBranch: false });
+    expect(branches()).toBe("feature\nfix/x\nmain\n");
+  });
+
+  it("makes no branch at the base commit of a work item whose base branch was deleted, though no ref holds that commit then, and makes it at a commit made in the worktree after", async () => {
+    const { c, made, worktree, branches } = await daemonAtBase(true);
+    expect(branches()).toBe("main\n");
+    // A wait that measures time on purpose: a read comes every 20 ms, so it holds a dozen of them.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(branches()).toBe("main\n");
+    expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.map((w) => w.branch) : []))).not.toContainEqual(expect.any(String));
+    const first = commitFile(worktree, "first.txt");
+    expect(await branched(c)).toMatchObject({ branch: "owlery/no-branch-yet", ownsBranch: true });
+    expect(git(made.repo, "rev-parse", "refs/heads/owlery/no-branch-yet").trim()).toBe(first);
+  });
+
+  it("makes no branch while a rebase is under way in the worktree and says why in the log, and makes it at a read after the rebase has ended", async () => {
+    const said = logged();
+    const { c, worktree, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
+    const before = branches();
+    const marker = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge").trim();
+    mkdirSync(marker);
+    commitFile(worktree, "first.txt");
+    await c.until(() => (said.some((line) => line.startsWith("the branch of work item 1 was not made:") && line.includes("cannot switch branch while rebasing")) ? true : undefined));
+    expect(branches()).toBe(before);
+    expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.map((w) => w.branch) : []))).not.toContainEqual(expect.any(String));
+    rmSync(marker, { recursive: true });
+    expect(await branched(c)).toMatchObject({ branch: "owlery/no-branch-yet", ownsBranch: true });
+  });
+
+  it("sends no inbox while the counts stay as they were", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Quiet", kind: "shell", cols: 80, rows: 24 });
+    // A rename gives the work item its branch, so the commit's read makes none and sends no inbox for one.
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    c.messages.length = 0;
+    // A wait that measures time on purpose: ten intervals and more pass within it while the counts stay as they were.
+    await pause(200);
+    commit(workItem.worktree, "one.txt");
+    await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
+    // One for the commit alone, over ten intervals and more.
+    expect(inboxes(c).map((m) => m.workItems[0]?.newCommits)).toEqual([1]);
+  });
+
+  it("gives a work item from before the base commit was recorded no count and no `inspection`, beside one that has them", async () => {
+    const { repo, root, base } = repository();
+    const runDir = join(base, "run");
+    mkdirSync(runDir);
+    const before = await branchedWorktree({ folder: repo, title: "Before", root });
+    const after = await branchedWorktree({ folder: repo, title: "After", root });
+    commit(before.worktree, "before.txt");
+    commit(after.worktree, "after.txt");
+    const { baseCommit: _none, ...old } = before;
+    writeFileSync(join(runDir, "work-items.json"), JSON.stringify([{ id: 1, title: "Before", createdAt: 1, ...old }, { id: 2, title: "After", createdAt: 2, ...after }]));
+    const { url } = await daemon({ runDir, worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    const ready = await c.message("ready");
+    expect(ready.workItems.map((w) => [w.baseCommit, w.newCommits, w.commits?.length ?? null, w.changes?.files ?? null])).toEqual([[null, null, null, null], [after.baseCommit, 1, 1, 1]]);
+    expect(ready.workItems.map((w) => ("inspection" in w ? w.inspection : "none"))).toEqual(["none", null]);
+    commit(after.worktree, "again.txt");
+    const inbox = await c.message("inbox", (m) => m.workItems[1]?.newCommits === 2);
+    expect(inbox.workItems[0]).toMatchObject({ id: 1, baseCommit: null, newCommits: null, commits: null, changes: null });
+    expect("inspection" in inbox.workItems[0]!).toBe(false);
+  });
+});

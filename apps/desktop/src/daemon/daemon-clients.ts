@@ -1,0 +1,353 @@
+// The clients' connection, one subject of the daemon: a client's hello and
+// its token, the greeting and the lists it sends, the read again of what the
+// daemon holds from outside at a hello and at a `readLists`, the person's
+// last look, the adapter's notice, the send to one client and to every
+// client, and the idle exit. The root (`daemon.ts#Daemon`) builds it once,
+// and passes it by name the state it reads that other subjects share and the
+// acts of other subjects it calls (`ClientsUses`). What it alone reads and
+// writes stands here.
+import { timingSafeEqual } from "node:crypto";
+import type { WebSocket } from "ws";
+import { type ClientMessage, type ServerMessage, UNAUTHORIZED } from "../shared/protocol";
+import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
+import type { Repository } from "../shared/protocol-repository";
+import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { WorkItem } from "../shared/protocol-work-item";
+import type { RoleAdapter } from "./adapters/adapter";
+import type { AccountsSubject } from "./daemon-accounts";
+import { type Handlers, dispatch } from "./daemon-handlers";
+import type { MachineSubject } from "./daemon-machine";
+import type { Session } from "./daemon-panes";
+import type { PullRequestSubject } from "./daemon-pull-request";
+import type { ReadsSubject } from "./daemon-reads";
+import type { RepositoriesSubject } from "./daemon-repositories";
+import type { HeadlessSession } from "./daemon-role-sessions";
+import type { RouteSubject } from "./daemon-route";
+import type { WorkItemsSubject } from "./daemon-work-items";
+import type { HoldAwake } from "./keep-awake";
+import type { LastLook } from "./last-look";
+import { type RepositoryStore, setAsideNotice } from "./repositories";
+
+/** The options of the daemon the clients' connection reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface ClientsOptions {
+  token: string;
+  paneKinds: readonly PaneKindInfo[];
+  roleAdapter: RoleAdapter;
+  holdAwake?: HoldAwake;
+  now?: () => number;
+  readyWaitMs?: number;
+  listsWaitMs?: number;
+  helloTimeoutMs?: number;
+  idleExitMs?: number;
+  onIdle?: () => void;
+}
+
+/** The state of the daemon the clients' connection reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface ClientsUses {
+  /** The repositories and their work items. */
+  store: RepositoryStore;
+  /** Each client, with the sessions whose output it receives. */
+  clients: Map<WebSocket, Set<number>>;
+  /** The panes' sessions, by their ids. */
+  sessions: ReadonlyMap<number, Session>;
+  /** The headless sessions, by their ids. */
+  headless: ReadonlyMap<number, HeadlessSession>;
+  /** The work items whose chain is running, by their ids. */
+  chains: ReadonlyMap<number, Promise<void>>;
+  /** The chains that wait for a session of their work item to stop working, each by the check that ends its wait. */
+  idleWaits: ReadonlySet<() => void>;
+  /** The person's last look. */
+  lastLook: LastLook;
+  /** When the watch next reads each work item's open pull request, by the work item's id. */
+  pullRequestDue: Map<number, number>;
+  /** What waits on the watch's next turn. */
+  turnWaits: (() => void)[];
+  /** The handler of each kind of message a client sends after its hello. */
+  handlers: Handlers;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** The acts of other subjects the clients' connection calls, by the name the root holds each subject under. */
+  accountsSubject: Pick<AccountsSubject<Session>, "accountsMessage" | "conversationsOf" | "broadcastAccounts">;
+  machine: Pick<MachineSubject, "readMachineNow" | "machineNow" | "keepAwakeNow" | "settleHold" | "agentsCounted">;
+  route: Pick<RouteSubject, "stageModelsNow">;
+  repositories: Pick<RepositoriesSubject, "repositoryOf">;
+  workItems: Pick<WorkItemsSubject, "workItemOf">;
+  reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
+  pullRequest: Pick<PullRequestSubject, "scheduleWatch">;
+}
+
+export class ClientsSubject {
+  // The clients that said hello and were not yet sent `ready`. Nothing is sent to one before its `ready`, which carries the lists whole.
+  private readonly greeting = new Set<WebSocket>();
+  idleTimer: NodeJS.Timeout | undefined;
+  // What the adapter last said a person should know of its agent, or null where it said nothing or has not answered yet.
+  private agentNotice: string | null = null;
+  // How many times the adapter was asked for its notice. The answer of the last ask is the one kept.
+  private noticeAsks = 0;
+  // What the store did with a `repositories.json` it could not read at the daemon's start, as the sentence a person reads, or null where it read its file or found none. It does not change while the daemon runs.
+  private readonly storeNotice: string | null;
+  // How many times `readOutside` made every watched pull request due at once. A read that began before the latest of them leaves its pull request due.
+  pullRequestAsks = 0;
+
+  private readonly store: ClientsUses["store"];
+  private readonly clients: ClientsUses["clients"];
+  private readonly sessions: ClientsUses["sessions"];
+  private readonly headless: ClientsUses["headless"];
+  private readonly chains: ClientsUses["chains"];
+  private readonly idleWaits: ClientsUses["idleWaits"];
+  private readonly lastLook: ClientsUses["lastLook"];
+  private readonly pullRequestDue: ClientsUses["pullRequestDue"];
+  private readonly turnWaits: ClientsUses["turnWaits"];
+  private readonly handlers: ClientsUses["handlers"];
+  private readonly isClosed: ClientsUses["isClosed"];
+  private readonly accountsSubject: ClientsUses["accountsSubject"];
+  private readonly machine: ClientsUses["machine"];
+  private readonly route: ClientsUses["route"];
+  private readonly repositories: ClientsUses["repositories"];
+  private readonly workItems: ClientsUses["workItems"];
+  private readonly reads: ClientsUses["reads"];
+  private readonly pullRequest: ClientsUses["pullRequest"];
+
+  constructor(private readonly options: ClientsOptions, uses: ClientsUses) {
+    this.store = uses.store;
+    this.clients = uses.clients;
+    this.sessions = uses.sessions;
+    this.headless = uses.headless;
+    this.chains = uses.chains;
+    this.idleWaits = uses.idleWaits;
+    this.lastLook = uses.lastLook;
+    this.pullRequestDue = uses.pullRequestDue;
+    this.turnWaits = uses.turnWaits;
+    this.handlers = uses.handlers;
+    this.isClosed = uses.isClosed;
+    this.accountsSubject = uses.accountsSubject;
+    this.machine = uses.machine;
+    this.route = uses.route;
+    this.repositories = uses.repositories;
+    this.workItems = uses.workItems;
+    this.reads = uses.reads;
+    this.pullRequest = uses.pullRequest;
+    const setAside = this.store.setAside();
+    this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
+  }
+
+  /** Whether the daemon closed (`ClientsUses.isClosed`). */
+  private get closed(): boolean {
+    return this.isClosed();
+  }
+
+  /** The read of the counts under way (`daemon-reads.ts#ReadsSubject.readingCommits`), as the reads hold it at each read. */
+  private get readingCommits(): Promise<void> | undefined {
+    return this.reads.readingCommits;
+  }
+
+  accept(socket: WebSocket): void {
+    let authorized = false;
+    // What the client sent between its hello and its `ready`, in the order it arrived.
+    const early: ClientMessage[] = [];
+    const helloTimer = setTimeout(() => socket.close(UNAUTHORIZED, "unauthorized"), this.options.helloTimeoutMs ?? 2000);
+    socket.on("message", (raw) => {
+      let message: ClientMessage;
+      try {
+        message = JSON.parse(String(raw)) as ClientMessage;
+      } catch {
+        socket.close(UNAUTHORIZED, "unauthorized");
+        return;
+      }
+      if (!authorized) {
+        clearTimeout(helloTimer);
+        if (message.type !== "hello" || !this.tokenMatches(message.token)) {
+          socket.close(UNAUTHORIZED, "unauthorized");
+          return;
+        }
+        authorized = true;
+        this.clients.set(socket, new Set());
+        this.greeting.add(socket);
+        this.checkIdle();
+        void this.greet(socket, early, this.readOutside().commits);
+        return;
+      }
+      if (this.greeting.has(socket)) early.push(message);
+      else dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
+    });
+    socket.on("close", () => {
+      clearTimeout(helloTimer);
+      this.clients.delete(socket);
+      this.greeting.delete(socket);
+      this.checkIdle();
+    });
+    socket.on("error", () => socket.terminate());
+  }
+
+  /**
+   * Reads again what the daemon holds from outside: the one list a client's
+   * hello and a `readLists` both read, so a press reads what a window that
+   * connects reads. It reads the adapter's notice where one stands, makes
+   * every watched pull request due now, and reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`). It
+   * gives that read of git, and what settles once the watch's turn that
+   * reads those pull requests has ended, at once where the watch reads none.
+   */
+  private readOutside(): { commits: Promise<void>; pullRequests: Promise<void> } {
+    // A notice that stands is read again as a window connects and at a `readLists`, so it goes once the person did what it asks. The daemon outlives the app for days, and a notice read once would stay.
+    if (this.agentNotice !== null) void this.readAgentNotice();
+    // Each open pull request is read again at a hello and at a `readLists`, which is when a person looks.
+    this.pullRequestDue.clear();
+    this.pullRequestAsks++;
+    const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
+    this.pullRequest.scheduleWatch();
+    return { commits: this.reads.readCommitsNow(), pullRequests };
+  }
+
+  /**
+   * Answers a hello. The counts of new commits are read from git first
+   * (`commits`, which `readOutside` started), so `ready` carries the commits
+   * that landed while no client was connected and a daemon that just started
+   * sends counts. Where the read takes longer than the wait, `ready` carries
+   * the counts the daemon holds and the read's result follows in an inbox.
+   * What the client sent meanwhile is handled after its `ready`.
+   */
+  private async greet(socket: WebSocket, early: ClientMessage[], commits: Promise<void>): Promise<void> {
+    let waitTimer: NodeJS.Timeout | undefined;
+    const waited = new Promise<void>((resolve) => {
+      waitTimer = setTimeout(resolve, this.options.readyWaitMs ?? 500);
+    });
+    await Promise.race([commits, waited]);
+    clearTimeout(waitTimer);
+    // The client left, or the daemon closed, while the counts were read.
+    if (!this.greeting.delete(socket)) return;
+    // A client that connects reads the load and the free disk as they are now.
+    this.machine.readMachineNow();
+    const machine = this.machine.machineNow();
+    this.send(socket, { type: "ready", ...this.lists(), paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), answersUnknown: true });
+    for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
+  }
+
+  /**
+   * Answers a `readLists`: reads again what a hello reads (`readOutside`),
+   * once the read of git under way has ended, since that read began before
+   * the message arrived. Once git has been read and the watch's reads of the
+   * pull requests have ended, or `listsWaitMs` has passed since they were
+   * asked for, the client that asked is sent the four lists in an `inbox`,
+   * whether or not anything changed, and then `done`. Where a read throws, it
+   * is sent an `error` with the read's sentence and no `inbox`. A client that
+   * left meanwhile is sent nothing.
+   */
+  private async answerReadLists(socket: WebSocket, requestId: number): Promise<void> {
+    let waitTimer: NodeJS.Timeout | undefined;
+    try {
+      // What a read under way throws is not this request's to say: the read that follows reads the same, and says why.
+      await this.readingCommits?.catch(() => undefined);
+      const { commits, pullRequests } = this.readOutside();
+      const waited = new Promise<void>((resolve) => {
+        waitTimer = setTimeout(resolve, this.options.listsWaitMs ?? 5000);
+      });
+      await Promise.all([commits, Promise.race([pullRequests, waited])]);
+    } catch (error) {
+      if (!this.closed && this.clients.has(socket)) this.send(socket, { type: "error", requestId, message: `The work items were not read again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.` });
+      return;
+    } finally {
+      clearTimeout(waitTimer);
+    }
+    if (this.closed || !this.clients.has(socket)) return;
+    this.send(socket, { type: "inbox", ...this.lists() });
+    this.send(socket, { type: "done", requestId });
+  }
+
+  /** Keeps the person's last look at a client's `looked`. */
+  looked(): void {
+    // No client is told: the look reaches a client in its `ready`, and an inbox sent here would redraw every window as one loses focus.
+    try {
+      this.lastLook.record((this.options.now ?? Date.now)(), this.sessionList(), this.workItemList());
+    } catch (error) {
+      // The message has no answer to carry an error, and the look is held in memory whether or not it was written.
+      console.error(`the last look was not written: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Reads again what a hello reads, and answers the client that asked, at its `readLists`. */
+  readLists(socket: WebSocket, message: Extract<ClientMessage, { type: "readLists" }>): void {
+    void this.answerReadLists(socket, message.requestId);
+  }
+
+  private tokenMatches(token: unknown): boolean {
+    if (typeof token !== "string") return false;
+    const given = Buffer.from(token);
+    const expected = Buffer.from(this.options.token);
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  }
+
+  sessionList(): SessionInfo[] {
+    return [...this.sessions.values()].map((s) => s.info);
+  }
+
+  headlessList(): HeadlessInfo[] {
+    return [...this.headless.values()].map((s) => s.info);
+  }
+
+  /** The work items that are not archived, as an `inbox` and a look list them. */
+  private workItemList(): WorkItem[] {
+    return this.store.workItems().filter(({ item }) => item.archivedAt === null).map((held) => this.workItems.workItemOf(held));
+  }
+
+  /** The four lists a `ready` and an `inbox` carry: the sessions, every repository, the work items that are not archived, and the archived ones. */
+  private lists(): { sessions: SessionInfo[]; repositories: Repository[]; workItems: WorkItem[]; archived: WorkItem[] } {
+    return {
+      sessions: this.sessionList(),
+      repositories: this.store.repositories().map((repository) => this.repositories.repositoryOf(repository)),
+      workItems: this.workItemList(),
+      archived: this.store.workItems().filter(({ item }) => item.archivedAt !== null).map((held) => this.workItems.workItemOf(held)),
+    };
+  }
+
+  /** Sends every client the whole of the four lists, after one of them changed. */
+  broadcastInbox(): void {
+    this.broadcast({ type: "inbox", ...this.lists() });
+    // Every change of a pane's `alive` or `state` ends here.
+    this.machine.settleHold();
+    this.machine.agentsCounted();
+    for (const ask of [...this.idleWaits]) ask();
+  }
+
+  /**
+   * Asks the adapter what a person should know of its agent, and tells every
+   * client where the answer differs from the one the daemon holds. A client
+   * that has not been sent its `ready` yet reads the answer there. Where the
+   * adapter was asked again meanwhile, this answer is dropped: the later
+   * ask's is the newer reading. The notice waits on the adapter's lookup,
+   * which finds System default's folder, so where that changed where
+   * System default keeps its conversations, every client is sent the
+   * accounts again.
+   */
+  async readAgentNotice(): Promise<void> {
+    const ask = ++this.noticeAsks;
+    const before = this.accountsSubject.conversationsOf(SYSTEM_DEFAULT_ID);
+    const notice = await this.options.roleAdapter.notice();
+    // A window told no place for System default before the lookup answered is told it now.
+    if (this.accountsSubject.conversationsOf(SYSTEM_DEFAULT_ID) !== before) this.accountsSubject.broadcastAccounts();
+    if (ask !== this.noticeAsks || notice === this.agentNotice) return;
+    this.agentNotice = notice;
+    this.broadcast({ type: "agentNotice", notice });
+  }
+
+  send(socket: WebSocket, message: ServerMessage): void {
+    socket.send(JSON.stringify(message));
+  }
+
+  broadcast(message: ServerMessage): void {
+    const text = JSON.stringify(message);
+    for (const client of this.clients.keys()) if (!this.greeting.has(client)) client.send(text);
+  }
+
+  sendOutput(id: number, data: string): void {
+    const text = JSON.stringify({ type: "output", id, data } satisfies ServerMessage);
+    for (const [client, sessions] of this.clients) if (sessions.has(id)) client.send(text);
+  }
+
+  checkIdle(): void {
+    clearTimeout(this.idleTimer);
+    // A running chain keeps the daemon between two stages too, when no session of it works.
+    const busy = this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working") || this.chains.size > 0;
+    if (busy || !this.options.onIdle) return;
+    this.idleTimer = setTimeout(() => this.options.onIdle?.(), this.options.idleExitMs ?? 60_000);
+  }
+}

@@ -1,0 +1,298 @@
+// layer: app
+// The built app's role bundle and the built app's notices: the bundle a build
+// writes at dist/bundle, what the built daemon launches a role session and a
+// Claude Code pane on the Owl Chain with, and what the window's status line
+// says of an old CLI and of a repositories file the daemon kept. Each case
+// builds the app, or starts the built daemon or the built app. The bundle's
+// text in the tree stands in `role-bundle.test.ts`.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
+import { rulesText } from "../src/daemon/adapters/claude-roles";
+import { paneHead } from "../src/daemon/pane-chain";
+import { loadWorkflow, stageFor } from "../src/daemon/workflow";
+import type { ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import { ROLE_STAGES } from "../src/shared/protocol-roles";
+import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
+import { parkedOnAQuestion } from "./chain-roles";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+
+const APP_DIR = join(__dirname, "..");
+const BUNDLE = join(APP_DIR, "role-bundle");
+
+/** Every file under a folder, by its path from the folder, sorted. */
+function filesOf(folder: string): string[] {
+  const found: string[] = [];
+  const walk = (at: string): void => {
+    for (const name of readdirSync(at)) {
+      const path = join(at, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else found.push(relative(folder, path));
+    }
+  };
+  walk(folder);
+  return found.sort();
+}
+
+describe("the built app's role bundle", () => {
+  const cleanups: (() => Promise<void> | void)[] = [];
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  });
+
+  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model", { timeout: 30_000 }, () => {
+    // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
+    // The case makes two whole builds, so it carries a bound of its own: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    buildInto(folder);
+    const built = join(folder, "bundle");
+    // A file the tree's bundle holds no more: a build replaces the folder whole, so a session never loads it.
+    mkdirSync(join(built, "hooks"), { recursive: true });
+    writeFileSync(join(built, "hooks", "session-start.json"), "{}\n");
+    buildInto(folder);
+    const files = filesOf(BUNDLE);
+    expect(filesOf(built)).toEqual(files);
+    // A pane's session may start a stage's subagent with no model, so the built definition names the stage's model.
+    const modelled = new Map(ROLE_STAGES.flatMap((pair) => {
+      const stage = stageFor(loadWorkflow(BUNDLE), pair);
+      return stage.model === null ? [] : [[stage.agent, stage.model] as const];
+    }));
+    expect([...modelled]).toEqual([
+      ["agents/framer.md", "opus"],
+      ["agents/crafter.md", "opus"],
+      ["agents/proofer.md", "opus"],
+      ["agents/inspector.md", "opus"],
+      ["agents/orchestrator.md", "opus"],
+    ]);
+    for (const file of files) {
+      const model = modelled.get(file);
+      if (model === undefined) expect(readFileSync(join(built, file)).equals(readFileSync(join(BUNDLE, file))), file).toBe(true);
+      else expect(readFileSync(join(built, file), "utf8"), file).toBe(readFileSync(join(BUNDLE, file), "utf8").replace(/^(---\n[\s\S]*?)\n---\n/u, `$1\nmodel: ${model}\n---\n`));
+    }
+    // The built bundle is one the loader reads, as the built daemon loads it at its start.
+    expect(stageFor(loadWorkflow(built), { role: "inspector", stage: "inspection" }).model).toBe("opus");
+  });
+
+  /** A stand-in of the case's own (`stand-ins.ts#standIn`), in the temporary repository's folder. */
+  const script = (made: { base: string }, name: string, body: string): string => {
+    return standIn(join(made.base, name), body);
+  };
+
+  /** Starts the built daemon with a run folder of the case's own, into which `writeRun` writes before the start where it is given, and `shell` as the person's shell, and gives the run folder, a way to send it a message, and a wait for one of its messages. */
+  async function builtDaemon(made: { base: string; root: string }, shell: string, writeRun?: (runDir: string) => void) {
+    const runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-role-run-")));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    writeRun?.(runDir);
+    const daemon = spawn(process.execPath, [join(APP_DIR, "dist", "daemon.js")], {
+      env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
+      stdio: "ignore",
+    });
+    const pid = daemon.pid!;
+    cleanups.push(async () => {
+      if (alive(pid)) process.kill(pid, "SIGTERM");
+      for (const left of await untilGone([pid], 5_000)) process.kill(left, "SIGKILL");
+    });
+    const discovery = join(runDir, "daemon.json");
+    const end = Date.now() + 10_000;
+    while (!existsSync(discovery) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    const { port, token } = JSON.parse(readFileSync(discovery, "utf8")) as { port: number; token: string };
+
+    const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+    cleanups.push(() => socket.close());
+    const messages: ServerMessage[] = [];
+    socket.on("message", (raw) => messages.push(JSON.parse(String(raw)) as ServerMessage));
+    await new Promise<void>((resolve, reject) => {
+      socket.once("open", () => resolve());
+      socket.once("error", reject);
+    });
+    const message = async <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true): Promise<Extract<ServerMessage, { type: K }>> => {
+      const until = Date.now() + 10_000;
+      for (;;) {
+        const found = messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>));
+        if (found) return found;
+        if (Date.now() > until) throw new Error(`no ${type}; got ${JSON.stringify(messages)}`);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    };
+    socket.send(JSON.stringify({ type: "hello", token }));
+    await message("ready");
+    return { runDir, message, send: (sent: object) => socket.send(JSON.stringify(sent)) };
+  }
+
+  it("is what the built daemon launches a role with: the bundle beside its script, and a rules file it writes into its run folder", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    // A repository with a place for work records, and a work item stored parked on one question, whose answer has the daemon resume its chain at round 1, the proofer's.
+    for (const [path, text] of [
+      ["agentory/README.md", `${MARKER}\n`],
+      ["agentory/config.json", '{ "Broad gate": "true" }\n'],
+    ] as const) {
+      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+      writeFileSync(join(made.repo, path), text);
+    }
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
+    const { stored, questionId } = await parkedOnAQuestion({ repo: made.repo, root: made.root, id: 1, title: "Reviewed", workItem: "1795396360-reviewed", asks: "Which base does the work merge into?", at: Date.now() - 60_000 });
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60_000, groups: [], workItems: [stored] };
+    // Stands for the CLI: records a session's arguments, then prints the first line of a session that holds the bundle's agents, and a result.
+    // The daemon also runs it at its start, to read its version, and that run records nothing.
+    const cli = script(
+      made,
+      "cli",
+      [
+        `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`,
+        `for a in "$@"; do printf '%s\\n' "$a"; done > '${made.base}/args'`,
+        `echo '{"type":"system","subtype":"init","claude_code_version":"2.1.330","agents":["claude","owlery:crafter","owlery:proofer","owlery:inspector"]}'`,
+        `echo '{"type":"result","is_error":false,"result":"read","total_cost_usd":0}'`,
+        // It exits at the end of its input, which the daemon ends once the result has arrived.
+        "cat > /dev/null",
+      ].join("\n"),
+    );
+    // Stands for the login shell: it names the CLI and ends.
+    const shell = script(made, "shell", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    const { runDir, message, send } = await builtDaemon(made, shell, (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] })));
+    send({ type: "answerQuestions", requestId: 1, workItemId: stored.id, answers: [{ questionId, answer: "main" }] });
+    const role = { role: "proofer", stage: "round" } as const;
+    const { headless } = await message("headless", (m) => m.headless.state === "finished" || m.headless.state === "failed");
+    expect([headless.state, headless.answer, headless.error, headless.role]).toEqual(["finished", "read", null, role]);
+
+    const bundleDir = join(APP_DIR, "dist", "bundle");
+    const rulesFile = join(runDir, "roles", "proofer-round.md");
+    // The proofer's commands write in the scratch folder the daemon made for the session, the last folder of the launch, are refused the worktree, the repository's git folder and the bundle, and read nothing of the run folder but that scratch folder.
+    const args = readFileSync(join(made.base, "args"), "utf8").split("\n").slice(0, -1);
+    const scratch = args.at(-1) ?? "";
+    expect(dirname(scratch)).toBe(join(realpathSync(runDir), "scratch"));
+    expect(basename(scratch)).toMatch(new RegExp(`^${String(headless.id)}-[A-Za-z0-9]{6}$`, "u"));
+    // The round's stage names the shipped model, and the run folder holds no person's default, so the launch names opus.
+    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
+    // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
+    expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
+    expect(readFileSync(rulesFile, "utf8")).toContain("the retired numbers are 8, 16 and 20");
+  }, 30_000);
+
+  it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    // A repository on the Owl Chain, with a place for work records.
+    for (const [path, text] of [
+      [".github/workflows/owlery-inspection.yml", "name: inspection\n"],
+      ["agentory/README.md", `${MARKER}\n`],
+      ["agentory/config.json", '{ "Mode": "shared", "Broad gate": "true" }\n'],
+    ] as const) {
+      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+      writeFileSync(join(made.repo, path), text);
+    }
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the check and the records place");
+    // The branch the work item checks out, so the chain command finds one at the pane's start: a work item with no branch yet has none until its first commit.
+    git(made.repo, "branch", "--quiet", "carried");
+    // Stands for the login shell and for the pane's shell. Asked for a Claude Code pane's command, and for no other the daemon runs through a shell, it runs no `claude`: it asks the chain command its environment names for the step owed, as a pane's session would, and writes the answer after the command it was given.
+    const out = join(made.base, "pane.txt");
+    const shell = script(
+      made,
+      "shell",
+      [
+        `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then { printf '%s\\n' "$4"; printf 'chain=%s base=%s node=%s\\n' "$OWLERY_CHAIN" "$OWLERY_BASE" "\${ELECTRON_RUN_AS_NODE-unset}"; "$OWLERY_CHAIN" owed; printf 'exit=%s\\n' "$?"; } > '${out}.partial' 2>&1; mv '${out}.partial' '${out}'; exit 0; fi`,
+        `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '/usr/bin/false' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`,
+      ].join("\n"),
+    );
+    const { runDir, message, send } = await builtDaemon(made, shell);
+    send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Carried", branch: "carried", kind: "claude", cols: 80, rows: 24 });
+    await message("workItemCreated");
+    const end = Date.now() + 10_000;
+    while (!existsSync(out) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+
+    const built = join(APP_DIR, "dist");
+    const launcher = join(runDir, "owl-chain");
+    expect(readFileSync(out, "utf8").split("\n")).toEqual([
+      `exec claude --settings '${join(runDir, "claude-hooks.json")}' --plugin-dir '${join(built, "bundle")}' --append-system-prompt-file '${join(runDir, "pane-head.md")}'`,
+      // The pane's environment holds nothing that makes Electron run as Node, and the launcher gives it to the command's process alone.
+      `chain=${launcher} base=main node=unset`,
+      // No directory of the records names the branch yet, so the built command, run by Electron's Node, owes the start.
+      '{"step":"start"}',
+      "exit=0",
+      "",
+    ]);
+    expect(readFileSync(join(runDir, "pane-head.md"), "utf8")).toBe(paneHead());
+    expect(readFileSync(launcher, "utf8")).toContain(` '${join(built, "chain.js")}' "$@"`);
+  }, 30_000);
+});
+
+// The window's status line against the daemon the app starts, whose adapter finds a stand-in for the CLI through a stand-in for the login shell.
+describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
+  it("says in the status line that the CLI the daemon found is older than the oldest version checked, says it again in a page loaded anew, and shows the daemon's state once the CLI is a checked version", async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-old-cli-")));
+    const script = (name: string, body: string): string => {
+      return standIn(join(folder, name), body);
+    };
+    const version = join(folder, "version");
+    const hold = join(folder, "hold");
+    writeFileSync(version, "2.1.300 (Claude Code)\n");
+    // Stands for the CLI: asked for its version, it reads the file's, and prints what it read once no file holds it back. A read that began before the case rewrote the file prints the old version, and one that began after it is held. A held one also ends once this script is gone, with the folder of a case that failed.
+    const cli = script("cli", `[ "$*" = "--version" ] || exit 1\nread=$(cat '${version}')\nwhile [ -e '${hold}' ] && [ -e "$0" ]; do sleep 0.05; done\nprintf '%s\\n' "$read"`);
+    // Stands for the login shell: it names the CLI and ends.
+    const shell = script("shell", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    const old = versionNotice("2.1.300 (Claude Code)");
+    expect(old).toBe(`Claude Code 2.1.300 is older than 2.1.329, the oldest version Owlery's role sessions were checked on. Run "claude update" in a terminal.`);
+    /** What the status line says, and whether it is drawn as a notice. */
+    const status = (): Promise<{ text: string; notice: boolean }> => app.evaluate(`({ text: document.getElementById("status").textContent, notice: document.getElementById("status").classList.contains("notice") })`);
+    const app = await BuiltApp.start({ SHELL: shell });
+    let left: number[];
+    try {
+      // The daemon read the version at its start, in the background: the sentence arrives in `ready` or in the message that follows it.
+      await app.until(`document.getElementById("status")?.textContent === ${JSON.stringify(old)}`, "the notice of the old CLI");
+      expect(await status()).toEqual({ text: old, notice: true });
+
+      // The person updates. The daemon reads the version again as a window connects, and that read is held here, so the page loaded anew has the sentence from the daemon's `ready` alone.
+      // The hold stands before the new version does, and the new version is put in place whole, so a read under way prints the old version and a later one is held.
+      writeFileSync(hold, "");
+      writeFileSync(`${version}.next`, "2.1.329 (Claude Code)\n");
+      renameSync(`${version}.next`, version);
+      await app.evaluate(`window.__beforeReload = true`);
+      await app.cdp("Page.reload");
+      await app.until(`window.__beforeReload === undefined && document.getElementById("status")?.textContent === ${JSON.stringify(old)}`, "the notice in the page loaded anew").catch(async (error: unknown) => {
+        // What the status line held, and in which page, tells a notice that went before the reload from a page that never loaded anew.
+        const seen = await app.evaluate<{ text: string | null; anew: boolean }>(`({ text: document.getElementById("status")?.textContent ?? null, anew: window.__beforeReload === undefined })`).catch(() => null);
+        throw seen === null ? error : new Error(`${(error as Error).message}; the status line said ${JSON.stringify(seen.text)} in ${seen.anew ? "the page loaded anew" : "the page from before the reload"}`);
+      });
+      expect(await status()).toEqual({ text: old, notice: true });
+
+      // The read ends, and the daemon tells the window that the notice went.
+      rmSync(hold);
+      await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state once the CLI is a checked version");
+      expect(await status()).toEqual({ text: "Daemon running, no agent", notice: false });
+    } finally {
+      rmSync(hold, { force: true });
+      left = await app.stop();
+      rmSync(folder, { recursive: true, force: true });
+    }
+    expect(left).toEqual([]);
+  });
+});
+
+// The window's status line against the daemon the app starts on a run folder whose `repositories.json` holds no JSON.
+describe("the built app's notice of a kept repositories file", { timeout: 120_000 }, () => {
+  it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` it could not read", async () => {
+    // The login shell names no CLI, so the person's own Claude Code is not read.
+    const app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), "{ not json", { mode: 0o600 }) });
+    let left: number[];
+    try {
+      // The stamp is the daemon's own clock, so the sentence is matched up to the kept file's name and from its end.
+      const opening = `Owlery could not read its list of repositories, so it kept the file as ${join(app.userData, "run", "repositories-unread-")}`;
+      const closing = ".json and started with none. Nothing in that file was changed.";
+      await app.until(`document.getElementById("status")?.textContent?.startsWith(${JSON.stringify(opening)}) === true`, "the notice of the kept file");
+      const said = await app.evaluate(`({ notice: document.getElementById("status").classList.contains("notice"), closing: document.getElementById("status").textContent.endsWith(${JSON.stringify(closing)}) })`);
+      expect(said).toEqual({ notice: true, closing: true });
+    } finally {
+      left = await app.stop();
+    }
+    expect(left).toEqual([]);
+  });
+});

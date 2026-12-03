@@ -17,8 +17,10 @@ notice, each refusal and notice at its 1-based line:
 
   refused   a line of a block that is not a field of its kind, a key over
             its count, a second key of a pair the kind holds one of, a
-            value that does not match its key's shape whole, a blank line,
-            and a block lacking a key it holds one of (at its opener) or
+            line of a key a block holds any number of that stands out of its
+            place in the kind's order or names a value a line of the block
+            already named, a value that does not match its key's shape
+            whole, a blank line, and a block lacking a key it holds one of (at its opener) or
             opening with no kind's key: the block is read no further and
             is not returned. Outside every block: a fence that never closes,
             at its opener, since a renderer hides every line after it; a
@@ -73,16 +75,18 @@ OPENER = FENCE + INFO
 FENCE_RUN = re.compile(r"`{3,}|~{3,}")
 COMMENT_OPENER = "<" + "!--"
 
-ONE, AT_MOST_ONE = "one", "at most one"
+ONE, AT_MOST_ONE, ANY = "one", "at most one", "any number"
 
 # The keys, each spelt as a line opens with it.
 TARGET = "target:"
 ORIGINAL = "original:"
 SEVERITY = "severity:"
+KIND = "kind:"
 LOCATION = "location:"
 EVIDENCE = "evidence:"
 REGRESSION = "regression:"
 REOPENS = "reopens:"
+RECURS = "recurs:"
 VERDICT = "verdict:"
 ANSWER = "answer:"
 CONFIRMS = "confirms:"
@@ -99,6 +103,18 @@ RUN = "run:"
 CLEARED = "cleared"
 WITHHELD = "withheld"
 UNDECIDED = "undecided"
+
+# The six values of a finding's `kind:` line, each spelt as the line holds it:
+# which of a round's reads found the finding. AgenticSeal 0.45.0's reader
+# takes the same six, so a record its gate reads, this check reads.
+FINDING_KINDS = (
+    "promise not shown",
+    "handover mismatch",
+    "decision changed",
+    "frame gap",
+    "unforeseen defect",
+    "acted-on record",
+)
 
 COMMIT = r"[0-9a-f]{7,40}"
 # A session's id as a verdict block names it: one word that holds no comma.
@@ -136,10 +152,19 @@ class Kind:
         return f"Kind({self.name!r})"
 
 
-# The kinds. `verdict:` takes no `open`: a finding with no close block is
+# The kinds. A verdict block's `confirms:` lines name each finding of the
+# last round record whose close the inspector read in place of a verifying
+# round: any number of them, none among them, between the `original:` line
+# and the `Verdict:` line, whatever the verdict reads, each naming a finding
+# once. `chain_check.py#records` reads them. `verdict:` takes no `open`: a finding with no close block is
 # open. A finding's `severity:` and `evidence:` and a close's `answer:` take
 # any text, and the last two may be left out: no script decides on their
-# values.
+# values. A finding's `kind:` takes one of `FINDING_KINDS` and may be left
+# out, since a record written before the line holds none; no script decides
+# on which value it holds. A finding's `recurs:` names the earlier finding
+# whose unit it stands in, may be left out, and may stand beside either
+# reference of the pair: it closes nothing, so `chain_check.py#channel`
+# does not read it, and this reader takes its shape alone.
 ORIGINAL_SPEC = Spec(
     rf"(?P<commit>{COMMIT})",
     AT_MOST_ONE,
@@ -161,6 +186,13 @@ FINDING_BLOCK = Kind(
     "finding",
     {
         SEVERITY: Spec(r".*", ONE, "a severity is words after the key"),
+        KIND: Spec(
+            "|".join(re.escape(value) for value in FINDING_KINDS),
+            AT_MOST_ONE,
+            "a kind is one of "
+            + ", ".join(f"`{value}`" for value in FINDING_KINDS[:-1])
+            + f" or `{FINDING_KINDS[-1]}`, written exactly so",
+        ),
         LOCATION: Spec(
             rf"{PATH}{SPAN}`(?:, {PATH}{SPAN}`)*",
             ONE,
@@ -177,6 +209,12 @@ FINDING_BLOCK = Kind(
             r"round-(?P<round>[1-9][0-9]*)#(?P<finding>[1-9][0-9]*)",
             AT_MOST_ONE,
             "a reopened close is a finding's, so the reference is `round-<N>#<n>`",
+        ),
+        RECURS: Spec(
+            r"round-(?P<round>[1-9][0-9]*)#(?P<finding>[1-9][0-9]*)",
+            AT_MOST_ONE,
+            "it names the earlier finding whose unit this one stands in, so the "
+            "reference is `round-<N>#<n>`",
         ),
     },
     one_of=((REGRESSION, REOPENS),),
@@ -220,6 +258,12 @@ VERDICT_BLOCK = Kind(
             "it names the audited commit as `<sha> against <base>`, each one word",
         ),
         ORIGINAL: ORIGINAL_SPEC,
+        CONFIRMS: Spec(
+            r"round-(?P<round>[1-9][0-9]*)#(?P<finding>[1-9][0-9]*)",
+            ANY,
+            "it is `round-<N>#<n>`, the finding of the last round record whose "
+            "close the inspector confirmed",
+        ),
         INSPECTION_VERDICT: Spec(
             rf"{CLEARED}|{WITHHELD} reason: \S.*|{UNDECIDED} question: \S.*",
             ONE,
@@ -311,6 +355,8 @@ NOT_A_FIELD = (
     "written `<key>: <value>`"
 )
 TWICE = "a second `{key}` line: a {kind} block holds one"
+SAME = "a second `{key}` line naming `{value}`: a {kind} block names each once"
+PLACE = "`{line}` stands after `{other}`: a {kind} block holds {order}, in that order"
 ONE_OF = "`{key}` beside `{other}`: a {kind} block holds one of the two"
 SHAPE = "`{line}` does not read whole as `{key} <value>`: {says}"
 MISSING = "the {kind} block holds no `{key}` line, and it holds one"
@@ -320,6 +366,8 @@ NEAR = (
     "`iadd` alone on the line"
 )
 
+# A block's `fields` map each key it holds to its `Field`, and a key the kind
+# holds any number of to the list of its `Field`s, in line order.
 Field = collections.namedtuple("Field", "value line match")
 Block = collections.namedtuple("Block", "kind line end fields")
 Read = collections.namedtuple("Read", "blocks refusals notices")
@@ -348,6 +396,7 @@ def _block(lines, first, last, kinds):
     if kind is None:
         return None, (first + 2, NO_KIND.format(line=head, openers=openers))
     got = {}
+    order = list(kind.keys)
     for index in range(first + 1, last):
         line, number = lines[index], index + 1
         if not line.strip():
@@ -359,20 +408,43 @@ def _block(lines, first, last, kinds):
                 number,
                 NOT_A_FIELD.format(line=line, kind=kind.name, keys=keys),
             )
-        if key in got:
+        spec = kind.keys[key]
+        if key in got and spec.many != ANY:
             return None, (number, TWICE.format(key=key, kind=kind.name))
         for pair in kind.one_of:
             other = next((k for k in pair if k != key and k in got), None)
             if key in pair and other:
                 said = ONE_OF.format(key=key, other=other, kind=kind.name)
                 return None, (number, said)
-        spec = kind.keys[key]
+        # A key a block holds any number of stands in its place in the kind's
+        # order, so a line of it read after a later key, or a key read after
+        # a line of a later one, is refused.
+        later = next(
+            (
+                k
+                for k in got
+                if order.index(k) > order.index(key)
+                and ANY in (spec.many, kind.keys[k].many)
+            ),
+            None,
+        )
+        if later:
+            said = PLACE.format(
+                line=line, other=later, kind=kind.name, order=_listed(order)
+            )
+            return None, (number, said)
         value = line[len(key) + 1 :]
         match = spec.shape.fullmatch(value)
         if match is None:
             said = SHAPE.format(line=line, key=key, says=spec.says)
             return None, (number, said)
-        got[key] = Field(value, number, match)
+        if spec.many != ANY:
+            got[key] = Field(value, number, match)
+            continue
+        if any(field.value == value for field in got.get(key, ())):
+            said = SAME.format(key=key, value=value, kind=kind.name)
+            return None, (number, said)
+        got.setdefault(key, []).append(Field(value, number, match))
     for key, spec in kind.keys.items():
         if spec.many == ONE and key not in got:
             return None, (first + 1, MISSING.format(kind=kind.name, key=key))
@@ -427,6 +499,16 @@ def assemble(pairs, kinds):
     if refused:
         raise ValueError(refused[0][1])
     return text
+
+
+def lines(block, key):
+    """The `Field`s of BLOCK's KEY in line order: one for a key held once,
+    each for a key held any number of, none for a key the block holds none
+    of."""
+    got = block.fields.get(key)
+    if got is None:
+        return []
+    return got if isinstance(got, list) else [got]
 
 
 def verdict_word(block):

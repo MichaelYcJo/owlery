@@ -57,8 +57,8 @@ PARITY_CONFIG = "parity.json"
 # test. A directory of this name is not the opt-out — see `home_at()` below.
 SCRATCH = "agentic-scratch"
 # The first line of the `README.md` Owlery's setup writes into every root
-# (`apps/desktop/src/shared/protocol.ts#MARKER`): an `agentory/` is the
-# records root only where its `README.md` opens with this line.
+# (`apps/desktop/src/shared/protocol-repository.ts#MARKER`): an `agentory/`
+# is the records root only where its `README.md` opens with this line.
 MARKER = "# What IADD keeps in agentory/"
 README = "README.md"
 

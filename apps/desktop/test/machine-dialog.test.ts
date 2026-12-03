@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
-import { MARKER } from "../src/daemon/records-place";
-import { deleteSays } from "../src/renderer/view";
-import { atRestAfterFailure, BuiltApp } from "./built-app";
-import { parkedOnAQuestion } from "./chain-run";
+import { deleteSays } from "../src/renderer/view/removal";
+import { MARKER } from "../src/shared/protocol-repository";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
 /** What the Machine dialog shows of each cap: its name, its field, its default's sentence, and whether "Use the default" is offered. */
@@ -53,11 +53,11 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
     app = await BuiltApp.start({ SHELL: "/usr/bin/true" });
     await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
-  });
+  }, 120_000);
 
   afterAll(async () => {
     expect(await app.stop()).toEqual([]);
-  });
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -261,12 +261,12 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
       { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] })) },
     );
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
-  });
+  }, 120_000);
 
   afterAll(async () => {
     expect(await app?.stop()).toEqual([]);
     made?.remove();
-  });
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
@@ -365,12 +365,12 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
       },
     );
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
-  });
+  }, 120_000);
 
   afterAll(async () => {
     expect(await app?.stop()).toEqual([]);
     made?.remove();
-  });
+  }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));

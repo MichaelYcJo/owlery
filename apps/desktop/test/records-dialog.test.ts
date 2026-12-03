@@ -14,8 +14,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { MARKER, moveSubject, SUBJECT, workflowText } from "../src/daemon/records-place";
-import { atRestAfterFailure, BuiltApp } from "./built-app";
+import { moveSubject, SUBJECT, workflowText } from "../src/daemon/records-place";
+import { MARKER } from "../src/shared/protocol-repository";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
 
 describe("the dialog of the records place in the built app", { timeout: 60_000 }, () => {
@@ -52,7 +53,7 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
     made?.remove();
     pinned?.remove();
     moved?.remove();
-  }, 30_000);
+  }, STOP_MS);
 
   it("opens when a repository with no place for records is registered: it says what is out of scope and shows the plan before anything is written, Set up and commit makes the one commit, and the repository's menu then shows what the repository holds, with no button to commit", async () => {
     const before = git(made.repo, "rev-parse", "HEAD").trim();

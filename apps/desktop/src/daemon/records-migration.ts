@@ -20,12 +20,16 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { ROUTING_FILE, declaredBranch } from "./decision-record";
-import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, gfmLines, read, walk } from "./record-blocks";
-import { MARKER, ROOT, WORKFLOW, git, heavyCommandsIn, rootOf, workflowText } from "./records-place";
+import { MARKER, ROOT } from "../shared/protocol-repository";
+import { ROUTING_FILE } from "./decision-record";
+import { RECORD_KINDS } from "./decision-record-text";
+import { gfmLines, walk } from "./markdown-walk";
+import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, read } from "./record-blocks";
+import { WORKFLOW, git, heavyCommandsIn, rootOf, workflowText } from "./records-place";
 import { repositoryFileText } from "./repository-file";
+import { declaredBranch } from "./routing-declaration";
 import { OWL_CHAIN } from "./workflow";
-import { commitRunner } from "./worktrees";
+import { commitRunner } from "./worktree-stands";
 
 /** The first line of the `README.md` of a records root in the earlier form, which the AgenticSeal plugin wrote. */
 export const EARLIER_MARKER = "# What AgenticSeal maintains in seal/";
@@ -70,7 +74,7 @@ const EARLIER_VERDICT: Kind = (() => {
 function blockKinds(path: string): { earlier: readonly Kind[]; now: readonly Kind[] } | null {
   if (path === EARLIER_INSPECTION) return { earlier: [EARLIER_VERDICT], now: [VERDICT_BLOCK] };
   if (path === "trail/gate.md") return { earlier: [RUN_BLOCK], now: [RUN_BLOCK] };
-  if (path === "decisions.md") return { earlier: [DECISION_BLOCK, QUESTION_BLOCK], now: [DECISION_BLOCK, QUESTION_BLOCK] };
+  if (path === "decisions.md") return { earlier: [DECISION_BLOCK, QUESTION_BLOCK], now: RECORD_KINDS };
   if (dirname(path) === "trail/rounds" && ROUND.test(basename(path))) return { earlier: ROUND_RECORD, now: [ROUND_BLOCK, FINDING_BLOCK, CLOSE_BLOCK, CONFIRMATION_BLOCK] };
   return null;
 }
@@ -170,7 +174,7 @@ export function earlierRecordsSays(worktree: string, branch: string | null): str
 // it with the earlier spellings rewritten and every other byte as it stood,
 // each line's own end among them.
 
-/** The text as its lines and the ends between them: the even entries are the lines, as `record-blocks.ts#gfmLines` gives them, and each odd entry the end that follows the line before it. */
+/** The text as its lines and the ends between them: the even entries are the lines, as `markdown-walk.ts#gfmLines` gives them, and each odd entry the end that follows the line before it. */
 function parts(text: string): string[] {
   return text.split(/(\r\n|\r|\n)/u);
 }

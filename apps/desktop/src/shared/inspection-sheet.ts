@@ -13,26 +13,56 @@
 // and the round of the chain's stage it is for, and never by the order or
 // the time of the entries. A converted cost is never added to a charged one.
 //
+// A stage line is drawn from a ledger entry, and also from each stage the
+// records say ran (`BackRecords.left`) that no entry names, which ran outside
+// the daemon: a pane's chain writes the records and no entry. An entry
+// matches a stage of the records where their kinds are equal and the
+// stage's round is null or the entry's, and its line names the records that
+// stage left. Such a line of the records alone carries no cost and enters no
+// sum and no table of the pull request's body.
+//
 // It reads no file and no clock, and imports nothing of the daemon or the
 // renderer. A text holds a commit, a path or a name between backticks,
 // which the body writes as Markdown and the window draws as code.
-import { type BackFinding, type BackRound, type ChainStageKind, type LedgerEntry, type BackRecords, type Usage } from "./protocol";
+import type { BackFinding, BackRound, BackRecords } from "./protocol-back-records";
+import type { ChainStageKind } from "./protocol-chain";
+import type { LedgerEntry, Usage } from "./protocol-ledger";
 
 /** The words over the cells of a stage's line, in the window's back and in the table of the pull request's body alike. */
 export const STAGE_COLUMNS = ["Stage", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost"] as const;
 
-/** A stage's cost: its amount with whether it is converted, `none` where the stage reported no cost, or null for a stage that is no agent's turn. */
+/** A stage's cost: its amount with whether it is converted, `none` where the stage reported no cost, or null for a stage that is no agent's turn and for one that ran outside the daemon. */
 export type StageCost = { amount: string; converted: boolean } | "none" | null;
 
-/** One stage's line: its name, how it ended where it did not finish by itself, whether it failed, the time from its start to its end, the tokens its models used, summed, and its cost. */
+/**
+ * One stage's line: its name, how it ended where it did not finish by
+ * itself, whether it failed, the time from its start to its end, the tokens
+ * its models used, summed, and its cost; then its kind and round, the
+ * commit it read, the session that ran it, what its launch was given, the
+ * records it left by their paths from the work item's directory, and
+ * whether it ran outside the daemon, so that the records alone name it.
+ */
 export interface StageLine {
   name: string;
   ended: string | null;
   failed: boolean;
-  time: string;
+  /** Null for a stage that ran outside the daemon, whose times no entry holds. */
+  time: string | null;
   /** Null where the stage reported no usage or no model. A count no model reported reads `none`. */
   tokens: { input: string; output: string; cacheRead: string; cacheWritten: string } | null;
   cost: StageCost;
+  kind: ChainStageKind;
+  /** The entry's round, or the round of the records' stage, 0 where one file holds every run of its kind. */
+  round: number;
+  /** The commit the stage read: for a round, the commit its record's `target:` names, or else the entry's head; for a stage whose one record holds every run of its kind, the gate and the inspection, the entry's head, or else the commit the record's newest run names; for every other stage the entry's head; and null where neither names one. */
+  read: string | null;
+  /** The session's own id, the name of the account it ran under and the model it was launched on, as its entry names them, or null where the entry names no session. */
+  session: { id: string; account: string | null; model: string | null } | null;
+  given: LedgerEntry["given"];
+  /** The paths of the records the stage left, from the work item's directory, or none where the records name no stage of its kind and round. */
+  record: string[];
+  /** Whether the records alone name the stage, which no entry of the ledger names. */
+  outside: boolean;
 }
 
 /** One finding's line: its number, its symptom, its severity, each place as `path:line`, its close, whether it is open, and the earlier finding or round it names. */
@@ -63,8 +93,10 @@ export interface Back {
   /** The line of a lapsed inspection that names the commit that lapsed it, and the commit's subject. */
   lapsedBy: { says: string; subject: string } | null;
   head: string[];
+  /** The lines of the frame stage of round 0, of each phase's build and of a ruling during the build, in the ledger's order with each line the records alone name set among them (`composeBack`), which stand before the rounds: each is owed before any round. A frame stage of a round above 0, the reframe after that round, stands among that round's stages. */
+  before: StageLine[];
   rounds: RoundPart[];
-  /** The broad gate's and the inspector's lines, and a ruling on the inspector's question after the inspector's line, in the ledger's order. */
+  /** The broad gate's and the inspector's lines, and a ruling on the inspector's question after the inspector's line, in the ledger's order with each line the records alone name set among them. */
   after: StageLine[];
   /** The sentences on what the chain's stages cost, or the one that says the stages ran outside the daemon, where the records hold a round or a verdict and the ledger holds no stage of the chain. */
   sums: string[];
@@ -75,18 +107,21 @@ export interface Back {
   unread: string[];
 }
 
-/** The kinds of stage that ran for a round: a ruling that follows the inspector's entry of its round is the inspector's question's, and runs after the rounds. */
-const ROUND_KINDS: readonly ChainStageKind[] = ["round", "fix-pass", "judgment", "ruling"];
+/** The kinds of stage that ran for a round: a ruling that follows the inspector's entry of its round is the inspector's question's, and runs after the rounds, and a frame stage of a round above 0 is the reframe the orchestrator's fold after that round asked for. */
+const ROUND_KINDS: readonly ChainStageKind[] = ["round", "fix-pass", "judgment", "ruling", "frame"];
 
 /** The kinds of stage that are no agent's turn, so that no cost is asked of them. */
 const NO_TURN: readonly ChainStageKind[] = ["gate", "pull-request"];
 
 /** Each kind's name in a stage's line, typed over every kind, so a kind with no name does not compile. */
 const STAGE_NAMES: Record<ChainStageKind, (round: number) => string> = {
+  route: () => "The orchestrator's judgment of the route",
+  frame: (round) => (round === 0 ? "Framer" : `Reframe after round ${String(round)}`),
+  build: (phase) => `Build of phase ${String(phase)}`,
   round: (round) => `Round ${String(round)}`,
   "fix-pass": (round) => `Fix pass on round ${String(round)}`,
   judgment: (round) => `Judgment after round ${String(round)}`,
-  ruling: (round) => `Ruling after round ${String(round)}`,
+  ruling: (round) => (round === 0 ? "Ruling during the build" : `Ruling after round ${String(round)}`),
   gate: () => "Broad gate",
   inspection: () => "Inspector",
   "pull-request": () => "Pull request",
@@ -106,7 +141,7 @@ function counted(count: number, noun: string, plural = `${noun}s`): string {
 }
 
 /** A list joined as a sentence joins it: `a`, `a and b`, `a, b and c`. */
-function joined(parts: readonly string[]): string {
+export function joined(parts: readonly string[]): string {
   return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 }
 
@@ -147,7 +182,16 @@ function tokensOf(usage: Usage, count: (model: Usage["models"][number]) => numbe
   return reported.length === 0 ? "none" : tokenWords(reported.reduce((sum, value) => sum + value, 0));
 }
 
-function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number): StageLine {
+/** A stage the records say ran, as `BackRecords.left` holds it. */
+type Left = BackRecords["left"][number];
+
+/** Whether a ledger entry is of a stage the records say ran: their kinds are equal, and the stage's round is null, since one file holds every run of its kind, or the entry's. */
+function matches(stage: Left, kind: ChainStageKind, round: number): boolean {
+  return stage.kind === kind && (stage.round === null || stage.round === round);
+}
+
+/** An entry's line, with the stage of the records it matches, where one does. */
+function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left: Left | undefined): StageLine {
   const { usage } = entry;
   const noTurn = NO_TURN.includes(kind);
   return {
@@ -165,7 +209,31 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number): Sta
             cacheWritten: tokensOf(usage, (model) => model.cacheWriteTokens),
           },
     cost: noTurn ? null : usage === null || usage.costUsd === null ? "none" : { amount: costWords(usage.costUsd), converted: usage.converted },
+    kind,
+    round,
+    // A round's record is that round's own and names the commit it read. A record that holds every run of its kind, the gate's and the inspection's, names the newest run's commit, so the entry's own head comes first there.
+    read: (left !== undefined && left.round === null ? (entry.head ?? left.read) : (left?.read ?? entry.head)) ?? null,
+    session: entry.session === undefined || entry.session === null ? null : { id: entry.session, account: entry.account?.name ?? null, model: entry.model ?? null },
+    given: entry.given ?? null,
+    record: left === undefined ? [] : [...left.paths],
+    outside: false,
   };
+}
+
+/** The line of a stage the records say ran and no entry names: its name, the commit its record says it read and the records it left, with no time, tokens, cost, session or thing given. */
+function outsideLine(stage: Left): StageLine {
+  const round = stage.round ?? 0;
+  return { name: STAGE_NAMES[stage.kind](round), ended: null, failed: false, time: null, tokens: null, cost: null, kind: stage.kind, round, read: stage.read, session: null, given: null, record: [...stage.paths], outside: true };
+}
+
+/** Each kind's place among the stages of one group of the sheet, the order the chain runs them in, which an outside line takes beside the ledger's lines. */
+const KIND_ORDER: Record<ChainStageKind, number> = { route: 0, frame: 1, build: 2, round: 3, "fix-pass": 4, judgment: 5, ruling: 6, gate: 7, inspection: 8, "pull-request": 9 };
+
+/** Sets a line of a stage the records alone name among a group's lines, before the first that the chain runs after it, by its kind and then its round. */
+function placed(lines: StageLine[], line: StageLine): StageLine[] {
+  const after = (other: StageLine): boolean => KIND_ORDER[other.kind] > KIND_ORDER[line.kind] || (other.kind === line.kind && other.round > line.round);
+  const at = lines.findIndex(after);
+  return at === -1 ? [...lines, line] : [...lines.slice(0, at), line, ...lines.slice(at)];
 }
 
 /** What the entries cost, the converted and the charged apart, each with its word, or null where none reported a cost. */
@@ -250,19 +318,35 @@ function refusedOf(refusals: BackRecords["refusals"]): string[] {
  * work item in the order their stages ended, and the count of the ledger's
  * lines that were not read. An entry whose `chain` is null is a session
  * outside the chain, whatever its pair, and enters no round and no sum of
- * the chain.
+ * the chain. Each stage the records say ran that no entry names stands as a
+ * line outside the daemon, in the group its kind's entries stand in, before
+ * the first line of the group the chain runs after it.
  */
 export function composeBack(records: BackRecords, entries: readonly LedgerEntry[], unreadLedger: number): Back {
   const chained = entries.filter((entry): entry is LedgerEntry & { chain: NonNullable<LedgerEntry["chain"]> } => entry.chain !== null);
   const byRound = new Map<number, StageLine[]>();
-  const after: StageLine[] = [];
+  let before: StageLine[] = [];
+  let after: StageLine[] = [];
   const cleared = new Set<number>();
+  const named = new Set<Left>();
   for (const entry of chained) {
     const { kind, round } = entry.chain;
-    const line = stageLine(entry, kind, round);
-    if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
+    const left = records.left.find((stage) => matches(stage, kind, round));
+    if (left !== undefined) named.add(left);
+    const line = stageLine(entry, kind, round, left);
+    // The frame, the build of each phase and a ruling during the build stand before the rounds, since each ends before round 1 starts; a reframe after a round stands with that round.
+    if ((kind === "frame" && round === 0) || kind === "build" || (kind === "ruling" && round === 0)) before.push(line);
+    else if (ROUND_KINDS.includes(kind) && !(kind === "ruling" && cleared.has(round))) byRound.set(round, [...(byRound.get(round) ?? []), line]);
     else after.push(line);
     if (kind === "inspection") cleared.add(round);
+  }
+  // A pane's chain writes the records and no entry, so a stage the records alone name ran outside the daemon.
+  for (const stage of records.left) {
+    if (named.has(stage)) continue;
+    const line = outsideLine(stage);
+    if (stage.kind === "frame" || stage.kind === "build") before = placed(before, line);
+    else if (ROUND_KINDS.includes(stage.kind)) byRound.set(line.round, placed(byRound.get(line.round) ?? [], line));
+    else after = placed(after, line);
   }
   const recorded = new Map(records.rounds.map((round) => [round.round, round]));
   const numbers = [...new Set([...recorded.keys(), ...byRound.keys()])].sort((a, b) => a - b);
@@ -316,6 +400,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
     record: rows,
     lapsedBy: records.lapsedBy === null ? null : { says: `Lapsed by \`${shown(records.lapsedBy.commit)}\``, subject: records.lapsedBy.subject },
     head: headOf(records.rounds, record !== null),
+    before,
     rounds,
     after,
     sums,

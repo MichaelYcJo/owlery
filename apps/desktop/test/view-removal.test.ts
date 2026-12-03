@@ -1,0 +1,273 @@
+// layer: logic
+import { describe, expect, it } from "vitest";
+import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections } from "../src/renderer/view/removal";
+import type { WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
+import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
+
+describe("removalOf", () => {
+  const DOCS: WorkItem = { ...LOGIN, id: 3, title: "Write the guide", repoId: 2 };
+  const SHELVED: WorkItem = { ...LOGIN, id: 4, title: "Shelved", archivedAt: 50 };
+
+  it("names each work item the repository holds, the archived among them, and none of another repository", () => {
+    expect(removalOf(PROJECT, [LOGIN, DOCS, SEARCH], [SHELVED, { ...SHELVED, id: 5, repoId: 2 }], [], [], KINDS)).toEqual({
+      workItems: [
+        { id: 1, title: "Fix the login bug", archived: false },
+        { id: 2, title: "Speed up search", archived: false },
+        { id: 4, title: "Shelved", archived: true },
+      ],
+      sessions: { running: [], queued: [] },
+      running: { panes: [], headless: [] },
+    });
+    expect(removalOf(PROJECT, [DOCS], [], [], [], KINDS)).toEqual({ workItems: [], sessions: { running: [], queued: [] }, running: { panes: [], headless: [] } });
+  });
+
+  it("names each running session of those work items, a pane by its tab's label and a headless session by its stage, never by its prompt, and gives their ids: no pane that exited, no headless session that ended, and none of another repository's work item", () => {
+    const sessions = [session(5, { kind: "shell" }), session(6, { kind: "shell", alive: false }), session(7, { kind: "shell" }), session(8, { workItemId: 3 }), session(9, { workItemId: 4 }), session(10, { workItemId: null })];
+    const stages = [headless(1), headless(2, { state: "finished" }), headless(3, { state: "failed" }), headless(4, { workItemId: 3 }), headless(5, { workItemId: 2, prompt: "Where is the index built?", role: { role: "inspector", stage: "inspection" } })];
+    expect(removalOf(PROJECT, [LOGIN, DOCS, SEARCH], [SHELVED], sessions, stages, KINDS)).toMatchObject({
+      sessions: { running: ["Shell 1 in Fix the login bug", "Shell 3 in Fix the login bug", "Claude Code in Shelved", "Proofer, round in Fix the login bug", "Inspector, verdict in Speed up search"], queued: [] },
+      running: { panes: [5, 7, 9], headless: [1, 5] },
+    });
+  });
+
+  it("names a headless session that waits for the machine apart from the running ones, by its stage and its work item, and gives its id among those the removal sends (scenario 9)", () => {
+    const stages = [headless(1, { state: "queued" }), headless(2, { prompt: "Where is the index built?", role: { role: "inspector", stage: "inspection" } }), headless(3, { workItemId: 2, state: "queued", prompt: "Who asked?", role: { role: "crafter", stage: "fix-pass" } })];
+    expect(removalOf(PROJECT, [LOGIN, SEARCH], [], [session(5, { kind: "shell" })], stages, KINDS)).toMatchObject({
+      sessions: { running: ["Shell in Fix the login bug", "Inspector, verdict in Fix the login bug"], queued: ["Proofer, round in Fix the login bug", "Crafter, fix pass in Speed up search"] },
+      running: { panes: [5], headless: [2, 1, 3] },
+    });
+  });
+});
+
+describe("what a delete dialog says of a loss", () => {
+  const NOTHING: WorkItemLoss = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null, unreachable: false, stamp: "s" };
+  const CLEAN: WorkItemLoss = { ...NOTHING, branch: "owlery/fix-the-login-bug", worktree: "/w/project/fix-the-login-bug", ignored: [".env", "node_modules/"], ignoredCount: 2 };
+  const HOLDS: WorkItemLoss = { ...CLEAN, commits: [{ hash: "abc1234", subject: "add the form" }], commitCount: 1, uncommitted: ["README.md"], uncommittedCount: 1, untracked: ["newdir/deep/u.txt"], untrackedCount: 1 };
+
+  it("names the branch and the folder a delete removes, each commit by its hash and its subject apart, and each file by its path, under a heading for each kind that counts one in the singular, and leaves out a kind the loss holds none of", () => {
+    expect(lossSections(HOLDS)).toEqual([
+      { caption: "The branch and the folder removed from disk", rows: [{ path: "owlery/fix-the-login-bug" }, { path: "/w/project/fix-the-login-bug" }], more: "" },
+      { caption: "1 commit no other branch, no remote and no tag holds", rows: [{ hash: "abc1234", subject: "add the form" }], more: "" },
+      { caption: "1 file with changes that are not committed", rows: [{ path: "README.md" }], more: "" },
+      { caption: "1 untracked file", rows: [{ path: "newdir/deep/u.txt" }], more: "" },
+      { caption: "2 ignored files and folders, which go with the folder", rows: [{ path: ".env" }, { path: "node_modules/" }], more: "" },
+    ]);
+    expect(lossSections({ ...CLEAN, ignored: [".env"], ignoredCount: 1 }).map(({ caption }) => caption)).toEqual(["The branch and the folder removed from disk", "1 ignored file or folder, which goes with the folder"]);
+    expect(lossSections({ ...NOTHING, branch: "owlery/gone-folder" })).toEqual([{ caption: "The branch removed from disk", rows: [{ path: "owlery/gone-folder" }], more: "" }]);
+    expect(lossSections({ ...NOTHING, worktree: "/w/project/detached" })).toEqual([{ caption: "The folder removed from disk", rows: [{ path: "/w/project/detached" }], more: "" }]);
+    expect(lossSections({ ...NOTHING, unreachable: true })).toEqual([]);
+  });
+
+  it("counts in each heading what the loss counts, and not the entries it lists, and says how many more there are where a list is cut, of each kind by its own count", () => {
+    const cut = lossSections({ ...HOLDS, commitCount: 501, uncommittedCount: 2, untrackedCount: 1, ignoredCount: 14 });
+    expect(cut.map(({ caption }) => caption)).toEqual([
+      "The branch and the folder removed from disk",
+      "501 commits no other branch, no remote and no tag holds",
+      "2 files with changes that are not committed",
+      "1 untracked file",
+      "14 ignored files and folders, which go with the folder",
+    ]);
+    expect(cut.map(({ more }) => more)).toEqual(["", "and 500 more", "and 1 more", "", "and 12 more"]);
+    expect(lossSections({ ...NOTHING, untracked: ["a.txt", "b.txt"], untrackedCount: 2 })[0]?.caption).toBe("2 untracked files");
+  });
+
+  it("offers Force delete only where a commit, a changed file or an untracked file would be lost, and turns Delete on once the loss has arrived, unless the delete is blocked or would lose work and is not forced", () => {
+    expect(deleteChoice(null, false)).toEqual({ forceShown: false, enabled: false });
+    expect(deleteChoice(null, true)).toEqual({ forceShown: false, enabled: false });
+    // The ignored files are named and need no force.
+    expect(deleteChoice(CLEAN, false)).toEqual({ forceShown: false, enabled: true });
+    expect(deleteChoice(HOLDS, false)).toEqual({ forceShown: true, enabled: false });
+    expect(deleteChoice(HOLDS, true)).toEqual({ forceShown: true, enabled: true });
+    for (const lost of [{ commitCount: 1 }, { uncommittedCount: 1 }, { untrackedCount: 1 }]) expect(deleteChoice({ ...CLEAN, ...lost }, false)).toEqual({ forceShown: true, enabled: false });
+    expect(deleteChoice({ ...CLEAN, blocked: "The worktree is locked." }, false)).toEqual({ forceShown: false, enabled: false });
+    expect(deleteChoice({ ...HOLDS, blocked: "The worktree is locked." }, true)).toEqual({ forceShown: true, enabled: false });
+    expect(deleteChoice({ ...NOTHING, unreachable: true }, false)).toEqual({ forceShown: false, enabled: true });
+  });
+
+  it("says before the lists what the delete does: that it is being read, why it cannot run, that work would be lost, that the folder stays where git reads nothing, or what it removes", () => {
+    expect(deleteSays(null)).toBe("Reading what a delete would remove.");
+    expect(deleteSays({ ...HOLDS, blocked: "The worktree /w is locked, so git does not remove it." })).toBe("The worktree /w is locked, so git does not remove it.");
+    expect(deleteSays(HOLDS)).toBe("A delete would lose the work named below. It runs only with Force delete checked.");
+    expect(deleteSays(CLEAN)).toBe("A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists.");
+    expect(deleteSays({ ...NOTHING, unreachable: true })).toBe("Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and its folder stays on disk.");
+  });
+
+  it("says that a delete removes the worktree alone where the loss names no branch, and that a branch Owlery did not make stays, where the delete can run", () => {
+    const worktreeAlone: WorkItemLoss = { ...CLEAN, branch: null };
+    const none = { branch: null, ownsBranch: false };
+    const picked = { branch: "feature", ownsBranch: false };
+    expect([deleteSays(worktreeAlone), deleteSays(worktreeAlone, none)]).toEqual(Array(2).fill("A delete removes the work item's worktree, and takes the work item off Owlery's lists."));
+    expect(deleteSays(worktreeAlone, picked)).toBe("A delete removes the work item's worktree, and takes the work item off Owlery's lists. The branch feature stays, since Owlery did not make it.");
+    expect(deleteSays({ ...HOLDS, branch: null }, picked)).toBe("A delete would lose the work named below. It runs only with Force delete checked. The branch feature stays, since Owlery did not make it.");
+    // Where the delete cannot run, or removes nothing on disk, nothing is said of the branch.
+    expect(deleteSays({ ...worktreeAlone, blocked: "The worktree /w is locked, so git does not remove it." }, picked)).toBe("The worktree /w is locked, so git does not remove it.");
+    expect(deleteSays({ ...NOTHING, unreachable: true }, picked)).toBe("Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and its folder stays on disk.");
+    // A branch Owlery made, and one a daemon of an earlier build made, which sends no such field, is the loss's to name.
+    expect([deleteSays(CLEAN, { branch: "owlery/fix-the-login-bug", ownsBranch: true }), deleteSays(CLEAN, { branch: "owlery/fix-the-login-bug" })]).toEqual(Array(2).fill("A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists."));
+  });
+
+  describe("removalChoice", () => {
+    const NEITHER = "Owlery will no longer list the repository or its work items. Nothing on disk is removed: the repository's folder, each worktree's folder and each branch stay where they are.";
+
+    it("shows the choice to delete the work items only where the repository holds one, and turns the Trash's choice on where it holds none or the work items are deleted", () => {
+      expect(removalChoice(0, false, false, [], false)).toEqual({ deleteShown: false, trashEnabled: true, forceShown: false, enabled: true, says: NEITHER });
+      expect(removalChoice(2, false, false, [], false)).toEqual({ deleteShown: true, trashEnabled: false, forceShown: false, enabled: true, says: NEITHER });
+      expect(removalChoice(2, true, false, [CLEAN, CLEAN], false)).toMatchObject({ deleteShown: true, trashEnabled: true, forceShown: false, enabled: true });
+    });
+
+    it("turns Remove off, where the work items are deleted, until every loss has arrived, while one is blocked, and while one would lose work and Force delete is not checked", () => {
+      expect(removalChoice(2, true, false, [CLEAN, undefined], false)).toMatchObject({ forceShown: false, enabled: false });
+      expect(removalChoice(2, true, false, [CLEAN, { ...CLEAN, blocked: "locked" }], true)).toMatchObject({ forceShown: false, enabled: false });
+      expect(removalChoice(2, true, false, [CLEAN, HOLDS], false)).toMatchObject({ forceShown: true, enabled: false });
+      expect(removalChoice(2, true, false, [CLEAN, HOLDS], true)).toMatchObject({ forceShown: true, enabled: true });
+      // With the choice not taken, a loss decides nothing.
+      expect(removalChoice(2, false, false, [HOLDS, undefined], false)).toMatchObject({ forceShown: false, enabled: true });
+    });
+
+    it("says what the removal does on disk for each choice", () => {
+      expect(removalChoice(2, true, false, [], false).says).toBe("Owlery will no longer list the repository or its work items. Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below. The repository's folder stays, and nothing on a remote is removed.");
+      expect(removalChoice(0, false, true, [], false).says).toBe("Owlery will no longer list the repository. Its folder moves to the Trash, whole, and nothing in it is erased.");
+      expect(removalChoice(2, true, true, [], false).says).toBe("Owlery will no longer list the repository or its work items. Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below, and the repository's folder then moves to the Trash, whole. Nothing on a remote is removed.");
+      // The Trash's choice counts only where it can be taken.
+      expect(removalChoice(2, false, true, [], false).says).toBe(NEITHER);
+    });
+  });
+
+  it("gives a removal that deletes the stamp of each work item's loss, by the work item's id, and whether it is forced", () => {
+    expect(deletionOf([1, 4], new Map([[1, CLEAN], [4, { ...HOLDS, stamp: "t" }], [9, HOLDS]]), true)).toEqual({ stamps: { 1: "s", 4: "t" }, force: true });
+    // A work item whose loss has not arrived has no stamp, and the daemon refuses the removal.
+    expect(deletionOf([1, 4], new Map([[1, CLEAN]]), false)).toStrictEqual({ stamps: { 1: "s" }, force: false });
+  });
+});
+
+describe("archivalOf", () => {
+  it("names each running session of the work item, a pane by its tab's label and a headless session by its stage, never by its prompt, and gives their ids: no pane that exited, no headless session that ended, and none of another work item", () => {
+    const sessions = [session(5, { kind: "shell" }), session(6, { kind: "shell", alive: false }), session(7, { kind: "shell" }), session(8, { workItemId: 2 }), session(9), session(10, { workItemId: null })];
+    const stages = [headless(1), headless(2, { state: "finished" }), headless(3, { state: "failed" }), headless(4, { workItemId: 2 })];
+    expect(archivalOf(LOGIN, sessions, stages, KINDS)).toEqual({
+      sessions: { running: ["Shell 1", "Shell 3", "Claude Code", "Proofer, round"], queued: [] },
+      running: { panes: [5, 7, 9], headless: [1] },
+    });
+  });
+
+  it("names a headless session that waits for the machine apart from the running ones, by its stage, and gives its id among those the archive sends (scenario 9)", () => {
+    expect(archivalOf(LOGIN, [session(5, { kind: "shell" })], [headless(1, { state: "queued" }), headless(2, { prompt: "Where is the index built?", role: { role: "inspector", stage: "inspection" } })], KINDS)).toEqual({
+      sessions: { running: ["Shell", "Inspector, verdict"], queued: ["Proofer, round"] },
+      running: { panes: [5], headless: [2, 1] },
+    });
+    expect(archivalOf(LOGIN, [], [headless(1, { state: "queued" })], KINDS)).toEqual({ sessions: { running: [], queued: ["Proofer, round"] }, running: { panes: [], headless: [1] } });
+  });
+
+  it("names the pane the work item's setup names Setup, as its tab does", () => {
+    const setting: WorkItem = { ...LOGIN, setup: { ...RUNNING_SETUP, paneId: 5 } };
+    expect(archivalOf(setting, [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup", "Shell"]);
+    expect(removalOf(PROJECT, [setting], [], [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup in Fix the login bug", "Shell in Fix the login bug"]);
+  });
+
+  it("names none where no session of the work item runs or waits, so its archive asks nothing first", () => {
+    expect(archivalOf(LOGIN, [session(6, { alive: false }), session(8, { workItemId: 2 })], [headless(2, { state: "finished" })], KINDS)).toEqual({ sessions: { running: [], queued: [] }, running: { panes: [], headless: [] } });
+  });
+});
+
+describe("sessionSections", () => {
+  const RUNS = "Running sessions that end";
+  const WAITS = "Sessions waiting for the machine that leave the queue";
+
+  it("gives a section of the sessions that run, headed as what ends, and under it a section of the sessions that wait for the machine, headed as what leaves the queue, each with its lines in their order", () => {
+    expect(sessionSections({ running: ["Shell", "Inspector, verdict"], queued: ["Proofer, round 1", "Crafter, fix pass 1"] })).toEqual([
+      { caption: RUNS, lines: ["Shell", "Inspector, verdict"] },
+      { caption: WAITS, lines: ["Proofer, round 1", "Crafter, fix pass 1"] },
+    ]);
+  });
+
+  it("gives no section for a kind that holds no line, so a dialog whose only session waits shows the queue's section alone, and one with no session shows none", () => {
+    expect(sessionSections({ running: [], queued: ["Proofer, round 1"] })).toEqual([{ caption: WAITS, lines: ["Proofer, round 1"] }]);
+    expect(sessionSections({ running: ["Shell"], queued: [] })).toEqual([{ caption: RUNS, lines: ["Shell"] }]);
+    expect(sessionSections({ running: [], queued: [] })).toEqual([]);
+  });
+});
+
+describe("sameValues", () => {
+  const loss = { stamp: "a" };
+
+  it("answers the same for lists that hold the same values in the same places, an object by its identity, so a dialog's part drawn from one is left as it is for the other", () => {
+    expect(sameValues([7, "Renamed here", loss], [7, "Renamed here", loss])).toBe(true);
+    expect(sameValues([], [])).toBe(true);
+  });
+
+  it("answers not the same where one value differs, an object read again among them, and where one list holds the other and more, so a section or a line added at the end is drawn", () => {
+    expect(sameValues([loss], [{ stamp: "a" }])).toBe(false);
+    expect(sameValues(["Running sessions that end", 1, "Shell"], ["Running sessions that end", 1, "Shell in First item"])).toBe(false);
+    expect(sameValues(["Running sessions that end", 1, "Shell"], ["Running sessions that end", 1, "Shell", "Sessions waiting for the machine that leave the queue", 1, "Proofer, round 1"])).toBe(false);
+    expect(sameValues(["Shell", "Proofer, round 1"], ["Shell"])).toBe(false);
+  });
+});
+
+describe("daemonEnding", () => {
+  it("words the dialog before a restart: its head, what a restart ends and what stays, and its button", () => {
+    expect(daemonEnding("restart")).toEqual({
+      head: "Restart the daemon",
+      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. Work items, their folders and their branches stay as they are.",
+      button: "Restart",
+    });
+  });
+
+  it("words the dialog before a complete quit: its head, what the quit ends and what stays, and its button", () => {
+    expect(daemonEnding("quit")).toEqual({
+      head: "Quit Owlery completely",
+      says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. Work items, their folders and their branches stay as they are.",
+      button: "Quit",
+    });
+  });
+});
+
+describe("runningSessions", () => {
+  const SHELVED: WorkItem = { ...LOGIN, id: 4, title: "Shelved", archivedAt: 50 };
+
+  it("names every running session the window holds: each live pane of a listed work item, archived or not, by its tab's label and the work item, then a live pane of no listed work item by its kind's label, then each working headless session by its work item and its prompt, and no pane that exited, no headless session that ended and none that waits", () => {
+    const sessions = [
+      session(5, { kind: "shell" }),
+      session(6, { kind: "shell", alive: false }),
+      session(7, { workItemId: 4 }),
+      session(8, { workItemId: 4, alive: false }),
+      session(9, { kind: "shell", workItemId: null }),
+      session(10, { workItemId: 99 }),
+      session(11, { kind: "shell", workItemId: null, alive: false }),
+    ];
+    // The session of work item 99 has no role, as one a daemon before release 0.0.5 started at a person's request.
+    const stages = [headless(1), headless(2, { state: "finished" }), headless(3, { workItemId: 4, prompt: "Where is the index built?", role: { role: "crafter", stage: "fix-pass" } }), headless(4, { workItemId: 4, state: "failed" }), headless(5, { workItemId: 99, prompt: "Who asked?", role: null }), headless(6, { workItemId: 99, state: "finished" })];
+    expect(runningSessions([LOGIN], [SHELVED], sessions, stages, KINDS)).toEqual({
+      running: [
+        "Shell 1 in Fix the login bug",
+        "Claude Code 1 in Shelved",
+        "Shell",
+        "Claude Code",
+        "Proofer, round in Fix the login bug",
+        "Crafter, fix pass in Shelved",
+        "Session 5",
+      ],
+      queued: [],
+    });
+  });
+
+  it("names each headless session that waits for the machine apart from the running ones, of a listed work item by its stage and the work item and of none by its stage alone (scenario 9)", () => {
+    expect(runningSessions([LOGIN], [SHELVED], [], [headless(1, { state: "queued" }), headless(3, { workItemId: 4, prompt: "Where is the index built?", role: { role: "crafter", stage: "fix-pass" } }), headless(5, { workItemId: 99, prompt: "Who asked?", state: "queued", role: { role: "orchestrator", stage: "judgment" } })], KINDS)).toEqual({
+      running: ["Crafter, fix pass in Shelved"],
+      queued: ["Proofer, round in Fix the login bug", "Orchestrator, judgment"],
+    });
+  });
+
+  it("names a session outside the chain's list by its pair, so the crafter at a build, the crafter at a fix pass and the framer at the frame each read apart (scenario 13 of #54)", () => {
+    const pairs = [
+      { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
+      { role: "crafter", stage: "fix-pass" },
+    ] as const;
+    expect(runningSessions([], [], [], pairs.map((role, index) => headless(index + 1, { workItemId: 99, prompt: "Who asked?", role })), KINDS)).toEqual({ running: ["Framer, frame", "Crafter, build", "Crafter, fix pass"], queued: [] });
+  });
+
+  it("names none where no session runs or waits", () => {
+    expect(runningSessions([LOGIN], [SHELVED], [session(6, { alive: false })], [headless(2, { state: "finished" })], KINDS)).toEqual({ running: [], queued: [] });
+    expect(runningSessions([], [], [], [], KINDS)).toEqual({ running: [], queued: [] });
+  });
+});

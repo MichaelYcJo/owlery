@@ -1,17 +1,24 @@
 // The sidebar, which stands at the left of every screen: the search field,
-// the three screens it opens, the repositories the daemon keeps with their
+// the four screens it opens, the repositories the daemon keeps with their
 // work items, the button that says how many repositories are hidden, and
 // the status line at its foot.
-import type { WorkItem } from "../shared/protocol";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, held, icon, lineMarkIcons, marked, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
-import { ageOf, bellSays, checkButton, daemonStatus, earlierButton, emptySidebar, filterChoices, filterMark, hiddenRepositories, lineSince, matchCount, NEW_WORK_ITEM_SAYS, noticeWithout, rowButtons, SHOW_EVERY_WORK_ITEM, sidebarTree, statusNotice, summaryCount, type StateFilter } from "./view";
+import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
+import { NEW_WORK_ITEM_SAYS, rowButtons } from "./view/form";
+import { lineSince } from "./view/line";
+import { emptySidebar, filterChoices, filterMark, hiddenRepositories, matchCount, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view/lists";
+import { questionsCount } from "./view/questions";
+import { checkButton, earlierButton } from "./view/records";
+import { bellSays, summaryCount } from "./view/summary";
+import { ageOf } from "./view/words";
 
-/** The screen in front, or null before the daemon's `ready`. The sidebar's navigation opens three of them, and marks none while a work item's view or a repository's archived work items are in front. */
-export type Front = "summary" | "inbox" | "history" | "archived" | "view" | null;
+/** The screen in front, or null before the daemon's `ready`. The sidebar's navigation opens four of them, and marks none while a work item's view or a repository's archived work items are in front. */
+export type Front = "summary" | "inbox" | "questions" | "history" | "archived" | "view" | null;
 
 export interface SidebarActions {
-  openScreen(screen: "summary" | "inbox" | "history"): void;
+  openScreen(screen: "summary" | "inbox" | "questions" | "history"): void;
   openView(workItemId: number): void;
   /** Opens the "New work item" form, with `folder` as its repository where one is given. It does not open before the daemon's `ready`. */
   openForm(folder?: string): void;
@@ -35,8 +42,9 @@ export interface SidebarActions {
 const searchField = byId<HTMLInputElement>("search-field");
 const searchCount = byId("search-count");
 const searchKey = byId("search-key");
-const navOf = { inbox: byId("nav-inbox"), summary: byId("nav-summary"), history: byId("nav-history") };
+const navOf = { inbox: byId("nav-inbox"), questions: byId("nav-questions"), summary: byId("nav-summary"), history: byId("nav-history") };
 const inboxCount = byId("nav-inbox-count");
+const questionsWaiting = byId("nav-questions-count");
 const summaryNew = byId("nav-summary-count");
 const bell = byId<HTMLButtonElement>("bell");
 const bellCount = byId("bell-count");
@@ -55,7 +63,7 @@ let actions: SidebarActions;
 export function initSidebar(given: SidebarActions, mac: boolean): void {
   actions = given;
   searchKey.textContent = mac ? "⌘K" : "Ctrl K";
-  for (const screen of ["inbox", "summary", "history"] as const) navOf[screen].addEventListener("click", () => actions.openScreen(screen));
+  for (const screen of ["inbox", "questions", "summary", "history"] as const) navOf[screen].addEventListener("click", () => actions.openScreen(screen));
   searchField.addEventListener("input", () => actions.search(searchField.value));
   searchField.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -171,22 +179,24 @@ function workItemElement(workItem: WorkItem, title: string, marks: readonly (rea
  * place, a "+" button that opens the "New work item" form on its folder,
  * and a "…" button that opens its menu. Where a search or a filter leaves
  * no repository, a sentence says so in their place, with a button that
- * shows every work item again (./view, `emptySidebar`). Under the
+ * shows every work item again (./view/lists, `emptySidebar`). Under the
  * repositories a button says how many are hidden, where any is, and opens
  * their list. The filter's control is on while a search or a filter
- * narrows the sidebar (./view, `filterMark`). The search field is the
+ * narrows the sidebar (./view/lists, `filterMark`). The search field is the
  * person's: a draw leaves it as it is, and the press of the button that
  * shows every work item empties it.
  */
 export function showSidebar(inFront: Front = front): void {
   front = inFront;
-  for (const screen of ["inbox", "summary", "history"] as const) {
+  for (const screen of ["inbox", "questions", "summary", "history"] as const) {
     if (screen === front) navOf[screen].setAttribute("aria-current", "page");
     else navOf[screen].removeAttribute("aria-current");
   }
   const all = entries();
   const left = narrowed();
   inboxCount.textContent = held.ready ? String(all.length) : "";
+  // The ready requests that hold an open question of their batch, which the question screen lists.
+  questionsWaiting.textContent = questionsCount(held.workItems);
   // The lines the summary draws now, so a work item of the changed set that the lists no longer hold is not counted.
   summaryNew.textContent = summaryCount(changes().length);
   const waiting = all.filter(({ line }) => line.state === "waiting").length;
@@ -230,7 +240,7 @@ export function showSidebar(inFront: Front = front): void {
       const listOf = (entries: typeof repository.entries): HTMLUListElement => {
         const list = document.createElement("ul");
         list.hidden = isFolded;
-        list.append(...entries.map(({ workItem, line, session, marks }) => workItemElement(workItem, line.title, marks, line.state, lineSince(workItem, session))));
+        list.append(...entries.map(({ workItem, line, session, waits, marks }) => workItemElement(workItem, line.title, marks, line.state, lineSince(workItem, session, waits ?? null))));
         return list;
       };
       // The ungrouped work items first, then each group's under a heading of its name.

@@ -1,0 +1,212 @@
+// layer: logic
+import { describe, expect, it } from "vitest";
+import { lineText } from "../src/renderer/view/line";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, machineAhead, machineDialog, machineQueue, queuedAhead } from "../src/renderer/view/machine";
+import type { ChainStage } from "../src/shared/protocol-chain";
+import type { Cap, Machine } from "../src/shared/protocol-machine";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { EARLIER_MACHINE, headless, LOGIN, MACHINE, SEARCH } from "./view-fixtures";
+
+describe("keepAwakeControl", () => {
+  it("shows the daemon's choice, named in the words the control offers it in", () => {
+    expect(keepAwakeControl({ choice: "working", held: false })).toEqual({ choice: "working", title: "Keep awake: While an agent works" });
+    expect(keepAwakeControl({ choice: "always", held: true })).toEqual({ choice: "always", title: "Keep awake: Always" });
+    expect(keepAwakeControl({ choice: "never", held: false })).toEqual({ choice: "never", title: "Keep awake: Never" });
+  });
+
+  it("shows nothing against a daemon that sent no `keepAwake`: one of an earlier build, or one that can hold nothing", () => {
+    expect(keepAwakeControl(null)).toBeNull();
+  });
+});
+
+describe("machineDialog", () => {
+  /** The owner's Mac as the framer's probe read it, with one work item standing and nothing measured. */
+  it("states the reading in one sentence, and gives each cap a row with its value, its default's sentence and whether it follows the default (scenario 1)", () => {
+    expect(machineDialog(MACHINE)).toEqual({
+      reading: "36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25.1 GB free of 494.4 GB on the worktrees' disk.",
+      rows: [
+        { cap: "agents", label: "Agents at once", value: 6, proposed: 6, isDefault: true, says: "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent (not measured on this Mac yet)." },
+        { cap: "worktrees", label: "Worktrees", value: null, proposed: null, isDefault: true, says: "Nothing is proposed until a worktree is measured on this Mac." },
+        { cap: "panes", label: "Panes side by side", value: 8, proposed: 8, isDefault: true, says: "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB." },
+        { cap: "scrollback", label: "Scrollback lines", value: 5000, proposed: 5000, isDefault: true, says: "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line." },
+        { cap: "heavyCommands", label: "Heavy commands at once", value: 1, proposed: 1, isDefault: true, says: "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken." },
+      ],
+    });
+  });
+
+  it("draws no scrollback row against a daemon of an earlier build, which sends no scrollback (scenario B3)", () => {
+    expect(machineDialog(EARLIER_MACHINE)?.rows.map(({ cap }) => cap)).toEqual(["agents", "worktrees", "panes", "heavyCommands"]);
+  });
+
+  it("shows the scrollback a person set in place of its default, with \"Use the default\" offered (scenario B2)", () => {
+    expect(machineDialog({ ...MACHINE, scrollback: { proposed: 5000, set: 20_000 } })?.rows[3]).toMatchObject({ cap: "scrollback", value: 20_000, proposed: 5000, isDefault: false });
+  });
+
+  it("shows the limit on heavy commands a person set in place of its default, with \"Use the default\" offered (scenario E)", () => {
+    const rows = machineDialog({ ...MACHINE, heavy: { ...MACHINE.heavy, set: 2 } })?.rows;
+    expect(rows?.at(-1)).toMatchObject({ cap: "heavyCommands", value: 2, proposed: 1, isDefault: false });
+  });
+
+  it("shows the value a person set in place of the proposal, and the row no longer follows the default (scenario 3)", () => {
+    const rows = machineDialog({ ...MACHINE, agents: { ...MACHINE.agents, set: 3 }, worktrees: { ...MACHINE.worktrees, set: 40 } })?.rows;
+    expect(rows?.map(({ cap, value, isDefault }) => ({ cap, value, isDefault }))).toEqual([
+      { cap: "agents", value: 3, isDefault: false },
+      { cap: "worktrees", value: 40, isDefault: false },
+      { cap: "panes", value: 8, isDefault: true },
+      { cap: "scrollback", value: 5000, isDefault: true },
+      { cap: "heavyCommands", value: 1, isDefault: true },
+    ]);
+    // The sentence still states the default, which "Use the default" returns to.
+    expect(rows?.[0]?.says).toMatch(/^The default is 6: /);
+  });
+
+  it("does not follow the default where a person set a cap to the value of its proposal, so \"Use the default\" is offered (scenario 3)", () => {
+    const rows = machineDialog({ ...MACHINE, agents: { ...MACHINE.agents, set: 6 }, panes: { ...MACHINE.panes, set: 8 } })?.rows;
+    expect(rows?.map(({ cap, value, isDefault }) => ({ cap, value, isDefault }))).toEqual([
+      { cap: "agents", value: 6, isDefault: false },
+      { cap: "worktrees", value: null, isDefault: true },
+      { cap: "panes", value: 8, isDefault: false },
+      { cap: "scrollback", value: 5000, isDefault: true },
+      { cap: "heavyCommands", value: 1, isDefault: true },
+    ]);
+  });
+
+  it("shows nothing against a daemon that sent no `machine`: one of an earlier build, or one given no reader, and the Machine button is then hidden (scenario 10)", () => {
+    expect(machineDialog(null)).toBeNull();
+  });
+});
+
+describe("the queue of the agents", () => {
+  const ROUND: ChainStage = { kind: "round", round: 2, state: "working", failure: null, startedAt: 1, endedAt: null, headlessId: 8, refusals: 0, gate: null };
+  const CHAINED: WorkItem = { ...SEARCH, chain: { state: "running", says: "Review round 2 is running.", since: 1, stages: [ROUND] } };
+  // Session 7 is a crafter's whose chain lists no stage of it yet, and session 9 one with no role, as a daemon before release 0.0.5 started at a person's request.
+  const HEADLESS = [headless(7, { state: "queued", prompt: "Which file?", role: { role: "crafter", stage: "fix-pass" } }), headless(8, { workItemId: 2, state: "queued" }), headless(9, { state: "queued", prompt: "And the tests?", role: null }), headless(3)];
+  const QUEUED: Machine = { ...MACHINE, agents: { ...MACHINE.agents, running: 6, queue: [8, 7, 9] } };
+
+  it("lists under the agent row each session that waits, in the order they start, by its work item's title and what it waits to run: a chain's stage by its name, a session whose chain lists no stage of it yet by its role and stage, and one with no role by its number, never by its prompt (scenario 4)", () => {
+    expect(machineQueue(QUEUED, HEADLESS, [LOGIN, CHAINED])).toEqual([
+      { title: "Speed up search", waits: "Proofer, round 2" },
+      { title: "Fix the login bug", waits: "Crafter, fix pass" },
+      { title: "Fix the login bug", waits: "Session 9" },
+    ]);
+    // A session the window holds no line of yet is listed as the daemon gave it, by its number.
+    expect(machineQueue({ ...QUEUED, agents: { ...QUEUED.agents, queue: [11] } }, HEADLESS, [LOGIN])).toEqual([{ title: "", waits: "Session 11" }]);
+    expect(machineQueue(MACHINE, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
+    expect(machineQueue(null, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
+  });
+
+  it("counts how many go before a work item's first session that waits, and gives null for a work item none of whose sessions waits and against a daemon that keeps no cap", () => {
+    expect(queuedAhead(1, HEADLESS, QUEUED)).toBe(1);
+    expect(queuedAhead(2, HEADLESS, QUEUED)).toBe(0);
+    expect(queuedAhead(3, HEADLESS, QUEUED)).toBeNull();
+    expect(queuedAhead(1, HEADLESS, null)).toBeNull();
+  });
+});
+
+describe("the heavy commands in the Machine dialog", () => {
+  const AT = 1_000_000_000_000;
+  const outside = "/Users/someone/scratch";
+  const HEAVY: Machine = {
+    ...MACHINE,
+    heavy: {
+      ...MACHINE.heavy,
+      queue: [
+        { workItemId: 2, folder: SEARCH.worktree, name: "Broad gate", place: "gate", state: "running", since: AT - 4 * 60_000 },
+        { workItemId: 1, folder: LOGIN.worktree, name: "Broad gate", place: "gate", state: "waiting", since: AT - 2 * 60_000 },
+        { workItemId: 1, folder: LOGIN.worktree, name: "test", place: "review", state: "waiting", since: AT - 30_000 },
+        { workItemId: 9, folder: "/w/project/gone", name: "test", place: "build", state: "waiting", since: AT - 6 * 60_000 },
+        { workItemId: null, folder: outside, name: "install", place: "outside", state: "waiting", since: AT - 60 * 60_000 },
+      ],
+    },
+  };
+
+  it("lists the heavy commands that run and wait in the queue's order, each with its state, its command, the reason for the place of one that waits, and its age, under its work item's title or the last part of its folder (scenario K)", () => {
+    expect(heavyQueue(HEAVY, [LOGIN, SEARCH], AT)).toEqual([
+      { title: "Speed up search", detail: "Running · Broad gate · 4 min" },
+      { title: "Fix the login bug", detail: "Waiting · Broad gate · one step from its inspection · 2 min" },
+      { title: "Fix the login bug", detail: "Waiting · test · under review · less than a minute" },
+      { title: "gone", detail: "Waiting · test · still being built · 6 min" },
+      { title: "scratch", detail: "Waiting · install · in no work item · 1 h" },
+    ]);
+    expect(heavyQueue(MACHINE, [LOGIN], AT)).toEqual([]);
+    expect(heavyQueue(null, [LOGIN], AT)).toEqual([]);
+  });
+
+  it("gives one row for each command of each repository that ran, with how many runs, the longest, the most memory and the highest load, and says where no reading was made (scenario I)", () => {
+    expect(
+      heavyRanRows([
+        { repo: "/r/project", repoName: "project", name: "Broad gate", runs: 9, longestMs: 14 * 60_000, mostMemory: 9.2 * 1024 ** 3, highestLoad: 13.14 },
+        { repo: null, repoName: "scratch", name: "test", runs: 1, longestMs: 20_000, mostMemory: null, highestLoad: null },
+      ]),
+    ).toEqual([
+      { title: "project · Broad gate", detail: "9 runs · longest 14 min · most memory 9.2 GB · highest load 13.1" },
+      { title: "scratch · test", detail: "1 run · longest less than a minute · most memory not read · highest load not read" },
+    ]);
+  });
+});
+
+describe("the line of a work item whose heavy command waits for the machine", () => {
+  const WAITS: WorkItem = { ...LOGIN, machineWait: { name: "test", since: 5_000, ahead: 2 } };
+
+  it("says in #32's words that a heavy command of the work item waits, with how many go before it (scenario A)", () => {
+    expect(machineAhead(WAITS, [], MACHINE)).toBe(2);
+    expect(lineText(WAITS, undefined, false, machineAhead(WAITS, [], MACHINE))).toEqual({ says: "machine", text: "Waiting for the machine (2 ahead)" });
+    expect(machineAhead({ ...WAITS, machineWait: { name: "test", since: 5_000, ahead: 0 } }, [], null)).toBe(0);
+    expect(machineAhead(LOGIN, [], MACHINE)).toBeNull();
+    expect(machineAhead({ ...LOGIN, machineWait: null }, [], MACHINE)).toBeNull();
+  });
+
+  it("shows the wait that began first where a session of the work item waits for the agent cap too", () => {
+    const queued = (queuedAt: number) => [headless(7, { state: "queued", queuedAt }), headless(8, { workItemId: 2, state: "queued", queuedAt: 1 })];
+    const machine: Machine = { ...MACHINE, agents: { ...MACHINE.agents, queue: [8, 7] } };
+    // The session waits from 4,000, before the heavy command's 5,000: its count of 1 is shown.
+    expect(machineAhead(WAITS, queued(4_000), machine)).toBe(1);
+    // It waits from 6,000, after the heavy command: the heavy command's count of 2 is shown.
+    expect(machineAhead(WAITS, queued(6_000), machine)).toBe(2);
+    // A session of the work item alone.
+    expect(machineAhead(LOGIN, queued(6_000), machine)).toBe(1);
+  });
+});
+
+describe("capChanges", () => {
+  const rows = (set: { agents?: number; worktrees?: number }): CapRow[] => [
+    { cap: "agents", label: "Agents at once", value: set.agents ?? 6, proposed: 6, isDefault: set.agents === undefined, says: "" },
+    { cap: "worktrees", label: "Worktrees", value: set.worktrees ?? null, proposed: null, isDefault: set.worktrees === undefined, says: "" },
+    { cap: "panes", label: "Panes side by side", value: 8, proposed: 8, isDefault: true, says: "" },
+  ];
+  const fields = (text: Partial<Record<Cap, string>>, toDefault: Cap[] = []) => ({
+    agents: { text: text.agents ?? "6", toDefault: toDefault.includes("agents") },
+    worktrees: { text: text.worktrees ?? "", toDefault: toDefault.includes("worktrees") },
+    panes: { text: text.panes ?? "8", toDefault: toDefault.includes("panes") },
+    heavyCommands: { text: text.heavyCommands ?? "1", toDefault: toDefault.includes("heavyCommands") },
+    scrollback: { text: text.scrollback ?? "5000", toDefault: toDefault.includes("scrollback") },
+  });
+
+  it("sends the value a person typed, and nothing of a row that still shows its proposal untouched (scenario 3)", () => {
+    expect(capChanges(rows({}), fields({}))).toEqual({ caps: {} });
+    expect(capChanges(rows({}), fields({ agents: " 3 " }))).toEqual({ caps: { agents: 3 } });
+    expect(capChanges(rows({}), fields({ worktrees: "40", panes: "12" }))).toEqual({ caps: { worktrees: 40, panes: 12 } });
+  });
+
+  it("returns a row a person set to its proposal where they pressed \"Use the default\" or emptied its field, and sends nothing of a row that already follows it", () => {
+    const set = rows({ agents: 3, worktrees: 40 });
+    expect(capChanges(set, fields({ agents: "6", worktrees: "40" }, ["agents"]))).toEqual({ caps: { agents: null } });
+    expect(capChanges(set, fields({ agents: "3", worktrees: "" }))).toEqual({ caps: { worktrees: null } });
+    expect(capChanges(rows({}), fields({ agents: "" }, ["panes"]))).toEqual({ caps: {} });
+  });
+
+  it("refuses, with the daemon's sentence and before anything is sent, a value that is no whole number from 1, or over 16 for the panes", () => {
+    expect(capChanges(rows({}), fields({ agents: "2.5" }))).toEqual({ refusal: "The cap on agents at once is a whole number from 1." });
+    expect(capChanges(rows({}), fields({ worktrees: "many" }))).toEqual({ refusal: "The cap on worktrees is a whole number from 1." });
+    // Text a number is read from in another notation is no whole number as a person types one.
+    expect(capChanges(rows({}), fields({ agents: "1e1" }))).toEqual({ refusal: "The cap on agents at once is a whole number from 1." });
+    expect(capChanges(rows({}), fields({ panes: "17" }))).toEqual({ refusal: "The cap on panes side by side is a whole number from 1 to 16." });
+  });
+
+  it("sends the limit on heavy commands a person typed, and refuses one over the machine's cores in the daemon's sentence", () => {
+    const heavy: CapRow[] = [...rows({}), { cap: "heavyCommands", label: "Heavy commands at once", value: 1, proposed: 1, isDefault: true, says: "" }];
+    const typed = (text: string) => ({ ...fields({}), heavyCommands: { text, toDefault: false } });
+    expect(capChanges(heavy, typed("2"), 12)).toEqual({ caps: { heavyCommands: 2 } });
+    expect(capChanges(heavy, typed("13"), 12)).toEqual({ refusal: "The limit on heavy commands at once is a whole number from 1 to 12." });
+  });
+});

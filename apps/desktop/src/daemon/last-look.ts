@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AskedQuestion, Changes, CommitInfo, Decision, FileChange, Look, Question, Inspection, SessionInfo, Unread, WorkItem } from "../shared/protocol";
-import { chainOf, isChain } from "./chain";
+import type { Look } from "../shared/protocol";
+import type { Inspection } from "../shared/protocol-chain";
+import type { Decision, Question, Unread } from "../shared/protocol-decisions";
+import type { AskedQuestion, SessionInfo } from "../shared/protocol-sessions";
+import type { Changes, CommitInfo, FileChange, WorkItem } from "../shared/protocol-work-item";
+import { chainOf, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
 import { writeWholeFile } from "./whole-file";
 import { isWorktreeSetup, setupOf } from "./worktree-setup";
@@ -54,9 +58,10 @@ function isDecision(value: unknown): value is Decision {
   return (
     isRecord(value) &&
     typeof value.id === "number" &&
-    (value.kind === "route" || value.kind === "default" || value.kind === "scope" || value.kind === "answered") &&
+    (value.kind === "route" || value.kind === "default" || value.kind === "scope" || value.kind === "answered" || value.kind === "chosen" || value.kind === "fold" || value.kind === "local") &&
     typeof value.says === "string" &&
     typeof value.grounds === "string" &&
+    (value.heavy === undefined || isTextOrNull(value.heavy)) &&
     isTextOrNull(value.by) &&
     (value.state === "decided" || value.state === "reversed" || value.state === "applied" || value.state === "carried") &&
     isTextOrNull(value.reversal) &&
