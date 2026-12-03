@@ -51,6 +51,11 @@ Method: the class was enumerated by taking the two new lines' rows apart into th
 
 The case's name gains "while its pull request has not merged", and it goes red at the target.
 
+```iadd
+verdict: fixed 0155bb1c
+answer: `stateNow` in `apps/desktop/src/renderer/view/summary.ts` holds a kept row 5 as waiting only while the present pull request has not merged (`before.state?.why === "took" && !mergedWorkItem(workItem)`), and its docstring takes the record's sentences, after reading them against `line-state.ts#tookUnmerged` and H2's `chosen` row. The fix adds a condition to the guard and replaces no mechanism. Paths into and out of the unit's two kept-row lines: a kept `took` with a pull request still open or none returns waiting, held by the first assertion of the case at `apps/desktop/test/view-summary.test.ts:490`; a kept `took` whose pull request merged since the look falls to the rule, held by the case's new assertion (the record's case, its name gaining "while its pull request has not merged"); a kept `reviewed` where the rule finds no row returns finished, held by the case's last assertion; every other present work item with no inspection returns the rule's state, held by the request and pane-stage case beside it. The new assertion went red against the line as it stood (`expected [] to deeply equal [ 'Finished.' ]`), and green after `0155bb1c`. `agentic mutate` restoring the old guard and removing the line read red, 2 of 2. Runs at `0155bb1c`: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/view-summary.test.ts test/last-look.test.ts` passed, 67 tests; `pnpm run typecheck` exited 0.
+```
+
 ## Confirmations
 
 ```iadd
