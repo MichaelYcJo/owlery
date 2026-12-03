@@ -2,8 +2,11 @@
 // declaration covers, which the configuration loads as a setup file of each
 // project (`vitest.config.mts`). A reach is one of two acts of a case's own
 // process: the read of a file's content or of a folder's entries, and the
-// start of a process whose command, one of its arguments, or the value of one
-// of its environment variables names a path. A reach is undeclared where its
+// start of a process whose command, one of its arguments, or a part, split at
+// the path delimiter, of an environment value that differs from the value its
+// variable held when the test file began names a path. A value the test file
+// began with is no reach, since under `pnpm` that environment names the
+// repository's folders on every start. A reach is undeclared where its
 // path exists under the repository's top, stands under none of the excluded
 // roots, and is no place, nor under one, that `ownFile` or `ownPath` of
 // `own-repository.ts` returned in the running test file's run.
