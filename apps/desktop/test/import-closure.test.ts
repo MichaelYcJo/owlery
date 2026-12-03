@@ -71,6 +71,19 @@ describe("the files a module reaches through its imports", () => {
     expect(closureOf(root, "scripts/run.mjs")).toEqual(["scripts/cycle.mjs", "scripts/run.mjs"]);
   });
 
+  it("resolves as TypeScript does a specifier that names no file as written, `./x.js` for `x.ts` and a folder for its index, follows an absolute specifier, and follows no folder that holds no index (S1)", () => {
+    const root = folder({
+      "src/main.ts": 'import { x } from "./x.js";\nimport { pkg } from "./pkg";\nimport "./empty";\nexport const main = x + pkg;\n',
+      "src/x.ts": "export const x = 1;\n",
+      "src/pkg/index.ts": "export const pkg = 1;\n",
+      "src/empty/notes.txt": "nothing\n",
+      "src/abs.mjs": "export const abs = 1;\n",
+    });
+    writeFileSync(join(root, "src/absolute.mjs"), `import ${JSON.stringify(join(root, "src/abs.mjs"))};\n`);
+    expect(closureOf(root, "src/main.ts")).toEqual(["src/main.ts", "src/pkg/index.ts", "src/x.ts"]);
+    expect(closureOf(root, "src/absolute.mjs")).toEqual(["src/abs.mjs", "src/absolute.mjs"]);
+  });
+
   it("names a file a relative specifier names that TypeScript does not resolve, such as a stylesheet, and reads no import of it", () => {
     const root = folder({
       "src/view.ts": 'import "./view.css";\nexport const view = 1;\n',
