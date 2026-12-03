@@ -48,16 +48,16 @@ function body(what: string, count = 6): string {
   return Array.from({ length: count }, (_, index) => `${what}, line ${index + 1}\n`).join("");
 }
 
-/** The record the cases start from. */
+/** The record the cases start from, its texts out of the order of their paths. */
 const TAKEN = {
   taken: {
+    "templates/t.md": { from: ["templates/t.md"], release: "1.2.0" },
     "agents/a.md": { from: ["agents/a.md"], release: "1.0.0" },
     "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.0" },
     "docs/forms/kept.md": { from: ["docs/forms/gone.md"], release: "1.0.0" },
     "skills/dropped.md": { from: ["skills/dropped.md"], release: "1.0.0" },
     "skills/two/SKILL.md": { from: ["skills/two/SKILL.md", "skills/two/extra.md"], release: "1.0.0" },
     "templates/later.md": { from: ["templates/later.md"], release: "1.3.0" },
-    "templates/t.md": { from: ["templates/t.md"], release: "1.2.0" },
   },
   own: ["agents/own.md"],
 };
@@ -65,7 +65,7 @@ const TAKEN = {
 function built() {
   const made = temporaryRepository("agenticseal");
   const { base, repo } = made;
-  for (const path of ["agents/a.md", "agents/old.md", "docs/forms/gone.md", "skills/dropped.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md"]) write(repo, path, body(path));
+  for (const path of ["agents/a.md", "agents/old.md", "docs/forms/gone.md", "skills/dropped.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md", "lib/rule.md"]) write(repo, path, body(path));
   commitOn(repo, 1, "the base");
   git(repo, "tag", "v1.0.0");
   write(repo, "agents/a.md", body("agents/a.md, changed"));
@@ -93,7 +93,9 @@ function built() {
   const split = commitOn(repo, 8, "a rule splits out");
   git(repo, "checkout", "--quiet", "-b", "side");
   write(repo, "README.md", "a change on a side branch\n");
-  commitOn(repo, 9, "the side branch");
+  // A file that stood outside the four folders moves into one.
+  git(repo, "mv", "lib/rule.md", "skills/moved.md");
+  const side = commitOn(repo, 9, "the side branch");
   git(repo, "checkout", "--quiet", "main");
   // A file a text is recorded from, which the earliest release did not hold.
   write(repo, "templates/later.md", body("templates/later.md"));
@@ -112,7 +114,7 @@ function built() {
   mkdirSync(join(top, "scripts"), { recursive: true });
   copyFileSync(COMMAND, join(top, "scripts", "agenticseal-changes.mjs"));
   write(top, RECORD, `${JSON.stringify(TAKEN, null, 2)}\n`);
-  return { base, repo, top, hashes: { changed, moved, after, removed, two, split } };
+  return { base, repo, top, hashes: { changed, moved, after, removed, two, split, side } };
 }
 
 /** Merges `branch` into the branch checked out with a merge commit of its own, at noon of day `day` of January 2026. */
@@ -211,6 +213,7 @@ function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
     `- \`docs/elsewhere/x.md\`, added at \`${hashes.removed}\` 2026-01-06: gone goes`,
     `- \`docs/forms/came.md\`, added at \`${hashes.removed}\` 2026-01-06: gone goes`,
     "- `skills/merged/SKILL.md`, which no commit of the range that is no merge added",
+    `- \`skills/moved.md\`, added at \`${hashes.side}\` 2026-01-09: the side branch`,
     `- \`skills/split/SKILL.md\`, added at \`${hashes.split}\` 2026-01-08: a rule splits out`,
     "",
   ].join("\n");
@@ -223,7 +226,7 @@ describe("the list of the changes the taken texts have not weighed", () => {
     expect(changes(copy.top, ["--repo", "agenticseal", "--to", "1.2.0"], copy.base)).toEqual({ status: 0, stdout: listUpTo120(copy.hashes), stderr: "" });
   });
 
-  it("says each text has nothing to weigh and no added file stands where --to is no later than every recorded release (S8 and S15)", async () => {
+  it("says each text has nothing to weigh and no added file stands where --to is no later than every recorded release, or earlier than each (S8 and S15)", async () => {
     const copy = await stand.copy(cleanups);
     const ran = changes(copy.top, ["--repo", copy.repo, "--to", "1.0.0"], copy.top);
     expect([ran.status, ran.stderr]).toEqual([0, ""]);
@@ -232,6 +235,11 @@ describe("the list of the changes the taken texts have not weighed", () => {
     // A split at each heading's line end leaves each section ending at its last line's.
     for (const section of sections.slice(0, 7)) expect(section, section).toMatch(/\n\nNothing to weigh up to 1\.0\.0\.\n$/u);
     expect(sections[7]).toMatch(/^Files AgenticSeal added that no taken text records\n\n[^\n]+\n\nNone stands\.\n$/u);
+    // A --to before the earliest recorded release names no file that release lacks and --to holds.
+    write(copy.top, RECORD, JSON.stringify({ taken: { "agents/a.md": { from: ["agents/a.md"], release: "1.2.0" } }, own: [] }));
+    const before = changes(copy.top, ["--repo", copy.repo, "--to", "1.0.0"], copy.top);
+    expect([before.status, before.stderr]).toEqual([0, ""]);
+    expect(before.stdout).toMatch(/\n\nNothing to weigh up to 1\.0\.0\.\n\n## Files AgenticSeal added that no taken text records\n\n[^\n]+\n\nNone stands\.\n$/u);
   });
 
   it("reads --to v1.2.0 as --to 1.2.0 (S11)", async () => {
