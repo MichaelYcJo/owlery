@@ -33,3 +33,23 @@
 target: 6d9b28b0 against 652d060a
 Verdict: withheld reason: the orchestrator's pr.md does not hold what skills/code-review/orchestration.md *Orchestrator: the pull request opens once the work item is cleared* lists: lines 3 and 5 are sentences of the orchestrator's own account; it lacks the two quote lines on why the title takes its prefix, and frame/plan.md *Judgments of the run* holds no row on the title's prefix to quote; it lacks the attribution line; and its `Part of #673`, with line 5's ground that the real-login run comes after phase 2, is contradicted by gaps.md `## Not verified` row 2 and #51's comment of 2026-12-03, which record that run taken at 34564872 and shown, so the pull request finishes #673 and `Closes #673` is what the issue bears out. Also, frame/questions.md Q1 still reads `open`, though gaps.md row 2 records the run taken on #657, its option (a).
 ```
+
+## Run 2, at `29b9fca6`
+
+The commits since the block above names `6d9b28b0` are `2c7aa7f8`, which commits this file as written, and `29b9fca6`, which touches `pr.md`, `frame/plan.md` and `frame/questions.md` of this work item alone. No code, case or other record changed, so the claims re-run above stand at this head, and this run reads again the parties those commits touched.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run is followed only by the work item's records | `trail/gate.md`, `run: 819a8525 against 652d060a` | `git log --ignore-submodules=none --no-merges --name-only 819a8525..HEAD ^652d060a` | holds: `trail/gate.md`, `inspection.md`, `pr.md`, `frame/plan.md`, `frame/questions.md`, each under `agentory/threads/1796252741-the-orchestrator-reads-any-must-as-the-same-kind/`. Executed. |
+| The body at this head is `pr.md` above the line and the records' text below it | the body file `agentic pr-body` wrote at `29b9fca6` | `agentic pr-body <item> --body <file> --base 652d060a --check` | holds: exit 0, "matches". Executed. |
+| `pr.md` holds the lines the list gives and no sentence of the orchestrator's own | `pr.md` at `29b9fca6` | read against `skills/code-review/orchestration.md` *Orchestrator: the pull request opens once the work item is cleared* | holds: `Closes #673`, the `Judgment` and `Grounds` cells of the new *Judgments of the run* row on the title's prefix (`fix:`), quoted word for word as `frame/plan.md` holds them, and the attribution line. No row of `frame/questions.md` names `a person`, and no *Alternatives considered* row stands against the orchestrator, so no other quote is owed. Read. |
+| `Closes #673` is what the issue bears out | `pr.md` line 1 | read against #673's *Done when*, `gaps.md` `## Not verified` row 2 and #51's comment of 2026-12-03 | holds: the definition's sentences, their cases and the real-login run after phase 2 hold both items. Read. |
+| `frame/questions.md` Q1 is answered | Q1's `Status` cell | read against `gaps.md` row 2 | holds: "answered 2026-12-03 by the run, executed: (a), #657, at `34564872`", which is what `gaps.md` row 2 records. Read. |
+| The chain check names nothing owed but this run | `chain_check.py --baseline 652d060a --root <root> --inspecting` | as named | holds: exit 0; it prints that the inspection is behind HEAD at `29b9fca6` and reads `withheld`, which this block answers, and names no confirmation owed. Executed. |
+
+The parties at this head: the orchestrator's part of the pull request body now agrees with the issue, `gaps.md`, `frame/plan.md` and the diff; the design, the build, round 2 and the changelog stand as read above, and `frame/questions.md` agrees with `gaps.md`.
+
+```iadd
+target: 29b9fca6 against 652d060a
+Verdict: cleared
+```
