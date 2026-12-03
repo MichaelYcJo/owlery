@@ -85,4 +85,4 @@ Read on 2026-12-04 after `git fetch origin`: `origin/feat/699-487-a-stages-model
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | What did the orchestrator's reading of the frame against #418, #419 and #420 propose before the first crafter spawn? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The candidates of *What the daemon could do beyond the issue* stand as #743 to #747, none taken into this work item. | The frame at `7a38c3ea` | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*; this repository's `CLAUDE.md` *Framing and research* |
