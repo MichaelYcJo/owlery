@@ -13,6 +13,7 @@ severity: must
 location: `path:12`
 evidence: read `path:12`
 regression: round-1#1
+recurs: round-1#1
 ```
 
 Why it matters: <the grounds, each at its coordinate>

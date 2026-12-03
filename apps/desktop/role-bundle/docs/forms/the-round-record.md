@@ -11,7 +11,7 @@ chain a pane's session runs.
 emoji stands anywhere in it. No report file stands beside it and nothing
 generates, copies or derives any part of it.
 
-**The record's fields stand in `iadd` blocks, and this section is the one statement of their grammar, which the pull request check reads.** An `iadd` block is a fenced block opened by a line of three backticks and `iadd`, with nothing before or after them, outside every other fence. The first line of a block names its kind. `target:` opens the round's one block, which stands outside every finding and holds at most one `original:` line. `severity:` opens a finding's one block, which stands in the finding's `### <n>. <symptom>` section with its `location:` and `evidence:` lines and at most one of a `regression:` and a `reopens:` line. `verdict:` opens a finding's close block, at most one in its section, with its `answer:` line and a `location:` line where the fix went to a path the finding does not name. `confirms:` opens a confirmation's block outside every finding. Every line of a block is a field its kind takes, written `<key>: <value>` with the key exactly as this section spells it and the value matching the key's shape whole; a line that is not, a key over its count and a blank line are refused at their line, and the block is not read past it. Nothing outside a block is a field: a line shaped like one in prose decides nothing and is named by nothing, and where a field is owed its absence is refused. A finding with no close block is open. The record holds one `## Findings` heading, under which each `### <n>. <symptom>` heading opens a finding, and no two findings share a number. No `Record language` translates a key, a value's fixed words or the info string. A list of the ways a label is written grows by one row for every near miss a round finds and never converges, and a block leaves a reader nothing to guess: inside it every line is the form, and outside it none is (`skills/core/SKILL.md` *Judgment is spent where meaning is the question, and a script answers the rest*).
+**The record's fields stand in `iadd` blocks, and this section is the one statement of their grammar, which the pull request check reads.** An `iadd` block is a fenced block opened by a line of three backticks and `iadd`, with nothing before or after them, outside every other fence. The first line of a block names its kind. `target:` opens the round's one block, which stands outside every finding and holds at most one `original:` line. `severity:` opens a finding's one block, which stands in the finding's `### <n>. <symptom>` section with its `location:` and `evidence:` lines and at most one of a `regression:` and a `reopens:` line, and at most one `recurs:` line beside either. `verdict:` opens a finding's close block, at most one in its section, with its `answer:` line and a `location:` line where the fix went to a path the finding does not name. `confirms:` opens a confirmation's block outside every finding. Every line of a block is a field its kind takes, written `<key>: <value>` with the key exactly as this section spells it and the value matching the key's shape whole; a line that is not, a key over its count and a blank line are refused at their line, and the block is not read past it. Nothing outside a block is a field: a line shaped like one in prose decides nothing and is named by nothing, and where a field is owed its absence is refused. A finding with no close block is open. The record holds one `## Findings` heading, under which each `### <n>. <symptom>` heading opens a finding, and no two findings share a number. No `Record language` translates a key, a value's fixed words or the info string. A list of the ways a label is written grows by one row for every near miss a round finds and never converges, and a block leaves a reader nothing to guess: inside it every line is the form, and outside it none is (`skills/core/SKILL.md` *Judgment is spent where meaning is the question, and a script answers the rest*).
 
 **A finding's `verdict:` decides it, and severity is for people.** A finding with no close block is open; the fix pass's close block answers it with `fixed <commit>`, `rejected` (the finding does not hold, and `answer:` says why) or `deferred <home>`. `severity:` is `must` (fix before merge) or `should`
 (fix, or say why not); no script decides on the word, and the agents judge
@@ -64,13 +64,18 @@ where its close holds; `reopens:` on a new finding where the close does not
 hold and no fix pass's commit made the defect; `regression:` on a new
 finding where a fix pass's own commit introduced it. A `reopens:` line
 names a finding, since a fix pass no finding named closed nothing to
-reopen. A claim of the frame or the build that matched, with no earlier
+reopen. A `recurs:` line stands on a new finding that stands in a function
+or a method an earlier finding of the work item named
+(`skills/code-review/SKILL.md` *Earlier rounds*), names that finding as
+`round-<N>#<n>`, and closes nothing: a finding it alone names is still
+owed one of the three lines above. Owlery reads it to tell the fix pass
+that the unit recurs. A claim of the frame or the build that matched, with no earlier
 finding to name, is prose under `## Confirmations` and holds no block.
 Every finding of round N at `fixed <commit>` or `rejected` is named by a
 `confirms:`, a `reopens:` or a `regression:` line of round N+1, and one
 left unnamed is refused at its own heading in round N's record; a
 `deferred <home>` finding owes nothing. Round 1 has no earlier record, so
-it writes no `confirms:`, `reopens:` or `regression:` line. A round with
+it writes no `confirms:`, `reopens:`, `regression:` or `recurs:` line. A round with
 nothing to confirm leaves `## Confirmations` out.
 
 **Every round file stays, so a finding can be followed from the round that
