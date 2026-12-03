@@ -619,6 +619,46 @@ describe("the commit of a person's word", () => {
     await rests(c, a.id, null);
   });
 
+  it("holds a failed word while a pane of the work item works, and tries it at the first turn of the pass after the pane stops working, before the wait after the failure is over, where the wait is a minute", async () => {
+    // A wait far longer than the case, so only the end of the hold can make the try due.
+    const { d, c, made, workItems } = await withWorkItems(["Held after a failure"], { wordPassMs: 50, wordRetryMs: 60_000 });
+    const a = workItems[0]!;
+    const directory = withDirectory(a);
+    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
+    await reversal(c, 1, a.id, 1);
+    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    rmSync(refusing);
+    const pane = await workingPane(d, c, 2, a.id);
+    await rests(c, a.id, WORKING);
+    // A wait that measures time on purpose: each turn of the pass within it finds the word held, and tries nothing.
+    await new Promise((resolve) => setTimeout(resolve, 10 * QUICK.wordPassMs));
+    expect(commitsIn(a.worktree)).toBe(1);
+    d.agentEvent(pane, "Stop", {});
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
+    await rests(c, a.id, null);
+  });
+
+  it("says a word waits for nothing while its first try is under way: an inbox sent while the try's `git commit` is held carries `wordOwed` null, and the commit is made once it is let go", async () => {
+    const { c, made, workItems } = await withWorkItems(["Under way"], QUICK);
+    const a = workItems[0]!;
+    const directory = withDirectory(a);
+    writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
+    const held = heldGit(cleanups, made.base, '[ "$1" = commit ]');
+    await reversal(c, 1, a.id, 1);
+    await c.until(() => (held.waiting() ? true : undefined), 3000);
+    const from = c.messages.length;
+    c.send({ type: "setWorkItem", requestId: 2, id: a.id, pinned: true });
+    await c.message("done", (m) => m.requestId === 2);
+    const sent = await c.until(() => c.messages.slice(from).find((m) => inboxItem(m, a.id) !== undefined));
+    expect(inboxItem(sent, a.id)?.wordOwed).toBeNull();
+    held.release();
+    await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined), 3000);
+    await rests(c, a.id, null);
+  });
+
   it("commits a word left for a working pane once the pane's process exits while the pane still says it is working, within a turn of the pass: a pane that is not alive holds no word", async () => {
     // A pane of the kind that reports its state ends by itself after a second and a half, and every other pane stays.
     const commandFor = (kind: string) => (kind === "claude" ? { command: "/bin/sh", args: ["-c", "sleep 1.5"], env: {} } : silent());

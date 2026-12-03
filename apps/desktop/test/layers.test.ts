@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
+import { ownPath } from "./own-repository";
 
 const APP_DIR = join(__dirname, "..");
 const VITEST = join(APP_DIR, "node_modules", "vitest", "vitest.mjs");
@@ -124,7 +125,7 @@ describe("the guards of the layers", () => {
       ].join("\n"),
     });
     // The configuration names the folder it reads, whose name is known once it stands.
-    writeFileSync(join(root, "vitest.config.mts"), `import { defineConfig } from "vitest/config";\nimport { projectsOf } from ${JSON.stringify(join(APP_DIR, "vitest.config.mts"))};\nexport default defineConfig({ test: { projects: projectsOf(${JSON.stringify(root)}) } });\n`);
+    writeFileSync(join(root, "vitest.config.mts"), `import { defineConfig } from "vitest/config";\nimport { projectsOf } from ${JSON.stringify(ownPath("apps/desktop/vitest.config.mts", __filename))};\nexport default defineConfig({ test: { projects: projectsOf(${JSON.stringify(root)}) } });\n`);
     // The packages the configuration and the fixture files import are the app's.
     for (const name of ["vitest", "node-pty"]) symlinkSync(join(APP_DIR, "node_modules", name), join(root, "node_modules", name));
     // The fixture run is a vitest of its own, so it is given none of the variables this run's vitest set for its worker.

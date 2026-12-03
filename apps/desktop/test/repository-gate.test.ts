@@ -17,13 +17,13 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOLDERS, GUIDE } from "../../../scripts/file-sizes.mjs";
-import { SCRIPT_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
-import { ownFile, ownScript } from "./own-repository";
+import { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
+import { ownFile, ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
-const GATE = ownScript("scripts/gate.mjs", __filename);
+const GATE = ownPath("scripts/gate.mjs", __filename);
 const RELEASE = "origin/release/v0.2.2";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -194,9 +194,9 @@ describe("a change since the work item's newest run", () => {
     write(repo, "agentory/threads/1-x/routing.md", `# Routing: 1-x\n\n| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${branch} |\n`);
     commitAll(repo, "docs: route the work item");
   };
-  /** Commits the gate's record with one run block naming `commit`, as the daemon writes it, and gives the commit it names. */
-  const ranAt = (repo: string, commit = git(repo, "rev-parse", "HEAD").trim()): string => {
-    write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${commit} against ${git(repo, "rev-parse", RELEASE).trim()}\n\`\`\`\n`);
+  /** Commits the gate's record with one run block naming `commit`, as the daemon writes it, or with a `plugin:` line below the run line where `plugin` is given, as AgenticSeal 0.50.0's gate writes it, and gives the commit it names. */
+  const ranAt = (repo: string, commit = git(repo, "rev-parse", "HEAD").trim(), plugin: string | null = null): string => {
+    write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${commit} against ${git(repo, "rev-parse", RELEASE).trim()}\n${plugin === null ? "" : `plugin: ${plugin}\n`}\`\`\`\n`);
     commitAll(repo, "chore: record the broad gate's run");
     return commit;
   };
@@ -223,6 +223,16 @@ describe("a change since the work item's newest run", () => {
     expect(gate(copy, ["--decide", "--base", RELEASE]).stdout).toBe("suite\n");
   });
 
+  it("names the run's commit as the base where its run block holds the plugin line AgenticSeal 0.50.0's gate writes, so a merge of the base that brought documents alone runs no suite (#734)", async () => {
+    const copy = await repository.copy(cleanups);
+    routed(copy.repo);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 5;\n");
+    commitAll(copy.repo, "feat: the branch's code");
+    const run = ranAt(copy.repo, undefined, "0.50.0");
+    mergedRelease(copy.repo, (repo) => write(repo, "CLAUDE.md", "# Notes\n\nA heavy check runs where its input changed.\n"));
+    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}${GREW_NONE}${SINCE_RUN(run)} is 2 paths, each a document the suite does not read, so the suite did not run.\n`, stderr: "", pnpm: [] });
+  });
+
   it("runs the suite where a merge of the base after the run brought a code file, though the branch changed documents alone", async () => {
     const copy = await repository.copy(cleanups);
     routed(copy.repo);
@@ -244,6 +254,15 @@ describe("a change since the work item's newest run", () => {
       ["a run block that holds a second line", (repo) => {
         write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\nby: a person\n\`\`\`\n`);
         commitAll(repo, "chore: a run block written by hand");
+      }],
+      ["a run block whose plugin line names no release", (repo) => void ranAt(repo, undefined, "v0.50.0")],
+      ["a run block whose plugin line stands twice", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\nplugin: 0.50.0\nplugin: 0.50.0\n\`\`\`\n`);
+        commitAll(repo, "chore: a run block with two plugin lines");
+      }],
+      ["a run block whose plugin line stands above its run line", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nplugin: 0.50.0\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\n\`\`\`\n`);
+        commitAll(repo, "chore: a run block with its plugin line first");
       }],
       ["a fence left open below the run block", (repo) => {
         ranAt(repo);
@@ -363,7 +382,7 @@ describe("the gate's refusals", () => {
   });
 });
 
-describe("the documents the suite reads and the scripts it runs by their paths", () => {
+describe("the documents the suite reads and the places it reaches by their paths", () => {
   const top = join(__dirname, "..", "..", "..");
   /** A map of `scripts/suite-reads.mjs` as its entries, each path with its readers. */
   const entries = (map: object): [string, readonly string[]][] => Object.entries(map as Record<string, readonly string[]>);
@@ -374,13 +393,21 @@ describe("the documents the suite reads and the scripts it runs by their paths",
     expect(() => ownFile("docs/design.md", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts opens docs/design.md, and SUITE_READERS of scripts/suite-reads.mjs does not name it among the readers of docs/design.md. Add it there, so the listing of the test files that read given paths names it.");
   });
 
-  it("gives each script by its path under the repository's top to a test file the map names among its readers, and throws for a script the map does not name and for a reader it does not name", () => {
-    expect(entries(SCRIPT_READERS).map(([script, readers]) => ownScript(script, join(top, readers[0] ?? "")))).toEqual(Object.keys(SCRIPT_READERS).map((script) => join(top, script)));
-    expect(() => ownScript("scripts/new.mjs", __filename)).toThrow("A case runs scripts/new.mjs of this repository by its path, which SCRIPT_READERS of scripts/suite-reads.mjs does not name. Add it there with the test files that run it, so the listing of the test files that read given paths names them.");
-    expect(() => ownScript("scripts/documents-check.mjs", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts runs scripts/documents-check.mjs, and SCRIPT_READERS of scripts/suite-reads.mjs does not name it among the readers of scripts/documents-check.mjs. Add it there, so the listing of the test files that read given paths names it.");
+  it("gives each place, a file or a folder, by its path under the repository's top to a reader the map names among its readers, and each place a case reads whole to that case, and throws for a place neither map names and for a reader neither names (S7)", () => {
+    expect(entries(PATH_READERS).map(([place, readers]) => ownPath(place, join(top, readers[0] ?? "")))).toEqual(Object.keys(PATH_READERS).map((place) => join(top, place)));
+    const walked = entries(WALK_READERS).flatMap(([place, readers]) => readers.map((reader) => [place, reader] as const));
+    expect(walked.map(([place, reader]) => ownPath(place, join(top, reader)))).toEqual(walked.map(([place]) => join(top, place)));
+    expect(() => ownPath("scripts/new.mjs", __filename)).toThrow("A case reaches scripts/new.mjs of this repository by its path, which PATH_READERS of scripts/suite-reads.mjs does not name. Add it there with the files that reach it, so the listing of the test files that read given paths names them.");
+    expect(() => ownPath("scripts/documents-check.mjs", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts reaches scripts/documents-check.mjs, and PATH_READERS of scripts/suite-reads.mjs does not name it among the readers of scripts/documents-check.mjs. Add it there, so the listing of the test files that read given paths names it.");
+    // A path under a folder the map names is no place of it: a case reaches the folder and joins the rest.
+    expect(() => ownPath("pr-check/lib", __filename)).toThrow("A case reaches pr-check/lib of this repository by its path, which PATH_READERS");
   });
 
-  it("names in both maps only files the tree holds, so a path moved or removed fails here and not as a listing that names nothing", () => {
-    for (const [path, readers] of [...entries(SUITE_READERS), ...entries(SCRIPT_READERS)]) for (const file of [path, ...readers]) expect(existsSync(join(top, file)), file).toBe(true);
+  it("names in the three maps only files and folders the tree holds, each place with no trailing `/` and each reader under `apps/desktop/test/`, so a path moved or removed fails here and not as a listing that names nothing (S7)", () => {
+    for (const [path, readers] of [...entries(SUITE_READERS), ...entries(PATH_READERS), ...entries(WALK_READERS)]) for (const file of [path, ...readers]) expect(existsSync(join(top, file)), file).toBe(true);
+    for (const [place, readers] of entries(PATH_READERS)) {
+      expect(place.endsWith("/"), place).toBe(false);
+      for (const reader of readers) expect(reader.startsWith("apps/desktop/test/"), reader).toBe(true);
+    }
   });
 });

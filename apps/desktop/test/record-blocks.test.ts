@@ -10,8 +10,9 @@ import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain/says";
 import { gateText } from "../src/daemon/inspection-records";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ownPath } from "./own-repository";
 
-const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
+const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
 
 const F = "```";
 const VERDICT = [`${F}iadd`, "target: 0123abc against main", "Verdict: cleared", F, ""].join("\n");
@@ -43,6 +44,9 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "a first line that opens no kind given", text: `${F}iadd\nseverity: P1\n${F}\n`, blocks: 0, refusals: [2], notices: [] },
   { name: "a value of another shape", text: `${F}iadd\ntarget: 0123abc\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [2], notices: [] },
   { name: "a key alone where its shape takes a value", text: `${F}iadd\nrun:\n${F}\n`, blocks: 0, refusals: [2], notices: [] },
+  { name: "a run block that names the release of the plugin whose gate took it, as AgenticSeal 0.50.0 writes one", text: `${F}iadd\nrun: 0123abc against 89abcde\nplugin: 0.50.0\n${F}\n`, blocks: 1, refusals: [], notices: [] },
+  { name: "a run block whose plugin line names no release: a v before it, a number that opens with 0, and a fourth number", text: `${F}iadd\nrun: 0123abc against 89abcde\nplugin: v0.50.0\n${F}\n\n${F}iadd\nrun: 0123abc against 89abcde\nplugin: 0.050.0\n${F}\n\n${F}iadd\nrun: 0123abc against 89abcde\nplugin: 0.50.0.1\n${F}\n`, blocks: 0, refusals: [3, 8, 13], notices: [] },
+  { name: "a run block with two plugin lines", text: `${F}iadd\nrun: 0123abc against 89abcde\nplugin: 0.50.0\nplugin: 0.50.1\n${F}\n`, blocks: 0, refusals: [4], notices: [] },
   {
     name: "a run block and a verdict block with its original, each line ended by a carriage return and a line feed",
     text: [`${F}iadd`, "run: 0123abc against 89abcde", F, "", `${F}iadd`, "target: 0123abc against release/v1", "original: 89abcde", "Verdict: cleared", F, ""].join("\r\n"),

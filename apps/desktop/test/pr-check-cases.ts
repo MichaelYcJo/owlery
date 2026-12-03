@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect } from "vitest";
 import type { Cleanups } from "./chain-work-item";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
 /**
@@ -74,13 +74,14 @@ export function routing(workItem: string, branch: string, planning = "the sessio
 let CHAIN_CHECK = "";
 
 /**
- * Names the check's script through `ownScript` for `reader`, the test file
- * that runs it (its `__filename`), so `check` and `run` start it. It throws
- * where `SCRIPT_READERS` of `scripts/suite-reads.mjs` does not name the file
- * among the script's readers.
+ * Names the check's script under the check's folder, reached through
+ * `ownPath` for `reader`, the test file that runs it (its `__filename`), so
+ * `check` and `run` start it. It throws where `PATH_READERS` of
+ * `scripts/suite-reads.mjs` does not name the file among the folder's
+ * readers.
  */
 export function runsTheCheck(reader: string): void {
-  CHAIN_CHECK = ownScript("pr-check/skills/code-review/scripts/chain_check.py", reader);
+  CHAIN_CHECK = join(ownPath("pr-check", reader), "skills", "code-review", "scripts", "chain_check.py");
 }
 
 /** What each case pushes to be done at its end; each test file's `afterEach` runs it. */

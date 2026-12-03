@@ -13,13 +13,14 @@ import type { CommandEnd } from "../src/daemon/chain-command-here";
 import { MARKER } from "../src/shared/protocol-repository";
 import { clean, givenRound, givenInspection, runSection } from "./chain-roles";
 import { type Cleanups, NOW, VERSION, WORLD_BOUND, commitAll, smallChangeKey, write } from "./chain-work-item";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
 /** The branch the cases' session built. */
 export const BRANCH = "feat/greet";
 
 /** The role bundle of the tree, which the build copies beside the command's script. */
-export const BUNDLE = join(__dirname, "..", "role-bundle");
+export const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 /** A copy of the tree's role bundle in a temporary folder, removed with the case's other cleanups. */
 export function bundleCopy(cleanups: Cleanups): string {
@@ -88,7 +89,7 @@ export function commandWorld(gate = "true", bound: number | null = WORLD_BOUND):
  * none is given, and `bundleDir` the role bundle beside the command, the
  * tree's where none is given.
  */
-export async function commandOn(cleanups: Cleanups, options: { env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string } & ({ gate?: string; world?: undefined } | { gate?: undefined; world: { copy(cleanups: Cleanups): Promise<CommandWorld> } }) = {}) {
+export async function commandOn(cleanups: Cleanups, options: { env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string; gateLimitMs?: number } & ({ gate?: string; world?: undefined } | { gate?: undefined; world: { copy(cleanups: Cleanups): Promise<CommandWorld> } }) = {}) {
   let made: CommandWorld;
   if (options.world === undefined) {
     made = commandWorld(options.gate);
@@ -100,7 +101,7 @@ export async function commandOn(cleanups: Cleanups, options: { env?: Record<stri
   const told: string[] = [];
   /** Runs the command in the repository. `input` is what its input holds, which `ask` alone reads, and `cwd` another folder to run it in. */
   const run = (args: string[], env: Record<string, string | undefined> = {}, input = "", cwd = repo): Promise<CommandEnd> =>
-    chainCommand(args, { cwd, env: { PATH: process.env.PATH, HOME: folder, OWLERY_RUN_DIR: runDir, OWLERY_BASE: "main", ...options.env, ...env }, bundleDir: options.bundleDir ?? BUNDLE, version: VERSION, now: () => NOW, roundsCeiling: options.roundsCeiling, input: () => Promise.resolve(input), say: (line) => told.push(line) });
+    chainCommand(args, { cwd, env: { PATH: process.env.PATH, HOME: folder, OWLERY_RUN_DIR: runDir, OWLERY_BASE: "main", ...options.env, ...env }, bundleDir: options.bundleDir ?? BUNDLE, version: VERSION, now: () => NOW, roundsCeiling: options.roundsCeiling, gateLimitMs: options.gateLimitMs, input: () => Promise.resolve(input), say: (line) => told.push(line) });
   /** What a subcommand printed as its JSON object. It throws the command's sentence where it was refused. */
   const said = async <T = Owed>(args: string[], env?: Record<string, string | undefined>): Promise<T> => {
     const end = await run(args, env);

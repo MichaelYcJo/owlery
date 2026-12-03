@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readRoundRecord, type RoundRecord } from "../src/daemon/round-record";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 
-const CHAIN_CHECK = ownScript("pr-check/skills/code-review/scripts/chain_check.py", __filename);
-const TEMPLATE = join(__dirname, "..", "role-bundle", "templates", "records", "sdd-round.md");
+const CHAIN_CHECK = join(ownPath("pr-check", __filename), "skills", "code-review", "scripts", "chain_check.py");
+const TEMPLATE = ownPath("apps/desktop/role-bundle/templates/records/sdd-round.md", __filename);
 
 const F = "```";
 /** An `iadd` block from its lines, as the lines of a record. */
@@ -189,7 +189,7 @@ describe("the reader of a round record", () => {
     for (const [index, fixture] of FIXTURES.entries()) expect(compared(readRoundRecord(fixture.text)), fixture.name).toEqual(python[index]);
   });
 
-  it("reads the role bundle's template of a round record, filled in, with no line refused: its target, its one finding with the regression it names and its close, and its one confirmation", () => {
+  it("reads the role bundle's template of a round record, filled in, with no line refused: its target, its one finding with the regression and the recurrence it names and its close, and its one confirmation", () => {
     const template = readFileSync(TEMPLATE, "utf8");
     const filled = template.replace(/<[^>\n]+>/g, "filled");
     expect(filled).not.toBe(template);
@@ -207,11 +207,12 @@ describe("the reader of a round record", () => {
         places: [{ path: "path", lines: "12" }],
         regression: { round: 1, finding: 1, line: 15 },
         reopens: null,
-        close: { verdict: "fixed", commit: "1a2b3c4", home: null, answer: "filled", located: [], line: 24, end: 27 },
+        recurs: { round: 1, finding: 1, line: 16 },
+        close: { verdict: "fixed", commit: "1a2b3c4", home: null, answer: "filled", located: [], line: 25, end: 28 },
       },
     ]);
     expect(got.held).toEqual([1]);
-    expect(got.confirmations).toEqual([{ round: 1, finding: 2, line: 32 }]);
+    expect(got.confirmations).toEqual([{ round: 1, finding: 2, line: 33 }]);
   });
 
   it("gives a verifying round's target its range and its original, each finding its close where it has one, and each reference the line it stands at", () => {
@@ -269,10 +270,19 @@ describe("the reader of a round record", () => {
     ]);
   });
 
-  it("reads a finding that names its kind and the earlier finding whose unit it stands in, as an AgenticSeal 0.45.0 session writes it, with no line refused (#546)", () => {
-    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: unforeseen defect", "location: `src/a.ts:12`", "evidence: read `src/a.ts:12`", "recurs: round-1#2"), CLOSE));
+  it("reads a finding that names its kind and the earlier finding whose unit it stands in, as an AgenticSeal 0.45.0 session writes it, with no line refused (#546), and gives it that `recurs:` reference at its line, beside a regression, and a finding with no such line none (Scope item 1 of #543)", () => {
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: unforeseen defect", "location: `src/a.ts:12`", "evidence: read `src/a.ts:12`", "recurs: round-1#2"), CLOSE, "### 2. Another", block("severity: should", "location: `a.ts`", "regression: round-1#3", "recurs: round-1#4"), "### 3. A third", FINDING));
     expect(got.refusals).toEqual([]);
-    expect(got.findings.map(({ number, severity, located, regression, reopens, close }) => [number, severity, located, regression, reopens, close?.verdict])).toEqual([[1, "must", ["src/a.ts"], null, null, "fixed"]]);
+    expect(got.findings.map(({ number, severity, located, regression, reopens, close }) => [number, severity, located, regression, reopens, close?.verdict])).toEqual([
+      [1, "must", ["src/a.ts"], null, null, "fixed"],
+      [2, "should", ["a.ts"], { round: 1, finding: 3, line: 21 }, null, undefined],
+      [3, "must", ["src/a.ts"], null, null, undefined],
+    ]);
+    expect(got.findings.map(({ number, recurs }) => [number, recurs])).toEqual([
+      [1, { round: 1, finding: 2, line: 11 }],
+      [2, { round: 1, finding: 4, line: 22 }],
+      [3, null],
+    ]);
   });
 
   it("names a line of a block that is no field of its kind at its line, led by its finding's heading, and returns the findings around that finding", () => {

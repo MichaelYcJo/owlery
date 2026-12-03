@@ -160,9 +160,14 @@ export function readRefusals(text: string): { refusals: { kind: ChainStageKind; 
   return { refusals, unread };
 }
 
-/** Every reference a record makes to an earlier record: its `confirms:` lines, and each finding's `reopens:` and `regression:` lines, in the record's order. */
-function references(record: RoundRecord): Reference[] {
+/** The references of a record that answer a close: its `confirms:` lines, and each finding's `reopens:` and `regression:` lines, in the record's order. */
+function answering(record: RoundRecord): Reference[] {
   return [...record.confirmations, ...record.findings.flatMap((finding) => [finding.reopens, finding.regression].filter((reference) => reference !== null))].sort((a, b) => a.line - b.line);
+}
+
+/** Every reference a record makes to an earlier record: those that answer a close (`answering`), and each finding's `recurs:` line, which answers none, in the record's order. */
+function references(record: RoundRecord): Reference[] {
+  return [...answering(record), ...record.findings.flatMap((finding) => (finding.recurs === null ? [] : [finding.recurs]))].sort((a, b) => a.line - b.line);
 }
 
 /**
@@ -171,15 +176,19 @@ function references(record: RoundRecord): Reference[] {
  * `ChainStop`, which says which, where the answer holds no such line, where
  * that heading names another round or another directory, where the reader
  * refuses a line, where the `target:` line is not the one the prompt gave,
- * where a finding holds a close block, where a `confirms:`, a `reopens:` or
- * a `regression:` line names anything in the first record, a round that is
- * no earlier record of the work item, or a finding the record it names
- * does not hold, and, in a verifying round, where a `fixed` or `rejected`
- * finding of the record before it is named by no such line. `earlier` are
+ * where a finding holds a close block, where a `confirms:`, a `reopens:`, a
+ * `regression:` or a `recurs:` line names anything in the first record, a
+ * round that is no earlier record of the work item, or a finding the record
+ * it names does not hold, and, in a verifying round, where a `fixed` or
+ * `rejected` finding of the record before it is named by no `confirms:`,
+ * `reopens:` or `regression:` line: a `recurs:` line names the earlier
+ * finding whose unit a finding stands in and answers no close. `earlier` are
  * the records the branch's head holds, the lowest round first, each read
  * whole (`standingOf`), so its findings are every finding it holds. The
- * rules on a reference are `channel`'s of
- * `pr-check/skills/code-review/scripts/chain_check.py`.
+ * rules on the first three references are `channel`'s of
+ * `pr-check/skills/code-review/scripts/chain_check.py`, which reads a
+ * `recurs:` line's shape alone, and a `recurs:` line is held to the same
+ * rules here, with the same sentences.
  */
 export function roundRecordOf(answer: string, given: { round: number; workItem: string; target: string; earlier: readonly RoundStanding[] }): string {
   const heading = roundHeading(given.round, given.workItem);
@@ -195,8 +204,7 @@ export function roundRecordOf(answer: string, given: { round: number; workItem: 
   if (record.target?.said !== given.target) throw new ChainStop(`its record's target line reads \`${record.target?.said ?? ""}\`, and the round was given \`${given.target}\``);
   const closed = record.findings.find((finding) => finding.close !== null);
   if (closed !== undefined) throw new ChainStop(`its record holds a close block under finding ${String(closed.number)}, and a round writes none: the fix pass closes a finding`);
-  const named = references(record);
-  for (const reference of named) {
+  for (const reference of references(record)) {
     const said = `its record names \`round-${String(reference.round)}${reference.finding === null ? "" : `#${String(reference.finding)}`}\` at line ${String(reference.line)}`;
     if (given.earlier.length === 0) throw new ChainStop(`${said}, and the first record names no earlier round: what it confirms is prose`);
     const holder = given.earlier.find((each) => each.round === reference.round);
@@ -204,6 +212,7 @@ export function roundRecordOf(answer: string, given: { round: number; workItem: 
     if (reference.finding !== null && !holder.findings.some((finding) => finding.number === reference.finding)) throw new ChainStop(`${said}, and ${roundFile(reference.round)} holds no finding ${String(reference.finding)}`);
   }
   const before = given.earlier.at(-1);
+  const named = answering(record);
   if (before !== undefined) {
     const unnamed = before.findings.filter((finding) => (finding.close?.verdict === "fixed" || finding.close?.verdict === "rejected") && !named.some((reference) => reference.round === before.round && reference.finding === finding.number)).map((finding) => finding.number);
     if (unnamed.length > 0) {

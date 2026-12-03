@@ -1,18 +1,34 @@
-// A document of this repository itself that a case reads, and a script of it
-// that a case runs as a process by its path. A change of documents alone
-// skips the suite (`scripts/gate.mjs`), except a change of a document
+// A document of this repository itself that a case reads, and every other
+// file or folder of it that a case reaches by its path. A change of documents
+// alone skips the suite (`scripts/gate.mjs`), except a change of a document
 // `scripts/suite-reads.mjs` names, so a case opens such a document here,
-// where a path the list does not name throws. Neither a document nor a script
-// is an import, so the listing of the test files that read given paths names
-// the test files that open or run each from the same file's maps, and each
-// throws here for a test file its map does not name among its readers.
+// where a path the list does not name throws. Neither a document nor a place
+// reached by its path is an import, so the listing of the test files that
+// read given paths names the files that reach each from the same file's
+// maps, and each throws here for a reader its map does not name among its
+// readers. Each place either returns is declared for the rest of the test
+// file's run, which the guard of every layer, `reach-guard.ts`, reads.
 import { join, relative, sep } from "node:path";
-import { SCRIPT_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
 
-/** The path of `reader`, a test file given by its absolute path, from the repository's top, as `scripts/suite-reads.mjs` writes each reader. */
+/** Each place `ownFile` and `ownPath` returned in this test file's run, by its absolute path. */
+const declared: string[] = [];
+
+/** The places `ownFile` and `ownPath` returned in this test file's run, by their absolute paths, which the guard of `test/reach-guard.ts` reads as declared. */
+export function declaredPlaces(): readonly string[] {
+  return declared;
+}
+
+/** `path`, an absolute path the helpers return, noted among the places declared. */
+function declaring(path: string): string {
+  declared.push(path);
+  return path;
+}
+
+/** The path of `reader`, a test file or a helper module given by its absolute path, from the repository's top, as `scripts/suite-reads.mjs` writes each reader. */
 function fromTop(reader: string): string {
   return relative(TOP, reader).split(sep).join("/");
 }
@@ -28,19 +44,21 @@ export function ownFile(path: string, reader: string): string {
   const by = fromTop(reader);
   // The .mjs object's inferred type has no index signature.
   if (!((SUITE_READERS as Record<string, readonly string[]>)[path] ?? []).includes(by)) throw new Error(`${by} opens ${path}, and SUITE_READERS of scripts/suite-reads.mjs does not name it among the readers of ${path}. Add it there, so the listing of the test files that read given paths names it.`);
-  return join(TOP, path);
+  return declaring(join(TOP, path));
 }
 
 /**
- * The path of `script`, from the repository's top, which `SCRIPT_READERS` of
- * `scripts/suite-reads.mjs` names with `reader`, the test file that runs it
- * by its path (its `__filename`), among its readers. It throws for any other
- * script, and for a reader the map does not name.
+ * The absolute path of `place`, a file or a folder from the repository's
+ * top, which `PATH_READERS` or `WALK_READERS` of `scripts/suite-reads.mjs`
+ * names with `reader`, the test file or helper module that reaches it by its
+ * path (its `__filename`), among its readers. It throws for any other place,
+ * and for a reader neither map names.
  */
-export function ownScript(script: string, reader: string): string {
-  const readers = (SCRIPT_READERS as Record<string, readonly string[]>)[script];
-  if (readers === undefined) throw new Error(`A case runs ${script} of this repository by its path, which SCRIPT_READERS of scripts/suite-reads.mjs does not name. Add it there with the test files that run it, so the listing of the test files that read given paths names them.`);
+export function ownPath(place: string, reader: string): string {
+  // The .mjs objects' inferred types have no index signature.
+  const held = [PATH_READERS, WALK_READERS].flatMap((map) => (map as Record<string, readonly string[] | undefined>)[place] ?? []);
+  if (held.length === 0) throw new Error(`A case reaches ${place} of this repository by its path, which PATH_READERS of scripts/suite-reads.mjs does not name. Add it there with the files that reach it, so the listing of the test files that read given paths names them.`);
   const by = fromTop(reader);
-  if (!readers.includes(by)) throw new Error(`${by} runs ${script}, and SCRIPT_READERS of scripts/suite-reads.mjs does not name it among the readers of ${script}. Add it there, so the listing of the test files that read given paths names it.`);
-  return join(TOP, script);
+  if (!held.includes(by)) throw new Error(`${by} reaches ${place}, and PATH_READERS of scripts/suite-reads.mjs does not name it among the readers of ${place}. Add it there, so the listing of the test files that read given paths names it.`);
+  return declaring(join(TOP, place));
 }

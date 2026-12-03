@@ -17,11 +17,12 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, earlierRunSays, endedWith, gateNotRunSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ChainStop, gateNotRunSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore, stepOwed } from "./chain/step";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, type GateNotes, gateEnvironment, gateNotes, runListing, startGate } from "./gate";
+import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -441,9 +442,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     notes?.remove();
     if (!told) await turn.end();
   }
-  const failure = late ? "the command reached its time limit and was stopped" : end.error !== null ? `the command did not start: ${end.error}` : end.signal !== null ? `the signal ${end.signal} ended the command` : end.exitCode !== 0 ? `the command exited with code ${String(end.exitCode)}` : null;
-  const ended = !alone && ran?.over === true ? endedWith(end, late) : null;
-  const again = ended === null || ran === null ? null : earlierRunSays({ commit: run.head, ended, load: turn.load, cores: ran.cores, beside: ran.beside });
+  const { failure, again } = gateOutcome({ end, stop: late ? GATE_LIMIT_SAYS : null, first: !alone, over: ran?.over === true, commit: run.head, load: turn.load, cores: ran?.cores ?? null, beside: ran?.beside ?? 0 });
   return { run, failure, output: end.output, notes: noted, again };
 }
 

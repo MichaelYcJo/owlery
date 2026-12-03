@@ -10,9 +10,9 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAND_IN, suiteEnvironment, writeGitHome, writeStandIn } from "../scripts/test-in-electron.mjs";
+import { ownPath } from "./own-repository";
 import { git, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -118,7 +118,7 @@ describe("the launcher's PATH", () => {
     mkdirSync(dirname(electron), { recursive: true });
     const given = join(folder(), "given");
     standIn(electron, `printf '%s\\n%s\\n' "$PATH" "$(/usr/bin/readlink "\${PATH%%:*}/git")" > '${given}'`);
-    const launched = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/test-in-electron.mjs", import.meta.url)), "none"], { encoding: "utf8", env: { ...process.env, PATH: started, ELECTRON_OVERRIDE_DIST_PATH: dist, ELECTRON_RUN_AS_NODE: "1" } });
+    const launched = spawnSync(process.execPath, [ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename), "none"], { encoding: "utf8", env: { ...process.env, PATH: started, ELECTRON_OVERRIDE_DIST_PATH: dist, ELECTRON_RUN_AS_NODE: "1" } });
     const [launchedPath = "", launchedGit = ""] = readFileSync(given, "utf8").split("\n");
     expect([launched.status, launchedPath.replace(/^[^:]*\/git\/bin:/u, "<the launcher's folder>:"), launchedGit]).toEqual([0, `<the launcher's folder>:${started}`, real]);
   });

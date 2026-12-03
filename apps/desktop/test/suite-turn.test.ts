@@ -16,10 +16,11 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { filesByLayer } from "../scripts/layers.mjs";
 import { TURN_PORT, heavyRun, takeTurn, turnPort } from "../scripts/suite-turn.mjs";
+import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
-const LAUNCHER = join(APP_DIR, "scripts", "test-in-electron.mjs");
+const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -295,7 +296,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     const { out, dist, port, marked } = await runs();
     // The launcher of a tree whose one test file names no layer.
     const tree = folder();
-    for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs"]) cpSync(join(APP_DIR, "scripts", script), join(tree, "scripts", script));
+    for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs"]) cpSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(tree, "scripts", script));
     mkdirSync(join(tree, "test"));
     writeFileSync(join(tree, "test", "unnamed.test.ts"), "export {};\n");
     mkdirSync(join(tree, "node_modules"));

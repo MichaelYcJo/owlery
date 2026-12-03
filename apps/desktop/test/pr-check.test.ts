@@ -19,11 +19,12 @@ import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { roles, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
 import { commandOn, inspectThrough } from "./chain-command-run";
+import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
 import { bare, bytecode, check, cleanups, clearedBuild, commitAll, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, MARKER, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 
-const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
+const PR_CHECK = ownPath("pr-check", __filename);
 runsTheCheck(__filename);
 
 /** A `decisions.md` holding a reversed decision and an open question, each as an `iadd` block. */
@@ -551,7 +552,7 @@ describe("the pr-check folder", () => {
   });
 
   it("reads each example block of the role bundle's form of `## Rule changes` with the reader the check parses a design's section with, and refuses none: the framer writes the section from that form (scenario 12 of #52)", () => {
-    const form = readFileSync(join(__dirname, "..", "role-bundle", "docs", "forms", "the-rule-changes.md"), "utf8");
+    const form = readFileSync(ownPath("apps/desktop/role-bundle/docs/forms/the-rule-changes.md", __filename), "utf8");
     const section = form.slice(form.indexOf("\n## Rule changes\n"));
     const blocks = [...section.matchAll(/^```\n([\s\S]*?)^```$/gmu)].map(([, block = ""]) => block);
     // The form's blocks: the change its opening paragraph shows, an add and a remove, and the no-change block.

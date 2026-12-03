@@ -13,9 +13,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 
-const COMMAND = ownScript(".github/scripts/rerun-unstarted.mjs", __filename);
+const COMMAND = ownPath(".github/scripts/rerun-unstarted.mjs", __filename);
 const STAND_IN = join(__dirname, "fixtures", "rerun-unstarted");
 const REPOSITORY = "MichaelYcJo/owlery";
 

@@ -9,9 +9,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 
-const COMMAND = ownScript("scripts/documents-check.mjs", __filename);
+const COMMAND = ownPath("scripts/documents-check.mjs", __filename);
 
 const folders: string[] = [];
 afterEach(() => {
