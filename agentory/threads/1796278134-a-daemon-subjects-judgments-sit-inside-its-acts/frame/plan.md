@@ -69,4 +69,4 @@ None: no migration, no environment variable, no dependency and no change a deplo
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-03 | What did the reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame read at `0a712be3`. *Done when* 2's "beside its subject's class" is met by a module of its own for each judgment, which `docs/architecture.md` *Overall layout* asks of a new subject; no file of *Scope* items 1 to 3 is one #543's frame changes (#543's `frame/design.md` *Scope*, read at `b6ea3b4c`) | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
