@@ -6,6 +6,8 @@ The tree as read at `71503861`.
 
 The work changes no file of the tree outside its own directory. Its change is the `## Rule changes` of `frame/design.md`, which the settle after the release writes into `docs/roadmap.md`, `docs/architecture.md`, `docs/product.md` and their `.ko.md` editions. The structural facts it stands on are rows of `frame/design.md` `## Grounding`: the policy root has no index, the documents' leg holds each twin's count of `#` and `|` lines, no case reads these documents, and nothing outside `docs/` states what changes. The settle's reader is the plugin's `skills/settle/scripts/settle.py`, run as `agentic settle`.
 
+The framer ran the phase's run once on the frame's first commit, `500e1dfa`, in a `git clone --no-local` under its scratch directory (executed, 2026-12-03, AgenticSeal 0.49.0): `agentic settle --released-at HEAD` read 12 work items, none to read whole, and listed every operation of this design with its `from` found; `agentic settle --draft --released-at HEAD` placed 140 of 140 operations of the release's designs, and the drafted `docs/roadmap.md`, `docs/architecture.md` and `docs/product.md` each held as many lines opening with `#` and with `|` as their `.ko.md` editions, counted with `grep -c`. It did not run `scripts/documents-check.mjs`, which phase 1 runs.
+
 ## Alternatives considered
 
 | Approach | Failure scenario | Verdict |
