@@ -8,7 +8,7 @@ The plan is issue #495's *Done when*, as `routing.md` states: both editions of `
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | the orchestrator, before the inspection |
+| closed The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | executed `agentic gate --base origin/release/v0.3.4 --record` at `29e2ab25` against `e71a17ad`, 2026-12-03: BROAD GATE PASSED (`trail/gate.md`) — the orchestrator |
 | closed The screenshot run at the head, since the diff changes `docs/design.md`, which the `screenshots` entry of `Check inputs` selects | executed `pnpm --filter @owlery/desktop run screenshots` at `5f3d6cb3`, 2026-12-03: 1 test passed, 76 screenshots, one for each of the 38 views of `VIEWS` in each appearance of Night watch, `frame` among them, showing the framer's place failed with the stage's failure under the approval line — the orchestrator |
 | The work item's `check` on GitHub at the pull request | the orchestrator, at the pull request |
 
