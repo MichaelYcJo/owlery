@@ -472,7 +472,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
   };
 
-  it("shows the menus of each stage's lowest and highest beside its default, refuses at Save a lowest above its highest and a range that leaves the row's default outside it, sending nothing, and keeps a range that holds the default in `stage-ranges.json`, which the menus stand on at the next opening (scenario 4 of #699)", async () => {
+  it("shows the menus of each stage's lowest and highest beside its default, refuses at Save a lowest above its highest and a range that leaves the row's default outside it, sending nothing, and keeps a range that holds the default in `stage-ranges.json`, which the menus stand on at the next opening, as it keeps a change of one end alone (scenario 4 of #699)", async () => {
     // The case before left the inspection on Haiku, and no stage with a range.
     await openStageModels();
     expect(await rangeRows()).toEqual(ROLE_STAGES.map(({ stage }) => [stage, "No limit", "No limit"]));
@@ -503,8 +503,11 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await openStageModels();
     expect((await rangeRows())[2]).toEqual(["round", "Sonnet", "Opus"]);
     expect((await stageRows())[2]?.[1]).toBe("Sonnet");
-    await app.click("#app-settings-cancel");
-    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Cancel");
+    // A change of one end alone is a change of the stage, and the Save keeps it with the stage's default as it stands.
+    await chooseEnd("round", "highest", "");
+    await app.click("#app-settings-submit");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    expect([keptRanges(), keptModels()]).toEqual([{ round: { lowest: "sonnet" } }, { round: "sonnet", inspection: "haiku" }]);
   });
 
   it.runIf(process.platform === "darwin")("sends Control+A, Control+E and Control+U for the left arrow, the right arrow and Backspace with the Command key, and nothing else", async () => {
