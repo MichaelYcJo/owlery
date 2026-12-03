@@ -23,9 +23,10 @@
 // `scripts/file-sizes.mjs`, and the case of the citations, which judges the
 // citations of the files at the places of `CASE_READS` of
 // `apps/desktop/scripts/citing.mjs`; those cases read text and run none of
-// it, so no import of those places is followed. Vitest's Node API reads the graph by transforming each module,
-// and loads no test module, so no case runs. With its results cache off and
-// the configuration read in place, the listing writes no file.
+// it, so no import of those places is followed. Vitest's Node API reads the
+// graph by transforming each module, and loads no test module, so no case
+// runs. With its results cache off and the configuration read in place, the
+// listing writes no file.
 //
 // A built-app file reads the built app, which no import names, so this listing
 // names it only where its imports reach a path; its run is the heavy command

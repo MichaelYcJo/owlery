@@ -89,7 +89,6 @@ describe("the configuration", () => {
   });
 });
 
-
 /** What one case of a fixture file did, as the fixture run's JSON report gives it, with the name of its file. */
 type Ran = { file: string; title: string; status: string; failureMessages: string[] };
 
