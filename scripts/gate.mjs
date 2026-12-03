@@ -15,7 +15,8 @@
 // whose `Branch` row names HEAD's branch, in the spelling of the template
 // `| Branch | <name> |`, has a `trail/gate.md` whose last `iadd` block, as
 // HEAD holds the file, is a run line `run: <commit> against <commit>` of a
-// commit HEAD holds (`newestRun`). So a merge of the base after a run that
+// commit HEAD holds, alone or with the one `plugin:` line AgenticSeal's gate
+// writes below it (`newestRun`). So a merge of the base after a run that
 // brought documents alone runs no suite, and one that brought code runs it.
 // Where any of that does not hold, the base is the remote-tracking branch,
 // of `origin/main` and each `origin/release/*`, that leaves the fewest
@@ -131,12 +132,15 @@ function asked(/** @type {string[]} */ args) {
   return ran.error === undefined && ran.status === 0 ? ran.stdout : null;
 }
 
-/** The run line of the daemon's run block (`apps/desktop/src/daemon/record-blocks.ts#RUN_BLOCK`). */
+/** The run line of a run block (`apps/desktop/src/daemon/record-blocks.ts#RUN_BLOCK`). */
 const RUN_LINE = /^run: ([0-9a-f]{7,40}) against [0-9a-f]{7,40}$/u;
+/** The `plugin:` line a run block may hold once below its run line, a release's version as `record-blocks.ts#RUN_BLOCK` spells it, which AgenticSeal 0.50.0's gate writes. */
+const PLUGIN_LINE = /^plugin: (?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
 
 /**
  * The run line of the last `iadd` block of a gate record's text, or null
- * where the last block is no run block of one line, or a fence is left open.
+ * where the last block is not a run line alone or a run line with one
+ * `plugin:` line below it, or a fence is left open.
  */
 function lastRun(/** @type {string} */ text) {
   /** @type {string[][]} */
@@ -151,7 +155,8 @@ function lastRun(/** @type {string} */ text) {
     } else if (open !== null) open.push(line);
   }
   const last = blocks.at(-1);
-  if (open !== null || last === undefined || last.length !== 1) return null;
+  if (open !== null || last === undefined || last.length > 2) return null;
+  if (last.length === 2 && !PLUGIN_LINE.test(last[1] ?? "")) return null;
   return RUN_LINE.exec(last[0] ?? "")?.[1] ?? null;
 }
 
