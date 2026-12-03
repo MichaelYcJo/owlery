@@ -285,7 +285,7 @@ describe("the records place", () => {
     } else {
       // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
       expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(MARKER);
-      expect(readFileSync(join(top, WORKFLOW), "utf8")).toBe(workflowText(version));
+      expect(readFileSync(ownPath(WORKFLOW, __filename), "utf8")).toBe(workflowText(version));
     }
   });
 });

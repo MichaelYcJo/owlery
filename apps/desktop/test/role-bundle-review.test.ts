@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sectionOf } from "../src/daemon/inspection-records";
+import { ownPath } from "./own-repository";
 
-const APP_DIR = join(__dirname, "..");
-const BUNDLE = join(APP_DIR, "role-bundle");
+const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 describe("the role bundle", () => {
   const read = (path: string): string => readFileSync(join(BUNDLE, path), "utf8");

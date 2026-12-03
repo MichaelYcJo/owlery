@@ -25,7 +25,7 @@ import { FOLDERS } from "./file-sizes.mjs";
 /** Each document the suite reads, from the repository's top, with the test files that open it, from the repository's top. */
 export const SUITE_READERS = {
   // The source of every token's value, in both editions.
-  "docs/design.md": ["apps/desktop/test/themes.test.ts"],
+  "docs/design.md": ["apps/desktop/test/themes.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "docs/design.ko.md": ["apps/desktop/test/themes.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
@@ -49,17 +49,21 @@ export const SUITE_READS = Object.keys(SUITE_READERS);
  * it names each test file whose imports reach the helper.
  */
 export const PATH_READERS = {
-  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
+  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
   "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
-  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts"],
-  // A case copies the launcher with the two modules it imports.
+  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts"],
+  // A case copies the launcher with the two modules it imports, and another copies the configuration with the modules it loads.
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts"],
-  "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts"],
+  "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
+  "apps/desktop/scripts/test-times.mjs": ["apps/desktop/test/gate-reruns.test.ts"],
+  "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/gate-reruns.test.ts"],
+  // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects.
+  "apps/desktop/build.mjs": ["apps/desktop/test/built-app.ts"],
   // The version and the pins a case compares with what a build or a setup wrote.
   "apps/desktop/package.json": ["apps/desktop/test/korean-input.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
   // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
@@ -68,14 +72,28 @@ export const PATH_READERS = {
     "apps/desktop/test/claude-adapter-cases.ts",
     "apps/desktop/test/daemon-role-sessions-cases.ts",
     "apps/desktop/test/daemon-word-questions.test.ts",
+    "apps/desktop/test/role-bundle.test.ts",
+    "apps/desktop/test/role-bundle-app.test.ts",
+    "apps/desktop/test/role-bundle-review.test.ts",
+    "apps/desktop/test/screenshots-scene.ts",
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",
   ],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check.test.ts"],
-  // A configuration of the guards' cases imports it by its absolute path.
-  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts"],
+  // A configuration of the guards' cases imports it by its absolute path, and a case copies it.
+  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],
   "apps/desktop/src/renderer/themes.css": ["apps/desktop/test/appearance.test.ts"],
+  // A case reads every module of the window's page and the page itself.
+  "apps/desktop/src/renderer": ["apps/desktop/test/themes.test.ts"],
+  // A case compares Owlery's own workflow with the one a setup writes.
+  ".github/workflows/owlery-inspection.yml": ["apps/desktop/test/records-place-workflow.test.ts"],
+  // Paths a case hands the listing of the test files that read given paths, whose answer for each it holds.
+  ".github/workflows/check.yml": ["apps/desktop/test/tests-reading.test.ts"],
+  "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
+  "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts"],
+  "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole.

@@ -20,11 +20,12 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-roles";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
 const APP_DIR = join(__dirname, "..");
-const BUNDLE = join(APP_DIR, "role-bundle");
+const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 /** Every file under a folder, by its path from the folder, sorted. */
 function filesOf(folder: string): string[] {

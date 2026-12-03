@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { APPEARANCES, appearanceFor, lookChoice, THEME_CHOICES, THEMES } from "../src/shared/appearance";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
-import { ownFile } from "./own-repository";
+import { ownFile, ownPath } from "./own-repository";
 
 // The rules of the page's look that hold as text: a theme in an appearance is
 // one block of src/renderer/themes.css, each theme the window can draw in has
@@ -18,7 +18,7 @@ import { ownFile } from "./own-repository";
 // ones docs/design.md states, in both its editions: a block and the page's
 // `:root` hold what its tables of tokens name, and nothing else. The files
 // are read as text; no case loads the page.
-const renderer = join(__dirname, "..", "src", "renderer");
+const renderer = ownPath("apps/desktop/src/renderer", __filename);
 const themes = readFileSync(join(renderer, "themes.css"), "utf8");
 const page = readFileSync(join(renderer, "index.html"), "utf8");
 /** The editions of the document that is the source of every token's value. */

@@ -13,10 +13,11 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import TestFailures from "../scripts/test-failures.mjs";
+import { ownPath } from "./own-repository";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
 const REPORTER = join(APP_DIR, "scripts", "test-failures.mjs");
-const LAUNCHER = join(APP_DIR, "scripts", "test-in-electron.mjs");
+const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {

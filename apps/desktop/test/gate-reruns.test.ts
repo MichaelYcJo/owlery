@@ -230,8 +230,8 @@ describe("a file the work changed (S3)", () => {
     expect(loaded).toEqual(expect.arrayContaining(["apps/desktop/test/process-guard.ts", "apps/desktop/test/pty-guard.ts", "apps/desktop/test/app-build.ts"]));
     for (const module of loaded) {
       const copy = await changed();
-      copyFileSync(join(app, "vitest.config.mts"), join(copy.repo, "apps/desktop/vitest.config.mts"));
-      for (const script of ["layers.mjs", "test-times.mjs", "test-failures.mjs"]) copyFileSync(join(app, "scripts", script), join(copy.repo, "apps/desktop/scripts", script));
+      copyFileSync(ownPath("apps/desktop/vitest.config.mts", __filename), join(copy.repo, "apps/desktop/vitest.config.mts"));
+      for (const script of ["layers.mjs", "test-times.mjs", "test-failures.mjs"]) copyFileSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(copy.repo, "apps/desktop/scripts", script));
       for (const layer of ["logic", "process", "pty", "app"]) write(copy.repo, `apps/desktop/test/${layer}.test.ts`, `// layer: ${layer}\n`);
       // The real configuration refuses a test file that opens with no layer line, the world's two among them.
       for (const file of ["a", "b"]) write(copy.repo, `apps/desktop/test/${file}.test.ts`, "// layer: logic\n");

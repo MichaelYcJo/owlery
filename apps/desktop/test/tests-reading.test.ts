@@ -12,10 +12,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { ownPath } from "./own-repository";
+import { SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { ownFile, ownPath } from "./own-repository";
 
 const TOP = join(__dirname, "..", "..", "..");
 const SCRIPT = ownPath("apps/desktop/scripts/tests-reading.mjs", __filename);
+
+/** `paths`, paths of this repository from its top that a case hands the listing, each declared for this file's run: a document the suite reads through `ownFile`, and every other place through `ownPath`. */
+function handed(...paths: string[]): string[] {
+  for (const path of paths) (SUITE_READS.includes(path) ? ownFile : ownPath)(path, __filename);
+  return paths;
+}
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {
@@ -30,7 +37,7 @@ function ownEnvironment(): Record<string, string | undefined> {
 
 describe("the test files that read given paths", () => {
   it("lists from this repository's top each test file whose imports reach a given path, each one `SUITE_READERS` names for a given document and each one `PATH_READERS` names for a place a given path reaches, each from the top once and sorted (S9 of #472)", () => {
-    const ran = spawnSync(process.execPath, [SCRIPT, "apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md", "scripts/gate.mjs"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    const ran = spawnSync(process.execPath, [SCRIPT, ...handed("apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md", "scripts/gate.mjs")], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     const lines = ran.stdout.split("\n").filter((line) => line !== "");
     expect(lines).toContain("apps/desktop/test/heavy-run.test.ts");
@@ -68,7 +75,7 @@ describe("the test files that read given paths", () => {
     const reached = JSON.parse(ran.stdout) as Record<string, string[]>;
     for (const [path, readers] of Object.entries(expected)) expect(reached[path], path).toEqual(expect.arrayContaining(readers));
     // The command expands the helper to each test file whose imports reach it.
-    const listed = spawnSync(process.execPath, [SCRIPT, "pr-check/lib/small_change.py"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    const listed = spawnSync(process.execPath, [SCRIPT, ...handed("pr-check/lib/small_change.py")], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(listed.status, listed.stderr).toBe(0);
     const lines = listed.stdout.split("\n").filter((line) => line !== "");
     expect(lines).toEqual(expect.arrayContaining(["apps/desktop/test/decision-record.test.ts", "apps/desktop/test/markdown-walk.test.ts", "apps/desktop/test/routing-declaration.test.ts", "apps/desktop/test/record-blocks.test.ts", "apps/desktop/test/small-change.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/round-record.test.ts"]));
@@ -82,8 +89,8 @@ describe("the test files that read given paths", () => {
       return ran.stdout.split("\n").filter((line) => line !== "");
     };
     // The page no module imports, and a fixture no test file imports.
-    for (const path of ["apps/desktop/src/renderer/index.html", "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(listing([path]), path).toContain("apps/desktop/test/file-sizes.test.ts");
-    expect(listing(["docs/design.md"])).not.toContain("apps/desktop/test/file-sizes.test.ts");
+    for (const path of [...handed("apps/desktop/src/renderer/index.html"), "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(listing([path]), path).toContain("apps/desktop/test/file-sizes.test.ts");
+    expect(listing(handed("docs/design.md"))).not.toContain("apps/desktop/test/file-sizes.test.ts");
   }, 120_000);
 
   it("names the case of the citations for a path under a folder of `CASE_READS` of `apps/desktop/scripts/citing.mjs` and for a file that list names, and not for a document under `docs` (S10 of #564)", () => {
@@ -93,8 +100,8 @@ describe("the test files that read given paths", () => {
       return ran.stdout.split("\n").filter((line) => line !== "");
     };
     // A workflow no module imports, under a folder only the citations case reads, and the configuration, a file the list names, which no test file imports.
-    for (const path of [".github/workflows/check.yml", "apps/desktop/vitest.config.mts"]) expect(listing([path]), path).toContain("apps/desktop/test/citations.test.ts");
-    expect(listing(["docs/architecture.md"])).not.toContain("apps/desktop/test/citations.test.ts");
+    for (const path of handed(".github/workflows/check.yml", "apps/desktop/vitest.config.mts")) expect(listing([path]), path).toContain("apps/desktop/test/citations.test.ts");
+    expect(listing(handed("docs/architecture.md"))).not.toContain("apps/desktop/test/citations.test.ts");
   }, 180_000);
 
   it("loads no test module while it lists and writes no file in the package it lists, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472), and names a folder's readers for a path under the folder and not for a path beside it whose name opens with the folder's (S7 of #532)", () => {
