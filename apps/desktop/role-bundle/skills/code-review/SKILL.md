@@ -140,6 +140,22 @@ defect came from. No label carries that sentence. A defect in a unit a
 build phase made is new work, and its finding takes neither a `regression:`
 nor a `reopens:` line, even where the round that finds it reads that phase.
 
+A finding carries a `recurs:` line where a place its `location:` names
+stands in a function or a method in which a place named by the `location:`
+of a finding of an earlier round of this work item also stood, each place
+judged in the code at its own round's `target:`. The line holds whatever
+the earlier finding's close, and with or without a `regression:` or
+`reopens:` line on the new finding. It names the newest such earlier
+finding as `round-<N>#<n>`, and the lowest-numbered of them where its round
+holds several. The finding's grounds name the function or the method the
+two share. A finding none of whose places stands in a function or a method
+takes no `recurs:` line, and neither does any finding of round 1. The line
+answers no close, so the finding it names is still named by a `confirms:`,
+`regression:` or `reopens:` line where the paragraphs above owe one. Owlery
+reads the line to name the unit to the fix pass, which then owes the unit's
+whole class (`skills/implement/fix-pass.md` *A finding whose unit recurs
+owes the unit's whole class*).
+
 ## The record
 
 A round writes `agentory/threads/<work-item-id>/trail/rounds/round-N.md` from
@@ -181,7 +197,8 @@ are written in*).
   changes where that is elsewhere, because a `fixed` commit must touch one.
 - Each finding's section holds one finding block, opened by its
   `severity:` line and holding its `location:` and `evidence:` lines, and a
-  `regression:` or `reopens:` line where one is owed. The round writes no
+  `regression:` or `reopens:` line where one is owed, and a `recurs:` line
+  where *Earlier rounds* owes one. The round writes no
   close block: a finding with none is open, and the fix pass appends it with
   its `verdict:` and `answer:` lines. The check refuses a finding whose block
   is missing or lacks a line it holds one of.

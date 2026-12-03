@@ -52,7 +52,7 @@ export interface Place {
   lines: string | null;
 }
 
-/** One finding: its heading and the heading's number and 1-based line, the value of its `severity:` line, the paths its `location:` names and each place with its lines, its references, and its close, null where it is open. */
+/** One finding: its heading and the heading's number and 1-based line, the value of its `severity:` line, the paths its `location:` names and each place with its lines, its references, and its close, null where it is open. `recurs` is the earlier finding whose unit this one stands in, from its `recurs:` line, and null where it holds none: a pull request check reads that line's shape alone, so `test/round-record.test.ts` compares no `recurs` with it. */
 export interface Finding {
   number: number;
   heading: string;
@@ -62,6 +62,7 @@ export interface Finding {
   places: Place[];
   regression: Reference | null;
   reopens: Reference | null;
+  recurs: Reference | null;
   close: Close | null;
 }
 
@@ -289,6 +290,7 @@ export function readRoundRecord(text: string): RoundRecord {
     if (finding === undefined || wrong.length > 0) continue;
     const regression = field(finding, "regression:");
     const reopens = field(finding, "reopens:");
+    const recurs = field(finding, "recurs:");
     const places = locationPlaces(field(finding, "location:")?.value ?? "");
     findings.push({
       number: Number(number),
@@ -299,6 +301,7 @@ export function readRoundRecord(text: string): RoundRecord {
       places,
       regression: regression === undefined ? null : reference(regression),
       reopens: reopens === undefined ? null : reference(reopens),
+      recurs: recurs === undefined ? null : reference(recurs),
       close: close === undefined ? null : closeOf(close),
     });
   }

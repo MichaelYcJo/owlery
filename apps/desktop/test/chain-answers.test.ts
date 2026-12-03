@@ -110,6 +110,21 @@ describe("a reference a round's answer makes", () => {
     expect(refused(regressing, verifying)).toBe("taken");
     expect(refused(regressing.replace("regression: round-1", "regression: round-1#3"), verifying)).toBe("its record names `round-1#3` at line 15, and round-1.md holds no finding 3");
   });
+
+  it("holds a recurs line to the rules of the other three, with their sentences, and takes it as no answer to a close: a closed finding it alone names is refused as unnamed, and one beside a regression or a reopens line is taken (S6 and S7 of #543)", () => {
+    const recurring = (record: string, line: string): string => record.replace("evidence: read `feature.txt:1`", `evidence: read \`feature.txt:1\`\n${line}`);
+    // In the first record, at a round that is no earlier record, and at a finding the record it names does not hold.
+    expect(refused(recurring(roundRecord(HEADING(1), TARGET, [1]), "recurs: round-1#1"), { round: 1, workItem: NAME, target: TARGET, earlier: [] })).toBe("its record names `round-1#1` at line 15, and the first record names no earlier round: what it confirms is prose");
+    expect(refused(recurring(roundRecord(HEADING(2), target, [1], ["round-1#1"]), "recurs: round-2#1"), verifying)).toBe("its record names `round-2#1` at line 15, which is not an earlier record of this work item");
+    expect(refused(recurring(roundRecord(HEADING(2), target, [1], ["round-1#1"]), "recurs: round-1#9"), verifying)).toBe("its record names `round-1#9` at line 15, and round-1.md holds no finding 9");
+    // A deferred finding is a finding its record holds, whatever its close.
+    expect(refused(recurring(roundRecord(HEADING(2), target, [1], ["round-1#1"]), "recurs: round-1#2"), verifying)).toBe("taken");
+    const before = round(1, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: "rejected" }));
+    const closing = { round: 2, workItem: NAME, target, earlier: [before] };
+    expect(refused(recurring(roundRecord(HEADING(2), target, [1], ["round-1#1"]), "recurs: round-1#2"), closing)).toBe("its record names no `confirms:`, `reopens:` or `regression:` line for finding 2 of round 1, which the fix pass closed");
+    expect(refused(recurring(roundRecord(HEADING(2), target, [1], ["round-1#1"]), "regression: round-1#2\nrecurs: round-1#2"), closing)).toBe("taken");
+    expect(refused(recurring(roundRecord(HEADING(2), target, [1], ["round-1#1"]), "reopens: round-1#2\nrecurs: round-1#1"), closing)).toBe("taken");
+  });
 });
 
 describe("the record a fix pass left", () => {

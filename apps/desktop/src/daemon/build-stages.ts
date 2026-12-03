@@ -17,6 +17,7 @@ import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, 
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, roundPrompt } from "./chain/prompts";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
+import { recurrencesOf } from "./chain/recurrences";
 import { type Standing, type Step, inFolder } from "./chain/step";
 import { withApplied } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, writeRecord } from "./decision-record";
@@ -363,14 +364,16 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with the orchestrator's settlement of the round where one stands (`Standing.settlements`), each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
+/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open finding whose unit recurs, read from the round records the standing holds (`chain/recurrences.ts#recurrencesOf`), the orchestrator's settlement of the round where one stands (`Standing.settlements`), each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
   const settled = standing.settlements.findLast(({ round }) => round === step.round) ?? null;
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, settled, reversals: step.reversals, drafts, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
+  const recurring = recurrencesOf(standing.rounds, step.round, step.open);
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, settled, reversals: step.reversals, drafts, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**

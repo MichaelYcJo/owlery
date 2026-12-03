@@ -27,7 +27,9 @@ import type { Verdict } from "../src/daemon/inspection-records";
 import type { LapsedPath } from "../src/daemon/commit-reads";
 import type { SmallChange } from "../src/daemon/small-change";
 import type { ChainStage } from "../src/shared/protocol-chain";
-import { closedRecord, round, roundRecord } from "./chain-roles";
+import { closeBlock, closedRecord, round, roundRecord } from "./chain-roles";
+import { recurrencesOf } from "../src/daemon/chain/recurrences";
+import { fixPassPrompt, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
 import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
@@ -660,5 +662,68 @@ describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3
       // Once that settlement stands, the pass and the judgment are not owed.
       expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, { ...records, settlements: [...records.settlements, settlement(at)] }), String(at)).toBe("none");
     }
+  });
+});
+
+describe("the units a fix pass's open findings recur in (#543)", () => {
+  const TARGET = `${A} against main`;
+  /** A round's record whose findings are numbered as given, each finding given a line beside its own, and each given a verdict closed. */
+  const record = (number: number, findings: number[], lines: Record<number, string> = {}, verdicts: Record<number, string> = {}): ReturnType<typeof round> => {
+    // The findings stand in the order given, which a case gives out of their numbers' order.
+    let text = roundRecord(HEADING(number), TARGET, findings);
+    for (const [finding, verdict] of Object.entries(verdicts)) text = text.replace(`finding ${finding} leaves a sentence with no end.\n`, `finding ${finding} leaves a sentence with no end.\n${closeBlock(verdict)}`);
+    for (const [finding, line] of Object.entries(lines)) text = text.replace(`evidence: read \`feature.txt:${finding}\``, `evidence: read \`feature.txt:${finding}\`\n${line}`);
+    return round(number, text);
+  };
+  const ROUND_1 = record(1, [2, 4], {}, { 2: `fixed ${B}`, 4: `fixed ${B}` });
+
+  it("gives an open finding whose recurs line names an earlier finding that finding as its unit's earlier one, and one with no such line nothing, a regression line alone among them (S1, S3)", () => {
+    expect(recurrencesOf([ROUND_1, record(2, [1, 2], { 1: "recurs: round-1#4" })], 2, [1, 2])).toEqual([{ finding: 1, earlier: ["round-1#4"], unread: null }]);
+    // The proofer judged the regression to stand in another unit, or the record predates the line.
+    expect(recurrencesOf([ROUND_1, record(2, [1], { 1: "regression: round-1#4" })], 2, [1])).toEqual([]);
+    expect(recurrencesOf([ROUND_1, record(2, [1])], 2, [1])).toEqual([]);
+    expect(recurrencesOf([ROUND_1], 1, [2, 4])).toEqual([]);
+  });
+
+  it("follows each earlier finding's own recurs line back, whatever its close, and names the unit's findings oldest first (S2)", () => {
+    const rounds = [ROUND_1, record(2, [3], { 3: "regression: round-1#4\nrecurs: round-1#4" }, { 3: "rejected" }), record(3, [1], { 1: "regression: round-2#3\nrecurs: round-2#3" })];
+    expect(recurrencesOf(rounds, 3, [1])).toEqual([{ finding: 1, earlier: ["round-1#4", "round-2#3"], unread: null }]);
+  });
+
+  it("names each open finding that recurs in the order of their numbers, two in one unit each with its earlier findings, and no finding the settlement closed, while an earlier finding counts whatever its close (S10, S11)", () => {
+    const rounds = [ROUND_1, record(2, [3], { 3: "recurs: round-1#4" }, { 3: "deferred #9" }), record(3, [4, 1, 2], { 4: "recurs: round-2#3", 1: "recurs: round-2#3", 2: "recurs: round-1#2" }, { 2: "rejected" })];
+    expect(recurrencesOf(rounds, 3, [1, 4])).toEqual([
+      { finding: 1, earlier: ["round-1#4", "round-2#3"], unread: null },
+      { finding: 4, earlier: ["round-1#4", "round-2#3"], unread: null },
+    ]);
+  });
+
+  it("stops a chain at a line that names no finding an earlier record holds, a round not earlier than the line's own, or a round no record holds, and still names the finding with the earlier findings reached before it (S5)", () => {
+    for (const [line, unread] of [["recurs: round-1#9", "round-1#9"], ["recurs: round-2#1", "round-2#1"], ["recurs: round-5#1", "round-5#1"]] as const) {
+      expect(recurrencesOf([ROUND_1, record(2, [1], { 1: line })], 2, [1]), line).toEqual([{ finding: 1, earlier: [], unread }]);
+    }
+    // Round 2 was never written, and round 3's earlier finding names a finding of round 1 that record does not hold.
+    expect(recurrencesOf([ROUND_1, record(3, [3], { 3: "recurs: round-2#1" })], 3, [3])).toEqual([{ finding: 3, earlier: [], unread: "round-2#1" }]);
+    expect(recurrencesOf([ROUND_1, record(2, [3], { 3: "recurs: round-1#7" }), record(3, [1], { 1: "recurs: round-2#3" })], 3, [1])).toEqual([{ finding: 1, earlier: ["round-2#3"], unread: "round-1#7" }]);
+  });
+
+  const DIRECTORY_GIVEN = { round: 2, worktree: "/repos/owlery-wt-2", directory: DIRECTORY, reversals: [], drafts: [], runs: { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null } };
+
+  it("has the fix pass's prompt name each such finding, its unit's earlier findings oldest first, how many findings the unit holds, that the pass owes the unit's whole class and the section of fix-pass.md that says how, below the open findings (S1, H2)", () => {
+    const recurring = recurrencesOf([ROUND_1, record(2, [3], { 3: "recurs: round-1#4" }), record(3, [1, 2, 5], { 1: "recurs: round-2#3", 5: "recurs: round-1#9" })], 3, [1, 2, 5]);
+    const lines = fixPassPrompt({ ...DIRECTORY_GIVEN, round: 3, open: [1, 2, 5], recurring }).shown.split("\n");
+    expect(lines.slice(3, 7)).toEqual([
+      "- Its open findings: 1, 2 and 5",
+      `- The open findings whose \`recurs:\` line says they stand in a function or a method an earlier finding of the work item named. For each, the pass owes the unit's whole class, and not the coordinate the finding names, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*:`,
+      "  - finding 1: the unit's earlier findings are `round-1#4` and `round-2#3`, so the unit holds 3 findings",
+      "  - finding 5: the unit's earlier findings the records hold: none. Its chain stops at `round-1#9`, which no earlier record holds, so the records show 1 of the unit's findings",
+    ]);
+    expect(fixPassPrompt({ ...DIRECTORY_GIVEN, open: [1], recurring: [{ finding: 1, earlier: ["round-1#4"], unread: null }] }).shown).toContain("\n  - finding 1: the unit's earlier finding is `round-1#4`, so the unit holds 2 findings\n- The decisions and the answers to hold to:");
+  });
+
+  it("gives a fix pass whose open findings carry no recurs line the prompt it gave before, line for line (S4)", () => {
+    const before = fixPassPrompt({ ...DIRECTORY_GIVEN, open: [1, 2] });
+    expect(fixPassPrompt({ ...DIRECTORY_GIVEN, open: [1, 2], recurring: recurrencesOf([ROUND_1, record(2, [1, 2], { 1: "regression: round-1#4" })], 2, [1, 2]) })).toEqual(before);
+    expect(before.shown).not.toContain("recurs");
   });
 });
