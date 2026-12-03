@@ -54,4 +54,4 @@ The pull request changes no policy document; the settle after the release writes
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-03 | Which prefix the pull request's title takes: `docs:`, since the work changes the policy documents alone, through the design's rule changes the settle writes and two README rows: the first version's goal, its milestones, the platforms' and agents' order, and the phone's connection; `feat:` came closest, as milestone 6 is new work, but this pull request builds none of it. | issue #707 and its comments of 2026-12-03; `frame/design.md` *Scope* | the plugin's `skills/commit-pr-convention/SKILL.md`, AgenticSeal 0.47.1 |
