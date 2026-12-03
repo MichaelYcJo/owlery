@@ -9,7 +9,8 @@
 // `<release>` is `X.Y.Z` or `vX.Y.Z`, whose tag in the clone is `vX.Y.Z`. It
 // runs from any folder: it finds `taken.json` from its own place in the
 // repository, and reads git in the clone alone. It writes no file, in the
-// clone or anywhere else, and takes no lock of git's, so two runs never meet.
+// clone or anywhere else, and each call of git it makes reads and takes no
+// lock, so two runs never meet.
 //
 // On success it prints Markdown on the standard output and exits 0, whatever
 // the list holds: a heading that names the release, then one section for
@@ -26,15 +27,15 @@
 // range that added it.
 //
 // A missing or unknown argument, a `taken.json` it cannot read, a `--repo`
-// that is no git repository, a missing tag of the release given or of a
-// recorded release, a recorded path its release's tag does not hold, and a
-// call of git that fails end it at 1 with no list, and one line on the error
-// output for each thing it refused. The cases stand in
+// that is no folder or no git repository, a missing tag of the release given
+// or of a recorded release, a recorded path its release's tag does not hold,
+// and a call of git that does not start or fails end it at 1 with no list,
+// and one line on the error output for each thing it refused. The cases stand in
 // `apps/desktop/test/agenticseal-changes.test.ts`. It imports Node's own
 // modules alone, and starts git alone.
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
-import { dirname, join, posix, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** A refusal that ends the command at 1, with one line for each thing it refused. */
@@ -129,22 +130,23 @@ function precedes(/** @type {string} */ a, /** @type {string} */ b) {
   return false;
 }
 
+/** The run of git with `args` in the clone at `repo`, or a `Refusal` that names the call where git did not start. Each call reads, and none takes a lock or writes. */
+function started(/** @type {string} */ repo, /** @type {string[]} */ args) {
+  const ran = spawnSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: MAX_BUFFER });
+  if (ran.error !== undefined) throw new Refusal([`git ${args.join(" ")} could not start: ${ran.error.message}`]);
+  return ran;
+}
+
 /** What git printed for `args` in the clone at `repo`, or a `Refusal` that names the call where git did not start or exited non-zero. */
 function git(/** @type {string} */ repo, /** @type {string[]} */ args) {
-  // No optional lock, so a run writes nothing a run beside it reads, such as the index a read would refresh.
-  const ran = spawnSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: MAX_BUFFER, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
-  const call = `git ${args.join(" ")}`;
-  if (ran.error !== undefined) throw new Refusal([`${call} could not start: ${ran.error.message}`]);
-  if (ran.status !== 0) {
-    const said = ran.stderr.trim().split("\n").join(" ");
-    throw new Refusal([said === "" ? `${call} exited ${ran.status}.` : `${call} exited ${ran.status}: ${said}`]);
-  }
+  const ran = started(repo, args);
+  if (ran.status !== 0) throw new Refusal([`git ${args.join(" ")} exited ${ran.status}: ${ran.stderr.trim().split("\n").join(" ")}`]);
   return ran.stdout;
 }
 
 /** Whether the clone holds the tag `tag` on a commit. */
 function holdsTag(/** @type {string} */ repo, /** @type {string} */ tag) {
-  return spawnSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`], { cwd: repo, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }).status === 0;
+  return started(repo, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]).status === 0;
 }
 
 /** Every file path the tree of `tag` holds, under `folders` where they are given. */
@@ -167,7 +169,8 @@ function filesAt(/** @type {string} */ repo, /** @type {string} */ tag, /** @typ
  * @returns {Commit[]}
  */
 function commitsBetween(repo, from, to) {
-  const out = git(repo, ["-c", "core.quotePath=false", "log", "-z", "--reverse", "--date-order", "--no-merges", "--no-color", "-M", "--name-status", "--format=%x01%h%x00%cs%x00%s", `refs/tags/${from}..refs/tags/${to}`]);
+  // With -z git writes each path as it stands, unquoted. The date order puts a child after its parent where the child's date is the older.
+  const out = git(repo, ["log", "-z", "--reverse", "--date-order", "--no-merges", "-M", "--name-status", "--format=%x01%h%x00%cs%x00%s", `refs/tags/${from}..refs/tags/${to}`]);
   return out
     .split("\x01")
     .slice(1)
@@ -178,8 +181,9 @@ function commitsBetween(repo, from, to) {
       const changes = [];
       for (let at = 0; at < fields.length; ) {
         const status = /** @type {string} */ (fields[at]);
-        if (status.startsWith("R") || status.startsWith("C")) {
-          changes.push({ status: status.charAt(0), path: /** @type {string} */ (fields[at + 1]), to: /** @type {string} */ (fields[at + 2]) });
+        // -M detects renames and no copies, whatever the clone's configuration says.
+        if (status.startsWith("R")) {
+          changes.push({ status: "R", path: /** @type {string} */ (fields[at + 1]), to: /** @type {string} */ (fields[at + 2]) });
           at += 3;
         } else {
           changes.push({ status, path: /** @type {string} */ (fields[at + 1]) });
@@ -214,12 +218,11 @@ function walk(commits, from) {
   /** @type {string[]} */
   const lines = [];
   for (const commit of commits) {
-    // Each change is read against the paths the text stood at before the commit.
-    const before = new Set(at);
     /** @type {string[]} */
     const parts = [];
+    // A path the text stands at was no path the commit added, and a rename's new path is no path the commit changed beside the rename.
     for (const change of commit.changes) {
-      if (!before.has(change.path)) continue;
+      if (!at.has(change.path)) continue;
       if (change.status === "R") {
         const to = /** @type {string} */ (change.to);
         parts.push(`${code(change.path)} renamed to ${code(to)}`);
@@ -231,7 +234,7 @@ function walk(commits, from) {
         const added = commit.changes.filter(({ status, path }) => status === "A" && posix.dirname(path) === folder).map(({ path }) => path);
         parts.push(`${code(change.path)} removed, ${added.length === 0 ? "with no file added in its folder" : `with ${named(added)} added in its folder`}`);
         at.delete(change.path);
-      } else if (change.status !== "A" && change.status !== "C") parts.push(`${code(change.path)} changed`);
+      } else parts.push(`${code(change.path)} changed`);
     }
     if (parts.length > 0) lines.push(`- ${code(commit.hash)} ${commit.date}, ${parts.join(", ")}: ${commit.subject}`);
   }
@@ -250,11 +253,10 @@ function walk(commits, from) {
  */
 export function changesList(repo, to, record) {
   const texts = takenTexts(record);
-  const ran = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
-  if (ran.error !== undefined || ran.status !== 0) {
-    const said = ran.error?.message ?? ran.stderr.trim().split("\n").join(" ");
-    throw new Refusal([`--repo ${repo} is no git repository: ${said}`]);
-  }
+  // git started in a folder that does not stand fails as git that does not start does, so the folder is read first.
+  if (!existsSync(repo) || !statSync(repo).isDirectory()) throw new Refusal([`--repo ${repo} is no folder.`]);
+  const ran = started(repo, ["rev-parse", "--git-dir"]);
+  if (ran.status !== 0) throw new Refusal([`--repo ${repo} is no git repository: ${ran.stderr.trim().split("\n").join(" ")}`]);
   const releases = [...new Set(texts.map(({ release }) => release))].sort((a, b) => (precedes(a, b) ? -1 : precedes(b, a) ? 1 : 0));
   /** @type {string[]} */
   const refused = [];
@@ -307,7 +309,7 @@ export function changesList(repo, to, record) {
 function main(/** @type {string[]} */ args) {
   const { repo, to } = argumentsOf(args);
   const top = join(dirname(fileURLToPath(import.meta.url)), "..");
-  return changesList(resolve(repo), to, join(top, RECORD));
+  return changesList(repo, to, join(top, RECORD));
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
