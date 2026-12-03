@@ -255,6 +255,8 @@ describe("the Settings dialog's rows of the stages", () => {
       ["judgment", { lowest: null, highest: null }, "claude-opus-5-5"],
     ]);
     expect(says).toBe("Each stage runs on the model set here, and on the Owl Chain's own where none is set. A lowest and a highest keep a stage between them, and a work item's routing can still choose any model for any of its stages.");
+    // A stage sent with one end alone holds a range open on the other side.
+    expect(settingsRows({ stages: [{ ...shipped.stages[0]!, highest: "opus" }] }).rows[0]?.range).toEqual({ lowest: null, highest: "opus" });
     const earlier = settingsRows(shipped);
     expect(earlier.rows.map(({ range }) => range)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
     expect(earlier.says).toBe("Each stage runs on the model set here, and on the Owl Chain's own where none is set. A work item's routing can choose another model for any of its stages.");
