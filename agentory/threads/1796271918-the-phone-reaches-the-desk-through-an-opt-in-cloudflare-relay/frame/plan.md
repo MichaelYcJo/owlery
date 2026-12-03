@@ -56,4 +56,4 @@ None for a deployer: the work changes documents through the settle, and no code,
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-03 | Which prefix the pull request's title takes: `docs:`, since the work changes the policy documents alone, through the design's rule changes the settle writes after #707's: the phone's outside path as an opt-in Cloudflare relay with a staged free-to-paid plan, and Tailscale the person installs; `feat:` came closest, as milestone 6 will build the relay, but this pull request builds none of it. | issue #715 and the owner's words in `routing.md`; `frame/design.md` *Scope* | the plugin's `skills/commit-pr-convention/SKILL.md`, AgenticSeal 0.47.1 |
