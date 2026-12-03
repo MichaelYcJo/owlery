@@ -96,13 +96,17 @@ type Ran = { title: string; status: string; failureMessages: string[] };
 type Run = { cases: Ran[]; printed: string; lines: string[] | null };
 
 describe("the recording arm", () => {
-  /** The fixture files' own declarations: this file is a reader of the configuration, and the helper `record-texts.ts` of the folder `pr-check`, for which a fixture stands in. */
-  const declares = [`ownPath("apps/desktop/vitest.config.mts", ${JSON.stringify(__filename)})`, `ownPath("pr-check", ${JSON.stringify(join(APP_DIR, "test", "record-texts.ts"))})`];
+  /** The fixture files' own declarations: this file is a reader of the configuration, and a fixture stands in for the helper `record-texts.ts` of the folder `pr-check` and for `records-place-config.test.ts`, a reader of a document. */
+  const declares = [
+    `ownPath("apps/desktop/vitest.config.mts", ${JSON.stringify(__filename)})`,
+    `ownPath("pr-check", ${JSON.stringify(join(APP_DIR, "test", "record-texts.ts"))})`,
+    `ownFile("agentory/config.json", ${JSON.stringify(join(APP_DIR, "test", "records-place-config.test.ts"))})`,
+  ];
   const head = (layer: string): string[] => [
     `// layer: ${layer}`,
     'import { join } from "node:path";',
     'import { expect, it } from "vitest";',
-    `import { ownPath } from ${JSON.stringify(join(APP_DIR, "test", "own-repository.ts"))};`,
+    `import { ownFile, ownPath } from ${JSON.stringify(join(APP_DIR, "test", "own-repository.ts"))};`,
     `const TOP = ${JSON.stringify(TOP)};`,
   ];
   /** A fixture that reads the same file 200 times, a little apart, so the two that do run at once. */
@@ -149,6 +153,7 @@ describe("the recording arm", () => {
       'it("reads what it declared, what the suite owns, the top, and nothing under it", () => {',
       `  fs.readFileSync(${declares[0]});`,
       `  fs.readdirSync(${declares[1]});`,
+      `  fs.readFileSync(${declares[2]});`,
       '  fs.readFileSync(join(TOP, "apps/desktop/vitest.config.mts"));',
       '  fs.readFileSync(join(TOP, "pr-check/lib/shots.py"));',
       '  fs.readFileSync(join(TOP, "apps/desktop/test/own-repository.ts"));',
