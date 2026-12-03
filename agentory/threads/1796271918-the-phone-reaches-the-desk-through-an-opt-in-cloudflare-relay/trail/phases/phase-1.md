@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase changed no document under `docs/`, no frame file and no code. It ran the settle on a clone and read what the draft wrote. Each run below was made in `git clone --no-local` of this worktree, checked out at `4e63a26a`, under the crafter's scratch directory.
+The phase changed no document under `docs/` and no code, and of the frame only the phase's Status cell in `plan.md`. It ran the settle on a clone and read what the draft wrote. Each run below was made in `git clone --no-local` of this worktree, checked out at `4e63a26a`, under the crafter's scratch directory.
 
 **The draft placed every operation.** `agentic settle --released-at HEAD` printed no `not placed` line, and its 36 operations of this design read `from not found, to not found`, which is the state before any document is written (executed). `agentic settle --draft --released-at HEAD` printed `placed 194 of 194 operations in docs/` and no `not placed` line (executed). The 194 are the operations of every released design of the draft, this design's 36 among them.
 
