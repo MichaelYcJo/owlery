@@ -17,6 +17,7 @@ import { CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLO
 import type { RouteRows } from "../routing-declaration";
 import { type RouteModels, type Rung, listed as namesListed, recordSays } from "../stage-models";
 import { type Ask, blocksOf } from "./answers";
+import type { EarlierMust } from "./earlier-musts";
 import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./prompts";
 import { OPEN_PULL_REQUEST } from "./pull-request";
 import { FRAME_FILES, FRAME_FOLDER, roundFile } from "./record-names";
@@ -161,7 +162,9 @@ const DEFER_SHOWN = [
  * `direct` alone, the costs of
  * those work items as `history` gives them, one line each, or that Owlery
  * read none where it is null, as for the chain command, which gives no
- * work item's costs, and what the branch changed outside the work item's directory
+ * work item's costs, and the earlier work items that hold a `must` finding, with
+ * the files those findings name, as `musts` gives them (`mustsShown`; null where
+ * Owlery read none), and what the branch changed outside the work item's directory
  * against `base`: each path with the lines it added and removed, and the
  * diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says so.
  * `built` is the order's reading (`Standing.built`), which the judgment's
@@ -178,7 +181,7 @@ const DEFER_SHOWN = [
  * null it lists none, and asks for no recommendation. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
-export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null }): StagePrompt {
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
   const { built } = given;
@@ -210,11 +213,19 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     given.history === null ? "Owlery read no cost of this repository's earlier work items: the chain runs in a pane." : given.history.length === 0 ? "Owlery holds no cost of this repository's earlier work items." : "What the repository's earlier work items cost, the most recent first:",
     ...(given.history ?? []).map((line) => `- ${line}`),
     "",
+    ...mustsShown(given.musts),
     !built ? `Nothing is built yet: the branch changed no path outside the work item's directory against \`${given.base}\`.` : given.paths.length === 0 ? `The branch holds a build, and Owlery read no path it changed outside the work item's directory against \`${given.base}\`: read its commits.` : `The branch changed these paths outside the work item's directory against \`${given.base}\`, with the lines each added and removed:`,
     ...given.paths.map(({ path, added, removed }) => `- \`${path}\`: ${String(added)} added, ${String(removed)} removed`),
     "",
   ].join("\n");
   return { shown, diff: built ? diffGiven(given.diff) : "" };
+}
+
+/** What the judgment of a route is told of the earlier work items' `must` findings (`routePrompt`, `earlier-musts.ts#earlierMusts`), ending with a blank line: each work item that holds one with the files its findings name, or that none does, or that Owlery read none. */
+export function mustsShown(musts: readonly EarlierMust[] | null): string[] {
+  if (musts === null) return ["Owlery read none of the earlier work items' round records, so no list of their `must` findings stands: where you cannot tell, the rule of your definition stands.", ""];
+  if (musts.length === 0) return ["No earlier work item holds a `must` finding.", ""];
+  return ["The earlier work items whose round records hold a `must` finding, each with the files that its `must` findings and their close blocks name:", ...musts.map(({ directory, paths }) => `- \`${directory}\`: ${paths.map((path) => `\`${path}\``).join(", ")}`), ""];
 }
 
 /** How the judgment's prompt names the rung a stage's model came from. */
