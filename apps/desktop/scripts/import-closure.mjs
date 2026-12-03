@@ -25,7 +25,7 @@ const MODULE_EXTENSIONS =[".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", 
 const OPTIONS = { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowJs: true, resolveJsonModule: true, allowImportingTsExtensions: true, noEmit: true };
 
 /** Whether `file`, an absolute path, is a module whose imports the closure reads. */
-export const isModule = (/** @type {string} */ file) => MODULE_EXTENSIONS.includes(extname(file));
+const isModule = (/** @type {string} */ file) => MODULE_EXTENSIONS.includes(extname(file));
 
 /** Whether `specifier` names a file relative to its importer or by an absolute path, and not a package. */
 const isRelative = (/** @type {string} */ specifier) => specifier.startsWith(".") || specifier.startsWith("/");
@@ -61,9 +61,10 @@ function directImports(/** @type {string} */ file) {
 }
 
 /**
- * Every file `file`, an absolute path to a module, reaches through its
- * imports at any depth, `file` among them, each an absolute path, in the
- * order the walk meets them. `cache` holds each file's direct imports across
+ * Every file `file`, an absolute path, reaches through its imports at any
+ * depth, `file` among them, each an absolute path, in the order the walk
+ * meets them. Where `file` is no module or names no file, that is `file`
+ * alone. `cache` holds each file's direct imports across
  * calls, so modules several closures share are read once.
  */
 export function importClosure(/** @type {string} */ file, /** @type {Map<string, string[]>} */ cache = new Map()) {
@@ -72,7 +73,7 @@ export function importClosure(/** @type {string} */ file, /** @type {Map<string,
   const pending = [start];
   while (pending.length > 0) {
     const next = /** @type {string} */ (pending.shift());
-    if (!isModule(next)) continue;
+    if (!isModule(next) || !existsSync(next)) continue;
     let direct = cache.get(next);
     if (direct === undefined) {
       direct = directImports(next);

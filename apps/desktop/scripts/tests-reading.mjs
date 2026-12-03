@@ -30,14 +30,13 @@
 // A built-app file reads the built app, which no import names, so this listing
 // names it only where its imports reach a path; its run is the heavy command
 // `test:app`, which `Check inputs` gives its own input.
-import { existsSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createVitest } from "vitest/node";
 import { FOLDERS } from "../../../scripts/file-sizes.mjs";
 import { PATH_READERS, SUITE_READERS } from "../../../scripts/suite-reads.mjs";
 import { CASE_READS } from "./citations.mjs";
-import { importClosure, isModule } from "./import-closure.mjs";
+import { importClosure } from "./import-closure.mjs";
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOP = join(DESKTOP, "..", "..");
@@ -84,9 +83,8 @@ export function readersReached(paths, { top, readers = [SUITE_READERS, PATH_READ
   /** Whether a path reaches `place`, a place of `readers`. */
   const reaches = (/** @type {string} */ place) => {
     if (paths.some((path) => isUnder(path, place))) return true;
-    const file = resolve(top, place);
-    if (!isModule(file) || !existsSync(file) || !statSync(file).isFile()) return false;
-    const reached = new Set(importClosure(file, cache).map(fromTop));
+    // The closure of a folder, a file that is no module, or a path that names no file is the place alone.
+    const reached = new Set(importClosure(resolve(top, place), cache).map(fromTop));
     return paths.some((path) => reached.has(path));
   };
   const named = readers.flatMap((map) => Object.entries(map).flatMap(([place, files]) => (reaches(place) ? files : [])));

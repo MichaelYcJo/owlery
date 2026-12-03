@@ -79,4 +79,12 @@ describe("the files a module reaches through its imports", () => {
     });
     expect(closureOf(root, "src/view.ts")).toEqual(["src/view.css", "src/view.ts"]);
   });
+
+  it("is the start alone for a folder, a file that is no module, and a module's path that names no file, such as a script a change removed", () => {
+    const root = folder({
+      "scripts/lib/a.mjs": "export const a = 1;\n",
+      "notes.txt": 'import "./scripts/lib/a.mjs";\n',
+    });
+    for (const start of ["scripts", "notes.txt", "scripts/gone.mjs"]) expect(closureOf(root, start), start).toEqual([start]);
+  });
 });
