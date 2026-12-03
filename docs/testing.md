@@ -76,6 +76,7 @@ check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pul
 check: apps/desktop/test/remove-folder.test.ts
 
 **A case that reloads the window's page from the page itself does it through `apps/desktop/test/built-app.ts#BuiltApp`'s reload, which returns once the new page has loaded, and a call to the debugging port that meets a navigation no case asked for fails, naming the call.** The port answers a call still out when the page starts a navigation with `Inspected target navigated or closed`, so a poll sent at once after a `location.reload()` that an evaluate asked for fails whenever the page is slow. On 2026-12-02, on a page throttled 20 times, that sequence failed 14 times in 40, and a reload sent as `Page.reload` failed none (issue #636).
+check: apps/desktop/test/built-app-navigation.test.ts
 
 ## The budget
 

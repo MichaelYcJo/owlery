@@ -76,6 +76,7 @@ check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pul
 check: apps/desktop/test/remove-folder.test.ts
 
 **페이지가 스스로 다시 불러오게 하는 테스트는 `apps/desktop/test/built-app.ts#BuiltApp`의 다시 불러오기로 하고, 그것은 새 페이지가 다 불러와진 뒤에 돌아옵니다. 어떤 테스트도 청하지 않은 이동을 만난 디버깅 포트 호출은 그 호출을 짚으며 실패합니다.** 페이지가 이동을 시작할 때 아직 답을 받지 못한 호출에 포트는 `Inspected target navigated or closed`로 답합니다. 그래서 evaluate로 `location.reload()`를 부른 바로 뒤에 보낸 폴링은 페이지가 느리면 실패합니다. 2026-12-02에 메인 스레드를 20배 느리게 한 페이지에서 그 순서는 40번에 14번 실패했고, `Page.reload`로 보낸 다시 불러오기는 한 번도 실패하지 않았습니다(이슈 #636).
+check: apps/desktop/test/built-app-navigation.test.ts
 
 ## 예산
 
