@@ -2,7 +2,7 @@
 
 ## Scope confirmation
 
-The plan is issue #734's *Done when*, as `routing.md` states: a run block takes at most one `plugin:` line in AgenticSeal 0.50.0's spelling, in both readers, with cases that hold it passing and a value that names no release refused.
+The plan is issue #734's *Done when*, as `routing.md` states: a run block takes at most one `plugin:` line in AgenticSeal 0.50.0's spelling, in the check's reader, the daemon's reader and the broad gate's reader of the newest run, with cases that hold it passing and a value that names no release refused.
 
 ## Not verified
 

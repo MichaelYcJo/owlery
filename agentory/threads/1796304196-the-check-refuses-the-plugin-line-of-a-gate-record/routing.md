@@ -19,8 +19,8 @@ The owner's words that delegate the work, each given in this session on 2026-12-
 
 The orchestrator filed #734 for it into the milestone `release: 0.3.4` (number 23) the same day.
 
-- **No frame**: issue #734's *Done when* fixes the change: one field of the run block, in the spelling AgenticSeal 0.50.0 gives it, in the check's reader and in the daemon's reader that `apps/desktop/test/record-blocks.test.ts` holds to the same result.
-- **Implementation: the session**: two readers gain one field each, with their cases.
+- **No frame**: issue #734's *Done when* fixes the change: one field of the run block, in the spelling AgenticSeal 0.50.0 gives it, in the check's reader, in the daemon's reader that `apps/desktop/test/record-blocks.test.ts` holds to the same result, and in the broad gate's reader of the newest run, `scripts/gate.mjs#lastRun`, which review round 1 found.
+- **Implementation: the session**: three readers gain one field each, with their cases.
 - **Review: the review chain**: the change alters a field a check reads, so it is no small change by the second judged clause of *A small change*.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answer on how the work runs. It merges before #566 (#733) and #528, whose gate records carry the line.
 - **The broad gate of this work item runs from AgenticSeal 0.48.0's copy**, whose gate writes no `plugin:` line: the pull request's check runs from `release/v0.3.4`, which refuses the line until this work merges.

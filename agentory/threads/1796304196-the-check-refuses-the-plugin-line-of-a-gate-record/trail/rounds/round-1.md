@@ -86,6 +86,11 @@ One more bullet for `changelog.md`:
 
 The case's red is shown by reverting the `lastRun` change: with `last.length !== 1` back in place, the new case prints the nearest base's sentence and runs `pnpm -r run check`. The `gaps.md` *Scope confirmation* sentence "in both readers" is in no section a later step acts on, so the fix pass may leave it.
 
+```iadd
+verdict: fixed 37cf75c7
+answer: `scripts/gate.mjs#lastRun` takes a last block that is a run line alone or a run line with one `plugin:` line below it, read by `PLUGIN_LINE` in the spelling of `record-blocks.ts#RUN_BLOCK`, and returns null for a block of more lines or a second line that is no such `plugin:` line; the header at lines 14-19 and the docstring say the same. `apps/desktop/test/repository-gate.test.ts` gains the round's case of a run block with `plugin: 0.50.0`, which failed before the change (the gate named the nearest base and ran the suite) and passes after it, and a history whose plugin line names no release, `v0.50.0`, among the cases that fall back to the nearest base. In `apps/desktop`, `node scripts/test-in-electron.mjs test/citations.test.ts test/file-sizes.test.ts test/gate-reruns.test.ts test/repository-gate.test.ts`, the files `node apps/desktop/scripts/tests-reading.mjs scripts/gate.mjs apps/desktop/test/repository-gate.test.ts` lists, passed 4 files and 55 cases, and `pnpm run typecheck` exited 0. `changelog.md` gains the round's bullet, and `gaps.md` *Scope confirmation* and `routing.md` now name the three readers.
+```
+
 ## Confirmations
 
 What matched: `pr-check/lib/fields.py:315-337` reads a run block exactly as AgenticSeal 0.50.0's `lib/fields.py#RUN_BLOCK` reads one wherever the block holds no `grew:` line. The probe in `## Probes` read six run blocks with both readers and got the same blocks, the same refusal lines and the same refusal sentences: a valid line, the three values that name no release, a second line, a `plugin:` line above the `run:` line, an empty value, and `0.0.0`. The shape's `says` sentence is the same string in both readers. Executed.
