@@ -11,11 +11,12 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { MARKER, ROOT } from "../src/shared/protocol-repository";
 import { routingText } from "../src/daemon/chain/routing";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { cleanups, daemon, client } from "./daemon-run";
 
 /** The role bundle of the tree, whose workflow a daemon given it reads each stage's model from. */
-export const BUNDLE = join(__dirname, "..", "role-bundle");
+export const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const told = (c: { messages: ServerMessage[] }): HeadlessInfo[] => c.messages.flatMap((m) => (m.type === "headless" ? [m.headless] : []));

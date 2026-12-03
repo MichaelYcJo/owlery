@@ -13,13 +13,14 @@ import type { CommandEnd } from "../src/daemon/chain-command-here";
 import { MARKER } from "../src/shared/protocol-repository";
 import { clean, givenRound, givenInspection, runSection } from "./chain-roles";
 import { type Cleanups, NOW, VERSION, WORLD_BOUND, commitAll, smallChangeKey, write } from "./chain-work-item";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
 /** The branch the cases' session built. */
 export const BRANCH = "feat/greet";
 
 /** The role bundle of the tree, which the build copies beside the command's script. */
-export const BUNDLE = join(__dirname, "..", "role-bundle");
+export const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 /** A copy of the tree's role bundle in a temporary folder, removed with the case's other cleanups. */
 export function bundleCopy(cleanups: Cleanups): string {

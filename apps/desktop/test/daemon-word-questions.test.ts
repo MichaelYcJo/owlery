@@ -15,6 +15,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git } from "./repositories";
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { client, withWorkItems, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver } from "./daemon-run";
+import { ownPath } from "./own-repository";
 
 describe("the questions an earlier build parked a work item with", () => {
   const BASE = { asks: "Which base does the branch start from?", grounds: "No document names the base of a hotfix.", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release/v0.0.2", implies: "It merges after the release." }], default: "main" };
@@ -271,7 +272,7 @@ describe("the batch of a request", () => {
       const asked = routeQuestion(judged);
       if (asked === null) throw new Error("the judged routing asks no route question");
       writeFileSync(join(directory, RECORD_FILE), [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
-      const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: join(__dirname, "..", "role-bundle") });
+      const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: ownPath("apps/desktop/role-bundle", __filename) });
       c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer }] });
       const said = await c.message(refuses ? "error" : "done", (m) => m.requestId === 1);
       return { id: a.id, said, routing: readFileSync(join(directory, "routing.md"), "utf8"), judged, record: recordIn(directory) };

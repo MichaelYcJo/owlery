@@ -552,7 +552,7 @@ describe("the pr-check folder", () => {
   });
 
   it("reads each example block of the role bundle's form of `## Rule changes` with the reader the check parses a design's section with, and refuses none: the framer writes the section from that form (scenario 12 of #52)", () => {
-    const form = readFileSync(join(__dirname, "..", "role-bundle", "docs", "forms", "the-rule-changes.md"), "utf8");
+    const form = readFileSync(ownPath("apps/desktop/role-bundle/docs/forms/the-rule-changes.md", __filename), "utf8");
     const section = form.slice(form.indexOf("\n## Rule changes\n"));
     const blocks = [...section.matchAll(/^```\n([\s\S]*?)^```$/gmu)].map(([, block = ""]) => block);
     // The form's blocks: the change its opening paragraph shows, an add and a remove, and the no-change block.

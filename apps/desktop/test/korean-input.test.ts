@@ -33,6 +33,7 @@ import {
   versions,
   withEnter,
 } from "./korean-pane";
+import { ownPath } from "./own-repository";
 import { temporaryRepository } from "./repositories";
 
 const lines = readFixture().lines;
@@ -286,7 +287,7 @@ describe.skipIf(TYPED)("the typed run, without a person", () => {
 
   it("reads the versions a typed run is recorded with", () => {
     // The version `package.json` pins, which is exact, so an upgrade of `@xterm/xterm` moves both sides of the comparison.
-    const pinned = (JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")) as { dependencies: Record<string, string> }).dependencies["@xterm/xterm"];
+    const pinned = (JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { dependencies: Record<string, string> }).dependencies["@xterm/xterm"];
     expect(versions(new Date(2026, 10, 20))).toEqual({ date: "2026-11-20", macos: expect.stringMatching(/^\d+\.\d+/), electron: process.versions.electron, xterm: pinned });
   });
 

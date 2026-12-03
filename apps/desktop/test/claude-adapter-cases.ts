@@ -8,10 +8,11 @@ import { dirname, join } from "node:path";
 import { roleDocuments } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor, type Stage } from "../src/daemon/workflow";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
+import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 
 /** The role bundle of the tree, which the build copies to `dist/bundle`. */
-const BUNDLE = join(__dirname, "..", "role-bundle");
+const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 /** The stage of the tree's Owl Chain that runs as a pair. */
 export const stageOf = (pair: RoleStage): Stage => stageFor(loadWorkflow(BUNDLE), pair);

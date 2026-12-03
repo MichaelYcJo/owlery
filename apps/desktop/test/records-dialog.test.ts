@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { moveSubject, SUBJECT, workflowText } from "../src/daemon/records-place";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
 describe("the dialog of the records place in the built app", { timeout: 60_000 }, () => {
@@ -75,7 +76,7 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
     expect(texts[0]?.split("\n")[0]).toBe("# What IADD keeps in agentory/");
     expect(texts[1]).toContain('"Broad gate": "npm run check"');
     // The workflow fetches the check at the version the build read from package.json.
-    const { version } = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")) as { version: string };
+    const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
     expect(texts[2]).toContain(`--branch v${version} \\`);
     expect(await value<unknown[]>(`[document.getElementById("records-gate-name").textContent, document.getElementById("records-gate").value, document.getElementById("records-gate").disabled]`)).toEqual(["Broad gate command", "npm run check", false]);
     expect(await text("records-gate-says")).toBe("Kept in `agentory/config.json`, under `Broad gate`. Owlery read this command from the repository's `package.json`: change it where the repository's whole check is another.");
@@ -106,7 +107,7 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
   });
 
   it("shows a button Check and the version on the row of a repository whose workflow fetches the check of an older Owlery, opens the move from it with both versions and the workflow whole, and Move and commit makes the one commit, after which the button is gone", async () => {
-    const { version } = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")) as { version: string };
+    const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
     const repository = temporaryRepository("pinned");
     pinned = repository;
     mkdirSync(join(repository.repo, "agentory"));
@@ -152,7 +153,7 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
   });
 
   it("opens the move of the records when a repository whose records stand in the earlier form is registered, with a button on its row that names that form, and Move and commit makes the one commit, after which the button is gone", async () => {
-    const { version } = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")) as { version: string };
+    const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
     const repository = temporaryRepository("earlier");
     moved = repository;
     mkdirSync(join(repository.repo, "seal"));

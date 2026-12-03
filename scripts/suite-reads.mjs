@@ -50,6 +50,21 @@ export const PATH_READERS = {
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts"],
+  // A case copies the launcher with the two modules it imports.
+  "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts"],
+  "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts"],
+  // The version and the pins a case compares with what a build or a setup wrote.
+  "apps/desktop/package.json": ["apps/desktop/test/korean-input.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
+  // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
+  "apps/desktop/role-bundle": [
+    "apps/desktop/test/chain-command-run.ts",
+    "apps/desktop/test/claude-adapter-cases.ts",
+    "apps/desktop/test/daemon-role-sessions-cases.ts",
+    "apps/desktop/test/daemon-word-questions.test.ts",
+    "apps/desktop/test/stage-models.test.ts",
+    "apps/desktop/test/workflow.test.ts",
+  ],
+  "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check.test.ts"],
   // A configuration of the guards' cases imports it by its absolute path.
   "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts"],
   "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],

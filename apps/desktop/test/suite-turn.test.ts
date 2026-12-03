@@ -296,7 +296,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     const { out, dist, port, marked } = await runs();
     // The launcher of a tree whose one test file names no layer.
     const tree = folder();
-    for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs"]) cpSync(join(APP_DIR, "scripts", script), join(tree, "scripts", script));
+    for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs"]) cpSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(tree, "scripts", script));
     mkdirSync(join(tree, "test"));
     writeFileSync(join(tree, "test", "unnamed.test.ts"), "export {};\n");
     mkdirSync(join(tree, "node_modules"));
