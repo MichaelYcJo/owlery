@@ -8,18 +8,18 @@
 // roots, and is no place, nor under one, that `ownFile` or `ownPath` of
 // `own-repository.ts` returned in the running test file's run.
 //
-// This arm records and refuses nothing. Where `OWLERY_REACHES` names a file,
-// it appends to that file one line for each undeclared reach, before the act,
-// as `<test file>\t<act>\t<path>\n`, the test file and the path each from the
-// top and the act `read` or `start`. Where the variable is unset, it wraps
-// nothing. It wraps the functions of the built-in modules `node:fs` and
-// `node:child_process` that read or start, so a case reaches them wrapped
-// whether it imports or requires them, and so does code of a package.
+// The guard throws at an undeclared reach, before the act, with a sentence
+// that names the test file, the path and `ownPath`, and where the case's own
+// code catches the throw, the case fails all the same once it ends. It wraps
+// the functions of the built-in modules `node:fs` and `node:child_process`
+// that read or start, so a case reaches them wrapped whether it imports or
+// requires them, and so does code of a package.
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { expect } from "vitest";
+import { afterEach, expect } from "vitest";
+import { declaredPlaces } from "./own-repository";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
@@ -80,7 +80,7 @@ const opened = (args: unknown[]): Named => ({ targets: readsWith(args[1]) ? [arg
  * Each function of `node:fs` that reads a file's content or a folder's
  * entries, with what it reads. A function given a descriptor names no path,
  * and a copy reads its source. A function this list leaves out reads through
- * one it holds, so the read is noted all the same: `createReadStream` opens
+ * one it holds, so the read is judged all the same: `createReadStream` opens
  * its file with `open`, `cpSync`, `cp` and `cp` of `node:fs/promises` copy a
  * file with a `copyFile` this list holds, and `globSync` and `glob` list each
  * folder with `readdirSync` or `readdir` (`test/reach-guard.test.ts`).
@@ -119,7 +119,7 @@ const shellLine = (args: unknown[]): Named => started(args[0], [], optionsOf(arg
 
 /** What a start names: its command, each argument, and each part of each value of its environment that the environment did not hold when the test file began. */
 function started(command: unknown, list: unknown[], { cwd, env }: { cwd?: unknown; env?: unknown }): Named {
-  const began = running?.environment ?? {};
+  const began = guarded().running.environment;
   const given = (env !== null && typeof env === "object" ? env : process.env) as Record<string, unknown>;
   const values = Object.entries(given).flatMap(([name, value]) => (typeof value === "string" && value !== began[name] ? value.split(delimiter) : []));
   return { targets: [command, ...list, ...values], base: cwd, start: true };
@@ -135,43 +135,61 @@ const STARTS: Record<string, (args: unknown[]) => Named> = {
   execSync: shellLine,
 };
 
-/** The running test file, its declarations, the environment it began with, the file its reaches go to, and the functions of `node:fs` the guard itself calls, as they stood before it wrapped any. */
-type Running = { file: string; declared: () => readonly string[]; environment: Record<string, string | undefined>; reaches: string; append: (path: string, text: string) => void; exists: (path: string) => boolean };
+/** The running test file, the count of the places declared in the process before it began, the environment it began with, and each sentence the guard refused an act of it with. */
+type Running = { file: string; from: number; environment: Record<string, string | undefined>; refused: string[] };
 
-/** What this test file's run of the guard notes against, or null where it notes nothing. Each test file runs in a worker of its own, since the configuration keeps vitest's default `isolate`, so the guard wraps once in a worker. */
-let running: Running | null = null;
+/** What the guard judges against: the running test file, the places declared in the process, and whether a path exists, by the function of `node:fs` that wraps nothing. */
+type Guard = { running: Running; declared: () => readonly string[]; exists: (path: string) => boolean };
 
-/** Appends a line for each undeclared reach `named` gives, as `act`, unless no test file runs. */
-function note(act: "read" | "start", named: Named): void {
-  if (running === null) return;
+/**
+ * Where the guard's state stands for the process. A run that keeps vitest's
+ * default `isolate`, as the configuration does, runs each test file in a
+ * process of its own. A run with `isolate` off runs this setup again for each
+ * test file in one process, over functions an earlier run of it wrapped, and
+ * keeps the modules a test file imported. So each wrapper judges against the
+ * state of the test file that runs, and against the places declared since
+ * that file began.
+ */
+const GUARD = Symbol.for("owlery.reach-guard");
+const holder = globalThis as { [GUARD]?: Guard };
+
+/** The guard's state for the process, which this file's setup below sets before it wraps any act. */
+const guarded = (): Guard => holder[GUARD] as Guard;
+
+/** Throws, before the act, at the first undeclared reach `named` gives as `act`, naming the running test file, the path and `ownPath`, and keeps the sentence for the case's end. */
+function judge(act: "read" | "start", named: Named): void {
+  const { running, declared, exists } = guarded();
   const base = pathOf(named.base) ?? process.cwd();
-  const declared = running.declared();
+  const places = declared().slice(running.from);
   for (const target of named.targets) {
     const path = pathOf(target);
     if (path === null || path === "") continue;
     // The folder a process starts in is no reach of it, and neither is an argument that names that folder.
     if (named.start && resolve(base, path) === resolve(base)) continue;
-    const reach = reachOf(path, { top: TOP, base, declared, exists: running.exists });
-    if (reach !== null) running.append(running.reaches, `${running.file}\t${act}\t${reach}\n`);
+    const reach = reachOf(path, { top: TOP, base, declared: places, exists });
+    if (reach === null) continue;
+    const sentence = `${running.file} ${act === "read" ? "reads" : "starts a process that names"} ${reach} of this repository, and no place that ownPath or ownFile of apps/desktop/test/own-repository.ts returned in its run is that path or a folder above it. Take the path from ownPath, or from ownFile for a document scripts/suite-reads.mjs names, with the file that takes it among the readers of its place there, so the listing of the test files that read given paths names ${running.file}.`;
+    running.refused.push(sentence);
+    throw new Error(sentence);
   }
 }
 
 type Callable = ((...args: unknown[]) => unknown) & { [promisify.custom]?: unknown };
 
-/** `original`, which notes what each call names as `act` before it runs. */
-function noting(original: Callable, act: "read" | "start", names: (args: unknown[]) => Named): Callable {
+/** `original`, which judges what each call names as `act` before it runs. */
+function judging(original: Callable, act: "read" | "start", names: (args: unknown[]) => Named): Callable {
   const wrapper: Callable = function (this: unknown, ...args: unknown[]) {
-    note(act, names(args));
+    judge(act, names(args));
     return original.apply(this, args);
   };
   return wrapper;
 }
 
-/** `noting` of `original`, with its promised form, which `promisify` runs in its place, noting too: that form of `execFile` starts the process without it. */
-function guarded(original: Callable, act: "read" | "start", names: (args: unknown[]) => Named): Callable {
-  const wrapper = noting(original, act, names);
+/** `judging` of `original`, with its promised form, which `promisify` runs in its place, judging too: that form of `execFile` starts the process without it. */
+function wrapped(original: Callable, act: "read" | "start", names: (args: unknown[]) => Named): Callable {
+  const wrapper = judging(original, act, names);
   const promised = original[promisify.custom];
-  if (typeof promised === "function") wrapper[promisify.custom] = noting(promised as Callable, act, names);
+  if (typeof promised === "function") wrapper[promisify.custom] = judging(promised as Callable, act, names);
   return wrapper;
 }
 
@@ -179,26 +197,23 @@ function guarded(original: Callable, act: "read" | "start", names: (args: unknow
 function wrapEach(module: Record<string, unknown>, table: Record<string, (args: unknown[]) => Named>, act: "read" | "start"): void {
   for (const [name, names] of Object.entries(table)) {
     const original = module[name];
-    if (typeof original === "function") module[name] = guarded(original as Callable, act, names);
+    if (typeof original === "function") module[name] = wrapped(original as Callable, act, names);
   }
 }
 
-const reaches = process.env.OWLERY_REACHES;
-if (reaches !== undefined && reaches !== "") {
-  const required = createRequire(import.meta.url);
-  const fs = required("node:fs") as typeof import("node:fs") & Record<string, unknown>;
-  const { declaredPlaces } = await import("./own-repository");
-  running = {
-    file: relative(TOP, expect.getState().testPath ?? "").split(sep).join("/"),
-    declared: declaredPlaces,
-    environment: { ...process.env },
-    reaches: resolve(reaches),
-    append: fs.appendFileSync.bind(fs),
-    exists: fs.existsSync.bind(fs),
-  };
-  wrapEach(fs, FS_READS, "read");
-  wrapEach(fs.promises as unknown as Record<string, unknown>, PROMISES_READS, "read");
-  wrapEach(required("node:child_process") as Record<string, unknown>, STARTS, "start");
-  // An import of a built-in module takes its exports as they stood when it was first imported, which vitest's own worker did before this file.
-  syncBuiltinESMExports();
-}
+const required = createRequire(import.meta.url);
+const fs = required("node:fs") as typeof import("node:fs") & Record<string, unknown>;
+const running: Running = { file: relative(TOP, expect.getState().testPath ?? "").split(sep).join("/"), from: declaredPlaces().length, environment: { ...process.env }, refused: [] };
+holder[GUARD] = { running, declared: declaredPlaces, exists: fs.existsSync.bind(fs) };
+wrapEach(fs, FS_READS, "read");
+wrapEach(fs.promises as unknown as Record<string, unknown>, PROMISES_READS, "read");
+wrapEach(required("node:child_process") as Record<string, unknown>, STARTS, "start");
+// An import of a built-in module takes its exports as they stood when it was first imported, which vitest's own worker did before this file.
+syncBuiltinESMExports();
+
+// A refusal the case's code caught fails the case at its end, with each sentence its failure does not already hold.
+afterEach(({ task }) => {
+  const shown = new Set((task.result?.errors ?? []).map(({ message }) => message));
+  const unseen = running.refused.splice(0).filter((sentence) => !shown.has(sentence));
+  if (unseen.length > 0) throw new Error(unseen.join("\n"));
+});

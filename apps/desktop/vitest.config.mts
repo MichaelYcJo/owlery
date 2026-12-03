@@ -10,8 +10,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 // a `process` file that starts a pty meets `test/pty-guard.ts` in place of
 // node-pty, and a case of any layer but `app` that starts the built app meets
 // the check of `test/built-app.ts`, which reads `OWLERY_TEST_LAYER`. A case of
-// every layer meets `test/reach-guard.ts`, which records each reach of the
-// repository by a path no declaration covers where `OWLERY_REACHES` names a file.
+// every layer meets `test/reach-guard.ts`, which refuses each reach of the
+// repository by a path no declaration covers.
 const processGuard = join(here, "test", "process-guard.ts");
 const reachGuard = join(here, "test", "reach-guard.ts");
 const ptyGuard = { find: /^node-pty$/, replacement: join(here, "test", "pty-guard.ts") };
