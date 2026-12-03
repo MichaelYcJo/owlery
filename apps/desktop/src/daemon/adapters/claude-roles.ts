@@ -4,10 +4,11 @@
 // (docs/architecture.md, "What each session loads"). The chain command hands
 // a pane's session the same file with another head, for the subagent the
 // session runs the role as. The protocol's pairs of a role and a stage are
-// neutral. A pair's stage in the bundle's workflow (`workflow.ts`) names its
-// agent's definition and the documents its launch carries, and this module is
-// where that stage turns into Claude Code's names. The tools come from the
-// pair's grant, which is code.
+// neutral. A pair's stage in a workflow (`workflow.ts`) names its agent's
+// definition and the documents its launch carries, a document of a
+// repository's own workflow among them with its text as a commit holds it,
+// and this module is where that stage turns into Claude Code's names. The
+// tools come from the pair's grant, which is code.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RoleStage } from "../../shared/protocol-roles";
@@ -105,7 +106,8 @@ export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "ses
     "",
     launch === "pane" ? "The documents below follow this head whole, in this order, so do not open them again in the bundle:" : "The documents below follow this head whole, in this order. Each is in your context already, so do not open it again:",
     "",
-    ...roleDocuments(stage).map((document) => `- \`${document}\``),
+    // A document of the repository's own workflow is named by its path from the worktree's top, which the bundle's root does not hold.
+    ...roleDocuments(stage).map((document) => (stage.own?.has(document) === true ? `- \`${document}\`, the repository's own, as the work item's commit holds it` : `- \`${document}\``)),
     "",
     launch === "pane"
       ? "You hold, of the tools your definition names, those the session that started you offers, and that session's tools where your definition names none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call."
@@ -124,15 +126,20 @@ function withoutFrontmatter(text: string): string {
 /**
  * The text of a stage's rules file: the head of the launch, then each of the
  * stage's documents whole, without its frontmatter, after a line that names
- * it. It throws, naming the document, where the bundle lacks one.
+ * it. A document of a repository's own workflow is the text the stage holds
+ * of it, as the commit the workflow was read at holds it (`Stage.own`), and
+ * every other is read from the bundle. It throws, naming the document, where
+ * the bundle lacks one.
  */
 export function rulesText(bundleDir: string, stage: Stage, launch: Launch = "session"): string {
   const documents = roleDocuments(stage).map((document) => {
-    let text: string;
-    try {
-      text = readFileSync(join(bundleDir, document), "utf8");
-    } catch {
-      throw new Error(`the role bundle lacks ${document} (${bundleDir})`);
+    let text: string | undefined = stage.own?.get(document);
+    if (text === undefined) {
+      try {
+        text = readFileSync(join(bundleDir, document), "utf8");
+      } catch {
+        throw new Error(`the role bundle lacks ${document} (${bundleDir})`);
+      }
     }
     return `===== ${document} =====\n\n${withoutFrontmatter(text)}`;
   });

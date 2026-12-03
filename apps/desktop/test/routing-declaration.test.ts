@@ -79,8 +79,8 @@ describe("a work item's route", () => {
   const DIRECT = "straight to the PR";
   const OPEN = "open the pull request";
   const STOP = "stop before the pull request";
-  /** The route a reader gives, with the branch `feature`, no route left to the orchestrator, and the choice of models given. */
-  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null, implementation: string | null = null, choice: [string, string][] = []): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, implementation, left: null, models: { reads: true, choice: new Map(choice) } }) as RouteRows;
+  /** The route a reader gives, with the branch `feature`, no route left to the orchestrator, the choice of models given, and no `Workflow` row. */
+  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null, implementation: string | null = null, choice: [string, string][] = []): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, implementation, left: null, models: { reads: true, choice: new Map(choice) }, workflow: [] }) as RouteRows;
 
   /** Each routing of `docs/iadd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
   const ROUTES: { name: string; text: string; route: RouteRows | null }[] = [
@@ -160,8 +160,8 @@ describe("a work item's route", () => {
     expect(run.status, run.stderr).toBe(0);
     const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null; planning: string | null; implementation: string | null } | null)[];
     const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch, planning: got.planning ?? null, implementation: got.implementation ?? null, left: null }));
-    // The check reads no `Models` row, so the route is compared without the choice of models.
-    expect(read.slice(0, ROUTES.length)).toEqual(ROUTES.map(({ route: expected }) => (expected === null ? null : (({ models: _models, ...rest }) => rest)(expected))));
+    // The check reads no `Models` row and no `Workflow` row, so the route is compared without the choice of models and of a workflow.
+    expect(read.slice(0, ROUTES.length)).toEqual(ROUTES.map(({ route: expected }) => (expected === null ? null : (({ models: _models, workflow: _workflow, ...rest }) => rest)(expected))));
     // The check gives no answer, and no default of its own, for a routing written before the two rows.
     expect(parsed.map((got) => [got?.inspection, got?.merge])[1]).toEqual([null, null]);
     // The first of LEFT holds no block, and every other is the declaration it is.
@@ -348,5 +348,14 @@ describe("a work item's choice of models", () => {
 
   it("is written into no routing that declares no branch", () => {
     expect(() => withModels(routing([]).replace("| Review | through the review chain |", "| Review | none |"), new Map([["round", "sonnet"]]))).toThrow("the routing declares no branch");
+  });
+
+  it("reads beside it the value of each `Workflow` row, in the file's order, as `workflow-choice.ts` judges them: none where no row stands, an empty value as it stands, and each value of a row written twice, and the routing still declares its branch and its route (H3 of #347)", () => {
+    expect(routeRows(routing([]))?.workflow).toEqual([]);
+    expect(routeRows(routing([["Workflow", "mine"]]))?.workflow).toEqual(["mine"]);
+    expect(routeRows(routing([["Workflow", ""]]))?.workflow).toEqual([""]);
+    const twice = routeRows(routing([["Workflow", "mine"], ["Models", "round: sonnet"], ["Workflow", "owl-chain"]]));
+    expect(twice?.workflow).toEqual(["mine", "owl-chain"]);
+    expect([twice?.review, twice?.branch, twice?.models]).toEqual(["through the review chain", "feature", { reads: true, choice: new Map([["round", "sonnet"]]) }]);
   });
 });

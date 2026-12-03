@@ -97,7 +97,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(on.repo).filter(({ subject }) => subject === "chore: record the broad gate's run")).toHaveLength(1);
   });
 
-  it("hands each stage as the bundle's workflow names it, and refuses a stage where the loader refuses the workflow, naming the file and the key, with no prompt written", async () => {
+  it("hands each stage of a work item that runs the Owl Chain as the bundle's workflow names it, and refuses a stage where the loader refuses the workflow, naming the file and the key, with no prompt written", async () => {
     const bundle = bundleCopy(cleanups);
     const file = join(bundle, "workflows", "owl-chain.json");
     const workflow = JSON.parse(read(file)) as { stages: Record<string, Record<string, unknown>> };
@@ -113,6 +113,39 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const prompt = round.prompt ?? "";
     writeFileSync(prompt, "stale\n");
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is rounds-then-inspection.\n` });
+    expect(read(prompt)).toBe("stale\n");
+  });
+
+  it("hands each stage of the workflow the head's key `Workflow` names from the repository's own file, the bundle's agent of the stage's role on the file's model with the documents of its own folder as the head holds them, and `models` prints the file's models; it refuses `owed` and `models`, with no prompt written, where the key names a workflow whose file the head does not hold and where the head holds the file of `owl-chain`, naming the file (acceptance rows 2, 4, 5, 7, 12 and 13 of #347)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const owlChain = JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: Record<string, object> };
+    const mine = { ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, documents: ["skills/code-review/SKILL.md", "./guide.md"], model: "sonnet" }, judgment: { ...owlChain.stages.judgment, model: "haiku" } } };
+    const keyed = (name: string): void => write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: name }));
+    write(on.repo, "agentory/workflows/mine.json", JSON.stringify(mine));
+    write(on.repo, "agentory/workflows/mine/guide.md", "# The guide of mine\n");
+    keyed("mine");
+    commitAll(on.repo, "feat: run the repository's own workflow");
+    await on.said(["start"]);
+    // An edit no commit holds changes nothing the stage is handed.
+    write(on.repo, "agentory/workflows/mine/guide.md", "# An edit no commit holds\n");
+    const round = await on.said(["owed"]);
+    expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet", from: "workflow" });
+    expect(read(round.rules)).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
+    expect(read(round.rules).endsWith("===== agentory/workflows/mine/guide.md =====\n\n# The guide of mine\n")).toBe(true);
+    const models = await on.said<{ stages: { stage: string; model: string | null; from: string }[] }>(["models"]);
+    expect(models.stages.map(({ stage, model, from }) => `${stage}: ${String(model)} from ${from}`)).toEqual(["frame: opus from workflow", "build: opus from workflow", "round: sonnet from workflow", "fix-pass: opus from workflow", "inspection: opus from workflow", "judgment: haiku from workflow"]);
+    git(on.repo, "checkout", "--quiet", "--", "agentory/workflows/mine/guide.md");
+    const prompt = round.prompt ?? "";
+    writeFileSync(prompt, "stale\n");
+    keyed("gone");
+    commitAll(on.repo, "chore: name a workflow with no file");
+    const noFile = { code: 1, out: "", err: "The workflow gone that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/gone.json.\n" };
+    expect(await on.run(["owed"])).toEqual(noFile);
+    expect(await on.run(["models"])).toEqual(noFile);
+    keyed("mine");
+    write(on.repo, "agentory/workflows/owl-chain.json", JSON.stringify(owlChain));
+    commitAll(on.repo, "chore: commit a file of the Owl Chain's name");
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: "The work item's commit holds agentory/workflows/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.\n" });
     expect(read(prompt)).toBe("stale\n");
   });
 
