@@ -57,11 +57,11 @@ export const PATH_READERS = {
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts"],
-  // A case copies the launcher with the two modules it imports, and another copies the configuration with the modules it loads.
+  // A case copies the launcher with the two modules it imports, and another copies the configuration with the modules it loads. A third writes the reporter's path into the configuration of a run it starts.
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts"],
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
   "apps/desktop/scripts/test-times.mjs": ["apps/desktop/test/gate-reruns.test.ts"],
-  "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/gate-reruns.test.ts"],
+  "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/test-failures.test.ts"],
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects.
   "apps/desktop/build.mjs": ["apps/desktop/test/built-app.ts"],
   // The version and the pins a case compares with what a build or a setup wrote.
