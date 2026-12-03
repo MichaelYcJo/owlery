@@ -1,0 +1,321 @@
+// The list of what the role bundle's taken texts have not weighed of
+// AgenticSeal: for each text `apps/desktop/role-bundle/taken.json` records as
+// taken, each commit of AgenticSeal between the text's recorded release and
+// a later release that changed the paths the text was taken from, and each
+// file AgenticSeal added in that range that no text records.
+//
+//   node scripts/agenticseal-changes.mjs --repo <a clone of AgenticSeal> --to <release>
+//
+// `<release>` is `X.Y.Z` or `vX.Y.Z`, whose tag in the clone is `vX.Y.Z`. It
+// runs from any folder: it finds `taken.json` from its own place in the
+// repository, and reads git in the clone alone. It writes no file, in the
+// clone or anywhere else, and takes no lock of git's, so two runs never meet.
+//
+// On success it prints Markdown on the standard output and exits 0, whatever
+// the list holds: a heading that names the release, then one section for
+// each taken text, in the order of the texts' bundle paths, then a section of
+// the added files. A text whose recorded release is the release given or a
+// later one has nothing to weigh. For any other text it walks the range's
+// commits that are no merge, oldest first, from the text's paths at its
+// release, and follows each path through the renames git detects. A path a
+// commit removes with no rename is named with each path the same commit added
+// in its folder, and the walk follows it no further. The added files are the
+// files under `agents/`, `skills/`, `docs/` and `templates/` at the release
+// given that the earliest recorded release did not hold, which no `from`
+// names and no walk reached by a rename, each with the oldest commit of the
+// range that added it.
+//
+// A missing or unknown argument, a `taken.json` it cannot read, a `--repo`
+// that is no git repository, a missing tag of the release given or of a
+// recorded release, a recorded path its release's tag does not hold, and a
+// call of git that fails end it at 1 with no list, and one line on the error
+// output for each thing it refused. The cases stand in
+// `apps/desktop/test/agenticseal-changes.test.ts`. It imports Node's own
+// modules alone, and starts git alone.
+import { spawnSync } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import { dirname, join, posix, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+/** A refusal that ends the command at 1, with one line for each thing it refused. */
+export class Refusal extends Error {
+  /** @param {string[]} lines */
+  constructor(lines) {
+    super(lines.join("\n"));
+    this.lines = lines;
+  }
+}
+
+/** The record of the taken texts, from the repository's top. */
+const RECORD = "apps/desktop/role-bundle/taken.json";
+
+/** The folders of AgenticSeal whose added files the last section names. */
+const FOLDERS = ["agents", "skills", "docs", "templates"];
+
+/** A release as the record and `--to` write it, with the `v` its tag adds left out. */
+const RELEASE = /^v?(\d+)\.(\d+)\.(\d+)$/u;
+
+/** The size of git's output a call takes in, larger than any log of a release range. */
+const MAX_BUFFER = 256 * 1024 * 1024;
+
+/** How the command is called, as each refusal of an argument ends. */
+const USAGE = "The command takes --repo <a clone of AgenticSeal> and --to <release>, each once.";
+
+/**
+ * `--repo` and `--to` from the arguments, the release without its `v`, or a
+ * `Refusal` that names each argument it refused.
+ *
+ * @param {string[]} args
+ * @returns {{ repo: string, to: string }}
+ */
+function argumentsOf(args) {
+  /** @type {Record<string, string>} */
+  const given = {};
+  /** @type {string[]} */
+  const refused = [];
+  for (let at = 0; at < args.length; at += 1) {
+    const name = /** @type {string} */ (args[at]);
+    const value = args[at + 1];
+    if (name !== "--repo" && name !== "--to") refused.push(`${name} is no argument of the command. ${USAGE}`);
+    else if (value === undefined || value.startsWith("--")) refused.push(`${name} has no value. ${USAGE}`);
+    else {
+      if (name in given) refused.push(`${name} is given twice. ${USAGE}`);
+      else given[name] = value;
+      at += 1;
+    }
+  }
+  for (const name of ["--repo", "--to"]) if (!args.includes(name)) refused.push(`${name} is missing. ${USAGE}`);
+  const to = given["--to"];
+  if (to !== undefined && !RELEASE.test(to)) refused.push(`--to ${to} is no release of the form X.Y.Z or vX.Y.Z.`);
+  if (refused.length > 0) throw new Refusal(refused);
+  return { repo: /** @type {string} */ (given["--repo"]), to: /** @type {string} */ (to).replace(/^v/u, "") };
+}
+
+/**
+ * The taken texts of the record at `file`, by bundle path in the order of
+ * the paths, each with its AgenticSeal paths and release, or a `Refusal`
+ * that names each fault the command cannot read past.
+ *
+ * @param {string} file
+ * @returns {{ text: string, from: string[], release: string }[]}
+ */
+function takenTexts(file) {
+  let record;
+  try {
+    record = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Refusal([`${RECORD} could not be read: ${/** @type {Error} */ (error).message}`]);
+  }
+  const taken = record?.taken;
+  if (taken === null || typeof taken !== "object" || Array.isArray(taken)) throw new Refusal([`${RECORD} holds no object taken.`]);
+  /** @type {string[]} */
+  const refused = [];
+  const texts = Object.keys(taken)
+    .sort()
+    .map((text) => {
+      const { from, release } = taken[text] ?? {};
+      if (!Array.isArray(from) || from.length === 0 || from.some((path) => typeof path !== "string" || path === "")) refused.push(`${RECORD}: ${text} has no from of AgenticSeal paths.`);
+      if (typeof release !== "string" || !RELEASE.test(release) || release.startsWith("v")) refused.push(`${RECORD}: ${text} has no release of the form X.Y.Z.`);
+      return { text, from: /** @type {string[]} */ (from), release: /** @type {string} */ (release) };
+    });
+  if (refused.length > 0) throw new Refusal(refused);
+  return texts;
+}
+
+/** Whether release `a` comes before release `b`, each `X.Y.Z`. */
+function precedes(/** @type {string} */ a, /** @type {string} */ b) {
+  const [x, y] = [a, b].map((release) => release.split(".").map(Number));
+  for (let at = 0; at < 3; at += 1) if (/** @type {number[]} */ (x)[at] !== /** @type {number[]} */ (y)[at]) return /** @type {number} */ (/** @type {number[]} */ (x)[at]) < /** @type {number} */ (/** @type {number[]} */ (y)[at]);
+  return false;
+}
+
+/** What git printed for `args` in the clone at `repo`, or a `Refusal` that names the call where git did not start or exited non-zero. */
+function git(/** @type {string} */ repo, /** @type {string[]} */ args) {
+  // No optional lock, so a run writes nothing a run beside it reads, such as the index a read would refresh.
+  const ran = spawnSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: MAX_BUFFER, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+  const call = `git ${args.join(" ")}`;
+  if (ran.error !== undefined) throw new Refusal([`${call} could not start: ${ran.error.message}`]);
+  if (ran.status !== 0) {
+    const said = ran.stderr.trim().split("\n").join(" ");
+    throw new Refusal([said === "" ? `${call} exited ${ran.status}.` : `${call} exited ${ran.status}: ${said}`]);
+  }
+  return ran.stdout;
+}
+
+/** Whether the clone holds the tag `tag` on a commit. */
+function holdsTag(/** @type {string} */ repo, /** @type {string} */ tag) {
+  return spawnSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`], { cwd: repo, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }).status === 0;
+}
+
+/** Every file path the tree of `tag` holds, under `folders` where they are given. */
+function filesAt(/** @type {string} */ repo, /** @type {string} */ tag, /** @type {string[]} */ folders = []) {
+  return new Set(git(repo, ["ls-tree", "-r", "-z", "--name-only", `refs/tags/${tag}`, "--", ...folders]).split("\0").filter((path) => path !== ""));
+}
+
+/**
+ * @typedef {{ status: string, path: string, to?: string }} Change
+ * @typedef {{ hash: string, date: string, subject: string, changes: Change[] }} Commit
+ */
+
+/**
+ * The commits between the tags `from` and `to` that are no merge, oldest
+ * first, each with what it changed against its parent, renames detected.
+ *
+ * @param {string} repo
+ * @param {string} from
+ * @param {string} to
+ * @returns {Commit[]}
+ */
+function commitsBetween(repo, from, to) {
+  const out = git(repo, ["-c", "core.quotePath=false", "log", "-z", "--reverse", "--date-order", "--no-merges", "--no-color", "-M", "--name-status", "--format=%x01%h%x00%cs%x00%s", `refs/tags/${from}..refs/tags/${to}`]);
+  return out
+    .split("\x01")
+    .slice(1)
+    .map((record) => {
+      const [hash, date, subject, ...rest] = record.split("\0");
+      const fields = rest.map((field) => field.replace(/^\n/u, "")).filter((field) => field !== "");
+      /** @type {Change[]} */
+      const changes = [];
+      for (let at = 0; at < fields.length; ) {
+        const status = /** @type {string} */ (fields[at]);
+        if (status.startsWith("R") || status.startsWith("C")) {
+          changes.push({ status: status.charAt(0), path: /** @type {string} */ (fields[at + 1]), to: /** @type {string} */ (fields[at + 2]) });
+          at += 3;
+        } else {
+          changes.push({ status, path: /** @type {string} */ (fields[at + 1]) });
+          at += 2;
+        }
+      }
+      return { hash: /** @type {string} */ (hash), date: /** @type {string} */ (date), subject: /** @type {string} */ (subject), changes };
+    });
+}
+
+/** A path as the list writes it. */
+const code = (/** @type {string} */ path) => `\`${path}\``;
+
+/** The paths joined as a sentence names them. */
+function named(/** @type {string[]} */ paths) {
+  const spans = paths.map(code);
+  return spans.length < 2 ? spans.join("") : `${spans.slice(0, -1).join(", ")} and ${spans.at(-1)}`;
+}
+
+/**
+ * The walk of one text through `commits`, from its paths `from`: one line
+ * for each commit that changed a path the text stood at, and every path the
+ * walk reached.
+ *
+ * @param {Commit[]} commits
+ * @param {string[]} from
+ * @returns {{ lines: string[], reached: Set<string> }}
+ */
+function walk(commits, from) {
+  const at = new Set(from);
+  const reached = new Set(from);
+  /** @type {string[]} */
+  const lines = [];
+  for (const commit of commits) {
+    // Each change is read against the paths the text stood at before the commit.
+    const before = new Set(at);
+    /** @type {string[]} */
+    const parts = [];
+    for (const change of commit.changes) {
+      if (!before.has(change.path)) continue;
+      if (change.status === "R") {
+        const to = /** @type {string} */ (change.to);
+        parts.push(`${code(change.path)} renamed to ${code(to)}`);
+        at.delete(change.path);
+        at.add(to);
+        reached.add(to);
+      } else if (change.status === "D") {
+        const folder = posix.dirname(change.path);
+        const added = commit.changes.filter(({ status, path }) => status === "A" && posix.dirname(path) === folder).map(({ path }) => path);
+        parts.push(`${code(change.path)} removed, ${added.length === 0 ? "with no file added in its folder" : `with ${named(added)} added in its folder`}`);
+        at.delete(change.path);
+      } else if (change.status !== "A" && change.status !== "C") parts.push(`${code(change.path)} changed`);
+    }
+    if (parts.length > 0) lines.push(`- ${code(commit.hash)} ${commit.date}, ${parts.join(", ")}: ${commit.subject}`);
+  }
+  return { lines, reached };
+}
+
+/**
+ * The list, as the command prints it, for the clone at `repo`, the release
+ * `to` and the record at `record`. It throws a `Refusal` for each thing it
+ * refused.
+ *
+ * @param {string} repo
+ * @param {string} to
+ * @param {string} record
+ * @returns {string}
+ */
+export function changesList(repo, to, record) {
+  const texts = takenTexts(record);
+  const ran = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+  if (ran.error !== undefined || ran.status !== 0) {
+    const said = ran.error?.message ?? ran.stderr.trim().split("\n").join(" ");
+    throw new Refusal([`--repo ${repo} is no git repository: ${said}`]);
+  }
+  const releases = [...new Set(texts.map(({ release }) => release))].sort((a, b) => (precedes(a, b) ? -1 : precedes(b, a) ? 1 : 0));
+  /** @type {string[]} */
+  const refused = [];
+  if (!holdsTag(repo, `v${to}`)) refused.push(`The clone holds no tag v${to}, the release --to names.`);
+  /** @type {Map<string, Set<string>>} */
+  const held = new Map();
+  for (const release of releases) {
+    const recording = texts.filter((text) => text.release === release);
+    if (!holdsTag(repo, `v${release}`)) {
+      refused.push(`The clone holds no tag v${release}, the release ${RECORD} records for ${named(recording.map(({ text }) => text))}.`);
+      continue;
+    }
+    const files = filesAt(repo, `v${release}`);
+    held.set(release, files);
+    for (const { text, from } of recording) for (const path of from) if (!files.has(path)) refused.push(`${RECORD} takes ${text} from ${code(path)}, which the tag v${release} does not hold.`);
+  }
+  if (refused.length > 0) throw new Refusal(refused);
+
+  /** @type {Map<string, Commit[]>} */
+  const logs = new Map();
+  for (const release of releases) if (precedes(release, to)) logs.set(release, commitsBetween(repo, `v${release}`, `v${to}`));
+  const reached = new Set(texts.flatMap(({ from }) => from));
+  const out = [`# The AgenticSeal changes up to ${to} that the role bundle's taken texts have not weighed`, ""];
+  for (const { text, from, release } of texts) {
+    out.push(`## ${text}`, "", `Weighed up to ${release}, from ${named(from)}.`, "");
+    const commits = logs.get(release);
+    const walked = commits === undefined ? { lines: [], reached: new Set() } : walk(commits, from);
+    for (const path of walked.reached) reached.add(path);
+    out.push(...(walked.lines.length === 0 ? [`Nothing to weigh up to ${to}.`] : walked.lines), "");
+  }
+
+  const earliest = /** @type {string} */ (releases[0]);
+  out.push("## Files AgenticSeal added that no taken text records", "", `Each file under ${named(FOLDERS.map((folder) => `${folder}/`))} at ${to} that ${earliest} did not hold, which no text's \`from\` names and no rename of a text's path reaches, with the oldest commit that added it.`, "");
+  /** @type {string[]} */
+  const added = [];
+  const commits = logs.get(earliest);
+  if (commits !== undefined) {
+    const before = /** @type {Set<string>} */ (held.get(earliest));
+    for (const path of [...filesAt(repo, `v${to}`, FOLDERS)].sort()) {
+      if (before.has(path) || reached.has(path)) continue;
+      // A rename's new path is a path its commit added.
+      const adding = commits.find(({ changes }) => changes.some((change) => (change.status === "A" ? change.path : change.to) === path));
+      added.push(adding === undefined ? `- ${code(path)}, which no commit of the range that is no merge added` : `- ${code(path)}, added at ${code(adding.hash)} ${adding.date}: ${adding.subject}`);
+    }
+  }
+  out.push(...(added.length === 0 ? ["None stands."] : added));
+  return `${out.join("\n")}\n`;
+}
+
+function main(/** @type {string[]} */ args) {
+  const { repo, to } = argumentsOf(args);
+  const top = join(dirname(fileURLToPath(import.meta.url)), "..");
+  return changesList(resolve(repo), to, join(top, RECORD));
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  try {
+    process.stdout.write(main(process.argv.slice(2)));
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    process.stderr.write(`${error.lines.join("\n")}\n`);
+    process.exitCode = 1;
+  }
+}

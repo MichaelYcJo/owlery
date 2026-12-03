@@ -1,0 +1,283 @@
+// layer: process
+// The list of what the role bundle's taken texts have not weighed of
+// AgenticSeal, `scripts/agenticseal-changes.mjs` at the repository's top.
+// The world is a repository that stands in for a clone of AgenticSeal, and a
+// tree that stands in for Owlery's: the command copied to its `scripts/`, and
+// a record at `apps/desktop/role-bundle/taken.json` beside it, which the
+// command finds from its own place. The stand-in's history between the tags
+// `v1.0.0` and `v1.2.0` holds a change, a rename, a removal with no rename, a
+// commit that changes two paths of one text, a file added that no text
+// records, and a merge that changes a text's path and adds a file in the
+// merge alone. The tag `v1.3.0` follows. Each commit has a day of its own.
+import { spawn, spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ownPath } from "./own-repository";
+import { git, temporaryRepository } from "./repositories";
+import { world } from "./worlds";
+
+const COMMAND = ownPath("scripts/agenticseal-changes.mjs", __filename);
+const RECORD = "apps/desktop/role-bundle/taken.json";
+const USAGE = "The command takes --repo <a clone of AgenticSeal> and --to <release>, each once.";
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** Writes `text` at `path` of `folder`, making its folders. */
+function write(folder: string, path: string, text: string): void {
+  mkdirSync(dirname(join(folder, path)), { recursive: true });
+  writeFileSync(join(folder, path), text);
+}
+
+/** Stages every change and commits it on day `day` of January 2026, giving the commit's abbreviated hash. */
+function commitOn(repo: string, day: number, subject: string, extra: string[] = []): string {
+  git(repo, "add", "--all");
+  const date = `2026-01-${String(day).padStart(2, "0")}T12:00:00+0000`;
+  spawnSync("git", ["commit", "--quiet", ...extra, "-m", subject], { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+  return git(repo, "log", "-1", "--format=%h").trim();
+}
+
+/** Lines of text, as many as `count`, each naming `what`: a file git cannot take for another's rename. */
+function body(what: string, count = 6): string {
+  return Array.from({ length: count }, (_, index) => `${what}, line ${index + 1}\n`).join("");
+}
+
+/** The record the cases start from. */
+const TAKEN = {
+  taken: {
+    "agents/a.md": { from: ["agents/a.md"], release: "1.0.0" },
+    "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.0" },
+    "docs/forms/kept.md": { from: ["docs/forms/gone.md"], release: "1.0.0" },
+    "skills/two/SKILL.md": { from: ["skills/two/SKILL.md", "skills/two/extra.md"], release: "1.0.0" },
+    "templates/later.md": { from: ["templates/later.md"], release: "1.3.0" },
+    "templates/t.md": { from: ["templates/t.md"], release: "1.2.0" },
+  },
+  own: ["agents/own.md"],
+};
+
+function built() {
+  const made = temporaryRepository("agenticseal");
+  const { base, repo } = made;
+  for (const path of ["agents/a.md", "agents/old.md", "docs/forms/gone.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md"]) write(repo, path, body(path));
+  commitOn(repo, 1, "the base");
+  git(repo, "tag", "v1.0.0");
+  write(repo, "agents/a.md", body("agents/a.md, changed"));
+  const changed = commitOn(repo, 2, "a changes");
+  write(repo, "README.md", "a change no text records\n");
+  commitOn(repo, 3, "the readme changes");
+  git(repo, "mv", "agents/old.md", "agents/new.md");
+  const moved = commitOn(repo, 4, "old becomes new");
+  write(repo, "agents/new.md", body("agents/new.md, changed"));
+  const after = commitOn(repo, 5, "new changes");
+  git(repo, "rm", "--quiet", "docs/forms/gone.md");
+  write(repo, "docs/forms/came.md", body("the form that came", 9));
+  write(repo, "docs/elsewhere/x.md", body("a file in another folder", 9));
+  const removed = commitOn(repo, 6, "gone goes");
+  write(repo, "skills/two/SKILL.md", body("skills/two/SKILL.md, changed"));
+  write(repo, "skills/two/extra.md", body("skills/two/extra.md, changed"));
+  const two = commitOn(repo, 7, "two paths change");
+  write(repo, "skills/split/SKILL.md", body("a rule split out"));
+  const split = commitOn(repo, 8, "a rule splits out");
+  git(repo, "checkout", "--quiet", "-b", "side");
+  write(repo, "README.md", "a change on a side branch\n");
+  commitOn(repo, 9, "the side branch");
+  git(repo, "checkout", "--quiet", "main");
+  // A file a text is recorded from, which the earliest release did not hold.
+  write(repo, "templates/later.md", body("templates/later.md"));
+  commitOn(repo, 10, "a later template");
+  git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "side");
+  write(repo, "agents/a.md", body("agents/a.md, changed in the merge"));
+  write(repo, "skills/merged/SKILL.md", body("a file the merge alone adds"));
+  commitOn(repo, 11, "the merge", ["--no-edit"]);
+  git(repo, "tag", "v1.2.0");
+  write(repo, "templates/later.md", body("templates/later.md, changed"));
+  commitOn(repo, 12, "the later template changes");
+  git(repo, "tag", "v1.3.0");
+  const top = join(base, "owlery");
+  mkdirSync(join(top, "scripts"), { recursive: true });
+  copyFileSync(COMMAND, join(top, "scripts", "agenticseal-changes.mjs"));
+  write(top, RECORD, `${JSON.stringify(TAKEN, null, 2)}\n`);
+  return { base, repo, top, hashes: { changed, moved, after, removed, two, split } };
+}
+
+const stand = world(built);
+
+type Ran = { status: number | null; stdout: string; stderr: string };
+
+/** Runs the copy of the command in `top` with `args`, in the folder `cwd`, as `node scripts/agenticseal-changes.mjs` runs. */
+function changes(top: string, args: string[], cwd: string): Ran {
+  const ran = spawnSync(process.execPath, [join(top, "scripts", "agenticseal-changes.mjs"), ...args], { cwd, encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+  return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
+}
+
+/** The same run as `changes`, started without waiting, so two can run at once. */
+function changesStarted(top: string, args: string[], cwd: string): Promise<Ran> {
+  return new Promise((done, failed) => {
+    const child = spawn(process.execPath, [join(top, "scripts", "agenticseal-changes.mjs"), ...args], { cwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
+    child.on("error", failed);
+    child.on("close", (status) => done({ status, stdout, stderr }));
+  });
+}
+
+/** Every entry under `folder`, `.git` among them, with its size and the time it last changed. */
+function snapshot(folder: string): Record<string, string> {
+  const seen: Record<string, string> = {};
+  for (const name of readdirSync(folder, { recursive: true }) as string[]) {
+    const stat = statSync(join(folder, name));
+    seen[name] = `${stat.size} ${stat.mtimeMs}`;
+  }
+  return seen;
+}
+
+/** The list the command prints for the stand-in up to 1.2.0. */
+function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
+  return [
+    "# The AgenticSeal changes up to 1.2.0 that the role bundle's taken texts have not weighed",
+    "",
+    "## agents/a.md",
+    "",
+    "Weighed up to 1.0.0, from `agents/a.md`.",
+    "",
+    `- \`${hashes.changed}\` 2026-01-02, \`agents/a.md\` changed: a changes`,
+    "",
+    "## agents/renamed.md",
+    "",
+    "Weighed up to 1.0.0, from `agents/old.md`.",
+    "",
+    `- \`${hashes.moved}\` 2026-01-04, \`agents/old.md\` renamed to \`agents/new.md\`: old becomes new`,
+    `- \`${hashes.after}\` 2026-01-05, \`agents/new.md\` changed: new changes`,
+    "",
+    "## docs/forms/kept.md",
+    "",
+    "Weighed up to 1.0.0, from `docs/forms/gone.md`.",
+    "",
+    `- \`${hashes.removed}\` 2026-01-06, \`docs/forms/gone.md\` removed, with \`docs/forms/came.md\` added in its folder: gone goes`,
+    "",
+    "## skills/two/SKILL.md",
+    "",
+    "Weighed up to 1.0.0, from `skills/two/SKILL.md` and `skills/two/extra.md`.",
+    "",
+    `- \`${hashes.two}\` 2026-01-07, \`skills/two/SKILL.md\` changed, \`skills/two/extra.md\` changed: two paths change`,
+    "",
+    "## templates/later.md",
+    "",
+    "Weighed up to 1.3.0, from `templates/later.md`.",
+    "",
+    "Nothing to weigh up to 1.2.0.",
+    "",
+    "## templates/t.md",
+    "",
+    "Weighed up to 1.2.0, from `templates/t.md`.",
+    "",
+    "Nothing to weigh up to 1.2.0.",
+    "",
+    "## Files AgenticSeal added that no taken text records",
+    "",
+    "Each file under `agents/`, `skills/`, `docs/` and `templates/` at 1.2.0 that 1.0.0 did not hold, which no text's `from` names and no rename of a text's path reaches, with the oldest commit that added it.",
+    "",
+    `- \`docs/elsewhere/x.md\`, added at \`${hashes.removed}\` 2026-01-06: gone goes`,
+    `- \`docs/forms/came.md\`, added at \`${hashes.removed}\` 2026-01-06: gone goes`,
+    "- `skills/merged/SKILL.md`, which no commit of the range that is no merge added",
+    `- \`skills/split/SKILL.md\`, added at \`${hashes.split}\` 2026-01-08: a rule splits out`,
+    "",
+  ].join("\n");
+}
+
+describe("the list of the changes the taken texts have not weighed", () => {
+  it("lists for each taken text, in the order of the bundle paths, each commit that is no merge and changed its paths, oldest first, follows a rename, names a removal with what its commit added in the folder, lists a commit of two paths once, and names the added files no text records (S5, S6, S7, S8, S9 and S15)", async () => {
+    const copy = await stand.copy(cleanups);
+    // From a folder other than the tree's top, with --repo given from that folder.
+    expect(changes(copy.top, ["--repo", "agenticseal", "--to", "1.2.0"], copy.base)).toEqual({ status: 0, stdout: listUpTo120(copy.hashes), stderr: "" });
+  });
+
+  it("says each text has nothing to weigh and no added file stands where --to is no later than every recorded release (S8 and S15)", async () => {
+    const copy = await stand.copy(cleanups);
+    const ran = changes(copy.top, ["--repo", copy.repo, "--to", "1.0.0"], copy.top);
+    expect([ran.status, ran.stderr]).toEqual([0, ""]);
+    const sections = ran.stdout.split("\n## ").slice(1);
+    expect(sections).toHaveLength(7);
+    // A split at each heading's line end leaves each section ending at its last line's.
+    for (const section of sections.slice(0, 6)) expect(section, section).toMatch(/\n\nNothing to weigh up to 1\.0\.0\.\n$/u);
+    expect(sections[6]).toMatch(/^Files AgenticSeal added that no taken text records\n\n[^\n]+\n\nNone stands\.\n$/u);
+  });
+
+  it("reads --to v1.2.0 as --to 1.2.0 (S11)", async () => {
+    const copy = await stand.copy(cleanups);
+    expect(changes(copy.top, ["--to", "v1.2.0", "--repo", copy.repo], copy.base)).toEqual({ status: 0, stdout: listUpTo120(copy.hashes), stderr: "" });
+  });
+
+  it("writes nothing in the clone or the tree, so two runs at once print the same list and leave both as they stood (S12)", async () => {
+    const copy = await stand.copy(cleanups);
+    const refs = git(copy.repo, "for-each-ref");
+    const before = { clone: snapshot(copy.repo), tree: snapshot(copy.top) };
+    const runs = await Promise.all([0, 1].map(() => changesStarted(copy.top, ["--repo", copy.repo, "--to", "1.2.0"], copy.base)));
+    for (const ran of runs) expect(ran).toEqual({ status: 0, stdout: listUpTo120(copy.hashes), stderr: "" });
+    expect({ clone: snapshot(copy.repo), tree: snapshot(copy.top) }).toEqual(before);
+    expect(git(copy.repo, "for-each-ref")).toBe(refs);
+    expect(git(copy.repo, "status", "--porcelain")).toBe("");
+  });
+});
+
+describe("the command's refusals", () => {
+  /** The refusal the command gives for `args`, which prints no list and exits 1. */
+  function refusal(top: string, args: string[], cwd: string): string {
+    const ran = changes(top, args, cwd);
+    expect([ran.status, ran.stdout], args.join(" ")).toEqual([1, ""]);
+    return ran.stderr;
+  }
+
+  it("names each missing, unknown, repeated or empty argument and a --to of no release's form (S10)", async () => {
+    const copy = await stand.copy(cleanups);
+    const on = (args: string[]): string => refusal(copy.top, args, copy.base);
+    expect(on([])).toBe(`--repo is missing. ${USAGE}\n--to is missing. ${USAGE}\n`);
+    expect(on(["--repo", copy.repo, "--to", "1.2.0", "--all"])).toBe(`--all is no argument of the command. ${USAGE}\n`);
+    expect(on(["--repo", copy.repo, "--to"])).toBe(`--to has no value. ${USAGE}\n`);
+    expect(on(["--repo", "--to", "1.2.0"])).toBe(`--repo has no value. ${USAGE}\n`);
+    expect(on(["--repo", copy.repo, "--repo", copy.repo, "--to", "1.2.0"])).toBe(`--repo is given twice. ${USAGE}\n`);
+    expect(on(["--repo", copy.repo, "--to", "1.2"])).toBe("--to 1.2 is no release of the form X.Y.Z or vX.Y.Z.\n");
+  });
+
+  it("names a --repo that is no git repository, or no folder (S10)", async () => {
+    const copy = await stand.copy(cleanups);
+    const empty = join(copy.base, "empty");
+    mkdirSync(empty);
+    expect(refusal(copy.top, ["--repo", empty, "--to", "1.2.0"], copy.base)).toMatch(new RegExp(`^--repo ${empty} is no git repository: fatal: not a git repository[^\\n]*\\n$`, "u"));
+    const none = join(copy.base, "none");
+    expect(refusal(copy.top, ["--repo", none, "--to", "1.2.0"], copy.base)).toMatch(new RegExp(`^--repo ${none} is no git repository: [^\\n]+\\n$`, "u"));
+  });
+
+  it("names each missing tag, of --to and of a recorded release, and each recorded path its release's tag does not hold, one line each (S10)", async () => {
+    const copy = await stand.copy(cleanups);
+    expect(refusal(copy.top, ["--repo", copy.repo, "--to", "9.9.9"], copy.base)).toBe("The clone holds no tag v9.9.9, the release --to names.\n");
+    write(copy.top, RECORD, JSON.stringify({ ...TAKEN, taken: { ...TAKEN.taken, "agents/a.md": { from: ["agents/a.md"], release: "1.0.5" }, "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.5" }, "templates/t.md": { from: ["templates/t.md", "templates/nope.md"], release: "1.2.0" } } }));
+    expect(refusal(copy.top, ["--repo", copy.repo, "--to", "9.9.9"], copy.base)).toBe(
+      [
+        "The clone holds no tag v9.9.9, the release --to names.",
+        `The clone holds no tag v1.0.5, the release ${RECORD} records for \`agents/a.md\` and \`agents/renamed.md\`.`,
+        `${RECORD} takes templates/t.md from \`templates/nope.md\`, which the tag v1.2.0 does not hold.`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("names a record it cannot read, one with no object taken, and each entry with no from or no release of the form X.Y.Z (S10)", async () => {
+    const copy = await stand.copy(cleanups);
+    const record = join(copy.top, RECORD);
+    const on = (): string => refusal(copy.top, ["--repo", copy.repo, "--to", "1.2.0"], copy.base);
+    rmSync(record);
+    expect(on()).toMatch(new RegExp(`^${RECORD} could not be read: ENOENT: [^\\n]+\\n$`, "u"));
+    write(copy.top, RECORD, "{ not json");
+    expect(on()).toMatch(new RegExp(`^${RECORD} could not be read: [^\\n]*JSON[^\\n]*\\n$`, "u"));
+    write(copy.top, RECORD, JSON.stringify({ own: [] }));
+    expect(on()).toBe(`${RECORD} holds no object taken.\n`);
+    write(copy.top, RECORD, JSON.stringify({ taken: { "agents/a.md": { from: [], release: "1.0.0" }, "agents/b.md": { from: ["agents/a.md"], release: "v1.0.0" } }, own: [] }));
+    expect(on()).toBe(`${RECORD}: agents/a.md has no from of AgenticSeal paths.\n${RECORD}: agents/b.md has no release of the form X.Y.Z.\n`);
+  });
+});
