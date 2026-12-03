@@ -406,7 +406,8 @@ function costLine(entries: readonly LedgerEntry[]): string {
  * route, rounds, fix passes, judgments and rulings, and the cost of its broad
  * gate and inspection, each marked where a usage in it was converted. The
  * work item `workItemId` names has no line, nor has one with no entry that
- * names a chain's stage. A cost no entry reported counts as none.
+ * names a chain's stage. A set of agents' stages none of which reported a
+ * cost says `NO_COST_REPORTED` in place of a sum.
  */
 export function routeHistory(entries: readonly LedgerEntry[], repo: string, workItemId: number): string[] {
   const items = new Map<number, LedgerEntry[]>();
@@ -431,7 +432,9 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
  * rounds, counted as the highest round of a `round` entry, the cost of its
  * judgments of the route, rounds, fix passes, judgments and rulings, and the
  * cost of its broad gate and inspection, each marked where a usage in it was
- * converted. An entry that names no chain's stage counts toward neither cost.
+ * converted, or marked `NO_COST_REPORTED` where the set holds an agent's stage
+ * and none reported a cost. An entry that names no chain's stage counts toward
+ * neither cost.
  */
 export function costsOf(held: readonly LedgerEntry[]): string {
   const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
