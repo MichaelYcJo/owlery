@@ -69,4 +69,4 @@ No dependency or migration is added. The variable `OWLERY_REACHES` stands from p
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-03 | What did the reading of the frame against the issue propose? 1 proposal; 0 agree, 1 agree with a change, 0 reject | The frame read at `1046d784`; proposal 1, that phase 2's guard counts the reaches it would refuse before it refuses, was folded at `fcc24af9` with the whole run made the orchestrator's (rows A24 to A26, `questions.md` Q2) | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
