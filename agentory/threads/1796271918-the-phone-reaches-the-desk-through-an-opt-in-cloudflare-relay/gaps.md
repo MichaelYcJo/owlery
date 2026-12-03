@@ -6,7 +6,7 @@
 |---|---|
 | Whether the Workers Free plan's limit of 100,000 Durable Objects requests a day counts incoming WebSocket messages twenty to one or one to one (`frame/questions.md` Q1). The documents state every figure and share on one to one and leave the answer to the measurement before milestone 6 builds the relay | a person: the owner, with a Cloudflare account and a deployed Durable Object |
 | Whether upgrading the account to Workers Paid lifts the free daily limit the same UTC day (`frame/questions.md` Q2). The documents promise no same-day return of the relay | a person: the owner, with an account at its limit |
-| The number of cap-hit days that starts the second stage (`frame/questions.md` Q3). The documents state three in any seven days in a row | a person: the owner, who is accountable for when Owlery starts to weigh paying or running a server |
+| The number of cap-hit days that starts the second stage (`frame/questions.md` Q3). The documents state three in any seven days in a row | a person: the owner, who is accountable for when Owlery starts to pay for the relay and to move it to a server |
 | The settle's own writing of the sections at the release: this phase ran the draft in a clone, and the settling session writes each section as the latest decision of its group and checks it against the code | the settling session of the release, under `skills/settle/SKILL.md` |
 | The Korean sections beyond the first six operations of *Connecting from outside*, read line by line against their English twins | the proofer, who reads the Korean pairs |
 | The broad gate at the head | the orchestrator |
