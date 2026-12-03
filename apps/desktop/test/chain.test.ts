@@ -699,6 +699,12 @@ describe("the units a fix pass's open findings recur in (#543)", () => {
   });
 
   it("stops a chain at a line that names no finding an earlier record holds, a round not earlier than the line's own, or a round no record holds, and still names the finding with the earlier findings reached before it (S5)", () => {
+    // Another finding of the line's own round is no earlier finding (`at < from`). This stands before the self-reference arm below, which loops where that guard is gone.
+    expect(recurrencesOf([ROUND_1, record(2, [1, 2], { 1: "recurs: round-2#2" })], 2, [1, 2])).toEqual([{ finding: 1, earlier: [], unread: "round-2#2" }]);
+    // An earlier record committed outside the daemon's writer that names a later round stops the chain at that line, since each step lowers the bound (`from = at`). This stands before the cycle below, which loops where that step is gone.
+    expect(recurrencesOf([record(1, [4], { 4: "recurs: round-2#5" }), record(2, [3, 5], { 3: "recurs: round-1#4" }), record(3, [1], { 1: "recurs: round-2#3" })], 3, [1])).toEqual([{ finding: 1, earlier: ["round-1#4", "round-2#3"], unread: "round-2#5" }]);
+    // Two earlier records that name each other end the chain at the second visit.
+    expect(recurrencesOf([record(1, [4], { 4: "recurs: round-2#3" }), record(2, [3], { 3: "recurs: round-1#4" }), record(3, [1], { 1: "recurs: round-2#3" })], 3, [1])).toEqual([{ finding: 1, earlier: ["round-1#4", "round-2#3"], unread: "round-2#3" }]);
     for (const [line, unread] of [["recurs: round-1#9", "round-1#9"], ["recurs: round-2#1", "round-2#1"], ["recurs: round-5#1", "round-5#1"]] as const) {
       expect(recurrencesOf([ROUND_1, record(2, [1], { 1: line })], 2, [1]), line).toEqual([{ finding: 1, earlier: [], unread }]);
     }
