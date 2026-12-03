@@ -68,6 +68,8 @@ function built() {
   write(made.repo, "apps/desktop/test/helper.ts", "export const helper = 1;\n");
   write(made.repo, "apps/desktop/test/a.test.ts", 'import { helper } from "./helper";\nexport const a = helper;\n');
   write(made.repo, "apps/desktop/test/b.test.ts", "export const b = 1;\n");
+  // The case of the bound on a file's size, which the listing names for a path under the test folder where the suite holds it.
+  write(made.repo, "apps/desktop/test/file-sizes.test.ts", "// layer: logic\nexport const sizes = 1;\n");
   commitAll(made.repo, "first documents and code");
   git(made.repo, "update-ref", "refs/remotes/origin/main", "HEAD");
   write(made.repo, "apps/desktop/src/x.ts", "export const x = 2;\n");
