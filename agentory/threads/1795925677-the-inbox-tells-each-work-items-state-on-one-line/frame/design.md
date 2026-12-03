@@ -62,7 +62,7 @@ A developer hands three issues over, opens a pane on a fourth, and comes back af
 7. **⇧J and ⇧K move the selection to the first line of the next and of the previous group, stopping at the ends**, read by their place on the keyboard as J and K are, and the inbox's keys under the preview say so. Scenario 11.
 8. **The places that state, call or pin today's composition say what holds after it**, in the commit that changes it: each source file and case file the *Grounding* searches print, and the `## Removes` rows. A case that pins today's precedence is moved to the rule's cases, or re-pointed at the window's reading of `state`. A further place outside the policy root is left to the build (`frame/plan.md` *Alternatives considered*).
 9. **The documents.** `docs/product.md`, `docs/architecture.md` and `docs/design.md`, each with its Korean edition, change through `## Rule changes`.
-10. **Screenshots in every theme**, of each view the change redraws, the summary, the inbox, `narrowed`, `finished`, `lapsed`, `reviewed`, `direct` and `judged-direct` among them. The inbox's shot shows a line under each of the six groups. The scene's work items, as that section of `docs/design.md` names them, are taken to fall in each group already: the finished work item under "Cleared", the reviewed and the judged-direct ones under "Finished" (`frame/questions.md` Q2). Scenario 14.
+10. **Screenshots in every theme**, of each view the change redraws, the summary, the inbox, `narrowed`, `finished`, `lapsed`, `reviewed`, `direct` and `judged-direct` among them. The scene's work items, as that section of `docs/design.md` names them, hold a line in each of the six groups: the finished work item under "Cleared", the reviewed and the judged-direct ones under "Finished", and three lines under "Asleep" (`frame/questions.md` Q2). The inbox's shot shows the groups that stand above the list's fold, with "Asleep" below it, and the summary's shot counts every one of the six; the groups' order and the asleep lines are held by the logic cases of the lists and by the summary's shot, so the inbox's view gains no scroll and the scene no change. Scenario 14.
 
 ### Out, and why
 
@@ -73,6 +73,7 @@ A developer hands three issues over, opens a pane on a fourth, and comes back af
 - **The queue under the cap as a state of its own**: the person owes no act, the queue does not travel in `inbox`, and the line already words it.
 - **An age for a cleared or a lapsed line**: the daemon keeps no time of either. *What the daemon could do beyond the issue* item 1.
 - **A client other than the window**: the phone is a later release; H1 is what it will read.
+- **A view of the history screen in the screenshot run**: the history now lists the cleared lines too, which the logic cases of the lists hold (scenario 10); no view of the run shows the history, and a view of it is an issue of its own.
 
 ## User scenarios & acceptance *(mandatory)*
 
@@ -91,7 +92,7 @@ A developer hands three issues over, opens a pane on a fourth, and comes back af
 | 11. Moving by state | Given the six groups, ⇧J on the first line selects the first "Inspection lapsed" line, ⇧K goes back, ⇧J in the last group stays, J and K still move one line, another modifier is still refused | logic cases of the keys; one built-app press |
 | 12. The summary (Done when 5) | Given a look and four changed work items, one cleared since the look, one whose state went from `working` to `cleared` with the same inspection, one lapsed since the look and one now `waiting`, then the sentence reads "2 cleared, 1 inspection lapsed, 1 needs you", each counted once, and the first control opens the waiting one where it waits on an answer | logic cases of the summary; the built-app file that opens the summary |
 | 13. A look and the present that differ in state alone | A work item whose state moved from `working` to `finished` since the look is listed; one whose state is the same and nothing else changed is not | logic cases of the summary |
-| 14. Screenshots in every theme | `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` shows the six groups in the inbox, the sidebar's places in `narrowed`, and the state's heading in each view *Scope* item 10 names; each shot is read against the rows `## Rule changes` writes | the run, from `apps/desktop`; read at review |
+| 14. Screenshots in every theme | `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` shows the groups above the inbox's fold in H3's order, the summary's sentence counting all six states, the sidebar's places in `narrowed`, and the state's heading in each view *Scope* item 10 names; each shot is read against the rows `## Rule changes` writes | the run, from `apps/desktop`; read at review |
 
 ## Data & interfaces
 
