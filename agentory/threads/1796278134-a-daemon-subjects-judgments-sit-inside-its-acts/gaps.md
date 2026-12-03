@@ -1,0 +1,12 @@
+# Closing memo: 1796278134-a-daemon-subjects-judgments-sit-inside-its-acts
+
+## Not verified
+
+| Item | Who must answer |
+|---|---|
+| The built-app suite (`OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop`), which `frame/plan.md` *Phases* row 1 names as R3 for a phase that changes paths under `apps/desktop/src/` | The orchestrator, who runs the broad gate and the whole suite (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
+| The whole suite and the broad gate at the phase's head | The orchestrator, as above |
+
+## Not done
+
+Nothing within reach was left in phase 1. The two arms its pins could not reach before the move, the start that failed and a second run over its load, stand in `trail/phases/phase-1.md` under `## What this phase found`.
