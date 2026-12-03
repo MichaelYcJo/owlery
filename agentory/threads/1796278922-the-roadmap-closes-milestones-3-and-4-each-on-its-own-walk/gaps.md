@@ -8,7 +8,7 @@ The plan is issue #722's *Done when*, as `routing.md` states: both editions of `
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | the orchestrator, before the inspection |
+| closed The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | executed `agentic gate --base origin/release/v0.3.4 --record` at `78271988` against `e71a17ad`, 2026-12-03: BROAD GATE PASSED (`trail/gate.md`) — the orchestrator |
 | The work item's `check` on GitHub at the pull request | the orchestrator, at the pull request |
 
 ## Not done
