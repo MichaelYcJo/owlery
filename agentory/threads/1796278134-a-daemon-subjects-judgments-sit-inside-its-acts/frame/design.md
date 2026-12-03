@@ -7,7 +7,7 @@ The tree as read at `0a59cd54`, which is `origin/release/v0.3.4` at `e71a17ad` w
 | Policy clause | What it fixes for this work |
 |---|---|
 | `docs/architecture.md` *Overall layout*, the rule that each subject of the code stands in a module of its own | A judgment is taken out only where one of #566's three reasons holds, and one condition before its act stays (*Scope*, the list and the table of what is left). Each subject's pure functions stand in a module of their own (*Scope* items 1 to 3), and a test file stands along the source file its cases read (*Scope* item 4). |
-| `docs/architecture.md` *Overall layout*, the bound of a file's lines | Each file this work changes shrinks or gains only an import line, and each new module is short, so no file nears the notice at 800 lines (G9). |
+| `docs/architecture.md` *Overall layout*, the bound of a file's lines | Each file this work changes shrinks or gains only an import line, and each new module is short. One changed file stands past the notice at 800 lines already: `apps/desktop/src/daemon/daemon.ts`, 840 lines at the base, which gains an import line; no file nears the limit of 1,000 (G9). |
 | `docs/testing.md` *The layers* | The cases of each new function are in the layer `logic`, whose guard throws at each starter of `node:child_process`, so a passing case shows the function started no process (*User scenarios* row S2). |
 | `docs/testing.md` *The runs of a work item* | Which runs each phase takes: the files the listing names, the typecheck, and the built-app files where a path under `apps/desktop/src/` changed (`frame/plan.md` *Phases*). |
 
