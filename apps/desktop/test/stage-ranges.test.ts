@@ -47,7 +47,7 @@ describe("the rules of a range", () => {
     expect([nearestEnd("haiku", { lowest: "sonnet", highest: null }), nearestEnd("fable", { lowest: "sonnet", highest: null }), nearestEnd(null, { lowest: "sonnet", highest: null })]).toEqual(["sonnet", null, "fable"]);
     expect([nearestEnd("fable", { lowest: null, highest: "sonnet" }), nearestEnd("haiku", { lowest: null, highest: "sonnet" })]).toEqual(["sonnet", null]);
     expect([nearestEnd("opus", { lowest: "sonnet", highest: "sonnet" }), nearestEnd("haiku", { lowest: "sonnet", highest: "sonnet" })]).toEqual(["sonnet", "sonnet"]);
-    expect([nearestEnd("haiku", null), nearestEnd(null, null), nearestEnd("haiku", { lowest: null, highest: null })]).toEqual([null, null, null]);
+    expect([nearestEnd("haiku", null), nearestEnd(null, null), nearestEnd("haiku", { lowest: null, highest: null }), nearestEnd(null, { lowest: null, highest: null }), nearestEnd("claude-opus-5-5", { lowest: null, highest: null })]).toEqual([null, null, null, null, null]);
   });
 
   it("names a range in words: both ends, a range of one model, one end open, and neither end", () => {

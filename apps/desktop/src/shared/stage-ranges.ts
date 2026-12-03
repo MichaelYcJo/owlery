@@ -25,7 +25,7 @@ const rankOf = (model: ModelChoice): number => MODEL_ORDER.indexOf(model);
  * it holds neither end, and where its lowest stands above its highest.
  */
 export function rangeOf(value: unknown): StageRange | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  if (typeof value !== "object" || value === null) return null;
   const { lowest, highest } = value as Record<string, unknown>;
   if ((lowest !== undefined && !isModelChoice(lowest)) || (highest !== undefined && !isModelChoice(highest))) return null;
   const range: StageRange = { lowest: lowest ?? null, highest: highest ?? null };
@@ -66,7 +66,6 @@ export function rangeWords(range: StageRange): string {
  * the model.
  */
 export function rangeRefusal(stage: StageName, model: string | null, range: StageRange): string | null {
-  if (range.lowest === null && range.highest === null) return null;
   const name = `"${STAGE_WORDS[stage]}"`;
   if (range.lowest !== null && range.highest !== null && rankOf(range.lowest) > rankOf(range.highest)) return `The lowest model of ${name}, ${MODEL_WORDS[range.lowest]}, stands above its highest, ${MODEL_WORDS[range.highest]}.`;
   if (nearestEnd(model, range) === null) return null;
