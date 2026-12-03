@@ -19,7 +19,7 @@ import { dirname, extname, resolve } from "node:path";
 import ts from "typescript";
 
 /** The extensions of a file whose imports the closure reads. */
-const MODULE_EXTENSIONS =[".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"];
+const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"];
 
 /** The options TypeScript's resolver resolves a specifier under, as the app's `tsconfig.json` sets them, with JavaScript and JSON files resolved. */
 const OPTIONS = { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowJs: true, resolveJsonModule: true, allowImportingTsExtensions: true, noEmit: true };
@@ -64,8 +64,8 @@ function directImports(/** @type {string} */ file) {
  * Every file `file`, an absolute path, reaches through its imports at any
  * depth, `file` among them, each an absolute path, in the order the walk
  * meets them. Where `file` is no module or names no file, that is `file`
- * alone. `cache` holds each file's direct imports across
- * calls, so modules several closures share are read once.
+ * alone. `cache` holds each file's direct imports across calls, so modules
+ * several closures share are read once.
  */
 export function importClosure(/** @type {string} */ file, /** @type {Map<string, string[]>} */ cache = new Map()) {
   const start = resolve(file);
