@@ -10,7 +10,8 @@ import type { HeadlessInfo, PaneKindInfo, Running, SessionInfo } from "../../sha
 import { losesWork, type WorkItem, type WorkItemLoss } from "../../shared/protocol-work-item";
 import { STAGES } from "./stages";
 import { counted, tabLabel } from "./words";
-import { chainOf, paneTabs } from "./work-item";
+import { chainOf } from "../../shared/work-item-reads";
+import { paneTabs } from "./work-item";
 
 /** The sessions a dialog names before an act that ends them: the lines of those that run, which end, and the lines of those that wait for the machine, which leave the queue. */
 export interface SessionsNamed {

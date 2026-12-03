@@ -143,7 +143,7 @@ describe("the approval line", () => {
     const quiet = workItemEntries([RECORDED], [session(2, { state: "finished" })], KINDS);
     const busy = workItemEntries([RECORDED], [session(3, { state: "waiting", stateSince: NOW - MINUTE, stateText: "Allow the edit?" })], KINDS);
     // The two lists give the line of the inbox two states, and the places one.
-    expect(quiet[0]?.line.state).toBe("finished");
+    expect(quiet[0]?.line.state).toBe("cleared");
     expect(busy[0]?.line.state).toBe("waiting");
     // The function takes no session, a pane's or a headless one's, so the places are the work item's alone: a pane that waits marks no place.
     expect(approvalPlaces(busy[0]!.workItem)).toEqual(approvalPlaces(quiet[0]!.workItem));

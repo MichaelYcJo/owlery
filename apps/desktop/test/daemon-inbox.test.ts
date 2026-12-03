@@ -2,20 +2,25 @@
 // What the daemon sends its clients of their lists (`src/daemon/daemon-clients.ts`):
 // the inbox every client is told of a change, the answer before it, a
 // pane's end, name and colour, the counts read at a hello, the lists a
-// client asks for again, and the last look. Every daemon runs on the fake
+// client asks for again, the last look, and the state of each work item's
+// line the lists carry (`src/shared/line-state.ts`). Every daemon runs on the fake
 // adapter, on a temporary repository, and no case starts an agent. The
 // other cases of the group "the inbox" stand in
 // `daemon-panes-agent-state.test.ts` and `daemon-reads-branches.test.ts`.
-import { mkdirSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
+import { HookServer, hookSettings, shellQuote } from "../src/daemon/hooks";
+import type { PaneCommand } from "../src/daemon/daemon-panes";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { temporaryRepository } from "./repositories";
-import { TOKEN, NO_MARKS, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
+import { ASLEEP, TOKEN, NO_MARKS, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
+import { stageWorld, standing } from "./chain-run";
 import { world } from "./worlds";
 import { type Inbox, START, pause, repository, commit, inboxes, stateOf } from "./daemon-inbox-cases";
 
@@ -34,7 +39,7 @@ describe("the inbox", () => {
     const { workItem, session } = await one.message("workItemCreated");
     for (const c of [one, two]) {
       const inbox = await c.message("inbox");
-      expect(inbox.workItems).toEqual([workItem]);
+      expect(inbox.workItems).toEqual([{ ...workItem, state: ASLEEP }]);
       expect(inbox.sessions).toEqual([session]);
     }
     two.send({ ...START, kind: "shell", requestId: 2, workItemId: workItem.id });
@@ -389,6 +394,8 @@ describe("the last look", () => {
 
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
+  /** The state of the line of a work item whose one pane works since 1234, as the lists carried it at the look, which the look keeps. */
+  const PANE_WORKS = { is: "working", why: "pane", since: 1234 } as const;
   /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch, without who plans and who builds it and without how many of its commits are not the records' alone, which the look does not keep, and with its inspection reading. */
   const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, roles: _roles, buildCommits: _built, ...kept }: WorkItem): WorkItem => kept;
 
@@ -412,7 +419,7 @@ describe("the last look", () => {
     d.agentEvent(session.id, "PermissionRequest", { tool_name: "Bash" });
     await c.message("inbox", (m) => stateOf(m, session.id) === "waiting");
     const ready = await (await client(url)).message("ready");
-    expect(ready.lastLook).toEqual({ at: 1234, sessions: [{ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, state: "working", stateSince: 1234, stateText: null, stateTool: null, stateQuestions: null }], workItems: [asLooked(workItem)] });
+    expect(ready.lastLook).toEqual({ at: 1234, sessions: [{ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, state: "working", stateSince: 1234, stateText: null, stateTool: null, stateQuestions: null }], workItems: [{ ...asLooked(workItem), state: PANE_WORKS }] });
     expect(ready.sessions).toEqual([{ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, accountId: 0, signsIn: null, ...NO_MARKS, state: "waiting", stateSince: 1234, stateText: null, stateTool: "Bash", stateQuestions: null }]);
   });
 
@@ -460,7 +467,7 @@ describe("the last look", () => {
     await c.message("error", (m) => m.requestId === 7);
     expect(c.messages.map((m) => m.type)).toEqual(["ready", "error"]);
     // The look holds the work item as it is sent, the commit read at the hello among it, and the head read with no inspection, and keeps nothing of the issue it was picked from.
-    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [{ ...workItem, repoId: 1, repoName: "project", ...UNSET, decisions: [], questions: [], unread: [], aheadOfBase: 1, behindBase: 0, newCommits: 1, commits: [expect.objectContaining({ subject: "one" })], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null }] });
+    expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [{ ...workItem, repoId: 1, repoName: "project", ...UNSET, decisions: [], questions: [], unread: [], aheadOfBase: 1, behindBase: 0, newCommits: 1, commits: [expect.objectContaining({ subject: "one" })], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, state: ASLEEP }] });
   });
 
   it("gives after a restart the look taken before it, from a file the user alone can read", async () => {
@@ -481,7 +488,7 @@ describe("the last look", () => {
     const { url } = await daemon({ runDir, worktreesRoot: root, now: () => 5678 });
     const ready = await (await client(url)).message("ready");
     // The look keeps the session it was taken with, which the daemon that starts no longer holds.
-    expect(ready.lastLook).toEqual({ at: 1234, sessions: [{ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, state: "working", stateSince: 1234, stateText: null, stateTool: null, stateQuestions: null }], workItems: [asLooked(workItem)] });
+    expect(ready.lastLook).toEqual({ at: 1234, sessions: [{ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, state: "working", stateSince: 1234, stateText: null, stateTool: null, stateQuestions: null }], workItems: [{ ...asLooked(workItem), state: PANE_WORKS }] });
     expect(ready.sessions).toEqual([]);
   });
 
@@ -499,5 +506,78 @@ describe("the last look", () => {
     await looked(c);
     expect(await lookNow(url)).toEqual({ at: 1234, sessions: [], workItems: [] });
     expect(said.map((args) => String(args[0]))).toEqual([expect.stringMatching(/^the last look was not written: /)]);
+  });
+});
+
+/** The world of a work item whose branch is built and whose chain has not run (`chain-run.ts#stageWorld`), built once for this file. */
+const builtWork = world(() => stageWorld("built"));
+
+describe("a work item's line state", { timeout: 60_000 }, () => {
+  /**
+   * A pane's command that reports its agent's events to the daemon through
+   * the hook command Claude Code runs (`hooks.ts#hookSettings`), at a hook
+   * server the case wires to the daemon as the daemon's process does: a
+   * permission request, then, once a line arrives, a prompt, then nothing.
+   */
+  async function hookedPanes(): Promise<{ hooks: HookServer; commandFor: (kind: unknown, id: number) => PaneCommand }> {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-hooks-"));
+    const hooks = await HookServer.listen(join(folder, "hooks.sock"));
+    cleanups.push(async () => {
+      await hooks.close();
+      rmSync(folder, { recursive: true, force: true });
+    });
+    const settings = hookSettings();
+    const told = (event: string, payload: object): string => `printf '%s' ${shellQuote(JSON.stringify({ hook_event_name: event, ...payload }))} | ${settings.hooks[event]?.[0]?.hooks[0]?.command ?? "false"}`;
+    const script = `${told("PermissionRequest", { tool_name: "Bash" })}; read line; ${told("UserPromptSubmit", {})}; sleep 30`;
+    return { hooks, commandFor: (_kind, id) => ({ command: "/bin/sh", args: ["-c", script], env: { OWLERY_PANE_ID: String(id), OWLERY_HOOK_SOCKET: hooks.socketPath } }) };
+  }
+
+  it("sends every work item of `ready` and of each `inbox` with its line's state, as its pane's hook events give it: waiting from the pane's time, then working once the pane works, and an archived work item with its state too", async () => {
+    const { hooks, commandFor } = await hookedPanes();
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { commandFor });
+    hooks.onEvent(({ paneId, name, payload }) => d.agentEvent(paneId, name, payload));
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
+    const { session } = await c.message("started");
+    const asked = await c.message("inbox", (m) => stateOf(m, session.id) === "waiting");
+    const askedSince = asked.sessions.find((s) => s.id === session.id)?.stateSince ?? null;
+    expect(askedSince).toEqual(expect.any(Number));
+    expect(asked.workItems.map((w) => w.state)).toEqual([{ is: "waiting", why: "pane", since: askedSince }]);
+    const later = await client(url);
+    expect((await later.message("ready")).workItems.map((w) => w.state)).toEqual([{ is: "waiting", why: "pane", since: askedSince }]);
+    c.send({ type: "input", id: session.id, data: "go\n" });
+    const prompted = await later.message("inbox", (m) => stateOf(m, session.id) === "working");
+    expect(prompted.workItems.map((w) => w.state)).toEqual([{ is: "working", why: "pane", since: prompted.sessions.find((s) => s.id === session.id)?.stateSince }]);
+    c.send({ type: "archiveWorkItem", requestId: 2, id: 1, running: { panes: [session.id], headless: [] } });
+    const archived = await c.message("inbox", (m) => m.archived.length === 1);
+    expect(archived.workItems).toEqual([]);
+    expect(archived.archived.map((w) => w.state)).toEqual([{ is: null, why: null, since: null }]);
+  });
+
+  it("gives a work item whose chain runs a stage and whose pane waits the pane's wait, and once the pane works, the stage, from the stage's start", async () => {
+    const { hooks, commandFor } = await hookedPanes();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { d, c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: fakeAdapter({ work: () => held }), commandFor });
+    // Pushed after the daemon's close, so it runs before it: the stage's session ends before the daemon does.
+    cleanups.push(() => release());
+    hooks.onEvent(({ paneId, name, payload }) => d.agentEvent(paneId, name, payload));
+    const id = workItems[0]!.id;
+    expect(await c.startChain(id)).toBe("done");
+    const stage = await c.until(() => {
+      const newest = c.workItem(id)?.chain?.stages.at(-1);
+      return newest?.state === "working" ? newest : undefined;
+    });
+    c.send({ ...START, kind: "claude", requestId: 1, workItemId: id });
+    const { session } = await c.message("started");
+    const asked = await c.message("inbox", (m) => stateOf(m, session.id) === "waiting");
+    expect(asked.workItems.find((w) => w.id === id)?.state).toEqual({ is: "waiting", why: "pane", since: asked.sessions.find((s) => s.id === session.id)?.stateSince });
+    c.send({ type: "input", id: session.id, data: "go\n" });
+    const prompted = await c.message("inbox", (m) => stateOf(m, session.id) === "working");
+    expect(prompted.workItems.find((w) => w.id === id)?.chain?.state).toBe("running");
+    expect(prompted.workItems.find((w) => w.id === id)?.state).toEqual({ is: "working", why: "stage", since: stage.startedAt });
   });
 });

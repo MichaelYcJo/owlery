@@ -201,6 +201,21 @@ export interface WorkItem {
   reviewed?: string | null;
   /** Who plans and who builds the work item, as the routing at its branch's head says (`WorkItemRoles`), read with the route at each read of the branch and sent also while the person's change of the route waits for its commit and `route` is the stored answer. Null where the daemon read the head and found no routing there that declares the work item, and where git could not say. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent field as null, and a null field or a null row as a row that says nothing. The daemon stores none of it, and it is no change of the work item since a look. */
   roles?: WorkItemRoles | null;
+  /** The state its line shows, as the rule of a line's state gives it (`line-state.ts#lineState`). A daemon fills it on every work item of each `ready` and `inbox`, in both lists, and the look keeps it as the lists carried it. A work item another message carries may hold none, and so may one of a daemon of an earlier build and one that a look an earlier build wrote holds: a client reads an absent `state` by running the rule itself. */
+  state?: LineState;
+}
+
+/** The five states a line shows a person. A line asleep shows none of them, and its `LineState.is` is null. */
+export type LineIs = "waiting" | "lapsed" | "working" | "cleared" | "finished";
+
+/** The rows this build's rule of a line's state gives (`line-state.ts#lineState`), as that rule's order spells them. The look's reader keeps a `why` only where it is one of them. */
+export type LineWhy = "question" | "batch" | "request" | "stopped" | "took" | "pane" | "stage" | "between" | "pane-stage" | "framing" | "lapsed" | "checks" | "check" | "merged" | "closed" | "cleared" | "pull-request" | "reviewed";
+
+/** A work item's line state: what it shows, `is`, and the row that gave it, `why`, both null for a line asleep, and since when it has lasted, by the daemon's clock, `since`, null where nothing the daemon read gives a time. `why` is one of `LineWhy` from a daemon of this build; a daemon of a later build may name a row this build's rule does not hold, so a client reads a name it does not know as a row it has no words for. */
+export interface LineState {
+  is: LineIs | null;
+  why: string | null;
+  since: number | null;
 }
 
 /** Who plans and who builds a work item: the answers of the `Planning` and `Implementation` rows of the `routing.md` its branch's head holds, as `daemon/routing-declaration.ts#routeRows` reads them, each null where that reader gives null, as for a row absent, written twice or holding another answer. */

@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
-import { NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
+import { ASLEEP, NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 import { type Inbox, pause, repository, commit, inboxes } from "./daemon-inbox-cases";
 
@@ -34,7 +34,7 @@ describe("the inbox", () => {
     const one = newest("add one.txt");
     // The work item has no branch until a read finds the commit, and the read makes it there. The branch's making and the read's counts each send an inbox, in either order.
     const inbox = await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 1 && m.workItems[0].aheadOfBase === 1 && m.workItems[0].branch !== null);
-    expect(inbox.workItems).toEqual([{ ...workItem, branch: "owlery/committed-to", ownsBranch: true, aheadOfBase: 1, newCommits: 1, buildCommits: 1, commits: [one], changes: { files: 1, added: 1, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }] } }]);
+    expect(inbox.workItems).toEqual([{ ...workItem, branch: "owlery/committed-to", ownsBranch: true, aheadOfBase: 1, newCommits: 1, buildCommits: 1, commits: [one], changes: { files: 1, added: 1, removed: 0, list: [{ path: "one.txt", added: 1, removed: 0 }] }, state: ASLEEP }]);
     expect(inbox.sessions).toEqual([{ ...session, state: null }]);
     commit(workItem.worktree, "two.txt");
     const two = newest("add two.txt");

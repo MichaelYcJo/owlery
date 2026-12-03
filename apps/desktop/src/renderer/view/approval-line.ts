@@ -8,7 +8,7 @@ import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED, inspectionShown } from "./inspection-words";
 import { type ApprovalPlace, type Role, ROLES, STAGES } from "./stages";
 import { ageOf, asSentence, counted, shortCommit } from "./words";
-import { chainOf, parkedWith, runningStage } from "./work-item";
+import { chainOf, parkedWith, runningStage } from "../../shared/work-item-reads";
 
 /** The heading of the approval line's section in the preview and in a view's right column. */
 export const APPROVAL_HEAD = "Approval line";

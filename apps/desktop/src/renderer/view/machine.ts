@@ -9,7 +9,7 @@ import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { sessionName } from "./removal";
 import { ageOf } from "./words";
-import { chainOf } from "./work-item";
+import { chainOf } from "../../shared/work-item-reads";
 
 /** How many sessions go before the first of a work item's sessions that wait for the machine, in the daemon's queue, or null where none of them waits and against a daemon that keeps no cap. */
 export function queuedAhead(workItemId: number, headless: readonly HeadlessInfo[], machine: Machine | null): number | null {

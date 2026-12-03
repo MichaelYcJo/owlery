@@ -7,9 +7,10 @@ import { inBatch, openInBatch, requestBatch, type RequestBatch } from "../../sha
 import type { Look } from "../../shared/protocol";
 import type { Question } from "../../shared/protocol-decisions";
 import type { WorkItem } from "../../shared/protocol-work-item";
-import { batchWait } from "./line";
+import { batchWait } from "../../shared/line-state";
 import { ageOf } from "./words";
-import { issueMark, lookedAt, parkedWith, parkQuestions, questionsOf } from "./work-item";
+import { parkedWith, parkQuestions, questionsOf } from "../../shared/work-item-reads";
+import { issueMark, lookedAt } from "./work-item";
 
 export interface QuestionLine {
   /** The question's id, which its answer names it by. */

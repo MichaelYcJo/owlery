@@ -15,7 +15,7 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { generateName } from "../src/shared/names";
 import { commitFile, git, runs, temporaryRepository, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
-import { TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, heldGit, standingIn, clone, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
+import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, heldGit, standingIn, clone, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -51,7 +51,7 @@ describe("work items", () => {
     await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === created.session.id && m.data.includes(`cwd=${worktree}\r`)) ? true : undefined));
     const later = await client(url);
     const ready = await later.message("ready");
-    expect(ready.workItems).toEqual([created.workItem]);
+    expect(ready.workItems).toEqual([{ ...created.workItem, state: ASLEEP }]);
     expect(ready.sessions).toEqual([created.session]);
   });
 
@@ -74,7 +74,8 @@ describe("work items", () => {
     // A verdict, so that what the records say of the chain carries one.
     writeFileSync(join(directory, "inspection.md"), `\`\`\`iadd\ntarget: ${"a".repeat(40)} against main\nVerdict: withheld reason: The suite failed.\n\`\`\`\n`);
     expect(Object.keys(created).sort()).toEqual(["requestId", "session", "type", "workItem"]);
-    expect(Object.keys(created.workItem).sort()).toEqual(WORK_ITEM_FIELDS);
+    // The work item of `workItemCreated` carries no line state: the lists that follow it carry the work item with one.
+    expect(Object.keys(created.workItem).sort()).toEqual(WORK_ITEM_FIELDS.filter((key) => key !== "state"));
     expect(Object.keys(created.session).sort()).toEqual(SESSION_FIELDS);
     expect(Object.keys(created.workItem.changes!).sort()).toEqual(["added", "files", "list", "removed"]);
     // The daemon commits the reversal, so the lists carry a commit and a changed file. The case's own commit waits for it, since two commits of one worktree do not run at once.
@@ -421,7 +422,7 @@ describe("work items", () => {
     expect(ready.sessions).toEqual([]);
     // Either order comes to the work item on the branch made at the two commits, which a message lists once it is made.
     const listed = (): unknown => second.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).find((item) => item.branch === "owlery/outlives-the-daemon");
-    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read, buildCommits: 2 });
+    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read, buildCommits: 2, state: ASLEEP });
   });
 
   it("starts a pane in the worktree of the work item the start message names", async () => {

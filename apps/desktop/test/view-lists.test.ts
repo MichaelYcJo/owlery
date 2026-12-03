@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { inboxGroups, workItemEntries } from "../src/renderer/view/line";
-import { archivedHead, archivedIn, commandKey, emptyList, emptySidebar, filterChoices, filterMark, hiddenRepositories, historyLines, inboxKey, keyHints, markRanges, matchCount, matchSentence, matchWorkItems, moveSelection, pinnedFirst, selectedLine, sidebarTree } from "../src/renderer/view/lists";
+import { archivedHead, archivedIn, commandKey, emptyList, emptySidebar, filterChoices, filterMark, hiddenRepositories, historyLines, inboxKey, keyHints, markRanges, matchCount, matchSentence, matchWorkItems, moveGroup, moveSelection, pinnedFirst, selectedLine, sidebarTree } from "../src/renderer/view/lists";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { Repository } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -46,6 +46,26 @@ describe("moveSelection", () => {
   });
 });
 
+describe("moveGroup", () => {
+  // The six groups of scenario 11, as the inbox displays them: Needs you, Inspection lapsed, Working, Cleared, Finished, Asleep.
+  const SIX = [[2], [6], [5], [4], [1], [3]];
+
+  it("moves the selection to the first line of the next group and of the previous one, and stays at the ends (scenario 11)", () => {
+    expect(moveGroup(SIX, 2, "nextGroup")).toBe(6);
+    expect(moveGroup(SIX, 6, "previousGroup")).toBe(2);
+    expect(moveGroup(SIX, 3, "nextGroup")).toBe(3);
+    expect(moveGroup(SIX, 2, "previousGroup")).toBe(2);
+  });
+
+  it("moves from any line of a group to the first line of the group beside it, from the first line where none is selected, and nowhere in an empty list", () => {
+    expect(moveGroup([[1, 2], [3, 4]], 2, "nextGroup")).toBe(3);
+    expect(moveGroup([[1, 2], [3, 4]], 4, "previousGroup")).toBe(1);
+    expect(moveGroup([[1, 2], [3, 4]], undefined, "nextGroup")).toBe(3);
+    expect(moveGroup([[1, 2, 3]], 2, "nextGroup")).toBe(2);
+    expect(moveGroup([], 2, "nextGroup")).toBeUndefined();
+  });
+});
+
 describe("inboxKey", () => {
   const INBOX = { inboxInFront: true, dialogOpen: false, menuOpen: false, inField: false, onControl: false };
   const plain = (code: string) => ({ code, modified: false });
@@ -72,6 +92,15 @@ describe("inboxKey", () => {
 
   it("reads no key pressed with a modifier key held", () => {
     for (const code of ["KeyJ", "KeyK", "Enter"]) expect(inboxKey({ code, modified: true }, INBOX)).toBeNull();
+    // Shift is read with J and K alone, and another modifier held with it refuses those too.
+    for (const code of ["KeyJ", "KeyK"]) expect(inboxKey({ code, modified: true, shift: true }, INBOX)).toBeNull();
+  });
+
+  it("reads J and K with the Shift key held as the moves to the next and the previous state, and no other key with Shift", () => {
+    expect(inboxKey({ code: "KeyJ", modified: false, shift: true }, INBOX)).toBe("nextGroup");
+    expect(inboxKey({ code: "KeyK", modified: false, shift: true }, INBOX)).toBe("previousGroup");
+    for (const code of ["Enter", "KeyL", "KeyM"]) expect(inboxKey({ code, modified: false, shift: true }, INBOX)).toBeNull();
+    expect(inboxKey({ code: "KeyJ", modified: false, shift: true }, { ...INBOX, inField: true })).toBeNull();
   });
 
   it("leaves Enter to the control that has the focus, and still moves the selection from there", () => {
@@ -421,7 +450,9 @@ describe("filterChoices", () => {
     expect(filterChoices()).toEqual([
       { value: "all", label: "All" },
       { value: "waiting", label: "Needs you" },
+      { value: "lapsed", label: "Inspection lapsed" },
       { value: "working", label: "Working" },
+      { value: "cleared", label: "Cleared" },
       { value: "finished", label: "Finished" },
       { value: "none", label: "Asleep" },
       { value: "decided", label: "Decided without asking" },
@@ -564,12 +595,12 @@ describe("commandKey", () => {
 
 describe("keyHints", () => {
   it("says the keys of a list under its preview: the two that move through it, the one that opens the selected line's menu, and the one that opens the form", () => {
-    expect(keyHints("inbox", true)).toEqual(["J K move through the inbox", "M opens the menu", "\u2318N opens a new work item"]);
+    expect(keyHints("inbox", true)).toEqual(["J K move through the inbox", "\u21e7J \u21e7K move to the next and the previous state", "M opens the menu", "\u2318N opens a new work item"]);
     expect(keyHints("history", true)[0]).toBe("J K move through the history");
     expect(keyHints("archived", true)).toEqual(["J K move through the archived work items", "M opens the menu", "\u2318N opens a new work item"]);
   });
 
   it("names the Control key where the keyboard has no Command key", () => {
-    expect(keyHints("inbox", false)[2]).toBe("Ctrl N opens a new work item");
+    expect(keyHints("inbox", false)[3]).toBe("Ctrl N opens a new work item");
   });
 });

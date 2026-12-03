@@ -1,12 +1,12 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
-import { inboxGroups, inboxLine, inboxSummary, lineText, workItemEntries } from "../src/renderer/view/line";
+import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import type { Look } from "../src/shared/protocol";
 import type { Decision, LeftStep } from "../src/shared/protocol-decisions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
+import { KINDS, LOGIN, SEARCH, session, secondRow } from "./view-fixtures";
 
 describe("the decisions made without asking", () => {
   const MINUTE = 60_000;
@@ -148,7 +148,7 @@ describe("the decisions made without asking", () => {
     expect(matchWorkItems(workItemEntries([BARE], [], KINDS), "", "decided")).toEqual([]);
     expect(decisionLines(EARLIER, NOW)).toEqual([]);
     expect(inboxLine(EARLIER, [session(2, { state: "working" })], KINDS)).toEqual(inboxLine(LOGIN, [session(2, { state: "working" })], KINDS));
-    expect(lineText(EARLIER, undefined, false)).toEqual(lineText(LOGIN, undefined, false));
+    expect(secondRow(EARLIER, undefined, false)).toEqual(secondRow(LOGIN, undefined, false));
   });
 });
 

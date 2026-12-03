@@ -12,7 +12,7 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { readLoss } from "../src/daemon/worktree-loss";
 import { commitFile, git, temporaryRepository } from "./repositories";
-import { NOTHING_NEW, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, branchedByRename, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
+import { ASLEEP, NOTHING_NEW, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, branchedByRename, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -52,12 +52,12 @@ describe("repositories", () => {
     const kept = { id: 1, folder: repo, name: "project", ...PLAIN };
     const inbox = await c.message("inbox");
     expect(inbox.repositories).toEqual([kept]);
-    expect(inbox.workItems).toEqual([workItem]);
+    expect(inbox.workItems).toEqual([{ ...workItem, state: ASLEEP }]);
     expect(inbox.archived).toEqual([]);
     expect(workItem).toMatchObject({ repoId: 1, repo, repoName: "project", ...UNSET });
     const later = await (await client(url)).message("ready");
     expect(later.repositories).toEqual([kept]);
-    expect(later.workItems).toEqual([workItem]);
+    expect(later.workItems).toEqual([{ ...workItem, state: ASLEEP }]);
     expect(later.archived).toEqual([]);
   });
 

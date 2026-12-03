@@ -8,7 +8,7 @@ import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo
 import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
 import type { Repository } from "../shared/protocol-repository";
 import type { Inspection } from "../shared/protocol-chain";
-import type { WorkItem } from "../shared/protocol-work-item";
+import type { LineIs, WorkItem } from "../shared/protocol-work-item";
 import type { StageModels } from "../shared/stage-models";
 import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
 import { type HeldAccounts } from "./view/accounts";
@@ -18,8 +18,9 @@ import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, un
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
-import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
-import { matchWorkItems, type StateFilter } from "./view/lists";
+import { tookUnmerged } from "../shared/line-state";
+import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
+import { BELL_CHOICE, filterChoices, matchWorkItems, type StateFilter } from "./view/lists";
 import { type Role } from "./view/stages";
 import { changesOf, type Change, type ChangedSet } from "./view/summary";
 import { SETUP_HEAD } from "./view/words";
@@ -209,9 +210,16 @@ export function drawMark(place: HTMLElement, inspection: Inspection | null | und
   place.title = shown.words;
 }
 
-/** The class that gives a state its colour and its mark the theme's shapes. */
-export function stateClass(state: AgentState | null): AgentState | "no-agent" {
-  return state ?? "no-agent";
+/** The options of a filter's control: each of `filterChoices`, and the bell's choice, hidden, which no person picks from the list and which the control shows while the bell's press has chosen it. */
+export function filterOptions(): HTMLOptionElement[] {
+  const bell = new Option(BELL_CHOICE.label, BELL_CHOICE.value);
+  bell.hidden = true;
+  return [...filterChoices().map(({ value, label }) => new Option(label, value)), bell];
+}
+
+/** The class that gives a state its colour and its mark the theme's shapes. "Inspection lapsed" draws the mark of a work item that needs the person, and "Cleared" the finished mark; the inspection's place, parted or lit, tells each from the state whose mark it shares. */
+export function stateClass(state: LineIs | null): AgentState | "no-agent" {
+  return state === null ? "no-agent" : state === "lapsed" ? "waiting" : state === "cleared" ? "finished" : state;
 }
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -296,7 +304,7 @@ function iconOf(state: MarkedState, words: string): HTMLElement {
  * line of a list `changed` says that the work item changed since the person
  * last looked, and the icon's words, which a line's name holds, say so too.
  */
-export function stateIcon(state: AgentState | null, changed = false): HTMLElement {
+export function stateIcon(state: LineIs | null, changed = false): HTMLElement {
   return iconOf(stateClass(state), changed ? `${stateHeading(state)}, changed since you were last here` : stateHeading(state));
 }
 
@@ -306,7 +314,7 @@ export function headlessIcon(mark: HeadlessMark, words: string): HTMLElement {
 }
 
 /** Draws a state in words where the preview and a view's right column say it: its icon, then the state with its age. */
-export function showState(element: HTMLElement, state: AgentState | null, since: number | null | undefined): void {
+export function showState(element: HTMLElement, state: LineIs | null, since: number | null | undefined): void {
   element.className = `state-words state ${stateClass(state)}`;
   element.replaceChildren(stateIcon(state), stateWithAge(state, since, Date.now()));
 }

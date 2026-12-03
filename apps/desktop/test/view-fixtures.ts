@@ -2,6 +2,7 @@
 // several of the test files of the modules of src/renderer/view/ build their
 // cases on, and the reading of a menu's entries without their descriptions.
 // It is no test file.
+import { inboxLine, lineText } from "../src/renderer/view/line";
 import { type MenuEntry, type MenuRowItem } from "../src/renderer/view/menus";
 import type { Machine } from "../src/shared/protocol-machine";
 import type { Repository } from "../src/shared/protocol-repository";
@@ -86,3 +87,13 @@ export const MARKED_TABS = SHELL_TABS.map((tab) => ({ ...tab, name: null, colour
 
 /** What a daemon of an earlier build sends of the same Mac: no scrollback. */
 export const { scrollback: _unsent, ...EARLIER_MACHINE } = MACHINE;
+
+/** A work item's age on its line, read with the one pane given and beside the work items given, as the window reads it where the daemon sent no state (`inboxLine`, its `since`). */
+export function lineAge(workItem: WorkItem, pane?: SessionInfo, beside: readonly WorkItem[] = [workItem]): number | null {
+  return inboxLine(workItem, pane ? [pane] : [], KINDS, beside).since;
+}
+
+/** A work item's second row, read with the one pane given and beside the work items given, as the window reads it where the daemon sent no state (`lineText` over `inboxLine`). */
+export function secondRow(workItem: WorkItem, pane: SessionInfo | undefined, searching: boolean, ahead: number | null = null, beside: readonly WorkItem[] = [workItem]): ReturnType<typeof lineText> {
+  return lineText(workItem, inboxLine(workItem, pane ? [pane] : [], KINDS, beside), pane, searching, ahead);
+}
