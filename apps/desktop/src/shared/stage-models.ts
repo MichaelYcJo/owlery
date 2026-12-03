@@ -7,6 +7,7 @@
 // takes: a full model's name reaches no pane's subagent, so a person chooses
 // none, though a workflow file may still name one.
 import { ROLE_STAGES, type RoleStage } from "./protocol-roles";
+import type { StageRange } from "./stage-ranges";
 
 /** The models a person can choose, in the order a menu offers them. */
 export const MODEL_CHOICES = ["fable", "opus", "sonnet", "haiku"] as const;
@@ -34,12 +35,15 @@ export interface ModelRecommendation {
 
 /**
  * The stages as the window and a client read them: each pair of
- * `ROLE_STAGES` in that order, the person's default or null, and the stage's
+ * `ROLE_STAGES` in that order, the person's default or null, the stage's
  * model in its workflow or module file, or null where the file names none or
- * the daemon read no workflow.
+ * the daemon read no workflow, and the lowest and the highest of the person's
+ * range of the stage (./stage-ranges), each null where that side is open. A
+ * daemon of an earlier build sends neither end, and a client reads their
+ * absence as a daemon that keeps no range.
  */
 export interface StageModels {
-  stages: { pair: RoleStage; personal: ModelChoice | null; workflow: string | null }[];
+  stages: { pair: RoleStage; personal: ModelChoice | null; workflow: string | null; lowest?: ModelChoice | null; highest?: ModelChoice | null }[];
 }
 
 /** Whether a value that came from a file or from another process is one of the choices. */
@@ -55,7 +59,7 @@ export function isStageName(value: unknown): value is StageName {
 /** The value of a menu's option that follows the workflow's model where that model is none of the choices. */
 export const FOLLOWS_WORKFLOW = "";
 
-/** One row of the Settings dialog: its stage and name, the menu's options and the value it stands on, the value "Use the default" moves it to, and whether the stage follows the workflow's model now. */
+/** One row of the Settings dialog: its stage and name, the menu's options and the value it stands on, the value "Use the default" moves it to, whether the stage follows the workflow's model now, the workflow's model as the daemon said it, and the person's range, or undefined where the daemon keeps no range and the row draws no range menu. */
 export interface StageRow {
   stage: StageName;
   label: string;
@@ -63,6 +67,8 @@ export interface StageRow {
   value: string;
   defaultValue: string;
   followsDefault: boolean;
+  workflow: string | null;
+  range: StageRange | undefined;
 }
 
 /**
@@ -71,10 +77,11 @@ export interface StageRow {
  * workflow's model of the stage is none of them, one more option first: the
  * model's name as the file states it, or "Claude Code's default" where the
  * file names none. It stands on the stage's model in force: the person's
- * default, or the workflow's.
+ * default, or the workflow's. A row holds the person's range where the
+ * daemon sends one, and the sentence then says what a range does.
  */
 export function settingsRows(models: StageModels): { rows: StageRow[]; says: string } {
-  const rows = models.stages.map(({ pair, personal, workflow }): StageRow => {
+  const rows = models.stages.map(({ pair, personal, workflow, lowest, highest }): StageRow => {
     const extra = isModelChoice(workflow) ? [] : [{ value: FOLLOWS_WORKFLOW, label: workflow ?? "Claude Code's default" }];
     const defaultValue = isModelChoice(workflow) ? workflow : FOLLOWS_WORKFLOW;
     return {
@@ -84,12 +91,16 @@ export function settingsRows(models: StageModels): { rows: StageRow[]; says: str
       value: personal ?? defaultValue,
       defaultValue,
       followsDefault: personal === null,
+      workflow,
+      range: lowest === undefined && highest === undefined ? undefined : { lowest: lowest ?? null, highest: highest ?? null },
     };
   });
   const workflows = new Set(models.stages.map(({ workflow }) => workflow));
   const [one] = [...workflows];
   const own = workflows.size === 1 && isModelChoice(one) ? `the Owl Chain's own, ${MODEL_WORDS[one]},` : "the Owl Chain's own";
-  return { rows, says: `Each stage runs on the model set here, and on ${own} where none is set. A work item's routing can choose another model for any of its stages.` };
+  const ranged = rows.some(({ range }) => range !== undefined);
+  const bound = ranged ? " A lowest and a highest keep a stage between them, and a work item's routing can still choose any model for any of its stages." : " A work item's routing can choose another model for any of its stages.";
+  return { rows, says: `Each stage runs on the model set here, and on ${own} where none is set.${bound}` };
 }
 
 /** What a menu's value asks the daemon for: null for the option that follows the workflow's model, and any other value as it stands, a choice, which the daemon refuses where it is none. */

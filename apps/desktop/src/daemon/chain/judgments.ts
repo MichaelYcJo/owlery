@@ -229,7 +229,7 @@ export function mustsShown(musts: readonly EarlierMust[] | null): string[] {
 }
 
 /** How the judgment's prompt names the rung a stage's model came from. */
-const FROM_SAYS: Readonly<Record<Rung, string>> = { routing: "the work item's `Models` row", person: "the person's default", workflow: "the workflow's", cli: "Claude Code's own default" };
+const FROM_SAYS: Readonly<Record<Rung, string>> = { routing: "the work item's `Models` row", person: "the person's default", workflow: "the workflow's", cli: "Claude Code's own default", range: "the nearest end of the person's range for the stage, which the default stood outside" };
 
 /** What the judgment of a route is told of the stages' models where it is given them (`routePrompt`), ending with a blank line, and nothing where it is given none. */
 function modelsShown(models: RouteModels | null): string[] {

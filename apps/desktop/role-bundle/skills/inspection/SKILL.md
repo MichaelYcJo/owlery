@@ -155,8 +155,10 @@ For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values be
 the step: `agent`, the name of the bundle's agent, `model`, the model the
 stage runs on, the work item's choice in the `Models` row of its
 `routing.md`, the person's default from Owlery's Settings or the stage's
-own, or null where none names one, `from`, which of them it is (`routing`,
-`person`, `workflow` or `cli`), `rules`, the path of the role's rules file,
+own, or null where none names one, or the nearest end of the person's range
+of the stage from Owlery's Settings where one of the last three stands
+outside it, `from`, which of them it is (`routing`, `person`, `workflow`,
+`cli` or `range`), `rules`, the path of the role's rules file,
 and `prompt`, the path of the stage's prompt. Start a subagent of
 the type `agent` names, on the model `model` names where it names one, and
 with no model where it is null, so that it runs on the model your subagent

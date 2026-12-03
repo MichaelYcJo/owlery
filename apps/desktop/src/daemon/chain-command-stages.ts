@@ -30,6 +30,7 @@ import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
+import { StageRangesStore } from "./stage-ranges";
 import { stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
@@ -71,9 +72,10 @@ function stageFolder(context: CommandContext, workItem: string): string {
  * pane's subagent (`claude-roles.ts#rulesHead`), into the run folder, and
  * gives what the session starts the role with: the bundle agent's name, the
  * model the order of precedence gives the stage (`stage-models.ts#modelFor`),
- * with the work item's choice `routed` and the person's default read from
- * `stage-models.json` of the run folder, as the daemon keeps it, or null for
- * the CLI's default, the rung it came from, and the two paths.
+ * with the work item's choice `routed`, and the person's default and range
+ * read from `stage-models.json` and `stage-ranges.json` of the run folder, as
+ * the daemon keeps them, or null for the CLI's default, the rung it came
+ * from, and the two paths.
  * The stage is read from the bundle's workflow first (`chain-command-here.ts#workflowHere`), and a
  * workflow the loader refuses is refused with its sentence, which names the
  * file and the key, before anything is written.
@@ -87,7 +89,7 @@ function handed(context: CommandContext, workItem: string, step: "route" | "roun
   const rulesFile = join(folder, rulesFileName(role));
   writeWholeFile(promptFile, promptText(prompt));
   writeWholeFile(rulesFile, rulesText(context.bundleDir, stage, "pane"));
-  const { model, from } = modelFor(stage, routed, new StageModelsStore(runFolder(context)).get(role.stage));
+  const { model, from } = modelFor(stage, routed, new StageModelsStore(runFolder(context)).get(role.stage), new StageRangesStore(runFolder(context)).get(role.stage));
   return { agent: agentOf(stage), model, from, prompt: promptFile, rules: rulesFile };
 }
 
@@ -261,7 +263,8 @@ function listsHere(context: CommandContext): Lists {
 
 /**
  * The stages' models in force without a work item's `Models` row, from
- * `stage-models.json` of the run folder and the bundle's workflow, and the
+ * `stage-models.json` and `stage-ranges.json` of the run folder and the
+ * bundle's workflow, and the
  * record of the models the stages of the repository whose main checkout
  * holds the worktree ran on, from `ledger.jsonl` of the run folder, as the
  * judgment of a route is given them (`stages-before-build.ts#routeStage`) and as
@@ -269,7 +272,8 @@ function listsHere(context: CommandContext): Lists {
  */
 async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));
-  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
+  const ranges = new StageRangesStore(runFolder(context));
+  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage), (stage) => ranges.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
 }
 
 /**

@@ -401,7 +401,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       ["Inspection", "Opus", choices, false],
       ["Judgments between rounds", "Opus", choices, false],
     ]);
-    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A work item's routing can choose another model for any of its stages.");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and a work item's routing can still choose any model for any of its stages.");
     // A choice enables "Use the default" beside it at once, and a Save keeps it in the daemon and closes the dialog.
     await chooseModel("round", "sonnet");
     expect((await stageRows())[2]).toEqual(["Review rounds", "Sonnet", choices, true]);
@@ -458,6 +458,53 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at the Save sent before the late close event");
     expect(await late.delivered()).toBe("open");
     expect(keptModels()).toEqual({ inspection: "haiku" });
+  });
+
+  /** The menus of each stage's range as the page draws them: the option each stands on, by the stage's row. */
+  const rangeRows = (): Promise<[string, string, string][]> =>
+    app.evaluate(`[...document.querySelectorAll("#app-settings-stages .stage")].map((row) => { const end = (name) => { const menu = row.querySelector("#app-settings-" + row.dataset.stage + "-" + name); return menu === null ? "none" : menu.options[menu.selectedIndex]?.textContent ?? ""; }; return [row.dataset.stage, end("lowest"), end("highest")]; })`);
+  /** Chooses an option of a menu of a stage's range, by its value, as a person's choice does. */
+  const chooseEnd = (stage: string, end: "lowest" | "highest", value: string): Promise<void> =>
+    app.evaluate(`void (() => { const menu = document.getElementById("app-settings-${stage}-${end}"); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change")); })()`);
+  /** What `stage-ranges.json` of the daemon's run folder holds, or null where it stands nowhere. */
+  const keptRanges = (): unknown => {
+    const file = join(app.userData, "run", "stage-ranges.json");
+    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+  };
+
+  it("shows the menus of each stage's lowest and highest beside its default, refuses at Save a lowest above its highest and a range that leaves the row's default outside it, sending nothing, and keeps a range that holds the default in `stage-ranges.json`, which the menus stand on at the next opening (scenario 4 of #699)", async () => {
+    // The case before left the inspection on Haiku, and no stage with a range.
+    await openStageModels();
+    expect(await rangeRows()).toEqual(ROLE_STAGES.map(({ stage }) => [stage, "No limit", "No limit"]));
+    expect(await app.evaluate<string[]>(`[...document.getElementById("app-settings-round-lowest").options].map((option) => option.textContent)`)).toEqual(["No limit", "Fable", "Opus", "Sonnet", "Haiku"]);
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and a work item's routing can still choose any model for any of its stages.");
+
+    // A lowest above the highest is refused in the dialog, which stays open and sends nothing.
+    await chooseEnd("round", "lowest", "opus");
+    await chooseEnd("round", "highest", "sonnet");
+    await app.click("#app-settings-submit");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-error").textContent`)).toBe('The lowest model of "Review rounds", Opus, stands above its highest, Sonnet.');
+    expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(true);
+    expect(await app.evaluate<boolean>(`document.getElementById("app-settings-submit").disabled`)).toBe(false);
+
+    // A range that leaves the row's default, the Owl Chain's Opus, outside it is refused the same way.
+    await chooseEnd("round", "lowest", "sonnet");
+    await app.click("#app-settings-submit");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-error").textContent`)).toBe('"Review rounds" runs on Opus, outside its range, Sonnet alone: choose its model inside the range, or widen the range.');
+    expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(true);
+    expect([keptRanges(), keptModels()]).toEqual([null, { inspection: "haiku" }]);
+
+    // A range that holds the default it is saved with is kept, and the dialog closes.
+    await chooseModel("round", "sonnet");
+    await chooseEnd("round", "highest", "opus");
+    await app.click("#app-settings-submit");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    expect([keptRanges(), keptModels()]).toEqual([{ round: { lowest: "sonnet", highest: "opus" } }, { round: "sonnet", inspection: "haiku" }]);
+    await openStageModels();
+    expect((await rangeRows())[2]).toEqual(["round", "Sonnet", "Opus"]);
+    expect((await stageRows())[2]?.[1]).toBe("Sonnet");
+    await app.click("#app-settings-cancel");
+    await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Cancel");
   });
 
   it.runIf(process.platform === "darwin")("sends Control+A, Control+E and Control+U for the left arrow, the right arrow and Backspace with the Command key, and nothing else", async () => {

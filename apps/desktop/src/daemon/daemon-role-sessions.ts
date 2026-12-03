@@ -29,6 +29,7 @@ import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
 import { grantOf, verdictOn } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
+import type { StageRangesStore } from "./stage-ranges";
 import { type Workflow, stageFor } from "./workflow";
 import { gitFolderOf, worktreeHead } from "./commit-reads";
 
@@ -85,6 +86,8 @@ export interface RoleSessionsUses {
   ledger: Ledger;
   /** The person's default model of each stage. */
   stageModels: Pick<StageModelsStore, "get">;
+  /** The person's range of each stage. */
+  stageRanges: Pick<StageRangesStore, "get">;
   /** What each chain that waits for its sessions to end asks again at each change of a session. */
   idleWaits: ReadonlySet<() => void>;
   /** The acts of the accounts the role sessions call. */
@@ -169,6 +172,7 @@ export class RoleSessionsSubject {
   private readonly headless: Map<number, HeadlessSession>;
   private readonly ledger: Ledger;
   private readonly stageModels: Pick<StageModelsStore, "get">;
+  private readonly stageRanges: Pick<StageRangesStore, "get">;
   private readonly idleWaits: ReadonlySet<() => void>;
   private readonly accountsSubject: RoleSessionsUses["accountsSubject"];
   private readonly machine: RoleSessionsUses["machine"];
@@ -185,6 +189,7 @@ export class RoleSessionsSubject {
     this.headless = uses.headless;
     this.ledger = uses.ledger;
     this.stageModels = uses.stageModels;
+    this.stageRanges = uses.stageRanges;
     this.idleWaits = uses.idleWaits;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
@@ -469,7 +474,8 @@ export class RoleSessionsSubject {
    * System default's. It is launched on the model the order of precedence
    * gives its stage now (`stage-models.ts#modelFor`): the work item's choice
    * `routed` (`daemon-route.ts#RouteSubject.routedModel`), the person's default of the stage, then the
-   * stage's model in the bundle's workflow, and its entry names that model.
+   * stage's model in the bundle's workflow, each of the last two brought into
+   * the person's range of the stage, and its entry names that model.
    */
   beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, routed: ModelChoice | null, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
@@ -482,10 +488,10 @@ export class RoleSessionsSubject {
     const account = accountId === null ? undefined : this.accounts.account(accountId);
     const accountDir = account?.folder;
     this.accountsSubject.furnish(accountId);
-    // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice.
+    // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice, inside the person's range.
     const workflow = this.workflowNow();
     const stage = workflow === null ? null : stageFor(workflow, role);
-    const launchedOn = modelFor(stage ?? { model: null }, routed, this.stageModels.get(role.stage));
+    const launchedOn = modelFor(stage ?? { model: null }, routed, this.stageModels.get(role.stage), this.stageRanges.get(role.stage));
     const session: HeadlessSession = {
       info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,

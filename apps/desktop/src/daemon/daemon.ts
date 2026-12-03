@@ -9,6 +9,7 @@ import type { WorkItemRoute } from "../shared/protocol-route";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
+import { StageRangesStore } from "./stage-ranges";
 import { type Workflow, loadWorkflow } from "./workflow";
 import { LastLook } from "./last-look";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
@@ -188,6 +189,7 @@ export class Daemon {
   // The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit.
   private readonly clientsSubject: ClientsSubject;
   private readonly stageModels: StageModelsStore;
+  private readonly stageRanges: StageRangesStore;
   // The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as.
   private readonly chainStaged = new Set<number>();
   // The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, before their next stage (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), each by the check that ends its wait or says its line again.
@@ -281,6 +283,7 @@ export class Daemon {
     this.lastLook = new LastLook(options.runDir);
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
     this.stageModels = new StageModelsStore(options.runDir);
+    this.stageRanges = new StageRangesStore(options.runDir);
     this.machine = new MachineSubject(options, {
       store: this.store,
       sessions: this.sessions,
@@ -322,6 +325,7 @@ export class Daemon {
       headless: this.headless,
       ledger: this.ledger,
       stageModels: this.stageModels,
+      stageRanges: this.stageRanges,
       idleWaits: this.idleWaits,
       accountsSubject: this.accountsSubject,
       machine: this.machine,
@@ -341,6 +345,7 @@ export class Daemon {
     this.route = new RouteSubject(options, {
       store: this.store,
       stageModels: this.stageModels,
+      stageRanges: this.stageRanges,
       ledger: this.ledger,
       routeTries: this.routeTries,
       routeHeld: this.routeHeld,

@@ -369,8 +369,11 @@
       /* The Machine dialog: what the daemon read, as a fact, and for each cap its name, its field with "Use the default" beside it, and the default's sentence under them. Under the agent row's sentence, where a session waits, the label "Waiting for the machine" and under it each session that waits: its work item's name, and on the line under it, in the secondary colour, what it waits to run. Under the row of heavy commands, in the same form, the label "Running and waiting" with each heavy command that runs or waits, and the label "What ran" with each command of each repository that ran. */
       #machine-dialog { width: min(560px, 92vw); }
       #machine-reading { font-family: var(--font-fact); }
+      /* The Settings dialog: a stage's row holds its default's menu, "Use the default" and the menus of its range's lowest and highest on one line, so the dialog is wider than the others. */
+      #app-settings-dialog { width: min(600px, 92vw); }
       #app-settings-stages .stage { margin-bottom: var(--space-5); }
       #app-settings-stages label { margin-bottom: 0; }
+      #app-settings-stages .row label { flex: none; align-self: center; }
       #machine-caps .cap { margin-bottom: var(--space-5); }
       #machine-caps label { margin-bottom: 0; }
       #machine-caps input { flex: none; width: 8ch; }
@@ -1220,7 +1223,7 @@
           </span>
         </label>
         <p class="says">What Create does in the "New work item" form with one issue picked. "Ask each time" forgets a remembered choice.</p>
-        <!-- A row for each stage, drawn from the daemon's `stageModels`, and the sentence under them. A daemon that sends none draws neither. -->
+        <!-- A row for each stage, drawn from the daemon's `stageModels`, with the menus of its range where the daemon keeps one, and the sentence under them. A daemon that sends none draws neither. -->
         <div id="app-settings-stages" hidden></div>
         <p id="app-settings-stages-says" class="says" hidden></p>
         <p id="app-settings-error" class="refusal" role="alert"></p>

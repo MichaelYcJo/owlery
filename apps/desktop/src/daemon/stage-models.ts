@@ -3,14 +3,17 @@
 // of its routing, the order of precedence that gives a stage its model, which
 // the daemon's launch and a pane's chain command both call (docs/iadd.md, A
 // workflow as data), and the record of the models the stages ran on, which a
-// recommendation at routing cites. Nothing here knows the `Daemon` class, and
-// the chain command reads the same files from the run folder its environment
+// recommendation at routing cites. The person's range of a stage bounds the
+// model the order gives it short of the work item's choice
+// (../shared/stage-ranges). Nothing here knows the `Daemon` class, and the
+// chain command reads the same files from the run folder its environment
 // names.
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { ROLE_STAGES, type RoleStage } from "../shared/protocol-roles";
 import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { type StageRange, nearestEnd } from "../shared/stage-ranges";
 import { ROUTING_FILE } from "./decision-record";
 import { chosenModels, routeRows } from "./routing-declaration";
 import { type Stage, type Workflow, stageFor } from "./workflow";
@@ -35,19 +38,22 @@ export function noChoiceSays(model: unknown): string {
 /** The file of the run folder the person's defaults stand in. */
 export const STAGE_MODELS_FILE = "stage-models.json";
 
-/** Where a stage's model came from: the work item's `Models` row, the person's default, the stage's model in its workflow or module file, or the CLI's own default. */
-export type Rung = "routing" | "person" | "workflow" | "cli";
+/** Where a stage's model came from: the work item's `Models` row, the person's default, the stage's model in its workflow or module file, the CLI's own default, or the nearest end of the person's range of the stage, which one of the three before it gave outside the range. */
+export type Rung = "routing" | "person" | "workflow" | "cli" | "range";
 
 /**
  * The model a stage runs on: the work item's choice `routed`, then the
  * person's default `personal`, then the stage's `model`, then null, the
- * CLI's own default, with the rung it came from.
+ * CLI's own default, with the rung it came from. Where one of the last three
+ * stands outside the person's `range` of the stage, the stage runs on the
+ * range's nearest end instead (`shared/stage-ranges.ts#nearestEnd`), and the
+ * rung is `range`. No range moves the work item's choice.
  */
-export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null, personal: ModelChoice | null): { model: string | null; from: Rung } {
+export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null, personal: ModelChoice | null, range: StageRange | null): { model: string | null; from: Rung } {
   if (routed !== null) return { model: routed, from: "routing" };
-  if (personal !== null) return { model: personal, from: "person" };
-  if (stage.model !== null) return { model: stage.model, from: "workflow" };
-  return { model: null, from: "cli" };
+  const given: { model: string | null; from: Rung } = personal !== null ? { model: personal, from: "person" } : stage.model !== null ? { model: stage.model, from: "workflow" } : { model: null, from: "cli" };
+  const end = nearestEnd(given.model, range);
+  return end === null ? given : { model: end, from: "range" };
 }
 
 /**
@@ -100,9 +106,14 @@ export class StageModelsStore {
   }
 }
 
-/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, and the stage's model in `workflow`, or null where no workflow was read. */
-export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null): StageModels {
-  return { stages: ROLE_STAGES.map((pair) => ({ pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model })) };
+/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, the stage's model in `workflow`, or null where no workflow was read, and each end of the person's range from `ranges`, null where that side is open. */
+export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null, ranges: (stage: StageName) => StageRange | null): StageModels {
+  return {
+    stages: ROLE_STAGES.map((pair) => {
+      const range = ranges(pair.stage);
+      return { pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model, lowest: range?.lowest ?? null, highest: range?.highest ?? null };
+    }),
+  };
 }
 
 /** One pair of `ROLE_STAGES` with the model it runs on now and the rung that came from, as `modelFor` gives them, which a pane's `models` prints and the judgment of a route is given. */
@@ -113,9 +124,9 @@ export interface StageInForce {
   from: Rung;
 }
 
-/** Each pair of `ROLE_STAGES` in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, and the stage's model in `workflow`, which is none where no workflow was read. */
-export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null): StageInForce[] {
-  return ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage)) }));
+/** Each pair of `ROLE_STAGES` in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, the stage's model in `workflow`, which is none where no workflow was read, and the range `ranges` gives. */
+export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null, ranges: (stage: StageName) => StageRange | null): StageInForce[] {
+  return ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage), ranges(pair.stage)) }));
 }
 
 /**
