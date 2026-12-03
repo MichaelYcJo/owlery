@@ -375,19 +375,19 @@ describe("summaryControls", () => {
   it("makes answering the first work item that waits on a question or a pane that waits the main control, with the inbox beside it and a hint that names the question, past a line before it that waits for another reason", () => {
     const answer = (opens: number) => ({ main: { label: "Answer the first question", opens }, second: { label: "Open the inbox", opens: "inbox" }, hint: "Enter opens the first question." });
     expect(summaryControls([change(4, "finished"), change(7, "waiting", { questions: [ASKED] }), change(9, "waiting", { questions: [ASKED] })])).toEqual(answer(7));
-    expect(summaryControls([change(3, "waiting", { inspection: LAPSED }), change(7, "waiting", { questions: [ASKED] })])).toEqual(answer(7));
+    expect(summaryControls([change(3, "lapsed", { inspection: LAPSED }), change(7, "waiting", { questions: [ASKED] })])).toEqual(answer(7));
     expect(summaryControls([change(3, "waiting", { chain: STOPPED }), change(8, "waiting", { questions: [ASKED] })])).toEqual(answer(8));
-    expect(summaryControls([change(3, "waiting", { inspection: LAPSED }), change(9, "waiting", {}, session(5, { workItemId: 9, state: "waiting" }))])).toEqual(answer(9));
+    expect(summaryControls([change(3, "lapsed", { inspection: LAPSED }), change(9, "waiting", {}, session(5, { workItemId: 9, state: "waiting" }))])).toEqual(answer(9));
   });
 
   it("opens the first work item that waits for another reason, a lapsed inspection, a stopped chain or a failed check, saying so, where none waits on a question, a call or a pane, with the inbox beside it", () => {
     const first = (opens: number) => ({ main: { label: "Open the first that needs you", opens }, second: { label: "Open the inbox", opens: "inbox" }, hint: "Enter opens the first that needs you." });
-    expect(summaryControls([change(4, "finished"), change(3, "waiting", { inspection: LAPSED }), change(5, "waiting", { chain: STOPPED })])).toEqual(first(3));
+    expect(summaryControls([change(4, "finished"), change(3, "lapsed", { inspection: LAPSED }), change(5, "waiting", { chain: STOPPED })])).toEqual(first(3));
     expect(summaryControls([change(5, "waiting", { chain: STOPPED })])).toEqual(first(5));
     const failed: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: "3f2a9c1", pushed: "3f2a9c1", checks: "failed", list: [{ name: "inspection", state: "failed", link: null }], listCount: 1, readAt: 10, failure: null };
     expect(summaryControls([change(4, "working"), change(2, "waiting", { pullRequest: failed })])).toEqual(first(2));
     // A pane that finished is no pane that waits.
-    expect(summaryControls([change(6, "waiting", { inspection: LAPSED }, session(5, { workItemId: 6, state: "finished" }))])).toEqual(first(6));
+    expect(summaryControls([change(6, "lapsed", { inspection: LAPSED }, session(5, { workItemId: 6, state: "finished" }))])).toEqual(first(6));
   });
 
   it("makes the inbox the main control and the only one where no changed work item waits, or none changed", () => {
