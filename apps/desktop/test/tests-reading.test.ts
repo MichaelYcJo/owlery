@@ -58,6 +58,8 @@ describe("the test files that read given paths", () => {
       "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
       "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts"],
       "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts"],
+      // A path under a place a case reads whole, which `WALK_READERS` gives that case.
+      "apps/desktop/src/shared/protocol.ts": ["apps/desktop/test/file-sizes.test.ts", "apps/desktop/test/citations.test.ts"],
     };
     // One process reads every path's readers, and starts no vitest.
     const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(Object.fromEntries(${JSON.stringify(Object.keys(expected))}.map((path) => [path, readersReached([path], { top: ${JSON.stringify(TOP)} })]))));\n`;
