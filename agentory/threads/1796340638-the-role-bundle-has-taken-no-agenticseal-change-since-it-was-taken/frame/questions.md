@@ -7,6 +7,7 @@ The issues left these judgments open, and the tree or a probe answered each. Non
 - Whether the daemon's range read still owes #508's bound of a hunk: `frame/design.md` *Grounding*, fact 8.
 - Whether the `recurs:` half of #542's rules is still owed: `frame/design.md` *Grounding*, fact 5.
 - Who reads a finding's `kind:` in Owlery: `frame/plan.md` *Alternatives considered*, the row of the fold's prompt.
+- How the agent refactor of 0.50.1 and 0.50.2 is ported into the daemon, which the owner raised on 2026-12-04, and whether a run comparing the roles before and after the port is in scope: `frame/design.md` *Porting the agent refactor of 0.50.1 and 0.50.2*.
 - Whether a change is taken, held, filed or left: `frame/design.md` *The changes weighed*, one row per commit.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
