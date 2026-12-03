@@ -231,8 +231,15 @@ export function builders(block: Block): string[] {
   return said === undefined ? [] : said.value.split(BUILDERS_JOIN);
 }
 
-/** The broad gate's run, as `pr-check/lib/fields.py#RUN_BLOCK` spells it. */
-export const RUN_BLOCK = kind("run", [["run:", spec(`(?<commit>${COMMIT}) against (?<base>${COMMIT})`, "one", "a run is `<tree> against <base commit>`, each a commit's SHA")]]);
+/** A release's version as a run block's `plugin:` line names AgenticSeal's: three whole numbers joined by `.`, none opening with a 0 but 0 itself. */
+const RELEASE_NUMBER = "(?:0|[1-9][0-9]*)";
+const RELEASE = `${RELEASE_NUMBER}\\.${RELEASE_NUMBER}\\.${RELEASE_NUMBER}`;
+
+/** The broad gate's run, as `pr-check/lib/fields.py#RUN_BLOCK` spells it: its tree against its base, and at most one `plugin:` line that AgenticSeal 0.50.0's gate writes. */
+export const RUN_BLOCK = kind("run", [
+  ["run:", spec(`(?<commit>${COMMIT}) against (?<base>${COMMIT})`, "one", "a run is `<tree> against <base commit>`, each a commit's SHA")],
+  ["plugin:", spec(`(?<version>${RELEASE})`, "at most one", "it is a release's version, three whole numbers in digits joined by `.`, each `0` or a run of digits that does not open with `0`, such as `1.2.3`: no `v`, no suffix")],
+]);
 
 /** A decision made for a work item without asking the person, with at most one `heavy:` line, why the decision is costly to undo. */
 export const DECISION_BLOCK = kind(

@@ -98,6 +98,7 @@ RULES = "rules:"
 WORKFLOW = "workflow:"
 INSPECTOR = "inspector:"
 RUN = "run:"
+PLUGIN = "plugin:"
 
 # The inspector's three verdict words.
 CLEARED = "cleared"
@@ -310,6 +311,13 @@ VERDICT_BLOCK = Kind(
         ),
     },
 )
+
+# A run block's `plugin:` line names the release of AgenticSeal whose gate took
+# the run, which that release's gate writes where the copy that ran is not the
+# gated tree's own, in the spelling of AgenticSeal 0.50.0's `lib/fields.py`.
+# This check reads no more of it than its shape (issue #734).
+RELEASE_NUMBER = r"(?:0|[1-9][0-9]*)"
+RELEASE = rf"{RELEASE_NUMBER}\.{RELEASE_NUMBER}\.{RELEASE_NUMBER}"
 RUN_BLOCK = Kind(
     "run",
     {
@@ -317,6 +325,13 @@ RUN_BLOCK = Kind(
             rf"(?P<commit>{COMMIT}) against (?P<base>{COMMIT})",
             ONE,
             "a run is `<tree> against <base commit>`, each a commit's SHA",
+        ),
+        PLUGIN: Spec(
+            rf"(?P<version>{RELEASE})",
+            AT_MOST_ONE,
+            "it is a release's version, three whole numbers in digits joined "
+            "by `.`, each `0` or a run of digits that does not open with `0`, "
+            "such as `1.2.3`: no `v`, no suffix",
         ),
     },
 )
