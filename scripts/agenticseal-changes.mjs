@@ -123,12 +123,8 @@ function takenTexts(file) {
   return texts;
 }
 
-/** Whether release `a` comes before release `b`, each `X.Y.Z`. */
-function precedes(/** @type {string} */ a, /** @type {string} */ b) {
-  const [x, y] = [a, b].map((release) => release.split(".").map(Number));
-  for (let at = 0; at < 3; at += 1) if (/** @type {number[]} */ (x)[at] !== /** @type {number[]} */ (y)[at]) return /** @type {number} */ (/** @type {number[]} */ (x)[at]) < /** @type {number} */ (/** @type {number[]} */ (y)[at]);
-  return false;
-}
+/** Below 0 where release `a` comes before release `b`, each `X.Y.Z`, above 0 where it comes after, and 0 for the same release: each number is read as a number. */
+const compare = (/** @type {string} */ a, /** @type {string} */ b) => a.localeCompare(b, "en", { numeric: true });
 
 /** The run of git with `args` in the clone at `repo`, or a `Refusal` that names the call where git did not start. Each call reads, and none takes a lock or writes. */
 function started(/** @type {string} */ repo, /** @type {string[]} */ args) {
@@ -257,7 +253,7 @@ export function changesList(repo, to, record) {
   if (!existsSync(repo) || !statSync(repo).isDirectory()) throw new Refusal([`--repo ${repo} is no folder.`]);
   const ran = started(repo, ["rev-parse", "--git-dir"]);
   if (ran.status !== 0) throw new Refusal([`--repo ${repo} is no git repository: ${ran.stderr.trim().split("\n").join(" ")}`]);
-  const releases = [...new Set(texts.map(({ release }) => release))].sort((a, b) => (precedes(a, b) ? -1 : precedes(b, a) ? 1 : 0));
+  const releases = [...new Set(texts.map(({ release }) => release))].sort(compare);
   /** @type {string[]} */
   const refused = [];
   if (!holdsTag(repo, `v${to}`)) refused.push(`The clone holds no tag v${to}, the release --to names.`);
@@ -277,7 +273,8 @@ export function changesList(repo, to, record) {
 
   /** @type {Map<string, Commit[]>} */
   const logs = new Map();
-  for (const release of releases) if (precedes(release, to)) logs.set(release, commitsBetween(repo, `v${release}`, `v${to}`));
+  // A text recorded at --to or after it has nothing to weigh, and where the earliest release is such a one, the section of added files has no range to read.
+  for (const release of releases) if (compare(release, to) < 0) logs.set(release, commitsBetween(repo, `v${release}`, `v${to}`));
   const reached = new Set(texts.flatMap(({ from }) => from));
   const out = [`# The AgenticSeal changes up to ${to} that the role bundle's taken texts have not weighed`, ""];
   for (const { text, from, release } of texts) {

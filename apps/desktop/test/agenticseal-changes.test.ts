@@ -9,7 +9,8 @@
 // dated before it, a removal with no rename and one with a file added in its
 // folder, a path removed that comes back, a commit that changes two paths of
 // one text, a file added that no text records, and a merge that changes a
-// text's path and adds a file in the merge alone. The tag `v1.3.0` follows.
+// text's path and adds a file in the merge alone. The tags `v1.3.0` and
+// `v1.10.0` follow, each a commit further on.
 // The stand-in's own configuration turns git's rename detection off, as a
 // person's may, so the command's own detection is what follows a rename.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -109,12 +110,15 @@ function built() {
   write(repo, "templates/later.md", body("templates/later.md, changed"));
   commitOn(repo, 12, "the later template changes");
   git(repo, "tag", "v1.3.0");
+  write(repo, "templates/later.md", body("templates/later.md, changed again"));
+  const tenth = commitOn(repo, 13, "the later template changes again");
+  git(repo, "tag", "v1.10.0");
   git(repo, "config", "diff.renames", "false");
   const top = join(base, "owlery");
   mkdirSync(join(top, "scripts"), { recursive: true });
   copyFileSync(COMMAND, join(top, "scripts", "agenticseal-changes.mjs"));
   write(top, RECORD, `${JSON.stringify(TAKEN, null, 2)}\n`);
-  return { base, repo, top, hashes: { changed, moved, after, removed, two, split, side } };
+  return { base, repo, top, hashes: { changed, moved, after, removed, two, split, side, tenth } };
 }
 
 /** Merges `branch` into the branch checked out with a merge commit of its own, at noon of day `day` of January 2026. */
@@ -247,6 +251,13 @@ describe("the list of the changes the taken texts have not weighed", () => {
     expect(changes(copy.top, ["--to", "v1.2.0", "--repo", copy.repo], copy.base)).toEqual({ status: 0, stdout: listUpTo120(copy.hashes), stderr: "" });
   });
 
+  it("reads each number of a release as a number, so 1.3.0 comes before 1.10.0 (S5 and S8)", async () => {
+    const copy = await stand.copy(cleanups);
+    const ran = changes(copy.top, ["--repo", copy.repo, "--to", "1.10.0"], copy.base);
+    expect([ran.status, ran.stderr]).toEqual([0, ""]);
+    expect(ran.stdout).toContain(`## templates/later.md\n\nWeighed up to 1.3.0, from \`templates/later.md\`.\n\n- \`${copy.hashes.tenth}\` 2026-01-13, \`templates/later.md\` changed: the later template changes again\n\n`);
+  });
+
   it("writes nothing in the clone or the tree, so two runs at once print the same list and leave both as they stood (S12)", async () => {
     const copy = await stand.copy(cleanups);
     const refs = git(copy.repo, "for-each-ref");
@@ -295,11 +306,13 @@ describe("the command's refusals", () => {
   it("names each missing tag, of --to and of a recorded release, and each recorded path its release's tag does not hold, one line each (S10)", async () => {
     const copy = await stand.copy(cleanups);
     expect(refusal(copy.top, ["--repo", copy.repo, "--to", "9.9.9"], copy.base)).toBe("The clone holds no tag v9.9.9, the release --to names.\n");
-    write(copy.top, RECORD, JSON.stringify({ ...TAKEN, taken: { ...TAKEN.taken, "agents/a.md": { from: ["agents/a.md"], release: "1.0.5" }, "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.5" }, "templates/t.md": { from: ["templates/t.md", "templates/nope.md"], release: "1.2.0" } } }));
+    // The text first by its path records the later of the two missing releases, and the lines follow the releases.
+    write(copy.top, RECORD, JSON.stringify({ ...TAKEN, taken: { ...TAKEN.taken, "agents/a.md": { from: ["agents/a.md"], release: "1.0.7" }, "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.5" }, "docs/forms/kept.md": { from: ["docs/forms/gone.md"], release: "1.0.5" }, "templates/t.md": { from: ["templates/t.md", "templates/nope.md"], release: "1.2.0" } } }));
     expect(refusal(copy.top, ["--repo", copy.repo, "--to", "9.9.9"], copy.base)).toBe(
       [
         "The clone holds no tag v9.9.9, the release --to names.",
-        `The clone holds no tag v1.0.5, the release ${RECORD} records for \`agents/a.md\` and \`agents/renamed.md\`.`,
+        `The clone holds no tag v1.0.5, the release ${RECORD} records for \`agents/renamed.md\` and \`docs/forms/kept.md\`.`,
+        `The clone holds no tag v1.0.7, the release ${RECORD} records for \`agents/a.md\`.`,
         `${RECORD} takes templates/t.md from \`templates/nope.md\`, which the tag v1.2.0 does not hold.`,
         "",
       ].join("\n"),
