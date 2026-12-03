@@ -84,4 +84,5 @@ What each other work item had framed is as `frame/design.md` *Grounding* read it
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | What did the orchestrator's reading of the frame against #347 propose before the first crafter spawn? 2 proposals: 2 agree, 0 agree with a change, 0 reject. P1 took the frame's first candidate, a round's and the inspection's prompt naming the workflow files the branch changed (*Scope* item 9, H8); P2 restated the row of *Overlap with the release* for #699 and #487 on their committed frame. Folded at `2eb92521`. The frame's split stands as #756, in the milestone `release: 0.4.0`; its other candidates as #757 to #760, and the check's title on #352. | The frame at `85b87482` | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*; this repository's `CLAUDE.md` *Framing and research* |
+| 2026-12-04 | Does the pull request close #347, whose third Done-when line this frame splits? Yes, `Closes #347`: #756's body takes over the prompt part of that line, and a comment on #347 says so, so every line left to #347 is this work item's. | #347's Done when; #756's body; the framer's answer to the reading | `docs/roadmap.md` *Releases and the tracker* |
