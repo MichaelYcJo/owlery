@@ -75,6 +75,8 @@ check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pul
 **테스트는 폴더에 쓰는 프로세스가 모두 끝난 뒤에 그 폴더를 지우고, 지우기는 한 번만 합니다.** 데몬을 띄운 테스트는 데몬의 폴더를 읽거나 지우기 전에 데몬을 닫습니다. `traced`가 짚는 폴더도 그 가운데 하나이고, 닫기는 데몬이 띄운 git과 `gh`가 끝나기를 기다립니다. 닫기는 칸의 프로세스에 신호를 보낼 뿐 기다리지 않으므로, 칸이 폴더에 쓰는 테스트는 그 프로세스가 사라진 것을 기다린 뒤 폴더를 지웁니다. `apps/desktop/test/remove-folder.ts#removeFolder`는 폴더의 경로를 적어 두고 `rmSync` 한 번으로 폴더를 지우며, 지우는 사이에 폴더에 파일이 들어왔으면 지운 뒤에 남았고 지우기 전에는 없던 경로를 하나하나 짚으며 예외를 던집니다. 그래서 실패는 테스트가 기다리지 않은 쓰기 주체를 짚고, 두 번째 시도가 그것을 덮지 않습니다.
 check: apps/desktop/test/remove-folder.test.ts
 
+**페이지가 스스로 다시 불러오게 하는 테스트는 `apps/desktop/test/built-app.ts#BuiltApp`의 다시 불러오기로 하고, 그것은 새 페이지가 다 불러와진 뒤에 돌아옵니다. 어떤 테스트도 청하지 않은 이동을 만난 디버깅 포트 호출은 그 호출을 짚으며 실패합니다.** 페이지가 이동을 시작할 때 아직 답을 받지 못한 호출에 포트는 `Inspected target navigated or closed`로 답합니다. 그래서 evaluate로 `location.reload()`를 부른 바로 뒤에 보낸 폴링은 페이지가 느리면 실패합니다. 2026-12-02에 메인 스레드를 20배 느리게 한 페이지에서 그 순서는 40번에 14번 실패했고, `Page.reload`로 보낸 다시 불러오기는 한 번도 실패하지 않았습니다(이슈 #636).
+
 ## 예산
 
 **레이어마다 파일 하나의 예산이 있고 그 값은 `apps/desktop/scripts/layers.mjs`의 `BUDGET_MS`이며, 실행마다 그것을 넘긴 파일을 알릴 뿐 아무것도 막지 않습니다.** 시간 보고기 `apps/desktop/scripts/test-times.mjs`는 실행이 끝나면 레이어마다 파일 수, 파일 시간의 합, 가장 긴 파일을 찍고, 레이어의 예산을 넘긴 파일마다 한 줄을 찍습니다. 같은 내용을 `OWLERY_TEST_TIMES`가 가리키는 파일에 JSON으로 쓰고, GitHub에서는 표를 단계 요약(step summary)에, 그런 파일마다 경고 주석 하나를 씁니다. 실행의 종료 코드는 바꾸지 않습니다. 시간은 두 번 같지 않기 때문입니다. 부하 아래에서 다섯 배 걸린 테스트도 실행이 원인을 보여 주기 전까지는 결함이 아닙니다([docs/roadmap.ko.md *릴리스와 트래커*](roadmap.ko.md#릴리스와-트래커)). 명령줄에 `--reporter`를 준 실행은 시간 보고기를 대신하므로 보고를 찍지 않습니다. 전체 실행이 예산을 넘겼다고 알린 파일마다 orchestrator가 이슈를 엽니다.
