@@ -183,9 +183,9 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(await deltaStrong()).toBe(true);
     await app.click("#nav-inbox");
     await app.until(`document.querySelectorAll("#inbox-lines button[data-work-item]").length === 4`, "the four lines of the inbox");
-    // The parked work item waits for the person, so its line stands first, under the group's head, and says its first question. The cleared one has finished.
+    // The parked work item waits for the person, so its line stands first, under the group's head, and says its first question. The cleared one stands under "Cleared".
     expect(await texts("#inbox-lines button[data-work-item] .first .title")).toEqual(["Beta", "Delta", "Alpha", "Gamma"]);
-    expect(await text("#inbox-summary")).toBe("1 needs you, 1 finished");
+    expect(await text("#inbox-summary")).toBe("1 needs you, 1 cleared");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .says`)).toBe("Which base does the branch merge into? (and 1 more question)");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .decided`)).toBe("");
     // Two decisions of the first stand as made, and the look holds one of them. The mark says it as a count, and its whole words to a pointer; a line with no mark says nothing to one.
@@ -194,8 +194,9 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(await text(`#inbox-lines button[data-work-item="3"] .second .decided`)).toBe("");
     expect(await titleOf(`#inbox-lines button[data-work-item="3"] .second .decided`)).toBeNull();
 
-    // The filter's last choice leaves the work item with a decision the person may still act on.
-    expect(await texts("#inbox-screen select option")).toEqual(["All", "Needs you", "Working", "Finished", "Asleep", "Decided without asking"]);
+    // The filter offers the six states' headings, and its last choice leaves the work item with a decision the person may still act on. The bell's choice stands among the options hidden, for the control to show while the bell's press has chosen it.
+    expect(await texts("#inbox-screen select option:not([hidden])")).toEqual(["All", "Needs you", "Inspection lapsed", "Working", "Cleared", "Finished", "Asleep", "Decided without asking"]);
+    expect(await texts("#inbox-screen select option[hidden]")).toEqual(["Needs you and Inspection lapsed"]);
     await app.evaluate(`(() => { const filter = document.querySelector("#inbox-screen select"); filter.value = "decided"; filter.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await app.until(`document.querySelectorAll("#inbox-lines button[data-work-item]").length === 1`, "the one line the filter leaves");
     expect(await texts("#inbox-lines button[data-work-item] .first .title")).toEqual(["Alpha"]);
@@ -281,7 +282,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     // Once answered, the line no longer waits and says its question no more, and the first's mark counts the decision not yet seen and the reversal that waits for a stage.
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false`, "the inbox");
-    expect(await text("#inbox-summary")).toBe("1 finished");
+    expect(await text("#inbox-summary")).toBe("1 cleared");
     expect(await text(`#inbox-lines button[data-work-item="2"] .second .says`)).not.toContain("Which base");
     expect(await text(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decided, 1 reversed");
     expect(await titleOf(`#inbox-lines button[data-work-item="1"] .second .decided`)).toBe("1 decision without asking, 1 reversed");

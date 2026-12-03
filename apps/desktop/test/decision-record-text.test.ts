@@ -4,7 +4,7 @@
 // with: `decisions.md` of its directory. The cases read a record, write each
 // change of one, and write the questions a step puts into the batch.
 import { describe, expect, it } from "vitest";
-import { owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
 import { routeRows, routeUnread } from "../src/daemon/routing-declaration";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -498,6 +498,18 @@ describe("the writer of a work item's record", () => {
     const after = withStep(`${next}\n`, { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: null });
     expect(readDecisionRecord(after).steps.map(({ id, by, state }) => [id, by, state])).toEqual([[7, "orchestrator", "left"], [8, null, "left"]]);
     expect(() => withStep(RECORD, { does: LOOK_DOES, how: "", grounds: LOOK_GROUNDS, by: null })).toThrow("does not read whole as `how: <value>`");
+  });
+
+  it("takes a decision or a step it appended back out, to the text it stood in before, and leaves every other block as it stands (#538 round 1, finding 1)", () => {
+    const decision = { kind: "scope" as const, decided: "Y.", grounds: "Z." };
+    const withOne = withDecision(RECORD, decision);
+    expect(withoutBlock(withOne, "decision", readDecisionRecord(withOne).decisions.at(-1)?.id ?? 0)).toBe(RECORD);
+    const next = withStep(RECORD, { does: LOOK_DOES, how: LOOK_HOW, grounds: LOOK_GROUNDS, by: "orchestrator" });
+    expect(withoutBlock(next, "step", 7)).toBe(RECORD);
+    const two = withDecision(withOne, decision);
+    const firstId = readDecisionRecord(withOne).decisions.at(-1)?.id ?? 0;
+    expect(readDecisionRecord(withoutBlock(two, "decision", firstId)).decisions.map(({ id }) => id)).toEqual([...readDecisionRecord(RECORD).decisions.map(({ id }) => id), firstId + 1]);
+    expect(() => withoutBlock(RECORD, "decision", 99)).toThrow("the record holds no");
   });
 
   it("marks a step left as taken: the state's line changes and every other line is the same, and it refuses an id that names no step and a step taken already, in the words the window shows", () => {

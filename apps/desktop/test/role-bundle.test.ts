@@ -16,9 +16,10 @@ import { PLUGIN_NAME, roleDocuments, toolsOf } from "../src/daemon/adapters/clau
 import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { settlementOf } from "../src/daemon/chain/settlement";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
-import { FOLD_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK } from "../src/daemon/record-blocks";
+import { FOLD_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK } from "../src/daemon/record-blocks";
 import { MARKER } from "../src/shared/protocol-repository";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
@@ -651,16 +652,16 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its four judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, what a no buys for the stop it costs, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its five judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
-    for (const named of ["You write no file and run no command", "Your prompt asks one of four judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
+    for (const named of ["You write no file and run no command", "Your prompt asks one of five judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
     // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
       "which of four routes a work item the person left to it takes",
       "The route it judges is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
       "The route you judge is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
-      "**The four forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
+      "**The five forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
       "The person left you four routes, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
       "A route with no inspection, `review` or `direct`, ends at the branch: Owlery opens a pull request only at a cleared head and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check.",
@@ -672,12 +673,20 @@ describe("the role bundle", () => {
       // "That another part or another program reads" binds a behaviour and data as it binds a contract, and what only the repository's tests read is the third ground's (round 1's finding 2).
       "Where a wrong result breaks something that another part or another program reads, whether a behaviour, data or a contract, such as a protocol, a record form, a check, a hook, a permission, a role's grant, a migration or a rule of the policy documents, choose the whole Owl Chain.",
       "Where nothing but the repository's own tests reads the behaviour or the data a wrong result breaks, this ground chooses no route, and the third ground weighs the work.",
-      "grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads;",
+      "grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`, and the cost of the two latest work items, $0.60 and $0.45, shows one pass held a change of this size.",
       "**How large and how well specified the work is.**",
       "Choose `direct` only where the first two grounds both point to it.",
       "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
       "Where the person delegated the merge to Owlery, they said they will not look before it lands, and a route with no inspection holds the merge for their look.",
       "Where you cannot tell, choose the whole Owl Chain",
+      // What makes an earlier work item of the same kind is the files its `must` findings name against the files of the change, and where the files cannot be told the last rule stands (issue #673).
+      "No earlier work item of the same kind whose records stand had a round find a `must` finding. An earlier work item is of the same kind where a `must` finding of one of its rounds names, on a `location:` line of the finding or of its close block, a file that the change you judge changes or, where nothing is built, a file that the issue names as its change.",
+      "A `must` finding that names no such file is of another kind and does not rule out the inspection alone.",
+      "Your `grounds:` line names the earlier work item by its directory and the file it shares with the change, or says that no earlier `must` finding shares a file with it.",
+      "Where you cannot tell which files the change changes, this condition does not hold on a guess: the rule below, *Where you cannot tell*, stands.",
+      // The prompt hands the agent the list the condition reads (phase 2 of #673).
+      "The prompt lists each earlier work item that holds a `must` finding with the files its findings name: read that list for the findings, and open a record only to read a finding's text.",
+      "Where the prompt says Owlery read none of the records, you cannot tell, and the rule below stands.",
       "Your `grounds:` line names the ground that decided it",
       "Under `direct`, your `look:` line names what the person looks at and how, on one line, and Owlery leaves it to the person as a step of the work item, which they mark taken.",
       "A judgment of the inspection alone or of `direct` made before the build is made again on the built diff.",
@@ -700,7 +709,7 @@ describe("the role bundle", () => {
       "`decided:`",
       "`grounds:`",
     ]) expect(definition, named).toContain(named);
-    // A finding located in the work item's records alone holds none of the first four signals, and a `no` argues for the stop it costs (issue #236).
+    // A finding located in the work item's records alone holds none of the first four signals (issue #236), and a `no` ends the rounds in the settlement and stops nothing (#538).
     const flat = definition.replace(/\s+/gu, " ");
     for (const said of [
       "**A finding located in the work item's records alone counts toward none of the first four signals.**",
@@ -711,25 +720,33 @@ describe("the role bundle", () => {
       "The last signal, a finding closed `rejected` and raised again, holds for every finding, wherever it is located.",
       "A finding in the records corrects text of the records, and the fix pass that closes it reads the work item's records whole and corrects the fact at every place that states it (`skills/implement/fix-pass.md` *The narrow set, then the read of the range*).",
       "The Owl Chain's ceiling of rounds bounds such findings as well, where the daemon runs the chain and in a pane.",
-      "A stop is the most expensive step of the chain, as `skills/core/SKILL.md` *Asking a person is the most expensive step* says: it costs the person's attention, and while nobody watches it costs the hours until somebody does.",
-      "So a `no` argues for its stop by what it buys: the person's decision at the stop, which no fix pass makes, such as a reframe, a split of the work, dropping the work or a fix by hand, and the rounds that a chain which does not converge would spend before anything else stops it.",
+      "**A `yes` starts the fix pass, and a `no` ends the rounds in your settlement.** The daemon records either as a decision made without asking, and neither stops the chain.",
       "The `grounds:` line of a `no` names the signal that holds and the findings that hold it.",
-      "A reopen or a regression located in the work item's records alone buys no such decision, since the person's next start would only run the same fix pass.",
-      "That is why such a finding counts toward none of the first four signals above, and the chain goes on.",
+      "A reopen or a regression located in the work item's records alone is no ground for ending the rounds, since the next fix pass corrects the records at every place that states the fact.",
+      "That is why such a finding counts toward none of the first four signals above.",
       // A question is read against the repository's own policy root, which `config.json` may name (issue #463).
       "the repository's policy documents in its policy root, the folder that file's `Policy root` names, or `docs/` where it names none;",
     ]) expect(flat, said).toContain(said);
     expect(flat).not.toContain("the repository's policy documents under `docs/`");
+    for (const gone of ["a `no` stops the chain for the person", "So a `no` argues for its stop", "one of four judgments"]) expect(flat, gone).not.toContain(gone);
     for (const ruling of ["answered", "default", "scope", "chosen", "step"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
     // The words of a ruling are the ones the daemon's reader takes, and each example of a ruling reads as it takes it (#55, scenario 13).
-    expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step)");
-    const rulings = [...definition.matchAll(/```iadd\n(rules:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step|defer)");
+    const written = [...definition.matchAll(/```iadd\n(rules:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    const rulings = written.filter((block) => !block.includes("rules: 1 defer"));
     expect(rulingsOf(rulings.join("\n"), rulings.length).map(({ is }) => is)).toEqual(["answered", "chosen", "step"]);
     expect(rulingsOf(rulings.join("\n"), rulings.length)[1]).toMatchObject({ heavy: expect.stringContaining("") });
+    // An inspector's question past the ceiling of rulings may be carried to the person with `defer`, which the reader takes only where the prompt offers it (#538 H3).
+    const deferred = written.find((block) => block.includes("rules: 1 defer"));
+    expect(deferred, "the form of a defer").toBeDefined();
+    expect(rulingsOf(deferred ?? "", 1, true).map(({ is }) => is)).toEqual(["defer"]);
+    expect(flat).toContain("the ruling on an inspector's question may also be `defer`");
+    expect(readFileSync(join(BUNDLE, "agents", "inspector.md"), "utf8").replace(/\s+/gu, " ")).toContain("A question the orchestrator carried to the person ends your questions.");
     for (const gone of ["- `park`: ", "rules: 2 park", "parks a work item"]) expect(definition, gone).not.toContain(gone);
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
-    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the four judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the five judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("and the settlement of a round's open findings once the rounds end, and whether a round's open findings change the design of a work item a framer framed, which the daemon alone asks, in the chain it runs.");
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
@@ -742,6 +759,30 @@ describe("the role bundle", () => {
     expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values beside the step:");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
+  });
+
+  it("holds the orchestrator's rule of the settlement and its form, whose example reads as the daemon's reader takes it, and the inspector's rule that a finding carried to the person is no ground for `undecided` (#538 scenario 11)", () => {
+    const definition = read("agents/orchestrator.md");
+    const flat = definition.replace(/\s+/gu, " ");
+    for (const said of [
+      "how a round's open findings are settled once the rounds end",
+      "The settlement is one block for each open finding your prompt names, in any order, whose first line holds the finding's number and one of the values your prompt offers, `fix`, `reject` or `defer`:",
+      "Owlery refuses a finding your prompt does not name as open, a finding named twice, an open finding no block names, another value, and a value your prompt does not offer.",
+      "**A round's open findings are settled from the code and the policy, by what each one more fix costs.**",
+      "After a round past the ceiling it offers `defer` alone, since no round after it would read a fix or a rejection.",
+      "- `fix`: the code or a policy says what holds, and one more fix pass can make it hold.",
+      "- `reject`: the finding does not hold, since the code or a policy says otherwise or its evidence does not show what it claims.",
+      "- `defer`: neither the code nor a policy settles the finding, so it is the person's to decide.",
+      "Weigh each `fix` against what your prompt says the work item's stages have cost so far.",
+      "Defer only what no source settles",
+      "No pane asks the settlement: there a `no` and the ceiling of rounds stop the chain for the person's word.",
+    ]) expect(flat, said).toContain(said);
+    expect([...SETTLEMENT_BLOCK.keys.keys()]).toEqual(["settles:", "grounds:"]);
+    const blocks = [...definition.matchAll(/```iadd\n(settles:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    expect(settlementOf(blocks.join("\n"), [2], ["fix", "reject", "defer"]).map(({ finding, settles }) => [finding, settles])).toEqual([[2, "defer"]]);
+    const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");
+    expect(inspector).toContain("**A finding the orchestrator carried to the person is no ground for `undecided`.** A finding closed `deferred decision <id>`, where `<id>` is a decision of `decisions.md` that holds a `heavy:` line, is already the person's to read before the merge");
+    expect(inspector).toContain("Whether such a finding leaves a promise of the issue unkept, and so is a `withheld` reason, stays your judgment.");
   });
 
   it("sends no question to the person past the batch: the orchestrator takes the choice easiest to undo with a heavy line, the crafter's question is decided and an action that leaves the machine is a leaves block, the framer's question belongs to the batch, and the core says a role session takes no action that leaves the machine (#55, Scope items 9 and 11, scenario 13)", () => {

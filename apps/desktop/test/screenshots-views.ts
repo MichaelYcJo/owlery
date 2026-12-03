@@ -12,6 +12,7 @@ import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { git } from "./repositories";
 import type { View } from "./screenshots";
+import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
@@ -61,11 +62,37 @@ const OLDER_CHECK = "0.0.4";
 /** The button of the older check on the scene's repository's row. */
 const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-check`;
 
-/** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle, as a person's press arrives. */
+/**
+ * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
+ * its box. A press there that the page would give to another element would open that element's menu or none, and the wait for the
+ * menu would then fail naming neither. So the press waits until the point is the element's, and where it never is, it is refused
+ * with the name of the element that stands there. On 2026-12-02 the point read for the blue tab's label stood past the end of the
+ * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in the lower half of the label
+ * was the strip's own (#560).
+ */
+const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
+  const pointOf = `(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    const box = element.getBoundingClientRect();
+    const point = ${JSON.stringify(at)} === "middle" ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: box.x + 4, y: box.y + box.height - 1 };
+    const top = document.elementFromPoint(point.x, point.y);
+    const under = element.contains(top) ? null : top === null ? "nothing" : top.tagName.toLowerCase() + (top.id ? "#" + top.id : "") + (typeof top.className === "string" && top.className.trim() !== "" ? "." + top.className.trim().split(/\\s+/).join(".") : "");
+    return { ...point, under };
+  })()`;
+  try {
+    await app.until(`${pointOf}.under === null`, `the ${at} of ${selector} as its own`);
+  } catch {
+    const { under } = await app.evaluate<{ under: string | null }>(pointOf);
+    throw new Error(`the press of the right button at the ${at} of ${selector} would land on ${under ?? "it only after the wait ended"}`);
+  }
+  const { x, y } = await app.evaluate<{ x: number; y: number }>(pointOf);
+  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
+  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+};
+
+/** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
 const openMenu = async (line: string): Promise<void> => {
-  const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(line)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+  await rightPress(line, "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
 };
 
@@ -82,6 +109,22 @@ const openSettings = async (): Promise<void> => {
 const filterSidebar = (choice: "all" | "decided"): Promise<void> =>
   app.evaluate(`(() => { const filter = document.getElementById("sidebar-filter"); filter.value = ${JSON.stringify(choice)}; filter.dispatchEvent(new Event("change", { bubbles: true })); })()`);
 
+/** From the inbox, opens the form and picks the second listed issue alone, which no work item carries: ↓ twice highlights it and Return picks it and closes the list. What "Open" then stands on is the app's, by the choice it remembers. */
+async function pickOneIssue(): Promise<void> {
+  await show.inbox();
+  await openForm("");
+  await app.click("#work-item-issue");
+  await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
+  for (const row of [0, 1]) {
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
+  }
+  await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1`, "the form with one issue picked");
+}
+
 /** Brings a view to the front, as a person does, and waits until it is drawn. */
 export const show: Record<View, () => Promise<void>> = {
   summary: async () => {
@@ -93,7 +136,7 @@ export const show: Record<View, () => Promise<void>> = {
     await show.view();
     await app.click("#nav-inbox");
     // The request's two lines each wait for answers, and the sidebar's "Questions" counts the request.
-    await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Checks passed" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${DIRECT_ID}"] .mark[data-inspection="untaken"]')?.getAttribute("aria-label") === ${JSON.stringify(DIRECT_ROUTE_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}" && document.querySelector('#inbox-lines button[data-work-item="${BUILDING_ID}"] .second .decided')?.textContent === ${JSON.stringify(BUILDING_MARK)} && document.querySelector('#inbox-preview-detail section.approval .place[data-role="crafter"] .note')?.textContent === "2 commits"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the pull request and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${DIRECT}, whose inspection's place draws nothing and says that its route takes no inspection, the line of ${TOOK} that waits and says the commit its branch took, the heavy decision and the step counted on the line of ${BUILDING}, and the preview of ${SHOWN}, whose crafter's place counts its two commits of code and not the two of its records`);
+    await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === "Cleared" && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${DIRECT_ID}"] .mark[data-inspection="untaken"]')?.getAttribute("aria-label") === ${JSON.stringify(DIRECT_ROUTE_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}" && document.querySelector('#inbox-lines button[data-work-item="${BUILDING_ID}"] .second .decided')?.textContent === ${JSON.stringify(BUILDING_MARK)} && document.querySelector('#inbox-preview-detail section.approval .place[data-role="crafter"] .note')?.textContent === "2 commits"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the cleared state, over its pull request whose checks passed, and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${DIRECT}, whose inspection's place draws nothing and says that its route takes no inspection, the line of ${TOOK} that waits and says the commit its branch took, the heavy decision and the step counted on the line of ${BUILDING}, and the preview of ${SHOWN}, whose crafter's place counts its two commits of code and not the two of its records`);
   },
   questions: async () => {
     // The sidebar's "Questions" opens the screen at the request, with every question's default chosen. Each work item's head is its title, then its issue's number.
@@ -227,10 +270,12 @@ export const show: Record<View, () => Promise<void>> = {
   tabs: async () => {
     await app.click(`#repositories button[data-work-item="${AT_REVIEW_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${TAB_COLOURS_DRAWN} === ",${TAB_COLOURS.join()}" && [...document.querySelectorAll("#tabs .tab:not(.back) .label")].map((label) => label.textContent).join() === "Shell 1,Shell 2,${MARKED_NAME},Shell 4"`, `the view of ${AT_REVIEW} with its first tab plain, its others marked ${TAB_COLOURS.join(", ")}, and its blue tab named ${MARKED_NAME}`);
+    // The marked tabs stand at the strip's end, and the strip scrolls where its tabs overflow it, so it is scrolled to its last tab, as a person scrolls it, and the three marks are in sight. On 2026-12-02 the sheet's tab and the four panes' took 389 px of a strip 244 px wide at the window's size (#560).
+    await app.evaluate(`document.querySelector("#tabs .tab:last-child").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    // The strip scrolls by whole pixels and its tabs are laid out in fractions of one, so a tab scrolled to the strip's end can stand a fraction of a pixel past it: 0.08 px on 2026-12-02.
+    await app.until(`(() => { const strip = document.getElementById("tabs").getBoundingClientRect(); return [...document.querySelectorAll("#tabs .tab[data-colour]")].every((tab) => { const box = tab.getBoundingClientRect(); return box.left > strip.left - 1 && box.right < strip.right + 1; }); })()`, "the strip with its marked tabs whole in sight");
     // The menu of the blue tab checks Blue in its row. It is opened by a press of the right button at the bottom left of the tab's label, so it opens under the strip and leaves the tabs' bars in sight.
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#tabs .tab[data-colour="blue"] .label').getBoundingClientRect(); return { x: box.x + 4, y: box.y + box.height - 1 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    await rightPress(`#tabs .tab[data-colour="blue"] .label`, "bottom left");
     await app.until(`document.querySelector('${MENU}')`, "the blue tab's menu");
     await app.until(`document.querySelector('${MENU} [role="menuitemradio"][aria-checked="true"]')?.getAttribute("aria-label") === "Blue"`, "the tab's menu with Blue checked");
   },
@@ -283,20 +328,15 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#work-item-dialog h2.head");
     await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-create").textContent === "Create 2 work items" && ["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].every((id) => document.getElementById(id).hidden)`, "the form with two issues picked, Name, Branch and Open hidden, and the button that creates two work items");
   },
-  "hand-over": async () => {
-    await show.inbox();
-    await openForm("");
-    // ↓ twice highlights the second listed issue, which no work item carries, and Return picks it alone and closes the list, which chooses "Nothing: Owlery builds it" in "Open".
-    await app.click("#work-item-issue");
-    await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
-    for (const row of [0, 1]) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
-    }
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1 && document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden && document.getElementById("work-item-create").textContent === "Create"`, 'the form with one issue picked, "Nothing: Owlery builds it" chosen in Open with its sentence under it, and Name and Branch hidden');
+  "pick-asks": async () => {
+    await pickOneIssue();
+    await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(ASK_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(ASK_OPTION.hint)} && !document.getElementById("work-item-remember-field").hidden && !document.getElementById("work-item-remember").checked && document.getElementById("work-item-kind-remembered").hidden`, 'the form with one issue picked, asking what Create does: "Open" on its question with its sentence, and the unchecked box under it');
+  },
+  "pick-remembered": async () => {
+    // The app remembers the hand-over, as a person's "Remember my choice, and don't ask again" left it; the view before it left the form closed.
+    writeFileSync(join(app.userData, "create-choice.json"), JSON.stringify({ create: "hand-over" }));
+    await pickOneIssue();
+    await app.until(`document.getElementById("work-item-kind").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.getElementById("work-item-kind-hint").textContent === ${JSON.stringify(HAND_OVER_OPTION.hint)} && !document.getElementById("work-item-kind-hint").hidden && document.getElementById("work-item-kind-remembered").textContent === ${JSON.stringify(REMEMBERED_SAYS)} && !document.getElementById("work-item-kind-remembered").hidden && document.getElementById("work-item-remember-field").hidden && ["work-item-title-field", "work-item-branch-field"].every((id) => document.getElementById(id).hidden) && !document.getElementById("work-item-kind-field").hidden`, 'the form with one issue picked, standing on the remembered "Nothing: Owlery builds it" with its sentence and the remembered sentence under it, no box, and Name and Branch hidden');
   },
   settings: async () => {
     await show.inbox();
@@ -328,10 +368,12 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`document.getElementById("machine-dialog").scrollTop = 0`);
   },
   "app-settings": async () => {
+    // The app remembers the hand-over, so the field of what Create does stands on it.
+    writeFileSync(join(app.userData, "create-choice.json"), JSON.stringify({ create: "hand-over" }));
     await show.inbox();
     // The dialog opens from "Settings…" of the application menu, which the main process holds.
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)}`, "the Settings dialog with its editors and Finder, and a row for each stage");
+    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.getElementById("app-settings-create").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)}`, 'the Settings dialog with its editors and Finder, "Open, with one issue picked" on the remembered "Nothing: Owlery builds it", and a row for each stage');
   },
   delete: async () => {
     await show.inbox();
@@ -391,6 +433,8 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await dialogClosed("pane-name-dialog");
   },
   dialog: async () => {
+    // The form is taller than the window where "Name" and "Branch" stand beside the question and its box, so its buttons stand below the fold until the form is scrolled to them, as a person scrolls it.
+    await app.evaluate(`document.getElementById("work-item-cancel").scrollIntoView({ block: "nearest" })`);
     await app.click("#work-item-cancel");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
   },
@@ -404,9 +448,14 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     // A cancel creates nothing, and the form opens with no issue picked the next time.
     await leave.dialog?.();
   },
-  "hand-over": async () => {
-    // A cancel hands nothing over, and the form opens with no issue picked the next time.
+  "pick-asks": async () => {
+    // A cancel creates nothing, and the form opens with no issue picked the next time.
     await leave.dialog?.();
+  },
+  "pick-remembered": async () => {
+    // A cancel hands nothing over, and the app remembers no choice again before the next view.
+    await leave.dialog?.();
+    rmSync(join(app.userData, "create-choice.json"));
   },
   settings: async () => {
     await app.click("#settings-cancel");
@@ -439,6 +488,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     // A cancel keeps no choice.
     await app.click("#app-settings-cancel");
     await dialogClosed("app-settings-dialog");
+    rmSync(join(app.userData, "create-choice.json"));
   },
   delete: async () => {
     // A cancel deletes nothing.

@@ -360,3 +360,44 @@ export async function selected(): Promise<string | null> {
   await app.until(`!(${MENU_OPEN})`, `the menu closed at "Copy"`);
   return clipboard();
 }
+
+/**
+ * Holds the next close event of a dialog back from every listener of the
+ * page, and delivers it to the dialog anew once the window has sent the
+ * daemon a request of type `type`, right after the task that sent it and
+ * before the daemon's answer can arrive. The page delivers a dialog's close
+ * event at the next frame after the close, and where frames lag, as on the
+ * hosted runner, it came after the dialog opened again and sent its
+ * requests (issue #672). It first waits for a frame of the page, which
+ * delivers the close event of a close made before the call, so the event it
+ * holds is that of the next close. `delivered` answers whether the held
+ * event was delivered, and whether the dialog was open again when it was,
+ * as `"open"` or `"closed"`, or `"held"` and `"waiting"` before.
+ */
+export async function holdCloseUntilSent(dialog: string, type: string): Promise<{ delivered: () => Promise<string> }> {
+  await app.evaluate(`new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)))`);
+  await app.evaluate(`void (() => {
+    const dialog = document.getElementById(${JSON.stringify(dialog)});
+    window.__heldClose = "waiting";
+    const hold = (event) => {
+      if (event.target !== dialog) return;
+      event.stopImmediatePropagation();
+      window.removeEventListener("close", hold, true);
+      window.__heldClose = "held";
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (data) {
+        const sent = send.call(this, data);
+        if (JSON.parse(String(data)).type === ${JSON.stringify(type)}) {
+          WebSocket.prototype.send = send;
+          queueMicrotask(() => {
+            window.__heldClose = dialog.open ? "open" : "closed";
+            dialog.dispatchEvent(new Event("close"));
+          });
+        }
+        return sent;
+      };
+    };
+    window.addEventListener("close", hold, true);
+  })()`);
+  return { delivered: () => app.evaluate<string>("window.__heldClose") };
+}

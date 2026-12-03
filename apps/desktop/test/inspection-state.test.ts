@@ -8,13 +8,14 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
-import { roundBase, standingOf } from "../src/daemon/chain/standing";
+import { recordsOnlyFixes, roundBase, standingOf } from "../src/daemon/chain/standing";
+import { readRoundRecord } from "../src/daemon/round-record";
 import { stepOwed } from "../src/daemon/chain/step";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { gateText } from "../src/daemon/inspection-records";
 import { workItemInspection } from "../src/daemon/inspection-state";
-import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
+import { closeFinding, commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
@@ -115,7 +116,7 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     }
   });
 
-  it("is lapsed after a merge of a base that gained a commit until the gate runs at the merge, and cleared at the commit the inspector cleared once it has, with no round owed for the base's commit; and lapsed after a merge commit that itself changes a source file", async () => {
+  it("is lapsed after a merge of a base that gained a commit until the gate runs at the merge, and cleared at the commit the inspector cleared once it has, with no round owed for the base's commit; and lapsed after a merge commit that itself changes a source file, naming the merge whose resolution changed it", async () => {
     const merged = clearedBranch();
     git(merged.repo, "checkout", "--quiet", "main");
     write(merged.repo, "other.txt", "Another file\n");
@@ -139,15 +140,16 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     git(edited.repo, "add", "feature.txt");
     git(edited.repo, "commit", "--quiet", "--no-edit");
     expect(git(edited.repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
-    expect(await edited.inspection()).toEqual({ state: "lapsed", commit: edited.gate, why: changedAfter("feature.txt", edited.gate) });
+    const merge = head(edited.repo);
+    expect(await edited.inspection()).toEqual({ state: "lapsed", commit: edited.gate, why: `The resolution of merge \`${merge.slice(0, 7)}\` changed \`feature.txt\` after the cleared commit \`${edited.gate.slice(0, 7)}\`.` });
   });
 
-  it("is lapsed after two commits of which the second takes the first back, and says which step the order owes, since no path differs from the cleared commit", async () => {
+  it("is lapsed after two commits of which the second takes the first back, and says which step the order owes, since no path differs from the cleared commit: the gate, whose run the two commits follow, as the pull request check's gate arm walks them, and no verifying round, since the two are small by count", async () => {
     const { repo, gate, inspection } = clearedBranch();
     commitSource(repo);
     commitSource(repo, "A greeting\n");
     expect(git(repo, "diff", "--name-only", gate, "HEAD").trim().split("\n")).toEqual([`${DIRECTORY}/inspection.md`, `${DIRECTORY}/trail/gate.md`]);
-    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `Review round 2 is owed after the cleared commit \`${gate.slice(0, 7)}\`.` });
+    expect(await inspection()).toEqual({ state: "lapsed", commit: gate, why: `The broad gate is owed after the cleared commit \`${gate.slice(0, 7)}\`.` });
   });
 
   it("is lapsed where the routing the cleared commit held takes no inspection, as records written by hand can, and says that the route takes none", async () => {
@@ -268,11 +270,88 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await made.inspection()).toEqual({ state: "lapsed", commit: aside, why: `The branch no longer holds the cleared commit \`${aside.slice(0, 7)}\`.` });
     // The order reads no path of an inspection the head does not hold, and owes the inspection on the gate's commit.
     const read = await standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "head");
-    expect([read.clearedCommit, read.sinceCleared, stepOwed(read)]).toEqual([aside, null, { is: "inspection", round: 1, commit: made.gate, run: 2 }]);
+    expect([read.clearedCommit, read.sinceCleared, stepOwed(read)]).toEqual([aside, null, { is: "inspection", round: 1, commit: made.gate, run: 2, owed: [] }]);
 
     const none = "d".repeat(40);
     const nowhere = clearedBranch({ target: none });
     expect(await nowhere.inspection()).toEqual({ state: "lapsed", commit: none, why: `The repository holds no cleared commit \`${none.slice(0, 7)}\`.` });
+  });
+
+  it("reads a small last fix pass as cleared where the newest verdict confirms its close, whoever wrote the records, and as lapsed, owing the verifying round, where a cleared verdict confirms none, and over the bound as lapsed whatever the verdict confirms, and leaves a merge of the base out of the count (S9, S8)", async () => {
+    /** A branch whose round 1 left finding 1, closed `fixed` by a commit of `feature.txt`, then the gate's run and a cleared verdict on the head with the confirms lines given; `config` is the records root's `config.json`. */
+    const fixedBranch = (confirms: string[], config: Record<string, unknown> = { "Record language": "English" }, onBranch: Record<string, unknown> | null = null) => {
+      const made = temporaryRepository();
+      cleanups.push(made.remove);
+      const repo = made.repo;
+      write(repo, "agentory/README.md", `${MARKER}\n`);
+      write(repo, "agentory/config.json", `${JSON.stringify(config, null, 2)}\n`);
+      const base = commitAll(repo, "chore: add the place for work records");
+      git(repo, "checkout", "--quiet", "-b", BRANCH);
+      // `onBranch` is the `config.json` the branch commits before round 1's target, so the head holds another key than the base.
+      if (onBranch !== null) write(repo, "agentory/config.json", `${JSON.stringify(onBranch, null, 2)}\n`);
+      write(repo, "feature.txt", "A greeting\n");
+      write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, "2026-11-23"));
+      const target = commitAll(repo, "feat: greet");
+      const record = `${DIRECTORY}/trail/rounds/round-1.md`;
+      write(repo, record, roundRecord(HEADING(1), `${target} against main`, [1]));
+      commitAll(repo, "chore: record review round 1");
+      const fix = commitSource(repo);
+      closeFinding(repo, record, 1, `fixed ${fix}`);
+      const gate = commitAll(repo, "chore: record the fix pass of round 1");
+      write(repo, `${DIRECTORY}/trail/gate.md`, gateText(null, NAME, { head: gate, base }));
+      commitAll(repo, "chore: record the broad gate's run");
+      write(repo, INSPECTION, inspectionWith(null, NAME, 1, `${gate} against main`, "cleared", confirms));
+      commitAll(repo, "chore: record the inspector's verdict");
+      return { repo, gate, read: () => workItemInspection({ worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: base }, head(repo)) };
+    };
+    const confirmed = fixedBranch(["round-1#1"]);
+    expect(await confirmed.read()).toEqual({ state: "cleared", commit: confirmed.gate, why: null });
+    // A cleared verdict with no confirms line, as a pane's session of an earlier build may write one.
+    const unconfirmed = fixedBranch([]);
+    expect(await unconfirmed.read()).toEqual({ state: "lapsed", commit: unconfirmed.gate, why: `The verdict that cleared \`${unconfirmed.gate.slice(0, 7)}\` holds no \`confirms:\` line for \`round-1#1\`, so Review round 2, the verifying round, is owed.` });
+    const over = fixedBranch(["round-1#1"], { "Record language": "English", "Small change": { lines: 1 } });
+    expect(await over.read()).toEqual({ state: "lapsed", commit: over.gate, why: `Review round 2 is owed after the cleared commit \`${over.gate.slice(0, 7)}\`.` });
+    // The count reads `Small change` as the head holds it: not the base's key, and not an edit of the worktree's file that no commit holds.
+    const overOnBranch = fixedBranch(["round-1#1"], { "Record language": "English" }, { "Record language": "English", "Small change": { lines: 1 } });
+    expect(await overOnBranch.read()).toMatchObject({ state: "lapsed", why: `Review round 2 is owed after the cleared commit \`${overOnBranch.gate.slice(0, 7)}\`.` });
+    write(confirmed.repo, "agentory/config.json", `${JSON.stringify({ "Record language": "English", "Small change": { lines: 1 } }, null, 2)}\n`);
+    expect(await confirmed.read()).toEqual({ state: "cleared", commit: confirmed.gate, why: null });
+    git(confirmed.repo, "checkout", "--quiet", "--", "agentory/config.json");
+    // S8: a merge of the base that brings 60 lines of another file is left out of the count, so the merge owes the gate and no round.
+    git(confirmed.repo, "checkout", "--quiet", "main");
+    write(confirmed.repo, "other.txt", Array.from({ length: 60 }, (_, line) => `line ${String(line)}\n`).join(""));
+    commitAll(confirmed.repo, "feat: another file");
+    git(confirmed.repo, "checkout", "--quiet", BRANCH);
+    git(confirmed.repo, "merge", "--quiet", "--no-edit", "main");
+    const merged = await standingOf(confirmed.repo, join(confirmed.repo, DIRECTORY), head(confirmed.repo), "main", "head");
+    expect([merged.count?.small, merged.count?.paths, stepOwed(merged).is]).toEqual([true, ["feature.txt"], "gate"]);
+    expect(await confirmed.read()).toEqual({ state: "lapsed", commit: confirmed.gate, why: `The broad gate is owed after the cleared commit \`${confirmed.gate.slice(0, 7)}\`.` });
+  });
+
+  it("takes as a records-only fix a finding whose location lines all stand in the work item's directory and whose fixed commit changed only paths there, and no other fixed finding (S5)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const repo = made.repo;
+    write(repo, "agentory/README.md", `${MARKER}\n`);
+    commitAll(repo, "chore: add the place for work records");
+    git(repo, "checkout", "--quiet", "-b", BRANCH);
+    write(repo, "feature.txt", "A greeting\n");
+    const target = commitAll(repo, "feat: greet");
+    const notes = `${DIRECTORY}/notes.md`;
+    write(repo, notes, "a note\n");
+    const inRecords = commitAll(repo, "docs: note the work item");
+    write(repo, notes, "a note\nanother\n");
+    write(repo, "feature.txt", "A greeting.\n");
+    const both = commitAll(repo, "fix: note and greet");
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "fix: nothing");
+    const empty = head(repo);
+    const finding = (number: number, at: string, closeAt: string | null, commit: string): string =>
+      [`### ${String(number)}. A note`, "", "```iadd", "severity: must", `location: \`${at}:1\``, "evidence: read", "```", "", "Why it matters: it.", "", "```iadd", `verdict: fixed ${commit}`, ...(closeAt === null ? [] : [`location: \`${closeAt}:1\``]), "answer: done.", "```", ""].join("\n");
+    const record = [HEADING(1), "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", finding(1, notes, null, inRecords), finding(2, notes, "feature.txt", inRecords), finding(3, notes, null, both), finding(4, "feature.txt", null, inRecords), finding(5, notes, notes, "f".repeat(40)), finding(6, notes, null, empty)].join("\n");
+    const read = readRoundRecord(record);
+    expect(read.refusals).toEqual([]);
+    // 1 is a records-only fix; 2 has a close located outside, 3 a commit that changed `feature.txt` too, 4 a finding located outside, 5 a commit git does not hold, and 6 a commit that changed no path.
+    expect(await recordsOnlyFixes(repo, { round: 1, target: read.target!, findings: read.findings }, DIRECTORY)).toEqual([1]);
   });
 
   it("reads a head of 10 round records within the interval of the daemon's read of the branches, 3 seconds", async () => {

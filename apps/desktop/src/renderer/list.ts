@@ -2,14 +2,14 @@
 // inbox screen, the history screen over the work items whose agent
 // finished, and the archived screen over the archived work items of one
 // repository. Each is a copy of the page's `list-screen` template.
-import { byId, changedSince, detail, drawMark, entries, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
+import { byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import { lineAccount } from "./view/accounts";
 import { decisionMark } from "./view/decisions";
 import { ahead } from "./view/facts";
 import { untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
-import { branchPlace, gainedSince, inboxGroups, inboxSummary, lineBadge, lineSince, lineText, setupMark, workItemEntries, type Entry } from "./view/line";
-import { archivedHead, archivedIn, emptyList, filterChoices, historyLines, keyHints, markRanges, matchSentence, matchWorkItems, moveSelection, pinnedFirst, selectedLine, type StateFilter } from "./view/lists";
+import { branchPlace, gainedSince, inboxGroups, inboxSummary, lineBadge, lineText, setupMark, workItemEntries, type Entry } from "./view/line";
+import { archivedHead, archivedIn, emptyList, historyLines, keyHints, markRanges, matchSentence, matchWorkItems, moveGroup, moveSelection, pinnedFirst, selectedLine, type StateFilter } from "./view/lists";
 import { machineAhead } from "./view/machine";
 import { ageOf, lastHere } from "./view/words";
 import { issueMark, repoNameOf } from "./view/work-item";
@@ -22,7 +22,7 @@ export interface ListScreen {
   /** Puts the keyboard on a work item's line, where it is displayed. */
   focusLine(workItemId: number | undefined): void;
   /** Moves the selection one line, as J and K do. */
-  move(key: "next" | "previous"): void;
+  move(key: "next" | "previous" | "nextGroup" | "previousGroup"): void;
   selected(): number | undefined;
   /** The line of a work item, where it is displayed. */
   line(workItemId: number): HTMLElement | null;
@@ -61,11 +61,13 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   const previewMark = markPlace("preview", null, null);
   // The work items in the order their lines are displayed, and the one whose line is selected: the preview shows it, and J, K and Enter act on it.
   let displayed: number[] = [];
+  // The same work items in their groups, the inbox's states, which ⇧J and ⇧K move between; a screen with no groups is one.
+  let displayedGroups: number[][] = [];
   let selected: number | undefined;
 
   piece("preview-mark").replaceWith(previewMark);
   piece("preview-keys").replaceChildren(...keyHints(name, mac).map((keys) => part("key", keys)));
-  filter.replaceChildren(...filterChoices().map(({ value, label }) => new Option(label, value)));
+  filter.replaceChildren(...filterOptions());
   filter.addEventListener("change", () => actions.filter(filter.value as StateFilter));
   // An archive ends the work item's sessions, so the archived screen offers no choice among the states.
   filter.hidden = name === "archived";
@@ -92,7 +94,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     const entry = own().find(({ workItem }) => workItem.id === selected);
     previewContent.hidden = !entry;
     if (!entry) return;
-    showState(previewState, entry.line.state, lineSince(entry.workItem, entry.session, entry.waits ?? null));
+    showState(previewState, entry.line.state, entry.line.since);
     previewTitle.textContent = entry.line.title;
     const branch = branchPlace(entry.line.branch);
     previewBranch.textContent = branch.text;
@@ -139,7 +141,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     return [number];
   }
 
-  function lineElement({ workItem, line, session, waits }: Entry): HTMLElement {
+  function lineElement({ workItem, line, session }: Entry): HTMLElement {
     const button = document.createElement("button");
     button.className = "line";
     button.title = workItem.worktree;
@@ -148,9 +150,9 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     // The issue's number, then a pin and a mute, each stand after the title.
     // The account stands after the age where the work item's, or a running session's, is another than the one its repository gives.
     const account = lineAccount(workItem, held.repositories.find((repository) => repository.id === workItem.repoId), held.sessions, held.headless, held.accounts);
-    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...issuePart(workItem), ...lineMarkIcons(workItem), part("age", ageOf(lineSince(workItem, session, waits ?? null), Date.now())), ...(account === "" ? [] : [part("account", account)]));
-    // The second row's text is the branch while a search is typed, with the letters that match marked. A parked work item's is its first question, otherwise the sentence of its chain where the chain stopped, otherwise the sentence of the commit its branch took from another work item's unmerged work, otherwise that a session of it waits for the machine, and otherwise the stage its chain runs, in short.
-    const said = lineText(workItem, session, held.query !== "", machineAhead(workItem, held.headless, held.machine), waits ?? null);
+    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...issuePart(workItem), ...lineMarkIcons(workItem), part("age", ageOf(line.since, Date.now())), ...(account === "" ? [] : [part("account", account)]));
+    // The second row's text is the branch while a search is typed, with the letters that match marked, and otherwise the words of the row of the rule that gave the line its state, where a session of it waits for the machine that wait after the rows that wait for the person.
+    const said = lineText(workItem, line, session, held.query !== "", machineAhead(workItem, held.headless, held.machine));
     const second = part("second", "");
     // After the text, how many decisions made without asking the person has not seen, the look not holding them, how many reversals wait for a stage, and where the commit of a word of the person's failed, that it is not committed, in short, with its whole words to a pointer; then the setup's words while it runs and where it failed.
     const mark = decisionMark(workItem, held.lastLook);
@@ -212,11 +214,13 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
           return [heading, listOf(group.entries)];
         }),
       );
-      displayed = groups.flatMap((group) => group.entries).map(({ workItem }) => workItem.id);
+      displayedGroups = groups.map((group) => group.entries.map(({ workItem }) => workItem.id));
+      displayed = displayedGroups.flat();
     } else {
       // The history's lines stand in one list, the pinned ones first and then the one that finished last first, under no heading. So do the archived screen's, the one archived last first.
       lines.replaceChildren(...(shown.length > 0 ? [listOf(shown)] : []));
       displayed = shown.map(({ workItem }) => workItem.id);
+      displayedGroups = [displayed];
     }
     select(selected);
   }
@@ -228,7 +232,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
       if (workItemId !== undefined) lineButton(workItemId)?.focus();
     },
     move(key) {
-      const next = moveSelection(displayed, selected, key);
+      const next = key === "next" || key === "previous" ? moveSelection(displayed, selected, key) : moveGroup(displayedGroups, selected, key);
       if (next === undefined) return;
       // Where the keyboard is on a line it moves with the selection, so Enter there opens the selected one.
       const onLine = document.activeElement instanceof HTMLElement && lines.contains(document.activeElement);

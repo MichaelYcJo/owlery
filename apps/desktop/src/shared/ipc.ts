@@ -10,6 +10,8 @@
 // editor at its line, the Trash a removed repository's folder moves to
 // where the person chose it (src/main/openers.ts), the editor a person chose
 // in the Settings dialog, which the main process keeps (src/main/editor.ts),
+// what the "New work item" form does at Create for one issue, once a person
+// asked it to remember the choice (src/main/create-choice.ts),
 // the clipboard, which a start in the background keeps to itself, and the
 // file a pasted image is written to (src/main/clipboard.ts), whether the app started in the background, which
 // the page reads before its first script runs so that such a start raises no
@@ -42,6 +44,8 @@ export const Channel = {
   pastedImage: "owlery:pasted-image",
   editor: "owlery:editor",
   saveEditor: "owlery:save-editor",
+  createChoice: "owlery:create-choice",
+  saveCreateChoice: "owlery:save-create-choice",
   openInEditor: "owlery:open-in-editor",
   comeForward: "owlery:come-forward",
   endDaemon: "owlery:end-daemon",
@@ -121,6 +125,10 @@ export interface OwleryApi {
   editor(): Promise<EditorState>;
   /** Has the main process keep the editor the person chose, the name of an editor of its list or `"finder"`, and answers whether it was kept: any other value is not. */
   saveEditor(chosen: string): Promise<boolean>;
+  /** The choice the "New work item" form was asked to remember for one issue, read from the main process's file now: `"hand-over"`, the name of a kind of pane, or null where none is kept. Whether a kind of pane is one the daemon offers is the window's to judge. */
+  createChoice(): Promise<string | null>;
+  /** Has the main process keep the choice, `"hand-over"` or the name of a kind of pane, or forget it where it is null, and answers whether it did: a value that names no choice is not kept, and a write the disk refuses is not either. */
+  saveCreateChoice(chosen: string | null): Promise<boolean>;
   /** Asks the main process to open a file a pane printed in the editor the person chose, at a line and a column where the pane named them. It answers null, or why nothing was opened, as a sentence the window shows as it is. An app started in the background opens no editor. */
   openInEditor(path: string, line: number | undefined, column: number | undefined): Promise<string | null>;
   /** The path of a file a person dropped on the window, or an empty string for a file that is on no disk. A page cannot read it. */

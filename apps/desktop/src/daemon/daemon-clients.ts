@@ -9,6 +9,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { WebSocket } from "ws";
 import { type ClientMessage, type ServerMessage, UNAUTHORIZED } from "../shared/protocol";
+import { withLineStates } from "../shared/line-state";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { Repository } from "../shared/protocol-repository";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
@@ -284,18 +285,25 @@ export class ClientsSubject {
     return [...this.headless.values()].map((s) => s.info);
   }
 
-  /** The work items that are not archived, as an `inbox` and a look list them. */
-  private workItemList(): WorkItem[] {
-    return this.store.workItems().filter(({ item }) => item.archivedAt === null).map((held) => this.workItems.workItemOf(held));
+  /** Every work item, archived or not, each with the state of its line, read beside the others and the sessions given (`line-state.ts#withLineStates`). */
+  private linedWorkItems(sessions: readonly SessionInfo[]): WorkItem[] {
+    return withLineStates(this.store.workItems().map((held) => this.workItems.workItemOf(held)), sessions, this.options.paneKinds);
   }
 
-  /** The four lists a `ready` and an `inbox` carry: the sessions, every repository, the work items that are not archived, and the archived ones. */
+  /** The work items that are not archived, as an `inbox` and a look list them, each with its line's state. */
+  private workItemList(): WorkItem[] {
+    return this.linedWorkItems(this.sessionList()).filter((workItem) => workItem.archivedAt === null);
+  }
+
+  /** The four lists a `ready` and an `inbox` carry: the sessions, every repository, the work items that are not archived, and the archived ones, each work item with its line's state. */
   private lists(): { sessions: SessionInfo[]; repositories: Repository[]; workItems: WorkItem[]; archived: WorkItem[] } {
+    const sessions = this.sessionList();
+    const workItems = this.linedWorkItems(sessions);
     return {
-      sessions: this.sessionList(),
+      sessions,
       repositories: this.store.repositories().map((repository) => this.repositories.repositoryOf(repository)),
-      workItems: this.workItemList(),
-      archived: this.store.workItems().filter(({ item }) => item.archivedAt !== null).map((held) => this.workItems.workItemOf(held)),
+      workItems: workItems.filter((workItem) => workItem.archivedAt === null),
+      archived: workItems.filter((workItem) => workItem.archivedAt !== null),
     };
   }
 

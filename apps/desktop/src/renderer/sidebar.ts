@@ -4,11 +4,10 @@
 // the status line at its foot.
 import type { WorkItem } from "../shared/protocol-work-item";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
-import { byId, changedSince, changes, CHEVRON, DOTS, entries, held, icon, lineMarkIcons, marked, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
+import { byId, changedSince, changes, CHEVRON, DOTS, entries, filterOptions, held, icon, lineMarkIcons, marked, markPlace, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
 import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
 import { NEW_WORK_ITEM_SAYS, rowButtons } from "./view/form";
-import { lineSince } from "./view/line";
-import { emptySidebar, filterChoices, filterMark, hiddenRepositories, matchCount, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view/lists";
+import { BELL_CHOICE, emptySidebar, filterMark, hiddenRepositories, matchCount, SHOW_EVERY_WORK_ITEM, sidebarTree, type StateFilter } from "./view/lists";
 import { questionsCount } from "./view/questions";
 import { checkButton, earlierButton } from "./view/records";
 import { bellSays, summaryCount } from "./view/summary";
@@ -72,9 +71,9 @@ export function initSidebar(given: SidebarActions, mac: boolean): void {
     actions.search("");
     actions.leaveSearch();
   });
-  filter.replaceChildren(...filterChoices().map(({ value, label }) => new Option(label, value)));
+  filter.replaceChildren(...filterOptions());
   filter.addEventListener("change", () => actions.filter(filter.value as StateFilter));
-  bell.addEventListener("click", () => actions.filter("waiting"));
+  bell.addEventListener("click", () => actions.filter(BELL_CHOICE.value));
   refreshButton.addEventListener("click", () => actions.refresh());
   showRefresh(false);
   // The "+" button of the sidebar's top makes a work item, and its form is where a repository is registered alone.
@@ -157,8 +156,9 @@ function workItemElement(workItem: WorkItem, title: string, marks: readonly (rea
   button.dataset.workItem = String(workItemId);
   // The sidebar marks the work item whose view is on screen.
   if (workItemId === held.viewing) button.setAttribute("aria-current", "page");
-  // The letters of the title that match what is typed in the search field are marked, as a line of the list marks them. A pin and a mute each put a mark after the title.
-  button.append(stateIcon(state, changedSince(workItemId)), marked(titleClass(workItemId), title, marks), ...lineMarkIcons(workItem), part("age", ageOf(since, Date.now())));
+  // The letters of the title that match what is typed in the search field are marked, as a line of the list marks them. A pin and a mute each put a mark after the title. A cleared and a lapsed line end in the inspection's place, drawn as on a line, which tells them from a finished and a waiting one that share their mark.
+  const place = state === "cleared" || state === "lapsed" ? [markPlace("line", workItem.inspection, null)] : [];
+  button.append(stateIcon(state, changedSince(workItemId)), marked(titleClass(workItemId), title, marks), ...lineMarkIcons(workItem), part("age", ageOf(since, Date.now())), ...place);
   button.addEventListener("click", () => {
     if (workItemId !== held.viewing) actions.openView(workItemId);
   });
@@ -199,10 +199,12 @@ export function showSidebar(inFront: Front = front): void {
   questionsWaiting.textContent = questionsCount(held.workItems);
   // The lines the summary draws now, so a work item of the changed set that the lists no longer hold is not counted.
   summaryNew.textContent = summaryCount(changes().length);
+  // The bell counts the two states that draw the signal: the lines that need the person and those whose inspection lapsed.
   const waiting = all.filter(({ line }) => line.state === "waiting").length;
-  bellCount.textContent = waiting > 0 ? String(waiting) : "";
-  bell.classList.toggle("ringing", waiting > 0);
-  bell.title = bellSays(waiting);
+  const lapsed = all.filter(({ line }) => line.state === "lapsed").length;
+  bellCount.textContent = waiting + lapsed > 0 ? String(waiting + lapsed) : "";
+  bell.classList.toggle("ringing", waiting + lapsed > 0);
+  bell.title = bellSays(waiting, lapsed);
   bell.setAttribute("aria-label", bell.title);
   filter.value = held.filter;
   const mark = filterMark(held.query, held.filter);
@@ -240,7 +242,7 @@ export function showSidebar(inFront: Front = front): void {
       const listOf = (entries: typeof repository.entries): HTMLUListElement => {
         const list = document.createElement("ul");
         list.hidden = isFolded;
-        list.append(...entries.map(({ workItem, line, session, waits, marks }) => workItemElement(workItem, line.title, marks, line.state, lineSince(workItem, session, waits ?? null))));
+        list.append(...entries.map(({ workItem, line, marks }) => workItemElement(workItem, line.title, marks, line.state, line.since)));
         return list;
       };
       // The ungrouped work items first, then each group's under a heading of its name.

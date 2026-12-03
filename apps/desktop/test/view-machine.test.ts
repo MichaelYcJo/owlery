@@ -1,11 +1,10 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { lineText } from "../src/renderer/view/line";
 import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, machineAhead, machineDialog, machineQueue, queuedAhead } from "../src/renderer/view/machine";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { Cap, Machine } from "../src/shared/protocol-machine";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { EARLIER_MACHINE, headless, LOGIN, MACHINE, SEARCH } from "./view-fixtures";
+import { EARLIER_MACHINE, headless, LOGIN, MACHINE, SEARCH, secondRow } from "./view-fixtures";
 
 describe("keepAwakeControl", () => {
   it("shows the daemon's choice, named in the words the control offers it in", () => {
@@ -150,7 +149,7 @@ describe("the line of a work item whose heavy command waits for the machine", ()
 
   it("says in #32's words that a heavy command of the work item waits, with how many go before it (scenario A)", () => {
     expect(machineAhead(WAITS, [], MACHINE)).toBe(2);
-    expect(lineText(WAITS, undefined, false, machineAhead(WAITS, [], MACHINE))).toEqual({ says: "machine", text: "Waiting for the machine (2 ahead)" });
+    expect(secondRow(WAITS, undefined, false, machineAhead(WAITS, [], MACHINE))).toEqual({ says: "machine", text: "Waiting for the machine (2 ahead)" });
     expect(machineAhead({ ...WAITS, machineWait: { name: "test", since: 5_000, ahead: 0 } }, [], null)).toBe(0);
     expect(machineAhead(LOGIN, [], MACHINE)).toBeNull();
     expect(machineAhead({ ...LOGIN, machineWait: null }, [], MACHINE)).toBeNull();

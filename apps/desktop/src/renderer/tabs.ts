@@ -272,7 +272,9 @@ export function initTabs(): void {
     event.preventDefault();
     sendAccountChange();
   });
+  // The event of a close can arrive after the dialog opened again, on another pane, and that opening's change is not this close's to forget (issue #672).
   paneAccountDialog.addEventListener("close", () => {
+    if (paneAccountDialog.open) return;
     accountChange = undefined;
     screenOf(front)?.term.focus();
   });
@@ -282,8 +284,9 @@ export function initTabs(): void {
     event.preventDefault();
     sendPaneName();
   });
-  // However the dialog closed, by a button, by Escape or because its pane is gone, the keyboard goes back to the pane in front, and a later answer of the daemon is no longer the dialog's.
+  // However the dialog closed, by a button, by Escape or because its pane is gone, the keyboard goes back to the pane in front, and a later answer of the daemon is no longer the dialog's. The event of a close can arrive after the dialog opened again and sent its name, and that opening's name is not this close's to forget (issue #672).
   paneNameDialog.addEventListener("close", () => {
+    if (paneNameDialog.open) return;
     paneNaming = undefined;
     screenOf(front)?.term.focus();
   });

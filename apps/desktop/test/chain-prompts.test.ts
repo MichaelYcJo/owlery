@@ -4,7 +4,7 @@
 // the inspection's. Each case calls the prompt with the facts a stage starts
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
-import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
@@ -56,6 +56,23 @@ describe("a stage's prompt", () => {
     expect(first.shown).toContain("The reviewed commits changed no path.\n");
     expect(first.shown).not.toContain("decisions.md");
     expect(promptText(first)).toBe(first.shown);
+  });
+
+  it("names, in a verifying round's prompt, each merge among its commits whose resolution changed a path with those paths, each whose resolution cannot be read with why, and that the base's own content is no part of the paths and the diff; and a round with no merge among its commits gets no such line (S10)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: false, paths: ["src/a.ts"], diff: "" };
+    const merges = [{ merge: B, paths: ["src/a.ts", "src/b.ts"], why: null }, { merge: HEAD, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" }, { merge: A, paths: [], why: null }];
+    const lines = roundPrompt({ ...given, merges }).shown.split("\n");
+    expect(lines.slice(lines.indexOf("- `src/a.ts`") + 1)).toEqual([
+      "",
+      "The commits hold merges of the base. The paths and the diff above are the changes of the branch's own commits and each merge's resolution, and none of the content the base's own commits brought: that content is the base's, which its own rounds read. These merges are to be read:",
+      `- merge \`${B.slice(0, 7)}\`, whose resolution changed \`src/a.ts\`, \`src/b.ts\``,
+      `- merge \`${HEAD.slice(0, 7)}\`, whose resolution cannot be read (it has 3 parents, and git reads the resolution of a merge of two parents alone): read what it changed yourself, with \`git show -m\``,
+      "",
+    ]);
+    expect(roundPrompt({ ...given, merges: [{ merge: A, paths: [], why: null }] }).shown).toContain("The commits hold merges git made, with no resolution to read. The paths and the diff above");
+    expect(roundPrompt({ ...given, merges: [{ merge: A, paths: [], why: null }] }).shown).not.toContain("These merges are to be read");
+    expect(roundPrompt(given).shown).not.toContain("merge");
+    expect(roundPrompt({ ...given, merges: [] }).shown).toBe(roundPrompt(given).shown);
   });
 
   it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
@@ -232,6 +249,21 @@ describe("a stage's prompt", () => {
     expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
   });
 
+  it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {
+    const settled = { id: 5, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says how." }, { finding: 3, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "fix" as const, grounds: "The plan names the place." }, { finding: 6, settles: "fix" as const, grounds: "Closed already." }] };
+    const lines = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
+    expect(lines.slice(2, 8)).toEqual([
+      `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
+      "- Its open findings: 1 and 4",
+      "- The orchestrator's settlement, decision 5, left these to fix, each with its grounds:",
+      "  - finding 1: The code says how.",
+      "  - finding 4: The plan names the place.",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+    // With no settlement, or one that leaves nothing open to fix, the prompt names none.
+    for (const given of [null, undefined, { ...settled, settled: [{ finding: 1, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "defer" as const, grounds: "No policy settles it." }] }]) expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled: given, reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("settlement");
+  });
+
   it("names in a crafter's prompt each heavy command whose input `Check inputs` names, its command line and its input, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, each entry no command takes, and the test files the listing names, each list cut at its bound with how many more there are (scenarios S1 to S6 of #472)", () => {
     const shots = [`${DIRECTORY}/screenshots/night-watch-dark-build.png`, `${DIRECTORY}/screenshots/night-watch-light-build.png`];
     const given: HeavyRuns = {
@@ -300,7 +332,20 @@ describe("the inspection's prompt", () => {
       "",
     ]);
     expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/feature.txt b/feature.txt\n");
-    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main` });
+    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main`, owed: [] });
+  });
+
+  it("names each finding the inspection confirms in place of a verifying round, last in the list, and says the verdict block holds a confirms line for each confirmed between the target line and the verdict, that a cleared verdict confirms each, and that one not confirmed is named in a withheld reason; and names none where none is owed (S1, S4)", () => {
+    const prompt = inspectionPrompt({ ...given, owed: ["round-2#1", "round-2#3"] });
+    const lines = prompt.shown.split("\n");
+    const at = lines.indexOf("- The issue: the work item names none, so no issue's text is among what you read");
+    expect(lines.slice(at + 1, at + 4)).toEqual([
+      "- The findings whose close you confirm in place of a verifying round, the commits after the last round being small by the count of `Small change`: `round-2#1`, `round-2#3`",
+      "",
+      `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above, then a line \`confirms: round-<N>#<n>\` for each of the findings above whose close you confirmed, then one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${DIRECTORY}/inspection.md\` and commits it. A \`cleared\` verdict confirms each of those findings, and a finding you do not confirm is named in a \`withheld\` reason. Write no file of that worktree: read its files.`,
+    ]);
+    expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main`, owed: ["round-2#1", "round-2#3"] });
+    for (const none of [inspectionPrompt(given), inspectionPrompt({ ...given, owed: [] })]) expect(none.shown).not.toContain("confirm");
   });
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
@@ -349,6 +394,54 @@ describe("the inspection's prompt", () => {
     const record = lines.indexOf(`- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``);
     expect(lines[record + 1]).toBe(`- The broad gate's newest run passed on \`${B}\`, a commit before your target, and no path of the gate's input, as \`Check inputs\` of \`agentory/config.json\` names it, differs between that commit and your target`);
     expect(inspectionPrompt(given).shown).not.toContain("newest run passed on");
+  });
+
+  it("offers `cleared` and `withheld` alone where the daemon's chain passed the ceiling of rulings, names each question carried to the person by its decision's id, and says that an `undecided` verdict fails the stage; a prompt given none says nothing of it (#538 scenario 14)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }, { id: 5, question: "May the pull request hold both readings?" }];
+    const lines = inspectionPrompt({ ...given, carried }).shown.split("\n");
+    const alone = "The inspector's ceiling of rulings is past, so your verdict is `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone: a verdict of `undecided` fails your stage, and Owlery writes no verdict of it.";
+    expect(lines.slice(lines.indexOf(alone) - 1, lines.indexOf(alone) + 6)).toEqual([
+      "",
+      alone,
+      "The orchestrator carried these questions of earlier runs to the person, who reads each as a heavy decision before the merge, so none is a ground for `undecided`:",
+      "- Decision 3: Does run 3 read the frame as the build does?",
+      "- Decision 5: May the pull request hold both readings?",
+      "",
+      "The branch changed these paths since it left its base:",
+    ]);
+    // Past the ceiling with no question carried, the verdicts are named and no decision is.
+    const none = inspectionPrompt({ ...given, carried: [] }).shown;
+    expect(none).toContain(alone);
+    expect(none).not.toContain("Decision ");
+    expect(none).not.toContain("carried these questions");
+    // Before the ceiling and in a pane, the prompt names neither.
+    for (const offered of [inspectionPrompt(given), inspectionPrompt({ ...given, carried: null })]) expect(offered.shown).not.toContain("ceiling of rulings");
+  });
+
+  it("names the findings owed a confirmation and offers `cleared` and `withheld` alone with each carried question, in one prompt: the confirms line and the owed list, then the question's lines, then the paths (S18)", () => {
+    const carried = [{ id: 3, question: "Does run 3 read the frame as the build does?" }];
+    const lines = inspectionPrompt({ ...given, owed: ["round-2#1"], carried }).shown.split("\n");
+    const alone = "The inspector's ceiling of rulings is past, so your verdict is `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone: a verdict of `undecided` fails your stage, and Owlery writes no verdict of it.";
+    const owedAt = lines.indexOf(`- ${CONFIRMS_OWED_LINE} \`round-2#1\``);
+    expect(owedAt).toBeGreaterThan(-1);
+    expect(lines.slice(owedAt, owedAt + 3)[1]).toBe("");
+    expect(lines[owedAt + 2]).toContain("`confirms: round-<N>#<n>`");
+    expect(lines.indexOf(alone)).toBeGreaterThan(owedAt + 2);
+    expect(lines).toContain("- Decision 3: Does run 3 read the frame as the build does?");
+    expect(lines.indexOf("The branch changed these paths since it left its base:")).toBeGreaterThan(lines.indexOf(alone));
+  });
+
+  it("offers `defer` in the ruling's form, and the rule that carries a question to the person, where `defers` is given, and offers it nowhere else (#538 scenario 13)", () => {
+    const asks = [undecidedAsk(3, "Does the frame's item 4 cover a renamed branch?")];
+    const base = { round: 2, worktree: WORKTREE, directory: DIRECTORY, by: "inspector", asked: "inspection" as const, asks, decisions: false };
+    const offered = rulingPrompt({ ...base, defers: true }).shown;
+    expect(offered).toContain("rules: <the question's number> <default, scope, answered, chosen, step or defer>\n");
+    expect(offered).toContain("\nrules: <the question's number> defer\ngrounds: <why neither the code nor a policy settles it, on one line>\n```\n");
+    expect(offered).toContain("the rule that no question waits for the person has one exception here");
+    for (const refused of [rulingPrompt(base).shown, rulingPrompt({ ...base, defers: false }).shown]) {
+      expect(refused).toContain("rules: <the question's number> <default, scope, answered, chosen or step>\n");
+      expect(refused).not.toContain("defer");
+    }
   });
 
   it("gives the ruling on an inspector's question who asks and in which stage, and the question with the run it stands in and no option", () => {

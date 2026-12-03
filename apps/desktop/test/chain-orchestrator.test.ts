@@ -5,11 +5,11 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop, stageName, stoppedSays } from "../src/daemon/chain/says";
 import { PROMPT_DIFF_CHARS } from "../src/daemon/chain/prompts";
-import { convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
+import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
-import { asksFold, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
+import { asksFold, deferBlock, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
 
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
@@ -77,6 +77,19 @@ describe("the orchestrator's answer", () => {
     ]);
   });
 
+  it("is read back from the record of decisions as the rounds after which it answered yes, and apart from them those after which it answered no, where the `no` an earlier build recorded, that the chain stops for the person, is none (#538, Alternatives row 10a)", () => {
+    const decisions = [
+      { kind: "route" as const, decided: convergenceDecided(2, true) },
+      { kind: "route" as const, decided: convergenceDecided(3, false) },
+      { kind: "route" as const, decided: "The review rounds are not converging after round 4, so the chain stops for the person." },
+      { kind: "fold" as const, decided: convergenceDecided(5, false) },
+      { kind: "route" as const, decided: convergenceDecided(6, true) },
+    ];
+    expect(convergenceDecided(3, false)).toBe("The review rounds are not converging after round 3, so the orchestrator settles its open findings.");
+    expect(convergedOf(decisions, true)).toEqual([2, 6]);
+    expect(convergedOf(decisions, false)).toEqual([3]);
+  });
+
   it("is its rulings where it holds one for each question it was given: a decision of its kind with what was decided and its weight, or a step with what it does and how, each with its grounds, in the questions' order (#55, scenario 8)", () => {
     const step = rulingBlock(2, "step", null, "A push to a branch the person merges leaves the machine.", { does: "Push the branch to `origin`.", how: "`git push origin HEAD`" });
     const chosen = rulingBlock(3, "chosen", "The ledger keeps the new field as an optional key.", "No document names the format, and an optional key is the choice easiest to undo.", { heavy: "A record format that a later build reads." });
@@ -90,6 +103,13 @@ describe("the orchestrator's answer", () => {
     expect(rulingsOf(rulingBlock(1, "answered", "It may.", "Read in the frame."), 1).map((ruling) => ruling.is)).toEqual(["answered"]);
   });
 
+  it("reads a `defer` ruling as the question's grounds alone where the ruling on an inspector's question past the ceiling may carry it, and refuses it in any other ruling (#538 H3)", () => {
+    const grounds = "Neither the frame nor a policy says whether the build may read the frame so.";
+    expect(rulingsOf(deferBlock(1, grounds), 1, true)).toEqual([{ question: 1, is: "defer", grounds }]);
+    expect(rulingsOf(`${rulingBlock(1, "answered", "It may.", "Read in the frame.")}\n${deferBlock(2, grounds)}`, 2, true).map((ruling) => ruling.is)).toEqual(["answered", "defer"]);
+    for (const defers of [undefined, false]) expect(refused(() => rulingsOf(deferBlock(1, grounds), 1, defers))).toBe("its answer rules on question 1 as `defer`, which only the ruling on an inspector's question past the ceiling of rulings may give");
+  });
+
   it("is no ruling where a question has none, where two rule on one, where one rules on a number that is no question's, and where the reader refuses a block", () => {
     const one = rulingBlock(1, "answered", "It may.", "Read in the frame.");
     expect(refused(() => rulingsOf(one, 2))).toBe("its answer holds no ruling on question 2: no `iadd` block of it opens with `rules: 2 `");
@@ -100,7 +120,7 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => rulingsOf("```iadd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
     // A park, which an orchestrator of an earlier bundle answers, is no ruling: no question waits for the person past the batch.
     expect(refused(() => rulingsOf("```iadd\nrules: 1 park\ngrounds: Only the person approves a push.\n```\n", 1))).toBe(
-      "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen` and `step`",
+      "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen`, `step` and `defer`",
     );
     expect(refused(() => rulingsOf("```iadd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
   });
@@ -163,7 +183,7 @@ describe("a judgment's prompt", () => {
       "grounds: <why, on one line>",
       "```",
       "",
-      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` stops the chain for the person. Write no file and run no command: read the files of that worktree.",
+      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
     expect(prompt.diff).toBe("");
@@ -247,7 +267,7 @@ describe("a judgment's prompt", () => {
   });
 
   const threads = DIRECTORY.slice(0, DIRECTORY.lastIndexOf("/"));
-  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"], destination: "open the pull request" as const, merge: "Owlery" as const, models: null };
+  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"], musts: [{ directory: `${threads}/1700000100-check`, paths: ["pr-check/chain_check.py", "test/a.test.ts"] }, { directory: `${threads}/1700000200-view`, paths: ["src/daemon/view.ts"] }], destination: "open the pull request" as const, merge: "Owlery" as const, models: null };
 
   it("gives the judgment of the route the directory, the routing, the issue's record, the folder of earlier work items' records, the four routes with what each runs, the person's destination and delegated merge with where a route with no inspection ends, the block its answer holds with its look under direct, the earlier work items' costs, and each path the branch changed with its lines and the diff", () => {
     const prompt = routePrompt(built);
@@ -276,6 +296,10 @@ describe("a judgment's prompt", () => {
       "What the repository's earlier work items cost, the most recent first:",
       "- owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40",
       "- owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35",
+      "",
+      "The earlier work items whose round records hold a `must` finding, each with the files that its `must` findings and their close blocks name:",
+      `- \`${threads}/1700000100-check\`: \`pr-check/chain_check.py\`, \`test/a.test.ts\``,
+      `- \`${threads}/1700000200-view\`: \`src/daemon/view.ts\``,
       "",
       "The branch changed these paths outside the work item's directory against `main`, with the lines each added and removed:",
       "- `src/daemon/view.ts`: 3 added, 1 removed",
@@ -322,14 +346,17 @@ describe("a judgment's prompt", () => {
   });
 
   it("says in the judgment of the route that nothing is built and gives no diff where no path changed, that the work item names no issue where no record of one stands, that Owlery holds no cost where no earlier work item has one, and that it read none in a pane, and cuts a diff longer than the bound", () => {
-    const nothing = routePrompt({ ...built, issue: false, built: false, paths: [], diff: "", history: [] });
+    const nothing = routePrompt({ ...built, issue: false, built: false, paths: [], diff: "", history: [], musts: [] });
     expect(nothing.shown).toContain("\n- The issue: the work item names none, so no issue's text is among what you read\n");
     expect(nothing.shown).not.toContain("issue.md");
-    expect(nothing.shown).toContain("\nOwlery holds no cost of this repository's earlier work items.\n\nNothing is built yet: the branch changed no path outside the work item's directory against `main`.\n");
+    expect(nothing.shown).toContain("\nOwlery holds no cost of this repository's earlier work items.\n\nNo earlier work item holds a `must` finding.\n\nNothing is built yet: the branch changed no path outside the work item's directory against `main`.\n");
     expect(nothing.diff).toBe("");
     // A build whose paths Owlery read none of, against a base the order reads otherwise, is still a build, so the prompt never says that nothing is built where the judgment would record the head (round 1, finding 3).
     expect(routePrompt({ ...built, paths: [], diff: "" }).shown).toContain("\nThe branch holds a build, and Owlery read no path it changed outside the work item's directory against `main`: read its commits.\n");
-    expect(routePrompt({ ...built, history: null }).shown).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n\nThe branch changed these paths");
+    expect(routePrompt({ ...built, history: null }).shown).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n\nThe earlier work items whose round records hold a `must` finding");
+    // Where Owlery read none of the records the prompt says so, and the definition's rule for what it cannot tell stands; where none holds a `must` finding it says that.
+    expect(routePrompt({ ...built, musts: null }).shown).toContain("\nOwlery read none of the earlier work items' round records, so no list of their `must` findings stands: where you cannot tell, the rule of your definition stands.\n\nThe branch changed these paths");
+    expect(routePrompt({ ...built, musts: [] }).shown).not.toContain("The earlier work items whose round records");
     expect(routePrompt({ ...built, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) }).diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
   });
 

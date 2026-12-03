@@ -15,7 +15,7 @@ import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { DestinationChoice, RouteName } from "../src/shared/protocol-route";
-import { askBlock, clean, convergenceBlock, judges, noted, roles, roundRecord, rulingBlock, runSection } from "./chain-roles";
+import { askBlock, clean, judges, noted, roles, rulingBlock, runSection } from "./chain-roles";
 import { heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
@@ -194,10 +194,8 @@ describe("the person's change of the route in the work item's view, as the work 
     expect(notRestartedSays("The worktree holds a change no commit holds, at notes.txt.")).toBe("The chain did not start again after the change of its route. The worktree holds a change no commit holds, at notes.txt.");
   });
 
-  const STOPPED: { name: string; adapter: () => RoleAdapter; ceiling?: number; state: Chain["state"] }[] = [
-    { name: "at the ceiling of the rounds", adapter: () => roles({ proofer: (given) => roundRecord(given.heading, given.target, [1], given.round === 1 ? [] : [`round-${String(given.round - 1)}#1`]) }), ceiling: 2, state: "stopped" },
+  const STOPPED: { name: string; adapter: () => RoleAdapter; state: Chain["state"] }[] = [
     { name: "by a failed stage", adapter: () => fakeAdapter({ fail: "result" }), state: "stopped" },
-    { name: "by the judgment that the rounds do not converge", adapter: () => roles({ proofer: (given) => roundRecord(given.heading, given.target, [1], given.round === 1 ? [] : [`round-${String(given.round - 1)}#1`]), orchestrator: () => convergenceBlock("no", "Round 2 found what round 1's fix broke.") }), state: "stopped" },
     { name: "by a withheld verdict", adapter: () => roles({ proofer: clean, inspector: (given) => runSection(given, "withheld reason: the changelog is missing") }), state: "stopped" },
     // The fix pass leaves an open question in the record, as a park of an earlier build left one, which the ruling's commit carries.
     {
@@ -212,8 +210,8 @@ describe("the person's change of the route in the work item's view, as the work 
     },
   ];
 
-  it.each(STOPPED)("commits the change at once where the chain stopped $name, and starts no chain (#393 scenario 13)", async ({ adapter, ceiling, state }) => {
-    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter(), ...(ceiling === undefined ? {} : { roundsCeiling: ceiling }) });
+  it.each(STOPPED)("commits the change at once where the chain stopped $name, and starts no chain (#393 scenario 13)", async ({ adapter, state }) => {
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter() });
     const a = workItems[0]!;
     onOwlChain(made.repo);
     expect(await c.startChain(a.id)).toBe("done");

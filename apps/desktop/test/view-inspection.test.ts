@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { backKey, backShown, codeParts, DIRECT_ROUTE_LINE, hasBack, markedBy, noStageSays, opensToBack, recordCutSays, REVIEW_ROUTE_LINE, stageFacts, untakenSays } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { inboxGroups, inboxLine, lineSince, lineText, workItemEntries } from "../src/renderer/view/line";
+import { inboxGroups, inboxLine, workItemEntries } from "../src/renderer/view/line";
 import { lapseNotifications } from "../src/renderer/view/notifications";
 import { composeBack, type StageLine } from "../src/shared/inspection-sheet";
 import type { BackRecords } from "../src/shared/protocol-back-records";
@@ -10,7 +10,7 @@ import type { Chain, ChainStage, Inspection, Recorded } from "../src/shared/prot
 import type { Question } from "../src/shared/protocol-decisions";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
+import { KINDS, LOGIN, SEARCH, session, lineAge, secondRow } from "./view-fixtures";
 
 describe("the inspection a work item's head holds", () => {
   const COMMIT = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
@@ -66,44 +66,44 @@ describe("the inspection a work item's head holds", () => {
     expect(inspectionShown(LAPSED, REVIEW_ROUTE_LINE)).toEqual(inspectionShown(LAPSED));
   });
 
-  it("makes the line of a work item whose inspection is lapsed wait, saying Inspection lapsed in its second row with no age, where nothing says more, and leaves the line to a park, a running or stopped chain and a pane that works or waits", () => {
-    expect(inboxLine(LAPSED_ITEM, [], KINDS).state).toBe("waiting");
-    expect(lineText(LAPSED_ITEM, undefined, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
+  it("gives the line of a work item whose inspection is lapsed the state lapsed, saying Inspection lapsed in its second row with no age, where nothing says more, and leaves the line to a park, a running or stopped chain and a pane that works or waits", () => {
+    expect(inboxLine(LAPSED_ITEM, [], KINDS).state).toBe("lapsed");
+    expect(secondRow(LAPSED_ITEM, undefined, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
     // A finished pane and a chain that rests say no more than the inspection, and the daemon stores no time the inspection lapsed at, so the line says no age.
     const finished = session(2, { state: "finished", stateSince: 40, stateText: "The form is done." });
     const rests = { ...LAPSED_ITEM, chain: { state: "rested", says: "Pull request #12 is open.", since: 5, stages: [] } satisfies Chain };
-    expect(inboxLine(rests, [finished], KINDS).state).toBe("waiting");
-    expect(lineText(rests, finished, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
-    expect(lineSince(rests, finished)).toBeNull();
-    expect(lineSince(LAPSED_ITEM, undefined)).toBeNull();
+    expect(inboxLine(rests, [finished], KINDS).state).toBe("lapsed");
+    expect(secondRow(rests, finished, false)).toEqual({ says: "inspection", text: "Inspection lapsed" });
+    expect(lineAge(rests, finished)).toBeNull();
+    expect(lineAge(LAPSED_ITEM, undefined)).toBeNull();
     const entries = workItemEntries([LAPSED_ITEM, SEARCH], [], KINDS);
-    expect(inboxGroups(entries).map((group) => [group.heading, group.entries.map((entry) => entry.workItem.id)])).toEqual([["Needs you", [1]], ["Asleep", [2]]]);
+    expect(inboxGroups(entries).map((group) => [group.heading, group.entries.map((entry) => entry.workItem.id)])).toEqual([["Inspection lapsed", [1]], ["Asleep", [2]]]);
     // What says more than the inspection keeps the line.
     const working = session(2, { state: "working", stateSince: 50, stateText: "Running the tests" });
     const waiting = session(2, { state: "waiting", stateSince: 60, stateText: "May I run the tests?" });
-    expect([inboxLine(LAPSED_ITEM, [working], KINDS).state, lineText(LAPSED_ITEM, working, false), lineSince(LAPSED_ITEM, working)]).toEqual(["working", { says: "state", text: "Running the tests" }, 50]);
-    expect([inboxLine(LAPSED_ITEM, [waiting], KINDS).state, lineText(LAPSED_ITEM, waiting, false), lineSince(LAPSED_ITEM, waiting)]).toEqual(["waiting", { says: "state", text: "May I run the tests?" }, 60]);
+    expect([inboxLine(LAPSED_ITEM, [working], KINDS).state, secondRow(LAPSED_ITEM, working, false), lineAge(LAPSED_ITEM, working)]).toEqual(["working", { says: "state", text: "Running the tests" }, 50]);
+    expect([inboxLine(LAPSED_ITEM, [waiting], KINDS).state, secondRow(LAPSED_ITEM, waiting, false), lineAge(LAPSED_ITEM, waiting)]).toEqual(["waiting", { says: "state", text: "May I run the tests?" }, 60]);
     const stage: ChainStage = { kind: "round", round: 2, state: "working", failure: null, startedAt: 70, endedAt: null, headlessId: 3, refusals: 0, gate: null };
     const running = { ...LAPSED_ITEM, chain: { state: "running", says: "Review round 2 is running.", since: 70, stages: [stage] } satisfies Chain };
-    expect([inboxLine(running, [], KINDS).state, lineText(running, undefined, false), lineSince(running, undefined)]).toEqual(["working", { says: "stage", text: "Proofer, round 2" }, 70]);
+    expect([inboxLine(running, [], KINDS).state, secondRow(running, undefined, false), lineAge(running, undefined)]).toEqual(["working", { says: "stage", text: "Proofer, round 2" }, 70]);
     const stopped = { ...LAPSED_ITEM, chain: { state: "stopped", says: "Review round 2 failed: the session ended.", since: 80, stages: [{ ...stage, state: "failed" }] } satisfies Chain };
-    expect([inboxLine(stopped, [], KINDS).state, lineText(stopped, undefined, false), lineSince(stopped, undefined)]).toEqual(["waiting", { says: "chain", text: "Review round 2 failed: the session ended." }, 80]);
+    expect([inboxLine(stopped, [], KINDS).state, secondRow(stopped, undefined, false), lineAge(stopped, undefined)]).toEqual(["waiting", { says: "chain", text: "Review round 2 failed: the session ended." }, 80]);
     const asked: Question = { id: 1, asks: "Which base?", grounds: "None names it.", by: "inspector", options: [], default: null, answer: null, since: 90 };
-    expect([inboxLine({ ...LAPSED_ITEM, questions: [asked] }, [], KINDS).state, lineText({ ...LAPSED_ITEM, questions: [asked] }, undefined, false).says, lineSince({ ...LAPSED_ITEM, questions: [asked] }, undefined)]).toEqual(["waiting", "question", 90]);
+    expect([inboxLine({ ...LAPSED_ITEM, questions: [asked] }, [], KINDS).state, secondRow({ ...LAPSED_ITEM, questions: [asked] }, undefined, false).says, lineAge({ ...LAPSED_ITEM, questions: [asked] }, undefined)]).toEqual(["waiting", "question", 90]);
     // A search shows the branch, as it does on every line.
-    expect(lineText(LAPSED_ITEM, undefined, true)).toEqual({ says: "branch", text: LOGIN.branch });
+    expect(secondRow(LAPSED_ITEM, undefined, true)).toEqual({ says: "branch", text: LOGIN.branch });
   });
 
-  it("finishes the line of a work item whose inspection holds and that holds no pull request, saying Cleared in its second row with no age, where nothing says more, and says nothing of an inspection the daemon read none of", () => {
-    expect(inboxLine(CLEARED, [], KINDS).state).toBe("finished");
-    expect(lineText(CLEARED, undefined, false)).toEqual({ says: "inspection", text: "Cleared" });
+  it("gives the line of a work item whose inspection holds and that holds no pull request the state cleared, saying Cleared in its second row with no age, where nothing says more, and says nothing of an inspection the daemon read none of", () => {
+    expect(inboxLine(CLEARED, [], KINDS).state).toBe("cleared");
+    expect(secondRow(CLEARED, undefined, false)).toEqual({ says: "inspection", text: "Cleared" });
     const finished = session(2, { state: "finished", stateSince: 40, stateText: "The form is done." });
-    expect([inboxLine(CLEARED, [finished], KINDS).state, lineText(CLEARED, finished, false), lineSince(CLEARED, finished)]).toEqual(["finished", { says: "inspection", text: "Cleared" }, null]);
+    expect([inboxLine(CLEARED, [finished], KINDS).state, secondRow(CLEARED, finished, false), lineAge(CLEARED, finished)]).toEqual(["cleared", { says: "inspection", text: "Cleared" }, null]);
     const working = session(2, { state: "working", stateSince: 50, stateText: "Running the tests" });
-    expect([inboxLine(CLEARED, [working], KINDS).state, lineText(CLEARED, working, false)]).toEqual(["working", { says: "state", text: "Running the tests" }]);
+    expect([inboxLine(CLEARED, [working], KINDS).state, secondRow(CLEARED, working, false)]).toEqual(["working", { says: "state", text: "Running the tests" }]);
     // No inspection, and a daemon of an earlier build, which sends none, leave the line as it was.
     const { inspection: _, ...earlier } = CLEARED;
-    for (const workItem of [{ ...LOGIN, inspection: null }, earlier as WorkItem]) expect([inboxLine(workItem, [finished], KINDS).state, lineText(workItem, finished, false), lineSince(workItem, finished)]).toEqual(["finished", { says: "state", text: "The form is done." }, 40]);
+    for (const workItem of [{ ...LOGIN, inspection: null }, earlier as WorkItem]) expect([inboxLine(workItem, [finished], KINDS).state, secondRow(workItem, finished, false), lineAge(workItem, finished)]).toEqual(["finished", { says: "state", text: "The form is done." }, 40]);
   });
 
   it("notifies of an inspection that lapsed since the window's lists were held, cleared then and lapsed now, titled with the work item's title and saying Inspection lapsed, and of none that was lapsed already, had no inspection, is muted or whose view is in front", () => {

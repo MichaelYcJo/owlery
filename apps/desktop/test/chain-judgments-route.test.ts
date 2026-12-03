@@ -215,6 +215,16 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(git(plain.repo, "show", `HEAD:${ROUTING}`)).not.toContain("recommends:");
     });
 
+    it("lists in the judgment's prompt the earlier work items that hold a `must` finding, read from the commit the standing names", async () => {
+      const { repo, place, read } = routed();
+      const F = "```";
+      const round = ["# Review round 1: an earlier work item", "", `${F}iadd`, "target: 0123abc against main", F, "", "## Findings", "", "### 1. A symptom", "", `${F}iadd`, "severity: must", "location: `pr-check/chain_check.py:40`", "evidence: read `pr-check/chain_check.py:40`", F, ""].join("\n");
+      write(repo, "agentory/threads/1700000100-earlier/trail/rounds/round-1.md", round);
+      commitAll(repo, "chore: earlier records");
+      const prompt = await routeStage(place, await read(), { named: "main", commit: null, reads: "main", branch: null }, null, IN_FORCE);
+      expect(prompt.shown).toContain("\nThe earlier work items whose round records hold a `must` finding, each with the files that its `must` findings and their close blocks name:\n- `agentory/threads/1700000100-earlier`: `pr-check/chain_check.py`\n\n");
+    });
+
     it("gives the judgment's prompt the order's reading of the build, so a base that names no commit reads as a build in the prompt as in the `read:` line the judgment records", async () => {
       const { repo, place } = routed();
       const standing = await standingOf(repo, place.directory, head(repo), "gone", "worktree");

@@ -4,7 +4,7 @@ import type { Look } from "../shared/protocol";
 import type { Inspection } from "../shared/protocol-chain";
 import type { Decision, Question, Unread } from "../shared/protocol-decisions";
 import type { AskedQuestion, SessionInfo } from "../shared/protocol-sessions";
-import type { Changes, CommitInfo, FileChange, WorkItem } from "../shared/protocol-work-item";
+import type { Changes, CommitInfo, FileChange, LineIs, LineState, LineWhy, WorkItem } from "../shared/protocol-work-item";
 import { chainOf, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
 import { writeWholeFile } from "./whole-file";
@@ -97,6 +97,17 @@ function isInspection(value: unknown): value is Inspection {
   return isRecord(value) && (value.state === "cleared" || value.state === "lapsed") && typeof value.commit === "string" && isTextOrNull(value.why);
 }
 
+/** Each value a line state's `is` and `why` take beside null (`protocol-work-item.ts#LineState`), as keys, so a value the protocol adds is one the type checker asks for here. */
+const LINE_IS: Record<LineIs, true> = { waiting: true, lapsed: true, working: true, cleared: true, finished: true };
+const LINE_WHY: Record<LineWhy, true> = { question: true, batch: true, request: true, stopped: true, took: true, pane: true, stage: true, between: true, "pane-stage": true, framing: true, lapsed: true, checks: true, check: true, merged: true, closed: true, cleared: true, "pull-request": true, reviewed: true };
+
+/** Whether a value is null or one of the keys given. */
+const isKeyOrNull = (value: unknown, keys: object): boolean => value === null || (typeof value === "string" && Object.hasOwn(keys, value));
+
+function isLineState(value: unknown): value is LineState {
+  return isRecord(value) && isKeyOrNull(value.is, LINE_IS) && isKeyOrNull(value.why, LINE_WHY) && isNumberOrNull(value.since);
+}
+
 /** The fields of a work item that came after the first look was written: the ones that came with the repositories, `setup`, which came with the worktree's setup, and `decisions`, `questions` and `unread`, which came with the work item's record, `behindBase`, which came with the count behind the base, `chain`, which came with the chain, `pullRequest`, which came with the pull request stage, and `inspection`, which came with the inspection reading the look keeps. A look written by a build before one of them does not hold it, and each is read as `lookOf` reads an absent one. */
 type CameLater = "repoId" | "pinned" | "muted" | "groupId" | "archivedAt" | "setup" | "decisions" | "questions" | "unread" | "behindBase" | "chain" | "pullRequest" | "inspection";
 /** A work item as a look's file holds one: every field of the protocol's, the ones that came later absent or of the protocol's type. */
@@ -132,7 +143,8 @@ function isWorkItem(value: unknown): value is WrittenWorkItem {
     (item.unread === undefined || (Array.isArray(item.unread) && item.unread.every(isUnread))) &&
     (item.chain === undefined || item.chain === null || isChain(item.chain)) &&
     (item.pullRequest === undefined || item.pullRequest === null || isPullRequest(item.pullRequest)) &&
-    (item.inspection === undefined || item.inspection === null || isInspection(item.inspection))
+    (item.inspection === undefined || item.inspection === null || isInspection(item.inspection)) &&
+    (item.state === undefined || isLineState(item.state))
   );
 }
 
@@ -154,7 +166,9 @@ function isLook(value: unknown): value is { at: number; sessions: WrittenSession
  * lists carried it: an inspection with its state, its cleared commit and its
  * sentence, a null as null, and an absent `inspection` left out, so a look
  * tells a head the daemon read and found no inspection at from one it had
- * not read. The decisions and the questions a look holds, each under its work
+ * not read. A work item's line state is kept as the lists carried it
+ * (`line-state.ts#lineState`), and an absent `state`, as a build before it
+ * wrote, is left out. The decisions and the questions a look holds, each under its work
  * item's id with its id and its state, are what the person has seen of the
  * work item's record.
  */
@@ -172,7 +186,7 @@ function lookOf(at: number, sessions: readonly WrittenSession[], workItems: read
       stateTool,
       stateQuestions: stateQuestions ? stateQuestions.map(({ asks, options, multiple }) => ({ asks, options: options.map(({ label, implies }) => ({ label, implies })), multiple })) : null,
     })),
-    workItems: workItems.map(({ id, title, repoId, repo, repoName, branch, worktree, createdAt, baseCommit, baseBranch, aheadOfBase, behindBase, newCommits, commits, changes, pinned, muted, groupId, archivedAt, setup, decisions, questions, unread, chain, pullRequest, inspection }) => ({
+    workItems: workItems.map(({ id, title, repoId, repo, repoName, branch, worktree, createdAt, baseCommit, baseBranch, aheadOfBase, behindBase, newCommits, commits, changes, pinned, muted, groupId, archivedAt, setup, decisions, questions, unread, chain, pullRequest, inspection, state }) => ({
       id,
       title,
       repoId: repoId ?? 0,
@@ -199,6 +213,7 @@ function lookOf(at: number, sessions: readonly WrittenSession[], workItems: read
       chain: chain ? chainOf(chain) : null,
       pullRequest: pullRequest ? pullRequestOf(pullRequest) : null,
       ...(inspection === undefined ? {} : { inspection: inspection && { state: inspection.state, commit: inspection.commit, why: inspection.why } }),
+      ...(state === undefined ? {} : { state: { is: state.is, why: state.why, since: state.since } }),
     })),
   };
 }
@@ -214,7 +229,7 @@ function lookOf(at: number, sessions: readonly WrittenSession[], workItems: read
  * the repositories, for its setup, for its `decisions`, its `questions` and
  * its `unread`, and for a session's `stateQuestions`: a look without one
  * of them is read with it at its empty value. A work item without an `inspection`
- * is read without it, and so is one a build before the rename to IADD
+ * or a `state` is read without it, and so is one a build before the rename to IADD
  * wrote, whose reading stands under its earlier key: that key is not read. A field a work item no longer carries, such as the
  * `permissions` a daemon before release 0.0.5 wrote, is not read, and the
  * look is read without it.

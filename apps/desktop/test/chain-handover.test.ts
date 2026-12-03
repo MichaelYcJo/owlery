@@ -413,7 +413,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const chain = await c.chain(id, "stopped");
     expect(kinds(chain)).toEqual(["frame", "build", "ruling"]);
     expect(chain.says).toBe(
-      "The ruling during the build failed: the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen` and `step`.",
+      "The ruling during the build failed: the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen`, `step` and `defer`.",
     );
     expect(committed(c, id).questions.filter((question) => question.asked !== "batch")).toEqual([]);
   });

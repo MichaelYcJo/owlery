@@ -30,6 +30,21 @@ export const VERSION = "0.0.2";
 
 export type Cleanups = (() => Promise<void> | void)[];
 
+/**
+ * The bound of `Small change` a case's world sets where the case names
+ * none: one line, which every fake fix pass is over, since it changes two
+ * lines of `feature.txt` (`chain-roles.ts#commitFix`). So a case whose fact
+ * is the verifying round after a fix pass keeps that round, and a case of a
+ * small pass the inspection confirms names a world that sets no key
+ * (docs/iadd.md, "The inspection and its check").
+ */
+export const WORLD_BOUND = 1;
+
+/** The `Small change` key of a world's config.json for a bound, and none for null. */
+export function smallChangeKey(bound: number | null): Record<string, unknown> {
+  return bound === null ? {} : { "Small change": { lines: bound } };
+}
+
 /** Writes a file in a folder, with the folders above it. */
 export function write(folder: string, path: string, text: string): void {
   mkdirSync(dirname(join(folder, path)), { recursive: true });
