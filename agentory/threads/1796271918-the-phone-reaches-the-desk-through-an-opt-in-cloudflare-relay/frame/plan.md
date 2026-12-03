@@ -50,7 +50,7 @@ No open work item of the release meets this work: as read on 2026-12-03, no pull
 
 ## Operational impact
 
-None for a deployer: the work changes documents through the settle, and no code, dependency or environment variable. Once this work merges, the orchestrator closes #712 as moot (#715's *Done when*). The release's settle writes this design after #707's, and #707's open `gaps.md` row on App Review and the embedded node is moot by this design (`frame/design.md` *Scope*, Out).
+None for a deployer: the work changes documents through the settle, and no code, dependency or environment variable. Once this work merges, #712 is closed by hand as moot by the orchestrator (#715's *Done when*). The release's settle writes this design after #707's, and #707's open `gaps.md` row on App Review and the embedded node is moot by this design (`frame/design.md` *Scope*, Out).
 
 ## Judgments of the run
 
