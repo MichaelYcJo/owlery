@@ -306,13 +306,13 @@ describe("the command's refusals", () => {
   it("names each missing tag, of --to and of a recorded release, and each recorded path its release's tag does not hold, one line each (S10)", async () => {
     const copy = await stand.copy(cleanups);
     expect(refusal(copy.top, ["--repo", copy.repo, "--to", "9.9.9"], copy.base)).toBe("The clone holds no tag v9.9.9, the release --to names.\n");
-    // The text first by its path records the later of the two missing releases, and the lines follow the releases.
-    write(copy.top, RECORD, JSON.stringify({ ...TAKEN, taken: { ...TAKEN.taken, "agents/a.md": { from: ["agents/a.md"], release: "1.0.7" }, "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.5" }, "docs/forms/kept.md": { from: ["docs/forms/gone.md"], release: "1.0.5" }, "templates/t.md": { from: ["templates/t.md", "templates/nope.md"], release: "1.2.0" } } }));
+    // The text first by its path records the later of the two missing releases, which a comparison of text would put first, and the lines follow the releases by their numbers.
+    write(copy.top, RECORD, JSON.stringify({ ...TAKEN, taken: { ...TAKEN.taken, "agents/a.md": { from: ["agents/a.md"], release: "1.0.10" }, "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.5" }, "docs/forms/kept.md": { from: ["docs/forms/gone.md"], release: "1.0.5" }, "templates/t.md": { from: ["templates/t.md", "templates/nope.md"], release: "1.2.0" } } }));
     expect(refusal(copy.top, ["--repo", copy.repo, "--to", "9.9.9"], copy.base)).toBe(
       [
         "The clone holds no tag v9.9.9, the release --to names.",
         `The clone holds no tag v1.0.5, the release ${RECORD} records for \`agents/renamed.md\` and \`docs/forms/kept.md\`.`,
-        `The clone holds no tag v1.0.7, the release ${RECORD} records for \`agents/a.md\`.`,
+        `The clone holds no tag v1.0.10, the release ${RECORD} records for \`agents/a.md\`.`,
         `${RECORD} takes templates/t.md from \`templates/nope.md\`, which the tag v1.2.0 does not hold.`,
         "",
       ].join("\n"),
