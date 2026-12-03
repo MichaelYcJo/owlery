@@ -8,7 +8,7 @@ The plan is issue #734's *Done when*, as `routing.md` states: a run block takes 
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | the orchestrator, after the rounds |
+| closed The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | executed `agentic gate --base origin/release/v0.3.4 --record agentory/threads/1796304196-the-check-refuses-the-plugin-line-of-a-gate-record` from AgenticSeal 0.48.0's copy, as `routing.md` states, at `75d53f51` against `8c20a720`, 2026-12-03: BROAD GATE PASSED (`trail/gate.md`) — the orchestrator |
 | #733's `records` check passes once this merges into `release/v0.3.4` (issue #734, *Done when* 3) | the orchestrator, at #733 after the merge |
 
 ## Not done
