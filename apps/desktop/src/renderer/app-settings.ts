@@ -3,8 +3,9 @@
 // chosen. It holds the editor the files a pane printed open in, under it
 // what the "New work item" form's Create does with one issue picked, and
 // under that a row for each stage with the person's default model of the
-// stage and the lowest and the highest model it may take. The editor and that choice are this client's own: the main process
-// keeps them (src/main/editor.ts, src/main/create-choice.ts). The window
+// stage and the lowest and the highest model it may take. The editor and
+// that choice are this client's own: the main process keeps them
+// (src/main/editor.ts, src/main/create-choice.ts). The window
 // holds what the main process last said of the editor, so a link's card and
 // its click read it at once, and reads the choice at each opening, since the
 // form's pick reads the file as well. The models are the daemon's state and not the
