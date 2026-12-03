@@ -1,0 +1,17 @@
+# Closing memo: 1796278131-the-screenshot-run-list-names-no-frame-stage-view
+
+## Scope confirmation
+
+The plan is issue #495's *Done when*, as `routing.md` states: both editions of `docs/design.md` name the frame stage's view among the screenshot run's views, in the words `apps/desktop/test/screenshots.ts` gives its scene, and the list names every view the run takes and no other; with the version move to 0.3.4 and the inspection workflow's pin, which this work item carries as the release's first pull request.
+
+## Not verified
+
+| Item | Who must answer |
+|---|---|
+| The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | the orchestrator, before the inspection |
+| The screenshot run at the head, since the diff changes `docs/design.md`, which the `screenshots` entry of `Check inputs` selects | the orchestrator, before the inspection |
+| The work item's `check` on GitHub at the pull request | the orchestrator, at the pull request |
+
+## Not done
+
+The work item commits no shots. Its diff changes no path under `apps/desktop/src/`, so the window draws as it did; the list in `docs/design.md` names what the run already takes.
