@@ -17,13 +17,13 @@
 // reaches a place of those maps where it is the place or stands under it as a
 // folder, and where the place is a JavaScript or TypeScript module whose
 // imports reach the path at any depth, as `import-closure.mjs` reads them.
-// The listing also names `SIZE_CASE` for a given path under a folder of
-// `FOLDERS` of `scripts/file-sizes.mjs`, since that case counts every file
-// there and imports none, and `CITATIONS_CASE` for a given path that is or
-// stands under a place of `CASE_READS` of
-// `apps/desktop/scripts/citations.mjs`, whose citations that case judges;
-// those cases read text and run none of it, so no import of those places is
-// followed. Vitest's Node API reads the graph by transforming each module,
+// The listing also names the case `WALK_READERS` of the same file gives for
+// a place a given path is or stands under: the case of the bound on a file's
+// size, which counts every file under the folders of `FOLDERS` of
+// `scripts/file-sizes.mjs`, and the case of the citations, which judges the
+// citations of the files at the places of `CASE_READS` of
+// `apps/desktop/scripts/citing.mjs`; those cases read text and run none of
+// it, so no import of those places is followed. Vitest's Node API reads the graph by transforming each module,
 // and loads no test module, so no case runs. With its results cache off and
 // the configuration read in place, the listing writes no file.
 //
@@ -33,32 +33,11 @@
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createVitest } from "vitest/node";
-import { FOLDERS } from "../../../scripts/file-sizes.mjs";
-import { PATH_READERS, SUITE_READERS } from "../../../scripts/suite-reads.mjs";
-import { CASE_READS } from "./citations.mjs";
+import { PATH_READERS, SUITE_READERS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
 import { importClosure } from "./import-closure.mjs";
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOP = join(DESKTOP, "..", "..");
-
-/** The case of the bound on a file's size, from the repository's top, which reads every file under the folders of `FOLDERS`. */
-const SIZE_CASE = "apps/desktop/test/file-sizes.test.ts";
-
-/** The case of the citations of a unit, from the repository's top, which judges the citations of the files at the places of `CASE_READS`. */
-const CITATIONS_CASE = "apps/desktop/test/citations.test.ts";
-
-/**
- * The command's own places and the cases that read each: `SIZE_CASE` for each
- * folder of `FOLDERS`, and `CITATIONS_CASE` for each place of `CASE_READS`.
- * @type {Readonly<Record<string, readonly string[]>>}
- */
-const OWN_WITHIN = (() => {
-  /** @type {Record<string, string[]>} */
-  const within = {};
-  for (const folder of FOLDERS) (within[folder] ??= []).push(SIZE_CASE);
-  for (const place of CASE_READS) (within[place] ??= []).push(CITATIONS_CASE);
-  return within;
-})();
 
 /** Whether `path` is `place` or stands under it as a folder, each from the same top. */
 const isUnder = (/** @type {string} */ path, /** @type {string} */ place) => path === place || path.startsWith(`${place}/`);
@@ -76,7 +55,7 @@ const isUnder = (/** @type {string} */ path, /** @type {string} */ place) => pat
  * @param {{ top: string, readers?: readonly Readonly<Record<string, readonly string[]>>[], within?: Readonly<Record<string, readonly string[]>> }} where
  * @returns {string[]}
  */
-export function readersReached(paths, { top, readers = [SUITE_READERS, PATH_READERS], within = OWN_WITHIN }) {
+export function readersReached(paths, { top, readers = [SUITE_READERS, PATH_READERS], within = WALK_READERS }) {
   /** @type {Map<string, string[]>} */
   const cache = new Map();
   const fromTop = (/** @type {string} */ file) => relative(top, file).split(sep).join("/");
@@ -98,14 +77,14 @@ export function readersReached(paths, { top, readers = [SUITE_READERS, PATH_READ
  * `readersReached` gives for them, which are the test files among those paths
  * and readers and each test file whose imports reach one of them. Each path,
  * place and reader is from `top`. Where `readers` or `within` is not given,
- * it is the command's own: the two maps of `scripts/suite-reads.mjs`, and
- * `OWN_WITHIN`.
+ * it is the command's own: `SUITE_READERS` and `PATH_READERS` of
+ * `scripts/suite-reads.mjs`, and `WALK_READERS` of the same file.
  *
  * @param {readonly string[]} paths
  * @param {{ desktop: string, top: string, readers?: readonly Readonly<Record<string, readonly string[]>>[], within?: Readonly<Record<string, readonly string[]>> }} where
  * @returns {Promise<string[]>}
  */
-export async function testsReading(paths, { desktop, top, readers = [SUITE_READERS, PATH_READERS], within = OWN_WITHIN }) {
+export async function testsReading(paths, { desktop, top, readers = [SUITE_READERS, PATH_READERS], within = WALK_READERS }) {
   const related = [...paths, ...readersReached(paths, { top, readers, within })].map((path) => resolve(top, path));
   // The loader `runner` reads the configuration in place, where the default one writes a bundle of it under `node_modules`.
   const vitest = await createVitest("test", { root: desktop, related, watch: false, run: true, cache: false, configLoader: "runner" });

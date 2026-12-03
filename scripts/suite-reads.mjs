@@ -13,7 +13,14 @@
 // place from `PATH_READERS`. A case reaches such a place through
 // `apps/desktop/test/own-repository.ts#ownPath`, which throws for a place
 // `PATH_READERS` does not hold, and for a reader it does not name among that
-// place's readers.
+// place's readers. Two cases read every file under places a module of their
+// own lists, as text, and `WALK_READERS` joins those places to them, which
+// `ownPath` reads with `PATH_READERS`.
+//
+// The module imports only modules that import nothing, since `scripts/gate.mjs`
+// imports it in a job with Node alone.
+import { CASE_READS } from "../apps/desktop/scripts/citing.mjs";
+import { FOLDERS } from "./file-sizes.mjs";
 
 /** Each document the suite reads, from the repository's top, with the test files that open it, from the repository's top. */
 export const SUITE_READERS = {
@@ -86,3 +93,21 @@ export const PATH_READERS = {
     "apps/desktop/test/small-change.test.ts",
   ],
 };
+
+/**
+ * Each place two cases read whole, as text and running none of it, with the
+ * case that reads it, from the repository's top: the case of the bound on a
+ * file's size, for each folder of `FOLDERS` of `scripts/file-sizes.mjs`, and
+ * the case of the citations of a unit, for each place of `CASE_READS` of
+ * `apps/desktop/scripts/citing.mjs`. The listing names a place's case for a
+ * path that is the place or stands under it, and follows no import of it.
+ *
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const WALK_READERS = (() => {
+  /** @type {Record<string, string[]>} */
+  const walked = {};
+  for (const folder of FOLDERS) (walked[folder] ??= []).push("apps/desktop/test/file-sizes.test.ts");
+  for (const place of CASE_READS) (walked[place] ??= []).push("apps/desktop/test/citations.test.ts");
+  return walked;
+})();

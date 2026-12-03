@@ -9,7 +9,7 @@
 // readers. Each place either returns is declared for the rest of the test
 // file's run, which the guard of every layer, `reach-guard.ts`, reads.
 import { join, relative, sep } from "node:path";
-import { PATH_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
@@ -49,15 +49,16 @@ export function ownFile(path: string, reader: string): string {
 
 /**
  * The absolute path of `place`, a file or a folder from the repository's
- * top, which `PATH_READERS` of `scripts/suite-reads.mjs` names with
- * `reader`, the test file or helper module that reaches it by its path (its
- * `__filename`), among its readers. It throws for any other place, and for a
- * reader the map does not name.
+ * top, which `PATH_READERS` or `WALK_READERS` of `scripts/suite-reads.mjs`
+ * names with `reader`, the test file or helper module that reaches it by its
+ * path (its `__filename`), among its readers. It throws for any other place,
+ * and for a reader neither map names.
  */
 export function ownPath(place: string, reader: string): string {
-  const readers = (PATH_READERS as Record<string, readonly string[]>)[place];
-  if (readers === undefined) throw new Error(`A case reaches ${place} of this repository by its path, which PATH_READERS of scripts/suite-reads.mjs does not name. Add it there with the files that reach it, so the listing of the test files that read given paths names them.`);
+  // The .mjs objects' inferred types have no index signature.
+  const held = [PATH_READERS, WALK_READERS].flatMap((map) => (map as Record<string, readonly string[] | undefined>)[place] ?? []);
+  if (held.length === 0) throw new Error(`A case reaches ${place} of this repository by its path, which PATH_READERS of scripts/suite-reads.mjs does not name. Add it there with the files that reach it, so the listing of the test files that read given paths names them.`);
   const by = fromTop(reader);
-  if (!readers.includes(by)) throw new Error(`${by} reaches ${place}, and PATH_READERS of scripts/suite-reads.mjs does not name it among the readers of ${place}. Add it there, so the listing of the test files that read given paths names it.`);
+  if (!held.includes(by)) throw new Error(`${by} reaches ${place}, and PATH_READERS of scripts/suite-reads.mjs does not name it among the readers of ${place}. Add it there, so the listing of the test files that read given paths names it.`);
   return declaring(join(TOP, place));
 }

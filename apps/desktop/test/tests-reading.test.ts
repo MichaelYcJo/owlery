@@ -45,7 +45,7 @@ describe("the test files that read given paths", () => {
   it("names for a path of this repository the readers of each place the path is, stands under, or a declared module's imports reach at any depth, and for a path under the check's folder each test file whose imports reach the helper that declares it (S1, S2, S4 and S5)", () => {
     const expected: Record<string, string[]> = {
       // A module a declared script imports, at any depth: the listing's own module, which the gate reaches through its reruns' literal import.
-      "apps/desktop/scripts/citations.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/tests-reading.test.ts"],
+      "apps/desktop/scripts/import-closure.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/tests-reading.test.ts"],
       "scripts/documents-check.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       "scripts/file-sizes-notice.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       "scripts/file-sizes.mjs": ["apps/desktop/test/repository-gate.test.ts"],
@@ -84,7 +84,7 @@ describe("the test files that read given paths", () => {
     expect(listing(["docs/design.md"])).not.toContain("apps/desktop/test/file-sizes.test.ts");
   }, 120_000);
 
-  it("names the case of the citations for a path under a folder of `CASE_READS` of `apps/desktop/scripts/citations.mjs` and for a file that list names, and not for a document under `docs` (S10 of #564)", () => {
+  it("names the case of the citations for a path under a folder of `CASE_READS` of `apps/desktop/scripts/citing.mjs` and for a file that list names, and not for a document under `docs` (S10 of #564)", () => {
     const listing = (paths: string[]): string[] => {
       const ran = spawnSync(process.execPath, [SCRIPT, ...paths], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
       expect(ran.status, ran.stderr).toBe(0);

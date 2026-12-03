@@ -18,7 +18,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CASE_READS, citable, declared, type Named, stale, treeTexts } from "../scripts/citations.mjs";
+import { citable, declared, type Named, stale, treeTexts } from "../scripts/citations.mjs";
+import { CASE_READS } from "../scripts/citing.mjs";
+import { ownPath } from "./own-repository";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
@@ -193,6 +195,7 @@ describe("the files a run reads", () => {
   });
 
   it("names no citation in the files at the places of `CASE_READS`, read from this repository's working tree (S9 of #564)", () => {
+    for (const place of CASE_READS) ownPath(place, __filename);
     const texts = treeTexts(TOP, CASE_READS);
     expect(Object.keys(texts)).toEqual(expect.arrayContaining(["apps/desktop/test/citations.test.ts", "apps/desktop/vitest.config.mts"]));
     expect(stale(texts, citable(texts))).toEqual([]);
