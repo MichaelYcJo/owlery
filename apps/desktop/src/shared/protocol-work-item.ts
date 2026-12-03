@@ -208,13 +208,13 @@ export interface WorkItem {
 /** The five states a line shows a person. A line asleep shows none of them, and its `LineState.is` is null. */
 export type LineIs = "waiting" | "lapsed" | "working" | "cleared" | "finished";
 
-/** The row of the rule of a line's state that gave the state (`line-state.ts#lineState`), as that rule's order spells it. */
+/** The rows this build's rule of a line's state gives (`line-state.ts#lineState`), as that rule's order spells them. The look's reader keeps a `why` only where it is one of them. */
 export type LineWhy = "question" | "batch" | "request" | "stopped" | "took" | "pane" | "stage" | "between" | "pane-stage" | "framing" | "lapsed" | "checks" | "check" | "merged" | "closed" | "cleared" | "pull-request" | "reviewed";
 
-/** A work item's line state: what it shows, `is`, and the row that gave it, `why`, both null for a line asleep, and since when it has lasted, by the daemon's clock, `since`, null where nothing the daemon read gives a time. */
+/** A work item's line state: what it shows, `is`, and the row that gave it, `why`, both null for a line asleep, and since when it has lasted, by the daemon's clock, `since`, null where nothing the daemon read gives a time. `why` is one of `LineWhy` from a daemon of this build; a daemon of a later build may name a row this build's rule does not hold, so a client reads a name it does not know as a row it has no words for. */
 export interface LineState {
   is: LineIs | null;
-  why: LineWhy | null;
+  why: string | null;
   since: number | null;
 }
 

@@ -11,7 +11,7 @@ import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/pro
 import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
-import type { LineState, WorkItem } from "../src/shared/protocol-work-item";
+import type { LineState, LineWhy, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, MINUTE, NOW, SEARCH, session } from "./view-fixtures";
 
 const QUESTION: Question = { id: 1, asks: "Which base does the branch start from?", grounds: "No document names the base of a hotfix.", by: "crafter", options: [], default: null, answer: null, since: NOW - 12 * MINUTE };
@@ -118,6 +118,24 @@ describe("lineState", () => {
   it("reads a work item as a daemon of an earlier build sends it, with no questions, chain, pull request or request", () => {
     const { questions: _questions, chain: _chain, pullRequest: _pullRequest, ...earlier } = LOGIN;
     expect(lineState(earlier as WorkItem, [earlier as WorkItem], [working], KINDS)).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+  });
+});
+
+describe("LineState", () => {
+  /** A reader's table of this build's rows, each to the words it says, as a window keeps one. */
+  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
+
+  it("hands `why` over as any name, so a window that reads a later daemon's row it has no words for names what it does with it, and no lookup gives it undefined in silence", () => {
+    // A daemon of a later build may send a row this build's rule does not hold (H1 hands `why` over as a string).
+    const later: LineState = { is: "working", why: "a row of a later build", since: NOW };
+    const why = later.why;
+    if (why === null) throw new Error("the later daemon's state names a row");
+    // The type checker refuses a lookup by `why` in a table of this build's rows: it would give undefined for the later row.
+    // @ts-expect-error `why` is any string, and the table holds this build's rows alone.
+    const unguarded: string = WORDS[why];
+    expect(unguarded).toBeUndefined();
+    const said = (state: LineState): string => (state.why !== null && Object.hasOwn(WORDS, state.why) ? WORDS[state.why as LineWhy] : "a row this build has no words for");
+    expect([said(later), said({ is: "working", why: "pane", since: NOW })]).toEqual(["a row this build has no words for", "pane"]);
   });
 });
 
