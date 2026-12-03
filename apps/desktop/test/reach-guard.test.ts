@@ -114,15 +114,25 @@ describe("the recording arm", () => {
       'import * as fs from "node:fs";',
       'import { readFile } from "node:fs/promises";',
       'import { createRequire } from "node:module";',
-      'import { tmpdir } from "node:os";',
+      'import { pathToFileURL } from "node:url";',
       'it("reads under the top", async () => {',
       '  fs.readFileSync(join(TOP, "README.md"));',
       '  fs.readdirSync(join(TOP, "docs"));',
       '  await readFile(join(TOP, "CLAUDE.md"));',
       '  createRequire(import.meta.url)("node:fs").readFileSync(join(TOP, "README.ko.md"));',
       '  fs.closeSync(fs.openSync(join(TOP, "pnpm-workspace.yaml"), "r"));',
-      '  fs.copyFileSync(join(TOP, "TRADEMARKS.md"), join(fs.mkdtempSync(join(tmpdir(), "owlery-reach-")), "copy"));',
+      '  fs.copyFileSync(join(TOP, "TRADEMARKS.md"), join(__dirname, "..", "copied"));',
+      '  fs.cpSync(join(TOP, ".worktreesetup"), join(__dirname, "..", "copied-too"));',
       '  await new Promise((done) => fs.readFile(join(TOP, "package.json"), done));',
+      '  fs.readFileSync(pathToFileURL(join(TOP, ".gitignore")));',
+      '  fs.readdirSync(Buffer.from(join(TOP, "apps")));',
+      '  fs.globSync("pr-check/lib/*.py", { cwd: TOP });',
+      '  await new Promise((done) => fs.createReadStream(join(TOP, "LICENSE")).on("close", done).resume());',
+      '  fs.opendirSync(join(TOP, "patches")).closeSync();',
+      "});",
+      'it("opens a file to write, which reads nothing, and fails since it stands", () => {',
+      '  expect(() => fs.openSync(join(TOP, "LICENSE"), "wx")).toThrow("EEXIST");',
+      '  expect(() => fs.openSync(join(TOP, "LICENSE"), fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL)).toThrow("EEXIST");',
       "});",
       'it("reads what it declared, what the suite owns, the top, and nothing under it", () => {',
       `  fs.readFileSync(${declares[0]});`,
@@ -217,6 +227,10 @@ describe("the recording arm", () => {
     [together, oneAtATime, unset] = await Promise.all([run(root, ".", join(root, "reaches.tsv")), run(root, "one", join(root, "one-reaches.tsv"), ["--maxWorkers=1", "--no-file-parallelism"]), run(root, "unset", null)]);
   }, 120_000);
 
+  /** The paths the fixture `reads.test.ts` reads and `starts.test.ts` names in a start, from the top, which no declaration covers. */
+  const READ = ["README.md", "docs", "CLAUDE.md", "README.ko.md", "pnpm-workspace.yaml", "TRADEMARKS.md", ".worktreesetup", "package.json", ".gitignore", "apps", "pr-check/lib", "LICENSE", "patches"];
+  const STARTED = ["README.md", "CLAUDE.md", ".github", "pr-check", "scripts", "patches", "README.ko.md", "LICENSE"];
+
   /** Each case of `ran`, which has to have passed. */
   function passed(ran: Run, count: number): void {
     expect(ran.cases.length, ran.printed).toBe(count);
@@ -224,24 +238,24 @@ describe("the recording arm", () => {
   }
 
   it("appends one line of a test file, `read` and the path from the top for each read of a file or a folder no declaration covers, in every layer, and lets the case go on", () => {
-    passed(together, 7);
+    passed(together, 8);
     const reads = fromTop(root, "test/reads.test.ts");
     const lines = new Set(together.lines);
-    for (const path of ["README.md", "docs", "CLAUDE.md", "README.ko.md", "pnpm-workspace.yaml", "TRADEMARKS.md", "package.json"]) expect(lines, path).toContain(`${reads}\tread\t${path}`);
+    for (const path of READ) expect(lines, path).toContain(`${reads}\tread\t${path}`);
     expect(lines).toContain(`${fromTop(root, "test/pty.test.ts")}\tread\tpnpm-lock.yaml`);
   });
 
   it("appends one line of a test file, `start` and the path for each start whose command, argument or changed environment value names a path no declaration covers, relative ones against the folder it starts in", () => {
     const starts = fromTop(root, "test/starts.test.ts");
     const lines = new Set(together.lines);
-    for (const path of ["README.md", "CLAUDE.md", ".github", "pr-check", "scripts", "patches", "README.ko.md", "LICENSE"]) expect(lines, path).toContain(`${starts}\tstart\t${path}`);
+    for (const path of STARTED) expect(lines, path).toContain(`${starts}\tstart\t${path}`);
   });
 
   it("appends nothing for a declared place or a path under one, an excluded root, the top, a path outside it or one that does not exist, the folder a process starts in, or a variable it inherits unchanged", () => {
     const named = new Set((together.lines ?? []).filter((line) => !line.includes("many-")));
     const expected = new Set([
-      ...["README.md", "docs", "CLAUDE.md", "README.ko.md", "pnpm-workspace.yaml", "TRADEMARKS.md", "package.json"].map((path) => `${fromTop(root, "test/reads.test.ts")}\tread\t${path}`),
-      ...["README.md", "CLAUDE.md", ".github", "pr-check", "scripts", "patches", "README.ko.md", "LICENSE"].map((path) => `${fromTop(root, "test/starts.test.ts")}\tstart\t${path}`),
+      ...READ.map((path) => `${fromTop(root, "test/reads.test.ts")}\tread\t${path}`),
+      ...STARTED.map((path) => `${fromTop(root, "test/starts.test.ts")}\tstart\t${path}`),
       `${fromTop(root, "test/pty.test.ts")}\tread\tpnpm-lock.yaml`,
     ]);
     expect([...named].sort()).toEqual([...expected].sort());
