@@ -206,6 +206,26 @@ describe("the inbox", () => {
     expect(inboxes(c).flatMap((m) => m.workItems).filter((item) => item.commits === null && item.newCommits !== null)).toEqual([]);
   });
 
+  it("tells every client of a branch that is gone where the work item was cut from no branch, though its count ahead of a base and behind it read none before and none after", async () => {
+    const { repo, root } = repository();
+    git(repo, "checkout", "--quiet", "--detach");
+    // No local branch and no remote: the work item has no base branch, so no read counts how far it stands from one.
+    git(repo, "branch", "--quiet", "-D", "main");
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Removed from a commit", kind: "shell", cols: 80, rows: 24 });
+    // A rename gives the work item its branch, which the case then removes.
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    expect([workItem.baseBranch, workItem.aheadOfBase, workItem.behindBase]).toEqual([null, null, null]);
+    commit(workItem.worktree, "one.txt");
+    await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 1);
+    git(repo, "worktree", "remove", "--force", workItem.worktree);
+    git(repo, "branch", "--quiet", "-D", branchOf(workItem));
+    const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
+    expect(gone.workItems[0]).toMatchObject({ aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null });
+  });
+
   it("reads a work item with no branch yet at its worktree's HEAD: its commit there, which a tag holds, is one new commit, ahead of the base by one, with the file it changed and no inspection, and no branch is made", async () => {
     const { c, worktree, lone, branches } = await daemonWithoutBranch(noBranch, { commitPollMs: 20 });
     const before = branches();
