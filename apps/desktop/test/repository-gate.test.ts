@@ -17,13 +17,13 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOLDERS, GUIDE } from "../../../scripts/file-sizes.mjs";
-import { SCRIPT_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
-import { ownFile, ownScript } from "./own-repository";
+import { PATH_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { ownFile, ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
-const GATE = ownScript("scripts/gate.mjs", __filename);
+const GATE = ownPath("scripts/gate.mjs", __filename);
 const RELEASE = "origin/release/v0.2.2";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -363,7 +363,7 @@ describe("the gate's refusals", () => {
   });
 });
 
-describe("the documents the suite reads and the scripts it runs by their paths", () => {
+describe("the documents the suite reads and the places it reaches by their paths", () => {
   const top = join(__dirname, "..", "..", "..");
   /** A map of `scripts/suite-reads.mjs` as its entries, each path with its readers. */
   const entries = (map: object): [string, readonly string[]][] => Object.entries(map as Record<string, readonly string[]>);
@@ -374,13 +374,19 @@ describe("the documents the suite reads and the scripts it runs by their paths",
     expect(() => ownFile("docs/design.md", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts opens docs/design.md, and SUITE_READERS of scripts/suite-reads.mjs does not name it among the readers of docs/design.md. Add it there, so the listing of the test files that read given paths names it.");
   });
 
-  it("gives each script by its path under the repository's top to a test file the map names among its readers, and throws for a script the map does not name and for a reader it does not name", () => {
-    expect(entries(SCRIPT_READERS).map(([script, readers]) => ownScript(script, join(top, readers[0] ?? "")))).toEqual(Object.keys(SCRIPT_READERS).map((script) => join(top, script)));
-    expect(() => ownScript("scripts/new.mjs", __filename)).toThrow("A case runs scripts/new.mjs of this repository by its path, which SCRIPT_READERS of scripts/suite-reads.mjs does not name. Add it there with the test files that run it, so the listing of the test files that read given paths names them.");
-    expect(() => ownScript("scripts/documents-check.mjs", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts runs scripts/documents-check.mjs, and SCRIPT_READERS of scripts/suite-reads.mjs does not name it among the readers of scripts/documents-check.mjs. Add it there, so the listing of the test files that read given paths names it.");
+  it("gives each place, a file or a folder, by its path under the repository's top to a reader the map names among its readers, and throws for a place the map does not name and for a reader it does not name (S7)", () => {
+    expect(entries(PATH_READERS).map(([place, readers]) => ownPath(place, join(top, readers[0] ?? "")))).toEqual(Object.keys(PATH_READERS).map((place) => join(top, place)));
+    expect(() => ownPath("scripts/new.mjs", __filename)).toThrow("A case reaches scripts/new.mjs of this repository by its path, which PATH_READERS of scripts/suite-reads.mjs does not name. Add it there with the files that reach it, so the listing of the test files that read given paths names them.");
+    expect(() => ownPath("scripts/documents-check.mjs", __filename)).toThrow("apps/desktop/test/repository-gate.test.ts reaches scripts/documents-check.mjs, and PATH_READERS of scripts/suite-reads.mjs does not name it among the readers of scripts/documents-check.mjs. Add it there, so the listing of the test files that read given paths names it.");
+    // A path under a folder the map names is no place of it: a case reaches the folder and joins the rest.
+    expect(() => ownPath("pr-check/lib", __filename)).toThrow("A case reaches pr-check/lib of this repository by its path, which PATH_READERS");
   });
 
-  it("names in both maps only files the tree holds, so a path moved or removed fails here and not as a listing that names nothing", () => {
-    for (const [path, readers] of [...entries(SUITE_READERS), ...entries(SCRIPT_READERS)]) for (const file of [path, ...readers]) expect(existsSync(join(top, file)), file).toBe(true);
+  it("names in both maps only files and folders the tree holds, each place with no trailing `/` and each reader under `apps/desktop/test/`, so a path moved or removed fails here and not as a listing that names nothing (S7)", () => {
+    for (const [path, readers] of [...entries(SUITE_READERS), ...entries(PATH_READERS)]) for (const file of [path, ...readers]) expect(existsSync(join(top, file)), file).toBe(true);
+    for (const [place, readers] of entries(PATH_READERS)) {
+      expect(place.endsWith("/"), place).toBe(false);
+      for (const reader of readers) expect(reader.startsWith("apps/desktop/test/"), reader).toBe(true);
+    }
   });
 });

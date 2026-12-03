@@ -16,10 +16,11 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { filesByLayer } from "../scripts/layers.mjs";
 import { TURN_PORT, heavyRun, takeTurn, turnPort } from "../scripts/suite-turn.mjs";
+import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
-const LAUNCHER = join(APP_DIR, "scripts", "test-in-electron.mjs");
+const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {

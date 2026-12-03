@@ -6,13 +6,14 @@
 // which throws for a path this list does not hold, and for a test file it
 // does not name among that path's readers.
 //
-// No import names a document a case opens, nor a script a case runs as a
-// process by its path, so the listing of the test files that read given
-// paths, `apps/desktop/scripts/tests-reading.mjs`, names a document's readers
-// from `SUITE_READERS` and a script's from `SCRIPT_READERS`. A case runs such
-// a script through `apps/desktop/test/own-repository.ts#ownScript`, which
-// throws for a script `SCRIPT_READERS` does not hold, and for a test file it
-// does not name among that script's readers.
+// No import names a document a case opens, nor another file or folder of the
+// repository a case reaches by its path, so the listing of the test files
+// that read given paths, `apps/desktop/scripts/tests-reading.mjs`, names a
+// document's readers from `SUITE_READERS` and the readers of every other
+// place from `PATH_READERS`. A case reaches such a place through
+// `apps/desktop/test/own-repository.ts#ownPath`, which throws for a place
+// `PATH_READERS` does not hold, and for a reader it does not name among that
+// place's readers.
 
 /** Each document the suite reads, from the repository's top, with the test files that open it, from the repository's top. */
 export const SUITE_READERS = {
@@ -28,21 +29,45 @@ export const SUITE_READERS = {
 export const SUITE_READS = Object.keys(SUITE_READERS);
 
 /**
- * Each script a test file runs as a process by its path, from the
- * repository's top, with the test files that run it, from the repository's
- * top. The scripts stand apart from `SUITE_READERS`, whose keys
- * `scripts/gate.mjs` reads as documents. A module the gate loads, which a
- * case reaches only through the gate run by its path, names the test files
- * that run the gate among its readers.
+ * Each place of the repository a case reaches by its path that is no
+ * document of `SUITE_READERS`, whose keys `scripts/gate.mjs` reads as
+ * documents, with the files that reach it. A place is the path of a file or
+ * a folder from the repository's top, with `/` between names and no trailing
+ * `/`. A reader is the path from the top of a test file, or of a helper
+ * module under `apps/desktop/test/` that holds the place's path for the test
+ * files that import it. The listing names a place's readers for a path that
+ * is the place or stands under it, and, for a place that is a JavaScript or
+ * TypeScript module, for each module its imports reach at any depth, so a
+ * module a declared script imports needs no place of its own. For a helper
+ * it names each test file whose imports reach the helper.
  */
-export const SCRIPT_READERS = {
+export const PATH_READERS = {
   "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
-  "scripts/gate-reruns.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/repository-gate.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
-  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
+  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
+  // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
+  "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
+  "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
+  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts"],
+  // A configuration of the guards' cases imports it by its absolute path.
+  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts"],
+  "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],
+  "apps/desktop/src/renderer/themes.css": ["apps/desktop/test/appearance.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
-  "pr-check/lib/small_change.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/pr-check-small-change.test.ts", "apps/desktop/test/round-record.test.ts"],
-  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/pr-check-small-change.test.ts", "apps/desktop/test/round-record.test.ts"],
+  // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole.
+  "pr-check": [
+    "apps/desktop/test/pr-check.test.ts",
+    "apps/desktop/test/pr-check-body.test.ts",
+    "apps/desktop/test/pr-check-gate.test.ts",
+    "apps/desktop/test/pr-check-post.test.ts",
+    "apps/desktop/test/pr-check-shots.test.ts",
+    "apps/desktop/test/pr-check-small-change.test.ts",
+    "apps/desktop/test/record-blocks.test.ts",
+    "apps/desktop/test/record-texts.ts",
+    "apps/desktop/test/records-place-workflow.test.ts",
+    "apps/desktop/test/round-record.test.ts",
+    "apps/desktop/test/small-change.test.ts",
+  ],
 };

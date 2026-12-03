@@ -1,0 +1,76 @@
+// layer: logic
+// The files a JavaScript or TypeScript module reaches through its imports,
+// `apps/desktop/scripts/import-closure.mjs`, which the listing of the test
+// files that read given paths follows for each module a case reaches by its
+// path. The cases write modules under a temporary folder and read the
+// closure of one of them.
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, sep } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { importClosure } from "../scripts/import-closure.mjs";
+
+const cleanups: (() => void)[] = [];
+afterAll(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+/** A temporary folder with `files` written under it, each by its path from the folder. */
+function folder(files: Record<string, string>): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "owlery-import-closure-")));
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+}
+
+/** The closure of `start` under `root`, each file by its path from `root`, sorted. */
+const closureOf = (root: string, start: string): string[] => importClosure(join(root, start)).map((file: string) => relative(root, file).split(sep).join("/")).sort();
+
+describe("the files a module reaches through its imports", () => {
+  it("follows a static import at any depth, a re-export, a dynamic import and a `require` with a literal specifier, each resolved as TypeScript resolves it, and holds the module itself (S1)", () => {
+    const root = folder({
+      "scripts/gate.mjs": 'import { a } from "./a.mjs";\nexport * from "./again.mjs";\nexport { b } from "../lib/b";\nconst later = () => import("./later.mjs");\nconst old = require("./old.cjs");\n',
+      "scripts/a.mjs": 'import { deep } from "./deeper/deep.mjs";\nexport const a = deep;\n',
+      "scripts/deeper/deep.mjs": 'import "./deepest.mjs";\nexport const deep = 1;\n',
+      "scripts/deeper/deepest.mjs": "export {};\n",
+      "scripts/again.mjs": "export const again = 1;\n",
+      "lib/b.ts": "export const b = 1;\n",
+      "scripts/later.mjs": "export const later = 1;\n",
+      "scripts/old.cjs": "module.exports = 1;\n",
+      "scripts/beside.mjs": "export const beside = 1;\n",
+    });
+    expect(closureOf(root, "scripts/gate.mjs")).toEqual(["lib/b.ts", "scripts/a.mjs", "scripts/again.mjs", "scripts/deeper/deep.mjs", "scripts/deeper/deepest.mjs", "scripts/gate.mjs", "scripts/later.mjs", "scripts/old.cjs"]);
+  });
+
+  it("follows no bare specifier, no computed specifier, no file under a `node_modules` folder and no specifier that names no file, and ends on a cycle (S1)", () => {
+    const root = folder({
+      "scripts/run.mjs": [
+        'import ts from "typescript";',
+        'import { join } from "node:path";',
+        'import { pkg } from "./node_modules/pkg/index.mjs";',
+        'import { gone } from "./gone.mjs";',
+        'import { cycle } from "./cycle.mjs";',
+        'const computed = () => import(join(import.meta.dirname, "computed.mjs"));',
+        'const required = require(["./req", "uired.cjs"].join(""));',
+        "",
+      ].join("\n"),
+      "scripts/node_modules/pkg/index.mjs": "export const pkg = 1;\n",
+      "scripts/computed.mjs": "export const computed = 1;\n",
+      "scripts/required.cjs": "module.exports = 1;\n",
+      "scripts/cycle.mjs": 'import "./run.mjs";\nexport const cycle = 1;\n',
+    });
+    expect(closureOf(root, "scripts/run.mjs")).toEqual(["scripts/cycle.mjs", "scripts/run.mjs"]);
+  });
+
+  it("names a file a relative specifier names that TypeScript does not resolve, such as a stylesheet, and reads no import of it", () => {
+    const root = folder({
+      "src/view.ts": 'import "./view.css";\nexport const view = 1;\n',
+      "src/view.css": '@import "./other.css";\n',
+      "src/other.css": "a {}\n",
+    });
+    expect(closureOf(root, "src/view.ts")).toEqual(["src/view.css", "src/view.ts"]);
+  });
+});

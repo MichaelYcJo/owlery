@@ -197,8 +197,8 @@ async function harness(/** @type {boolean} */ tested) {
 
 /** The test files under `TESTS` that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. */
 async function reading(/** @type {string[]} */ paths) {
-  // Loaded where it is asked for: it loads vitest, which the job that runs the gate's `--decide` has not installed.
-  const { testsReading } = await import(pathToFileURL(join(import.meta.dirname, "..", "apps", "desktop", "scripts", "tests-reading.mjs")).href);
+  // Loaded where it is asked for: it loads vitest, which the job that runs the gate's `--decide` has not installed. The specifier is a literal, so the listing follows the gate's imports to it (`apps/desktop/scripts/import-closure.mjs`).
+  const { testsReading } = await import("../apps/desktop/scripts/tests-reading.mjs");
   const top = process.cwd();
   // The listing's own readers and folders, as the command `Tests reading paths` gives them.
   return /** @type {string[]} */ (await testsReading(paths, { desktop: join(top, APP), top }));

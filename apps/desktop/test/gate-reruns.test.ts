@@ -14,12 +14,12 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
-const GATE = ownScript("scripts/gate.mjs", __filename);
+const GATE = ownPath("scripts/gate.mjs", __filename);
 const RELEASE = "origin/release/v0.3.2";
 
 const cleanups: (() => Promise<void> | void)[] = [];

@@ -19,11 +19,12 @@ import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { roles, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
 import { commandOn, inspectThrough } from "./chain-command-run";
+import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
 import { bare, bytecode, check, cleanups, clearedBuild, commitAll, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, MARKER, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 
-const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
+const PR_CHECK = ownPath("pr-check", __filename);
 runsTheCheck(__filename);
 
 /** A `decisions.md` holding a reversed decision and an open question, each as an `iadd` block. */

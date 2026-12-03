@@ -22,7 +22,7 @@ import { clean, givenInspection, givenRound, runSection } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
 import { commandOn } from "./chain-command-run";
 import { DIRECTORY as COMMAND_DIRECTORY } from "./chain-command-cases";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
 /** Whether the section's composer drops its last link, as a defect of the composition would. */
@@ -80,7 +80,7 @@ function checkReads(texts: readonly string[]): Record<string, string[]>[] {
   const reader = ["import importlib.util, json, sys", "spec = importlib.util.spec_from_file_location('shots', sys.argv[1])", "shots = importlib.util.module_from_spec(spec)", "spec.loader.exec_module(shots)", "print(json.dumps([shots.links(text) for text in json.load(sys.stdin)]))"].join("\n");
   // Every character past ASCII goes as an escape, so the run reads the texts whatever encoding its input has.
   const input = JSON.stringify(texts).replace(/[\u007f-￿]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  const run = spawnSync("python3", ["-I", "-B", "-c", reader, ownScript("pr-check/lib/shots.py", __filename)], { input, encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+  const run = spawnSync("python3", ["-I", "-B", "-c", reader, ownPath("pr-check/lib/shots.py", __filename)], { input, encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
   if (run.error) throw run.error;
   expect(run.stderr).toBe("");
   return JSON.parse(run.stdout) as Record<string, string[]>[];

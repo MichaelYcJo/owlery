@@ -9,9 +9,12 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { command, listMarkdown, readSettle } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 
-const SCRIPT = join(__dirname, "..", "scripts", "settle.mjs");
+const SCRIPT = ownPath("apps/desktop/scripts/settle.mjs", __filename);
+// The entry the script bundles, which the script reads by a path of its own, is declared too, so a change of a module its imports reach lists this file.
+ownPath("apps/desktop/src/daemon/settle-main.ts", __filename);
 
 const F = "```";
 /** A record of those blocks, each an `iadd` block of its lines, after a head of two lines. */

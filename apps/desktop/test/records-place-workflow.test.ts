@@ -11,12 +11,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { MARKER, ROOT } from "../src/shared/protocol-repository";
-import { ownFile } from "./own-repository";
+import { ownFile, ownPath } from "./own-repository";
 import { commitFile, git, temporaryClone } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, commitAll, differs, head, PLUGIN_CHECK, repository, status, tree, VERSION, WORKFLOW, write } from "./records-place-cases";
 
-const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
+const PR_CHECK = ownPath("pr-check", __filename);
 /**
  * The first line of the AgenticSeal plugin's records root in the earlier
  * form, `seal/`, written out here rather than read from `MARKER`, which
