@@ -20,7 +20,8 @@ import { AccountsSubject } from "./daemon-accounts";
 import { type PaneCommand, type PaneStart, PanesSubject, type Session } from "./daemon-panes";
 import { type HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import { type RecordRead, RecordSubject } from "./daemon-record";
-import { COMMIT_CLOSE_WAIT_MS, WordSubject, type WordTries } from "./daemon-word";
+import { COMMIT_CLOSE_WAIT_MS, WordSubject } from "./daemon-word";
+import type { WordTries } from "./word-tries";
 import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { WorkItemsSubject } from "./daemon-work-items";
@@ -86,7 +87,7 @@ export interface DaemonOptions {
   commitCloseWaitMs?: number;
   /** How often the pass over the person's words that no commit holds turns; `WORD_PASS_MS` of `daemon-word.ts` when absent. */
   wordPassMs?: number;
-  /** How long after the first failed try to commit a word of the person's the daemon tries again; `WORD_RETRY_MS` of `daemon-word.ts` when absent. */
+  /** How long after the first failed try to commit a word of the person's the daemon tries again; `word-tries.ts#WORD_RETRY_MS` when absent. */
   wordRetryMs?: number;
   /** How long a hello's answer waits for the read of the work items' new commits. It stays under the second the app gives a daemon to answer (`answers` of src/main/daemon-client.ts). */
   readyWaitMs?: number;

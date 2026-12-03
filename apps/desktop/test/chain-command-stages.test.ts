@@ -446,6 +446,28 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.run(["owed"])).toEqual(alone);
   });
 
+  it("names the signal that ended a broad gate's command and the time limit that stopped it, refuses each with its sentence, and commits no run, a command that takes the stop's signal and exits with 0 among them", async () => {
+    const signalled = await commandOn(cleanups, { gate: "kill -KILL $$" });
+    await signalled.said(["start"]);
+    const round = await signalled.said(["owed"]);
+    await signalled.said(["round", signalled.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const before = head(signalled.repo);
+    expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the signal SIGKILL ended the command")}\n` });
+    expect(head(signalled.repo)).toBe(before);
+
+    const limited = await commandOn(cleanups, { gate: "trap 'exit 0' TERM; while :; do sleep 0.05; done", gateLimitMs: 300 });
+    await limited.said(["start"]);
+    const second = await limited.said(["owed"]);
+    await limited.said(["round", limited.answer("round-1.md", clean(givenRound(read(second.prompt))))]);
+    const held = head(limited.repo);
+    // What the stopped shell printed follows the sentence, so the sentence is read from the start.
+    const end = await limited.run(["gate"]);
+    expect(end.code).toBe(1);
+    expect(end.err.startsWith(`${stoppedSays("gate", 1, "the command reached its time limit and was stopped")}\n`)).toBe(true);
+    expect(head(limited.repo)).toBe(held);
+    expect(existsSync(join(limited.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
+  });
+
   it("runs a broad gate that failed while the machine was over its load once more, alone, and commits the pass with the earlier run's sentence, refuses one that failed twice with a sentence that names both runs, and runs one that failed with the machine calm once (scenarios F, G and H)", async () => {
     const load = { now: 9 };
     const answering = async (on: Awaited<ReturnType<typeof commandOn>>, waitMs: number): Promise<MachineTurns> => {

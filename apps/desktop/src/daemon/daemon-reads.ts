@@ -14,6 +14,7 @@ import type { BackRecords } from "../shared/protocol-back-records";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import { branchReadChange } from "./branch-read-change";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, headCounts, readBranches } from "./branch-since-base";
 import { EARLIER_ROUTING_TRAILER, ROUTING_TRAILER } from "./chain/record-names";
 import { takenWorkSays } from "./chain/standing";
@@ -221,7 +222,8 @@ export class ReadsSubject {
 
   /**
    * Reads one work item's new commits from git, and answers whether a count
-   * changed or its branch's head moved. How far a branch is ahead of its
+   * changed or its branch's head moved, as `branch-read-change.ts#branchReadChange`
+   * judges what the read changes against what is kept. How far a branch is ahead of its
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
    * commits, the changed files, the inspection the head holds
@@ -244,7 +246,6 @@ export class ReadsSubject {
     // A work item from before the base commit was recorded has nothing to count from.
     const { baseCommit, branch } = given?.asked ?? item;
     if (baseCommit === null) return false;
-    let changed = false;
     const repo = repository.folder;
     let count: number | null;
     let head: string | null;
@@ -260,27 +261,25 @@ export class ReadsSubject {
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
     if (branch === null && head !== null && (await headStands(item.worktree, baseCommit)) !== null) this.branchUp(item.id);
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
-    const known = this.aheadCounts.get(item.id) ?? null;
-    if (distance?.ahead !== known?.ahead || distance?.behind !== known?.behind) {
-      this.aheadCounts.set(item.id, distance);
-      changed = true;
-    }
-    if (head === (this.branches.get(item.id)?.head ?? null)) {
-      if (count === (this.commitCounts.get(item.id) ?? null)) return changed;
+    const change = branchReadChange({ head: this.branches.get(item.id)?.head ?? null, count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
+    if (change.distance) this.aheadCounts.set(item.id, distance);
+    if (change.head.kind === "same") return change.distance;
+    if (change.head.kind === "count") {
       this.commitCounts.set(item.id, count);
       return true;
     }
-    if (head === null) {
+    if (change.head.kind === "gone") {
       // The branch is gone, and what was read of it with it.
       this.branches.delete(item.id);
       this.commitCounts.set(item.id, count);
       return true;
     }
+    const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const inspected = this.inspectionOf(item, head);
-    const [commits, changes, inspection, marks, { route, reviewed, roles }, took, built] = await Promise.all([branchCommits(repo, baseCommit, head), branchChanges(repo, baseCommit, head), inspected, inspected.then((read) => this.marksOf(item, head, read)), this.routeOf(item, head), this.tookOf(item, baseCommit, head, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, head, count)]);
+    const inspected = this.inspectionOf(item, moved);
+    const [commits, changes, inspection, marks, { route, reviewed, roles }, took, built] = await Promise.all([branchCommits(repo, baseCommit, moved), branchChanges(repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count)]);
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head, commits, changes, inspection, marks, route, reviewed, roles, took, buildCommits: built });
+    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, took, buildCommits: built });
     this.commitCounts.set(item.id, count);
     return true;
   }
