@@ -9,4 +9,4 @@
 
 ## Not done
 
-Nothing within reach was left in phase 1. The two arms its pins could not reach before the move, the start that failed and a second run over its load, stand in `trail/phases/phase-1.md` under `## What this phase found`.
+Nothing within reach was left in phase 1. The two arms its pins could not reach before the move, the start that failed and the guard that a second run is not run again, stand in `trail/phases/phase-1.md` under `## What this phase found`.

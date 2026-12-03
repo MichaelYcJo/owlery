@@ -47,7 +47,7 @@ The promises are #566's *Done when* items. The list of judgments is `frame/desig
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1. The gate run's outcome (mechanical) | nothing | *Scope* items 1, 4 and 5 for the gate | R1, R2, R3, R4, R5. `git grep -n -F 'ended the command`' -- apps/desktop/src/daemon/daemon-gate.ts apps/desktop/src/daemon/chain-command-stages.ts` from the repository's top prints nothing and exits 1. |  a22d43a3 |
+| 1. The gate run's outcome (mechanical) | nothing | *Scope* items 1, 4 and 5 for the gate | R1, R2, R3, R4, R5. `git grep -n -F 'ended the command`' -- apps/desktop/src/daemon/daemon-gate.ts apps/desktop/src/daemon/chain-command-stages.ts` from the repository's top prints nothing and exits 1. | a22d43a3 |
 | 2. The tries of an owed commit (judging) | nothing | *Scope* items 2, 4 and 5 for the tries | R1, R2, R3, R4, R5. `git grep -n -F -e '2 ** (failures - 1)' -e 'now >= tried.due' -- apps/desktop/src/daemon/daemon-route.ts apps/desktop/src/daemon/daemon-word.ts` from the repository's top prints nothing and exits 1. R5 holds S4's difference between the two kinds with a case for each. | |
 | 3. What a branch read changes (judging) | nothing | *Scope* items 3, 4 and 5 for the branch read | R1, R2, R3, R4, R5. R5 holds S5's two arms of the count, with a head that moved and with a head that stayed. | |
 
