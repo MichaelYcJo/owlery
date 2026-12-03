@@ -2,7 +2,8 @@
 // What the daemon sends its clients of their lists (`src/daemon/daemon-clients.ts`):
 // the inbox every client is told of a change, the answer before it, a
 // pane's end, name and colour, the counts read at a hello, the lists a
-// client asks for again, and the last look. Every daemon runs on the fake
+// client asks for again, the last look, and the state of each work item's
+// line the lists carry (`src/shared/line-state.ts`). Every daemon runs on the fake
 // adapter, on a temporary repository, and no case starts an agent. The
 // other cases of the group "the inbox" stand in
 // `daemon-panes-agent-state.test.ts` and `daemon-reads-branches.test.ts`.
@@ -393,9 +394,9 @@ describe("the last look", () => {
 
   /** The look a client that says hello now is given. */
   const lookNow = async (url: string) => (await (await client(url)).message("ready")).lastLook;
-  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch, without who plans and who builds it and without how many of its commits are not the records' alone, which the look does not keep, and with its inspection reading. */
   /** The state of the line of a work item whose one pane works since 1234, as the lists carried it at the look, which the look keeps. */
   const PANE_WORKS = { is: "working", why: "pane", since: 1234 } as const;
+  /** A work item as the look keeps it: without what its records say of the chain, of the issue it was picked from or of the steps left for the person, without the wait of a heavy command, without what a word of the person's waits for, without whether Owlery made its branch, without the stage a pane's session runs, without the work its branch took from another work item's branch, without who plans and who builds it and without how many of its commits are not the records' alone, which the look does not keep, and with its inspection reading. */
   const asLooked = ({ recorded: _recorded, issue: _issue, steps: _steps, accountId: _accountId, machineWait: _machineWait, wordOwed: _wordOwed, routeOwed: _routeOwed, ownsBranch: _ownsBranch, paneStage: _paneStage, took: _took, roles: _roles, buildCommits: _built, ...kept }: WorkItem): WorkItem => kept;
 
   it("gives a client no look where no client ever sent `looked`", async () => {
