@@ -10,3 +10,5 @@
 ## Not done
 
 Nothing within reach was left in phase 1. The two arms its pins could not reach before the move, the start that failed and the guard that a second run is not run again, stand in `trail/phases/phase-1.md` under `## What this phase found`.
+
+Nothing within reach was left in phase 2. The one arm of the tries that no case through a daemon reaches, the cap of the wait at an hour, stands in `trail/phases/phase-2.md` under `## What this phase found`.
