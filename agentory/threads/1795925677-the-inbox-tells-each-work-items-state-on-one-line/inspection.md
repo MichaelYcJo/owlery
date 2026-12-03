@@ -38,3 +38,22 @@ target: 294ad06d against 12a516f8
 confirms: round-4#1
 Verdict: withheld reason: the orchestrator's account in `gaps.md` `## Not verified`, the row "Done when 4 and 6 with a real Claude Code pane", stands open: its Item cell does not open with `closed` and its `Who must answer` cell still names the orchestrator "who ... closes this row", so `agentic unverified .` reads this memo as 1 open, 0 closed, although the run it records took place (its log reads `waiting`, `pane` then `working`, `stage`); close the row in the form `skills/implement/SKILL.md` *4. The closing memo* gives, its Item cell opening with `closed` and its second cell saying what closed it, then run `agentic pr-body` again
 ```
+
+## Run of 2026-12-03 at `a692f48a`
+
+The audit re-reads what the commits since `294ad06d` touched, which are records alone: `85e542ae` commits this file as the earlier run wrote it, and `a692f48a` rewrites `gaps.md`'s one row of `## Not verified`. No code, case, frame record or round record changed, so no claim of the table above is run again but those below. The base `origin/release/v0.3.3` still resolves to `12a516f8` after `git fetch`, and is an ancestor of HEAD; the branch's remote tip is HEAD.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The newest broad run stands at HEAD, or is followed only by the work item's records | `trail/gate.md`, `run: 67055d6f against 12a516f80` | `git log --ignore-submodules=none --no-merges --name-only 67055d6f..HEAD ^12a516f8`; `git log --merges 294ad06d..HEAD` | holds, executed: `294ad06d`, `85e542ae` and `a692f48a` follow it, touching `trail/gate.md`, `inspection.md` and `gaps.md` alone; no merge |
+| The body is `pr.md` above `## From the records` and the records' text below it, the rewritten `gaps.md` among them | the body file `agentic pr-body` wrote at HEAD | `agentic pr-body <item> --body <file> --base 12a516f8 --check` | holds, executed: exit 0, "matches" |
+| The real-path row is closed in the memo's form, and its second cell says what closed it | `gaps.md` `## Not verified`; `a692f48a` | `git diff 294ad06d..HEAD -- gaps.md`; `agentic unverified .` | holds, executed and read: the Item cell opens with `closed`; the second cell holds the run at `a508332c`, its build, the pane's command and model, and the states read, `waiting`, `pane` then `working`, `stage`, with what it did not show, the same account the earlier run read against the run's log; the memo reads `0 open · 1 closed` |
+| Round 4's finding 1 close still holds at HEAD | the earlier run's rows on `round-4#1` | `git diff --stat 294ad06d..HEAD` | holds, executed: no path outside the work item's records changed since the run that re-ran the close red and green and read its two judged clauses |
+
+The parties stand as the table above reads them, but for the orchestrator's account in `gaps.md` `## Not verified`, which now agrees with the run's log and with the memo's form: the row is closed, and its second cell names the run that closed it. The earlier block's one reason is met, and no party disagrees with another, with the issue or with the tree.
+
+```iadd
+target: a692f48a against 12a516f8
+confirms: round-4#1
+Verdict: cleared
+```
