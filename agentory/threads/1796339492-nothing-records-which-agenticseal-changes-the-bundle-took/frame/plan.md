@@ -75,4 +75,5 @@ The other work items' branches were read on 2026-12-04 after `git fetch origin`:
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | What did the orchestrator's reading of the frame against #545 propose before the first crafter spawn? 1 proposal: 1 agree, 0 agree with a change, 0 reject. P1 took the frame's candidate 1, the files AgenticSeal added that no `from` records, into the command (S15), folded at `ee631b24`. The other candidates of *What the daemon could do beyond the issue* stand as #748, #749 and #750. | The frame at `49709d1c` | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*; this repository's `CLAUDE.md` *Framing and research* |
+| 2026-12-04 | Does the pull request close #545, whose third Done-when line asks that the settle of an Owlery release name the list? Yes, `Closes #545`: the rule lands with this pull request, its first application is release 0.4.0's settle, which the orchestrator runs before the release pull request reaches `main`, and the issue closes only at that merge. | #545's Done when; the owner's batch of 2026-12-04, "0.4.0, 태그까지 위임" (`routing.md` *Why this way*) | `docs/roadmap.md` *Releases and the tracker*, the bullet on each release's own branch |
