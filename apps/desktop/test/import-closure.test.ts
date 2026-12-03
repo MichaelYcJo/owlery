@@ -50,14 +50,20 @@ describe("the files a module reaches through its imports", () => {
       "scripts/run.mjs": [
         'import ts from "typescript";',
         'import { join } from "node:path";',
+        // A bare specifier that also names a file beside the module names a package, and not that file.
+        'import { lib } from "lib/bare.mjs";',
         'import { pkg } from "./node_modules/pkg/index.mjs";',
+        // A file TypeScript does not resolve, under a `node_modules` folder.
+        'import "./node_modules/pkg/style.css";',
         'import { gone } from "./gone.mjs";',
         'import { cycle } from "./cycle.mjs";',
         'const computed = () => import(join(import.meta.dirname, "computed.mjs"));',
         'const required = require(["./req", "uired.cjs"].join(""));',
         "",
       ].join("\n"),
+      "scripts/lib/bare.mjs": "export const lib = 1;\n",
       "scripts/node_modules/pkg/index.mjs": "export const pkg = 1;\n",
+      "scripts/node_modules/pkg/style.css": "a {}\n",
       "scripts/computed.mjs": "export const computed = 1;\n",
       "scripts/required.cjs": "module.exports = 1;\n",
       "scripts/cycle.mjs": 'import "./run.mjs";\nexport const cycle = 1;\n',

@@ -46,15 +46,16 @@ function resolved(/** @type {string} */ specifier, /** @type {string} */ from) {
  * The files `file` imports directly, each an absolute path, in the order its
  * text names them, read with TypeScript's scanner of a file's imports, which
  * reads static imports and re-exports, `import()` and `require` with a
- * literal specifier.
+ * literal specifier. A file named twice stands twice; the closure reads it
+ * once.
  */
-export function directImports(/** @type {string} */ file) {
+function directImports(/** @type {string} */ file) {
   const scanned = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
   /** @type {string[]} */
   const files = [];
   for (const { fileName } of scanned.importedFiles) {
     const target = resolved(fileName, file);
-    if (target !== null && !files.includes(target)) files.push(target);
+    if (target !== null) files.push(target);
   }
   return files;
 }
