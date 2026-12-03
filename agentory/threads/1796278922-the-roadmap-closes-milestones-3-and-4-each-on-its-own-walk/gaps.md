@@ -9,7 +9,7 @@ The plan is issue #722's *Done when*, as `routing.md` states: both editions of `
 | Item | Who must answer |
 |---|---|
 | closed The whole suite, the repository-wide lint and the typecheck in one run: the broad gate | executed `agentic gate --base origin/release/v0.3.4 --record` at `78271988` against `e71a17ad`, 2026-12-03: BROAD GATE PASSED (`trail/gate.md`) — the orchestrator |
-| The work item's `check` on GitHub at the pull request | the orchestrator, at the pull request |
+| closed The work item's `check` on GitHub at the pull request | the orchestrator, at the pull request. Closed by the settle of release 0.3.4, answered: every check GitHub ran on this pull request (#723) at its head `61a7fff5` passed, `check`, `records` and `inspection` among them, with `unit` and `app` skipped for a change of documents and records alone (workflow runs 47051600432 and 47051602112), before its merge on 2026-12-03 |
 
 ## Not done
 
