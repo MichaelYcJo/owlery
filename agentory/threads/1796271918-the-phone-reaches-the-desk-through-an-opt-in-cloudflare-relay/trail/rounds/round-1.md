@@ -40,6 +40,11 @@ Where the framer cannot settle the reading from the words, it is a value the own
 | Q4 | Does stage 2 take the paid plan while moving to a server ("요금제 상한을 고려하면서 동시에 옮기는걸로"), or choose one of the two? | a person | Both: the paid plan bridges a move that is made. One of two: the relay may stay on Cloudflare | Both, as the owner's words of 2026-12-03 read; *Scope* item 3 and the scenario *Stage 2* follow the answer | open |
 ```
 
+```iadd
+verdict: fixed 971de3fd
+answer: Taken as the record's first form, with no Q4, since the owner's words read as a sequence. The stage 2 bullet (`frame/design.md:120`) now opens "**The relay's second stage takes Cloudflare's paid plan with Owlery's own caps, and at the same time moves the relay to a server of Owlery's.**" and ends "The paid plan carries the relay while it moves to a general WebSocket relay on a small server (Fly.io), on Node first and on Elixir only where connection counts demand it, ..."; its Korean twin (`:134`) says the same ("유료 요금제로 넘어가고, 그와 동시에 중계를 Owlery의 서버로 옮깁니다", "유료 요금제가 중계를 싣는 동안 중계는 ... 옮겨 가고"). The *Open decisions* row (`:235`, Korean `:240`) now asks whether, once the move is done, the paid plan is left or kept beside the server, weighed from the day the cap-hit count is reached while the paid plan carries the relay. The class, found with `git grep -n -E 'at once|other choice|함께 따|다른 길|weigh|따집'` over the frame and read whole: the record bullet's "the second stage is weighed, as the row of Open decisions on it states" (`:119`, Korean `:133`) now reads "the second stage begins"; *Scope* item 3 (`:58`), the scenario *Stage 2* (`:85`), the *Grounding*'s outcome (`:48`, and a new paragraph sentence at `:50` quoting the owner's two phrases), its paid-plan row (`:37`, "the paid plan as stage 2's bridge"), the *Removes* paragraph's last sentence, `plan.md`'s rows on Fly.io from the start and on the count that starts stage 2, and Q3's question (`frame/questions.md:15`, "start stage 2", "starts paying Cloudflare and moving the relay") follow. Two records the framer does not write still say stage 2 is weighed: `changelog.md:7` and `gaps.md:9`. The settle's draft on `git clone --no-local` of the branch at `971de3fd` placed 194 of 194 operations with no `not placed` line, phase 1's absence search printed nothing (exit 1), and the twins' counts of lines opening with `#` and `|` stay equal (executed).
+```
+
 ### 2. The stage-1 rule and the weighing leave out the free plan's daily storage limits, which the relay's counting can reach before its requests
 
 ```iadd
@@ -68,6 +73,11 @@ Send a known number of incoming messages to a pairing's object on a Workers Free
 ```
 
 `frame/design.md:30` and `:35`, the *Grounding*'s rows, owe the storage limits too. Q1's figures at `frame/questions.md:13` stand on the request limit alone and hold only once the core saves its counts seldom.
+
+```iadd
+verdict: fixed 971de3fd
+answer: Taken as the record proposes. The stage 1 bullet (`frame/design.md:117`, Korean `:131`) now reads "whose daily limits are its hard cap", names "5 million rows read and 100,000 rows written a day, a key-value `put()` among them", says "Past any of them", and ends "The core keeps its counts in memory and saves them seldom, so its own record does not spend the day's rows written; a count an idle object loses when it leaves memory is at most what came since its last save", because a hibernating object leaves memory with what it held. The measurement (`:217`, Korean `:222`) now reads "the requests and the rows written the account counts ... and which of the free limits the relay reaches first". The *Grounding*'s row on what the plan gives (`:30`) quotes "Rows reads" "5 million / day", "Rows written" "100,000 / day" and footnote 2 on key-value methods, read again with `curl` of the page's `index.md` on 2026-12-03 (executed); the row on which limit binds first (`:35`) now says duration does not bind first, that a count saved per message at 20:1 reaches rows written near 5,000 requests, and that the request limit binds first only with the counts saved seldom. The outcome gains a third change on the storage limits (`:46`). *Scope* items 2 and 4, the scenarios *Stage 1* and *Measurements*, the questions head and Q1 (`frame/questions.md:13`, the figures holding only while the core saves its counts seldom) follow; the class was found with `git grep -n -E 'binds first|request limit|daily limit|하루 한도가|rows|13,000'` over the frame. `changelog.md:6` still says "whose daily limit is its hard cap" and names no storage limit; it is not the framer's file. The draft and search of finding 1's close ran on the same commit.
+```
 
 ## Confirmations
 
