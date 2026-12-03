@@ -46,6 +46,11 @@ Add these four operations to `## Rule changes`, after the operations they sit be
 
 *Scope* item 8 or 9 and the scenario *Codex out of milestone 4* gain these sentences where the fix pass writes them; each `from` was read verbatim in the drafted documents.
 
+```iadd
+verdict: fixed 23ca1964
+answer: The four operations stand in `## Rule changes` as proposed, the architecture pair after the operations on the Codex bullet of *The phone: the terminal session as a chat* and the product pair after the parenthetical of *The phone: the same session as a chat*; each `from` was checked with `grep -c -F` against `docs/` at `9ad78f6e` (1 each). *Scope* items 8 and 9 and the scenario *Codex out of milestone 4* now name the opening sentences. In a clone at `23ca1964`, `agentic settle --released-at HEAD` listed 74 operations of this design and none `from not found`, `--draft` placed 146 of 146, and the drafted four documents hold neither "every agent CLI the person runs" nor "모든 에이전트" (grep, executed).
+```
+
 ### 2. Milestone 6's row says every phone row of *Open decisions* is settled before it is built, while two of the rows this work adds name a later time
 
 ```iadd
@@ -65,6 +70,11 @@ Each row on the phone in [Open decisions](architecture.md#open-decisions) of arc
 
 KO, in place of "architecture.ko.md의 [결정을 남겨 둔 것](architecture.ko.md#결정을-남겨-둔-것) 가운데 휴대폰에 관한 행은 이것을 만들기 전에 정합니다":
 architecture.ko.md의 [결정을 남겨 둔 것](architecture.ko.md#결정을-남겨-둔-것) 가운데 휴대폰에 관한 행은 그 행이 적은 때에 정하고, 때를 적지 않은 행은 이것을 만들기 전에 정합니다
+```
+
+```iadd
+verdict: fixed 23ca1964
+answer: Both `add` operations of milestone 6's row end with the sentence as proposed, in English and in Korean. The scenario *Open decisions* now says each row on the phone is settled at the time it names, or before milestone 6 is built where it names none, so the frame states one reading of the rows' times.
 ```
 
 ### 3. The safeguards behind Q1's and Q2's defaults stand only in records the settle removes, so the documents state the embedded node as decided with nothing that sends anyone to check it
@@ -95,6 +105,11 @@ Add a row to architecture.md *Open decisions* and its twin:
 
 The row adds one `|` line to each twin, so the counts `scripts/documents-check.mjs` holds stay equal. The Q1 and Q2 defaults and the two `gaps.md` rows then cite the row by its decision's name.
 
+```iadd
+verdict: fixed 23ca1964
+answer: The row stands in `## Rule changes` after the row on a notification's body, in both editions, with two changes from the proposal. The early read is #712's, a minimal app that holds the node alone sent to TestFlight's external testing before milestone 6 builds on the path, and no longer milestone 6's first build. The Tailscale clause no longer has anyone ask Tailscale: the owner answered Q2 on 2026-12-03 ("2는 당연히 직접문의하면 안된다하곘지 무료로 대규모를 쓰는건데"), so the row says Owlery stays within Tailscale's terms as *Connecting from outside* states and weighs the path again if Tailscale writes or its terms change. *Connecting from outside*'s rule on the login gained, in both editions, the terms Owlery keeps (each person's own account, no payment on the path, Tailscale's name only where the path and its login are named) and that Owlery asks Tailscale for no permission; the same rule already makes no node ephemeral. `frame/questions.md` Q1's default cites the row and #712, Q2's `Status` carries the owner's answer, and *Grounding*, *Scope* items 5 and 8 and the scenarios *Connection* and *Open decisions* name the row. The drafted architecture twins hold 131 `|` lines each at `23ca1964` (executed). `gaps.md` is the builder's: its Q1 row names milestone 6's first TestFlight build and its Q2 row still has the owner or the orchestrator ask Tailscale before the first App Store submission, which the fold contradicts.
+```
+
 ### 4. The README's index still says the first version has six milestones once the settle writes seven
 
 ```iadd
@@ -114,6 +129,11 @@ README.ko.md:79, in place of "첫 버전의 마일스톤 여섯":
 첫 버전의 마일스톤
 ```
 
+```iadd
+verdict: fixed 17b7854b
+answer: Applied as written, by a direct edit of both READMEs, which the settle does not write. `README.md:79` now reads "the milestones of the first version" and `README.ko.md:79` "첫 버전의 마일스톤,", so the row names no count and reads true before and after the settle. `node scripts/documents-check.mjs` exited 0 (8 documents, each with its Korean twin). `tests-reading.mjs README.md README.ko.md` printed no test file and exited 0 (run in the scratch clone, because this worktree has no installed packages). The plan's *Technical context* and the phase's *Delivers* cell naming the two README rows are the framer's.
+```
+
 ### 5. The direct connection measurement asks for the one-way time in English and the round-trip time in Korean
 
 ```iadd
@@ -128,6 +148,11 @@ Why it matters: the English `to` asks for "the time a message takes each way", t
 ```text
 frame/design.md:400, in the `to`:
 on Korean LTE and 5G, office Wi-Fi and café Wi-Fi, with the round-trip time of a message.
+```
+
+```iadd
+verdict: fixed 23ca1964
+answer: The English `to` of *Measure before building*'s direct connection rate now reads "with the round-trip time of a message", which says what the Korean "메시지가 한 번 오가는 시간" says; the Korean `to` is unchanged.
 ```
 
 ### 6. Milestone 6's row copies how the iPad and iPhone app ships from the platform table, so the two can drift apart
@@ -150,6 +175,11 @@ frame/design.md:183, in the `to`, in place of "macOS 앱에 서명하고 공증�
 ```
 
 The done-when cell's "A person installs the app from the App Store" and the sixth done criterion state the outcome a person checks, not the channel's terms, and stay.
+
+```iadd
+verdict: fixed 23ca1964
+answer: Milestone 6's row now says "Its release, as row 2 of [Platforms and their order](architecture.md#platforms-and-their-order) states." and its Korean edition "[플랫폼과 그 순서](architecture.ko.md#플랫폼과-그-순서)의 2행이 적은 대로 냅니다.", as proposed; the done-when cell and the sixth done criterion stay. Row 2 of *Platforms and their order* is the one place that states how the app ships.
+```
 
 ## Confirmations
 
