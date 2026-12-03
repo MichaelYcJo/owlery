@@ -1,5 +1,6 @@
-Part of #673
+Closes #673
 
-The orchestrator agent's third ground reads an earlier `must` as the same kind only where it names a file the change changes, and the judgment's prompt now lists each earlier work item's `must` findings with the files they name, so the agent compares paths it is given.
+- "Which prefix the pull request's title takes: `fix:`, since the orchestrator read any earlier `must` finding as one of the same kind and so never chose the inspection alone, and the change makes the definition say what the same kind is and the daemon hand the agent the list it reads; `feat:` came closest, as the prompt gains a list, but the list serves the fix." (`frame/plan.md` *Judgments of the run*, the row on the title's prefix, `Judgment` cell)
+- "issue #673; `frame/design.md` *Scope*" (`frame/plan.md` *Judgments of the run*, the row on the title's prefix, `Grounds` cell)
 
-The real-login judgment of the frame's *Done when* is the orchestrator's run after phase 2, so this pull request does not close the issue by itself.
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
