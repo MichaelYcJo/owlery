@@ -7,7 +7,7 @@ import type { Chain, Inspection, Recorded } from "../src/shared/protocol-chain";
 import type { Decision, Question } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
-import type { WorkItem } from "../src/shared/protocol-work-item";
+import type { LineState, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
 describe("changesSince", () => {
@@ -462,5 +462,36 @@ describe("the summary against the look's state (H2)", () => {
     // The look's copy keeps no stage a pane runs, so the rule over the copy would read the line asleep: the state the look kept is what it compares.
     const kept = { is: "working", why: "pane-stage", since: 10 } as const;
     expect(changesSince(look([item(1, { state: kept })]), [item(1, { paneStage: { kind: "round", round: 1, since: 10 }, state: kept })], [], KINDS)).toEqual([]);
+  });
+
+  describe("just after the daemon starts, before it reads a branch, so the present work items carry no inspection", () => {
+    /** A work item as the daemon sends it before it read its branch: no `inspection`, `took` or `reviewed`. */
+    const unread = (id: number, fields: Partial<WorkItem> = {}): WorkItem => {
+      const { inspection: _inspection, ...rest } = item(id, fields);
+      return rest as WorkItem;
+    };
+    /** A work item as the look keeps it: with its inspection reading and its kept state, and no request, no stage a pane runs, no taken commit and no `reviewed`, as `last-look.ts#lookOf` writes it. */
+    const looked = (id: number, state: LineState, fields: Partial<WorkItem> = {}): WorkItem => {
+      const { request: _request, paneStage: _paneStage, took: _took, reviewed: _reviewed, ...rest } = item(id, { ...fields, state });
+      return rest as WorkItem;
+    };
+    const BATCH: Question = { ...ASKED, id: 2, asked: "batch", since: 3000 };
+
+    it("lists no work item whose state the look kept and whose present work item gives it again: waiting on its request's questions, and a pane's stage, which the look's copy does not keep", () => {
+      const request = { is: "waiting", why: "request", since: null } as const;
+      const asking = { is: "waiting", why: "batch", since: 3000 } as const;
+      const before = look([looked(1, asking, { questions: [BATCH] }), looked(2, request, { questions: [{ ...BATCH, answer: "Yes" }] })]);
+      const now = [unread(1, { request: 7, questions: [BATCH], state: asking }), unread(2, { request: 7, questions: [{ ...BATCH, answer: "Yes" }], state: request })];
+      expect(changesSince(before, now, [], KINDS)).toEqual([]);
+      const stage = { is: "working", why: "pane-stage", since: 10 } as const;
+      expect(changesSince(look([looked(3, stage)]), [unread(3, { paneStage: { kind: "round", round: 1, since: 10 }, state: stage })], [], KINDS)).toEqual([]);
+    });
+
+    it("keeps a state the look kept from the rows only the branch's reading gives, a commit taken from another work item's branch and a head that owes `reviewed`", () => {
+      const took = { is: "waiting", why: "took", since: null } as const;
+      expect(changesSince(look([looked(4, took)]), [unread(4, { state: { is: null, why: null, since: null } })], [], KINDS)).toEqual([]);
+      const reviewed = { is: "finished", why: "reviewed", since: null } as const;
+      expect(changesSince(look([looked(5, reviewed)]), [unread(5, { state: { is: null, why: null, since: null } })], [], KINDS)).toEqual([]);
+    });
   });
 });

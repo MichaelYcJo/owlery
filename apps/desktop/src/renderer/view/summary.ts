@@ -92,9 +92,11 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * none (`stateThen`), and the present one the line's (`stateNow`); each side
  * is read with its own sessions and its own work items, and no session of
  * one is matched to a session of the other: a session's id starts again with
- * the daemon, and a work item's id does not. Where one side carries no
- * `inspection`, both are read through the rule, that side with the other
- * side's inspection; the change's line is the present one as it stands.
+ * the daemon, and a work item's id does not. Where the look carries no
+ * `inspection`, both are read through the rule, the look's side with the
+ * present inspection; where the present work item carries none, the look's
+ * side keeps its kept state and the present side is read through the rule
+ * with the look's inspection. The change's line is the present one as it stands.
  * A change whose line is asleep says "Asleep.".
  */
 function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
@@ -119,23 +121,36 @@ function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[]
 
 /**
  * A work item's state as the look holds it, which a change compares with the
- * present one: the state the look kept (H2), and where it kept none, as a
- * look an earlier build wrote, the rule's over the look's copy, with its own
- * sessions and work items. Where either side carries no `inspection`, as a
- * look written before the look kept the inspection reading or a work item the
- * daemon has read no branch for since it started, the rule reads both sides,
- * this one with the other side's inspection, so the inspection that only one
- * side read changes no state (`stateNow`).
+ * present one: the state the look kept (H2), and the rule's over the look's
+ * copy where it kept none, as a look an earlier build wrote. Where the look
+ * carries no `inspection`, as one written before the look kept the inspection
+ * reading, the rule reads both sides, this one with the present inspection,
+ * so an inspection that only one side read changes no state (`stateNow`).
  */
 function stateThen(look: Look, before: WorkItem, workItem: WorkItem, paneKinds: readonly PaneKindInfo[]): LineIs | null {
-  if (before.inspection === undefined || workItem.inspection === undefined) return inboxLine(ruleOnly({ ...before, inspection: before.inspection ?? workItem.inspection }), look.sessions, paneKinds, look.workItems).state;
+  if (before.inspection === undefined) return inboxLine(ruleOnly({ ...before, inspection: workItem.inspection }), look.sessions, paneKinds, look.workItems).state;
   return inboxLine(before, look.sessions, paneKinds, look.workItems).state;
 }
 
-/** A work item's present state, as a change compares it with the look's (`stateThen`): the line's, and where either side carries no `inspection`, the rule's with the other side's inspection. */
+/**
+ * A work item's present state, as a change compares it with the look's
+ * (`stateThen`): the line's. Where the look carries no `inspection`, the
+ * rule's with the other side's. Where the present work item carries none, as
+ * one the daemon has read no branch for since it started, the rule's over the
+ * present work item with the look's inspection, so its request and its pane's
+ * stage are read as the look's kept state read them. Rows 5 and 19 read only
+ * the branch's reading, `took` and `reviewed`, which such a work item does not
+ * carry: a state the look kept from row 5 stands, since rows 1 to 4 before it
+ * wait as it does, and one kept from row 19 stands where the rule finds no
+ * row, since only row 20, which finishes as it does, and row 21 come after it.
+ */
 function stateNow(before: WorkItem, workItem: WorkItem, line: InboxLine, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): LineIs | null {
-  if (before.inspection === undefined || workItem.inspection === undefined) return inboxLine(ruleOnly({ ...workItem, inspection: workItem.inspection ?? before.inspection }), sessions, paneKinds, workItems).state;
-  return line.state;
+  if (before.inspection === undefined) return inboxLine(ruleOnly({ ...workItem, inspection: workItem.inspection ?? before.inspection }), sessions, paneKinds, workItems).state;
+  if (workItem.inspection !== undefined) return line.state;
+  const now = inboxLine(ruleOnly({ ...workItem, inspection: before.inspection }), sessions, paneKinds, workItems).state;
+  if (before.state?.why === "took") return "waiting";
+  if (before.state?.why === "reviewed" && now === null) return "finished";
+  return now;
 }
 
 /** A work item without the state the daemon sent, so a line reads it through the rule. */
