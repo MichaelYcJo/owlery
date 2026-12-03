@@ -277,6 +277,8 @@ describe("the refusing arm", () => {
 
   it("fails a case of every layer that reads a file or lists a folder under the top that no declaration covers, once, with a sentence that names its test file, the path and `ownPath`, though the case's code catches the refusal or never sees it", () => {
     for (const [, path] of READS) refused(caseOf(together, "reads.test.ts", path), fromTop(root, "test/reads.test.ts"), "reads", path);
+    // The refusal comes before the act, so no copy was made.
+    for (const copy of ["copied", "copied-too", "copied-3", "copied-4", "copied-5", "copied-6"]) expect(existsSync(join(root, copy)), copy).toBe(false);
     refused(caseOf(together, "pty.test.ts", "pnpm-lock.yaml"), fromTop(root, "test/pty.test.ts"), "reads", "pnpm-lock.yaml");
     expect(caseOf(together, "reads.test.ts", "opens a file to write, which reads nothing, and fails since it stands").status).toBe("passed");
   });
