@@ -6,8 +6,12 @@ record, and nothing else opens it. The crafter opens it at step 9 of
 `skills/implement/SKILL.md` *5. Incorporate review — read the round records
 first*. The pass runs in the work item's worktree, and its prompt holds
 the worktree's absolute path, the round record's path, the numbers of its
-open findings and each decision the person reversed, and ends with the heavy
-runs the pass owes, which `agents/crafter.md` *Order of work* step 4 states.
+open findings, each open finding whose `recurs:` line says its unit recurs,
+with that unit's earlier findings, and each decision the person reversed,
+and ends with the heavy runs the pass owes, which `agents/crafter.md`
+*Order of work* step 4 states. For each finding it names as recurring, the
+pass owes the unit's whole class, by *A finding whose unit recurs owes the
+unit's whole class* below.
 Owlery commits the round record after the pass: the
 daemon in a chain it runs, and the chain command in a pane.
 
@@ -42,6 +46,27 @@ release, a section the step cites holds the text the release ships, not the
 text a design's `## Rule changes` writes at a later settle. Where that
 reading fails, the fix pass writes the fix in its own words and says so in
 `answer:`.
+
+## A finding whose unit recurs owes the unit's whole class
+
+A finding that carries a `recurs:` line stands in a function or a method
+that a finding of an earlier round of the work item named
+(`skills/code-review/SKILL.md` *Earlier rounds*), and the prompt names it
+with the unit's earlier findings, oldest first. Each earlier pass there
+fixed the one coordinate it was handed, and the next round found the next
+edge of the same unit. **Where the pass closes such a finding `fixed`, it
+owes the unit's whole class, and not the coordinate the finding names**,
+whether or not its prompt names the finding.
+
+The pass lists every path into and out of the unit, read from the unit's
+code at the pass's HEAD: each way the unit is entered that its code tells
+apart, and each way it ends, with what it leaves behind. It holds each path
+with one case, naming a case of the tree where one holds the path and
+writing one where none does, and fixes in the same pass each path whose
+case shows a defect. Where a path takes an open set of inputs, one case
+holds the path, and the `answer:` states the rule the path decides by and
+lists no shapes. The close's `answer:` names each path with the case that
+holds it. A finding the pass closes `rejected` or `deferred` owes no list.
 
 ## The narrow set, then the read of the range
 

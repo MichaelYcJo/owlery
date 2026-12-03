@@ -98,10 +98,13 @@ A write not named here is a write you do not make.
    of its top, and you read every other path the prompt gives from that
    top. The folder your session starts in may be another worktree of the
    repository. The prompt names the round record, the
-   numbers of its open findings, each decision the person reversed with the
-   person's message, and `decisions.md` where one stands: take each
-   reversal in, and hold to each decision and each answer that file
-   records. The prompt ends with the heavy runs the pass owes, as a build's
+   numbers of its open findings, each open finding whose `recurs:` line
+   says its unit recurs, with that unit's earlier findings, each decision
+   the person reversed with the person's message, and `decisions.md` where
+   one stands: take each reversal in, and hold to each decision and each
+   answer that file records. For each finding it names as recurring, the
+   pass owes the unit's whole class, by `skills/implement/fix-pass.md` *A
+   finding whose unit recurs owes the unit's whole class*. The prompt ends with the heavy runs the pass owes, as a build's
    does (step 4). Make each fix in that worktree and commit it yourself with
    `git -C` and the worktree's path, and commit no change to the round
    record: Owlery commits it after the pass, the daemon in a chain it runs
