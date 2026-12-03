@@ -166,24 +166,25 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
     await app.evaluate(`(() => { const filter = document.getElementById("sidebar-filter"); filter.value = "all"; filter.dispatchEvent(new Event("change")); })()`);
   });
 
-  it("moves the inbox's selection to the first line of the next state at Shift+J, and back to the first line of the state before at Shift+K", async () => {
+  it("moves the inbox's selection to the first line of the next state at Shift+J and to the first line of the state before at Shift+K, from any line of a state, and stays at Shift+J in the last state, where J and K move one line", async () => {
+    // A second shell work item, so the state with no agent holds two lines and a move by state differs from a move by line.
+    await create("Delta", "shell");
     await app.click("#nav-inbox");
-    await app.until(`document.querySelectorAll("#inbox-lines h2").length >= 2`, "two of the inbox's groups");
-    /** The id of the first line of each group, in the order the inbox shows them. */
-    const firsts = await app.evaluate<number[]>(`[...document.querySelectorAll("#inbox-lines h2")].map((head) => Number(head.nextElementSibling.querySelector("button[data-work-item]").dataset.workItem))`);
-    const selected = (): Promise<number> => app.evaluate<number>(`Number(document.querySelector("#inbox-screen button.line.selected").dataset.workItem)`);
-    /** J or K pressed with the Shift key held, by its place on the keyboard, with the keyboard on no field. */
-    const shifted = async (code: "KeyJ" | "KeyK", virtualKey: number): Promise<void> => {
+    await app.until(`[...document.querySelectorAll("#inbox-lines h2")].map((head) => head.nextElementSibling.querySelectorAll("button[data-work-item]").length).join() === "1,2"`, "a line that needs the person and two asleep");
+    /** The ids of the lines of each group, in the order the inbox shows them. */
+    const groups = await app.evaluate<number[][]>(`[...document.querySelectorAll("#inbox-lines h2")].map((head) => [...head.nextElementSibling.querySelectorAll("button[data-work-item]")].map((line) => Number(line.dataset.workItem)))`);
+    /** A key pressed by its place on the keyboard, with the Shift key held where `shift` says so, with the keyboard on no field, and the line selected after it. */
+    const pressed = async (code: "KeyJ" | "KeyK", virtualKey: number, shift: boolean): Promise<number> => {
       await app.evaluate(`document.activeElement?.blur()`);
-      const key = { code, key: code.slice(3), windowsVirtualKeyCode: virtualKey, modifiers: 8 };
+      const key = { code, key: shift ? code.slice(3) : code.slice(3).toLowerCase(), windowsVirtualKeyCode: virtualKey, modifiers: shift ? 8 : 0 };
       await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
       await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+      return app.evaluate<number>(`Number(document.querySelector("#inbox-screen button.line.selected").dataset.workItem)`);
     };
-    expect(await selected()).toBe(firsts[0]);
-    await shifted("KeyJ", 74);
-    await app.until(`Number(document.querySelector("#inbox-screen button.line.selected")?.dataset.workItem) === ${String(firsts[1])}`, "the first line of the next state selected");
-    await shifted("KeyK", 75);
-    await app.until(`Number(document.querySelector("#inbox-screen button.line.selected")?.dataset.workItem) === ${String(firsts[0])}`, "the first line of the first state selected again");
+    const [alpha, beta, delta] = [groups[0]?.[0], groups[1]?.[0], groups[1]?.[1]];
+    // The inbox opens on the line of the view it was opened from, Delta's, the last line of the state with no agent.
+    expect(await app.evaluate<number>(`Number(document.querySelector("#inbox-screen button.line.selected").dataset.workItem)`)).toBe(delta);
+    expect([await pressed("KeyK", 75, true), await pressed("KeyJ", 74, true), await pressed("KeyJ", 74, true), await pressed("KeyJ", 74, false)]).toEqual([alpha, beta, beta, delta]);
   });
 
   it("says the question an agent asks and its choices on the inbox's line, and lists the choices in the preview's card and in the view's, with the words under a question that takes more than one, and no button and no field", async () => {
