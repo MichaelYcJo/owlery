@@ -51,7 +51,7 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts"],
   // A configuration of the guards' cases imports it by its absolute path.
-  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts"],
+  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts"],
   "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],
   "apps/desktop/src/renderer/themes.css": ["apps/desktop/test/appearance.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],

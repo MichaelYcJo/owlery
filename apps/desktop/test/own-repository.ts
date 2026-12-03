@@ -6,12 +6,27 @@
 // reached by its path is an import, so the listing of the test files that
 // read given paths names the files that reach each from the same file's
 // maps, and each throws here for a reader its map does not name among its
-// readers.
+// readers. Each place either returns is declared for the rest of the test
+// file's run, which the guard of every layer, `reach-guard.ts`, reads.
 import { join, relative, sep } from "node:path";
 import { PATH_READERS, SUITE_READERS, SUITE_READS } from "../../../scripts/suite-reads.mjs";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
+
+/** Each place `ownFile` and `ownPath` returned in this test file's run, by its absolute path. */
+const declared: string[] = [];
+
+/** The places `ownFile` and `ownPath` returned in this test file's run, by their absolute paths, which the guard of `test/reach-guard.ts` reads as declared. */
+export function declaredPlaces(): readonly string[] {
+  return declared;
+}
+
+/** `path`, an absolute path the helpers return, noted among the places declared. */
+function declaring(path: string): string {
+  if (!declared.includes(path)) declared.push(path);
+  return path;
+}
 
 /** The path of `reader`, a test file or a helper module given by its absolute path, from the repository's top, as `scripts/suite-reads.mjs` writes each reader. */
 function fromTop(reader: string): string {
@@ -29,7 +44,7 @@ export function ownFile(path: string, reader: string): string {
   const by = fromTop(reader);
   // The .mjs object's inferred type has no index signature.
   if (!((SUITE_READERS as Record<string, readonly string[]>)[path] ?? []).includes(by)) throw new Error(`${by} opens ${path}, and SUITE_READERS of scripts/suite-reads.mjs does not name it among the readers of ${path}. Add it there, so the listing of the test files that read given paths names it.`);
-  return join(TOP, path);
+  return declaring(join(TOP, path));
 }
 
 /**
@@ -44,5 +59,5 @@ export function ownPath(place: string, reader: string): string {
   if (readers === undefined) throw new Error(`A case reaches ${place} of this repository by its path, which PATH_READERS of scripts/suite-reads.mjs does not name. Add it there with the files that reach it, so the listing of the test files that read given paths names them.`);
   const by = fromTop(reader);
   if (!readers.includes(by)) throw new Error(`${by} reaches ${place}, and PATH_READERS of scripts/suite-reads.mjs does not name it among the readers of ${place}. Add it there, so the listing of the test files that read given paths names it.`);
-  return join(TOP, place);
+  return declaring(join(TOP, place));
 }
