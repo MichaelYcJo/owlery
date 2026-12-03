@@ -24,7 +24,7 @@ export function declaredPlaces(): readonly string[] {
 
 /** `path`, an absolute path the helpers return, noted among the places declared. */
 function declaring(path: string): string {
-  if (!declared.includes(path)) declared.push(path);
+  declared.push(path);
   return path;
 }
 
