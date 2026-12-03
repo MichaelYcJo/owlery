@@ -7,8 +7,8 @@
 import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED } from "./inspection-words";
-import { lineSession } from "../../shared/line-state";
-import { pullRequestLine, pullRequestSays, stateHeading } from "./line";
+import { lineStateOf, pullRequestRow } from "../../shared/line-state";
+import { stateHeading } from "./line";
 import { readyRequests } from "./questions";
 import { tabLabel } from "./words";
 import { chainOf, parkedWith, pullRequestOf } from "../../shared/work-item-reads";
@@ -77,17 +77,22 @@ export function lapseNotifications(before: readonly WorkItem[], workItems: reado
     .map((workItem) => ({ workItemId: workItem.id, title: workItem.title, body: INSPECTION_LAPSED }));
 }
 
+/** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 13 to 18). */
+const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "cleared", "pull-request"];
+
 /**
  * The notifications for the work items whose pull request made their lines
  * begin to wait or finish since the window's lists were `before`: one for
- * each of `workItems` whose line takes its state from its pull request
- * (`pullRequestLine`, with the pane of `sessions` the line reads), where
- * that state is waiting or finished and is not the state the work item's
- * pull request gave in `before`, the work items and the archived ones the
- * window held. A pull request that opens is one that finishes. It is titled
- * with the work item's title and says what a pane's notification says.
- * None is given while the inspection the branch's head holds lapsed, since the
- * inspection gives the line then and raised its own notification when it lapsed
+ * each of `workItems` with a pull request whose line's state, as the daemon
+ * sent it or the rule gives it with `sessions` (`line-state.ts#lineStateOf`),
+ * comes from one of `BRANCH_ROWS`, where the state the pull request gives
+ * (`line-state.ts#pullRequestRow`) is waiting or finished and is not the
+ * state the work item's pull request gave in `before`, the work items and
+ * the archived ones the window held. A pull request that opens is one that
+ * finishes. It is titled with the work item's title and says that state's
+ * heading, as a pane's notification says it. None is given while the
+ * inspection the branch's head holds lapsed, since the inspection gives the
+ * line then and raised its own notification when it lapsed
  * (`lapseNotifications`). None is given for a work item whose notifications are muted, nor for
  * `inFront`, the work item whose view is in front of a focused window. An
  * archived work item is not among `workItems`, so none is given for one.
@@ -96,11 +101,14 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
   return workItems
     .filter((workItem) => !workItem.muted && workItem.id !== inFront)
     .flatMap((workItem) => {
-      const line = pullRequestLine(workItem, lineSession(workItem, sessions, paneKinds)?.state ?? null);
-      if (line === null || line.state === "working") return [];
+      const pullRequest = pullRequestOf(workItem);
+      const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
+      if (pullRequest === null || why === null || !BRANCH_ROWS.includes(why)) return [];
+      const gives = pullRequestRow(pullRequest).is;
+      if (gives === "working") return [];
       const earlier = before.find((item) => item.id === workItem.id);
       const was = earlier ? pullRequestOf(earlier) : null;
-      return was !== null && pullRequestSays(was).state === line.state ? [] : [{ workItemId: workItem.id, title: workItem.title, body: stateHeading(line.state) }];
+      return was !== null && pullRequestRow(was).is === gives ? [] : [{ workItemId: workItem.id, title: workItem.title, body: stateHeading(gives) }];
     });
 }
 

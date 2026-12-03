@@ -23,7 +23,7 @@ describe("changesSince", () => {
     expect(changes).toEqual([
       {
         workItem: now,
-        line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state: "waiting", commits: "3 new commits" },
+        line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state: "waiting", why: "pane", since: 5000, commits: "3 new commits" },
         session: waits,
         sentence: "Needs you. 2 new commits since you were last here.",
         decided: 0,
@@ -119,7 +119,7 @@ describe("changesSince", () => {
     for (const inspection of [lapsed, holds]) expect(changesSince(look([LOGIN]), [{ ...LOGIN, inspection }], [], KINDS), inspection.state).toEqual([]);
     // A change the look shows for another reason carries the line the inspection gives now.
     const changes = changesSince(look([{ ...LOGIN, newCommits: 0 }]), [{ ...LOGIN, newCommits: 1, inspection: lapsed }], [], KINDS);
-    expect(changes.map((change) => [change.line.state, change.sentence])).toEqual([["waiting", "Needs you. 1 new commit since you were last here."]]);
+    expect(changes.map((change) => [change.line.state, change.sentence])).toEqual([["lapsed", "Inspection lapsed. 1 new commit since you were last here."]]);
   });
 
   it("puts the changes in the order a person acts on them, the ones with no state last, and keeps the given order inside a state", () => {
@@ -198,12 +198,13 @@ describe("changesSince", () => {
       expect(changesSince(look([LOGIN]), [cleared], [], KINDS)).toEqual([]);
       expect(inspectionSinceLook(cleared, LOGIN)).toBeNull();
       expect(inspectionSinceLook(LOGIN, cleared)).toBeNull();
-      for (const [then, now] of [
-        [cleared, LOGIN],
-        [LOGIN, cleared],
+      // The change's line is the present one: a pane that finished its turn, and an inspection that holds where the work item holds one.
+      for (const [then, now, said] of [
+        [cleared, LOGIN, "Finished."],
+        [LOGIN, cleared, "Cleared."],
       ] as const) {
         const changes = changesSince(look([then], [session(3, { state: "working" })]), [now], [session(3, { state: "finished" })], KINDS);
-        expect(changes.map((change) => [change.inspectionSince, change.sentence])).toEqual([[null, "Finished."]]);
+        expect(changes.map((change) => [change.inspectionSince, change.sentence])).toEqual([[null, said]]);
       }
     });
 
@@ -333,7 +334,7 @@ describe("the changed set of a load", () => {
 
 describe("summarySentence", () => {
   function change(state: InboxLine["state"], decided = 0, inspectionSince: InspectionSince | null = null): { line: InboxLine; decided: number; inspectionSince: InspectionSince | null } {
-    return { line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state, commits: "" }, decided, inspectionSince };
+    return { line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state, why: null, since: null, commits: "" }, decided, inspectionSince };
   }
 
   it("counts the changed work items by their present state, in the inbox's order and words, and leaves out the ones with no state", () => {
@@ -365,7 +366,7 @@ describe("summarySentence", () => {
 
 describe("summaryControls", () => {
   function change(id: number, state: InboxLine["state"], fields: Partial<WorkItem> = {}, pane?: SessionInfo): { workItem: WorkItem; line: InboxLine; session: SessionInfo | undefined } {
-    return { workItem: { ...LOGIN, id, ...fields }, line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state, commits: "" }, session: pane };
+    return { workItem: { ...LOGIN, id, ...fields }, line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state, why: null, since: null, commits: "" }, session: pane };
   }
   const ASKED: Question = { id: 1, asks: "Which base does the branch start from?", grounds: "No document names it.", by: "inspector", options: [], default: null, answer: null, since: 3000 };
   const LAPSED: Inspection = { state: "lapsed", commit: "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c", why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." };
@@ -397,7 +398,7 @@ describe("summaryControls", () => {
 });
 
 describe("summaryHead", () => {
-  const waits = [{ line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state: "waiting", commits: "" } satisfies InboxLine, decided: 0, inspectionSince: null }];
+  const waits = [{ line: { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state: "waiting", why: "question", since: null, commits: "" } satisfies InboxLine, decided: 0, inspectionSince: null }];
 
   it("is the summary's sentence where a work item changed", () => {
     expect(summaryHead(true, waits)).toBe("1 needs you");
@@ -413,13 +414,15 @@ describe("summaryHead", () => {
 });
 
 describe("bellSays", () => {
-  it("says how many work items need the person, in the state's own words as they agree with the count, and what a press does", () => {
-    expect(bellSays(1)).toBe("1 needs you. Show them alone.");
-    expect(bellSays(2)).toBe("2 need you. Show them alone.");
+  it("says how many work items need the person and how many inspections lapsed, each in its state's own words as they agree with the count, and what a press does", () => {
+    expect(bellSays(1, 0)).toBe("1 needs you. Show them alone.");
+    expect(bellSays(2, 0)).toBe("2 need you. Show them alone.");
+    expect(bellSays(0, 1)).toBe("1 inspection lapsed. Show them alone.");
+    expect(bellSays(1, 2)).toBe("1 needs you, 2 inspections lapsed. Show them alone.");
   });
 
-  it("says what a press does where no work item needs the person", () => {
-    expect(bellSays(0)).toBe("Show the work items that need you alone.");
+  it("says what a press does where no work item needs the person and no inspection lapsed", () => {
+    expect(bellSays(0, 0)).toBe("Show the work items that need you or whose inspection lapsed alone.");
   });
 });
 

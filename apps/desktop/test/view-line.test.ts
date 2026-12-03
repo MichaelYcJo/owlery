@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineSince, lineText, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { lineSession, tookUnmerged } from "../src/shared/line-state";
 import { stageAhead } from "../src/renderer/view/machine";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
@@ -17,11 +17,11 @@ import type { CommitInfo, WorkItem } from "../src/shared/protocol-work-item";
 import type { Decision, Question } from "../src/shared/protocol-decisions";
 import type { Machine } from "../src/shared/protocol-machine";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
+import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session, lineAge, secondRow } from "./view-fixtures";
 
 describe("inboxLine", () => {
   it("says a work item's title and its branch", () => {
-    expect(inboxLine(LOGIN, [], KINDS)).toEqual({ title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state: null, commits: "" });
+    expect(inboxLine(LOGIN, [], KINDS)).toEqual({ title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state: null, why: null, since: null, commits: "" });
   });
 
   it("draws the place of the branch with the branch's name, and with No branch yet, not as a name, for a work item with none", () => {
@@ -63,7 +63,7 @@ describe("inboxLine", () => {
 
 describe("inboxSummary", () => {
   function line(state: InboxLine["state"]): InboxLine {
-    return { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state, commits: "" };
+    return { title: "Fix the login bug", branch: "owlery/fix-the-login-bug", state, why: null, since: null, commits: "" };
   }
 
   it("counts the work items in each state in a sentence, in the state's own words as they agree with the count, and leaves out the lines with no state", () => {
@@ -95,7 +95,7 @@ describe("stateHeading", () => {
 
 describe("inboxGroups", () => {
   function entry(id: number, state: InboxLine["state"]): { id: number; line: InboxLine } {
-    return { id, line: { title: `Work item ${id}`, branch: `owlery/work-item-${id}`, state, commits: "" } };
+    return { id, line: { title: `Work item ${id}`, branch: `owlery/work-item-${id}`, state, why: null, since: null, commits: "" } };
   }
 
   it("puts the lines under the heading of their state, the groups in the order a person acts on them and the lines with no state last", () => {
@@ -141,8 +141,8 @@ describe("a work item a daemon before release 0.0.5 sends with the calls its ses
 
   it("draws it as the work item with no such call: its line's state, its second row, its age and its session's lines are the same", () => {
     expect(inboxLine(SENT, [working], KINDS)).toEqual(inboxLine(LOGIN, [working], KINDS));
-    expect(lineText(SENT, working, false)).toEqual(lineText(LOGIN, working, false));
-    expect(lineSince(SENT, working)).toBe(lineSince(LOGIN, working));
+    expect(secondRow(SENT, working, false)).toEqual(secondRow(LOGIN, working, false));
+    expect(lineAge(SENT, working)).toBe(lineAge(LOGIN, working));
     expect(headlessLines([headless(3)], SENT)).toEqual(headlessLines([headless(3)], LOGIN));
   });
 });
@@ -167,7 +167,7 @@ describe("a work item's chain", () => {
   const EARLIER = BEFORE as WorkItem;
 
   it("gives the line of a work item whose chain is running the state working where no pane of it waits for the person, so that it is counted and stands among those at work, and the pane's state where its pane waits", () => {
-    for (const sessions of [[], [finished], [working], [session(5, { kind: "shell" })]]) expect(inboxLine(RUNNING, sessions, KINDS)).toEqual({ ...inboxLine(LOGIN, sessions, KINDS), state: "working" });
+    for (const sessions of [[], [finished], [working], [session(5, { kind: "shell" })]]) expect(inboxLine(RUNNING, sessions, KINDS).state).toBe("working");
     expect(inboxLine(RUNNING, [waiting], KINDS).state).toBe("waiting");
     const entries = workItemEntries([RUNNING, SEARCH], [finished, session(3, { workItemId: 2, state: "finished" })], KINDS);
     expect(inboxSummary(entries.map((entry) => entry.line))).toBe("1 working, 1 finished");
@@ -175,7 +175,7 @@ describe("a work item's chain", () => {
   });
 
   it("gives the line of a work item whose chain stopped the state waiting, whatever its panes say, so that it is counted and stands among those that need the person", () => {
-    for (const sessions of [[], [finished], [working], [waiting]]) expect(inboxLine(STOPPED, sessions, KINDS)).toEqual({ ...inboxLine(LOGIN, sessions, KINDS), state: "waiting" });
+    for (const sessions of [[], [finished], [working], [waiting]]) expect(inboxLine(STOPPED, sessions, KINDS).state).toBe("waiting");
     const entries = workItemEntries([SEARCH, STOPPED], [finished, session(3, { workItemId: 2, state: "working" })], KINDS);
     expect(inboxSummary(entries.map((entry) => entry.line))).toBe("1 needs you, 1 working");
     expect(inboxGroups(entries).map((group) => [group.heading, group.entries.map((entry) => entry.workItem.id)])).toEqual([["Needs you", [1]], ["Working", [2]]]);
@@ -190,67 +190,67 @@ describe("a work item's chain", () => {
   });
 
   it("says a stopped chain's sentence in the line's second row, after a parked work item's question and before what its agent says, and the branch while a search is typed", () => {
-    expect(lineText(STOPPED, finished, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
-    expect(lineText(STOPPED, undefined, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
-    expect(lineText(STOPPED, waiting, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
-    expect(lineText({ ...STOPPED, questions: [QUESTION] }, finished, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
-    expect(lineText(STOPPED, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(secondRow(STOPPED, finished, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
+    expect(secondRow(STOPPED, undefined, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
+    expect(secondRow(STOPPED, waiting, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
+    expect(secondRow({ ...STOPPED, questions: [QUESTION] }, finished, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
+    expect(secondRow(STOPPED, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
   });
 
   it("names the stage a running chain runs in the line's second row, in short, where nothing on the line needs the person, and says what the line says without the stage where a question is open, the line's pane waits, a search is typed, the chain's newest stage has ended or the chain does not run", () => {
     const runs = (fields: Partial<ChainStage>): WorkItem => ({ ...LOGIN, chain: chain("running", { stages: [ROUND, { ...ROUND, state: "working", endedAt: null, ...fields }] }) });
-    for (const pane of [finished, working, undefined]) expect(lineText(runs({ round: 2 }), pane, false)).toEqual({ says: "stage", text: "Proofer, round 2" });
-    expect(lineText(RUNNING, finished, false)).toEqual({ says: "stage", text: "Proofer, round 1" });
-    expect(lineText(runs({ kind: "fix-pass" }), finished, false)).toEqual({ says: "stage", text: "Crafter, fix pass" });
+    for (const pane of [finished, working, undefined]) expect(secondRow(runs({ round: 2 }), pane, false)).toEqual({ says: "stage", text: "Proofer, round 2" });
+    expect(secondRow(RUNNING, finished, false)).toEqual({ says: "stage", text: "Proofer, round 1" });
+    expect(secondRow(runs({ kind: "fix-pass" }), finished, false)).toEqual({ says: "stage", text: "Crafter, fix pass" });
     // A build stage's round is the phase it builds (scenario 13 of #54).
-    expect(lineText(runs({ kind: "build", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Crafter, phase 2" });
-    expect(lineText(runs({ kind: "judgment", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, judgment" });
-    expect(lineText(runs({ kind: "route", round: 0 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, route" });
-    expect(lineText(runs({ kind: "ruling" }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, ruling" });
+    expect(secondRow(runs({ kind: "build", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Crafter, phase 2" });
+    expect(secondRow(runs({ kind: "judgment", round: 2 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, judgment" });
+    expect(secondRow(runs({ kind: "route", round: 0 }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, route" });
+    expect(secondRow(runs({ kind: "ruling" }), finished, false)).toEqual({ says: "stage", text: "Orchestrator, ruling" });
     // The broad gate is no role's session, so its words name no role, and the inspection is the inspector's.
-    expect(lineText(runs({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: null, output: false } }), finished, false)).toEqual({ says: "stage", text: "Broad gate" });
-    expect(lineText(runs({ kind: "inspection" }), finished, false)).toEqual({ says: "stage", text: "Inspector, verdict" });
+    expect(secondRow(runs({ kind: "gate", headlessId: null, gate: { command: "pnpm -r run check", exitCode: null, output: false } }), finished, false)).toEqual({ says: "stage", text: "Broad gate" });
+    expect(secondRow(runs({ kind: "inspection" }), finished, false)).toEqual({ says: "stage", text: "Inspector, verdict" });
     // The pull request stage is no role's session either, and runs after the inspection.
-    expect(lineText(runs({ kind: "pull-request", headlessId: null }), finished, false)).toEqual({ says: "stage", text: "Pull request" });
+    expect(secondRow(runs({ kind: "pull-request", headlessId: null }), finished, false)).toEqual({ says: "stage", text: "Pull request" });
     // A line that waits keeps saying what it waits on while the stage runs.
-    expect(lineText({ ...RUNNING, questions: [QUESTION] }, finished, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
-    expect(lineText(RUNNING, waiting, false)).toEqual({ says: "state", text: "May I run the tests?" });
-    expect(lineText(RUNNING, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(secondRow({ ...RUNNING, questions: [QUESTION] }, finished, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
+    expect(secondRow(RUNNING, waiting, false)).toEqual({ says: "state", text: "May I run the tests?" });
+    expect(secondRow(RUNNING, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
     // Between two stages the newest one has ended, and a chain that rests runs none.
     for (const workItem of [{ ...LOGIN, chain: chain("running", { stages: [ROUND] }) }, { ...LOGIN, chain: chain("running") }, RESTED, PARKED]) {
-      expect(lineText(workItem, finished, false)).toEqual({ says: "state", text: "The form is done." });
-      expect(lineText(workItem, undefined, false)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+      expect(secondRow(workItem, finished, false)).toEqual({ says: "state", text: "The form is done." });
+      expect(secondRow(workItem, undefined, false)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
     }
     // A chain a restarted daemon reads as stopped keeps a newest stage that still says working, and the line says the chain's sentence.
-    expect(lineText({ ...LOGIN, chain: chain("stopped", { stages: [{ ...ROUND, state: "working", endedAt: null }] }) }, finished, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
+    expect(secondRow({ ...LOGIN, chain: chain("stopped", { stages: [{ ...ROUND, state: "working", endedAt: null }] }) }, finished, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
   });
 
   it("counts the age of a stopped chain's line from when the chain stopped, whenever its newest stage ended, and from the earlier of that and its questions' times", () => {
     // The chain stopped 4 minutes ago, 2 minutes after its newest stage ended.
-    expect(lineSince(STOPPED, finished)).toBe(NOW - 4 * MINUTE);
-    expect(lineSince(STOPPED, undefined)).toBe(NOW - 4 * MINUTE);
-    expect(stateWithAge(inboxLine(STOPPED, [finished], KINDS).state, lineSince(STOPPED, finished), NOW)).toBe("Needs you, 4 min");
-    expect(lineSince({ ...STOPPED, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
+    expect(lineAge(STOPPED, finished)).toBe(NOW - 4 * MINUTE);
+    expect(lineAge(STOPPED, undefined)).toBe(NOW - 4 * MINUTE);
+    expect(stateWithAge(inboxLine(STOPPED, [finished], KINDS).state, lineAge(STOPPED, finished), NOW)).toBe("Needs you, 4 min");
+    expect(lineAge({ ...STOPPED, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
     // A chain that stopped outside a stage, at a start long after its newest stage ended, has waited since that stop.
-    expect(lineSince({ ...LOGIN, chain: chain("stopped", { stages: [ROUND], since: NOW - MINUTE }) }, finished)).toBe(NOW - MINUTE);
+    expect(lineAge({ ...LOGIN, chain: chain("stopped", { stages: [ROUND], since: NOW - MINUTE }) }, finished)).toBe(NOW - MINUTE);
     // The daemon ended while the stage ran, so the stage has no end, and a chain may stop before its first stage.
-    expect(lineSince({ ...LOGIN, chain: chain("stopped", { stages: [ROUND, { ...FIX, endedAt: null }] }) }, finished)).toBe(NOW - 4 * MINUTE);
-    expect(lineSince({ ...LOGIN, chain: chain("stopped") }, finished)).toBe(NOW - 4 * MINUTE);
+    expect(lineAge({ ...LOGIN, chain: chain("stopped", { stages: [ROUND, { ...FIX, endedAt: null }] }) }, finished)).toBe(NOW - 4 * MINUTE);
+    expect(lineAge({ ...LOGIN, chain: chain("stopped") }, finished)).toBe(NOW - 4 * MINUTE);
   });
 
-  it("counts the age of a running chain's line from the start of the stage it runs where nothing on the line needs the person, from what the line waits on where it waits, and gives no age between two stages where the chain alone says that it works", () => {
+  it("counts the age of a running chain's line from the start of the stage it runs where nothing on the line needs the person, from what the line waits on where it waits, and between two stages the age of the pane the line reads where one stands, as the rule's row 8 gives it, and none where none stands", () => {
     // The round started 30 minutes ago, and the pane took its state at another time.
-    for (const pane of [finished, working, undefined]) expect(lineSince(RUNNING, pane)).toBe(NOW - 30 * MINUTE);
-    expect(stateWithAge(inboxLine(RUNNING, [finished], KINDS).state, lineSince(RUNNING, finished), NOW)).toBe("Working, 30 min");
-    expect(lineSince(RUNNING, waiting)).toBe(NOW - 3 * MINUTE);
-    expect(lineSince({ ...RUNNING, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
+    for (const pane of [finished, working, undefined]) expect(lineAge(RUNNING, pane)).toBe(NOW - 30 * MINUTE);
+    expect(stateWithAge(inboxLine(RUNNING, [finished], KINDS).state, lineAge(RUNNING, finished), NOW)).toBe("Working, 30 min");
+    expect(lineAge(RUNNING, waiting)).toBe(NOW - 3 * MINUTE);
+    expect(lineAge({ ...RUNNING, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
     // Between two stages the newest one has ended.
     const between: WorkItem = { ...LOGIN, chain: chain("running", { stages: [ROUND] }) };
-    expect(lineSince(between, finished)).toBeNull();
-    expect(lineSince(between, undefined)).toBeNull();
-    expect(lineSince(between, working)).toBe(NOW - 40 * MINUTE);
-    expect(lineSince(between, waiting)).toBe(NOW - 3 * MINUTE);
-    for (const workItem of [RESTED, PARKED]) expect(lineSince(workItem, finished)).toBe(NOW - 50 * MINUTE);
+    expect(lineAge(between, finished)).toBe(NOW - 50 * MINUTE);
+    expect(lineAge(between, undefined)).toBeNull();
+    expect(lineAge(between, working)).toBe(NOW - 40 * MINUTE);
+    expect(lineAge(between, waiting)).toBe(NOW - 3 * MINUTE);
+    for (const workItem of [RESTED, PARKED]) expect(lineAge(workItem, finished)).toBe(NOW - 50 * MINUTE);
   });
 
   it("notifies of a chain that stopped since the window's lists were held, titled with the work item's title, with the words a waiting pane's notification has, and of none of a muted work item, of the work item whose view is in front, or of a chain the window already held as stopped", () => {
@@ -297,20 +297,20 @@ describe("a work item's chain", () => {
   });
 
   it("says in the line's second row that a session of the work item waits for the machine, with how many go before it, after a question and a stopped chain's sentence and before the stage and every other text, and the branch while a search is typed (scenario 4)", () => {
-    expect(lineText(RUNNING, finished, false, 2)).toEqual({ says: "machine", text: "Waiting for the machine (2 ahead)" });
-    expect(lineText(LOGIN, waiting, false, 0)).toEqual({ says: "machine", text: "Waiting for the machine" });
-    expect(lineText(LOGIN, undefined, false, 1)).toEqual({ says: "machine", text: "Waiting for the machine (1 ahead)" });
-    expect(lineText({ ...RUNNING, questions: [QUESTION] }, finished, false, 2)).toEqual({ says: "question", text: "Which base does the branch start from?" });
-    expect(lineText(STOPPED, finished, false, 2)).toEqual({ says: "chain", text: STOPPED_SAYS });
-    expect(lineText(RUNNING, finished, true, 2)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(secondRow(RUNNING, finished, false, 2)).toEqual({ says: "machine", text: "Waiting for the machine (2 ahead)" });
+    expect(secondRow(LOGIN, waiting, false, 0)).toEqual({ says: "machine", text: "Waiting for the machine" });
+    expect(secondRow(LOGIN, undefined, false, 1)).toEqual({ says: "machine", text: "Waiting for the machine (1 ahead)" });
+    expect(secondRow({ ...RUNNING, questions: [QUESTION] }, finished, false, 2)).toEqual({ says: "question", text: "Which base does the branch start from?" });
+    expect(secondRow(STOPPED, finished, false, 2)).toEqual({ says: "chain", text: STOPPED_SAYS });
+    expect(secondRow(RUNNING, finished, true, 2)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
     // The line's state is the one it had: the chain runs, so the line works.
     expect(inboxLine(RUNNING, [finished], KINDS).state).toBe("working");
   });
 
   it('draws a work item of a daemon of an earlier build, which sends no chain, as one no chain ran for, in its line and at its view\'s foot', () => {
     for (const sessions of [[], [finished], [working], [waiting]]) expect(inboxLine(EARLIER, sessions, KINDS)).toEqual(inboxLine(LOGIN, sessions, KINDS));
-    expect(lineText(EARLIER, finished, false)).toEqual(lineText(LOGIN, finished, false));
-    expect(lineSince(EARLIER, finished)).toBe(NOW - 50 * MINUTE);
+    expect(secondRow(EARLIER, finished, false)).toEqual(secondRow(LOGIN, finished, false));
+    expect(lineAge(EARLIER, finished)).toBe(NOW - 50 * MINUTE);
     expect(chainNotifications([EARLIER], [EARLIER], undefined)).toEqual([]);
     expect(chainNotifications([EARLIER], [STOPPED], undefined)).toHaveLength(1);
     expect(chainSays(EARLIER)).toBe("");
@@ -336,7 +336,7 @@ describe("a work item whose branch took another work item's unmerged commits (#4
 
   it("gives the line the state waiting, whatever its panes say, with no pull request and with an open one, so that it stands among those that need the person, and the merged pull request's state once its pull request merged", () => {
     for (const sessions of [[], [finished], [working], [session(2, { state: "waiting" })]]) {
-      expect(inboxLine(TAKEN, sessions, KINDS)).toEqual({ ...inboxLine(LOGIN, sessions, KINDS), state: "waiting" });
+      expect(inboxLine(TAKEN, sessions, KINDS).state).toBe("waiting");
       expect(inboxLine(OPEN, sessions, KINDS).state).toBe("waiting");
       expect(inboxLine(MERGED, sessions, KINDS)).toEqual(inboxLine({ ...MERGED, took: null }, sessions, KINDS));
     }
@@ -349,23 +349,23 @@ describe("a work item whose branch took another work item's unmerged commits (#4
 
   it("says the reading's sentence in the line's second row after a parked work item's question and a stopped chain's sentence, before what its agent says and the pull request's words, and not once the pull request merged or while a search is typed", () => {
     for (const workItem of [TAKEN, OPEN]) {
-      for (const pane of [finished, working, undefined]) expect(lineText(workItem, pane, false)).toEqual({ says: "took", text: SAYS });
+      for (const pane of [finished, working, undefined]) expect(secondRow(workItem, pane, false)).toEqual({ says: "took", text: SAYS });
     }
-    expect(lineText({ ...OPEN, questions: [QUESTION] }, finished, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
-    expect(lineText({ ...OPEN, chain: STOPPED }, finished, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
-    expect(lineText(MERGED, finished, false)).toEqual({ says: "pull-request", text: "Merged" });
-    expect(lineText(OPEN, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
-    expect(lineText({ ...LOGIN, took: null }, finished, false)).toEqual(lineText(LOGIN, finished, false));
+    expect(secondRow({ ...OPEN, questions: [QUESTION] }, finished, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
+    expect(secondRow({ ...OPEN, chain: STOPPED }, finished, false)).toEqual({ says: "chain", text: STOPPED_SAYS });
+    expect(secondRow(MERGED, finished, false)).toEqual({ says: "pull-request", text: "Merged" });
+    expect(secondRow(OPEN, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(secondRow({ ...LOGIN, took: null }, finished, false)).toEqual(secondRow(LOGIN, finished, false));
   });
 
   it("gives the line no age of its own, since the daemon keeps no time of the reading, and the age of a parked question or a stopped chain where one comes first", () => {
     for (const pane of [finished, working, undefined]) {
-      expect(lineSince(TAKEN, pane)).toBeNull();
-      expect(lineSince(OPEN, pane)).toBeNull();
+      expect(lineAge(TAKEN, pane)).toBeNull();
+      expect(lineAge(OPEN, pane)).toBeNull();
     }
-    expect(lineSince({ ...TAKEN, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
-    expect(lineSince({ ...TAKEN, chain: STOPPED }, finished)).toBe(NOW - 4 * MINUTE);
-    expect(lineSince(MERGED, finished)).toBe(lineSince({ ...MERGED, took: null }, finished));
+    expect(lineAge({ ...TAKEN, questions: [QUESTION] }, finished)).toBe(NOW - 12 * MINUTE);
+    expect(lineAge({ ...TAKEN, chain: STOPPED }, finished)).toBe(NOW - 4 * MINUTE);
+    expect(lineAge(MERGED, finished)).toBe(lineAge({ ...MERGED, took: null }, finished));
   });
 
   it("gives the preview and the view the reading whole while the line waits for it, with no pull request and with an open one, and none once the pull request merged, for a reading that names nothing, or from a daemon of an earlier build", () => {
@@ -481,75 +481,75 @@ describe("stateSays", () => {
 describe("lineText", () => {
   const two = { ...LOGIN, newCommits: 2, commits: [commit("b2b2b2b", "Check the token"), commit("a1a1a1a", "Add the form")] };
 
-  it("says that the route took no inspection where the head owes the step reviewed, before a commit's subject, keeps the line's state from its pane, and says it at the view's foot (scenario 8)", () => {
+  it("says that the route took no inspection where the head owes the step reviewed, before a commit's subject, gives the line the state finished from its pane's time, and says it at the view's foot (scenario 8)", () => {
     const reviewed = { ...two, inspection: null, reviewed: "c".repeat(40), route: { route: "review" as const, destination: "stop" as const } };
-    expect(lineText(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
+    expect(secondRow(reviewed, undefined, false)).toEqual({ says: "inspection", text: "Reviewed: the route takes no inspection" });
     expect(REVIEWED_LINE).toBe("Reviewed: the route takes no inspection");
-    expect(inboxLine(reviewed, [], KINDS).state).toBeNull();
-    // The line's age is its pane's, since the words give it no state of its own.
-    expect(lineSince(reviewed, session(3, { state: "finished", stateSince: 5 }))).toBe(5);
+    expect(inboxLine(reviewed, [], KINDS).state).toBe("finished");
+    // The line's age is its pane's: the daemon keeps no time of the head's reading.
+    expect(lineAge(reviewed, session(3, { state: "finished", stateSince: 5 }))).toBe(5);
     // The view's foot says the words at its head, through the inspection's place.
     expect(untakenSays(reviewed)).toBe(REVIEWED_LINE);
     expect(inspectionShown(reviewed.inspection, untakenSays(reviewed))).toEqual({ state: "untaken", words: REVIEWED_LINE, why: "" });
-    expect([lineText(two, undefined, false).says, untakenSays(two), untakenSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", null, null]);
+    expect([secondRow(two, undefined, false).says, untakenSays(two), untakenSays({ ...reviewed, inspection: { state: "cleared", commit: "c".repeat(40), why: null } })]).toEqual(["commit", null, null]);
   });
 
   it("says that the person's look decides it is done in place of the review's words where the head owes the step reviewed under a route the orchestrator judged direct, and the review's words under the review alone it judged", () => {
     const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
     const direct = { ...two, inspection: null, reviewed: "c".repeat(40), route: { route: "direct" as const, destination: "pull-request" as const, left: { judged } } };
     expect(DIRECT_LINE).toBe("Direct: your look decides it is done");
-    expect(lineText(direct, undefined, false)).toEqual({ says: "inspection", text: DIRECT_LINE });
+    expect(secondRow(direct, undefined, false)).toEqual({ says: "inspection", text: DIRECT_LINE });
     expect(untakenSays(direct)).toBe(DIRECT_LINE);
     const review = { ...direct, route: { ...direct.route, route: "review" as const } };
-    expect([lineText(review, undefined, false).text, untakenSays(review)]).toEqual([REVIEWED_LINE, REVIEWED_LINE]);
+    expect([secondRow(review, undefined, false).text, untakenSays(review)]).toEqual([REVIEWED_LINE, REVIEWED_LINE]);
   });
 
   it("says the question a waiting agent asks and the labels of its choices, with how many more questions it asks", () => {
     const asking = (stateQuestions: AskedQuestion[]) => session(3, { state: "waiting", stateText: stateQuestions[0]?.asks ?? null, stateQuestions });
-    expect(lineText(two, asking([DATES]), false)).toEqual({ says: "state", text: "Which library formats the dates? date-fns · dayjs" });
-    expect(lineText(two, asking([DATES, CHECKS]), false)).toEqual({ says: "state", text: "Which library formats the dates? date-fns · dayjs (and 1 more question)" });
-    expect(lineText(two, asking([CHECKS, DATES, DATES]), false)).toEqual({ says: "state", text: "Which checks run before a commit? Lint · Types (and 2 more questions)" });
-    expect(lineText(two, asking([{ ...DATES, options: [] }]), false)).toEqual({ says: "state", text: "Which library formats the dates?" });
+    expect(secondRow(two, asking([DATES]), false)).toEqual({ says: "state", text: "Which library formats the dates? date-fns · dayjs" });
+    expect(secondRow(two, asking([DATES, CHECKS]), false)).toEqual({ says: "state", text: "Which library formats the dates? date-fns · dayjs (and 1 more question)" });
+    expect(secondRow(two, asking([CHECKS, DATES, DATES]), false)).toEqual({ says: "state", text: "Which checks run before a commit? Lint · Types (and 2 more questions)" });
+    expect(secondRow(two, asking([{ ...DATES, options: [] }]), false)).toEqual({ says: "state", text: "Which library formats the dates?" });
     // A daemon of an earlier build sends no such field, and the line says the state's text.
     const { stateQuestions: _questions, ...old } = asking([DATES]);
-    expect(lineText(two, old as SessionInfo, false)).toEqual({ says: "state", text: "Which library formats the dates?" });
+    expect(secondRow(two, old as SessionInfo, false)).toEqual({ says: "state", text: "Which library formats the dates?" });
   });
 
   it("keeps a parked work item's question before the question an agent asks, and the branch while a search is typed", () => {
     const asking = session(3, { state: "waiting", stateText: DATES.asks, stateQuestions: [DATES] });
     const parked: Question = { id: 1, asks: "Which base does the branch start from?", grounds: "No document names it.", by: "inspector", options: [], default: null, answer: null, since: null };
-    expect(lineText({ ...two, questions: [parked] }, asking, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
-    expect(lineText(two, asking, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(secondRow({ ...two, questions: [parked] }, asking, false)).toEqual({ says: "question", text: "Which base does the branch start from?" });
+    expect(secondRow(two, asking, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
   });
 
   it("says what the agent's state carried where it carried a text or, while it waits, a tool's name", () => {
-    expect(lineText(two, session(3, { state: "waiting", stateText: "May I run the tests?" }), false)).toEqual({ says: "state", text: "May I run the tests?" });
-    expect(lineText(two, session(3, { state: "waiting", stateTool: "Bash" }), false)).toEqual({ says: "state", text: "Asks to use Bash" });
+    expect(secondRow(two, session(3, { state: "waiting", stateText: "May I run the tests?" }), false)).toEqual({ says: "state", text: "May I run the tests?" });
+    expect(secondRow(two, session(3, { state: "waiting", stateTool: "Bash" }), false)).toEqual({ says: "state", text: "Asks to use Bash" });
   });
 
   it("says the newest commit's subject where the state carried nothing, and for a work item with no agent", () => {
-    expect(lineText(two, session(3, { state: "working" }), false)).toEqual({ says: "commit", text: "Check the token" });
-    expect(lineText(two, undefined, false)).toEqual({ says: "commit", text: "Check the token" });
+    expect(secondRow(two, session(3, { state: "working" }), false)).toEqual({ says: "commit", text: "Check the token" });
+    expect(secondRow(two, undefined, false)).toEqual({ says: "commit", text: "Check the token" });
   });
 
   it("says the branch where there is no commit, none was read, or the daemon is of an earlier build and sends none", () => {
     const branch = { says: "branch", text: "owlery/fix-the-login-bug" };
-    expect(lineText({ ...LOGIN, commits: [] }, undefined, false)).toEqual(branch);
-    expect(lineText(LOGIN, undefined, false)).toEqual(branch);
+    expect(secondRow({ ...LOGIN, commits: [] }, undefined, false)).toEqual(branch);
+    expect(secondRow(LOGIN, undefined, false)).toEqual(branch);
     const { commits: _commits, ...old } = LOGIN;
-    expect(lineText(old as WorkItem, undefined, false)).toEqual(branch);
+    expect(secondRow(old as WorkItem, undefined, false)).toEqual(branch);
   });
 
   it("says that a work item has no branch yet, where it would say the branch, and while a search is typed", () => {
     const none = { ...LOGIN, branch: null, ownsBranch: false };
-    expect([lineText(none, undefined, false), lineText({ ...none, newCommits: 2, commits: two.commits }, undefined, true)]).toEqual([
+    expect([secondRow(none, undefined, false), secondRow({ ...none, newCommits: 2, commits: two.commits }, undefined, true)]).toEqual([
       { says: "branch", text: "No branch yet" },
       { says: "branch", text: "No branch yet" },
     ]);
   });
 
   it("says the branch while a search is typed, whatever else it could say, so that the letters that match in it show", () => {
-    expect(lineText(two, session(3, { state: "waiting", stateText: "May I run the tests?" }), true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(secondRow(two, session(3, { state: "waiting", stateText: "May I run the tests?" }), true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
   });
 });
 
@@ -609,13 +609,13 @@ describe("a work item's pull request", () => {
     const entries = workItemEntries([PENDING, { ...FAILED, id: 2 }, { ...PASSED, id: 3 }], [], KINDS);
     expect(inboxSummary(entries.map((entry) => entry.line))).toBe("1 needs you, 1 working, 1 finished");
     // The finished pane's time is not the time the check failed, and the daemon reads none, so the line says no age.
-    expect(lineSince({ ...FAILED, chain: RESTS }, session(2, { state: "finished", stateSince: 40 }))).toBeNull();
-    expect(lineSince(LOGIN, session(2, { state: "finished", stateSince: 40 }))).toBe(40);
-    expect(lineSince(FAILED, session(2, { state: "working", stateSince: 50 }))).toBe(50);
+    expect(lineAge({ ...FAILED, chain: RESTS }, session(2, { state: "finished", stateSince: 40 }))).toBeNull();
+    expect(lineAge(LOGIN, session(2, { state: "finished", stateSince: 40 }))).toBe(40);
+    expect(lineAge(FAILED, session(2, { state: "working", stateSince: 50 }))).toBe(50);
   });
 
   it("says the result in the line's second row, and names the first failed check", () => {
-    const said = (workItem: WorkItem) => lineText({ ...workItem, commits: [{ hash: "a".repeat(40), subject: "feat: greet", at: 1, added: null, removed: null } as CommitInfo] }, undefined, false);
+    const said = (workItem: WorkItem) => secondRow({ ...workItem, commits: [{ hash: "a".repeat(40), subject: "feat: greet", at: 1, added: null, removed: null } as CommitInfo] }, undefined, false);
     expect([PENDING, FAILED, PASSED, OPEN, MERGED, CLOSED].map((workItem) => said(workItem))).toEqual([
       { says: "pull-request", text: "Checks running" },
       { says: "pull-request", text: "Check failed: build" },
@@ -627,9 +627,9 @@ describe("a work item's pull request", () => {
     // The first failed check is named, wherever it stands in the list.
     expect(said(with_({ checks: "failed", list: [INSPECTION_PASSED, BUILD_FAILED], listCount: 2 })).text).toBe("Check failed: build");
     // A search shows the branch, as it does on every line.
-    expect(lineText(FAILED, undefined, true)).toEqual({ says: "branch", text: LOGIN.branch });
+    expect(secondRow(FAILED, undefined, true)).toEqual({ says: "branch", text: LOGIN.branch });
     // A work item without a pull request says what it said before.
-    expect(lineText({ ...LOGIN, chain: RESTS }, undefined, false)).toEqual({ says: "branch", text: LOGIN.branch });
+    expect(secondRow({ ...LOGIN, chain: RESTS }, undefined, false)).toEqual({ says: "branch", text: LOGIN.branch });
   });
 
   it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
@@ -659,18 +659,18 @@ describe("a work item's pull request", () => {
     const working = session(2, { state: "working", stateText: "Running the tests" });
     const waiting = session(2, { state: "waiting", stateText: "May I run the tests?" });
     expect(inboxLine(PASSED, [working], KINDS).state).toBe("working");
-    expect(lineText(PASSED, working, false)).toEqual({ says: "state", text: "Running the tests" });
+    expect(secondRow(PASSED, working, false)).toEqual({ says: "state", text: "Running the tests" });
     expect(inboxLine(PASSED, [waiting], KINDS).state).toBe("waiting");
     const stage: ChainStage = { kind: "pull-request", round: 1, state: "working", failure: null, startedAt: 1, endedAt: null, headlessId: null, refusals: 0, gate: null };
     const running = { ...FAILED, chain: { state: "running", says: "The pull request stage is running.", since: 1, stages: [stage] } satisfies Chain };
     expect(inboxLine(running, [], KINDS).state).toBe("working");
-    expect(lineText(running, undefined, false)).toEqual({ says: "stage", text: "Pull request" });
+    expect(secondRow(running, undefined, false)).toEqual({ says: "stage", text: "Pull request" });
     const stopped = { ...PASSED, chain: { state: "stopped", says: "The pull request stage failed: gh pr list exited with code 4.", since: 1, stages: [{ ...stage, state: "failed" }] } satisfies Chain };
     expect(inboxLine(stopped, [], KINDS).state).toBe("waiting");
-    expect(lineText(stopped, undefined, false)).toEqual({ says: "chain", text: "The pull request stage failed: gh pr list exited with code 4." });
+    expect(secondRow(stopped, undefined, false)).toEqual({ says: "chain", text: "The pull request stage failed: gh pr list exited with code 4." });
     const asked: Question = { id: 1, asks: "Which base?", grounds: "None names it.", by: "inspector", options: [], default: null, answer: null, since: 1 };
     expect(inboxLine({ ...PASSED, questions: [asked] }, [], KINDS).state).toBe("waiting");
-    expect(lineText({ ...PASSED, questions: [asked] }, undefined, false).says).toBe("question");
+    expect(secondRow({ ...PASSED, questions: [asked] }, undefined, false).says).toBe("question");
   });
 
   it("notifies of a work item whose pull request makes its line begin to wait or finish, once, and of none that is muted, in front, or whose line a pane or a chain gives", () => {
@@ -692,15 +692,15 @@ describe("a work item's pull request", () => {
     for (const more of [{ questions: [asked] }, { chain: { ...RESTS, state: "stopped" as const, says: "The pull request stage failed: x." } }]) expect(pullRequestNotifications([PENDING], [{ ...FAILED, ...more }], [], KINDS, undefined), Object.keys(more)[0]).toEqual([]);
   });
 
-  it("gives a lapsed inspection the line ahead of an open or closed pull request's result and behind a merged one, and leaves an inspection that holds to the pull request's words", () => {
+  it("gives a lapsed inspection the line ahead of an open or closed pull request's result and behind a merged one, and an inspection that holds the line behind running or failed checks and ahead of checks that passed", () => {
     const lapsed: Inspection = { state: "lapsed", commit: HEAD, why: "`src/app.ts` changed after the cleared commit `3f2a9c1`." };
     const holds: Inspection = { state: "cleared", commit: HEAD, why: null };
-    const line = (workItem: WorkItem) => [inboxLine(workItem, [], KINDS).state, lineText(workItem, undefined, false), lineSince(workItem, undefined)];
-    for (const workItem of [PASSED, FAILED, PENDING, OPEN, CLOSED]) expect(line({ ...workItem, inspection: lapsed }), workItem.pullRequest?.checks).toEqual(["waiting", { says: "inspection", text: "Inspection lapsed" }, null]);
+    const line = (workItem: WorkItem) => [inboxLine(workItem, [], KINDS).state, secondRow(workItem, undefined, false), lineAge(workItem, undefined)];
+    for (const workItem of [PASSED, FAILED, PENDING, OPEN, CLOSED]) expect(line({ ...workItem, inspection: lapsed }), workItem.pullRequest?.checks).toEqual(["lapsed", { says: "inspection", text: "Inspection lapsed" }, null]);
     // A merge asks nothing more of the person, whatever lands on the branch after it.
     expect(line({ ...MERGED, inspection: lapsed })).toEqual(["finished", { says: "pull-request", text: "Merged" }, null]);
-    // An inspection that holds says no more than the pull request.
-    expect(line({ ...PASSED, inspection: holds })).toEqual(["finished", { says: "pull-request", text: "Checks passed" }, null]);
+    // An inspection that holds clears the line where the pull request's checks passed, and checks that run or failed say more.
+    expect(line({ ...PASSED, inspection: holds })).toEqual(["cleared", { says: "inspection", text: "Cleared" }, null]);
     expect(line({ ...FAILED, inspection: holds })).toEqual(["waiting", { says: "pull-request", text: "Check failed: build" }, null]);
   });
 

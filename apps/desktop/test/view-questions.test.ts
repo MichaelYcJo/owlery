@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { approvalPlaces } from "../src/renderer/view/approval-line";
 import { viewFacts } from "../src/renderer/view/facts";
-import { inboxGroups, inboxLine, inboxSummary, lineSince, lineText, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { inboxGroups, inboxLine, inboxSummary, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { batchWait } from "../src/shared/line-state";
 import { batchNotifications, parkNotifications } from "../src/renderer/view/notifications";
 import { answersFor, askedSection, batchAnswers, batchSection, questionKey, questionsCount, questionScreen } from "../src/renderer/view/questions";
@@ -12,7 +12,7 @@ import type { Look } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Question } from "../src/shared/protocol-decisions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
+import { KINDS, LOGIN, SEARCH, session, lineAge, secondRow } from "./view-fixtures";
 
 describe("a work item parked with its questions", () => {
   const MINUTE = 60_000;
@@ -33,7 +33,7 @@ describe("a work item parked with its questions", () => {
 
   it("gives a parked work item's line the state waiting, whatever its panes say, so that the inbox's sentence counts it among those that need the person and it stands in that group, and the state its panes give once it is answered", () => {
     for (const sessions of [[], [working], [session(2, { state: "finished" })], [session(2, { state: "waiting" })]]) {
-      expect(inboxLine(PARKED, sessions, KINDS)).toEqual({ ...inboxLine(LOGIN, sessions, KINDS), state: "waiting" });
+      expect(inboxLine(PARKED, sessions, KINDS).state).toBe("waiting");
       expect(inboxLine(DONE, sessions, KINDS)).toEqual(inboxLine(LOGIN, sessions, KINDS));
       // One open question beside the answered ones parks the work item again.
       expect(inboxLine(AGAIN, sessions, KINDS).state).toBe("waiting");
@@ -45,25 +45,25 @@ describe("a work item parked with its questions", () => {
   });
 
   it("says a parked work item's first question in its line's second row, with how many more it waits on, before what its agent says, and what the line said before once it is answered or while a search is typed", () => {
-    expect(lineText(PARKED, working, false)).toEqual({ says: "question", text: "Which base does the branch start from? (and 1 more question)" });
-    expect(lineText({ ...LOGIN, questions: [BASE, FREE, OPEN] }, undefined, false)).toEqual({ says: "question", text: "Which base does the branch start from? (and 2 more questions)" });
-    expect(lineText({ ...LOGIN, questions: [{ ...FREE, id: 1 }] }, working, false)).toEqual({ says: "question", text: "What should the screen be called?" });
-    expect(lineText(DONE, working, false)).toEqual({ says: "state", text: "Running the tests" });
+    expect(secondRow(PARKED, working, false)).toEqual({ says: "question", text: "Which base does the branch start from? (and 1 more question)" });
+    expect(secondRow({ ...LOGIN, questions: [BASE, FREE, OPEN] }, undefined, false)).toEqual({ says: "question", text: "Which base does the branch start from? (and 2 more questions)" });
+    expect(secondRow({ ...LOGIN, questions: [{ ...FREE, id: 1 }] }, working, false)).toEqual({ says: "question", text: "What should the screen be called?" });
+    expect(secondRow(DONE, working, false)).toEqual({ says: "state", text: "Running the tests" });
     // The answered questions are not counted among the ones it waits on.
-    expect(lineText(AGAIN, working, false)).toEqual({ says: "question", text: "Squash or merge?" });
-    expect(lineText(PARKED, working, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
+    expect(secondRow(AGAIN, working, false)).toEqual({ says: "question", text: "Squash or merge?" });
+    expect(secondRow(PARKED, working, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
   });
 
   it("counts a parked work item's age from the earliest time among its open questions, the answered ones' and a question with no time left out, and the age of any other from its pane's state", () => {
-    expect(lineSince(PARKED, working)).toBe(NOW - 12 * MINUTE);
-    expect(lineSince({ ...LOGIN, questions: [OPEN, FREE, BASE] }, working)).toBe(NOW - 12 * MINUTE);
-    expect(lineSince(AGAIN, working)).toBe(NOW - MINUTE);
-    expect(lineSince({ ...LOGIN, questions: [OPEN] }, working)).toBeNull();
-    expect(lineSince(PARKED, undefined)).toBe(NOW - 12 * MINUTE);
-    expect(lineSince(DONE, working)).toBe(NOW - 40 * MINUTE);
-    expect(lineSince(LOGIN, working)).toBe(NOW - 40 * MINUTE);
-    expect([lineSince(DONE, undefined), lineSince(LOGIN, session(2))]).toEqual([null, null]);
-    expect(stateWithAge(inboxLine(PARKED, [working], KINDS).state, lineSince(PARKED, working), NOW)).toBe("Needs you, 12 min");
+    expect(lineAge(PARKED, working)).toBe(NOW - 12 * MINUTE);
+    expect(lineAge({ ...LOGIN, questions: [OPEN, FREE, BASE] }, working)).toBe(NOW - 12 * MINUTE);
+    expect(lineAge(AGAIN, working)).toBe(NOW - MINUTE);
+    expect(lineAge({ ...LOGIN, questions: [OPEN] }, working)).toBeNull();
+    expect(lineAge(PARKED, undefined)).toBe(NOW - 12 * MINUTE);
+    expect(lineAge(DONE, working)).toBe(NOW - 40 * MINUTE);
+    expect(lineAge(LOGIN, working)).toBe(NOW - 40 * MINUTE);
+    expect([lineAge(DONE, undefined), lineAge(LOGIN, session(2))]).toEqual([null, null]);
+    expect(stateWithAge(inboxLine(PARKED, [working], KINDS).state, lineAge(PARKED, working), NOW)).toBe("Needs you, 12 min");
   });
 
   it("gives the section of a parked work item its head and how long ago the first question was asked, and every question with who asked where the record says it, its grounds, its options, what each implies, the mark of its default and the default as the option chosen", () => {
@@ -154,8 +154,8 @@ describe("a work item parked with its questions", () => {
 
   it("reads a work item of a daemon of an earlier build, which sends no record, as one that never was parked, and throws at none", () => {
     expect(inboxLine(EARLIER, [working], KINDS)).toEqual(inboxLine(LOGIN, [working], KINDS));
-    expect(lineText(EARLIER, working, false)).toEqual(lineText(LOGIN, working, false));
-    expect(lineSince(EARLIER, working)).toBe(NOW - 40 * MINUTE);
+    expect(secondRow(EARLIER, working, false)).toEqual(secondRow(LOGIN, working, false));
+    expect(lineAge(EARLIER, working)).toBe(NOW - 40 * MINUTE);
     expect(askedSection(EARLIER, NOW, null)).toBeNull();
     expect(askedSection(EARLIER, NOW, { at: 1000, sessions: [], workItems: [EARLIER] })).toBeNull();
     expect(parkNotifications([EARLIER], [EARLIER], undefined)).toEqual([]);
@@ -227,23 +227,23 @@ describe("the batch of a request", () => {
     const none = of(3, { noBatch: "The routing declares the work item's route, and the route runs no design stage." });
     const all = [one, two, none];
     expect(all.map((workItem) => batchWait(workItem, all))).toEqual([{ ready: true, open: 1 }, { ready: true, open: 2 }, { ready: true, open: 0 }]);
-    const said = (workItem: WorkItem, workItems: readonly WorkItem[]) => lineText(workItem, undefined, false, null, batchWait(workItem, workItems)).text;
+    const said = (workItem: WorkItem, workItems: readonly WorkItem[]) => secondRow(workItem, undefined, false, null, workItems).text;
     expect(all.map((workItem) => said(workItem, all))).toEqual(["Waiting for answers (1 question)", "Waiting for answers (2 questions)", "Waiting for its request's answers"]);
     const entries = workItemEntries(all, [], KINDS);
     expect(entries.map(({ line }) => line.state)).toEqual(["waiting", "waiting", "waiting"]);
-    expect(entries.map(({ workItem, session, waits }) => lineSince(workItem, session, waits ?? null))).toEqual([50, 40, null]);
+    expect(entries.map(({ line }) => line.since)).toEqual([50, 40, null]);
     // A line that waits on the others' questions alone takes no age from its pane.
-    expect(lineSince(none, session(9, { workItemId: 3, state: "finished", stateSince: 77 }), { ready: true, open: 0 })).toBeNull();
+    expect(lineAge(none, session(9, { workItemId: 3, state: "finished", stateSince: 77 }), all)).toBeNull();
     // A work item archived from a ready request has left it, and its line takes nothing of it.
     const archived = { ...one, archivedAt: 5 };
     expect(batchWait(archived, [archived, two, none])).toBeNull();
     // A search shows the branch, as it does for a park.
-    expect(lineText(one, undefined, true, null, batchWait(one, all)).says).toBe("branch");
-    // A work item of the request still being framed holds the request back: each line says so, and the state is the rest's.
+    expect(secondRow(one, undefined, true, null, all).says).toBe("branch");
+    // A work item of the request still being framed holds the request back: each line says so, and works while it is framed.
     const framing = of(4, {});
     const notReady = [one, none, framing];
     expect(notReady.map((workItem) => said(workItem, notReady))).toEqual(["Its request is still being framed", "Its request is still being framed", "Its request is still being framed"]);
-    expect(workItemEntries(notReady, [], KINDS).map(({ line }) => line.state)).toEqual([null, null, null]);
+    expect(workItemEntries(notReady, [], KINDS).map(({ line }) => line.state)).toEqual(["working", "working", "working"]);
     // A request whose questions are all answered gives the line nothing, and neither does a work item of no request.
     const done = [of(1, { questions: [routeOf7(1, { answer: "Whole Owl Chain" })] }), none];
     expect(done.map((workItem) => batchWait(workItem, done))).toEqual([null, null]);

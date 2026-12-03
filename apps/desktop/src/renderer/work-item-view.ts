@@ -22,7 +22,7 @@ import { byId, detail, entries, held, request, send, showState, stateClass } fro
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";
 import { viewFacts } from "./view/facts";
 import { hasBack, opensToBack } from "./view/inspection";
-import { branchPlace, lineSince, stateWithAge } from "./view/line";
+import { branchPlace, stateWithAge } from "./view/line";
 import { paneCap, paneChoices, sideBySideTitle, stageOf } from "./view/stage";
 import { paneTabs, repoNameOf } from "./view/work-item";
 import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens } from "./screens";
@@ -125,7 +125,7 @@ export function showView(): void {
   }
   const { workItem, line } = entry;
   const now = Date.now();
-  const since = lineSince(workItem, entry.session, entry.waits ?? null);
+  const since = line.since;
   const state = stateWithAge(line.state, since, now);
   viewTitle.textContent = line.title;
   const branch = branchPlace(line.branch);

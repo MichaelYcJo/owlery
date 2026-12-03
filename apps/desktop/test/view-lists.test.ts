@@ -421,7 +421,9 @@ describe("filterChoices", () => {
     expect(filterChoices()).toEqual([
       { value: "all", label: "All" },
       { value: "waiting", label: "Needs you" },
+      { value: "lapsed", label: "Inspection lapsed" },
       { value: "working", label: "Working" },
+      { value: "cleared", label: "Cleared" },
       { value: "finished", label: "Finished" },
       { value: "none", label: "Asleep" },
       { value: "decided", label: "Decided without asking" },

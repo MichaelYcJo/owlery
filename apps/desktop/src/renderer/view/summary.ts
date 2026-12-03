@@ -4,12 +4,12 @@
 // bell and its count say. Like every module of this folder, it draws nothing.
 import type { Look } from "../../shared/protocol";
 import type { Inspection } from "../../shared/protocol-chain";
-import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
-import type { WorkItem } from "../../shared/protocol-work-item";
+import type { PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { decisionsOf } from "./decisions";
-import { INSPECTION_LAPSED } from "./inspection-words";
-import { batchWait, type BatchWait, lineSession } from "../../shared/line-state";
-import { inboxGroups, inboxLine, type InboxLine, inboxSummary, needsYou } from "./line";
+import { CLEARED_LINE, INSPECTION_LAPSED } from "./inspection-words";
+import { lineSession } from "../../shared/line-state";
+import { inboxGroups, inboxLine, type InboxLine, inboxSummary } from "./line";
 import { counted, shortCommit } from "./words";
 import { mergedWorkItem, parkedWith } from "../../shared/work-item-reads";
 
@@ -20,10 +20,8 @@ export interface Change {
   workItem: WorkItem;
   /** The work item's line as the lists now give it. */
   line: InboxLine;
-  /** The pane whose state that line reads where the work item is not parked. The age the summary's line says is counted as `lineSince` gives it, with `waits`. */
+  /** The pane whose state and words that line reads where the work item is not parked. The age the summary's line says is counted from the line's `since`. */
   session: SessionInfo | undefined;
-  /** What the work item's request gives its line (`batchWait`), where it gives anything. */
-  waits?: BatchWait;
   /** What changed, opening with the inspection where it cleared or lapsed since the look, and with the present state otherwise. */
   sentence: string;
   /** How many decisions made without asking the work item holds that the look does not hold for it. */
@@ -32,8 +30,8 @@ export interface Change {
   inspectionSince: InspectionSince | null;
 }
 
-/** Each agent state as a change's sentence opens with it. */
-const STATE_IN_CHANGE: Record<AgentState, string> = { waiting: "Needs you.", working: "Is working.", finished: "Finished." };
+/** Each state of a line as a change's sentence opens with it. */
+const STATE_IN_CHANGE: Record<LineIs, string> = { waiting: "Needs you.", lapsed: `${INSPECTION_LAPSED}.`, working: "Is working.", cleared: `${CLEARED_LINE}.`, finished: "Finished." };
 
 /** How many decisions were made without asking, as a change's sentence and the summary's sentence end with it. */
 function madeWithoutAsking(decided: number): string {
@@ -52,7 +50,7 @@ function madeWithoutAsking(decided: number): string {
  * the daemon had read no branch for it, as just after it started, or that a
  * build before the look kept the inspection wrote the look, and where the inspection
  * lapsed on a work item whose pull request merged, since the merged pull
- * request says more than a lapsed inspection on the line (`branchLine`).
+ * request says more than a lapsed inspection on the line (`line-state.ts#lineState`, rows 12 and 15).
  */
 export function inspectionSinceLook(before: WorkItem | undefined, workItem: WorkItem): InspectionSince | null {
   const inspection = workItem.inspection;
@@ -91,7 +89,7 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * the work item holds; a work item whose pull request merged holds none.
  * A count the daemon gave on one side alone says nothing of a change. Each
  * side is read through `inboxLine` with its own sessions and its own work
- * items' requests (`batchWait`), and no session of
+ * items, the state each carries or the rule's where it carries none, and no session of
  * one is matched to a session of the other: a session's id starts again with
  * the daemon, and a work item's id does not. Where one side carries no
  * `inspection`, as a look written by a build before the look kept the inspection
@@ -101,8 +99,7 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * A side that keeps an inspection reading, a null among them, is read with its own.
  */
 function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
-  const waits = batchWait(workItem, workItems);
-  const line = inboxLine(workItem, sessions, paneKinds, waits);
+  const line = inboxLine(workItem, sessions, paneKinds, workItems);
   const before = look.workItems.find((item) => item.id === workItem.id);
   const inspectionSince = inspectionSinceLook(before, workItem);
   const said = [inspectionSince ? inspectionSaid(workItem, inspectionSince) : line.state === null ? "No agent is running." : STATE_IN_CHANGE[line.state]];
@@ -116,11 +113,11 @@ function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[]
     const rise = before.newCommits === null || workItem.newCommits === null ? 0 : workItem.newCommits - before.newCommits;
     const held = before.inspection === undefined ? { ...before, inspection: workItem.inspection } : before;
     const present = workItem.inspection === undefined ? { ...workItem, inspection: before.inspection } : workItem;
-    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds, batchWait(held, look.workItems)).state !== inboxLine(present, sessions, paneKinds, waits).state;
+    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds, look.workItems).state !== inboxLine(present, sessions, paneKinds, workItems).state;
     if (rise > 0) said.push(`${rise} new ${rise === 1 ? "commit" : "commits"} since you were last here.`);
   }
   if (decided > 0) said.push(madeWithoutAsking(decided));
-  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), ...(waits === null ? {} : { waits }), sentence: said.join(" "), decided, inspectionSince }, differs };
+  return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), sentence: said.join(" "), decided, inspectionSince }, differs };
 }
 
 /**
@@ -214,9 +211,10 @@ export function summaryHead(hasLook: boolean, changes: readonly { line: InboxLin
   return changes.length > 0 ? summarySentence(changes) : "Nothing changed since you were last here.";
 }
 
-/** What the sidebar's bell says to a pointer and to a screen reader: how many work items need the person, in the waiting state's own words, and that a press shows them alone. */
-export function bellSays(waiting: number): string {
-  return waiting > 0 ? `${waiting} ${needsYou(waiting)}. Show them alone.` : "Show the work items that need you alone.";
+/** What the sidebar's bell says to a pointer and to a screen reader: how many work items need the person and how many inspections lapsed, the two states that draw the signal, each in its state's own words as the inbox's sentence says them, and that a press shows them alone. */
+export function bellSays(waiting: number, lapsed: number): string {
+  const counts = inboxSummary([...Array.from({ length: waiting }, () => ({ state: "waiting" as const })), ...Array.from({ length: lapsed }, () => ({ state: "lapsed" as const }))]);
+  return counts !== "" ? `${counts}. Show them alone.` : "Show the work items that need you or whose inspection lapsed alone.";
 }
 
 /** How many work items changed, as the sidebar says it beside "Summary": nothing where none did. */
@@ -248,7 +246,7 @@ function waitsOnAnAnswer(workItem: WorkItem, session: SessionInfo | undefined): 
  */
 export function summaryControls(changes: readonly { workItem: WorkItem; line: InboxLine; session: SessionInfo | undefined }[]): SummaryControls {
   const inbox = { label: "Open the inbox", opens: "inbox" as const };
-  const waiting = changes.filter((change) => change.line.state === "waiting");
+  const waiting = changes.filter((change) => change.line.state === "waiting" || change.line.state === "lapsed");
   const answers = waiting.find((change) => waitsOnAnAnswer(change.workItem, change.session));
   const waits = answers ?? waiting[0];
   if (!waits) return { main: inbox, second: null, hint: "Enter opens it." };

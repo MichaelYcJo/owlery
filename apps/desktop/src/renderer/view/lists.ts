@@ -5,8 +5,8 @@
 // the keys of a list and of every screen. Like every module of this folder,
 // it draws nothing.
 import type { Repository } from "../../shared/protocol-repository";
-import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
-import type { WorkItem } from "../../shared/protocol-work-item";
+import type { PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
+import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { DECISIONS_HEAD, decisionsOf } from "./decisions";
 import { type Entry, type InboxLine, stateHeading, STATES_BY_URGENCY, workItemEntries } from "./line";
 import { recordsOf } from "./repository";
@@ -90,14 +90,14 @@ export function archivedHead(repositoryName: string): string {
 }
 
 /**
- * The history screen's lines: the work items whose agent finished, the
- * pinned ones first, and among the pinned and among the others the one that
+ * The history screen's lines: the work items whose line is finished or
+ * cleared, the pinned ones first, and among the pinned and among the others the one that
  * finished last first. Two that finished at one time keep the order given,
  * and one whose time the daemon did not send stands last.
  */
 export function historyLines<E extends { workItem: WorkItem; line: InboxLine; session: SessionInfo | undefined }>(entries: readonly E[]): E[] {
   const since = (entry: E) => entry.session?.stateSince ?? Number.NEGATIVE_INFINITY;
-  return pinnedFirst(entries.filter((entry) => entry.line.state === "finished").sort((a, b) => (since(a) === since(b) ? 0 : since(b) > since(a) ? 1 : -1)));
+  return pinnedFirst(entries.filter((entry) => entry.line.state === "finished" || entry.line.state === "cleared").sort((a, b) => (since(a) === since(b) ? 0 : since(b) > since(a) ? 1 : -1)));
 }
 
 /**
@@ -120,17 +120,20 @@ export function markRanges(text: string, query: string): [number, number][] {
   return ranges;
 }
 
-/** What the filter shows: every state, one agent state, the work items with no state, or the work items with a decision made without asking that the person may still act on. */
-export type StateFilter = "all" | AgentState | "none" | "decided";
+/** What the filter shows: every state, one state of a line, the work items with no state, the two states that draw the signal together, as the bell's press chooses them, or the work items with a decision made without asking that the person may still act on. */
+export type StateFilter = "all" | LineIs | "none" | "signal" | "decided";
+
+/** The filter's choice the bell's press makes, which no option of the filter offers: the lines that need the person and those whose inspection lapsed, the two groups the bell counts. */
+export const BELL_CHOICE: { value: StateFilter; label: string } = { value: "signal", label: `${stateHeading("waiting")} and ${stateHeading("lapsed")}` };
 
 /** The filter's choices: "All", the heading of each of the inbox's groups, in their order, and last the head the decisions are listed under. */
 export function filterChoices(): { value: StateFilter; label: string }[] {
   return [{ value: "all", label: "All" }, ...[...STATES_BY_URGENCY, null].map((state) => ({ value: state ?? ("none" as const), label: stateHeading(state) })), { value: "decided", label: DECISIONS_HEAD }];
 }
 
-/** The label of a choice of the filter, as `filterChoices` names it. */
+/** The label of a choice of the filter, as `filterChoices` names it, or as `BELL_CHOICE` does for the bell's. */
 function filterLabel(state: StateFilter): string {
-  return filterChoices().find((choice) => choice.value === state)?.label ?? state;
+  return [...filterChoices(), BELL_CHOICE].find((choice) => choice.value === state)?.label ?? state;
 }
 
 /**
@@ -146,7 +149,8 @@ export function filterMark(query: string, state: StateFilter): { on: boolean; sa
 /**
  * The work items a search and a filter leave, in the order given: those
  * whose title, branch or repository's name holds what is typed, and whose
- * line is in the state chosen. Where the decisions are chosen, the filter
+ * line is in the state chosen, or in either state the bell's choice holds
+ * (`BELL_CHOICE`). Where the decisions are chosen, the filter
  * leaves the work items that hold a decision whose state is `decided` or
  * `reversed`, whatever their lines' states: one the person may reverse, or
  * a reversal no stage has taken in. A work item whose pull request merged
@@ -156,6 +160,8 @@ export function matchWorkItems<E extends { workItem: WorkItem; line: InboxLine }
   return entries.filter(({ workItem, line }) => {
     if (state === "decided") {
       if (mergedWorkItem(workItem) || !decisionsOf(workItem).some((decision) => decision.state === "decided" || decision.state === "reversed")) return false;
+    } else if (state === "signal") {
+      if (line.state !== "waiting" && line.state !== "lapsed") return false;
     } else if (state !== "all" && (line.state ?? "none") !== state) return false;
     return query === "" || [workItem.title, ...(workItem.branch === null ? [] : [workItem.branch]), repoNameOf(workItem)].some((text) => markRanges(text, query).length > 0);
   });

@@ -7,6 +7,7 @@
 import { openInBatch, requestBatch } from "./batch";
 import type { TakenWork } from "./protocol-chain";
 import type { Question } from "./protocol-decisions";
+import type { PullRequest } from "./protocol-github";
 import type { PaneKindInfo, SessionInfo } from "./protocol-sessions";
 import type { LineIs, LineState, LineWhy, WorkItem } from "./protocol-work-item";
 import { chainOf, mergedWorkItem, parkedWith, pullRequestOf, questionsOf, runningStage } from "./work-item-reads";
@@ -80,6 +81,23 @@ function waitedSince(workItem: WorkItem, parked: readonly Question[] | null, wai
 }
 
 /**
+ * The state and the row a pull request gives a line where its rows of the
+ * rule hold (`lineState`, rows 13 to 16 and 18): an open one works while
+ * its checks run, `checks`, and waits where one failed, `check`; a merged
+ * one and a closed one finish, `merged` and `closed`; and an open one whose
+ * checks passed, or that has none, finishes, `pull-request`. The window's
+ * words for each stand in `view/line.ts#pullRequestSays`, and a pull
+ * request's notification compares what two readings give.
+ */
+export function pullRequestRow(pullRequest: PullRequest): { is: LineIs; why: LineWhy } {
+  if (pullRequest.state === "merged") return { is: "finished", why: "merged" };
+  if (pullRequest.state === "closed") return { is: "finished", why: "closed" };
+  if (pullRequest.checks === "pending") return { is: "working", why: "checks" };
+  if (pullRequest.checks === "failed") return { is: "waiting", why: "check" };
+  return { is: "finished", why: "pull-request" };
+}
+
+/**
  * The state of a work item's line, read from the work item, `workItems`
  * beside it, which its request is read from (`batchWait`), the panes'
  * sessions and the kinds of pane. The first row that holds gives it, in
@@ -137,15 +155,18 @@ export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], se
   const pullRequest = pullRequestOf(workItem);
   const inspection = workItem.inspection ?? null;
   if (inspection?.state === "lapsed" && pullRequest?.state !== "merged") return at("lapsed", "lapsed", null);
-  if (pullRequest?.state === "open" && pullRequest.checks === "pending") return at("working", "checks", null);
-  if (pullRequest?.state === "open" && pullRequest.checks === "failed") return at("waiting", "check", null);
-  if (pullRequest?.state === "merged") return at("finished", "merged", null);
-  if (pullRequest?.state === "closed") return at("finished", "closed", null);
+  const pulled = pullRequest && pullRequestRow(pullRequest);
+  if (pulled && pulled.why !== "pull-request") return at(pulled.is, pulled.why, null);
   if (inspection?.state === "cleared") return at("cleared", "cleared", null);
-  if (pullRequest) return at("finished", "pull-request", null);
+  if (pulled) return at(pulled.is, pulled.why, null);
   if (workItem.reviewed) return at("finished", "reviewed", paneSince);
   if (pane?.state === "finished") return at("finished", "pane", paneSince);
   return at(null, null, null);
+}
+
+/** The state a client reads for a work item's line: the one the daemon sent (`WorkItem.state`), and the rule's, read beside `workItems`, for a work item that carries none, from a daemon of an earlier build or a look an earlier build wrote. */
+export function lineStateOf(workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): LineState {
+  return workItem.state ?? lineState(workItem, workItems, sessions, paneKinds);
 }
 
 /** The work items given, each with the state of its line (`lineState`), read beside the others given, in the order given. */

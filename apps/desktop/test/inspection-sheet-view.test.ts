@@ -150,8 +150,25 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     made?.remove();
   }, STOP_MS);
 
+  it("puts the cleared, the lapsed and the plain work item's lines each in its state's group with its state's mark, named by its heading, and ends the cleared and the lapsed item of the sidebar in the inspection's place, as their lines end", async () => {
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines", 30_000);
+    // The lapsed line draws the mark of a work item that needs the person, and the cleared one the finished mark; the inspection's place tells each from the state whose mark it shares.
+    const drawn = await app.evaluate<unknown[]>(`[${String(cleared.id)}, ${String(lapsed.id)}, ${String(plain.id)}].map((id) => {
+      const line = document.querySelector('#inbox-lines button[data-work-item="' + id + '"]');
+      const icon = line.querySelector(".state-icon");
+      const side = document.querySelector('#repositories button[data-work-item="' + id + '"]');
+      return [line.closest("ul").previousElementSibling?.querySelector(".word")?.textContent ?? null, icon.className, icon.getAttribute("aria-label").split(",")[0], side.querySelector(".mark")?.dataset.inspection ?? null];
+    })`);
+    expect(drawn).toEqual([
+      ["Cleared", "state-icon state finished", "Cleared", "cleared"],
+      ["Inspection lapsed", "state-icon state waiting", "Inspection lapsed", "lapsed"],
+      ["Asleep", "state-icon state no-agent", "Asleep", null],
+    ]);
+  });
+
   it("opens a cleared work item to its back, with the inspection's record, a finding at its file and line with the commit that fixed it and each stage's converted cost, draws the code of a finding's symptom and of the subject of a commit that lapsed an inspection in the fixed-width face, draws it again for no list that leaves its inspection, records and chain as they were, lets the back's answers go while a pane is in front and asks again when the back comes back, asks again when a commit lapses the inspection while the back is in front, names the commit that lapsed a lapsed inspection, and gives no back to a work item with no inspection, no round and no chain", async () => {
-    // Each view is opened once its line shows the inspection the daemon read at the branch's head. The sidebar's lines draw no inspection, and the inbox's do.
+    // Each view is opened once its line shows the inspection the daemon read at the branch's head.
     await app.click("#nav-inbox");
     await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines", 30_000);
 
