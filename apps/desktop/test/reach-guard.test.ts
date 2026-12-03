@@ -117,6 +117,7 @@ describe("the recording arm", () => {
       'import { pathToFileURL } from "node:url";',
       'it("reads under the top", async () => {',
       '  fs.readFileSync(join(TOP, "README.md"));',
+      '  fs.readFileSync(join(TOP, "docs/name.md"), "utf8");',
       '  fs.readdirSync(join(TOP, "docs"));',
       '  await readFile(join(TOP, "CLAUDE.md"));',
       '  createRequire(import.meta.url)("node:fs").readFileSync(join(TOP, "README.ko.md"));',
@@ -196,7 +197,7 @@ describe("the recording arm", () => {
       'import * as fs from "node:fs";',
       'it("reads with no guard", () => {',
       '  fs.readFileSync(join(TOP, "README.md"));',
-      '  expect(Object.getOwnPropertySymbols(fs.readFileSync)).toEqual([]);',
+      '  expect(String(fs.readFileSync)).not.toContain("note(");',
       "});",
       "",
     ].join("\n"),
@@ -242,7 +243,7 @@ describe("the recording arm", () => {
   /** The paths the fixture `reads.test.ts` reads and `starts.test.ts` names in a start, from the top, which no declaration covers. */
   const READ = [
     ...["README.md", "docs", "CLAUDE.md", "README.ko.md", "pnpm-workspace.yaml", "TRADEMARKS.md", ".worktreesetup", "package.json", ".gitignore", "apps", "pr-check/lib", "LICENSE", "patches"],
-    ...["scripts", ".github", "pnpm-lock.yaml", "docs/roadmap.md", "scripts/gate.mjs", "docs/testing.md", "agentory", "pr-check", "docs/architecture.md", "scripts/file-sizes.mjs", "scripts/suite-reads.mjs"],
+    ...["scripts", ".github", "pnpm-lock.yaml", "docs/roadmap.md", "scripts/gate.mjs", "docs/testing.md", "agentory", "pr-check", "docs/architecture.md", "scripts/file-sizes.mjs", "scripts/suite-reads.mjs", "docs/name.md"],
   ];
   const STARTED = ["README.md", "CLAUDE.md", ".github", "pr-check", "scripts", "patches", "README.ko.md", "LICENSE", "agentory"];
 

@@ -27,9 +27,6 @@ const TOP = join(__dirname, "..", "..", "..");
 /** The folders under the top whose reads the suite already owns: git's own, the built app's (K8), and the suite's own files and fixtures. Each `node_modules` folder is excluded too, wherever it stands. */
 const EXCLUDED = [".git", "apps/desktop/dist", "apps/desktop/test"];
 
-/** The mark of a wrapper, which a case reads to see whether a function is wrapped. */
-const MARK = Symbol.for("owlery.reach-guard");
-
 /** Where a reach is judged: the top, the folder a relative path resolves against, the places declared, by their absolute paths, and whether a path exists. */
 export type Judged = { top: string; base: string; declared: readonly string[]; exists: (path: string) => boolean };
 
@@ -84,9 +81,9 @@ const opened = (args: unknown[]): Named => ({ targets: readsWith(args[1]) ? [arg
  * entries, with what it reads. A function given a descriptor names no path,
  * and a copy reads its source. A function this list leaves out reads through
  * one it holds, so the read is noted all the same: `createReadStream` opens
- * its file with `open`, `cpSync` copies a file with `copyFileSync`, and
- * `globSync` and `glob` list each folder with `readdirSync` or `readdir`
- * (`test/reach-guard.test.ts`).
+ * its file with `open`, `cpSync`, `cp` and `cp` of `node:fs/promises` copy a
+ * file with a `copyFile` this list holds, and `globSync` and `glob` list each
+ * folder with `readdirSync` or `readdir` (`test/reach-guard.test.ts`).
  */
 const FS_READS: Record<string, (args: unknown[]) => Named> = {
   readFileSync: first,
@@ -98,7 +95,6 @@ const FS_READS: Record<string, (args: unknown[]) => Named> = {
   openAsBlob: first,
   copyFileSync: first,
   copyFile: first,
-  cp: first,
   openSync: opened,
   open: opened,
 };
@@ -109,7 +105,6 @@ const PROMISES_READS: Record<string, (args: unknown[]) => Named> = {
   readdir: first,
   opendir: first,
   copyFile: first,
-  cp: first,
   open: opened,
 };
 
@@ -161,15 +156,14 @@ function note(act: "read" | "start", named: Named): void {
   }
 }
 
-type Callable = ((...args: unknown[]) => unknown) & { [MARK]?: true; [promisify.custom]?: unknown };
+type Callable = ((...args: unknown[]) => unknown) & { [promisify.custom]?: unknown };
 
-/** `original`, which notes what each call names as `act` before it runs, marked as a wrapper. */
+/** `original`, which notes what each call names as `act` before it runs. */
 function noting(original: Callable, act: "read" | "start", names: (args: unknown[]) => Named): Callable {
   const wrapper: Callable = function (this: unknown, ...args: unknown[]) {
     note(act, names(args));
     return original.apply(this, args);
   };
-  wrapper[MARK] = true;
   return wrapper;
 }
 
