@@ -6,18 +6,26 @@
 // which throws for a path this list does not hold, and for a test file it
 // does not name among that path's readers.
 //
-// No import names a document a case opens, nor a script a case runs as a
-// process by its path, so the listing of the test files that read given
-// paths, `apps/desktop/scripts/tests-reading.mjs`, names a document's readers
-// from `SUITE_READERS` and a script's from `SCRIPT_READERS`. A case runs such
-// a script through `apps/desktop/test/own-repository.ts#ownScript`, which
-// throws for a script `SCRIPT_READERS` does not hold, and for a test file it
-// does not name among that script's readers.
+// No import names a document a case opens, nor another file or folder of the
+// repository a case reaches by its path, so the listing of the test files
+// that read given paths, `apps/desktop/scripts/tests-reading.mjs`, names a
+// document's readers from `SUITE_READERS` and the readers of every other
+// place from `PATH_READERS`. A case reaches such a place through
+// `apps/desktop/test/own-repository.ts#ownPath`, which throws for a place
+// `PATH_READERS` does not hold, and for a reader it does not name among that
+// place's readers. Two cases read every file under places a module of their
+// own lists, as text, and `WALK_READERS` joins those places to them, which
+// `ownPath` reads with `PATH_READERS`.
+//
+// The module imports only modules that import nothing, since `scripts/gate.mjs`
+// imports it in a job with Node alone.
+import { CASE_READS } from "../apps/desktop/scripts/citing.mjs";
+import { FOLDERS } from "./file-sizes.mjs";
 
 /** Each document the suite reads, from the repository's top, with the test files that open it, from the repository's top. */
 export const SUITE_READERS = {
   // The source of every token's value, in both editions.
-  "docs/design.md": ["apps/desktop/test/themes.test.ts"],
+  "docs/design.md": ["apps/desktop/test/themes.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "docs/design.ko.md": ["apps/desktop/test/themes.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
@@ -28,21 +36,96 @@ export const SUITE_READERS = {
 export const SUITE_READS = Object.keys(SUITE_READERS);
 
 /**
- * Each script a test file runs as a process by its path, from the
- * repository's top, with the test files that run it, from the repository's
- * top. The scripts stand apart from `SUITE_READERS`, whose keys
- * `scripts/gate.mjs` reads as documents. A module the gate loads, which a
- * case reaches only through the gate run by its path, names the test files
- * that run the gate among its readers.
+ * Each place of the repository a case reaches by its path that is no
+ * document of `SUITE_READERS`, whose keys `scripts/gate.mjs` reads as
+ * documents, with the files that reach it. A place is the path of a file or
+ * a folder from the repository's top, with `/` between names and no trailing
+ * `/`. A reader is the path from the top of a test file, or of a helper
+ * module under `apps/desktop/test/` that holds the place's path for the test
+ * files that import it. The listing names a place's readers for a path that
+ * is the place or stands under it, and, for a place that is a JavaScript or
+ * TypeScript module, for each module its imports reach at any depth, so a
+ * module a declared script imports needs no place of its own. For a helper
+ * it names each test file whose imports reach the helper.
  */
-export const SCRIPT_READERS = {
-  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
-  "scripts/gate-reruns.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/repository-gate.test.ts"],
+export const PATH_READERS = {
+  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
-  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
+  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
+  // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
+  "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
+  "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
+  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts"],
+  // A case copies the launcher with the two modules it imports, and another copies the configuration with the modules it loads. A third writes the reporter's path into the configuration of a run it starts.
+  "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts"],
+  "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/gate-reruns.test.ts"],
+  "apps/desktop/scripts/test-times.mjs": ["apps/desktop/test/gate-reruns.test.ts"],
+  "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/test-failures.test.ts"],
+  // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects.
+  "apps/desktop/build.mjs": ["apps/desktop/test/built-app.ts"],
+  // The version and the pins a case compares with what a build or a setup wrote.
+  "apps/desktop/package.json": ["apps/desktop/test/korean-input.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
+  // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
+  "apps/desktop/role-bundle": [
+    "apps/desktop/test/chain-command-run.ts",
+    "apps/desktop/test/claude-adapter-cases.ts",
+    "apps/desktop/test/daemon-role-sessions-cases.ts",
+    "apps/desktop/test/daemon-word-questions.test.ts",
+    "apps/desktop/test/role-bundle.test.ts",
+    "apps/desktop/test/role-bundle-app.test.ts",
+    "apps/desktop/test/role-bundle-review.test.ts",
+    "apps/desktop/test/screenshots-scene.ts",
+    "apps/desktop/test/stage-models.test.ts",
+    "apps/desktop/test/workflow.test.ts",
+  ],
+  "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check.test.ts"],
+  // A configuration of the guards' cases imports it by its absolute path, and a case copies it.
+  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
+  "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],
+  "apps/desktop/src/renderer/themes.css": ["apps/desktop/test/appearance.test.ts"],
+  // A case reads every module of the window's page and the page itself.
+  "apps/desktop/src/renderer": ["apps/desktop/test/themes.test.ts"],
+  // A case compares Owlery's own workflow with the one a setup writes.
+  ".github/workflows/owlery-inspection.yml": ["apps/desktop/test/records-place-workflow.test.ts"],
+  // Paths a case hands the listing of the test files that read given paths, whose answer for each it holds.
+  ".github/workflows/check.yml": ["apps/desktop/test/tests-reading.test.ts"],
+  "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
+  "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts"],
+  "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
-  "pr-check/lib/small_change.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/pr-check-small-change.test.ts", "apps/desktop/test/round-record.test.ts"],
-  "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pr-check.test.ts", "apps/desktop/test/pr-check-body.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/pr-check-shots.test.ts", "apps/desktop/test/pr-check-small-change.test.ts", "apps/desktop/test/round-record.test.ts"],
+  // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole.
+  "pr-check": [
+    "apps/desktop/test/pr-check.test.ts",
+    "apps/desktop/test/pr-check-body.test.ts",
+    "apps/desktop/test/pr-check-gate.test.ts",
+    "apps/desktop/test/pr-check-post.test.ts",
+    "apps/desktop/test/pr-check-shots.test.ts",
+    "apps/desktop/test/pr-check-small-change.test.ts",
+    "apps/desktop/test/record-blocks.test.ts",
+    "apps/desktop/test/record-texts.ts",
+    "apps/desktop/test/records-place-workflow.test.ts",
+    "apps/desktop/test/round-record.test.ts",
+    "apps/desktop/test/small-change.test.ts",
+  ],
 };
+
+/**
+ * Each place two cases read whole, as text and running none of it, with the
+ * case that reads it, from the repository's top: the case of the bound on a
+ * file's size, for each folder of `FOLDERS` of `scripts/file-sizes.mjs`, and
+ * the case of the citations of a unit, for each place of `CASE_READS` of
+ * `apps/desktop/scripts/citing.mjs`. The listing names a place's case for a
+ * path that is the place or stands under it, and follows no import of it.
+ *
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const WALK_READERS = (() => {
+  /** @type {Record<string, string[]>} */
+  const walked = {};
+  for (const folder of FOLDERS) (walked[folder] ??= []).push("apps/desktop/test/file-sizes.test.ts");
+  for (const place of CASE_READS) (walked[place] ??= []).push("apps/desktop/test/citations.test.ts");
+  return walked;
+})();

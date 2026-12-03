@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GROUNDS, groundAtStart, readAppearance, writeAppearance } from "../src/main/appearance";
 import { APPEARANCE_CHOICES, APPEARANCES, appearanceFor, lookChoice, THEME_CHOICES, THEMES } from "../src/shared/appearance";
+import { ownPath } from "./own-repository";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -139,7 +140,7 @@ describe("the choice's file", () => {
 
 describe("the window's ground at start", () => {
   // The main process names each ground itself, because it opens the window before any page is drawn. The stylesheet is where the ground is defined.
-  const themes = readFileSync(join(__dirname, "..", "src", "renderer", "themes.css"), "utf8");
+  const themes = readFileSync(ownPath("apps/desktop/src/renderer/themes.css", __filename), "utf8");
   const groundOf = (theme: string, appearance: string): string | undefined =>
     new RegExp(`:root\\[data-theme="${theme}"\\]\\[data-appearance="${appearance}"\\]\\s*\\{[^{}]*?--ground:\\s*(#[0-9a-f]{6});`).exec(themes)?.[1];
 

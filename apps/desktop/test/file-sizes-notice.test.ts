@@ -12,11 +12,11 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOLDERS, GUIDE, LIMIT } from "../../../scripts/file-sizes.mjs";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
-const NOTICE = ownScript("scripts/file-sizes-notice.mjs", __filename);
+const NOTICE = ownPath("scripts/file-sizes-notice.mjs", __filename);
 const RELEASE = "origin/release/v1";
 
 const cleanups: (() => Promise<void> | void)[] = [];

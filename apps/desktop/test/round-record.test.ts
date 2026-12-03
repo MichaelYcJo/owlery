@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readRoundRecord, type RoundRecord } from "../src/daemon/round-record";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 
-const CHAIN_CHECK = ownScript("pr-check/skills/code-review/scripts/chain_check.py", __filename);
-const TEMPLATE = join(__dirname, "..", "role-bundle", "templates", "records", "sdd-round.md");
+const CHAIN_CHECK = join(ownPath("pr-check", __filename), "skills", "code-review", "scripts", "chain_check.py");
+const TEMPLATE = ownPath("apps/desktop/role-bundle/templates/records/sdd-round.md", __filename);
 
 const F = "```";
 /** An `iadd` block from its lines, as the lines of a record. */

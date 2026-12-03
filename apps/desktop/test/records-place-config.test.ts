@@ -41,6 +41,7 @@ describe("the records place", () => {
     expect(readHeavyCommands(rootless)).toEqual({});
     // This repository's own root names the suite's runs. The read opens the root's README.md and config.json, which scripts/suite-reads.mjs names.
     const own = dirname(dirname(ownFile("agentory/README.md", __filename)));
+    ownFile("agentory/config.json", __filename);
     const held = heavyCommandsOf(own);
     expect(held.root).not.toBeNull();
     const stated = (JSON.parse(readFileSync(ownFile(`${held.root ?? ""}/config.json`, __filename), "utf8")) as { "Heavy commands": Record<string, string> })["Heavy commands"];

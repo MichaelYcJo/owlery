@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type SmallChange, readSmallChange } from "../src/daemon/small-change";
+import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -17,7 +18,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
+const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
 const ITEM = "agentory/threads/1-x";
 
 /** A history: a repository whose `base` branch holds the work item and a commit the chain's last round targets, and the commits after it, which a case counts. */

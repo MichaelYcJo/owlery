@@ -14,12 +14,12 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ownScript } from "./own-repository";
+import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
-const GATE = ownScript("scripts/gate.mjs", __filename);
+const GATE = ownPath("scripts/gate.mjs", __filename);
 const RELEASE = "origin/release/v0.3.2";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -68,6 +68,8 @@ function built() {
   write(made.repo, "apps/desktop/test/helper.ts", "export const helper = 1;\n");
   write(made.repo, "apps/desktop/test/a.test.ts", 'import { helper } from "./helper";\nexport const a = helper;\n');
   write(made.repo, "apps/desktop/test/b.test.ts", "export const b = 1;\n");
+  // The case of the bound on a file's size, which the listing names for a path under the test folder where the suite holds it.
+  write(made.repo, "apps/desktop/test/file-sizes.test.ts", "// layer: logic\nexport const sizes = 1;\n");
   commitAll(made.repo, "first documents and code");
   git(made.repo, "update-ref", "refs/remotes/origin/main", "HEAD");
   write(made.repo, "apps/desktop/src/x.ts", "export const x = 2;\n");
@@ -228,8 +230,8 @@ describe("a file the work changed (S3)", () => {
     expect(loaded).toEqual(expect.arrayContaining(["apps/desktop/test/process-guard.ts", "apps/desktop/test/pty-guard.ts", "apps/desktop/test/app-build.ts"]));
     for (const module of loaded) {
       const copy = await changed();
-      copyFileSync(join(app, "vitest.config.mts"), join(copy.repo, "apps/desktop/vitest.config.mts"));
-      for (const script of ["layers.mjs", "test-times.mjs", "test-failures.mjs"]) copyFileSync(join(app, "scripts", script), join(copy.repo, "apps/desktop/scripts", script));
+      copyFileSync(ownPath("apps/desktop/vitest.config.mts", __filename), join(copy.repo, "apps/desktop/vitest.config.mts"));
+      for (const script of ["layers.mjs", "test-times.mjs", "test-failures.mjs"]) copyFileSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(copy.repo, "apps/desktop/scripts", script));
       for (const layer of ["logic", "process", "pty", "app"]) write(copy.repo, `apps/desktop/test/${layer}.test.ts`, `// layer: ${layer}\n`);
       // The real configuration refuses a test file that opens with no layer line, the world's two among them.
       for (const file of ["a", "b"]) write(copy.repo, `apps/desktop/test/${file}.test.ts`, "// layer: logic\n");

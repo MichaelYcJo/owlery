@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
+import { ownPath } from "./own-repository";
 
 const APP_DIR = join(__dirname, "..");
 
@@ -54,7 +55,7 @@ function appLayerOnly(what: string): void {
  */
 export function buildInto(folder: string): void {
   // The suite's binary is Electron, which runs the build script as Node while the variable is set.
-  execFileSync(process.execPath, ["build.mjs", folder], { cwd: APP_DIR, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "pipe" });
+  execFileSync(process.execPath, [ownPath("apps/desktop/build.mjs", __filename), folder], { cwd: APP_DIR, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "pipe" });
 }
 
 /** Builds `dist/` from the tree as it stands, as the launch measurement times a build. */

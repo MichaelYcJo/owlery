@@ -24,10 +24,11 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
+import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 
 const APP_DIR = join(__dirname, "..");
-const BUNDLE = join(APP_DIR, "role-bundle");
+const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 /** Every file under a folder, by its path from the folder, sorted. */
 function filesOf(folder: string): string[] {

@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FOLDERS, GUIDE, grown, LIMIT, lineCount, pastGuide, refusals } from "../../../scripts/file-sizes.mjs";
 import { treeCounts } from "../../../scripts/file-sizes-notice.mjs";
+import { ownPath } from "./own-repository";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
@@ -86,6 +87,7 @@ describe("the judgment past the guide", () => {
 
 describe("this repository's tree", () => {
   it("holds no file past the limit under the folders that the list does not name, and the list holds a reason for each line and no stale line (S1, S2 and S8 of #532)", () => {
+    for (const folder of FOLDERS) ownPath(folder, __filename);
     const counts = treeCounts(TOP);
     // The walk read the folders, where a folder that does not stand holds no file: each holds a file it counted, and this file is one, at its own count.
     for (const folder of FOLDERS) expect(Object.keys(counts).some((path) => path.startsWith(`${folder}/`)), folder).toBe(true);

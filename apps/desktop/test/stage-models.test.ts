@@ -14,8 +14,9 @@ import { loadWorkflow } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { MODEL_CHOICES, type StageModels, chosenOf, settingsRows } from "../src/shared/stage-models";
+import { ownPath } from "./own-repository";
 
-const BUNDLE = join(__dirname, "..", "role-bundle");
+const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {

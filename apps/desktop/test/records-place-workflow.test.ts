@@ -11,12 +11,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { MARKER, ROOT } from "../src/shared/protocol-repository";
-import { ownFile } from "./own-repository";
+import { ownFile, ownPath } from "./own-repository";
 import { commitFile, git, temporaryClone } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, commitAll, differs, head, PLUGIN_CHECK, repository, status, tree, VERSION, WORKFLOW, write } from "./records-place-cases";
 
-const PR_CHECK = join(__dirname, "..", "..", "..", "pr-check");
+const PR_CHECK = ownPath("pr-check", __filename);
 /**
  * The first line of the AgenticSeal plugin's records root in the earlier
  * form, `seal/`, written out here rather than read from `MARKER`, which
@@ -275,7 +275,7 @@ describe("the records place", () => {
   });
 
   it("holds Owlery's own workflow to the one a setup writes for the app's version, so the pull request that moves the version rewrites it, and its pin to 0.1.0 while this repository's records stand in the AgenticSeal plugin's root", () => {
-    const { version } = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")) as { version: string };
+    const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
     const top = join(PR_CHECK, "..");
     const pluginRoot = join(top, "seal", "README.md");
     const onThePlugin = existsSync(pluginRoot) && readFileSync(pluginRoot, "utf8").startsWith(`${PLUGIN_ROOT_MARKER}\n`);
@@ -285,7 +285,7 @@ describe("the records place", () => {
     } else {
       // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
       expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(MARKER);
-      expect(readFileSync(join(top, WORKFLOW), "utf8")).toBe(workflowText(version));
+      expect(readFileSync(ownPath(WORKFLOW, __filename), "utf8")).toBe(workflowText(version));
     }
   });
 });

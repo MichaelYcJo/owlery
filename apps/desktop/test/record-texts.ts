@@ -2,8 +2,10 @@
 // the folder of the pull request check's library, an `iadd` block, a record's
 // head, and a block of each kind in each state, with the record they make.
 import { join } from "node:path";
+import { ownPath } from "./own-repository";
 
-export const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
+/** The folder of the check's library, which the test files that import this module put on Python's path: the check's folder is declared here for them. */
+export const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
 
 export const F = "```";
 /** An `iadd` block of those lines, with the blank line that follows a block. */

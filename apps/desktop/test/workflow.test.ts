@@ -11,8 +11,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { OWL_CHAIN, SKELETON, loadWorkflow, stageFor, withModel, writeDefinitionModels } from "../src/daemon/workflow";
+import { ownPath } from "./own-repository";
 
-const BUNDLE = join(__dirname, "..", "role-bundle");
+const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 const WORKFLOW = join("workflows", "owl-chain.json");
 const MODULE = join("inspectors", "owl-chain.json");
 

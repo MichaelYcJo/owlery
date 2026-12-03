@@ -10,8 +10,9 @@ import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain/says";
 import { gateText } from "../src/daemon/inspection-records";
 import { ASK_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, QUESTION_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { ownPath } from "./own-repository";
 
-const PR_CHECK_LIB = join(__dirname, "..", "..", "..", "pr-check", "lib");
+const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
 
 const F = "```";
 const VERDICT = [`${F}iadd`, "target: 0123abc against main", "Verdict: cleared", F, ""].join("\n");
