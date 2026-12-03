@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The built-app suite (`OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop`), which `frame/plan.md` *Phases* row 1 names as R3 for a phase that changes paths under `apps/desktop/src/` | The orchestrator, who runs the broad gate and the whole suite (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
+| closed The built-app suite (`OWLERY_BACKGROUND=1 pnpm run test:app` in `apps/desktop`), which `frame/plan.md` *Phases* row 1 names as R3 for a phase that changes paths under `apps/desktop/src/` | Passed at `c39245c0`, phase 3's move, whose tree holds the code of phases 1 to 3: 25 files passed and 3 were skipped (`trail/phases/phase-3.md`, R3). A later commit that changes a path under `apps/desktop/src/` is the broad gate's to run again, in the row below. |
 | The whole suite and the broad gate at the phase's head | The orchestrator, as above |
 
 ## Not done
