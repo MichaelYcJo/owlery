@@ -84,7 +84,7 @@ or `route: direct`. A block of `direct` holds a `look:` line after its
 
 ```iadd
 route: inspection
-grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; the two earlier work items of the same kind each closed after one round with no `must` finding, at $0.60 and $0.45.
+grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`, and the cost of the two latest work items, $0.60 and $0.45, shows one pass held a change of this size.
 ```
 
 ```iadd
@@ -225,7 +225,22 @@ Weigh three grounds, in this order:
   - It changes no contract that another part or another program reads, as
     the second ground names them.
   - No earlier work item of the same kind whose records stand had a round
-    find a `must` finding.
+    find a `must` finding. An earlier work item is of the same kind where
+    a `must` finding of one of its rounds names, on a `location:` line of
+    the finding or of its close block, a file that the change you judge
+    changes or, where nothing is built, a file that the issue names as its
+    change. A `must` finding that names no such file is of another kind and
+    does not rule out the inspection alone. Your `grounds:` line names the
+    earlier work item by its directory and the file it shares with the
+    change, or says that no earlier `must` finding shares a file with it.
+    The prompt lists each earlier work item that holds a `must` finding
+    with the files its findings name: read that list for the findings, and
+    open a record only to read a finding's text. Where the prompt says
+    Owlery read none of the records, you cannot tell, and the rule below
+    stands.
+    Where you cannot tell which files the change changes, this condition
+    does not hold on a guess: the rule below, *Where you cannot tell*,
+    stands.
   - Where nothing is built, the issue names that change and no more.
 
 Choose `direct` only where the first two grounds both point to it. Where

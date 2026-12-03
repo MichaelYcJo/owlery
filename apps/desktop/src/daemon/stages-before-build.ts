@@ -19,6 +19,7 @@ import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { type Fold, type Standing, inFolder, stepOwed } from "./chain/step";
+import { earlierMusts } from "./chain/earlier-musts";
 import { type OrchestratorRoute, lookStep, routePrompt } from "./chain/judgments";
 import { type StagePrompt, framePrompt, issueRecordPath, reframePrompt } from "./chain/prompts";
 import type { StageRefusals } from "./chain/answers";
@@ -286,7 +287,8 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
   if (rows === null) throw new ChainStop("the routing at the head declares no route, so no judgment of the route is owed");
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
   const asked = await modelsAsked(place, standing);
-  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, destination: rows.destination, merge: rows.merge, models: asked ? models : null });
+  const musts = await earlierMusts(place.worktree, standing.head, standing.directory);
+  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null });
 }
 
 /**
