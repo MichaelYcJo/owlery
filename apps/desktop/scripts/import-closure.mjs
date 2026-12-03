@@ -8,12 +8,13 @@
 // The imports followed are static imports and re-exports, a dynamic
 // `import()` with a literal specifier, and `require` with a literal argument,
 // read with the `typescript` package's scanner of a file's imports. A
-// specifier that opens with `.` or `/` is resolved relative to its file, as
-// TypeScript's resolver resolves it under the app's `moduleResolution`, and
-// otherwise as the file it names where one stands there, such as a
-// stylesheet. A bare specifier names a package and is not followed, and
-// neither is a file under a `node_modules` folder nor a specifier no parser
-// can read, such as a computed one.
+// specifier that opens with `.` or `/` is resolved relative to its file: to
+// the file it names as written where one stands there, as Node loads it, such
+// as a module or a stylesheet, and otherwise as TypeScript's resolver resolves
+// it under the app's `moduleResolution`, with no declaration file in its
+// sight, since no runtime loads one. A bare specifier names a package and is
+// not followed, and neither is a file under a `node_modules` folder nor a
+// specifier no parser can read, such as a computed one.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 import ts from "typescript";
@@ -33,11 +34,17 @@ const isRelative = (/** @type {string} */ specifier) => specifier.startsWith("."
 /**
  * The file `specifier`, imported by `from`, resolves to, as an absolute path,
  * or null where it is bare, under a `node_modules` folder, or names no file.
+ * It is the file the specifier names as written where one stands there, as
+ * Node loads it, and otherwise the file TypeScript's resolver gives with no
+ * declaration file in its sight, since no runtime loads one.
  */
 function resolved(/** @type {string} */ specifier, /** @type {string} */ from) {
   if (!isRelative(specifier)) return null;
-  const found = ts.resolveModuleName(specifier, from, OPTIONS, ts.sys).resolvedModule;
-  const file = found?.resolvedFileName ?? resolve(dirname(from), specifier);
+  const named = resolve(dirname(from), specifier);
+  // TypeScript's resolver prefers a source or a declaration file beside the file a specifier names (`a.mts` or `a.d.mts` for `./a.mjs`), and a declaration file beside the module an extensionless specifier or a folder gives (`a.d.ts` beside `a.js` for `./a`).
+  const declaration = [ts.Extension.Dts, ts.Extension.Dmts, ts.Extension.Dcts];
+  const host = { ...ts.sys, fileExists: (/** @type {string} */ path) => !declaration.some((end) => path.endsWith(end)) && ts.sys.fileExists(path) };
+  const file = existsSync(named) && statSync(named).isFile() ? named : (ts.resolveModuleName(specifier, from, OPTIONS, host).resolvedModule?.resolvedFileName ?? named);
   if (file.split(/[\\/]/).includes("node_modules")) return null;
   return existsSync(file) && statSync(file).isFile() ? resolve(file) : null;
 }
