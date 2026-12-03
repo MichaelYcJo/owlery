@@ -13,8 +13,8 @@
 | 실행이 끝나는 곳 | 경로의 목적지가 정하는 곳: 브랜치, PR, 또는 작업의 base로의 머지([작업의 경로](#작업의-경로)) |
 | 최초 뒤에 생긴 질문 | 데몬이 코드와 정책으로 정하고, 그 결정을 `decisions.md`에 기록하고, 계속 갑니다. 사람은 무엇을 물었고 무엇을 골랐는지를 inbox에서 읽습니다. 처음의 묶음 뒤에는 어떤 질문도 작업을 멈추지 않습니다. orchestrator가 하나하나 정하며, 방식은 [순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)에 있습니다. 최초의 묶음은 이슈에서 맡긴 작업에 대해 앱의 질문 화면에서 묻고, 한 번 맡길 때 만든 작업들의 질문을 모두 담습니다([플러그인이 아니라서 달라지는 것](architecture.ko.md#플러그인이-아니라서-달라지는-것)). 칸에서는 `Automation`이 `yes`이면 질문의 기본값으로 가고 `frame/questions.md`에 적으며, `No default can be taken: `으로 시작하는 질문만 사람에게 갑니다(#363) |
 | 누가 기록을 쓰고 순서를 지키는지 | Owlery의 코드가 커밋된 기록에서 합니다([모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것)) |
-| 검수한 커밋 뒤의 base 머지 | [Owlery가 읽는 세 상태](#owlery가-읽는-세-상태)가 말하는 대로 검수를 그대로 두거나 효력을 잃게 하고, 머지가 전체 검사의 입력에 드는 경로를 바꿨으면 머지한 head에서 전체 검사를 빚집니다 |
-| `undecided` 판정에 누가 먼저 답하는지 | orchestrator 에이전트이고, 그 판단은 `decisions.md`에 커밋됩니다. 처음 두 번은 orchestrator가 판단하고, 세 번째에는 회차의 상한에서처럼 체인이 멈춥니다 |
+| base 머지 | 무엇을 빚지는지는 머지 커밋에서, 그 해결이 바꾼 것으로 읽습니다. [Owlery가 읽는 세 상태](#owlery가-읽는-세-상태)가 해결을 읽는 대로입니다. 회차 뒤에 해결이 작업의 디렉터리 밖 경로를 바꾼 머지는 그 해결을 읽는 검증 회차를 빚지고, 검수한 커밋 뒤의 머지는 그 절이 말하는 대로 검수를 그대로 두거나 효력을 잃게 하며, 머지가 전체 검사의 입력에 드는 경로를 바꿨으면 머지한 head에서 전체 검사를 빚집니다 |
+| `undecided` 판정에 누가 먼저 답하는지 | orchestrator 에이전트이고, 그 판단은 `decisions.md`에 커밋됩니다. 판정의 상한 뒤에 일어나는 일은 [순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)에 있습니다 |
 
 ## Owlery가 원칙마다 가져오는 것
 
@@ -53,7 +53,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.
 ### 루트와 그 설정
 
 - **`agentory/README.md`는 `# What IADD keeps in agentory/` 줄로 시작합니다.** 이 줄이 표식이고, 이 줄 없이 자기 `agentory/`를 두는 저장소는 설정에서 거절됩니다. 저장소를 연결하면 이 폴더와 그 안의 `README.md`, `config.json`을 씁니다. 루트는 커밋되고, Owlery는 트리 밖에 루트를 두지 않습니다.
-- **`agentory/config.json`**에는 항목마다 키 하나가 있습니다. Owlery는 `Commit and pull request language`, `Record language`, `Broad gate`를 쓰고, `Broad gate`, `Heavy commands`(기기에서 차례를 기다리는 명령), `Check inputs`(검사마다 읽는 경로), `Tests reading paths`(주어진 경로를 읽는 테스트 파일을 꼽는 명령)를 읽습니다. `Check inputs` 가운데 데몬과 PR 검사는 전체 검사의 항목을 읽고, 데몬은 무거운 명령마다의 항목도 읽습니다. PR 검사는 `Policy root`도 읽습니다.
+- **`agentory/config.json`**에는 항목마다 키 하나가 있습니다. Owlery는 `Commit and pull request language`, `Record language`, `Broad gate`를 쓰고, `Broad gate`, `Heavy commands`(기기에서 차례를 기다리는 명령), `Check inputs`(검사마다 읽는 경로), `Tests reading paths`(주어진 경로를 읽는 테스트 파일을 꼽는 명령)를 읽습니다. `Check inputs` 가운데 데몬과 PR 검사는 전체 검사의 항목을 읽고, 데몬은 무거운 명령마다의 항목도 읽습니다. PR 검사는 `Policy root`와, 작은 마지막 수정 패스의 한도인 `Small change`도 읽습니다. 이 한도는 [검수와 그 검사](#검수와-그-검사)에 있습니다.
 - `agentory/workflows/<이름>.json`과 `agentory/inspectors/<이름>.json`에는 저장소가 직접 둔 워크플로와 검수자 모듈이 들어갈 자리이고, 아직 어떤 코드도 이것들을 읽지 않습니다([아직 어떤 코드도 읽지 않는 것](#아직-어떤-코드도-읽지-않는-것)).
 - **`agentory/parity.json`**은 마이그레이션을 선언하고, PR 검사만 이 파일을 읽습니다. 이 파일이 있고 PR이 `docs/`와 `agentory/` 밖의 경로를 바꾸면, 검사는 이 파일의 `Baseline commit`을 가리키는 `original:` 줄이 없는 회차 블록을 하나하나 거절하고, `straight to the PR`로 가는 작업의 가장 새 판정 블록도 그렇게 거절합니다. Owlery는 `original:` 줄을 쓰지 않습니다([기록은 저장소에 커밋합니다](architecture.ko.md#기록은-저장소에-커밋합니다)).
 
@@ -109,7 +109,7 @@ check: apps/desktop/test/pr-check.test.ts apps/desktop/test/decision-record.test
 
 - **스크립트가 읽는 필드는 `iadd` 블록 안에 둡니다.** 다른 모든 fence 바깥에서, 백틱 세 개와 `iadd`만 있는 줄로 여는 fenced block입니다. 줄은 모두 `name: value`로 쓰는 필드이고, 첫 줄의 키가 블록의 종류를 밝힙니다.
 - **리뷰 회차**에는 `target: <commit> against <base>`로 여는 블록이 하나 있고, 검증 회차는 `target: <commit>, fixes <a>..<b>`로 씁니다. 이 블록은 `original:`을 많아야 하나 가집니다. 발견은 `## Findings` 아래 저마다 `### <n>. <증상>` 절에 서고, `severity:`로 여는 블록을 가집니다. 값은 `must`나 `should`이지만 읽는 쪽은 아무 낱말이나 받습니다. 블록에는 `location:`과, 주장이 밝히는 경우의 `evidence:`, 그리고 `regression:`과 `reopens:` 가운데 많아야 하나가 있습니다. `regression:`은 `round-<N>#<n>`이나 `round-<N>`을, `reopens:`는 `round-<N>#<n>`을 가리킵니다. 블록은 `kind:`를 하나 가질 수 있고, 이 줄은 결함을 찾은 읽기를 `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect`, `acted-on record` 가운데 하나로 밝힙니다. 블록은 `recurs: round-<N>#<n>`도 하나 가질 수 있고, 이 줄은 발견이 서 있는 단위를 앞서 짚은 발견을 가리키며 아무것도 닫지 않습니다. 두 줄이 모두 없는 블록은 전과 같이 읽힙니다. 닫는 블록은 `verdict:`(`fixed <commit>`, `rejected`, `deferred <home>`)로 열고, `answer:`와 `location:`을 가질 수 있습니다. 확인은 `confirms: round-<N>#<n>` 또는 `confirms: none` 블록입니다.
-- **검수**는 검수자가 돌 때마다 덧붙이고 고치지 않는 블록 하나입니다. `target: <commit> against <base>`, 많아야 하나인 `original:`, 그리고 `cleared`, `withheld reason: <…>`, `undecided question: <…>` 가운데 하나로 쓰는 `Verdict:`가 있습니다. Owlery의 코드는 `built-by:`(작업을 만든 세션 하나하나), `inspected-by:`, `model:`, `rules:`(`owlery <version>`), `workflow:`, `inspector:`를 더합니다.
+- **검수**는 검수자가 돌 때마다 덧붙이고 고치지 않는 블록 하나입니다. `target: <commit> against <base>`, 많아야 하나인 `original:`, 몇 줄이든 될 수 있는 `confirms: round-<N>#<n>`, 그리고 `cleared`, `withheld reason: <…>`, `undecided question: <…>` 가운데 하나로 쓰는 `Verdict:`가 이 차례로 있습니다. `confirms:` 줄은 마지막 회차 기록의 발견 가운데 검수자가 검증 회차 대신 그 닫힘을 읽은 발견을 가리키며, 한 발견을 한 번만 가리킵니다. 이 줄이 없는 블록은 전과 같이 읽힙니다. Owlery의 코드는 `built-by:`(작업을 만든 세션 하나하나), `inspected-by:`, `model:`, `rules:`(`owlery <version>`), `workflow:`, `inspector:`를 더합니다.
 - **gate 기록**에는 통과한 실행마다 `run: <commit> against <base commit>` 블록이 하나씩 있습니다.
 - orchestrator에게 경로를 맡긴 **`routing.md`**에는 `route: left to the orchestrator`로 여는 블록이 하나 있습니다. orchestrator가 판단하기 전에는 이 줄만 있고, 판단한 뒤에는 `judged:`(날짜, `YYYY-MM-DD`), `read:`(diff를 읽은 커밋 전체, 또는 `nothing built`), `by: orchestrator`, `grounds:`가 함께 붙습니다. 네 줄은 함께 있거나 함께 없습니다. 이 블록은 데몬과 체인 명령만 읽고, pull request 검사는 블록이 있는 routing의 행을 블록이 없을 때와 똑같이 읽습니다.
 - **`decisions.md`**에는 결정마다 `decision: <id> <kind>`로 여는 블록이 하나씩 있습니다. kind는 `route`, `default`, `scope`, `answered`, `chosen`, `fold`, `local` 가운데 하나입니다. 블록에는 `decided:`, `grounds:`, 결정을 되돌리기가 왜 비싼지 말하는 많아야 하나인 `heavy:`, 많아야 하나인 `by:`, `state:`(`decided`, `reversed`, `applied <commit>`, `carried <home>`), 그리고 `decided`가 아닌 상태에서는 `reversal:`이 있습니다. 질문은 `question: <id>`로 여는 블록이고, `asks:`, `grounds:`, 많아야 하나인 `by:`, 몇 개든 되는 `option:` 줄, 많아야 하나인 `default:`, `state:`(`open`이나 `answered`), 그리고 답한 뒤의 `answer:`가 있습니다. 처음에 묶음으로 물은 질문에는 `asked: batch`도 있고, 답이 작업의 경로를 고쳐 쓰는 질문에는 `sets: route`와 그 질문이 내놓는 경로마다 `option:`이 있습니다. 묶음에 사람에게 물을 질문이 없었던 기록에는 `batch: none`으로 여는 블록 하나와 그 `grounds:`가 있습니다. 이 블록들은 데몬만 읽습니다.
@@ -121,11 +121,12 @@ check: apps/desktop/test/chain-routing.test.ts apps/desktop/test/chain-orchestra
 
 | 상태 | 언제 |
 |---|---|
-| 합격 | 가장 새 판정이 `cleared`이고, 마감 기록 밖에서 PR이 여전히 바꾸는 경로 가운데 그 커밋 뒤로 head의 내용이 바뀐 경로도, 그 커밋이 베이스에서 갈라진 뒤로 베이스의 내용이 바뀌었는데 head가 그 내용을 담지 않은 경로도 없고, PR이 더는 바꾸지 않는 경로 가운데 그 갈라진 뒤로 베이스가 바꾸지 않았는데 그 커밋 뒤로 head의 내용이 바뀐 경로, 곧 커밋이나 머지 자신의 해결이 PR의 변경을 되돌린 경로도 없고, 데몬의 체인이 head에서 빚진 단계가 없을 때 |
-| 효력을 잃음 | 가장 새 판정이 `cleared`인데, 그 뒤의 브랜치 자신의 커밋이 마감 기록보다 많이 바꿨거나, 그 뒤의 머지가 *합격* 행이 허락하지 않는 경로를 남겼거나, head가 그 합격 커밋을 더는 담지 않을 때, 또는 데몬에서 체인이 head에서 단계를 빚지고 있거나 head에 있는 기록이 읽히지 않을 때 |
+| 합격 | 가장 새 판정이 `cleared`이고, 마감 기록 밖에서 PR이 여전히 바꾸는 경로 가운데 그 커밋 뒤의 브랜치 자신의 커밋이나 머지의 해결이 바꿨고 그 커밋 뒤로 head의 내용이 바뀐 경로도, 그 커밋이 베이스에서 갈라진 뒤로 베이스의 내용이 바뀌었는데 head가 그 내용을 담지 않은 경로도 없고, PR이 더는 바꾸지 않는 경로 가운데 그 갈라진 뒤로 베이스가 바꾸지 않았는데 그 커밋 뒤로 head의 내용이 바뀐 경로, 곧 커밋이나 머지의 해결이 PR의 변경을 되돌린 경로도 없고, PR이 그 커밋에서 바꿨는데 그 커밋 뒤의 브랜치 자신의 커밋이나 머지의 해결이 그 변경을 베이스의 내용으로 되돌린 경로도 없고, 그 커밋 뒤의 머지 가운데 해결을 읽을 수 없는 머지가 없고, 데몬의 체인이 head에서 빚진 단계가 없을 때 |
+| 효력을 잃음 | 가장 새 판정이 `cleared`인데, 그 뒤의 브랜치 자신의 커밋이 마감 기록보다 많이 바꿨거나, 그 뒤의 머지가 *합격* 행이 허락하지 않는 경로를 남겼거나 해결을 읽을 수 없는 머지이거나, head가 그 합격 커밋을 더는 담지 않을 때, 또는 데몬에서 체인이 head에서 단계를 빚지고 있거나 head에 있는 기록이 읽히지 않을 때 |
 | 합격 아님 | head에 판정 블록이 없거나, 가장 새 판정이 `withheld`나 `undecided`일 때 |
 
-작업의 디렉터리 밖에서는 합격 커밋 뒤의 브랜치 자신의 커밋을 하나하나 훑습니다. 검사의 회차 부분과 전체 검사 부분, 그리고 데몬의 리뷰 회차가 훑고, 머지가 들여온 베이스의 커밋은 베이스 자신의 회차가 읽었으므로 훑지 않습니다. 검수 자체는 *합격* 행이 가리키는 경로에서 트리로 읽습니다. 그래서 검수 뒤에 바꿨다가 되돌린 기록은 합격으로 남고(#365), 베이스의 내용만 들여온 베이스 머지도 검수를 그대로 둡니다.
+**머지의 해결은 머지 커밋이 두 부모를 git이 스스로 머지한 결과에 견줘 바꾼 것이고, 모든 독자가 그렇게 읽습니다.** `git show --remerge-diff --ignore-submodules=none --format= --name-only <merge>`가 찍는 경로가 그것입니다. git이 만든 머지에는 경로가 하나도 없고, 누군가 손으로 해결했거나 머지 커밋에서 바꾼 경로마다 하나씩 있습니다. 부모가 둘이 아닌 머지와, 2.36보다 오래된 git에서처럼 명령이 실패하는 머지는 해결을 읽을 수 없는 머지이고, 작업의 디렉터리 밖 경로를 바꾼 해결로 칩니다. 데몬은 검사의 러너처럼 git의 전역 설정과 시스템 설정 없이 명령을 돌리므로, 사람이 둔 머지 드라이버나 `merge.*` 설정은 어느 쪽 읽기도 바꾸지 않습니다. 작업의 디렉터리 밖에서 독자마다 자기가 시작하는 커밋, 곧 회차는 마지막 회차의 대상, 전체 검사는 가장 새 실행의 커밋 뒤로 브랜치 자신의 커밋을 훑습니다. 검사의 회차 부분과 데몬의 리뷰 회차는 그 커밋마다, 그리고 머지마다 해결을 읽고, 검사의 전체 검사 부분은 그 커밋마다 읽고 두 트리를 비교합니다. 머지가 들여온 베이스의 커밋은 베이스 자신의 회차가 읽었으므로 훑지 않고, git이 그 커밋들을 스스로 머지해 낸 내용도 훑지 않습니다. 그 내용은 머지한 head에서 전체 검사가 읽습니다. 검수 자체는 *합격* 행이 가리키는 경로에서 트리로 읽습니다. 그래서 검수 뒤에 바꿨다가 되돌린 기록은 합격으로 남고(#365), 해결을 git이 만든 베이스 머지도 검수를 그대로 둡니다.
+check: apps/desktop/test/merge-resolution.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/chain.test.ts
 
 PR 검사는 `decisions.md`를 읽지 않습니다. 그래서 창에서 검수의 효력을 잃게 하는 열린 질문이나 뒤집힌 결정이 있어도 검사는 합격으로 남습니다. 검사가 거절하는 기록은 효력을 잃음이 아니라 거절로 검사를 실패시킵니다([pr-check/README.md](../pr-check/README.md)).
 
@@ -139,6 +140,9 @@ PR 검사는 `decisions.md`를 읽지 않습니다. 그래서 창에서 검수�
 
 **검사 `inspection`은 PR의 head 커밋에 검수의 상태를 보입니다.** 이 검사는 앱 없이 GitHub에서 돌고, 앱과 같은 커밋된 기록을 읽습니다. 검사가 올리는 제목 하나하나는 `README.ko.md` *GitHub의 검수 검사*에 있습니다.
 check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/pr-check-post.test.ts
+
+**검사와 Owlery의 체인은 검수가 확인한 작은 마지막 수정 패스를 검증 회차 대신 받아들입니다.** 마지막 회차 기록에 `fixed <commit>`으로 닫힌 발견이 있고 그 수정이 작업의 기록만 고친 것이 아니면, 검사는 그 기록의 `target:` 뒤 커밋을 셉니다. 작업의 디렉터리와 `config.json`의 `Small change`가 가진 `tests` glob에 맞는 경로를 빼고, 그 커밋들이 바꾼 파일은 하나 이하여야 하고 더하고 지운 줄은 `lines`보다 적어야 합니다. `Small change`는 객체입니다. `lines`는 1 이상의 정수이고 빠지면 50이며, `tests`는 git이 읽는 glob이고 빠지면 `**/tests/**`, `**/test/**`, `**/__tests__/**`입니다. 읽히지 않는 키는 셈을 내지 않습니다. 커밋들이 이 셈으로 작으면 검사는 검증 회차를 요구하지 않고, 그런 발견마다 `inspection.md`의 가장 새 판정 블록에 `confirms:` 줄을 요구합니다. 그렇지 않으면 마지막 기록의 `rejected` 발견에서처럼 검증 회차를 요구합니다. 이 셈은 AgenticSeal의 *A small change*에서 정확히 정해지는 조건입니다. 판단이 드는 두 조건, 곧 변경을 빼면 실패하는 케이스가 있다는 것과 다른 프로그램이 읽는 형식을 바꾸지 않는다는 것은 검수자의 몫이고, 검수자의 `confirms:` 줄은 검수자가 둘을 읽었다는 뜻입니다. Owlery의 체인은 데몬에서든 pane에서든 같은 키에서 읽은 같은 셈으로 같은 것을 요구하고, 작업의 기록 안에만 있고 그 기록만 고친 수정에는 확인을 요구하지 않습니다. 검수의 프롬프트는 `confirms:` 줄이 요구되는 발견을 하나하나 밝힙니다. `cleared` 판정은 그 발견을 모두 확인하고, 검수자가 확인하지 않은 발견은 `withheld` 사유에 적힙니다. 검수한 커밋의 판정이 그런 발견을 확인하지 않은 채 남기면 다음 단계는 검증 회차이고, 그 회차는 다른 모든 닫힘에 답하듯 그 발견에 답하므로, 다시 열린 발견은 회차와 수정 패스로 돌아갑니다. 그러면 그런 작업에서 창과 검사는 기록을 누가 썼든 같은 답을 냅니다. 검수를 받지 않는 경로, 곧 검토만 하는 경로는 수정 패스를 읽는 검수자가 없으므로 크기와 상관없이 모든 수정 패스 뒤에 검증 회차를 요구합니다.
+check: apps/desktop/test/pr-check.test.ts apps/desktop/test/record-blocks.test.ts apps/desktop/test/small-change.test.ts apps/desktop/test/chain.test.ts apps/desktop/test/chain-inspection.test.ts
 
 ## 워크플로
 
@@ -170,10 +174,10 @@ Owl Chain의 두 파일은 앱에 실려 나가고, 앱의 버전이 곧 두 파
 워크플로 파일이 무엇을 말하든, Owlery의 코드가 명세의 불변식 일곱 가지([모든 workflow의 불변식](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/iadd.ko.md#5-모든-workflow의-불변식))를 아래처럼 지킵니다.
 
 1. **만든 쪽은 합격시키지 않는다.** 검수하는 세션은 작업을 하나도 만들지 않았습니다. 검수하는 세션이 작업을 만든 세션 가운데 하나이면 Owlery는 판정을 쓰지 않고, 검사도 그런 블록을 거절합니다.
-2. **커밋 하나.** 검수는 커밋 하나를 가리킵니다. 그 커밋 뒤로 마감 기록 말고 다른 것이 바뀌지 않았을 때만 head에서 합격이고, 그렇지 않으면 효력을 잃습니다. 베이스의 내용만 들여온 베이스 머지는 예외입니다. 이 답은 head에 커밋된 기록에서만 읽습니다. Owlery가 그것을 어떻게 읽는지는 [Owlery가 읽는 세 상태](#owlery가-읽는-세-상태)에 있습니다.
+2. **커밋 하나.** 검수는 커밋 하나를 가리킵니다. 그 커밋 뒤로 마감 기록 말고 다른 것이 바뀌지 않았을 때만 head에서 합격이고, 그렇지 않으면 효력을 잃습니다. 해결을 git이 만든 베이스 머지는 예외입니다. 이 답은 head에 커밋된 기록에서만 읽습니다. Owlery가 그것을 어떻게 읽는지는 [Owlery가 읽는 세 상태](#owlery가-읽는-세-상태)에 있습니다.
 3. **판단하는 쪽은 판단 대상을 고치지 않는다.** 기록은 하나하나 Owlery의 코드가 쓰고 커밋하며, 리뷰하거나 검수하는 단계는 파일을 쓰는 도구를 하나도 갖지 않습니다. 데몬의 체인에서는 단계의 세션이 그 허용 범위가 정한 샌드박스 안에서 돕니다. 칸에서는 역할이 자기 도구를 정의에 적은 서브에이전트이고, 사람의 권한 설정이 그 호출에 답합니다. 이 부분은 이슈 #286이 맡습니다.
 4. **아무도 건너뛰지 못하는 연결은 코드가 지킨다.** 다음에 할 단계는 커밋된 기록에서 뼈대의 함수를 거쳐 나옵니다. 어떤 문서도, 어떤 에이전트도 단계를 시작하거나, 순서를 정하거나, 건너뛰지 않습니다.
-5. **선언한 검사는 검수한 커밋에서 성립한다.** Owl Chain의 검수자 모듈은 저장소의 `Broad gate` 명령을 유일한 검사로 밝힙니다. Owlery의 코드가 그것을 돌리고, 통과한 실행은 하나하나 `trail/gate.md`에 있습니다. 실행은 검수한 커밋에서 돌았거나, 그보다 앞선 커밋에서 돌았고 `config.json`의 `Check inputs`가 밝히는 전체 검사의 입력 가운데 두 커밋 사이에서 다른 경로가 없을 때 검수한 커밋에서 성립합니다.
+5. **선언한 검사는 검수한 커밋에서 성립한다.** Owl Chain의 검수자 모듈은 저장소의 `Broad gate` 명령을 유일한 검사로 밝힙니다. Owlery의 코드가 그것을 돌리고, 통과한 실행은 하나하나 `trail/gate.md`에 있습니다. 실행은 검수한 커밋에서 돌았거나, 그보다 앞선 커밋에서 돌았고 `config.json`의 `Check inputs`가 밝히는 전체 검사의 입력 가운데 두 커밋 사이에서 다른 경로가 없으며, 그 사이 브랜치 자신의 커밋이 그 입력의 경로를 바꾼 적이 없을 때 검수한 커밋에서 성립합니다.
 6. **검수는 무엇이 자신을 냈는지 밝힌다.** 판정 블록은 워크플로, 검수자 모듈, 작업을 만든 세션 하나하나, 검수한 세션, 그 모델, Owlery의 버전을 밝힙니다.
 7. **합격한 검수 없이는 PR이 없고, 판정은 검사다.** Owlery는 합격한 head에서만 PR을 열고, 검사 `inspection`을 올리며, 리뷰를 쓰지 않습니다. Owlery가 PR을 머지하는 것은 사람이 그 작업의 목적지로 머지를 골랐고, 그 PR이 사람이 그때 고른 base로 가고 그 base가 사람이 머지하는 브랜치가 아니며, PR의 head에서 검수가 합격이고 GitHub가 그 head에 늘어놓는 검사가 모두 통과했으며 그중 검사 `inspection`이 `SUCCESS`로 끝난 동안뿐입니다. `NEUTRAL`이나 `SKIPPED`로 끝난 `inspection`은 아무것도 판정하지 않았으므로 통과가 아닙니다. 사람이 머지하는 브랜치는 저장소의 기본 브랜치와, 저장소 설정이 담은 패턴에 맞는 브랜치이고, 기본 브랜치는 설정이 무엇을 담든 그 안에 듭니다.
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts
