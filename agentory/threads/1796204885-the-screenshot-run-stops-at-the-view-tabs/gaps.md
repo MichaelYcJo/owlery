@@ -9,7 +9,7 @@ The plan is issue #560's *Done when*, as `routing.md` states: name the cause of 
 | Item | Who must answer |
 |---|---|
 | closed The whole suite, the repository-wide lint and the typecheck in one run: the broad gate, which no agent runs (contract rule 2) | executed `agentic gate --base origin/release/v0.3.3 --record` at `ab693018` against `5f460565`, 2026-12-02: BROAD GATE PASSED (`trail/gate.md`) — the orchestrator |
-| The work item's `check` on GitHub at the pull request | the orchestrator, at the pull request |
+| closed The work item's `check` on GitHub at the pull request | the orchestrator, at the pull request Closed by the settle of release 0.3.3, answered: every job of `check` and the `inspection` check passed on this pull request (#664). |
 
 ## Not done
 

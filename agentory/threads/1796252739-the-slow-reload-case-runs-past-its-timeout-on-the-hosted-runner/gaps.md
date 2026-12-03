@@ -8,8 +8,8 @@ The case "reloads a page that is slow…" of `apps/desktop/test/built-app-naviga
 
 | Item | Who must answer |
 |---|---|
-| the issue's second *Done when*: ten hosted `app` jobs in a row that pass `test/built-app-navigation.test.ts`, the case ending within its timeout there. They need GitHub's hosted runner under its load, which the build's machine lacks; a page slowed 100 times stood in for it (`trail/phases/phase-1.md`) | the orchestrator, on the pull request once it opens (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
-| the broad gate, `node scripts/gate.mjs`: the whole suite and the typecheck over the tree | the orchestrator (contract rule 2) |
+| closed the issue's second *Done when*: ten hosted `app` jobs in a row that pass `test/built-app-navigation.test.ts`, the case ending within its timeout there. They need GitHub's hosted runner under its load, which the build's machine lacks; a page slowed 100 times stood in for it (`trail/phases/phase-1.md`) | the orchestrator, on the pull request once it opens (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) Closed by the settle of release 0.3.3, re-homed to #671, whose second *Done when* item asks this count. |
+| closed the broad gate, `node scripts/gate.mjs`: the whole suite and the typecheck over the tree | the orchestrator (contract rule 2) Closed by the settle of release 0.3.3, answered: the broad gate's passed run at `9695f8f6` against `652d060a`, in `trail/gate.md`. |
 
 ## Not done
 
