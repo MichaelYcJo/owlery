@@ -158,7 +158,8 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
     feed("PermissionRequest");
     await app.until(`document.getElementById("bell").classList.contains("ringing")`, "the bell ringing");
     expect(await bell()).toEqual({ title: "1 needs you. Show them alone.", name: "1 needs you. Show them alone.", count: "1" });
-    // The press chooses the bell's own choice of the filter, which the filter's control names, and the sidebar lists Alpha, which waits, alone.
+    // The form the second case left open is closed, so the bell and the screens behind the form take the presses. The press chooses the bell's own choice of the filter, which the filter's control names, and the sidebar lists Alpha, which waits, alone.
+    await app.evaluate(`document.getElementById("work-item-dialog").close()`);
     await app.click("#bell");
     await app.until(`document.getElementById("sidebar-filter").value === "signal"`, "the bell's choice in the filter");
     expect(await app.evaluate<[string, string[]]>(`[document.getElementById("sidebar-filter-control").title, [...document.querySelectorAll("#repositories button[data-work-item]")].map((item) => item.querySelector(".title").textContent)]`)).toEqual(["Showing: Needs you and Inspection lapsed", ["Alpha"]]);
@@ -166,8 +167,6 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
   });
 
   it("says the question an agent asks and its choices on the inbox's line, and lists the choices in the preview's card and in the view's, with the words under a question that takes more than one, and no button and no field", async () => {
-    // The form the second case left open is closed, so the screens behind it take the clicks.
-    await app.evaluate(`document.getElementById("work-item-dialog").close()`);
     const alpha = (await sessions()).find((session) => session.id === agentPane)?.workItemId;
     if (alpha === undefined || alpha === null) throw new Error("the daemon lists Alpha's pane with no work item");
     // The agent works again, and then calls its question tool with two questions, the second of which takes more than one choice. The hook hands the call over before the person answers.

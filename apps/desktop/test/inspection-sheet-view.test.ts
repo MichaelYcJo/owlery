@@ -150,7 +150,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     made?.remove();
   }, STOP_MS);
 
-  it("puts the cleared, the lapsed and the plain work item's lines each in its state's group with its state's mark, named by its heading, and ends the cleared and the lapsed item of the sidebar in the inspection's place, as their lines end", async () => {
+  it("puts the cleared, the lapsed and the plain work item's lines each in its state's group with its state's mark, named by its heading, ends the cleared and the lapsed item of the sidebar in the inspection's place, as their lines end, and counts the lapsed line on the bell", async () => {
     await app.click("#nav-inbox");
     await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines", 30_000);
     // The lapsed line draws the mark of a work item that needs the person, and the cleared one the finished mark; the inspection's place tells each from the state whose mark it shares.
@@ -165,6 +165,8 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
       ["Inspection lapsed", "state-icon state waiting", "Inspection lapsed", "lapsed"],
       ["Asleep", "state-icon state no-agent", "Asleep", null],
     ]);
+    // The bell counts the lines that need the person and those whose inspection lapsed: here the lapsed one alone.
+    expect(await app.evaluate<[string | null, string]>(`[document.getElementById("bell-count").textContent, document.getElementById("bell").title]`)).toEqual(["1", "1 inspection lapsed. Show them alone."]);
   });
 
   it("opens a cleared work item to its back, with the inspection's record, a finding at its file and line with the commit that fixed it and each stage's converted cost, draws the code of a finding's symptom and of the subject of a commit that lapsed an inspection in the fixed-width face, draws it again for no list that leaves its inspection, records and chain as they were, lets the back's answers go while a pane is in front and asks again when the back comes back, asks again when a commit lapses the inspection while the back is in front, names the commit that lapsed a lapsed inspection, and gives no back to a work item with no inspection, no round and no chain", async () => {
