@@ -396,6 +396,7 @@ export class Daemon {
     });
     this.workItems = new WorkItemsSubject(options, {
       store: this.store,
+      ledger: this.ledger,
       sessions: this.sessions,
       headless: this.headless,
       archiving: this.archiving,

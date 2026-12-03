@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop, stageName, stoppedSays } from "../src/daemon/chain/says";
 import { PROMPT_DIFF_CHARS } from "../src/daemon/chain/prompts";
-import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
+import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, costsOf, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -392,6 +392,16 @@ describe("a judgment's prompt", () => {
     const many = Array.from({ length: ROUTE_HISTORY_ITEMS + 2 }, (_, index) => entry(index + 10, "round", 1, index, 0.1));
     expect(routeHistory(many, "/repos/owlery", 0)).toHaveLength(ROUTE_HISTORY_ITEMS);
     expect(routeHistory(many, "/repos/owlery", 0)[0]).toBe(`owlery/item-${String(ROUTE_HISTORY_ITEMS + 11)}: 1 review round; rounds, fix passes and judgments $0.10; broad gate and inspection $0.00`);
+  });
+
+  it("says that no cost was reported for a set of an agent's stages none of which reported one, as a pane's stages are, where it said $0.00, and gives the sum where one reported, and $0.00 for a set with no agent's stage, a broad gate's alone among them (issue #418)", () => {
+    const pane = (kind: ChainStage["kind"], round: number): LedgerEntry => entry(1, kind, round, round, null, { usage: null, stage: kind === "round" ? { role: "proofer", stage: "round" } : { role: "inspector", stage: "inspection" } });
+    // A pane's rounds and inspection enter with no usage.
+    expect(costsOf([pane("round", 1), pane("round", 2), pane("inspection", 2)])).toBe("2 review rounds; rounds, fix passes and judgments no cost reported; broad gate and inspection no cost reported");
+    // One entry that reported a cost makes the set a sum, and the other set keeps its words.
+    expect(costsOf([pane("round", 1), entry(1, "round", 2, 3, 0.5), pane("inspection", 2)])).toBe("2 review rounds; rounds, fix passes and judgments $0.50; broad gate and inspection no cost reported");
+    // A broad gate runs no agent, so its entry alone, and a work item with no entry of a set, are no stage that failed to report.
+    expect(costsOf([entry(1, "gate", 1, 1, null, { usage: null, stage: { role: null, stage: "gate" } })])).toBe("no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.00");
   });
 
   it("names the judgment of the route in the chain's sentences, and says what it judged, that the route is asked in the batch where its commit wrote the route question, built or not, and otherwise that the chain goes on once the work is built where nothing is", () => {

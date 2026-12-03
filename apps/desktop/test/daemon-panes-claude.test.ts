@@ -405,7 +405,7 @@ describe("a Claude Code pane and the owl chain", () => {
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id, accountId: 1 });
     const pane = (await c.message("started", (m) => m.requestId === 4)).session;
     await launches(pane.id, 1);
-    d.stageTold({ is: "stage", folder: workItem.worktree, pane: pane.id, kind: "round", round: 1 });
+    d.stageTold({ is: "stage", folder: workItem.worktree, pane: pane.id, kind: "round", round: 1, model: null });
     const listed = () => c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).filter((item) => item.id === workItem.id).at(-1);
     await c.until(() => (listed()?.paneStage ? true : undefined));
     const from = c.messages.length;

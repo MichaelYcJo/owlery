@@ -385,13 +385,15 @@ describe("the chain command", { timeout: 60_000 }, () => {
   it("tells the daemon on the turn socket the stage `owed` hands, with the pane's id, its kind and its round, and that the stage ended once `round`, `fix-pass` or `inspect` recorded the role's answer or `owed` handed no stage; a refused call tells nothing (issue #223)", async () => {
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_PANE_ID: "7" } });
     const { told, count } = await stagesTold(on);
-    const stage = (kind: string, round: number): StageLine => ({ is: "stage", folder: on.repo, pane: 7, kind, round }) as StageLine;
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet", inspection: "haiku" }));
+    // The line carries the model `owed` printed for the stage, which the case reads from what `owed` printed.
+    const stage = (kind: string, round: number) => (said: Owed): StageLine => ({ is: "stage", folder: on.repo, pane: 7, kind, round, model: said.model ?? null }) as StageLine;
     const ended: StageLine = { is: "stage-ended", folder: on.repo };
     const lines: StageLine[] = [];
     /** Runs a subcommand, and waits until the daemon has read the line it tells, or none. */
-    const step = async (args: string[], line: StageLine | null): Promise<Owed> => {
+    const step = async (args: string[], line: StageLine | ((said: Owed) => StageLine) | null): Promise<Owed> => {
       const said = await on.said(args);
-      if (line !== null) lines.push(line);
+      if (line !== null) lines.push(typeof line === "function" ? line(said) : line);
       await count(lines.length);
       return said;
     };
@@ -416,6 +418,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     // A refused call told nothing, so the daemon read each line the calls told and no other.
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(told).toEqual(lines);
+    // Each stage line names the model `owed` printed for its stage: the workflow's for a round, and the person's default for the fix pass and the inspection.
+    expect(told.filter((line) => line.is === "stage").map((line) => (line as Extract<StageLine, { is: "stage" }>).model)).toEqual(["opus", "sonnet", "opus", "haiku"]);
   });
 
   it("tells no stage where `OWLERY_PANE_ID` holds no whole number, and still tells that the stage ended, and an `owed` the ceiling of rounds stops tells that it ended (issue #223)", async () => {
