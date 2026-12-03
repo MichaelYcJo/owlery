@@ -90,4 +90,4 @@ Read on 2026-12-04 after `git fetch origin`: each branch below held its `routing
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | What did the orchestrator's reading of the frame against #699 and #487 propose before the first crafter spawn? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The frame's two splits stand as #751 (a stage's model changed in the view) and #752 (a range in a workflow file, after #347); its candidates as #753, #754 and #755, with the Settings cost line noted on #747; #742 gained Q1's second half, the launch of each stage on its model. | The frame at `18fedaf6` | the plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*; this repository's `CLAUDE.md` *Framing and research* |
