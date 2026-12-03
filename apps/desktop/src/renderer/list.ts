@@ -9,7 +9,7 @@ import { ahead } from "./view/facts";
 import { untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { branchPlace, gainedSince, inboxGroups, inboxSummary, lineBadge, lineText, setupMark, workItemEntries, type Entry } from "./view/line";
-import { archivedHead, archivedIn, emptyList, historyLines, keyHints, markRanges, matchSentence, matchWorkItems, moveSelection, pinnedFirst, selectedLine, type StateFilter } from "./view/lists";
+import { archivedHead, archivedIn, emptyList, historyLines, keyHints, markRanges, matchSentence, matchWorkItems, moveGroup, moveSelection, pinnedFirst, selectedLine, type StateFilter } from "./view/lists";
 import { machineAhead } from "./view/machine";
 import { ageOf, lastHere } from "./view/words";
 import { issueMark, repoNameOf } from "./view/work-item";
@@ -22,7 +22,7 @@ export interface ListScreen {
   /** Puts the keyboard on a work item's line, where it is displayed. */
   focusLine(workItemId: number | undefined): void;
   /** Moves the selection one line, as J and K do. */
-  move(key: "next" | "previous"): void;
+  move(key: "next" | "previous" | "nextGroup" | "previousGroup"): void;
   selected(): number | undefined;
   /** The line of a work item, where it is displayed. */
   line(workItemId: number): HTMLElement | null;
@@ -61,6 +61,8 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   const previewMark = markPlace("preview", null, null);
   // The work items in the order their lines are displayed, and the one whose line is selected: the preview shows it, and J, K and Enter act on it.
   let displayed: number[] = [];
+  // The same work items in their groups, the inbox's states, which ⇧J and ⇧K move between; a screen with no groups is one.
+  let displayedGroups: number[][] = [];
   let selected: number | undefined;
 
   piece("preview-mark").replaceWith(previewMark);
@@ -212,11 +214,13 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
           return [heading, listOf(group.entries)];
         }),
       );
-      displayed = groups.flatMap((group) => group.entries).map(({ workItem }) => workItem.id);
+      displayedGroups = groups.map((group) => group.entries.map(({ workItem }) => workItem.id));
+      displayed = displayedGroups.flat();
     } else {
       // The history's lines stand in one list, the pinned ones first and then the one that finished last first, under no heading. So do the archived screen's, the one archived last first.
       lines.replaceChildren(...(shown.length > 0 ? [listOf(shown)] : []));
       displayed = shown.map(({ workItem }) => workItem.id);
+      displayedGroups = [displayed];
     }
     select(selected);
   }
@@ -228,7 +232,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
       if (workItemId !== undefined) lineButton(workItemId)?.focus();
     },
     move(key) {
-      const next = moveSelection(displayed, selected, key);
+      const next = key === "next" || key === "previous" ? moveSelection(displayed, selected, key) : moveGroup(displayedGroups, selected, key);
       if (next === undefined) return;
       // Where the keyboard is on a line it moves with the selection, so Enter there opens the selected one.
       const onLine = document.activeElement instanceof HTMLElement && lines.contains(document.activeElement);

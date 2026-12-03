@@ -207,7 +207,7 @@ export function emptySidebar(repositories: readonly Repository[], listed: number
 
 /** The keys a list says under its preview: the two that move through it, the one that opens the selected line's menu, and the one that opens the "New work item" form, with the Control key where the keyboard has no Command key. */
 export function keyHints(screen: "inbox" | "history" | "archived", mac: boolean): string[] {
-  return [`J K move through the ${screen === "archived" ? "archived work items" : screen}`, "M opens the menu", `${mac ? "\u2318N" : "Ctrl N"} opens a new work item`];
+  return [`J K move through the ${screen === "archived" ? "archived work items" : screen}`, ...(screen === "inbox" ? ["\u21e7J \u21e7K move to the next and the previous state"] : []), "M opens the menu", `${mac ? "\u2318N" : "Ctrl N"} opens a new work item`];
 }
 
 /**
@@ -228,20 +228,37 @@ export function moveSelection(ids: readonly number[], selected: number | undefin
 }
 
 /**
+ * The work item selected after a key moved the selection to the first line
+ * of the next group of lines, or of the previous one, `groups` being the
+ * work items of each group in the order their lines are displayed. From the
+ * last group the next stays where it is, and from the first the previous
+ * does; a list of one group is one group.
+ */
+export function moveGroup(groups: readonly (readonly number[])[], selected: number | undefined, key: "nextGroup" | "previousGroup"): number | undefined {
+  const from = selectedLine(groups.flat(), selected);
+  if (from === undefined) return undefined;
+  const at = groups.findIndex((group) => group.includes(from)) + (key === "nextGroup" ? 1 : -1);
+  return at < 0 || at >= groups.length ? from : groups[at]?.[0];
+}
+
+/**
  * What a key does on a screen that holds a list, the inbox screen, the
  * history screen or the archived screen, or null where the window leaves it
  * alone. What `open` does there is the window's to say. J and K are read
- * by their place on the keyboard, so they act under any input source. No key
- * is read while a screen the window does not name as one is in front, a
- * dialog is open, a menu is open (a repository's, a work item's or a
- * pane's), the focus is in a field or a modifier key is held. Enter on a
+ * by their place on the keyboard, so they act under any input source, and
+ * with the Shift key held they move to the next and the previous group of
+ * lines, the inbox's states. No key is read while a screen the window does
+ * not name as one is in front, a dialog is open, a menu is open (a
+ * repository's, a work item's or a pane's), the focus is in a field or a
+ * modifier key other than Shift is held, nor Enter with Shift. Enter on a
  * control is that control's own press.
  */
 export function inboxKey(
-  key: { code: string; modified: boolean },
+  key: { code: string; modified: boolean; shift?: boolean },
   where: { inboxInFront: boolean; dialogOpen: boolean; menuOpen: boolean; inField: boolean; onControl: boolean },
-): "next" | "previous" | "open" | null {
+): "next" | "previous" | "nextGroup" | "previousGroup" | "open" | null {
   if (!where.inboxInFront || where.dialogOpen || where.menuOpen || where.inField || key.modified) return null;
+  if (key.shift) return key.code === "KeyJ" ? "nextGroup" : key.code === "KeyK" ? "previousGroup" : null;
   if (key.code === "KeyJ") return "next";
   if (key.code === "KeyK") return "previous";
   if (key.code === "Enter" && !where.onControl) return "open";

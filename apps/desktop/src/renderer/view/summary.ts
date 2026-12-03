@@ -9,7 +9,7 @@ import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { decisionsOf } from "./decisions";
 import { CLEARED_LINE, INSPECTION_LAPSED } from "./inspection-words";
 import { lineSession } from "../../shared/line-state";
-import { inboxGroups, inboxLine, type InboxLine, inboxSummary } from "./line";
+import { inboxGroups, inboxLine, type InboxLine, inboxSummary, stateCounted } from "./line";
 import { counted, shortCommit } from "./words";
 import { mergedWorkItem, parkedWith } from "../../shared/work-item-reads";
 
@@ -87,22 +87,21 @@ function inspectionSaid(workItem: WorkItem, since: InspectionSince): string {
  * A change's sentence opens with the inspection where it cleared or lapsed, and
  * with the present state otherwise, and ends with how many such decisions
  * the work item holds; a work item whose pull request merged holds none.
- * A count the daemon gave on one side alone says nothing of a change. Each
- * side is read through `inboxLine` with its own sessions and its own work
- * items, the state each carries or the rule's where it carries none, and no session of
+ * A count the daemon gave on one side alone says nothing of a change. The
+ * look's state is the one it kept, and the rule's over its copy where it kept
+ * none (`stateThen`), and the present one the line's (`stateNow`); each side
+ * is read with its own sessions and its own work items, and no session of
  * one is matched to a session of the other: a session's id starts again with
  * the daemon, and a work item's id does not. Where one side carries no
- * `inspection`, as a look written by a build before the look kept the inspection
- * reading, or a work item the daemon has read no branch for since it
- * started, that side is read with the other side's inspection where the two
- * states are compared; the change's line is the present one as it stands.
- * A side that keeps an inspection reading, a null among them, is read with its own.
+ * `inspection`, both are read through the rule, that side with the other
+ * side's inspection; the change's line is the present one as it stands.
+ * A change whose line is asleep says "Asleep.".
  */
 function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): { change: Change; differs: boolean } {
   const line = inboxLine(workItem, sessions, paneKinds, workItems);
   const before = look.workItems.find((item) => item.id === workItem.id);
   const inspectionSince = inspectionSinceLook(before, workItem);
-  const said = [inspectionSince ? inspectionSaid(workItem, inspectionSince) : line.state === null ? "No agent is running." : STATE_IN_CHANGE[line.state]];
+  const said = [inspectionSince ? inspectionSaid(workItem, inspectionSince) : line.state === null ? "Asleep." : STATE_IN_CHANGE[line.state]];
   const looked = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
   // A merge takes the work item's decisions off the summary, as an archive does.
   const decided = mergedWorkItem(workItem) ? 0 : decisionsOf(workItem).filter((decision) => !looked.has(decision.id)).length;
@@ -111,13 +110,37 @@ function changeOf(look: Look, workItem: WorkItem, workItems: readonly WorkItem[]
     said.push("New since you were last here.");
   } else {
     const rise = before.newCommits === null || workItem.newCommits === null ? 0 : workItem.newCommits - before.newCommits;
-    const held = before.inspection === undefined ? { ...before, inspection: workItem.inspection } : before;
-    const present = workItem.inspection === undefined ? { ...workItem, inspection: before.inspection } : workItem;
-    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || inboxLine(held, look.sessions, paneKinds, look.workItems).state !== inboxLine(present, sessions, paneKinds, workItems).state;
+    differs = inspectionSince !== null || rise !== 0 || decided !== 0 || stateThen(look, before, workItem, paneKinds) !== stateNow(before, workItem, line, workItems, sessions, paneKinds);
     if (rise > 0) said.push(`${rise} new ${rise === 1 ? "commit" : "commits"} since you were last here.`);
   }
   if (decided > 0) said.push(madeWithoutAsking(decided));
   return { change: { workItem, line, session: lineSession(workItem, sessions, paneKinds), sentence: said.join(" "), decided, inspectionSince }, differs };
+}
+
+/**
+ * A work item's state as the look holds it, which a change compares with the
+ * present one: the state the look kept (H2), and where it kept none, as a
+ * look an earlier build wrote, the rule's over the look's copy, with its own
+ * sessions and work items. Where either side carries no `inspection`, as a
+ * look written before the look kept the inspection reading or a work item the
+ * daemon has read no branch for since it started, the rule reads both sides,
+ * this one with the other side's inspection, so the inspection that only one
+ * side read changes no state (`stateNow`).
+ */
+function stateThen(look: Look, before: WorkItem, workItem: WorkItem, paneKinds: readonly PaneKindInfo[]): LineIs | null {
+  if (before.inspection === undefined || workItem.inspection === undefined) return inboxLine(ruleOnly({ ...before, inspection: before.inspection ?? workItem.inspection }), look.sessions, paneKinds, look.workItems).state;
+  return inboxLine(before, look.sessions, paneKinds, look.workItems).state;
+}
+
+/** A work item's present state, as a change compares it with the look's (`stateThen`): the line's, and where either side carries no `inspection`, the rule's with the other side's inspection. */
+function stateNow(before: WorkItem, workItem: WorkItem, line: InboxLine, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): LineIs | null {
+  if (before.inspection === undefined || workItem.inspection === undefined) return inboxLine(ruleOnly({ ...workItem, inspection: workItem.inspection ?? before.inspection }), sessions, paneKinds, workItems).state;
+  return line.state;
+}
+
+/** A work item without the state the daemon sent, so a line reads it through the rule. */
+function ruleOnly({ state: _state, ...workItem }: WorkItem): WorkItem {
+  return workItem;
 }
 
 /**
@@ -179,24 +202,22 @@ export function changedSetAfter(look: Look, set: ChangedSet, workItems: readonly
   return { ids: [...set.ids, ...joins.map((workItem) => workItem.id)], unread: set.unread.filter((id) => !read.some((workItem) => workItem.id === id)) };
 }
 
-/** The inspections counted in the summary's sentence, before the states: "2 cleared", "1 inspection lapsed". */
-function inspectionsCounted(changes: readonly { inspectionSince: InspectionSince | null }[]): string[] {
-  const given = changes.filter((change) => change.inspectionSince === "cleared").length;
-  const lapsed = changes.filter((change) => change.inspectionSince === "lapsed").length;
-  return [...(given > 0 ? [`${given} cleared`] : []), ...(lapsed > 0 ? [`${counted(lapsed, "inspection", "inspections")} lapsed`] : [])];
-}
+/** The states the summary's sentence counts, in its order: first what came back or lapsed since the look, then what the person owes, then what runs and what finished. */
+const SUMMARY_COUNTS: readonly LineIs[] = ["cleared", "lapsed", "waiting", "working", "finished"];
 
 /**
- * The summary screen's sentence: the changed work items whose inspection cleared
- * since the look counted as cleared and the ones whose inspection lapsed as lapsed
- * inspections, then the others by their present state, as the inbox's sentence
- * counts every work item, so each is counted once; or how many changed where
- * none of them has an inspection so counted or a state. The decisions made without
- * asking since the look are counted apart: where the changed work items hold
- * any, their sum follows after a full stop.
+ * The summary screen's sentence: each changed work item counted once, as
+ * cleared or as an inspection lapsed where its inspection did so since the
+ * look, and otherwise by its present state, one count for each state in the
+ * order of `SUMMARY_COUNTS`, in the words of the inbox's sentence, as in "2
+ * cleared, 1 inspection lapsed, 1 needs you"; or how many changed where none
+ * of them is so counted. A line asleep is not counted. The decisions made
+ * without asking since the look are counted apart: where the changed work
+ * items hold any, their sum follows after a full stop.
  */
 export function summarySentence(changes: readonly { line: InboxLine; decided: number; inspectionSince: InspectionSince | null }[]): string {
-  const parts = [...inspectionsCounted(changes), inboxSummary(changes.filter((change) => change.inspectionSince === null).map((change) => change.line))].filter((part) => part !== "");
+  const counts = SUMMARY_COUNTS.map((state) => ({ state, count: changes.filter((change) => (change.inspectionSince ?? change.line.state) === state).length }));
+  const parts = counts.filter(({ count }) => count > 0).map(({ state, count }) => stateCounted(state, count));
   const said = parts.join(", ") || `${changes.length} work ${changes.length === 1 ? "item" : "items"} changed`;
   const decided = changes.reduce((sum, change) => sum + change.decided, 0);
   return decided > 0 ? `${said}. ${madeWithoutAsking(decided)}` : said;

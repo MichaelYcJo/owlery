@@ -208,7 +208,9 @@ function onCommandKey(event: KeyboardEvent): void {
 
 /**
  * Acts on a key of a list. On the inbox screen and the history screen J and K
- * move the selection and Enter opens the selected work item's view. On the
+ * move the selection, ⇧J and ⇧K move it to the first line of the next and
+ * the previous group, the inbox's states, and Enter opens the selected work
+ * item's view. On the
  * archived screen J and K move the selection and Enter does nothing: an
  * archived work item has no view. On the summary screen Enter presses the
  * main control, read under the same conditions, and J and K do nothing.
@@ -216,7 +218,7 @@ function onCommandKey(event: KeyboardEvent): void {
 function onKey(event: KeyboardEvent): void {
   const target = event.target instanceof Element ? event.target : null;
   const key = inboxKey(
-    { code: event.code, modified: event.ctrlKey || event.metaKey || event.altKey || event.shiftKey },
+    { code: event.code, modified: event.ctrlKey || event.metaKey || event.altKey, shift: event.shiftKey },
     {
       inboxInFront: front === "summary" || front === "inbox" || front === "history" || front === "archived",
       dialogOpen: dialogOpen(),

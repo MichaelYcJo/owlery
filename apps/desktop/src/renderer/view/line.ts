@@ -105,6 +105,11 @@ const STATE_IN_SENTENCE: Record<LineIs, (count: number) => string> = {
   finished: () => "finished",
 };
 
+/** A count of the work items in a state, as a counting sentence says it, as in "1 needs you" and "2 inspections lapsed". */
+export function stateCounted(state: LineIs, count: number): string {
+  return `${count} ${STATE_IN_SENTENCE[state](count)}`;
+}
+
 /**
  * The inbox's sentence: how many work items are in each state, as in "1
  * needs you, 1 inspection lapsed, 2 working". A state no line is in is left
@@ -113,7 +118,7 @@ const STATE_IN_SENTENCE: Record<LineIs, (count: number) => string> = {
 export function inboxSummary(lines: readonly Pick<InboxLine, "state">[]): string {
   return STATES_BY_URGENCY.map((state) => ({ state, count: lines.filter((line) => line.state === state).length }))
     .filter(({ count }) => count > 0)
-    .map(({ state, count }) => `${count} ${STATE_IN_SENTENCE[state](count)}`)
+    .map(({ state, count }) => stateCounted(state, count))
     .join(", ");
 }
 

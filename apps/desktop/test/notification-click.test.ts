@@ -166,6 +166,26 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
     await app.evaluate(`(() => { const filter = document.getElementById("sidebar-filter"); filter.value = "all"; filter.dispatchEvent(new Event("change")); })()`);
   });
 
+  it("moves the inbox's selection to the first line of the next state at Shift+J, and back to the first line of the state before at Shift+K", async () => {
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelectorAll("#inbox-lines h2").length >= 2`, "two of the inbox's groups");
+    /** The id of the first line of each group, in the order the inbox shows them. */
+    const firsts = await app.evaluate<number[]>(`[...document.querySelectorAll("#inbox-lines h2")].map((head) => Number(head.nextElementSibling.querySelector("button[data-work-item]").dataset.workItem))`);
+    const selected = (): Promise<number> => app.evaluate<number>(`Number(document.querySelector("#inbox-screen button.line.selected").dataset.workItem)`);
+    /** J or K pressed with the Shift key held, by its place on the keyboard, with the keyboard on no field. */
+    const shifted = async (code: "KeyJ" | "KeyK", virtualKey: number): Promise<void> => {
+      await app.evaluate(`document.activeElement?.blur()`);
+      const key = { code, key: code.slice(3), windowsVirtualKeyCode: virtualKey, modifiers: 8 };
+      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    };
+    expect(await selected()).toBe(firsts[0]);
+    await shifted("KeyJ", 74);
+    await app.until(`Number(document.querySelector("#inbox-screen button.line.selected")?.dataset.workItem) === ${String(firsts[1])}`, "the first line of the next state selected");
+    await shifted("KeyK", 75);
+    await app.until(`Number(document.querySelector("#inbox-screen button.line.selected")?.dataset.workItem) === ${String(firsts[0])}`, "the first line of the first state selected again");
+  });
+
   it("says the question an agent asks and its choices on the inbox's line, and lists the choices in the preview's card and in the view's, with the words under a question that takes more than one, and no button and no field", async () => {
     const alpha = (await sessions()).find((session) => session.id === agentPane)?.workItemId;
     if (alpha === undefined || alpha === null) throw new Error("the daemon lists Alpha's pane with no work item");
