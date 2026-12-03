@@ -1,0 +1,79 @@
+# Implementation Plan: a stage's agent is the role bundle's definition in every workflow (#756)
+
+## Technical context
+
+The tree as read at `df44fd17`, with #347's frame as committed at `c5a586a0`. This work is built after #347's work item merges into the release branch and the branch takes it by a merge of the base, so the files #347 adds are there to build on.
+
+The work builds on these files. What the plan needs to be true of each is a fact of `frame/design.md` *Grounding*, cited here and not restated.
+
+- `apps/desktop/src/daemon/workflow-repository.ts`, which #347 adds: a repository's workflow and the `./` paths of its folder, read at a commit (the fact on #347's frame).
+- `apps/desktop/src/daemon/adapters/claude-roles.ts` and `apps/desktop/src/daemon/adapters/claude.ts`: the agent's name, the rules file and the arguments of a role launch (the facts on a role launch and on the probe).
+- `apps/desktop/build.mjs`: the built bundle, written after the copy of the tree's bundle (the fact on the pane's bundle).
+- `apps/desktop/src/daemon/chain-command-stages.ts`: what `owed` hands a pane (the fact on `owed`).
+- `apps/desktop/src/daemon/daemon-role-sessions.ts` and `apps/desktop/src/shared/protocol-ledger.ts`: the ledger's `given` (the fact on the ledger).
+- `apps/desktop/src/shared/protocol-roles.ts` and `apps/desktop/src/daemon/role-grants.ts`: the pairs and their grants, which this work reads and does not change.
+
+## Alternatives considered
+
+| Approach | Failure scenario | Verdict |
+|---|---|---|
+| A person's definition reaches both launches as text of the stage's rules file, and the launch starts the bundle's stage agent of the stage's pair, whose `tools:` line the build writes from the grant (`frame/design.md` H4, H5) | The person's prompt stands in the rules file after a stage agent's short body, not as the body of a definition Claude Code loads, and a key the person meant for Claude Code is refused instead of read. | chosen: one mechanism for both launches, and the grant never rests on reading the person's file: a definition whose `tools` key the loader missed still reaches no launch as tools (acceptance row 4). A pane loads its agents when it starts, and the stage agents stand in the bundle it loads, so a definition chosen by any later commit runs there. |
+| Write the person's definition as an agent of its own at each launch, into a plugin folder of the run or through `--agents`, with a `tools:` line the daemon writes from the grant | A pane's session loads its plugins and agents when it starts, so a definition that a commit after the pane's start chose is no agent that pane can start, and the role session and the pane would take two mechanisms for one rule. | rejected |
+| Let Claude Code load the definition from the repository's `.claude/agents/` | A role session runs with `--setting-sources ""` and loads no agent of the repository, and in a pane the definition's own `tools:` line gives the subagent its tools, so a `round` definition that names `Edit` writes (`docs/iadd.md` *What holds for every workflow*, invariant 3). | rejected |
+| Carry the person's definition after the bundle's definition of the role, so the bundle's prompt stays and the person's adds to it | Two prompts for one role that may contradict each other, and the issue makes the stage's prompt the person's to change. | rejected |
+| The build writes the stage agents into the built bundle from code, one per pair of the protocol (`frame/design.md` H4, *Scope* item 3) | The text of a stage agent's body stands in code, and a reviewer reads it there. | chosen: the grant is stated once, in `apps/desktop/src/daemon/role-grants.ts`, and each pair #349 adds gets a stage agent with no new file. The tree's bundle gains no text, so #545's record asks no entry. |
+| Stage agents as files of `apps/desktop/role-bundle/agents/`, each with a `tools:` line that a case pins to the grant | Each pair's grant is stated a second time in a file, each pair #349 adds needs a file and an entry of #545's `taken.json`, and a stage agent stands in the tree where a workflow file could name it. | rejected |
+| A definition's frontmatter holds `name`, which is the stage's role, may hold `description`, and holds no other key (`frame/design.md` H2) | A person who copies a Claude Code agent definition must remove its `tools`, `model` or `color` line before it runs. | chosen: a key that reaches no launch would read as in force, so the refusal tells the person it is not, and the issue asks that a definition that states tools be refused. |
+| Refuse only `tools` and a `name` other than the role, as the issue names them, and pass over other keys | A definition's `model`, `permissionMode`, `mcpServers` or `hooks` reads as in force and changes nothing, and the person learns it from a run that did not do what the file says. | rejected |
+| A `tools` key is refused whether it names more tools than the grant or fewer (`frame/design.md` *Scope* item 8) | A person cannot run a stage with fewer tools than its kind's grant. | chosen: a narrower set would be a grant a file states, and a stage's own rules, such as a round's commands, assume the grant's tools. |
+| Let a definition narrow its stage's tools | Each launch would read tools from a person's file, which the grant's rule keeps out of every file, and a definition with no `Bash` breaks its stage's own steps. | rejected |
+| A refused definition refuses its workflow, so every stage of the work item stops (`frame/design.md` H3, acceptance row 6) | A work item whose review stage names a broken definition cannot start its build either. | chosen: #347's H5 refuses a workflow file whole, and a work item that builds under a workflow whose review cannot run would wait for the person after the build instead of before it. |
+| Refuse only the stage whose definition is refused | The build runs, and the first round stops, so the person corrects a file after work was spent that the correction may change. | rejected |
+| The definition's body stands first after the head of the rules file, before the core, the agent contract and the stage's documents (`frame/design.md` H5) | A long definition pushes the core further into the file. | chosen: a bundle's definition is the session's prompt before the rules file is appended, so the person's definition takes the same place relative to the core and the documents. |
+| One work item, in two phases: the chain command first, then the daemon's chain | The run on a real login of phase 2's role session is the owner's, and the pull request waits for nothing of it, since the release's batch makes it a row of `frame/questions.md`. | chosen: the work is one mechanism used by two launches, of the size of one review loop, and each phase leaves the tree whole. |
+| Split the pane's launch and the daemon's launch into two work items | The second item's rounds read the definition's form and the stage agents again from the other launch's side, and a person's definition would run in one launch and be refused in the other between the two merges. | rejected |
+| The names of the stage agents | | left to the build: the pane's session takes the name from what `owed` prints, and the role launch and the check that a session lists it take it from the same unit, so no person, other program or later phase reads its spelling. The one rule a name keeps is H4's, that it names no role. |
+| The text of a stage agent's body, and the sentences of the rules file's head that name a person's definition | | left to the build: no program reads them, and the proofer reads them in the diff against H4 and H5. |
+| The names of the units phase 1 exports, which phase 2 calls and whose cases it extends | | left to the build: the reader is the builder of phase 2, and the record is `trail/phases/phase-1.md` under `## What this phase found`. |
+| Each comment, case name or message outside the policy root that says a stage's agent is the bundle's definition in every workflow, written by #347's build and so beyond the search of `frame/design.md` *Grounding* | | left to the build: the reader is the proofer, and the record is the phase record of the phase that changes each place, under `## What this phase found`. |
+| The cut of each file the build grows past the guide of `scripts/file-sizes.mjs`, `apps/desktop/src/daemon/adapters/claude.ts` and `apps/desktop/src/daemon/chain-command-stages.ts` among the likely ones once #347 has grown them | | left to the build: the reader is the proofer, which judges each file `node scripts/file-sizes-notice.mjs --grew <base>` names, and the record is the phase record of the phase that grows the file, under `## What this phase found`. |
+| Which key a definition with more than one defect is refused at | | left to the build: no other program and no later phase reads which key comes first, and a person corrects each in turn and is told the next. |
+
+## Phases
+
+Each command runs in `apps/desktop`. In each *Verified by* cell, "the files" are the test files the phase changes and those `node apps/desktop/scripts/tests-reading.mjs <paths>` names for the paths it changes.
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | *Scope* items 1, 2, 3, 4 and 6. H1, H2, H3, H4, H5 for a pane, and of H6 the files the phase's cases stand in. Acceptance rows 1, 2, 5, 7 and 8, and rows 6 and 9 for the chain command. | The suite of the layers `logic`, `process` and `pty`: `node scripts/test-in-electron.mjs test/<file>` for the files. `pnpm run typecheck`. The built-app suite at the phase's end, since the phase changes the build: `OWLERY_BACKGROUND=1 pnpm run test:app`. The run on the real path, for the issue's *Done when* lines on a workflow file's stage naming a definition, on the window's subagent and on the refusals: in a repository made under the builder's scratch directory, whose commit holds a workflow file of its own whose `round` stage names `./agents/reviewer.md` with `name: proofer` and a body, the built chain command, as the launcher `owl-chain` runs it, prints at `owed` for a round the stage agent of `proofer at round` as `agent`, and writes a rules file that holds the body after the head; the built bundle's definition of that stage agent names `tools: Read, Glob, Grep, Bash` and no model; and with a `tools` line committed in the definition, and again with `name: crafter`, `owed` ends refused, naming the definition and the key. That a pane's subagent holds the stage agent's tools and no other needs a real login, which `frame/questions.md` Q1 holds. | |
+| 2 | H1, H2, H3, H4 | *Scope* item 5. H5 for a role session and its ledger entry. Acceptance rows 3, 4 and 10, and rows 6, 7 and 9 for the daemon's chain. | The same suites by the same commands, and `pnpm run typecheck`. The run on the real path, for the issue's *Done when* line on the daemon's chain, starts a role session of a real `claude`, so it spawns an agent, and the build does not take it. `frame/questions.md` Q1 holds it. | |
+
+## Overlap with the release
+
+What each other work item had framed is as `frame/design.md` *Grounding* read it on 2026-12-04, at the commits named there, and the issues of the others.
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #347 | `apps/desktop/src/daemon/workflow-repository.ts`, which #347 adds and this work extends at a stage's `agent`; both launches; `docs/iadd.md` *A workflow as data* and *What no code reads yet*, and `docs/architecture.md` *What each session loads*, where this design's `from` values quote the text #347's `## Rule changes` writes. | #347 | This work stands on #347's H1 to H5 and H8 and lifts its rule that a stage's `agent` is the bundle's definition (`routing.md`). The settle reads both designs' operations in merge order, so this design's `from` values find #347's text in place. |
+| #545 | The version file, which #545 moves and this work does not touch; `apps/desktop/role-bundle/README.md`, where #545 rewrites *Where the files come from* and this work the opening paragraph and *The two launches*. | #545 | #545 carries the release's version move, which `routing.md` orders first. This work adds no file under the tree's bundle, so #545's record asks no entry of it (`frame/design.md` *Grounding*). |
+| #418, #419 and #420 | `apps/desktop/src/daemon/chain-command-stages.ts`, where that frame has `owed` tell the daemon the model it printed and this work changes the agent and the rules file `owed` hands; the ledger entry, where that frame writes a pane's stage with no `given` and this work names a person's definition in a role session's `given`. | #418, #419 and #420 | #347's frame at `c5a586a0` orders that work before #347's, which this work follows. The two changes meet in one file at different values of `owed`'s output, so the merge of the base falls inside rounds this work spends anyway. |
+| #699 and #487 | `docs/iadd.md` *A workflow as data*, where both designs' `## Rule changes` add a paragraph; `apps/desktop/test/chain-command-stages.test.ts`. | #699 and #487 | #347's frame at `c5a586a0` orders that work before #347's, which this work follows, and that frame adds no key to a stage, so the form H2 holds a definition to does not meet its range. |
+| #348 | The stage of an inspector module, whose `agent` #348 makes a module's to name; the stage agent this work writes for `inspector at inspection`; the form of a definition. | #756 | This work is the smaller diff and the likelier to clear first. #348's frame was not committed on 2026-12-04, so it may then let a module's stage name a definition of its own by H1 to H3 and launch it through the stage agent H4 already writes, with no new mechanism. |
+| #349 | `apps/desktop/src/shared/protocol-roles.ts` and `apps/desktop/src/daemon/role-grants.ts`, where #349 adds pairs and grants, which the build step of *Scope* item 3 reads. | #756 | This work reads the pairs and changes none, so a pair #349 adds after it gets its stage agent with no change. #349's frame was not committed on 2026-12-04. In the other order nothing breaks either: the build step reads whatever pairs the protocol holds when it runs. |
+| #351 | What a shared workflow's files are: a definition stands in the workflow's folder, which a copy takes. | #756 | #351 may rely on H1: a workflow's definitions are files of its folder, named by `./` paths. |
+| #700, with #508 and #542 | The bundle's role definitions, whose text that frame changes, `agents/proofer.md` among them, and which this work reads by their `name:` line and does not change. | either | Neither changes a line of the other's: that frame changes the texts of the review and the fix pass, their prompts and `taken.json`, and no `tools:` line, no build step and no launch. The stage agents are written into the built bundle beside the role definitions, whatever their text holds. |
+| #352 | none | | #352's list of accepted inspectors and its check's title meet nothing this work changes. |
+
+## Operational impact
+
+- No migration and no new dependency. A repository that names no definition of its own runs as before.
+- A repository may commit agent definitions under `agentory/workflows/<name>/` and name them by a stage's `agent` (`frame/design.md` H1, H2).
+- A Claude Code pane on the Owl Chain lists the bundle's stage agents beside the role definitions, one per pair. A person who starts one by hand gets a subagent with its pair's grant whose text says its definition is in a rules file it was not given.
+- A daemon or a chain command of a build that holds #347's work and not this one refuses a workflow file whose stage names a `./` definition (`frame/design.md` acceptance row 11).
+- This pull request carries no version move.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| | | | |
