@@ -487,9 +487,13 @@ describe("the summary against the look's state (H2)", () => {
       expect(changesSince(look([looked(3, stage)]), [unread(3, { paneStage: { kind: "round", round: 1, since: 10 }, state: stage })], [], KINDS)).toEqual([]);
     });
 
-    it("keeps a state the look kept from the rows only the branch's reading gives, a commit taken from another work item's branch and a head that owes `reviewed`", () => {
+    it("keeps a state the look kept from the rows only the branch's reading gives, a commit taken from another work item's branch while its pull request has not merged and a head that owes `reviewed`", () => {
       const took = { is: "waiting", why: "took", since: null } as const;
       expect(changesSince(look([looked(4, took)]), [unread(4, { state: { is: null, why: null, since: null } })], [], KINDS)).toEqual([]);
+      // The pull request is sent before the branch is read, so one that merged since the look ends the wait on the taken commit.
+      const merged: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "merged", head: "3f2a9c1", pushed: "3f2a9c1", checks: "passed", list: [], listCount: 0, readAt: 10, failure: null };
+      const tookOpen = { ...looked(6, took), pullRequest: { ...merged, state: "open" as const } };
+      expect(changesSince(look([tookOpen]), [unread(6, { pullRequest: merged, state: { is: "finished", why: "merged", since: null } })], [], KINDS).map((change) => change.sentence)).toEqual(["Finished."]);
       const reviewed = { is: "finished", why: "reviewed", since: null } as const;
       expect(changesSince(look([looked(5, reviewed)]), [unread(5, { state: { is: null, why: null, since: null } })], [], KINDS)).toEqual([]);
     });
