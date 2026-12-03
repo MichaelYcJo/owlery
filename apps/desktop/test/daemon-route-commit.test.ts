@@ -14,10 +14,11 @@ import { withBatchQuestion } from "../src/daemon/decision-record-text";
 import { dayOf, routingText } from "../src/daemon/chain/routing";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { branchOf, git } from "./repositories";
+import { branchOf, commitFile, git } from "./repositories";
 import { BUNDLE } from "./chain-command-run";
+import { heldGit } from "./chain-run";
 import { chainCommand } from "../src/daemon/chain-command";
-import { client, PROOFER, withWorkItems, logged, handedOver } from "./daemon-run";
+import { cleanups, client, PROOFER, withWorkItems, logged, handedOver } from "./daemon-run";
 import { standIn } from "./stand-ins";
 
 describe("the commit of the person's change of the route in the work item's view", () => {
@@ -488,5 +489,65 @@ describe("the commit of the person's change of the route in the work item's view
     await c.until(() => (ran().length >= 4 ? true : undefined), 15_000);
     const [first, second, third, fourth] = ran() as [number, number, number, number];
     expect([second - first >= RETRY_MS, third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS]).toEqual([true, true, true]);
+  });
+
+  /** Commits the work item's routing, waits until the daemon's read of the branch holds that commit, so the failed try is made at the head it stays at, stores its change, which a `pre-commit` hook refuses, waits until `routeOwed` carries the failure and every try queued meanwhile has ended, and takes the hook away. Gives the count of the branch's commits before the change. The daemon reads the branch at `commitPollMs`, which the case keeps short. */
+  const failedOnce = async (c: Client, made: { repo: string }, workItem: WorkItem): Promise<number> => {
+    declared(made, workItem);
+    const before = commitsIn(workItem.worktree);
+    const head = git(workItem.worktree, "rev-parse", "HEAD").trim();
+    await c.until(() => (lastOf(c, workItem.id)?.commits?.some(({ hash }) => head.startsWith(hash)) ? true : undefined));
+    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    await change(c, 1, workItem.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await routeRests(c, workItem.id, { waits: "retry", why: "the hook says no" });
+    // A wait that measures time on purpose: a try a turn of the pass queued behind the message's own ends within it, refused by the hook as the first was.
+    await turnsOfThePass();
+    rmSync(refusing);
+    return before;
+  };
+
+  it("tries a change whose commit failed again at the first turn of the pass after a pane of the work item stops working, before the wait after the failure is over, where the wait is a minute", async () => {
+    const { d, c, made, workItems } = await withWorkItems(["Held after a failure"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000, commitPollMs: 30 });
+    const a = workItems[0]!;
+    const before = await failedOnce(c, made, a);
+    const pane = await workingPane(d, c, 2, a.id);
+    await routeRests(c, a.id, WORKING);
+    await turnsOfThePass();
+    expect(commitsIn(a.worktree)).toBe(before);
+    d.agentEvent(pane, "Stop", {});
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree).subject).toBe(CHANGED);
+    await routeRests(c, a.id, null);
+  });
+
+  it("tries a change whose commit failed again at the next turn of the pass once the branch's head moves, before the wait after the failure is over, where the wait is a minute", async () => {
+    const { c, made, workItems } = await withWorkItems(["Moved"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: 60_000, commitPollMs: 30 });
+    const a = workItems[0]!;
+    const before = await failedOnce(c, made, a);
+    await turnsOfThePass();
+    expect(commitsIn(a.worktree)).toBe(before);
+    commitFile(a.worktree, "moved.ts");
+    await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
+    expect(newest(a.worktree).subject).toBe(CHANGED);
+    await routeRests(c, a.id, null);
+  });
+
+  it("says a change waits for nothing while its first try is under way: an inbox sent while the try's `git commit` is held carries `routeOwed` null, and the commit is made once it is let go", async () => {
+    const { c, made, workItems } = await withWorkItems(["Under way"], QUICK);
+    const a = workItems[0]!;
+    declared(made, a);
+    const before = commitsIn(a.worktree);
+    const held = heldGit(cleanups, made.base, '[ "$1" = commit ]');
+    c.send({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });
+    await c.until(() => (held.waiting() ? true : undefined));
+    const from = c.messages.length;
+    c.send({ type: "setWorkItem", requestId: 2, id: a.id, pinned: true });
+    await c.message("done", (m) => m.requestId === 2);
+    const sent = await c.until(() => c.messages.slice(from).flatMap((m) => (m.type === "inbox" ? m.workItems.filter((each) => each.id === a.id) : [])).at(0));
+    expect(sent.routeOwed).toBeNull();
+    held.release();
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    await routeRests(c, a.id, null);
   });
 });

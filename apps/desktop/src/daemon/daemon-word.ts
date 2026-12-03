@@ -24,18 +24,13 @@ import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { fileAt } from "./commit-reads";
+import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "./word-tries";
 
 /** How long the daemon's close waits for the commits under way in the worktrees before it ends each one that still runs, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
 
 /** How often the pass over the person's words that no commit holds turns while a work item owes one, where the options name no time. */
 export const WORD_PASS_MS = 3000;
-
-/** How long after a failed try to commit a word of the person's the daemon tries again, where the options name no time. Each further failure doubles the wait, to `WORD_RETRY_MAX_MS` at most. */
-export const WORD_RETRY_MS = 60_000;
-
-/** The longest wait between two tries to commit a word of the person's. */
-export const WORD_RETRY_MAX_MS = 60 * 60_000;
 
 /** Why a person's word, a reversal, an answer or a step marked taken, is refused for a work item with no branch yet: it is committed on the work item's branch, and no routing names a directory of one. */
 export const NO_BRANCH_TO_WRITE = "Nothing was written: the work item has no branch yet.";
@@ -63,27 +58,11 @@ function owedCount({ reversed, answered, taken }: OwedWords): number {
   return reversed.length + answered.length + taken.length;
 }
 
-/** Why a commit failed, as the second half of a sentence: the first line that is not empty of what it said, cut at `daemon-text.ts#STATE_TEXT_CHARS`, without the periods and the colon at its end. */
-export function failedWhy(said: string): string {
-  const line = said.split("\n").map((each) => each.trim()).find((each) => each !== "") ?? "git said nothing";
-  return cutText(line).replace(/[.:]+$/u, "");
-}
-
 /** What the daemon last read of the person's words in a work item's record that no commit holds: the record's text and the branch's head it asked git at, and what was owed there. */
 interface OwedRead {
   text: string;
   head: string | null;
   words: OwedWords;
-}
-
-/** The failed tries to commit a work item's owed words: how many failed one after another, what the last said, as the log holds it and as the lists carry it, when the next is due, by the daemon's clock, and the record's text and the branch's head the last one was made at. */
-export interface WordTries {
-  failures: number;
-  said: string;
-  why: string;
-  due: number;
-  text: string;
-  head: string | null;
 }
 
 /** The options of the daemon the person's word reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -514,13 +493,15 @@ export class WordSubject {
     return read !== undefined && owedCount(read.words) > 0;
   }
 
-  /** What the commit of the work item's owed words waits for, as the lists carry it (`WorkItem.wordOwed`): a session where its chain runs or a session of it works, the last failed try's reason where one failed, and null where nothing is owed, where it is archived, and before the first try has failed. */
+  /** What the commit of the work item's owed words waits for, as the lists carry it (`WorkItem.wordOwed`), as `word-tries.ts#owedWaits` gives it for the words, and null where nothing is owed and where it is archived. */
   wordOwedOf(item: Held["item"]): WordOwed | null {
     if (item.archivedAt !== null || !this.owesWord(item.id)) return null;
-    if (this.chains.has(item.id)) return { waits: "session", why: "the work item's chain is running" };
-    if (this.works(item.id)) return { waits: "session", why: "a session of the work item is working" };
-    const tried = this.wordTries.get(item.id);
-    return tried === undefined ? null : { waits: "retry", why: tried.why };
+    return owedWaits("words", this.whatRuns(item), this.wordTries.get(item.id));
+  }
+
+  /** What runs in the work item, as a try of its owed commit weighs it (`word-tries.ts#WhatRuns`): its chain, a working session of it, and a pane's stage or a gate of its worktree. */
+  private whatRuns(item: Held["item"]): WhatRuns {
+    return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) };
   }
 
   /**
@@ -563,7 +544,7 @@ export class WordSubject {
    * item's directory and a subject made from what is owed (`wordSubject`). Where the commit fails, or its limit
    * ends it, the file stands written, the next try is due `wordRetryMs`
    * after the failure, twice that after the next one, and so on to
-   * `WORD_RETRY_MAX_MS`, and the log says why where the reason is another
+   * `word-tries.ts#WORD_RETRY_MAX_MS` (`word-tries.ts#triedAgain`), and the log says why where the reason is another
    * than the last failed try's. A commit that holds a step taken, for a work
    * item whose merge the person chose, starts its chain again where it rests
    * at the end of its route (`daemon-chain-start.ts#ChainStartSubject.resumeChain`), since the commit owes the
@@ -589,7 +570,7 @@ export class WordSubject {
     // A work item with no branch yet has no directory of its own (`workItemDirectory`), so it owes no word and nothing is committed for it.
     if (read === null || directory === null || branch === null) return told();
     // A running chain is at work in the worktree between two stages too, and its next stage's commit carries the record.
-    if (this.chains.has(workItemId) || this.works(workItemId)) {
+    if (tryHeld("words", this.whatRuns(held.item))) {
       this.wordHeld.add(workItemId);
       return told();
     }
@@ -606,9 +587,7 @@ export class WordSubject {
       const said = error instanceof Error ? error.message : String(error);
       const tried = this.wordTries.get(workItemId);
       if (said !== tried?.said) console.error(`the person's word was not committed: ${said}`);
-      const failures = (tried?.failures ?? 0) + 1;
-      const wait = Math.min((this.options.wordRetryMs ?? WORD_RETRY_MS) * 2 ** (failures - 1), WORD_RETRY_MAX_MS);
-      this.wordTries.set(workItemId, { failures, said, why: failedWhy(said), due: Date.now() + wait, text: read.text, head: this.branches.get(workItemId)?.head ?? null });
+      this.wordTries.set(workItemId, triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: read.text, head: this.branches.get(workItemId)?.head ?? null }));
     }
     await this.readOwed(held, true);
     told();
@@ -645,8 +624,8 @@ export class WordSubject {
    * has the words tried (`tryWord`) where no chain of it runs and no
    * session of it works, and where no try has failed, the turn before found
    * them waiting for a session, the wait after the last failure is over, or
-   * the record's text or the branch's head is another than at that failure.
-   * Before the words of a work item, and in the same way, it has the
+   * the record's text or the branch's head is another than at that failure
+   * (`word-tries.ts#tryHeld`, `word-tries.ts#tryDue`). Before the words of a work item, and in the same way, it has the
    * person's change of the route in its view tried (`daemon-route.ts#RouteSubject.tryRoute`) where one
    * is owed and no try of it runs, so a word written after the change is
    * committed after it: where no chain of it runs, no session of it works,
@@ -663,21 +642,19 @@ export class WordSubject {
       const { id } = held.item;
       if (held.item.archivedAt !== null || this.whyNoRun(id) !== null) continue;
       if (held.item.routeChange !== null && !this.routeRunning.has(id)) {
-        if (this.chains.has(id) || this.works(id) || this.paneStageOf(held.item) !== null) this.routeHeld.add(id);
+        if (tryHeld("route", this.whatRuns(held.item))) this.routeHeld.add(id);
         else {
           const released = this.routeHeld.delete(id);
-          const tried = this.routeTries.get(id);
-          if (tried === undefined || released || now >= tried.due || (this.routingTextOf(held) ?? "") !== tried.text || (this.branches.get(id)?.head ?? null) !== tried.head) this.tryRoute(held);
+          if (tryDue(this.routeTries.get(id), { now, released, text: this.routingTextOf(held) ?? "", head: this.branches.get(id)?.head ?? null })) this.tryRoute(held);
         }
       }
       if (!this.owesWord(id) || this.wordQueued.has(id) || this.wordRunning.has(id)) continue;
-      if (this.chains.has(id) || this.works(id)) {
+      if (tryHeld("words", this.whatRuns(held.item))) {
         this.wordHeld.add(id);
         continue;
       }
       const released = this.wordHeld.delete(id);
-      const tried = this.wordTries.get(id);
-      if (tried === undefined || released || now >= tried.due || this.recordText(held) !== tried.text || (this.branches.get(id)?.head ?? null) !== tried.head) this.tryWord(held);
+      if (tryDue(this.wordTries.get(id), { now, released, text: this.recordText(held), head: this.branches.get(id)?.head ?? null })) this.tryWord(held);
     }
     this.armWordPass();
   }

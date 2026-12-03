@@ -18,7 +18,7 @@ import type { BatchItem } from "../shared/batch";
 import { type BatchRoute, changedInView, dayOf, rerouted, routeChoiceOf, viewWords } from "./chain/routing";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { ROUTE_CHANGE_SUBJECT, ROUTING_TRAILER } from "./chain/record-names";
-import { NO_BRANCH_TO_WRITE, WORD_RETRY_MAX_MS, WORD_RETRY_MS, type WordSubject, type WordTries, failedWhy } from "./daemon-word";
+import { NO_BRANCH_TO_WRITE, type WordSubject } from "./daemon-word";
 import { realPathOf } from "./daemon-folders";
 import { cutText } from "./daemon-text";
 import { ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
@@ -35,6 +35,7 @@ import type { RouteLine, RouteReply } from "./turn-socket";
 import { type Workflow, stageFor } from "./workflow";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
+import { type WordTries, owedWaits, triedAgain, tryHeld } from "./word-tries";
 
 /**
  * Whether two readings of a routing hold the same route, as the work item's
@@ -384,7 +385,7 @@ export class RouteSubject {
    * stood before the write, or taken out with the directory the declaration
    * made, and with no other, so the worktree holds no routing that no commit holds; the try
    * then fails with git's reason, and the next is due after the growing
-   * wait of the words' tries, kept apart from theirs, and the log says why
+   * wait of the words' tries (`word-tries.ts#triedAgain`), kept apart from theirs, and the log says why
    * where the reason is another than the last failed try's. A commit the
    * close ended is no failed try, and the next daemon finds the change in
    * the store. Each commit clears the change (`RepositoryStore#routeWritten`),
@@ -409,7 +410,7 @@ export class RouteSubject {
     const { worktree, branch, route } = item;
     // `changeRoute` stores a route of a work item with a branch, and nothing takes either away.
     if (branch === null || route === null) return false;
-    if (this.works(id) || this.paneStageOf(item) !== null || (!inChain && this.chains.has(id))) {
+    if (tryHeld("route", { chain: !inChain && this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item) })) {
       this.routeHeld.add(id);
       return false;
     }
@@ -417,9 +418,7 @@ export class RouteSubject {
     const failed = (said: string): false => {
       const tried = this.routeTries.get(id);
       if (said !== tried?.said) console.error(`the person's change of work item ${String(id)}'s route was not committed: ${said}`);
-      const failures = (tried?.failures ?? 0) + 1;
-      const wait = Math.min((this.options.wordRetryMs ?? WORD_RETRY_MS) * 2 ** (failures - 1), WORD_RETRY_MAX_MS);
-      this.routeTries.set(id, { failures, said, why: failedWhy(said), due: Date.now() + wait, text: this.routingTextOf(held) ?? "", head: this.branches.get(id)?.head ?? null });
+      this.routeTries.set(id, triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: this.routingTextOf(held) ?? "", head: this.branches.get(id)?.head ?? null }));
       return false;
     };
     const why = await whyNoCommit(worktree, branch);
@@ -475,17 +474,13 @@ export class RouteSubject {
    * view waits for, as the lists carry it (`WorkItem.routeOwed`): a session
    * where a stage of its chain runs, a session of it works, a pane's stage
    * stands or the worktree's broad gate runs or waits for its turn; the last
-   * failed try's reason where one failed; and null where no change is owed,
-   * where it is archived, and before the first try has failed.
+   * failed try's reason where one failed; and null before the first try has
+   * failed, as `word-tries.ts#owedWaits` gives it for a change of the route,
+   * and null where no change is owed and where it is archived.
    */
   routeOwedOf(item: Held["item"]): WordOwed | null {
     if (item.archivedAt !== null || item.routeChange === null) return null;
-    if (this.chains.has(item.id)) return { waits: "session", why: "a stage of the work item's chain is running" };
-    if (this.works(item.id)) return { waits: "session", why: "a session of the work item is working" };
-    const stage = this.paneStageOf(item);
-    if (stage !== null) return { waits: "session", why: stage.kind === "gate" ? "the worktree's broad gate is running or waits for its turn" : "a pane of the work item is running a stage of its chain" };
-    const tried = this.routeTries.get(item.id);
-    return tried === undefined ? null : { waits: "retry", why: tried.why };
+    return owedWaits("route", { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) }, this.routeTries.get(item.id));
   }
 
   /** The text of the `routing.md` of the work item's directory as its worktree holds it, or null where it has no directory of its own, no routing, or one that cannot be read. */

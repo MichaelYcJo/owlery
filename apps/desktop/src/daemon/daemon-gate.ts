@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { ChainStage, GateRun } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
-import { ChainStop, GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, GATE_WAITS_SAYS, StageStopped, earlierRunSays, endedWith, gateNotRunSays, runningSays, stoppedSays, twiceFailedWhy, withGateInput } from "./chain/says";
+import { ChainStop, GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, GATE_WAITS_SAYS, StageStopped, gateNotRunSays, runningSays, stoppedSays, twiceFailedWhy, withGateInput } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { Standing } from "./chain/step";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
@@ -22,6 +22,7 @@ import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateNotes, type GateProcess, gateNotes, outputCut, startGate } from "./gate";
+import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
 import { BROAD_GATE_NAME } from "./machine-turns";
@@ -270,7 +271,7 @@ export class GateSubject {
       const started = startGate({ command, cwd: worktree, env: { ...env, [GATE_NOTES_VARIABLE]: notes.file }, outputChars: this.options.gateOutputChars });
       const memory = watchMemory(started.pid);
       gate.process = started;
-      gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", "the command reached its time limit and was stopped"), this.options.gateLimitMs ?? GATE_LIMIT_MS);
+      gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs ?? GATE_LIMIT_MS);
       const run: GateRun = { command: cutText(command), exitCode: null, output: false };
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
@@ -288,16 +289,11 @@ export class GateSubject {
         throw new ChainStop("the daemon closed");
       }
       const output = this.keepGateOutput(item.id, end.output);
-      let failure: string | null = null;
-      // A first run that ended with a code or a signal while the machine was over its load runs once more, named by this sentence.
-      const ended = earlier === null && ran.over ? endedWith(end, gate.stopped !== null) : null;
-      const again = ended === null ? null : earlierRunSays({ commit: owed.head, ended, load: turn.load, cores: this.options.cores ?? null, beside: ran.beside });
-      // A command that was stopped did not pass, whatever it exited with: one that takes the signal can exit with 0.
-      if (gate.stopped !== null) failure = gate.stopped.why;
-      else if (end.error !== null) failure = `the command did not start: ${end.error}`;
-      else if (end.signal !== null) failure = `the signal ${end.signal} ended the command`;
-      else if (end.exitCode !== 0) failure = `the command exited with code ${String(end.exitCode)}`;
-      else {
+      // A first run that ended with a code or a signal while the machine was over its load runs once more, named by the outcome's `again`.
+      const outcome = gateOutcome({ end, stop: gate.stopped?.why ?? null, first: earlier === null, over: ran.over, commit: owed.head, load: turn.load, cores: this.options.cores ?? null, beside: ran.beside });
+      const { again } = outcome;
+      let { failure } = outcome;
+      if (failure === null) {
         try {
           await recordGate(place, { head: owed.head, base: owed.base, earlier, notes: notes.read() }, this.turnOf(item));
         } catch (error) {
