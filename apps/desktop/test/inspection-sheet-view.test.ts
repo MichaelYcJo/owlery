@@ -247,13 +247,14 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   /** The marked line of round 1 on the sheet, its own and not its fix pass's. */
   const ROUND_LINE = `[...document.querySelectorAll("#back .round .stage.marked")].find((line) => line.querySelector(".name").textContent === "Round 1")`;
 
-  it('draws under each stage line a second row of what it read, its session under its account on its model, what it was given and its record, and on a press of "Show the record" the record\'s text under the row in the fixed-width face, whole, selectable and within the sheet\'s width in every theme and appearance, which a second press hides, and says nowhere the refusal of a record the person hid or whose view the person left while its read waited (#425)', async () => {
+  it('draws under each stage line a second row of what it read, its session under its account, what it was given and its record, and in its own column its model, and on a press of "Show the record" the record\'s text under the row in the fixed-width face, whole, selectable and within the sheet\'s width in every theme and appearance, which a second press hides, and says nowhere the refusal of a record the person hid or whose view the person left while its read waited (#425)', async () => {
     await openView(cleared);
     await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] .note')?.textContent === "2 rounds"`, "the cleared work item's proofer's place as its records give it", 30_000);
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
     await app.until(`${ROUND_LINE}?.querySelector(".second .show")`, "round 1's line marked, with its button");
     // The round's own line names no commit read, which its part's title names; the gate's names no session and nothing given, and the commit its record names is the one it read.
-    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .facts").textContent`)).toBe(`Session s-round-1 under Work, on ${MODEL}. Given agents/proofer.md and skills/code-review/SKILL.md. Record trail/rounds/round-1.md.`);
+    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .facts").textContent`)).toBe(`Session s-round-1 under Work. Given agents/proofer.md and skills/code-review/SKILL.md. Record trail/rounds/round-1.md.`);
+    expect(await app.evaluate(`[...document.querySelectorAll("#back .stage")].map((line) => [line.querySelector(".name").textContent, line.querySelector(".model").textContent]).filter(([name]) => name === "Round 1" || name === "Broad gate")`)).toEqual([["Round 1", MODEL], ["Broad gate", ""]]);
     expect(await app.evaluate(`[...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Broad gate").querySelector(".second .facts").textContent`)).toBe(`Read ${git(cleared.worktree, "log", "-1", "--format=%H", "--grep=record review round 2").trim().slice(0, 7)}. Record trail/gate.md.`);
     await app.evaluate(`window.sentOfBack = []`);
     await app.click(`#back .round .stage.marked .second .show`);
