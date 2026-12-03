@@ -73,6 +73,11 @@ function stateNow(before: WorkItem, workItem: WorkItem, line: InboxLine, workIte
 
 `changeOf`'s docstring (`summary.ts:95-97`) states the replaced reading in its sentence "Where one side carries no `inspection`, both are read through the rule, that side with the other side's inspection". The fix pass rewrites that sentence with the two functions. `changelog.md`'s sentence "Whether a work item changed compares the state the look kept with the present one" holds once the fix lands, and owes no change.
 
+```iadd
+verdict: fixed a893c7f8
+answer: `stateThen` and `stateNow` in `apps/desktop/src/renderer/view/summary.ts` take the record's fix as written, after reading it against H2 and the `chosen` row of `frame/plan.md` on the look, and `changeOf`'s docstring now states the two readings. The look's side keeps its kept state where the present work item carries no `inspection`, and the present side runs the rule borrowing the look's inspection; a state kept from row 5 stands, and one kept from row 19 stands where the rule finds no row. Of the three inputs the replaced lines handled, both sides carrying an `inspection` is kept and held by the existing case "lists a work item whose state moved since the look" (scenario 13), and a look carrying none is kept and held by "reads a side that carries no inspection with the other side's inspection"; the present carrying none is the defect, changed. The cases are two new ones in `apps/desktop/test/view-summary.test.ts` *the summary against the look's state (H2)*, under "just after the daemon starts": the look's copies trimmed as `lookOf` writes them (no `request`, `paneStage`, `took` or `reviewed`) with kept states `waiting`, `batch` / `waiting`, `request` and `working`, `pane-stage`, against present work items with no `inspection` that give them again, expect no change, and went red against the code before the fix (the request's two work items listed); the rows-5-and-19 case passes there, as the old reading lost both sides alike, and is red against the mutants that take out each of those two lines. `agentic mutate` over the fix: the `took` line, the `reviewed` line, the look's side read through the rule again where the present carries no inspection, and the present side's borrowed inspection dropped, 4 mutants, all red; none survived. `changelog.md`'s sentence "Whether a work item changed compares the state the look kept with the present one" holds now and is unchanged. Runs at `a893c7f8`: the files `node apps/desktop/scripts/tests-reading.mjs` prints for the two paths (`citations`, `file-sizes`, `view-line`, `view-summary`) passed, 136 tests; `test/decisions-and-questions.test.ts`, the built-app file that opens the summary on a recorded look, passed alone, 4 tests; `pnpm run typecheck` exited 0.
+```
+
 ### 2. `gaps.md` `## Not done` says "nothing", so `agentic pr-body` composes a body without a link to any of the 28 committed shots
 
 ```iadd
@@ -121,6 +126,11 @@ The shots of the summary, the inbox and its narrowed sidebar in each theme's dar
 
 A shot taken again after this moves each of its links to the commit that holds the new file.
 
+```iadd
+verdict: fixed a935ac4b
+answer: `gaps.md` `## Not done` holds the record's sentence and one link for each of the 28 files under `screenshots/`, `![<file's name>](../blob/7669a389ca0c6aaa308905bdf136a6c0e531df75/<path>?raw=true)`, the form `docs/design.md` *A pull request that changes the window carries its screenshots* gives, at the commit that holds each file as HEAD holds it. Re-running the finding's commands: `ls …/screenshots | wc -l` prints 28, and `git grep -c "raw=true" -- agentory/threads/1795925677-the-inbox-tells-each-work-items-state-on-one-line` prints `gaps.md:28`, beside this record's own copy of the links; `agentic unverified .` still reads this memo, 1 open · 0 closed. A shot taken again moves its link to the commit that holds the new file.
+```
+
 ### 3. Scenario 14 promises a summary sentence that counts all six states and the sidebar's places in `narrowed`, and the shots hold neither
 
 ```iadd
@@ -141,6 +151,11 @@ The inbox's shot shows the groups that stand above the list's fold, with "Asleep
 
 <!-- frame/plan.md, Judgments of the run, the fold's row: replace "the summary shot all six counted" with -->
 the summary shot all six named
+```
+
+```iadd
+verdict: fixed f63b0777
+answer: The framer's fold rewrote each statement the evidence command printed, in the words the finding proposes. `frame/design.md` scenario 14 now promises the groups above the inbox's fold with the sidebar's places beside them, and the summary's sentence counting the five states *Scope* item 6 counts with each asleep line saying "Asleep."; it no longer says `narrowed` shows the places. *Scope* item 10 now says the inbox's shot holds the sidebar's places of the cleared and the lapsed work item, and that the summary's shot names all six while its sentence counts five. The phase 4 fold's row of `frame/plan.md` *Judgments of the run* reads "the summary shot all six named", at the orchestrator's word. After `f63b0777` the evidence command, `git grep -n -e "counting all six" -e "counts every one of the six" -e "all six counted" -e "sidebar's places in" -- agentory/threads/1795925677-the-inbox-tells-each-work-items-state-on-one-line/frame`, prints nothing and exits 1 (executed). A wider search in other words, `git grep -n -i -e "all six" -e narrowed` over the same folder, printed only the corrected row and *Scope* item 10's list of the views shot, which names `narrowed` as a view committed and promises nothing of it; that search is a sample, as the finding says. No code, case or `## Rule changes` text changed: no `to` states what a shot shows.
 ```
 
 ## Confirmations
