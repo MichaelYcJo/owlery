@@ -103,14 +103,15 @@ describe("the person's range of each stage", () => {
     const store = new StageRangesStore(runDir);
     store.set("inspection", { lowest: null, highest: "opus" });
     store.set("round", { lowest: "sonnet", highest: "opus" });
+    store.set("build", { lowest: "sonnet", highest: null });
     const file = join(runDir, STAGE_RANGES_FILE);
-    expect(readFileSync(file, "utf8")).toBe('{"round":{"lowest":"sonnet","highest":"opus"},"inspection":{"highest":"opus"}}');
+    expect(readFileSync(file, "utf8")).toBe('{"build":{"lowest":"sonnet"},"round":{"lowest":"sonnet","highest":"opus"},"inspection":{"highest":"opus"}}');
     expect(statSync(file).mode & 0o777).toBe(0o600);
     store.set("round", { lowest: null, highest: null });
-    expect(readFileSync(file, "utf8")).toBe('{"inspection":{"highest":"opus"}}');
+    expect(readFileSync(file, "utf8")).toBe('{"build":{"lowest":"sonnet"},"inspection":{"highest":"opus"}}');
     expect(read(new StageRangesStore(runDir))).toEqual([
       ["frame", null],
-      ["build", null],
+      ["build", { lowest: "sonnet", highest: null }],
       ["round", null],
       ["fix-pass", null],
       ["inspection", { lowest: null, highest: "opus" }],
