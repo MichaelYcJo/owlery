@@ -2,14 +2,15 @@
 // What a pane's tab does for a person, read in the built app: a press of the
 // right button on a pane's tab opens the tab's menu, whose items close that
 // pane, the other panes or the panes to its right and ask once before a
-// close of several where one is working, rename the pane, and colour its
-// tab.
+// close of several where one is working, rename the pane, also where the
+// close event of the rename dialog's last opening came after its next name
+// was sent, and colour its tab.
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in.
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
 import { alive, untilGone } from "./built-app";
-import { app, closeFromElsewhere, DIALOG_OPEN, openPane, PANE_HAS_KEYBOARD, pidOf, press, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
+import { app, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
   startApp();
@@ -195,6 +196,30 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await closeFromElsewhere(third);
     await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
+  });
+
+  it("closes the rename dialog at the daemon's answer to a name sent before the page delivered the close event of the last opening, and the tab takes the name (issue #672)", async () => {
+    const pane = await openPane("Shell");
+    const late = await holdCloseUntilSent("pane-name-dialog", "setPane");
+    await openTabMenu(2);
+    await pressTabMenuItem("Rename…");
+    await app.until(NAME_DIALOG_OPEN, "the rename dialog");
+    await app.cdp("Input.insertText", { text: "first" });
+    await app.click("#pane-name-submit");
+    await app.until(`!(${NAME_DIALOG_OPEN})`, "the rename dialog closed once the daemon kept the first name");
+    // The page delivers the event of that close at a frame after the dialog shows closed, and only then does the hold keep it.
+    await app.until(`window.__heldClose === "held"`, "the close event of the first opening held in the page");
+    // The dialog opens again, and sends its name, before the close event of the last opening comes.
+    await openTabMenu(2);
+    await pressTabMenuItem("Rename…");
+    await app.until(NAME_DIALOG_OPEN, "the rename dialog again");
+    await app.cdp("Input.insertText", { text: "second" });
+    await app.click("#pane-name-submit");
+    await app.until(`!(${NAME_DIALOG_OPEN})`, "the rename dialog closed at the name sent before the late close event");
+    expect(await late.delivered()).toBe("open");
+    await app.until(`JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(["Shell 1", "second"]))}`, "the tab named by the second name");
+    await closeFromElsewhere(pane);
+    await app.until(`${TABS}.length === 1`, "one tab");
   });
 
   it("colours a tab from the row of its menu: the row's swatches follow \"Rename…\" for the arrow keys, a swatch draws a bar 2px high in its colour's token along the tab's bottom edge and ends the tab's tooltip and name with the colour's word, it is checked at the next opening, and No colour takes the bar off", async () => {

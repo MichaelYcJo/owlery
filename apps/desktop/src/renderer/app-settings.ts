@@ -190,8 +190,9 @@ export function initSettings(): void {
   createField.addEventListener("change", () => {
     createChanged = true;
   });
-  // A close by Escape forgets the file as Cancel does, and the answers of a Save are no longer the dialog's.
+  // A close by Escape forgets the file as Cancel does, and the answers of a Save are no longer the dialog's. The event of a close can arrive after the dialog opened again and its Save sent its requests, and that opening's file and answers are not this close's to forget (issue #672).
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
     thenOpen = undefined;
     asked.clear();
   });

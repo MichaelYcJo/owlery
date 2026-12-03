@@ -4,8 +4,10 @@
 // keys, the Command key with W closes the pane in front, a pane whose
 // session is working asks before it closes, a file dropped on a pane types
 // its path, Shift+Enter sends a line feed, the Settings dialog keeps each
-// stage's default model in the daemon, the left arrow, the right arrow and
-// Backspace with the Command key are the editing keys of macOS, and a paste
+// stage's default model in the daemon and closes at the answers of a Save
+// that the close event of its last opening came after, the left arrow, the
+// right arrow and Backspace with the Command key are the editing keys of
+// macOS, and a paste
 // of an image hands the pane a file's path while Control+V stays the
 // program's. The cases of a tab's menu, of the links a pane printed, of a
 // pane's menu with the history it reads, and of the find bar stand in
@@ -29,6 +31,7 @@ import {
   DIALOG_OPEN,
   enter,
   handedBeforeKey,
+  holdCloseUntilSent,
   OPTION,
   openPane,
   PANE_HAS_KEYBOARD,
@@ -438,8 +441,27 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Cancel");
   });
 
+  it("closes the Settings dialog at the daemon's answers to a Save sent before the page delivered the close event of the last opening (issue #672)", async () => {
+    // The case before left the inspection on Fable, and no other stage with a default.
+    const late = await holdCloseUntilSent("app-settings-dialog", "setStageModel");
+    await openStageModels();
+    await chooseModel("round", "sonnet");
+    await app.click("#app-settings-submit");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    // The page delivers the event of that close at a frame after the dialog shows closed, and only then does the hold keep it.
+    await app.until(`window.__heldClose === "held"`, "the close event of the first opening held in the page");
+    // The dialog opens again, and its Save sends two requests, before the close event of the last opening comes.
+    await openStageModels();
+    await app.click('#app-settings-stages [data-stage="round"] button');
+    await chooseModel("inspection", "haiku");
+    await app.click("#app-settings-submit");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at the Save sent before the late close event");
+    expect(await late.delivered()).toBe("open");
+    expect(keptModels()).toEqual({ inspection: "haiku" });
+  });
+
   it.runIf(process.platform === "darwin")("sends Control+A, Control+E and Control+U for the left arrow, the right arrow and Backspace with the Command key, and nothing else", async () => {
-    // The case before closed the pane in front, and the first pane came back onto the stage.
+    // An earlier case closed the pane in front, and the first pane came back onto the stage.
     await untilReplayDrawn();
     await received.next(0);
     for (const [key, virtualKey, byte] of [
