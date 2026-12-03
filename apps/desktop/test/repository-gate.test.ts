@@ -256,6 +256,14 @@ describe("a change since the work item's newest run", () => {
         commitAll(repo, "chore: a run block written by hand");
       }],
       ["a run block whose plugin line names no release", (repo) => void ranAt(repo, undefined, "v0.50.0")],
+      ["a run block whose plugin line stands twice", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\nplugin: 0.50.0\nplugin: 0.50.0\n\`\`\`\n`);
+        commitAll(repo, "chore: a run block with two plugin lines");
+      }],
+      ["a run block whose plugin line stands above its run line", (repo) => {
+        write(repo, RUN_AT, `# Broad gate: 1-x\n\n\`\`\`iadd\nplugin: 0.50.0\nrun: ${git(repo, "rev-parse", "HEAD").trim()} against ${git(repo, "rev-parse", RELEASE).trim()}\n\`\`\`\n`);
+        commitAll(repo, "chore: a run block with its plugin line first");
+      }],
       ["a fence left open below the run block", (repo) => {
         ranAt(repo);
         write(repo, RUN_AT, `${readFileSync(join(repo, RUN_AT), "utf8")}\n\`\`\`iadd\nrun: ${"e".repeat(40)} against ${"e".repeat(40)}\n`);
