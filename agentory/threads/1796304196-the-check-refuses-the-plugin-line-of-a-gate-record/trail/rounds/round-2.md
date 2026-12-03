@@ -45,6 +45,11 @@ Add one history to the case at `apps/desktop/test/repository-gate.test.ts:246`, 
 
 The case's name at line 246 lists the histories in words, and it names none of the run block's own shapes, so it needs no change.
 
+```iadd
+verdict: fixed 3f47686d
+answer: The class is the guards of `scripts/gate.mjs#lastRun` that the round-1 fix added, each with a case that fails without it: the count of the block's lines and the place of the `plugin:` line. `apps/desktop/test/repository-gate.test.ts` gains, among the histories that fall back to the nearest base, the round's history of a run block with two `plugin:` lines, and one whose `plugin:` line stands above its run line. With `|| last.length > 2` removed from `lastRun`, the case failed at the history of two plugin lines; with `lastRun` loosened to take a `plugin:` line and a run line in either order, it failed at the history of the plugin line above; both mutants were made in the working tree and taken back. At `3f47686d`, `node scripts/test-in-electron.mjs test/repository-gate.test.ts` in `apps/desktop` passed 20 cases. The spelling's guard already had its history, `v0.50.0`.
+```
+
 ## Confirmations
 
 ```iadd
