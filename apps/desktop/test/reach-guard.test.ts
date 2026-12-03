@@ -129,10 +129,21 @@ describe("the recording arm", () => {
       '  fs.globSync("pr-check/lib/*.py", { cwd: TOP });',
       '  await new Promise((done) => fs.createReadStream(join(TOP, "LICENSE")).on("close", done).resume());',
       '  fs.opendirSync(join(TOP, "patches")).closeSync();',
+      '  await new Promise((done) => fs.readdir(join(TOP, "scripts"), done));',
+      '  await new Promise<void>((done) => fs.opendir(join(TOP, ".github"), (error, dir) => { dir.closeSync(); done(); }));',
+      '  await fs.openAsBlob(join(TOP, "pnpm-lock.yaml"));',
+      '  await new Promise((done) => fs.copyFile(join(TOP, "docs/roadmap.md"), join(__dirname, "..", "copied-3"), done));',
+      '  await new Promise((done) => fs.cp(join(TOP, "scripts/gate.mjs"), join(__dirname, "..", "copied-4"), done));',
+      '  await new Promise<void>((done) => fs.open(join(TOP, "docs/testing.md"), (error, fd) => { fs.closeSync(fd); done(); }));',
+      '  await fs.promises.readdir(join(TOP, "agentory"));',
+      '  await (await fs.promises.opendir(join(TOP, "pr-check"))).close();',
+      '  await (await fs.promises.open(join(TOP, "docs/architecture.md"), "r")).close();',
+      '  await fs.promises.copyFile(join(TOP, "scripts/file-sizes.mjs"), join(__dirname, "..", "copied-5"));',
+      '  await fs.promises.cp(join(TOP, "scripts/suite-reads.mjs"), join(__dirname, "..", "copied-6"));',
       "});",
       'it("opens a file to write, which reads nothing, and fails since it stands", () => {',
-      '  expect(() => fs.openSync(join(TOP, "LICENSE"), "wx")).toThrow("EEXIST");',
-      '  expect(() => fs.openSync(join(TOP, "LICENSE"), fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL)).toThrow("EEXIST");',
+      '  expect(() => fs.openSync(join(TOP, "apps/desktop/build.mjs"), "wx")).toThrow("EEXIST");',
+      '  expect(() => fs.openSync(join(TOP, "apps/desktop/tsconfig.json"), fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL)).toThrow("EEXIST");',
       "});",
       'it("reads what it declared, what the suite owns, the top, and nothing under it", () => {',
       `  fs.readFileSync(${declares[0]});`,
@@ -149,7 +160,7 @@ describe("the recording arm", () => {
     ].join("\n"),
     "test/starts.test.ts": [
       ...head("process"),
-      'import { execFile, execFileSync, exec, fork, spawn, spawnSync } from "node:child_process";',
+      'import { execFile, execFileSync, exec, execSync, fork, spawn, spawnSync } from "node:child_process";',
       'import { delimiter } from "node:path";',
       'import { promisify } from "node:util";',
       'const ended = (child: { on: (event: string, then: () => void) => unknown }) => new Promise<void>((done) => { child.on("exit", () => done()); });',
@@ -162,6 +173,7 @@ describe("the recording arm", () => {
       '  spawnSync(process.execPath, ["-e", "0"], { env: { ...process.env, OWLERY_NAMED: `/nowhere${delimiter}${join(TOP, "scripts")}` } });',
       '  await ended(exec("true", { env: { ...process.env, OWLERY_NAMED: join(TOP, "patches") } }));',
       '  await ended(spawn("/bin/echo", [join(TOP, "README.ko.md")]));',
+      '  execSync("true", { env: { ...process.env, OWLERY_NAMED: join(TOP, "agentory") } });',
       '  await ended(fork(join(__dirname, "..", "child.mjs"), [join(TOP, "LICENSE")]));',
       "});",
       'it("starts processes that name what it declared, the folder they start in, or an inherited variable", () => {',
@@ -228,8 +240,11 @@ describe("the recording arm", () => {
   }, 120_000);
 
   /** The paths the fixture `reads.test.ts` reads and `starts.test.ts` names in a start, from the top, which no declaration covers. */
-  const READ = ["README.md", "docs", "CLAUDE.md", "README.ko.md", "pnpm-workspace.yaml", "TRADEMARKS.md", ".worktreesetup", "package.json", ".gitignore", "apps", "pr-check/lib", "LICENSE", "patches"];
-  const STARTED = ["README.md", "CLAUDE.md", ".github", "pr-check", "scripts", "patches", "README.ko.md", "LICENSE"];
+  const READ = [
+    ...["README.md", "docs", "CLAUDE.md", "README.ko.md", "pnpm-workspace.yaml", "TRADEMARKS.md", ".worktreesetup", "package.json", ".gitignore", "apps", "pr-check/lib", "LICENSE", "patches"],
+    ...["scripts", ".github", "pnpm-lock.yaml", "docs/roadmap.md", "scripts/gate.mjs", "docs/testing.md", "agentory", "pr-check", "docs/architecture.md", "scripts/file-sizes.mjs", "scripts/suite-reads.mjs"],
+  ];
+  const STARTED = ["README.md", "CLAUDE.md", ".github", "pr-check", "scripts", "patches", "README.ko.md", "LICENSE", "agentory"];
 
   /** Each case of `ran`, which has to have passed. */
   function passed(ran: Run, count: number): void {
@@ -267,7 +282,7 @@ describe("the recording arm", () => {
     for (const name of ["test/many-a.test.ts", "test/many-b.test.ts"]) expect((together.lines ?? []).filter((line) => line === `${fromTop(root, name)}\tread\tLICENSE`).length, name).toBeGreaterThanOrEqual(200);
   });
 
-  it("declares a place for the test file whose run returned it, and for no other file of the same worker", () => {
+  it("declares a place for the test file whose run returned it, and for no other file of the run", () => {
     passed(oneAtATime, 2);
     // A read can open its file through another wrapped function, so the same line may stand more than once.
     expect([...new Set(oneAtATime.lines)]).toEqual([`${fromTop(join(root, "one"), "test/after.test.ts")}\tread\tapps/desktop/vitest.config.mts`]);

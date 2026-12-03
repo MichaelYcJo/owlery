@@ -12,10 +12,9 @@
 // it appends to that file one line for each undeclared reach, before the act,
 // as `<test file>\t<act>\t<path>\n`, the test file and the path each from the
 // top and the act `read` or `start`. Where the variable is unset, it wraps
-// nothing. The functions of `node:fs` and `node:child_process` are built-in
-// modules a worker keeps across its test files, so it wraps each once in a
-// worker, and each test file's run of this setup points the wrappers at that
-// file and the places its own run declares.
+// nothing. It wraps the functions of the built-in modules `node:fs` and
+// `node:child_process` that read or start, so a case reaches them wrapped
+// whether it imports or requires them, and so does code of a package.
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,7 +27,7 @@ const TOP = join(__dirname, "..", "..", "..");
 /** The folders under the top whose reads the suite already owns: git's own, the built app's (K8), and the suite's own files and fixtures. Each `node_modules` folder is excluded too, wherever it stands. */
 const EXCLUDED = [".git", "apps/desktop/dist", "apps/desktop/test"];
 
-/** The mark of a wrapper, and the key of what a worker's wrappers share. */
+/** The mark of a wrapper, which a case reads to see whether a function is wrapped. */
 const MARK = Symbol.for("owlery.reach-guard");
 
 /** Where a reach is judged: the top, the folder a relative path resolves against, the places declared, by their absolute paths, and whether a path exists. */
@@ -74,20 +73,21 @@ function readsWith(flags: unknown): boolean {
   return true;
 }
 
-/** The folder each pattern of a glob reads first: its names up to the first that holds a character of a pattern. */
-function globRoots(patterns: unknown): string[] {
-  return (Array.isArray(patterns) ? patterns : [patterns]).flatMap((pattern) => {
-    if (typeof pattern !== "string") return [];
-    const names = pattern.split("/");
-    const first = names.findIndex((name) => /[*?[\]{}()!]/.test(name));
-    return [(first === -1 ? names : names.slice(0, first)).join("/") || "."];
-  });
-}
-
 /** The path a function reads first, its first argument. */
 const first = (args: unknown[]): Named => ({ targets: [args[0]] });
 
-/** Each function of `node:fs` that reads a file's content or a folder's entries, with what it reads. A function taking a descriptor names no path, and a copy reads its source. */
+/** The path an open reads, where its flags let it read. */
+const opened = (args: unknown[]): Named => ({ targets: readsWith(args[1]) ? [args[0]] : [] });
+
+/**
+ * Each function of `node:fs` that reads a file's content or a folder's
+ * entries, with what it reads. A function given a descriptor names no path,
+ * and a copy reads its source. A function this list leaves out reads through
+ * one it holds, so the read is noted all the same: `createReadStream` opens
+ * its file with `open`, `cpSync` copies a file with `copyFileSync`, and
+ * `globSync` and `glob` list each folder with `readdirSync` or `readdir`
+ * (`test/reach-guard.test.ts`).
+ */
 const FS_READS: Record<string, (args: unknown[]) => Named> = {
   readFileSync: first,
   readFile: first,
@@ -95,16 +95,12 @@ const FS_READS: Record<string, (args: unknown[]) => Named> = {
   readdir: first,
   opendirSync: first,
   opendir: first,
-  createReadStream: first,
   openAsBlob: first,
   copyFileSync: first,
   copyFile: first,
-  cpSync: first,
   cp: first,
-  openSync: (args) => ({ targets: readsWith(args[1]) ? [args[0]] : [] }),
-  open: (args) => ({ targets: readsWith(args[1]) ? [args[0]] : [] }),
-  globSync: (args) => ({ targets: globRoots(args[0]), base: optionsOf(args[1]).cwd }),
-  glob: (args) => ({ targets: globRoots(args[0]), base: optionsOf(args[1]).cwd }),
+  openSync: opened,
+  open: opened,
 };
 
 /** The same of `node:fs/promises`, which is `promises` of `node:fs`. */
@@ -114,8 +110,7 @@ const PROMISES_READS: Record<string, (args: unknown[]) => Named> = {
   opendir: first,
   copyFile: first,
   cp: first,
-  open: FS_READS.open as (args: unknown[]) => Named,
-  glob: FS_READS.glob as (args: unknown[]) => Named,
+  open: opened,
 };
 
 /** The command, the arguments and the options of a starter that takes `(command, args?, options?)`. */
@@ -127,57 +122,48 @@ function withArguments(args: unknown[]): Named {
 /** The same of a starter that takes a shell's command line and options, whose line is the command. */
 const shellLine = (args: unknown[]): Named => started(args[0], [], optionsOf(args[1]));
 
-/** What a start names: its command, each argument, and each part of each value of its environment that the worker's environment did not hold when the test file began. */
+/** What a start names: its command, each argument, and each part of each value of its environment that the environment did not hold when the test file began. */
 function started(command: unknown, list: unknown[], { cwd, env }: { cwd?: unknown; env?: unknown }): Named {
-  const began = running()?.environment ?? {};
+  const began = running?.environment ?? {};
   const given = (env !== null && typeof env === "object" ? env : process.env) as Record<string, unknown>;
   const values = Object.entries(given).flatMap(([name, value]) => (typeof value === "string" && value !== began[name] ? value.split(delimiter) : []));
   return { targets: [command, ...list, ...values], base: cwd, start: true };
 }
 
-/** Each starter of `node:child_process`, with what it names. */
+/** Each starter of `node:child_process`, with what it names. `exec` is left out, since it starts its shell with `execFile`. */
 const STARTS: Record<string, (args: unknown[]) => Named> = {
   spawn: withArguments,
   spawnSync: withArguments,
   execFile: withArguments,
   execFileSync: withArguments,
   fork: withArguments,
-  exec: shellLine,
   execSync: shellLine,
 };
 
-/** The running test file, its declarations, the environment it began with and the file its reaches go to; and the functions the guard itself calls. */
-type Running = { file: string; declared: () => readonly string[]; environment: Record<string, string | undefined>; reaches: string; busy: boolean };
-type Shared = { running: Running | null; append: (path: string, text: string) => void; exists: (path: string) => boolean };
+/** The running test file, its declarations, the environment it began with, the file its reaches go to, and the functions of `node:fs` the guard itself calls, as they stood before it wrapped any. */
+type Running = { file: string; declared: () => readonly string[]; environment: Record<string, string | undefined>; reaches: string; append: (path: string, text: string) => void; exists: (path: string) => boolean };
 
-const shared = globalThis as { [MARK]?: Shared };
-const running = (): Running | null => shared[MARK]?.running ?? null;
+/** What this test file's run of the guard notes against, or null where it notes nothing. Each test file runs in a worker of its own, since the configuration keeps vitest's default `isolate`, so the guard wraps once in a worker. */
+let running: Running | null = null;
 
-/** Appends a line for each undeclared reach `named` gives, as `act`, unless no test file runs or the line is the guard's own. */
+/** Appends a line for each undeclared reach `named` gives, as `act`, unless no test file runs. */
 function note(act: "read" | "start", named: Named): void {
-  const state = shared[MARK];
-  const now = state?.running;
-  if (state === undefined || now === null || now === undefined || now.busy) return;
-  now.busy = true;
-  try {
-    const base = pathOf(named.base) ?? process.cwd();
-    const declared = now.declared();
-    for (const target of named.targets) {
-      const path = pathOf(target);
-      if (path === null || path === "") continue;
-      // The folder a process starts in is no reach of it, and neither is an argument that names that folder.
-      if (named.start && resolve(base, path) === resolve(base)) continue;
-      const reach = reachOf(path, { top: TOP, base, declared, exists: state.exists });
-      if (reach !== null) state.append(now.reaches, `${now.file}\t${act}\t${reach}\n`);
-    }
-  } finally {
-    now.busy = false;
+  if (running === null) return;
+  const base = pathOf(named.base) ?? process.cwd();
+  const declared = running.declared();
+  for (const target of named.targets) {
+    const path = pathOf(target);
+    if (path === null || path === "") continue;
+    // The folder a process starts in is no reach of it, and neither is an argument that names that folder.
+    if (named.start && resolve(base, path) === resolve(base)) continue;
+    const reach = reachOf(path, { top: TOP, base, declared, exists: running.exists });
+    if (reach !== null) running.append(running.reaches, `${running.file}\t${act}\t${reach}\n`);
   }
 }
 
 type Callable = ((...args: unknown[]) => unknown) & { [MARK]?: true; [promisify.custom]?: unknown };
 
-/** `original`, which notes what each call names as `act` before it runs. */
+/** `original`, which notes what each call names as `act` before it runs, marked as a wrapper. */
 function noting(original: Callable, act: "read" | "start", names: (args: unknown[]) => Named): Callable {
   const wrapper: Callable = function (this: unknown, ...args: unknown[]) {
     note(act, names(args));
@@ -187,7 +173,7 @@ function noting(original: Callable, act: "read" | "start", names: (args: unknown
   return wrapper;
 }
 
-/** `noting` of `original`, with its promised form, which `promisify` runs in its place, noting too: that form of `exec` and `execFile` starts the process without them. */
+/** `noting` of `original`, with its promised form, which `promisify` runs in its place, noting too: that form of `execFile` starts the process without it. */
 function guarded(original: Callable, act: "read" | "start", names: (args: unknown[]) => Named): Callable {
   const wrapper = noting(original, act, names);
   const promised = original[promisify.custom];
@@ -195,11 +181,11 @@ function guarded(original: Callable, act: "read" | "start", names: (args: unknow
   return wrapper;
 }
 
-/** Wraps each function of `module` that `table` names and that is no wrapper already. */
+/** Wraps each function of `module` that `table` names. */
 function wrapEach(module: Record<string, unknown>, table: Record<string, (args: unknown[]) => Named>, act: "read" | "start"): void {
   for (const [name, names] of Object.entries(table)) {
-    const original = module[name] as Callable | undefined;
-    if (typeof original === "function" && !original[MARK]) module[name] = guarded(original, act, names);
+    const original = module[name];
+    if (typeof original === "function") module[name] = guarded(original as Callable, act, names);
   }
 }
 
@@ -207,20 +193,18 @@ const reaches = process.env.OWLERY_REACHES;
 if (reaches !== undefined && reaches !== "") {
   const required = createRequire(import.meta.url);
   const fs = required("node:fs") as typeof import("node:fs") & Record<string, unknown>;
-  const state: Shared = shared[MARK] ?? { running: null, append: fs.appendFileSync.bind(fs), exists: fs.existsSync.bind(fs) };
-  shared[MARK] = state;
-  // Each time, since a guard of a lighter layer, `process-guard.ts`, replaces the starters before this setup in each test file.
+  const { declaredPlaces } = await import("./own-repository");
+  running = {
+    file: relative(TOP, expect.getState().testPath ?? "").split(sep).join("/"),
+    declared: declaredPlaces,
+    environment: { ...process.env },
+    reaches: resolve(reaches),
+    append: fs.appendFileSync.bind(fs),
+    exists: fs.existsSync.bind(fs),
+  };
   wrapEach(fs, FS_READS, "read");
   wrapEach(fs.promises as unknown as Record<string, unknown>, PROMISES_READS, "read");
   wrapEach(required("node:child_process") as Record<string, unknown>, STARTS, "start");
   // An import of a built-in module takes its exports as they stood when it was first imported, which vitest's own worker did before this file.
   syncBuiltinESMExports();
-  const { declaredPlaces } = await import("./own-repository");
-  state.running = {
-    file: relative(TOP, expect.getState().testPath ?? "").split(sep).join("/"),
-    declared: declaredPlaces,
-    environment: { ...process.env },
-    reaches: resolve(reaches),
-    busy: false,
-  };
 }
