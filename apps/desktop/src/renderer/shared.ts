@@ -18,7 +18,8 @@ import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, un
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, markedBy, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
-import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, tookUnmerged, workItemEntries, type Entry } from "./view/line";
+import { tookUnmerged } from "../shared/line-state";
+import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
 import { matchWorkItems, type StateFilter } from "./view/lists";
 import { type Role } from "./view/stages";
 import { changesOf, type Change, type ChangedSet } from "./view/summary";

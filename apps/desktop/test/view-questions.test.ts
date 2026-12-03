@@ -2,10 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { approvalPlaces } from "../src/renderer/view/approval-line";
 import { viewFacts } from "../src/renderer/view/facts";
-import { batchWait, inboxGroups, inboxLine, inboxSummary, lineSince, lineText, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { inboxGroups, inboxLine, inboxSummary, lineSince, lineText, stateWithAge, workItemEntries } from "../src/renderer/view/line";
+import { batchWait } from "../src/shared/line-state";
 import { batchNotifications, parkNotifications } from "../src/renderer/view/notifications";
 import { answersFor, askedSection, batchAnswers, batchSection, questionKey, questionsCount, questionScreen } from "../src/renderer/view/questions";
-import { parkedWith } from "../src/renderer/view/work-item";
+import { parkedWith } from "../src/shared/work-item-reads";
 import { requestBatch } from "../src/shared/batch";
 import type { Look } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";

@@ -1,0 +1,137 @@
+// layer: logic
+// The rule of a work item's line state (`src/shared/line-state.ts`): one
+// case for each row of its order, each on a work item that a later row
+// holds for too, so the case fails where its row is taken out; then the
+// cases of two sources at once, of the routes that never clear and the
+// queue, of a request, of what changes no state, and of the lists the
+// daemon fills.
+import { describe, expect, it } from "vitest";
+import { lineState, withLineStates } from "../src/shared/line-state";
+import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
+import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { SessionInfo } from "../src/shared/protocol-sessions";
+import type { LineState, WorkItem } from "../src/shared/protocol-work-item";
+import { KINDS, LOGIN, MINUTE, NOW, SEARCH, session } from "./view-fixtures";
+
+const QUESTION: Question = { id: 1, asks: "Which base does the branch start from?", grounds: "No document names the base of a hotfix.", by: "crafter", options: [], default: null, answer: null, since: NOW - 12 * MINUTE };
+const BATCH: Question = { ...QUESTION, id: 2, asks: "Which route does the work take?", asked: "batch", since: NOW - 20 * MINUTE };
+const ANSWERED: Question = { ...BATCH, id: 3, answer: "The whole chain" };
+const STAGE: ChainStage = { kind: "round", round: 1, state: "working", failure: null, startedAt: NOW - 5 * MINUTE, endedAt: null, headlessId: 3, refusals: 0, gate: null };
+const ENDED: ChainStage = { ...STAGE, state: "finished", startedAt: NOW - 30 * MINUTE, endedAt: NOW - 20 * MINUTE };
+const chain = (state: Chain["state"], stages: ChainStage[] = [], since = NOW - 4 * MINUTE): Chain => ({ state, says: "", stages, since });
+const pullRequest = (state: PullRequest["state"], checks: PullRequest["checks"] = "passed"): PullRequest => ({ number: 12, url: "https://github.com/o/r/pull/12", state, head: "3f2a9c1", pushed: "3f2a9c1", checks, list: [], listCount: 0, readAt: 10, failure: null });
+const CLEARED: Inspection = { state: "cleared", commit: "1a2b3c4", why: null };
+const LAPSED: Inspection = { state: "lapsed", commit: "1a2b3c4", why: "A commit after it changed the code." };
+const TOOK: TakenWork = { at: "9f8e7d6", commit: "5a4b3c2", workItem: "1784780439-center-list-sort", says: "The branch took 5a4b3c2 of another work item before its base held it." };
+const waiting = session(2, { state: "waiting", stateSince: NOW - 3 * MINUTE });
+const working = session(2, { state: "working", stateSince: NOW - 40 * MINUTE });
+const finished = session(2, { state: "finished", stateSince: NOW - 50 * MINUTE });
+const state = (is: LineState["is"], why: LineState["why"], since: number | null = null): LineState => ({ is, why, since });
+
+/** One row of the order, as the case of it reads the rule: the work item, the work items beside it, its panes, and the state that row gives. */
+interface Row {
+  says: string;
+  workItem: WorkItem;
+  beside?: WorkItem[];
+  sessions?: SessionInfo[];
+  gives: LineState;
+}
+
+// Two work items of request 7: `ASKING` holds an open question of the batch, `ANSWERING` one answered, so the request is ready.
+const ASKING: WorkItem = { ...LOGIN, request: 7, questions: [BATCH] };
+const ANSWERING: WorkItem = { ...SEARCH, request: 7, questions: [ANSWERED] };
+// `FRAMING` holds no batch yet, so request 7 is not ready beside it.
+const FRAMING: WorkItem = { ...SEARCH, request: 7, questions: [] };
+
+const ORDER: Row[] = [
+  { says: "parked with a question, over a stopped chain and a waiting pane, since the earlier of the question and the stop", workItem: { ...LOGIN, questions: [QUESTION], chain: chain("stopped", [], NOW - 30 * MINUTE) }, sessions: [waiting], gives: state("waiting", "question", NOW - 30 * MINUTE) },
+  { says: "a ready request with a question of its own batch open, over a waiting pane, since that question", workItem: ASKING, beside: [ASKING, ANSWERING], sessions: [waiting], gives: state("waiting", "batch", NOW - 20 * MINUTE) },
+  { says: "a ready request with only another work item's question open, over a waiting pane, with no time", workItem: ANSWERING, beside: [ASKING, ANSWERING], sessions: [session(4, { workItemId: 2, state: "waiting", stateSince: NOW - 3 * MINUTE })], gives: state("waiting", "request") },
+  { says: "a stopped chain, over a waiting pane, since the stop", workItem: { ...LOGIN, chain: chain("stopped", [ENDED]) }, sessions: [waiting], gives: state("waiting", "stopped", NOW - 4 * MINUTE) },
+  { says: "another work item's commit its branch took, while its pull request is open, over a waiting pane", workItem: { ...LOGIN, took: TOOK, pullRequest: pullRequest("open") }, sessions: [waiting], gives: state("waiting", "took") },
+  { says: "its newest pane that reports state waits, over a chain that runs a stage, since the pane's state", workItem: { ...LOGIN, chain: chain("running", [STAGE]) }, sessions: [waiting], gives: state("waiting", "pane", NOW - 3 * MINUTE) },
+  { says: "its chain runs a stage, over a pane that works, since the stage began", workItem: { ...LOGIN, chain: chain("running", [ENDED, STAGE]) }, sessions: [working], gives: state("working", "stage", NOW - 5 * MINUTE) },
+  { says: "its chain runs between two stages, over a pane that finished, since the pane's state", workItem: { ...LOGIN, chain: chain("running", [ENDED]), paneStage: { kind: "round", round: 1, since: NOW } }, sessions: [finished], gives: state("working", "between", NOW - 50 * MINUTE) },
+  { says: "a pane runs a stage of its chain, over a pane that works", workItem: { ...LOGIN, paneStage: { kind: "fix-pass", round: 1, since: NOW - 7 * MINUTE } }, sessions: [working], gives: state("working", "pane-stage", NOW - 40 * MINUTE) },
+  { says: "its request is not ready while a work item of it is framed, over a pane that works", workItem: ASKING, beside: [ASKING, FRAMING], sessions: [working], gives: state("working", "framing", NOW - 40 * MINUTE) },
+  { says: "its pane works, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED }, sessions: [working], gives: state("working", "pane", NOW - 40 * MINUTE) },
+  { says: "the inspection its head holds lapsed, over an open pull request whose check failed", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("open", "failed") }, gives: state("lapsed", "lapsed") },
+  { says: "its open pull request's checks run, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "pending") }, gives: state("working", "checks") },
+  { says: "a check of its open pull request failed, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "failed") }, gives: state("waiting", "check") },
+  { says: "its pull request merged, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("merged") }, gives: state("finished", "merged") },
+  { says: "its pull request closed, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("closed") }, gives: state("finished", "closed") },
+  { says: "the inspection its head holds is cleared, over an open pull request whose checks passed", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open") }, gives: state("cleared", "cleared") },
+  { says: "its pull request is open and its checks passed, over a head that owes `reviewed`", workItem: { ...LOGIN, reviewed: "1a2b3c4", pullRequest: pullRequest("open") }, gives: state("finished", "pull-request") },
+  { says: "its route takes no inspection and its head owes `reviewed`, over a pane that finished, since the pane's state", workItem: { ...LOGIN, reviewed: "1a2b3c4" }, sessions: [finished], gives: state("finished", "reviewed", NOW - 50 * MINUTE) },
+  { says: "its pane finished its turn, since the pane's state", workItem: LOGIN, sessions: [finished], gives: state("finished", "pane", NOW - 50 * MINUTE) },
+  { says: "none of these, as for a pane that reports no state and one that exited", workItem: LOGIN, sessions: [session(5, { kind: "shell" }), session(6, { state: "working", alive: false })], gives: state(null, null) },
+];
+
+describe("lineState", () => {
+  it.each(ORDER.map((row, index) => ({ ...row, number: index + 1 })))("row $number: $gives.is, $gives.why, where $says", ({ workItem, beside, sessions, gives }) => {
+    expect(lineState(workItem, beside ?? [workItem], sessions ?? [], KINDS)).toEqual(gives);
+  });
+
+  it("holds its order where two sources give a state at once: a pane's wait over a running chain, a running chain over a pane that works or finished, a stopped chain over a pane that works, a running chain over a lapsed inspection, running checks over a cleared inspection, and a merge over a lapsed inspection", () => {
+    const running = { ...LOGIN, chain: chain("running", [STAGE]) };
+    expect([waiting, working, finished].map((pane) => lineState(running, [running], [pane], KINDS))).toEqual([state("waiting", "pane", NOW - 3 * MINUTE), state("working", "stage", NOW - 5 * MINUTE), state("working", "stage", NOW - 5 * MINUTE)]);
+    const stopped = { ...LOGIN, chain: chain("stopped", [ENDED]) };
+    expect(lineState(stopped, [stopped], [working], KINDS)).toEqual(state("waiting", "stopped", NOW - 4 * MINUTE));
+    const lapsedWhileRunning = { ...running, inspection: LAPSED };
+    expect(lineState(lapsedWhileRunning, [lapsedWhileRunning], [], KINDS).is).toBe("working");
+    const checking = { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "pending") };
+    expect(lineState(checking, [checking], [], KINDS)).toEqual(state("working", "checks"));
+    const merged = { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("merged") };
+    expect(lineState(merged, [merged], [], KINDS)).toEqual(state("finished", "merged"));
+  });
+
+  it("never gives a route that takes no inspection, or a direct work item, the state cleared, and gives a stage that waits for the machine the state working", () => {
+    const reviewed = { ...LOGIN, reviewed: "1a2b3c4" };
+    expect(lineState(reviewed, [reviewed], [], KINDS)).toEqual(state("finished", "reviewed"));
+    // A direct work item writes no records, so it holds no inspection: its pane gives its state.
+    expect(lineState(LOGIN, [LOGIN], [finished], KINDS)).toEqual(state("finished", "pane", NOW - 50 * MINUTE));
+    // A head whose route was changed to one that takes no inspection after an inspection was written keeps that inspection's state.
+    const changed = { ...reviewed, inspection: CLEARED };
+    expect(lineState(changed, [changed], [], KINDS)).toEqual(state("cleared", "cleared"));
+    // A stage whose session waits for the machine is a working stage of a running chain: the queue travels apart from the lists.
+    const queued = { ...LOGIN, chain: chain("running", [{ ...STAGE, headlessId: 9 }]) };
+    expect(lineState(queued, [queued], [], KINDS)).toEqual(state("working", "stage", NOW - 5 * MINUTE));
+  });
+
+  it("reads a request: of one framing and one framed, the first works on its stage and the second waits for the framing; once both are framed with a question of the second open, the second waits on its batch and the first on its request", () => {
+    const first: WorkItem = { ...LOGIN, request: 7, questions: [], chain: chain("running", [{ ...STAGE, kind: "frame", round: 0 }]) };
+    const second: WorkItem = { ...SEARCH, request: 7, questions: [BATCH] };
+    expect([first, second].map((item) => lineState(item, [first, second], [], KINDS))).toEqual([state("working", "stage", NOW - 5 * MINUTE), state("working", "framing")]);
+    const framed: WorkItem = { ...first, chain: chain("rested", [{ ...STAGE, kind: "frame", round: 0, state: "finished", endedAt: NOW }]), noBatch: "No question for the person." };
+    expect([framed, second].map((item) => lineState(item, [framed, second], [], KINDS))).toEqual([state("waiting", "request"), state("waiting", "batch", NOW - 20 * MINUTE)]);
+  });
+
+  it("changes no state for a decision made without asking, a heavy decision unread, a question carried to the person or a step left for the person", () => {
+    const decision: Decision = { id: 4, kind: "default", says: "The branch starts from main.", grounds: "The contribution guide names main.", by: "crafter", state: "decided", reversal: null, landed: null, since: NOW - MINUTE };
+    const step: LeftStep = { id: 5, does: "Publish the release", how: "gh release create", grounds: "It leaves the machine.", by: "orchestrator", state: "left" };
+    const marked: WorkItem = { ...LOGIN, inspection: CLEARED, decisions: [decision, { ...decision, id: 6, heavy: "It moves every user's data." }, { ...decision, id: 7, state: "carried" }], steps: [step], unread: [{ line: 3, why: "The block names no grounds." }] };
+    expect(lineState(marked, [marked], [], KINDS)).toEqual(lineState({ ...LOGIN, inspection: CLEARED }, [], [], KINDS));
+    expect(lineState(marked, [marked], [working], KINDS)).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+  });
+
+  it("reads a work item as a daemon of an earlier build sends it, with no questions, chain, pull request or request", () => {
+    const { questions: _questions, chain: _chain, pullRequest: _pullRequest, ...earlier } = LOGIN;
+    expect(lineState(earlier as WorkItem, [earlier as WorkItem], [working], KINDS)).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+  });
+});
+
+describe("withLineStates", () => {
+  it("gives each work item the state of its line, read beside the others given, in the order given, and changes nothing else", () => {
+    const filled = withLineStates([ANSWERING, ASKING], [session(4, { workItemId: 2, state: "working", stateSince: NOW })], KINDS);
+    expect(filled).toEqual([
+      { ...ANSWERING, state: state("waiting", "request") },
+      { ...ASKING, state: state("waiting", "batch", NOW - 20 * MINUTE) },
+    ]);
+  });
+
+  it("reads an archived work item too, which no request holds, so the request beside it reads without it", () => {
+    const archived: WorkItem = { ...ASKING, archivedAt: NOW };
+    expect(withLineStates([archived, ANSWERING], [working], KINDS).map((item) => item.state)).toEqual([state("working", "pane", NOW - 40 * MINUTE), state(null, null)]);
+  });
+});

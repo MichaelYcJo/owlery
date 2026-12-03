@@ -201,6 +201,21 @@ export interface WorkItem {
   reviewed?: string | null;
   /** Who plans and who builds the work item, as the routing at its branch's head says (`WorkItemRoles`), read with the route at each read of the branch and sent also while the person's change of the route waits for its commit and `route` is the stored answer. Null where the daemon read the head and found no routing there that declares the work item, and where git could not say. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent field as null, and a null field or a null row as a row that says nothing. The daemon stores none of it, and it is no change of the work item since a look. */
   roles?: WorkItemRoles | null;
+  /** The state its line shows, as the rule of a line's state gives it (`line-state.ts#lineState`). A daemon fills it on every work item of each `ready` and `inbox`, in both lists, and the look keeps it as the lists carried it. A work item another message carries may hold none, and so may one of a daemon of an earlier build and one that a look an earlier build wrote holds: a client reads an absent `state` by running the rule itself. */
+  state?: LineState;
+}
+
+/** The five states a line shows a person. A line asleep shows none of them, and its `LineState.is` is null. */
+export type LineIs = "waiting" | "lapsed" | "working" | "cleared" | "finished";
+
+/** The row of the rule of a line's state that gave the state (`line-state.ts#lineState`), as that rule's order spells it. */
+export type LineWhy = "question" | "batch" | "request" | "stopped" | "took" | "pane" | "stage" | "between" | "pane-stage" | "framing" | "lapsed" | "checks" | "check" | "merged" | "closed" | "cleared" | "pull-request" | "reviewed";
+
+/** A work item's line state: what it shows, `is`, and the row that gave it, `why`, both null for a line asleep, and since when it has lasted, by the daemon's clock, `since`, null where nothing the daemon read gives a time. */
+export interface LineState {
+  is: LineIs | null;
+  why: LineWhy | null;
+  since: number | null;
 }
 
 /** Who plans and who builds a work item: the answers of the `Planning` and `Implementation` rows of the `routing.md` its branch's head holds, as `daemon/routing-declaration.ts#routeRows` reads them, each null where that reader gives null, as for a row absent, written twice or holding another answer. */

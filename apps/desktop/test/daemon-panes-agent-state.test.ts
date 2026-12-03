@@ -40,7 +40,8 @@ describe("the inbox", () => {
     d.agentEvent(session.id, "Stop", {});
     const last = await c.message("inbox", (m) => stateOf(m, session.id) === "finished");
     expect(last.sessions).toEqual([{ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, accountId: 0, signsIn: null, ...NO_MARKS, state: "finished", stateSince: expect.any(Number), stateText: null, stateTool: null, stateQuestions: null }]);
-    expect(last.workItems).toEqual([workItem]);
+    // The line takes the state of the pane that finished its turn, from the pane's time (`line-state.ts#lineState`).
+    expect(last.workItems).toEqual([{ ...workItem, state: { is: "finished", why: "pane", since: last.sessions[0]?.stateSince } }]);
   });
 
   it("sends an inbox when the state changes, and none for an event that leaves it as it was", async () => {

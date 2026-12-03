@@ -10,7 +10,8 @@ import type { WorkItem } from "../../shared/protocol-work-item";
 import { DECISIONS_HEAD, decisionsOf } from "./decisions";
 import { type Entry, type InboxLine, stateHeading, STATES_BY_URGENCY, workItemEntries } from "./line";
 import { recordsOf } from "./repository";
-import { mergedWorkItem, repoNameOf } from "./work-item";
+import { mergedWorkItem } from "../../shared/work-item-reads";
+import { repoNameOf } from "./work-item";
 
 /**
  * The entries with the pinned work items before the others. The pinned keep

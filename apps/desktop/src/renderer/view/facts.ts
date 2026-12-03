@@ -10,7 +10,8 @@ import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/pro
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { type Entry, machineWaits } from "./line";
 import { ageOf, asSentence, counted } from "./words";
-import { chainOf, issueMark, pullRequestOf, runningStage } from "./work-item";
+import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
+import { issueMark } from "./work-item";
 
 /**
  * How far a work item's branch is ahead of its base and behind it: as the

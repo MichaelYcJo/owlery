@@ -8,9 +8,10 @@ import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protoco
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { decisionsOf } from "./decisions";
 import { INSPECTION_LAPSED } from "./inspection-words";
-import { batchWait, type BatchWait, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineSession, needsYou } from "./line";
+import { batchWait, type BatchWait, lineSession } from "../../shared/line-state";
+import { inboxGroups, inboxLine, type InboxLine, inboxSummary, needsYou } from "./line";
 import { counted, shortCommit } from "./words";
-import { mergedWorkItem, parkedWith } from "./work-item";
+import { mergedWorkItem, parkedWith } from "../../shared/work-item-reads";
 
 /** What changed of a work item's inspection since the look: an inspection cleared, or an inspection lapsed. */
 export type InspectionSince = "cleared" | "lapsed";

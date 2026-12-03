@@ -6,7 +6,8 @@ import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { ageOf } from "./words";
-import { lookedAt, mergedWorkItem } from "./work-item";
+import { mergedWorkItem } from "../../shared/work-item-reads";
+import { lookedAt } from "./work-item";
 
 /** The decisions made for a work item in place of asking, in the order they were recorded: the ones the daemon sends, or none for a daemon of an earlier build, which sends no such field. */
 export function decisionsOf(workItem: WorkItem): readonly Decision[] {

@@ -1,31 +1,21 @@
 // A work item's line, apart from the page that draws it: its state and how
 // long it has lasted, its words, its marks, its badge and its counts, in the
 // inbox, the sidebar and the summary.
-import { openInBatch, requestBatch } from "../../shared/batch";
+import { openInBatch } from "../../shared/batch";
+import { batchWait, type BatchWait, lineSession, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
-import type { TakenWork } from "../../shared/protocol-chain";
 import type { PullRequest } from "../../shared/protocol-github";
 import type { AgentState, AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { CLEARED_LINE, INSPECTION_LAPSED, reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { ageOf } from "./words";
-import { chainOf, mergedWorkItem, parkedWith, pullRequestOf, questionsOf, runningStage } from "./work-item";
+import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from "../../shared/work-item-reads";
 
 /** The words a work item's line carries of its setup, in its second row: "Setting up" while it runs, "Setup failed" where it failed, and nothing where it succeeded or the repository named none. */
 export function setupMark(workItem: WorkItem): string {
   const state = workItem.setup?.state;
   return state === "running" ? "Setting up" : state === "failed" ? "Setup failed" : "";
-}
-
-/** The work item's panes whose process runs, the most recent first. */
-function livePanes(workItem: WorkItem, sessions: readonly SessionInfo[]): SessionInfo[] {
-  return sessions.filter((session) => session.workItemId === workItem.id && session.alive).sort((a, b) => b.id - a.id);
-}
-
-/** The pane a work item's line reads its state from where the work item is not parked: its most recent live pane of a kind that reports state, or nothing where it has none. */
-export function lineSession(workItem: WorkItem, sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): SessionInfo | undefined {
-  return livePanes(workItem, sessions).find((session) => paneKinds.some((offered) => offered.kind === session.kind && offered.reportsState));
 }
 
 /** What the place of a work item's branch says, and a line's last fact, where the work item has no branch yet. */
@@ -44,19 +34,6 @@ export interface InboxLine {
   state: AgentState | null;
   /** How many commits the branch gained, or empty where it gained none or none were read. */
   commits: string;
-}
-
-/**
- * The other work item's commit a work item's branch took before its base
- * held it, as the daemon read it at the branch's head (`WorkItem.took`),
- * while the work item's pull request has not merged. Null where the reading
- * names none, where the daemon holds no reading, for a daemon of an earlier
- * build, which sends none, and once the pull request merged, whose state the
- * line then takes. The line waits for it, and the preview and the view say
- * its sentence whole (`shared.ts#detail`).
- */
-export function tookUnmerged(workItem: WorkItem): TakenWork | null {
-  return workItem.took && !mergedWorkItem(workItem) ? workItem.took : null;
 }
 
 /**
@@ -131,36 +108,6 @@ function branchLine(workItem: WorkItem, pane: AgentState | null): { says: "pull-
   if (pulled) return { says: "pull-request", ...pulled };
   const cleared = inspectionLine(workItem, pane);
   return cleared && { says: "inspection", ...cleared };
-}
-
-/** What a work item's request gives its line and its view (`batchWait`). */
-export interface BatchWait {
-  /** Whether the request is ready: each of its work items holds its batch, and a question of it stands open (`batch.ts#requestBatch`). While it is not, a work item of it is still being framed. */
-  ready: boolean;
-  /** How many questions of the work item's own batch stand open. */
-  open: number;
-}
-
-/**
- * What a work item's request gives its line, read from `workItems`, the
- * work items the window holds: where the work item is one of its request's
- * (`batch.ts#requestBatch`), the request ready and how many questions of
- * its own batch stand open, or the request not ready, while another of its
- * work items, or this one, holds no batch yet. Null for a work item of no
- * request, one that is archived, and one whose request is not ready and
- * holds no work item being framed, since every question of it is answered.
- * A work item whose chain stopped before its batch names a request of its
- * own from that stop on (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or from the next daemon's start
- * where its daemon ended during the stage, so it is read in that request,
- * which is not ready while it holds no batch.
- */
-export function batchWait(workItem: WorkItem, workItems: readonly WorkItem[]): BatchWait | null {
-  const request = workItem.request ?? null;
-  if (request === null) return null;
-  const batch = requestBatch(workItems, request);
-  if (!batch.workItems.some((member) => member.id === workItem.id)) return null;
-  if (batch.ready) return { ready: true, open: openInBatch(questionsOf(workItem)).length };
-  return batch.framing.length > 0 ? { ready: false, open: 0 } : null;
 }
 
 /**

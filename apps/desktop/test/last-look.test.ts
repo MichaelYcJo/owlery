@@ -9,7 +9,7 @@ import type { Chain, Inspection } from "../src/shared/protocol-chain";
 import type { Decision, Question, Unread } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { AskedQuestion, SessionInfo } from "../src/shared/protocol-sessions";
-import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
+import type { LineState, WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -388,6 +388,26 @@ describe("LastLook", () => {
     const readings = (workItems: WorkItem[]): unknown[] => workItems.map((item) => ("inspection" in item ? item.inspection : "none"));
     expect(readings(JSON.parse(readFileSync(file, "utf8")).workItems)).toEqual([CLEARED, LAPSED, null, "none"]);
     expect(readings(new LastLook(dir).get()!.workItems)).toEqual([CLEARED, LAPSED, null, "none"]);
+  });
+
+  it("reads a look a build before the line state wrote, whose work items lack it, without it, holds in a look recorded now each work item's line state as the lists carried it, with only a state's fields, and reads a look whose state is none as no look", () => {
+    const dir = runDir();
+    const file = join(dir, "last-look.json");
+    writeFileSync(file, JSON.stringify(LOOK));
+    const before = new LastLook(dir).get();
+    expect(before).toStrictEqual(LOOK);
+    expect(before?.workItems.map((item) => "state" in item)).toEqual([false]);
+    const waits: LineState = { is: "waiting", why: "pane", since: 1200 };
+    const asleep: LineState = { is: null, why: null, since: null };
+    new LastLook(dir).record(1234, [SESSION], [{ ...WORK_ITEM, state: { ...waits, extra: 1 } as LineState }, { ...WORK_ITEM, id: 2, state: asleep }, { ...WORK_ITEM, id: 3 }]);
+    // A work item the lists carried with no `state` is held without the field.
+    const states = (workItems: WorkItem[]): unknown[] => workItems.map((item) => ("state" in item ? item.state : "none"));
+    expect(states((JSON.parse(readFileSync(file, "utf8")) as Look).workItems)).toEqual([waits, asleep, "none"]);
+    expect(states(new LastLook(dir).get()!.workItems)).toEqual([waits, asleep, "none"]);
+    for (const state of ["waiting", null, { ...waits, is: "asleep" }, { ...waits, why: "seal" }, { ...waits, why: "toString" }, { ...waits, since: "1200" }]) {
+      writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state }] }));
+      expect(new LastLook(dir).get(), JSON.stringify(state)).toBeNull();
+    }
   });
 
   it("reads a look a build before the rename to IADD wrote, whose work items hold their reading under `seal`, as a look that says nothing of the inspection: the look is read, and its work items carry no inspection", () => {
