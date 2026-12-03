@@ -19,13 +19,13 @@ import { dirname, extname, resolve } from "node:path";
 import ts from "typescript";
 
 /** The extensions of a file whose imports the closure reads. */
-export const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"];
+const MODULE_EXTENSIONS =[".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"];
 
 /** The options TypeScript's resolver resolves a specifier under, as the app's `tsconfig.json` sets them, with JavaScript and JSON files resolved. */
 const OPTIONS = { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowJs: true, resolveJsonModule: true, allowImportingTsExtensions: true, noEmit: true };
 
 /** Whether `file`, an absolute path, is a module whose imports the closure reads. */
-export const isModule = (/** @type {string} */ file) => MODULE_EXTENSIONS.includes(extname(file)) && !file.endsWith(".d.ts") && !file.endsWith(".d.mts") && !file.endsWith(".d.cts");
+export const isModule = (/** @type {string} */ file) => MODULE_EXTENSIONS.includes(extname(file));
 
 /** Whether `specifier` names a file relative to its importer or by an absolute path, and not a package. */
 const isRelative = (/** @type {string} */ specifier) => specifier.startsWith(".") || specifier.startsWith("/");
@@ -38,7 +38,7 @@ function resolved(/** @type {string} */ specifier, /** @type {string} */ from) {
   if (!isRelative(specifier)) return null;
   const found = ts.resolveModuleName(specifier, from, OPTIONS, ts.sys).resolvedModule;
   const file = found?.resolvedFileName ?? resolve(dirname(from), specifier);
-  if (found?.isExternalLibraryImport || file.split(/[\\/]/).includes("node_modules")) return null;
+  if (file.split(/[\\/]/).includes("node_modules")) return null;
   return existsSync(file) && statSync(file).isFile() ? resolve(file) : null;
 }
 

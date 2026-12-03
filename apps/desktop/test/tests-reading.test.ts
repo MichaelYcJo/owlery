@@ -139,7 +139,7 @@ describe("the test files that read given paths", () => {
     expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["assets", "assets-old", "assets-old/x.txt", "assets/deep", "assets/deep/x.txt", "node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
   }, 60_000);
 
-  it("names a declared module's readers for a module its imports reach at any depth, a declared folder's readers for a path under it and not for a path beside it whose name opens with the folder's, and for a helper that declares a place each test file whose imports reach the helper and no other (S1, S2 and S3)", () => {
+  it("names a declared module's readers for a module its imports reach at any depth, and no declared file's that is no module, a declared folder's readers for a path under it and not for a path beside it whose name opens with the folder's, and for a helper that declares a place each test file whose imports reach the helper and no other (S1, S2 and S3)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));
     const files: Record<string, string> = {
@@ -149,6 +149,8 @@ describe("the test files that read given paths", () => {
       "pkg/scripts/lib/deep.mjs": "export const deep = 1;\n",
       "pkg/data/x.txt": "inside the folder\n",
       "pkg/data-old/x.txt": "beside the folder, under a name it opens\n",
+      // A declared file that is no module, whose text reads as an import.
+      "pkg/notes.txt": 'import "./scripts/lib/deep.mjs";\n',
       "pkg/test/helper.ts": "export const data = 1;\n",
       "pkg/test/a.test.ts": "export const a = 1;\n",
       "pkg/test/b.test.ts": "export const b = 1;\n",
@@ -160,7 +162,7 @@ describe("the test files that read given paths", () => {
     }
     const listing = (paths: string[]): string => {
       // b.test.ts runs the script by its path, and the helper holds the folder's path for the test files that import it.
-      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/scripts/run.mjs": ["pkg/test/b.test.ts"], "pkg/data": ["pkg/test/helper.ts"] }], within: {} });
+      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/scripts/run.mjs": ["pkg/test/b.test.ts"], "pkg/data": ["pkg/test/helper.ts"], "pkg/notes.txt": ["pkg/test/a.test.ts"] }], within: {} });
       const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write((await testsReading(${JSON.stringify(paths)}, ${given})).join("\\n"));\n`;
       const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
       expect(ran.status, ran.stderr).toBe(0);
