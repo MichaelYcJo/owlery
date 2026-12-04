@@ -9,12 +9,12 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
 import { STATE_TEXT_CHARS, cutText } from "../src/daemon/daemon-text";
-import { SETTLES, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
+import { SETTLES, followUpSettled, followUpStep, followUpsOf, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
 import type { Settled } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
-import { closedRecord, givenQuestions, givenSettlement, judges, round, roundRecord, settlementBlock } from "./chain-roles";
+import { closedRecord, givenQuestions, givenSettlement, judges, linedRecord, round, roundRecord, settlementBlock } from "./chain-roles";
 import { ROUNDS_CEILING, stepOwed, type Standing } from "../src/daemon/chain/step";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
@@ -55,7 +55,7 @@ describe("the settlement's prompt", () => {
       "",
       `- The work item's directory: \`${DIRECTORY}\``,
       `- The round records, the oldest first, each fix pass's answer in their close blocks: \`${DIRECTORY}/trail/rounds/round-5.md\`, \`${DIRECTORY}/trail/rounds/round-6.md\``,
-      `- The round's record: \`${DIRECTORY}/trail/rounds/round-6.md\`, whose open findings are 1 and 3`,
+      `- The round's record: \`${DIRECTORY}/trail/rounds/round-6.md\`, whose open findings you settle are 1 and 3`,
       `- The frame and the phase records, where they stand: \`${DIRECTORY}/frame/\`, \`${DIRECTORY}/trail/phases/\``,
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
@@ -83,7 +83,7 @@ describe("the settlement's prompt", () => {
     expect(past).toContain("\nsettles: <the finding's number> <defer>\n");
     expect(past).toContain("by the rule of your definition, as `defer`. Your answer");
     expect(past).toContain("\nOwlery's ledger holds no cost of this work item's stages.\n");
-    expect(past).toContain("/round-7.md`, whose open finding is 2\n");
+    expect(past).toContain("/round-7.md`, whose open finding you settle is 2\n");
     expect(past).not.toContain("decisions.md");
     expect(givenSettlement(past)).toEqual({ round: 7, open: [2], offered: ["defer"] });
     expect(settlementPrompt({ ...given, round: 3, why: "unconverged" }).shown).toContain("\nYou judged after round 3 that the review rounds are not converging, so the rounds end in your settlement of its open findings, before any fix pass.\n");
@@ -224,7 +224,7 @@ describe("what the daemon records of a settlement", () => {
 
 describe("the settlement of a round a hand resolution owes (#538 scenario 19, with #536's H3)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
   /** The round the order owes after round `at`, whose findings a settlement closed, with a merge of the base after it whose resolution changed `src/a.ts`. */
   const owed = (at: number): number => {
     const step = stepOwed({ ...NOTHING, rounds: [round(at, closedRecord(at, TARGET, { 1: "deferred decision 4" }))] });
@@ -244,5 +244,96 @@ describe("the settlement of a round a hand resolution owes (#538 scenario 19, wi
     expect(prompt).toContain("Round 7 comes after the ceiling of rounds, 6, and no round after it would read a fix or a rejection");
     for (const value of ["fix", "reject"]) expect(refused(() => settlementOf(settlementBlock(1, value, "Read."), [1], settlementOffers(past)))).toContain("this settlement offers `defer` alone");
     expect(refused(() => settlementOf(settlementBlock(1, "defer", "No policy settles it."), [1], settlementOffers(past)))).toBe("taken");
+  });
+});
+
+describe("the split of `must` from `should` in every settlement (#801 H3, H4)", () => {
+  /** A round record of round `at` whose findings are numbered as given, each `must` but those `should` names, which read `should`, and those `other` names, which read the word `could`. */
+  const graded = (at: number, findings: number[], should: number[], other: number[] = []): string => {
+    let text = linedRecord(HEADING(at), TARGET, findings, { should });
+    for (const finding of other) text = text.replace(`severity: must\nlocation: \`feature.txt:${String(finding)}\``, `severity: could\nlocation: \`feature.txt:${String(finding)}\``);
+    return text;
+  };
+
+  it("settles each open `should` `follow-up` and leaves a `must` and a finding of another severity word to the orchestrator, whatever ended the rounds (scenarios 10 and 11)", () => {
+    const findings = round(3, graded(3, [1, 2, 3, 4], [2, 4], [3])).findings;
+    expect(followUpsOf(findings, [1, 2, 3, 4])).toEqual([2, 4]);
+    // A `should` the record closes already is not open.
+    expect(followUpsOf(findings, [1, 3, 4])).toEqual([4]);
+    expect(followUpsOf(findings, [1, 3])).toEqual([]);
+    expect(followUpSettled([2, 4]).map(({ finding, settles }) => [finding, settles])).toEqual([
+      [2, "follow-up"],
+      [4, "follow-up"],
+    ]);
+    // Every reason a settlement is asked offers the orchestrator the values it offered before, and `follow-up` never.
+    for (const why of ["unconverged", "settled", "ceiling", "past"] as const) expect(settlementOffers(why), why).not.toContain("follow-up");
+    expect(SETTLES).not.toContain("follow-up");
+  });
+
+  it("names in the orchestrator's prompt the findings it settles alone, each `should` Owlery settled, and each chain at its third finding where Owlery decided that the rounds are not converging (scenario 8, H5)", () => {
+    const chains = [{ finding: 1, findings: ["round-1#1", "round-2#1", "round-3#1"], counts: 3 }];
+    const shown = settlementPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, rounds: [1, 2, 3], open: [1], followUp: [2], chains, why: "unconverged", ceiling: 6, cost: null, decisions: true }).shown;
+    expect(shown).toContain(`- The round's record: \`${DIRECTORY}/trail/rounds/round-3.md\`, whose open finding you settle is 1\n- Its open \`should\` finding, which Owlery settled \`follow-up\` itself, so you settle none of it: 2\n`);
+    expect(shown).toContain("\nOwlery counted the chains of findings after round 3, and an open finding stands at a chain's third finding: round-1#1, round-2#1, round-3#1. So the review rounds are not converging, and the rounds end in your settlement of its open findings, before any fix pass.\n");
+    expect(shown).toContain(" The same decision holds Owlery's `follow-up` of each `should`, which it closes `deferred decision <id>` too, and leaves the person one step that files a follow-up issue for each. Write no file");
+    expect(givenSettlement(shown)).toEqual({ round: 3, open: [1], offered: ["fix", "reject", "defer"] });
+    // The orchestrator's own `no` is said as before, and a prompt with no `should` names none.
+    const judged = settlementPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, rounds: [1, 2, 3], open: [1, 2], why: "unconverged", ceiling: 6, cost: null, decisions: true }).shown;
+    expect(judged).toContain("\nYou judged after round 3 that the review rounds are not converging,");
+    expect(judged).not.toContain("follow-up");
+    // At the ceiling the `should` findings are Owlery's too, and the reason is the ceiling's, whatever chains are given.
+    const ceiling = settlementPrompt({ round: 6, worktree: WORKTREE, directory: DIRECTORY, rounds: [6], open: [1], followUp: [2, 3], chains, why: "ceiling", ceiling: 6, cost: null, decisions: false }).shown;
+    expect(ceiling).toContain("\n- Its open `should` findings, which Owlery settled `follow-up` itself, so you settle none of them: 2 and 3\n");
+    expect(ceiling).toContain("\nRound 6 is the ceiling of rounds, 6,");
+    expect(ceiling).not.toContain("Owlery counted the chains");
+  });
+
+  it("refuses an answer that settles a finding `follow-up`, or settles a `should` the prompt did not name, naming the block (scenario 12)", () => {
+    const ALL = ["fix", "reject", "defer"] as const;
+    expect(refused(() => settlementOf(settlementBlock(1, "follow-up"), [1], ALL, [2]))).toBe("its answer settles finding 1 as `follow-up`, and Owlery alone settles a finding `follow-up`: each open `should`");
+    expect(refused(() => settlementOf(`${settlementBlock(1, "fix")}\n${settlementBlock(2, "fix")}`, [1], ALL, [2]))).toBe("its answer settles finding 2, a `should` that Owlery settled `follow-up` itself");
+    expect(refused(() => settlementOf(settlementBlock(1, "fix"), [1], ALL, [2]))).toBe("taken");
+  });
+
+  it("records the `follow-up` beside the orchestrator's values in one decision, reads it back, closes the finding to the decision, and names it on no heavy line (scenario 8, H3)", () => {
+    const settled: Settled[] = [{ finding: 1, settles: "fix", grounds: "The code says so." }, ...followUpSettled([2])];
+    expect(settlementDecided(3, settled)).toBe("Round 3's open findings are settled: round-3#1 fix and round-3#2 follow-up.");
+    expect(settlementGrounds(3, settled)).toBe("round-3#1: The code says so.; round-3#2: a `should`, which goes to a follow-up issue once the rounds stop fixing every finding; Owlery leaves the person the step that files it.");
+    expect(settlementHeavy(3, settled)).toBeNull();
+    expect(settlementHeavy(3, [...settled, { finding: 3, settles: "defer", grounds: "No policy settles it." }])).toBe("Finding round-3#3 stands open in the merged code unless the person acts on it: neither the code nor a policy settles it.");
+    const block = { id: 4, kind: "route" as const, decided: settlementDecided(3, settled), grounds: settlementGrounds(3, settled) };
+    expect(settlementsOf([block])).toEqual([{ id: 4, round: 3, settled }]);
+    const text = graded(3, [1, 2], [2]);
+    const read = readRoundRecord(withSettlementCloses(text, settled)(4));
+    expect(read.refusals).toEqual([]);
+    expect(read.findings.map(({ number, close }) => [number, close?.verdict ?? null, close?.home ?? null])).toEqual([
+      [1, null, null],
+      [2, "deferred", "decision 4"],
+    ]);
+    expect(settlementStands({ id: 4, round: 3, settled }, read.findings)).toBe(true);
+    expect(settlementStands({ id: 4, round: 3, settled }, round(3, text).findings)).toBe(false);
+  });
+
+  it("leaves one step that names each `follow-up` finding and gives how each issue is filed, and none where no finding goes to a follow-up issue (H4)", () => {
+    const findings = round(3, graded(3, [1, 2, 3], [2, 3])).findings;
+    const record = `${DIRECTORY}/trail/rounds/round-3.md`;
+    const step = followUpStep(3, [{ finding: 1, settles: "fix" }, ...followUpSettled([2, 3])], findings, record, "feature");
+    expect(step).toEqual({
+      does: "File one follow-up issue for each open `should` the settlement of round 3 sent to one: round-3#2 and round-3#3.",
+      how: `For each finding, file an issue in the repository from its section of \`${record}\` on the branch \`feature\`, which the issue names, with the finding's heading as its title: round-3#2, "### 2. The greeting of line 2 misses its full stop"; round-3#3, "### 3. The greeting of line 3 misses its full stop". Then mark this step taken.`,
+      grounds: 'Once the rounds stop fixing every finding, each open `should` goes to a follow-up issue, and filing an issue leaves the machine, which is the person\'s (docs/architecture.md, "Code runs the order, the orchestrator judges").',
+    });
+    expect(followUpStep(3, followUpSettled([2]), findings, record, "feature")?.how).toMatch(/^For the finding, /u);
+    expect(followUpStep(3, [{ finding: 1, settles: "defer" }], findings, record, "feature")).toBeNull();
+  });
+
+  it("reads a record an earlier build wrote, of `fix`, `reject` and `defer` alone, as it read it before (scenario 15)", () => {
+    const earlier: Settled[] = [
+      { finding: 1, settles: "fix", grounds: "Read." },
+      { finding: 2, settles: "defer", grounds: "Neither." },
+    ];
+    const block = { id: 2, kind: "route" as const, decided: "Round 2's open findings are settled: round-2#1 fix and round-2#2 defer.", grounds: "round-2#1: Read.; round-2#2: Neither." };
+    expect(settlementsOf([block])).toEqual([{ id: 2, round: 2, settled: earlier }]);
+    expect(followUpsOf(round(2, roundRecord(HEADING(2), TARGET, [1, 2])).findings, [1, 2])).toEqual([]);
   });
 });

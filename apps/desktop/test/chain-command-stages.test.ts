@@ -26,7 +26,7 @@ import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
-import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, proofs, roundRecord, runSection } from "./chain-roles";
+import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
 import { until } from "./chain-run";
 import { TODAY, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BRANCH, BUNDLE, type Owed, bundleCopy, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
@@ -259,6 +259,77 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const fork = git(on.repo, "merge-base", "HEAD", "main").trim();
     expect(prompt).toContain(`\nHeavy runs since \`${fork.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`feature.txt\`: its input changed in \`feature.txt\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
     expect(prompt).toContain("\nThe test files that read the paths changed outside the work item's directory since then, as `ls -d` lists them: `agentory/config.json`, `feature.txt`. List the paths your own change touches with the same command before you hand back.\n");
+  });
+
+  it("prints at `owed` for a fix pass each open finding at a chain's third finding as `chains`, and none below it, and names in the fix pass's prompt the open finding at a chain's second finding as the daemon's prompt does; `owed` commits nothing (acceptance rows 19, 20 and 21 of #801)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const passes: Owed[] = [];
+    for (const [round, line] of [[1, null], [2, "reopens: round-1#1"], [3, "reopens: round-2#1"]] as const) {
+      const owed = await on.said(["owed"]);
+      const given = givenRound(read(owed.prompt));
+      await on.said(["round", on.answer(`round-${String(round)}.md`, linedRecord(given.heading, given.target, [1], line === null ? {} : { lines: { 1: line } }))]);
+      const before = head(on.repo);
+      const pass = await on.said(["owed"]);
+      expect(head(on.repo)).toBe(before);
+      expect(status(on.repo)).toEqual([]);
+      passes.push(pass);
+      if (round === 3) break;
+      closesFixed(on.repo, round);
+      await on.said(["fix-pass", "--by", "the session"]);
+    }
+    expect(passes.map(({ step, round, open, chains }) => ({ step, round, open, chains }))).toEqual([
+      { step: "fix-pass", round: 1, open: [1], chains: [] },
+      { step: "fix-pass", round: 2, open: [1], chains: [] },
+      { step: "fix-pass", round: 3, open: [1], chains: [["round-1#1", "round-2#1", "round-3#1"]] },
+    ]);
+    expect(read(passes[0]?.prompt)).not.toContain("second finding");
+    expect(read(passes[1]?.prompt)).toContain("\n- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: from that round on, an open `must` is settled and each open `should` goes to a follow-up issue.\n  - finding 1, after `round-1#1`\n");
+    expect(read(passes[2]?.prompt)).not.toContain("second finding");
+  });
+
+  it("prints `chains` as an empty list at `owed` for a fix pass where no open finding stands at a chain's third finding: siblings of one round, a finding located in the records alone, a regression alone, and a reference no record holds (acceptance row 20 of #801)", async () => {
+    type Given = { heading: string; target: string };
+    const inRecords = (text: string): string => text.replace("location: `feature.txt:1`", `location: \`${DIRECTORY}/frame/plan.md:1\``);
+    const variants: Record<string, ((given: Given) => string)[]> = {
+      siblings: [(g) => linedRecord(g.heading, g.target, [1]), (g) => linedRecord(g.heading, g.target, [1, 2], { lines: { 1: "reopens: round-1#1", 2: "recurs: round-1#1" } })],
+      "in the records": [(g) => linedRecord(g.heading, g.target, [1]), (g) => inRecords(linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-1#1" } })), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-2#1" } })],
+      regression: [(g) => linedRecord(g.heading, g.target, [1]), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "regression: round-1#1" } }), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-2#1" } })],
+    };
+    for (const [name, rounds] of Object.entries(variants)) {
+      const on = await commandOn(cleanups, { world: greetWork });
+      await on.said(["start"]);
+      let pass: Owed = { step: "" };
+      for (const [index, record] of rounds.entries()) {
+        const round = index + 1;
+        const owed = await on.said(["owed"]);
+        if (owed.step === "round") await on.said(["round", on.answer(`round-${String(round)}.md`, record(givenRound(read(owed.prompt))))]);
+        else {
+          // A fix pass that touched the records alone owes the inspection and no round, so the round's record is committed outside the command's writer.
+          expect([name, owed.step]).toEqual(["in the records", "gate"]);
+          write(on.repo, recordOf(round), record({ heading: `# Review round ${String(round)}: 1795388700-greet`, target: `${head(on.repo)} against main` }));
+          commitAll(on.repo, `chore: record review round ${String(round)}`);
+        }
+        pass = await on.said(["owed"]);
+        if (round === rounds.length) break;
+        if (name === "in the records" && round === 2) {
+          write(on.repo, `${DIRECTORY}/frame/plan.md`, "The plan, corrected.\n");
+          closeFinding(on.repo, recordOf(2), 1, `fixed ${commitAll(on.repo, "docs: correct the plan")}`);
+        } else closesFixed(on.repo, round);
+        await on.said(["fix-pass", "--by", "the session"]);
+      }
+      expect([name, pass.step, pass.chains]).toEqual([name, "fix-pass", []]);
+    }
+    // A record committed outside the command's writer, whose `reopens:` line names a finding round 2's record does not hold: the run back ends there.
+    const on = await commandOn(cleanups, { world: greetWork });
+    await findingTo(on, 2);
+    closesFixed(on.repo, 2);
+    await on.said(["fix-pass", "--by", "the session"]);
+    const third = await on.said(["owed"]);
+    const given = givenRound(read(third.prompt));
+    write(on.repo, recordOf(3), linedRecord(given.heading, given.target, [1], { lines: { 1: "reopens: round-2#4" }, confirms: ["round-2#1"] }));
+    commitAll(on.repo, "chore: record review round 3");
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 3, open: [1], chains: [] });
   });
 
   it("records a fix pass's close blocks with the pass's session in the `IADD-Built-By` trailer, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for", async () => {

@@ -201,8 +201,12 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * for a round, a fix pass and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
  * work item's workflow names it and the model in force with its rung
- * (`handed`). Where the step is a fix pass the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
- * the ceiling and the open findings, and writes and commits nothing; the
+ * (`handed`). For the step `fix-pass` it also prints `chains`: each open
+ * finding of the round at a chain's third finding, as the chain's findings
+ * oldest first, each `round-<N>#<n>` and the open finding last
+ * (`Standing.atThird`), and none where none is, so a pane's session reads
+ * the count the daemon reads and judges `no` on any it names. Where the step is a fix pass the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
+ * the ceiling and the open findings, and no `chains`, and writes and commits nothing; the
  * same call with `--persons-word` naming that round hands the pass. Where the
  * rounds hold and the route takes no inspection, it prints the step
  * `reviewed` with the last round, which hands no stage. Where the routing
@@ -266,7 +270,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   }
   if (step.is === "fix-pass") {
     const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
-    return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
+    return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), chains: standing.atThird.map(({ findings }) => findings), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
   }
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
   const given = handed(context, workflow, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed);

@@ -1,12 +1,16 @@
-// The orchestrator's settlement of a round's open findings: why the order
-// asks it and which values it offers after which round, its prompt with
-// what the work item's stages have cost so far by the ledger, the reading
-// of its answer (`settlementOf`), and what the daemon records of it: one
+// The settlement of a round's open findings, where the rounds stop fixing
+// every finding: why the order asks it and which values it offers after
+// which round, the open `should` findings Owlery settles `follow-up` itself
+// (`followUpsOf`) and the step it leaves the person for their follow-up
+// issues (`followUpStep`), the orchestrator's prompt for the others with
+// what the work item's stages have cost so far by the ledger, the reading of
+// its answer (`settlementOf`), and what the daemon records of it: one
 // decision, read back by `settlementsOf`, and the close blocks of the
-// findings it rejects or defers (`withSettlementCloses`), which
-// `settlementStands` reads at the branch's head. The run of the stage and
-// its commit stand in `daemon-chain-run.ts#ChainRunSubject.runSettlement`.
-// It starts no process and reads no file.
+// findings it rejects, defers or sends to a follow-up issue
+// (`withSettlementCloses`), which `settlementStands` reads at the branch's
+// head. The run of the stage and its commit stand in
+// `daemon-chain-run.ts#ChainRunSubject.runSettlement`. It starts no process
+// and reads no file.
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import { STATE_TEXT_CHARS } from "../daemon-text";
 import { RECORD_FILE } from "../decision-record";
@@ -14,14 +18,34 @@ import type { DecisionBlock } from "../decision-record-text";
 import { ROUND_RECORD, SETTLEMENT_BLOCK, assemble, field } from "../record-blocks";
 import { type Finding, findingSections, readRoundRecord } from "../round-record";
 import { blocksOf } from "./answers";
+import { type FindingChain, chainsSaid } from "./finding-chains";
 import { costsOf } from "./judgments";
 import { type StagePrompt, openingLine } from "./prompts";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { ChainStop, listed, listedWords } from "./says";
 import type { Settled, Settlement, Settles } from "./step";
 
-/** The values a settlement offers after a round the rounds may still follow, in the order its prompt names them. */
+/** The values the orchestrator's settlement offers after a round the rounds may still follow, in the order its prompt names them. `follow-up` is none of them: Owlery alone writes it (`followUpsOf`). */
 export const SETTLES: readonly Settles[] = ["fix", "reject", "defer"];
+
+/** The value Owlery settles each open `should` with. */
+const FOLLOW_UP: Settles = "follow-up";
+
+/**
+ * The open findings of a round that Owlery settles `follow-up` itself: each
+ * of `open` whose `severity:` reads `should`, the lowest first. Each other
+ * open finding, a `must` or a finding whose severity reads another word, is
+ * the orchestrator's to settle. Once the rounds stop fixing every finding,
+ * an open `should` goes to a follow-up issue (issue #801).
+ */
+export function followUpsOf(findings: readonly Pick<Finding, "number" | "severity">[], open: readonly number[]): number[] {
+  return findings.filter(({ number, severity }) => severity === "should" && open.includes(number)).map(({ number }) => number).sort((a, b) => a - b);
+}
+
+/** Owlery's settlement of each open `should` of `followUp`, with its grounds, which the decision's `grounds:` line and the close block's `answer:` carry. */
+export function followUpSettled(followUp: readonly number[]): Settled[] {
+  return followUp.map((finding) => ({ finding, settles: FOLLOW_UP, grounds: "a `should`, which goes to a follow-up issue once the rounds stop fixing every finding; Owlery leaves the person the step that files it." }));
+}
 
 /**
  * Why the order asks the settlement after a round
@@ -49,9 +73,10 @@ function offeredWords(offered: readonly Settles[]): string {
   return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} or ${quoted[quoted.length - 1] ?? ""}`;
 }
 
-/** What the settlement's prompt says of why it is asked. */
-function whySays(why: SettlementWhy, round: number, ceiling: number): string {
+/** What the settlement's prompt says of why it is asked: where the rounds are not converging, the chains at their third finding where Owlery decided it (`chains`), and the orchestrator's judgment where none is given. */
+function whySays(why: SettlementWhy, round: number, ceiling: number, chains: readonly FindingChain[]): string {
   const after = `round ${String(round)}`;
+  if (why === "unconverged" && chains.length > 0) return `Owlery counted the chains of findings after ${after}, and ${chains.length === 1 ? "an open finding stands" : "open findings stand"} at a chain's third finding: ${chainsSaid(chains)}. So the review rounds are not converging, and the rounds end in your settlement of its open findings, before any fix pass.`;
   if (why === "unconverged") return `You judged after ${after} that the review rounds are not converging, so the rounds end in your settlement of its open findings, before any fix pass.`;
   if (why === "settled") return `A settlement stands after an earlier round, so each later round that leaves a finding open is settled, before any fix pass, and the judgment of convergence is not asked again.`;
   if (why === "ceiling") return `Round ${String(round)} is the ceiling of rounds, ${String(ceiling)}, so the rounds end in your settlement of its open findings: a fix or a rejection is read by one more round, which is settled with \`defer\` alone.`;
@@ -75,14 +100,19 @@ export function workItemCost(entries: readonly LedgerEntry[], repo: string, work
  * The prompt of the orchestrator's settlement of a round's open findings:
  * the round, the work item's worktree and directory, the path of every
  * round record, whose close blocks hold the fix passes' answers, the
- * round's record with its open findings, the folders of the frame and of
- * the phase records, the path of the record of decisions where one stands,
- * why the settlement is asked, what the work item's stages have cost so
- * far (`workItemCost`) or that the ledger holds none of them, the values it
- * offers, and the form of the answer, read by `settlementOf`. No line of it
- * opens with a number and a full stop, as a question of a ruling's does.
+ * round's record with the open findings it asks the orchestrator to settle,
+ * `open`, each open `should` Owlery settled `follow-up` itself where
+ * `followUp` names any, the folders of the frame and of the phase records,
+ * the path of the record of decisions where one stands, why the settlement
+ * is asked, with each chain at its third finding where Owlery decided that
+ * the rounds are not converging (`chains`), what the work item's stages
+ * have cost so far (`workItemCost`) or that the ledger holds none of them,
+ * the values it offers, and the form of the answer, read by `settlementOf`.
+ * No line of it opens with a number and a full stop, as a question of a
+ * ruling's does.
  */
-export function settlementPrompt(given: { round: number; worktree: string; directory: string; rounds: readonly number[]; open: readonly number[]; why: SettlementWhy; ceiling: number; cost: string | null; decisions: boolean }): StagePrompt {
+export function settlementPrompt(given: { round: number; worktree: string; directory: string; rounds: readonly number[]; open: readonly number[]; followUp?: readonly number[]; chains?: readonly FindingChain[]; why: SettlementWhy; ceiling: number; cost: string | null; decisions: boolean }): StagePrompt {
+  const followUp = given.followUp ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const offered = settlementOffers(given.why);
   const rounds = `${given.directory}/trail/rounds`;
@@ -91,11 +121,12 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
     "",
     `- The work item's directory: \`${given.directory}\``,
     `- The round records, the oldest first, each fix pass's answer in their close blocks: ${given.rounds.map((round) => `\`${rounds}/${roundFile(round)}\``).join(", ")}`,
-    `- The round's record: \`${rounds}/${roundFile(given.round)}\`, whose open ${given.open.length === 1 ? "finding is" : "findings are"} ${listed(given.open)}`,
+    `- The round's record: \`${rounds}/${roundFile(given.round)}\`, whose open ${given.open.length === 1 ? "finding you settle is" : "findings you settle are"} ${listed(given.open)}`,
+    ...(followUp.length === 0 ? [] : [`- Its open \`should\` ${followUp.length === 1 ? "finding" : "findings"}, which Owlery settled \`follow-up\` itself, so you settle none of ${followUp.length === 1 ? "it" : "them"}: ${listed(followUp)}`]),
     `- The frame and the phase records, where they stand: \`${given.directory}/${FRAME_FOLDER}/\`, \`${given.directory}/${PHASES_FOLDER}/\``,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    whySays(given.why, given.round, given.ceiling),
+    whySays(given.why, given.round, given.ceiling, given.chains ?? []),
     "",
     given.cost === null ? "Owlery's ledger holds no cost of this work item's stages." : `What this work item's stages have cost so far, by Owlery's ledger: ${given.cost}.`,
     "",
@@ -106,7 +137,7 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
     "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it>",
     "```",
     "",
-    "Owlery records your settlement as one decision made without asking, closes each rejected finding `rejected` and each deferred one `deferred decision <id>` in the round's record, shows the deferred ones to the person at the top of the pull request as a heavy decision, and gives the fix pass the findings left to fix with your grounds. Write no file and run no command: read the files of that worktree.",
+    `Owlery records your settlement as one decision made without asking, closes each rejected finding \`rejected\` and each deferred one \`deferred decision <id>\` in the round's record, shows the deferred ones to the person at the top of the pull request as a heavy decision, and gives the fix pass the findings left to fix with your grounds.${followUp.length === 0 ? "" : " The same decision holds Owlery's `follow-up` of each `should`, which it closes `deferred decision <id>` too, and leaves the person one step that files a follow-up issue for each."} Write no file and run no command: read the files of that worktree.`,
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -116,19 +147,23 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
  * The orchestrator's settlement of the open findings `open`, from its
  * answer's `settles:` blocks, the lowest finding first. It throws a
  * `ChainStop` where the reader refuses such a block, where a block settles
- * a finding as a value none of `SETTLES` or as one that is not among
- * `offered`, where two settle one finding, where one settles a finding that
- * is not among `open`, and where a finding of `open` is settled by none.
+ * a finding as `follow-up`, which Owlery alone writes, as a value none of
+ * `SETTLES` or as one that is not among `offered`, where two settle one
+ * finding, where one settles a `should` that Owlery settled `follow-up`
+ * itself (`followUp`), where one settles another finding that is not among
+ * `open`, and where a finding of `open` is settled by none.
  */
-export function settlementOf(answer: string, open: readonly number[], offered: readonly Settles[]): Settled[] {
+export function settlementOf(answer: string, open: readonly number[], offered: readonly Settles[], followUp: readonly number[] = []): Settled[] {
   const settled = new Map<number, Settled>();
   for (const block of blocksOf(answer, SETTLEMENT_BLOCK, "its settlement")) {
     const { finding: digits = "", settles: value = "" } = field(block, "settles:")?.groups ?? {};
     const finding = Number(digits);
+    if (value === FOLLOW_UP) throw new ChainStop(`its answer settles finding ${digits} as \`${value}\`, and Owlery alone settles a finding \`${FOLLOW_UP}\`: each open \`should\``);
     const settles = SETTLES.find((known) => known === value);
     if (settles === undefined) throw new ChainStop(`its answer settles finding ${digits} as \`${value}\`, and a finding is settled as ${offeredWords(SETTLES)}`);
     if (!offered.includes(settles)) throw new ChainStop(`its answer settles finding ${digits} as \`${value}\`, and this settlement offers ${offeredWords(offered)} alone`);
     if (settled.has(finding)) throw new ChainStop(`its answer settles finding ${digits} twice`);
+    if (followUp.includes(finding)) throw new ChainStop(`its answer settles finding ${digits}, a \`should\` that Owlery settled \`${FOLLOW_UP}\` itself`);
     if (!open.includes(finding)) throw new ChainStop(`its answer settles finding ${digits}, and the round leaves open ${open.length === 1 ? "finding" : "findings"} ${listed(open)} alone`);
     settled.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "" });
   }
@@ -161,7 +196,7 @@ export function settlementGrounds(round: number, settled: readonly Settled[]): s
   return settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ");
 }
 
-/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. */
+/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: the step of its follow-up issue holds a delegated merge (`followUpStep`). */
 export function settlementHeavy(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string | null {
   const deferred = settled.filter(({ settles }) => settles === "defer").map(({ finding }) => named(round, finding));
   if (deferred.length === 0) return null;
@@ -175,7 +210,7 @@ function decidedItems(round: number, list: string): Pick<Settled, "finding" | "s
   const items = and === -1 ? [list] : [...list.slice(0, and).split(", "), list.slice(and + " and ".length)];
   const read: Pick<Settled, "finding" | "settles">[] = [];
   for (const item of items) {
-    const said = /^round-([1-9][0-9]*)#([1-9][0-9]*) (fix|reject|defer)$/u.exec(item);
+    const said = /^round-([1-9][0-9]*)#([1-9][0-9]*) (fix|reject|defer|follow-up)$/u.exec(item);
     if (said === null || Number(said[1]) !== round) return null;
     read.push({ finding: Number(said[2]), settles: said[3] as Settles });
   }
@@ -201,7 +236,7 @@ function groundsOf(round: number, findings: readonly number[], grounds: string):
  * The settlements a record of decisions holds: each decision of the kind
  * `route` whose `decided:` line is in the shape `settlementDecided` writes,
  * each finding of its list named under the sentence's round with one of the
- * three values, with each finding's grounds read from its `grounds:` line,
+ * three values of `SETTLES` or `follow-up`, with each finding's grounds read from its `grounds:` line,
  * in the record's order. The order of the list is not read. A decision of
  * another sentence is none.
  */
@@ -217,16 +252,17 @@ export function settlementsOf(decisions: readonly Pick<DecisionBlock, "id" | "ki
   });
 }
 
-/** The verdict of the close block a settled finding takes, or null for one left to fix, which the fix pass closes. */
+/** The verdict of the close block a settled finding takes, or null for one left to fix, which the fix pass closes: a deferred finding and a `follow-up` one are both closed to the settlement's decision. */
 function verdictOf(settled: Pick<Settled, "settles">, id: number): string | null {
   if (settled.settles === "reject") return "rejected";
-  return settled.settles === "defer" ? `deferred decision ${String(id)}` : null;
+  return settled.settles === "defer" || settled.settles === FOLLOW_UP ? `deferred decision ${String(id)}` : null;
 }
 
 /**
  * Whether a settlement stands on the round's findings as a record holds
- * them: each finding it rejects is closed `rejected`, and each it defers is
- * closed `deferred decision <id>` with the settlement's id.
+ * them: each finding it rejects is closed `rejected`, and each it defers or
+ * sends to a follow-up issue is closed `deferred decision <id>` with the
+ * settlement's id.
  */
 export function settlementStands(settlement: Settlement, findings: readonly Pick<Finding, "number" | "close">[]): boolean {
   return settlement.settled.every((settled) => {
@@ -239,9 +275,9 @@ export function settlementStands(settlement: Settlement, findings: readonly Pick
 
 /**
  * The writer of a round record's text with a close block under each finding
- * the settlement `settled` rejects or defers, given the id of the
- * settlement's decision: at the end of the finding's section after its last
- * line that is not blank, `verdict: rejected` or
+ * the settlement `settled` rejects, defers or sends to a follow-up issue,
+ * given the id of the settlement's decision: at the end of the finding's
+ * section after its last line that is not blank, `verdict: rejected` or
  * `verdict: deferred decision <id>`, with `answer:` the finding's grounds.
  * A finding left to fix gains none. Each other line stays as it stood. It
  * throws a `ChainStop`, before it gives the writer and so before any
@@ -294,4 +330,27 @@ function closedAt(text: string, placed: readonly (Settled & { section: { first: 
   const [refused] = read.refusals;
   if (refused !== undefined) throw new ChainStop(`the reader refuses ${refused.line === 0 ? "" : `line ${String(refused.line)} of `}the round's record with the settlement's close blocks: ${refused.why}`);
   return written;
+}
+
+/**
+ * The step a settlement that names a `follow-up` finding leaves the person,
+ * since an action that leaves the machine is the person's and no code of
+ * Owlery writes an issue: what it does, naming each such finding of round
+ * `round` as `round-<N>#<n>`, how the person takes it, with each finding's
+ * heading, the path of the round's record from the worktree's top
+ * (`record`) and the branch, and why. Null where `settled` names no
+ * `follow-up` finding. A delegated merge waits until the person marks it
+ * taken, as for every step.
+ */
+export function followUpStep(round: number, settled: readonly Pick<Settled, "finding" | "settles">[], findings: readonly Pick<Finding, "number" | "heading">[], record: string, branch: string): { does: string; how: string; grounds: string } | null {
+  const followed = settled.filter(({ settles }) => settles === FOLLOW_UP).map(({ finding }) => finding);
+  if (followed.length === 0) return null;
+  const one = followed.length === 1;
+  const names = followed.map((finding) => named(round, finding));
+  const headings = followed.map((finding) => `${named(round, finding)}, ${JSON.stringify(findings.find(({ number }) => number === finding)?.heading ?? "")}`);
+  return {
+    does: `File one follow-up issue for each open \`should\` the settlement of round ${String(round)} sent to one: ${listedWords(names)}.`,
+    how: `For ${one ? "the finding" : "each finding"}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, with the finding's heading as its title: ${headings.join("; ")}. Then mark this step taken.`,
+    grounds: `Once the rounds stop fixing every finding, each open \`should\` goes to a follow-up issue, and filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges").`,
+  };
 }
