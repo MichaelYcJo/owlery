@@ -19,6 +19,7 @@ import { routeRows } from "../src/daemon/routing-declaration";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { RoleStage } from "../src/shared/protocol-roles";
+import { SKELETON_NAMES, SKELETONS, type SkeletonName } from "../src/shared/protocol-skeletons";
 import { builds, clean, crafterRouting, fixes, framedForBuild, givenInspection, judges, noted, planOf, roles, runSection } from "./chain-roles";
 import { writeAlone } from "./chain-command-run";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
@@ -310,8 +311,8 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
     };
 
     /** The work item at its base again, where the base's `main` holds the workflow `alone` and the key that names it, so the branch holds no build. */
-    const onBase = (a: { worktree: string; repo: string }): void => {
-      writeAlone(a.repo);
+    const onBase = (a: { worktree: string; repo: string }, skeleton?: SkeletonName): void => {
+      writeAlone(a.repo, skeleton);
       commitAll(a.repo, "chore: run the repository's work under the workflow alone");
       git(a.worktree, "reset", "--quiet", "--hard", "main");
     };
@@ -324,11 +325,11 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
         }),
       );
 
-    it("runs the frame, the build of each phase, the broad gate, the inspection and, where the routing sends the work to a pull request, the pull request stage, and no review round, fix pass or judgment, and the verdict block names a judge none of the builders, the model, the rules, the workflow and the inspector (acceptance rows 1 and 8, invariants 1 and 6)", async () => {
+    it.each(SKELETON_NAMES.filter((name) => SKELETONS[name].routes.includes("inspection")))("runs the frame, the build of each phase, the broad gate, the inspection and, where the routing sends the work to a pull request, the pull request stage, and no review round, fix pass or judgment, and the verdict block names a judge none of the builders, the model, the rules, the workflow and the inspector, under each skeleton of the table that holds the route \"Inspection only\": %s (acceptance rows 1 and 8, invariants 1 and 6)", async (skeleton) => {
       const { adapter, started } = aloneRoles();
       const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
       const a = workItems[0]!;
-      onBase(a);
+      onBase(a, skeleton);
       write(a.worktree, `${DIRECTORY}/routing.md`, aloneRouting(a, { ...INSPECTION, destination: "pull-request" }));
       commitAll(a.worktree, "chore: declare the work item's routing");
 
