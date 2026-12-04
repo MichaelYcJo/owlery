@@ -72,4 +72,4 @@ The branches below were read on 2026-12-04 after `git fetch origin`, each at the
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | The orchestrator read the frame at `b26fe545` against issue #700 (split item 4, the shared skills): 1 proposal: 1 agree with a change, 0 reject. The orchestrator took candidate 6 into scope, as cheap and inside this work's hold on the contract's numbering; the framer folded it at `278e691d` as *Scope* item 11 and acceptance row S11. No split. The target stays AgenticSeal 0.50.2: no `v0.50.3` tag at the frame. The leaving of `05be18c2` follows item 3's frame, and the phrase's change across the tree is issue #791. Of the other candidates: the first, second and third are issue #788, the fourth #789, the fifth #790. Phase 1 starts once #545's work item has merged into `release/v0.4.0`, and phase 2 once item 1's has. | The issue's *Done when* lines for the shared skills, against *Scope* and the commits of the range. | `docs/roadmap.md` *Releases and the tracker*; this repository's `CLAUDE.md` *Framing and research*; the owner's words of 2026-12-04 on porting the 0.50.1 and 0.50.2 refactor |
