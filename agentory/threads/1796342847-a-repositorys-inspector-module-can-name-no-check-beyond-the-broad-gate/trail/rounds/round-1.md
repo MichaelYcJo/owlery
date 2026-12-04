@@ -68,6 +68,11 @@ a case of `apps/desktop/test/view-facts.test.ts` or of the approval
 line's cases holds it.
 ```
 
+```iadd
+verdict: deferred #836
+answer: The orchestrator files the two places as #836 (milestone `workflows: a person's own, and shared`), which asks that the inbox line and the approval line name a check as the gate line does, with the rows of `docs/design.md`. The frame set the gate line alone (H6); naming the check in two more places needs a rule change this work item does not carry.
+```
+
 ## Confirmations
 
 What matched: H1, the form of `checks`, at `apps/desktop/src/daemon/workflow.ts#checksForm`. It holds every refusal of acceptance row 5. A refused module refuses at the first defect, which the `left to the build` row on refusal order leaves to the build. The Owl Chain's module refuses a second check at `workflow.ts#owlChainModule`. The `## Removes` rows are gone: no case pins the old sentence "this version runs one check". Read, and executed through `apps/desktop/test/workflow.test.ts` in the suite run below.
