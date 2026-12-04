@@ -253,8 +253,19 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.evaluate(`void document.getElementById("close-pane-dialog").dispatchEvent(new Event("close"))`);
     expect(await keyboardReport(app)).toMatch(/; the dialog's close event reached the page at -?\d+ ms from the press; /);
     await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane at the close event");
+    // A press of Escape counts as the press too, and a page with no trail says so.
     await command("W");
     await app.until(DIALOG_OPEN, "the dialog again, at Command+W");
+    await installKeyboardTrail(app, "close-pane-dialog");
+    expect(await keyboardReport(app)).toContain("; no press reached the page; ");
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
+    expect(await keyboardReport(app)).toContain("; a press reached the page; ");
+    await app.evaluate(`void (window.__keyboardTrail.stop(), delete window.__keyboardTrail)`);
+    expect(await keyboardReport(app)).toMatch(/^no keyboard trail stands in the page; window had focus at start: (?:true|false)$/);
+    await command("W");
+    await app.until(DIALOG_OPEN, "the dialog a third time");
     await app.click("#close-pane-confirm");
     await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
