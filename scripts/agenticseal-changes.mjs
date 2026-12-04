@@ -20,11 +20,11 @@
 // commits that are no merge, oldest first, from the text's paths at its
 // release, and follows each path through the renames git detects. A path a
 // commit removes with no rename is named with each path the same commit added
-// in its folder. A path a rename or a removal left is followed no further on
-// the line that left it: a later commit that changes the path is listed where
-// the file it changes is the text's, which a branch forked before kept or a
-// rename brought back, and not where the commit descends from another file
-// added or renamed there since, whatever the commits' dates. The added files
+// in its folder. A path a rename or a removal left is not followed on by the
+// rename or the removal alone: a later commit that changes the path is listed
+// where the file it changes is the text's, which a branch forked before kept,
+// a merge kept or a rename brought back, and not where the commit descends
+// from another file added or renamed there since, whatever the commits' dates. The added files
 // are the files under `agents/`, `skills/`, `docs/` and `templates/` at the release
 // given that the earliest recorded release did not hold, which no `from`
 // names and no walk reached by a rename, each with the oldest commit of the

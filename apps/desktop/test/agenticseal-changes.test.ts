@@ -11,7 +11,9 @@
 // one text, a file added that no text records, and a merge that changes a
 // text's path and adds a file in the merge alone, and a branch forked before
 // a rename and a removal whose commits, dated after them, change the paths
-// they left, the removed one after the main line put a file there again. The
+// they left, the removed one after the main line put a file there again, and
+// a removal the merge of that branch keeps, the main line changing the path
+// after the merge. The
 // main line also renames another file to a path a rename left, and adds
 // another file at the path the text was renamed from, removes it, and renames
 // the text back there. The tags `v1.3.0` and
@@ -63,6 +65,7 @@ const TAKEN = {
     "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.0" },
     "docs/forms/kept.md": { from: ["docs/forms/gone.md"], release: "1.0.0" },
     "skills/dropped.md": { from: ["skills/dropped.md"], release: "1.0.0" },
+    "skills/kept.md": { from: ["skills/kept.md"], release: "1.0.0" },
     "skills/two/SKILL.md": { from: ["skills/two/SKILL.md", "skills/two/extra.md"], release: "1.0.0" },
     "templates/later.md": { from: ["templates/later.md"], release: "1.3.0" },
   },
@@ -72,7 +75,7 @@ const TAKEN = {
 function built() {
   const made = temporaryRepository("agenticseal");
   const { base, repo } = made;
-  for (const path of ["agents/a.md", "agents/old.md", "agents/side.md", "docs/forms/gone.md", "skills/dropped.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md", "lib/rule.md", "lib/other.md"]) write(repo, path, body(path));
+  for (const path of ["agents/a.md", "agents/old.md", "agents/side.md", "docs/forms/gone.md", "skills/dropped.md", "skills/kept.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md", "lib/rule.md", "lib/other.md"]) write(repo, path, body(path));
   commitOn(repo, 1, "the base");
   git(repo, "tag", "v1.0.0");
   // A branch forked before the rename and the removal below, whose commits change the paths they left.
@@ -90,7 +93,7 @@ function built() {
   const after = commitOn(repo, 3, "new changes");
   git(repo, "checkout", "--quiet", "main");
   mergeOn(repo, 5, "skewed");
-  git(repo, "rm", "--quiet", "docs/forms/gone.md", "skills/dropped.md");
+  git(repo, "rm", "--quiet", "docs/forms/gone.md", "skills/dropped.md", "skills/kept.md");
   write(repo, "docs/forms/came.md", body("the form that came", 9));
   write(repo, "docs/elsewhere/x.md", body("a file in another folder", 9));
   // Another file at the path the rename above left.
@@ -111,6 +114,7 @@ function built() {
   write(repo, "agents/side.md", `${body("agents/side.md")}a rule fixed beside the rename\n`);
   const beside = commitOn(repo, 5, "side changes beside its rename");
   write(repo, "skills/dropped.md", `${body("skills/dropped.md")}a rule fixed beside the removal\n`);
+  write(repo, "skills/kept.md", `${body("skills/kept.md")}a rule fixed beside the removal the merge undoes\n`);
   const besideRemoval = commitOn(repo, 7, "dropped changes beside its removal");
   write(repo, "docs/forms/gone.md", `${body("docs/forms/gone.md")}a rule fixed after the name came back\n`);
   const besideReturn = commitOn(repo, 9, "gone changes beside its return");
@@ -121,6 +125,8 @@ function built() {
     // The conflict of a change to a file the main line removed.
   }
   git(repo, "rm", "--quiet", "skills/dropped.md");
+  // The merge keeps the branch's skills/kept.md, a path the main line removed.
+  git(repo, "add", "skills/kept.md");
   // The main line's files stand at the paths that came back, and not the branch's.
   git(repo, "checkout", "--quiet", "--ours", "--", "docs/forms/gone.md", "agents/side.md");
   commitOn(repo, 8, "parallel merges");
@@ -138,6 +144,7 @@ function built() {
   write(repo, "docs/forms/gone.md", body("a form of the old name, changed"));
   write(repo, "agents/side.md", body("lib/other.md, changed"));
   write(repo, "agents/old.md", body("agents/old.md, changed back"));
+  write(repo, "skills/kept.md", body("skills/kept.md, changed after the merge kept it"));
   const later = commitOn(repo, 10, "a later template");
   execFileSync("git", ["merge", "--quiet", "--no-ff", "--no-commit", "side"], { cwd: repo, stdio: "pipe" });
   write(repo, "agents/a.md", body("agents/a.md, changed in the merge"));
@@ -243,6 +250,15 @@ function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
     // A commit of a branch forked before the removal, changing the removed path, follows it.
     `- \`${hashes.besideRemoval}\` 2026-01-07, \`skills/dropped.md\` changed: dropped changes beside its removal`,
     "",
+    "## skills/kept.md",
+    "",
+    "Weighed up to 1.0.0, from `skills/kept.md`.",
+    "",
+    `- \`${hashes.removed}\` 2026-01-06, \`skills/kept.md\` removed, with no file added in its folder: gone goes`,
+    `- \`${hashes.besideRemoval}\` 2026-01-07, \`skills/kept.md\` changed: dropped changes beside its removal`,
+    // A removed path that a merge keeps, changed later on the main line, is a change of the text (S7).
+    `- \`${hashes.later}\` 2026-01-10, \`skills/kept.md\` changed: a later template`,
+    "",
     "## skills/two/SKILL.md",
     "",
     "Weighed up to 1.0.0, from `skills/two/SKILL.md` and `skills/two/extra.md`.",
@@ -286,10 +302,10 @@ describe("the list of the changes the taken texts have not weighed", () => {
     const ran = changes(copy.top, ["--repo", copy.repo, "--to", "1.0.0"], copy.top);
     expect([ran.status, ran.stderr]).toEqual([0, ""]);
     const sections = ran.stdout.split("\n## ").slice(1);
-    expect(sections).toHaveLength(9);
+    expect(sections).toHaveLength(10);
     // A split at each heading's line end leaves each section ending at its last line's.
-    for (const section of sections.slice(0, 8)) expect(section, section).toMatch(/\n\nNothing to weigh up to 1\.0\.0\.\n$/u);
-    expect(sections[8]).toMatch(/^Files AgenticSeal added that no taken text records\n\n[^\n]+\n\nNone stands\.\n$/u);
+    for (const section of sections.slice(0, 9)) expect(section, section).toMatch(/\n\nNothing to weigh up to 1\.0\.0\.\n$/u);
+    expect(sections[9]).toMatch(/^Files AgenticSeal added that no taken text records\n\n[^\n]+\n\nNone stands\.\n$/u);
     // A --to before the earliest recorded release names no file that release lacks and --to holds.
     write(copy.top, RECORD, JSON.stringify({ taken: { "agents/a.md": { from: ["agents/a.md"], release: "1.2.0" } }, own: [] }));
     const before = changes(copy.top, ["--repo", copy.repo, "--to", "1.0.0"], copy.top);
