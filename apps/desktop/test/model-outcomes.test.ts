@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ModelOutcome, ModelOutcomes, OUTCOMES_FILE, clearedOf, outcomeOf } from "../src/daemon/model-outcomes";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
-import type { RoleStage } from "../src/shared/protocol-roles";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -26,7 +25,7 @@ function runFolder(): string {
 const PROOFER = { role: "proofer", stage: "round" } as const;
 const place = { workItemId: 3, repo: "/repos/owlery", branch: "feat/x" };
 /** An entry of a work item's stage on `model`. */
-const ran = (workItemId: number, pair: RoleStage | null, round: number, model: string | null): LedgerEntry => ({
+const ran = (workItemId: number, pair: LedgerEntry["stage"], round: number, model: string | null): LedgerEntry => ({
   workItemId,
   repo: "/repos/owlery",
   branch: "feat/x",
@@ -57,7 +56,7 @@ describe("the line a work item that cleared gets", () => {
   });
 
   it("holds none where the work item has no round entry: another work item's, another stage's, the gate's and one that names no stage are no round of it (A work item with no round)", () => {
-    const fix: RoleStage = { role: "crafter", stage: "fix-pass" };
+    const fix = { role: "crafter", stage: "fix-pass" } as const;
     expect(outcomeOf(place, "abc", [ran(4, PROOFER, 1, "opus"), ran(3, fix, 1, "opus"), ran(3, { role: null, stage: "gate" }, 1, null), ran(3, null, 1, "opus")], 1)).toBeNull();
     expect(outcomeOf(place, "abc", [], 1)).toBeNull();
   });
