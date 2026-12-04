@@ -16,6 +16,7 @@ import { chosenModels, routeRows } from "./routing-declaration";
 import { type Stage, type Workflow, holdsStage, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
 import { fileAt } from "./commit-reads";
+import { type ClearedPart, type ModelOutcome, clearedOf } from "./model-outcomes";
 
 /** The items of a list as a sentence names them: joined by commas, the last by `last`. */
 export function listed(items: readonly string[], last: "and" | "or"): string {
@@ -149,6 +150,8 @@ export interface ModelLine {
   workItems?: number;
   /** The mean of their highest round, to two places, or null where no work item is counted. */
   meanRounds?: number | null;
+  /** What the work items that cleared with every round on the model took (`model-outcomes.ts#clearedOf`), on a line of the round whose model some cleared work item's newest line names. */
+  cleared?: ClearedPart;
 }
 
 /** A number to the places given. */
@@ -162,9 +165,13 @@ const placed = (value: number, places: number): number => Math.round(value * 10 
  * line counts. An entry of the broad gate, and one that names no stage, is
  * no stage's. For the round, a work item counts for a model where every one
  * of its round entries names it, and its highest round is the highest round
- * of a chain's stage its entries name.
+ * of a chain's stage its entries name. `outcomes` are the lines of the
+ * work items that cleared (`model-outcomes.ts`): a line of the round whose
+ * model a work item's newest line names carries what those took, as
+ * `cleared`.
  */
-export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLine[]; unnamed: number } {
+export function modelRecord(entries: readonly LedgerEntry[], outcomes: readonly ModelOutcome[] = []): { record: ModelLine[]; unnamed: number } {
+  const cleared = clearedOf(outcomes);
   const staged = entries.flatMap((entry) => (entry.stage !== null && entry.stage.role !== null && isStageName(entry.stage.stage) ? [{ entry, stage: entry.stage.stage }] : []));
   const unnamed = staged.filter(({ entry }) => (entry.model ?? null) === null).length;
   const record = ROLE_STAGES.flatMap(({ stage }) => {
@@ -185,7 +192,8 @@ export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLin
       const highest = [...new Set(ran.map(({ workItemId }) => workItemId))]
         .filter((workItemId) => ofStage.every((entry) => entry.workItemId !== workItemId || entry.model === model))
         .map((workItemId) => Math.max(0, ...ofStage.flatMap((entry) => (entry.workItemId === workItemId && entry.chain !== null ? [entry.chain.round] : []))));
-      return { ...line, workItems: highest.length, meanRounds: highest.length === 0 ? null : placed(highest.reduce((sum, round) => sum + round, 0) / highest.length, 2) };
+      const took = cleared.get(model);
+      return { ...line, workItems: highest.length, meanRounds: highest.length === 0 ? null : placed(highest.reduce((sum, round) => sum + round, 0) / highest.length, 2), ...(took === undefined ? {} : { cleared: took }) };
     });
   });
   return { record, unnamed };
@@ -201,11 +209,13 @@ export interface RouteModels {
 /** A cost in US dollars, as a line of the record says it. */
 const dollars = (value: number): string => `$${value.toFixed(2)}`;
 
-/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost, and for the round, the work items that ran every round on the model and their mean rounds. */
+/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost, and for the round, the work items that ran every round on the model and their mean rounds, and where some cleared, how many cleared, their mean rounds and how many took more than that mean. */
 export function recordSays(line: ModelLine): string {
   const runs = `${String(line.runs)} ${line.runs === 1 ? "run" : "runs"}, ${String(line.stopped)} failed or stopped`;
   const cost = line.meanCostUsd === null ? "no cost reported" : `a mean cost of ${dollars(line.meanCostUsd)}${line.converted ? ", converted at API prices" : ""}`;
   const counted = line.workItems ?? 0;
   const rounds = line.stage !== "round" ? "" : counted === 0 || line.meanRounds === undefined || line.meanRounds === null ? "; no work item ran every round on it" : `; ${String(counted)} ${counted === 1 ? "work item" : "work items"} ran every round on it, ${String(line.meanRounds)} rounds on average`;
-  return `\`${line.stage}\` on \`${line.model}\`: ${runs}, ${cost}${rounds}`;
+  const { cleared } = line;
+  const clears = cleared === undefined ? "" : `; ${String(cleared.workItems)} ${cleared.workItems === 1 ? "work item" : "work items"} cleared with every round on it, ${String(cleared.meanRounds)} rounds on average, ${String(cleared.above)} of them above that mean`;
+  return `\`${line.stage}\` on \`${line.model}\`: ${runs}, ${cost}${rounds}${clears}`;
 }

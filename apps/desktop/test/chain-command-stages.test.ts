@@ -6,7 +6,7 @@
 // `body`, and what each tells the daemon on its turn socket. Each case calls
 // the subcommands in a temporary repository, in the case's own process, and
 // reads the commits they made. No case starts an agent or reaches a remote.
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -457,13 +457,15 @@ describe("the chain command", { timeout: 60_000 }, () => {
   it("tells the daemon on the turn socket the stage `owed` hands, with the pane's id, its kind and its round, and that the stage ended once `round`, `fix-pass` or `inspect` recorded the role's answer or `owed` handed no stage; a refused call tells nothing (issue #223)", async () => {
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_PANE_ID: "7" } });
     const { told, count } = await stagesTold(on);
-    const stage = (kind: string, round: number): StageLine => ({ is: "stage", folder: on.repo, pane: 7, kind, round }) as StageLine;
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet", inspection: "haiku" }));
+    // The line carries the model `owed` printed for the stage, which the case reads from what `owed` printed.
+    const stage = (kind: string, round: number) => (said: Owed): StageLine => ({ is: "stage", folder: on.repo, pane: 7, kind, round, model: said.model ?? null }) as StageLine;
     const ended: StageLine = { is: "stage-ended", folder: on.repo };
     const lines: StageLine[] = [];
     /** Runs a subcommand, and waits until the daemon has read the line it tells, or none. */
-    const step = async (args: string[], line: StageLine | null): Promise<Owed> => {
+    const step = async (args: string[], line: StageLine | ((said: Owed) => StageLine) | null): Promise<Owed> => {
       const said = await on.said(args);
-      if (line !== null) lines.push(line);
+      if (line !== null) lines.push(typeof line === "function" ? line(said) : line);
       await count(lines.length);
       return said;
     };
@@ -488,6 +490,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     // A refused call told nothing, so the daemon read each line the calls told and no other.
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(told).toEqual(lines);
+    // Each stage line names the model `owed` printed for its stage: the workflow's for a round, and the person's default for the fix pass and the inspection.
+    expect(told.filter((line) => line.is === "stage").map((line) => (line as Extract<StageLine, { is: "stage" }>).model)).toEqual(["opus", "sonnet", "opus", "haiku"]);
   });
 
   it("tells no stage where `OWLERY_PANE_ID` holds no whole number, and still tells that the stage ended, and an `owed` the ceiling of rounds stops tells that it ended (issue #223)", async () => {
@@ -722,6 +726,19 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(git(on.repo, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("\nrecommends: inspection haiku: One file's greeting changes, and the record holds no run.\n");
     const record = git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
     expect(record).toContain('\nquestion: 2\nasks: Which model does "Inspection" run on?\ngrounds: One file\'s greeting changes, and the record holds no run.\nby: orchestrator\nasked: batch\nsets: model inspection\noption: `Fable`\noption: `Opus`\noption: `Sonnet`\noption: `Haiku` The orchestrator\'s recommendation for this work item.\ndefault: `Haiku`\nstate: open\n');
+  });
+
+  it("gives the judgment of the route the record of the models with what the repository's cleared work items took, from the run folder's ledger and its record of the work items that cleared (issue #420)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const repo = realpathSync(on.repo);
+    const entry = (round: number) => ({ workItemId: 90, repo, branch: "owlery/earlier", stage: { role: "proofer", stage: "round" }, chain: { kind: "round", round }, startedAt: 1, endedAt: 2, state: "finished", stopped: null, usage: null, account: null, model: "sonnet", head: null, session: null, given: null });
+    writeFileSync(join(on.runDir, "ledger.jsonl"), [entry(1), entry(2), entry(3)].map((each) => `${JSON.stringify(each)}\n`).join(""));
+    writeFileSync(join(on.runDir, "model-outcomes.jsonl"), `${JSON.stringify({ workItemId: 90, repo, branch: "owlery/earlier", commit: "c1", at: 3, rounds: 3, model: "sonnet" })}\n`);
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));
+    write(on.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
+    commitAll(on.repo, "chore: declare the routing of the work item made from issue #7, and record the issue");
+    const prompt = read((await on.said<{ prompt: string }>(["owed"])).prompt);
+    expect(prompt).toContain("\n- `round` on `sonnet`: 3 runs, 0 failed or stopped, no cost reported; 1 work item ran every round on it, 3 rounds on average; 1 work item cleared with every round on it, 3 rounds on average, 0 of them above that mean\n");
   });
 
   it("commits a judgment of direct on a built branch with the step of the person's look in the same commit, and `owed` then prints `reviewed` with no round; a judgment of the review alone commits its two rows and no record, and `owed` then prints round 1", async () => {

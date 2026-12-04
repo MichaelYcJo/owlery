@@ -5,7 +5,8 @@
 // several issues, and the judgment of a route right after a creation. Every
 // daemon runs on the fake adapter, on a temporary repository, and no case
 // starts an agent.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
@@ -279,6 +280,27 @@ describe("a work item made from an issue", () => {
     expect(ended?.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["route", 0, "finished"]]);
     // The judgment's commit wrote the route question, so the chain parks on it though the branch holds a build.
     expect([ended?.state, ended?.says]).toEqual(["parked", "The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen."]);
+  });
+
+  it("gives the judgment of the route, from a creation from an issue, the record of the models with what the repository's cleared work items took, read from the ledger and the record of the work items that cleared in the daemon's run folder (issue #420)", async () => {
+    const prompts: string[] = [];
+    const orchestrator = (prompt: string): string => {
+      if (!prompt.startsWith("The judgment of the route")) return judges(prompt);
+      prompts.push(prompt);
+      return "```iadd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n";
+    };
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-run-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const { repo, c } = await picking(true, { runDir, roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
+    // Work item 90 ran two rounds on Sonnet and cleared; the entries and the line name the repository as its main checkout's folder.
+    const entry = (round: number) => ({ workItemId: 90, repo, branch: "owlery/earlier", stage: { role: "proofer", stage: "round" }, chain: { kind: "round", round }, startedAt: 1, endedAt: 2, state: "finished", stopped: null, usage: null, account: null, model: "sonnet", head: null, session: null, given: null });
+    writeFileSync(join(runDir, "ledger.jsonl"), [entry(1), entry(2)].map((each) => `${JSON.stringify(each)}\n`).join(""));
+    writeFileSync(join(runDir, "model-outcomes.jsonl"), `${JSON.stringify({ workItemId: 90, repo, branch: "owlery/earlier", commit: "c1", at: 3, rounds: 2, model: "sonnet" })}\n`);
+    c.send(create(repo, 1, { title: "Judged at its creation", route: { route: "left", destination: "pull-request" } }));
+    await c.message("workItemCreated", (m) => m.requestId === 1);
+    await c.message("inbox", (m) => m.workItems.some((item) => item.chain?.state === "parked"));
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("- `round` on `sonnet`: 2 runs, 0 failed or stopped, no cost reported; 1 work item ran every round on it, 2 rounds on average; 1 work item cleared with every round on it, 2 rounds on average, 0 of them above that mean\n");
   });
 
   it("runs no stage after a creation from an issue left to the orchestrator on a picked branch whose own routing holds no `route` block, and rests saying that no judgment is owed", async () => {
