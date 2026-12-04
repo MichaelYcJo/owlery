@@ -14,6 +14,7 @@
 // whose `inspector` names a module of its own is adopted with that module,
 // from the same commit, in the same commit.
 import { createHash } from "node:crypto";
+import { posix } from "node:path";
 import type { AdoptionFile, CopyState, OwnShared, SharedKind, SharedListed, SharedRead, StatedSource } from "../shared/protocol-adoption";
 import { copyText, statedSource } from "./copy-source";
 import { inspectorFileOf, inspectorFolderOf, moduleNamedIn, repositoryModuleOf, repositoryModules } from "./inspector-repository";
@@ -110,21 +111,35 @@ function readOf(kind: SharedKind, name: string, held: ReadonlyMap<string, Held>,
 
 /**
  * How the checkout's commit holds the name: `free` where it holds nothing
- * at its file or under its folder, `copy` where its file is a copy that
- * names `address`, and otherwise the path that holds it, its file where the
- * commit holds one and the first path under its folder where it does not.
+ * at its file, under its folder, at its folder or at a folder above it;
+ * `copy` where its file is a copy that names `address`; and otherwise the
+ * path that holds it, with how. A write, a read and a change of mode each
+ * follow a link, so the commit of a copy would reach through one to a file
+ * outside the copy: `folder` is the copy's folder, or a folder above it,
+ * held as no folder, a link among them; `plain` is the first path of its
+ * file and its folder held as no plain file, a link or a submodule among
+ * them; and `other` is its file where the commit holds one that is no copy
+ * of this source, or the first path under its folder where it holds none.
  */
-function heldAs(checkout: Tree, kind: SharedKind, name: string, address: string): "free" | "copy" | { path: string } {
+function heldAs(checkout: Tree, kind: SharedKind, name: string, address: string): "free" | "copy" | { path: string; as: "folder" | "plain" | "other" } {
+  // A tree has no entry of a folder, so an entry at the folder's path or above it is a file, a link or a submodule.
+  for (let above = folderOf(kind, name); above !== "."; above = posix.dirname(above)) if (checkout.has(above)) return { path: above, as: "folder" };
   const paths = pathsOf(checkout, kind, name);
+  const unplain = paths.find((path) => !PLAIN_MODES.includes(checkout.get(path)?.mode ?? ""));
+  if (unplain !== undefined) return { path: unplain, as: "plain" };
   if (paths.length === 0) return "free";
   const file = checkout.get(fileOf(kind, name));
-  const stated = file !== undefined && PLAIN_MODES.includes(file.mode) && file.content !== null ? statedSource(file.content.toString("utf8")) : null;
+  const stated = file !== undefined && file.content !== null ? statedSource(file.content.toString("utf8")) : null;
   if (stated !== null && "source" in stated && stated.source.repository === address) return "copy";
-  return { path: file === undefined ? (paths[0] ?? fileOf(kind, name)) : fileOf(kind, name) };
+  return { path: file === undefined ? (paths[0] ?? fileOf(kind, name)) : fileOf(kind, name), as: "other" };
 }
 
-/** The sentence that refuses the name where the checkout's commit holds `path` of it other than as a copy of this source. */
-const heldSays = (kind: SharedKind, name: string, path: string): string => `This repository's commit holds ${path}, which is no copy of this source, so the ${kindSaid(kind)} ${name} is not adopted over it. Rename or remove it in a commit, and read the source again.`;
+/** The sentence that refuses the name where the checkout's commit holds `path` of it as `heldAs` names it: as no folder, as no plain file, or other than as a copy of this source. */
+function heldSays(kind: SharedKind, name: string, { path, as }: { path: string; as: "folder" | "plain" | "other" }): string {
+  if (as === "folder") return `This repository's commit holds \`${path}\` as no folder, a link among them, where the copy of the ${kindSaid(kind)} \`${name}\` writes into a folder, so it is not adopted: a write would follow a link to wherever it leads. Remove it in a commit, and read the source again.`;
+  if (as === "plain") return `This repository's commit holds \`${path}\` as no plain file, a link or a submodule among them, so the ${kindSaid(kind)} \`${name}\` is not adopted over it: a copy is written as plain files, and a write would follow a link to wherever it leads. Remove it in a commit, and read the source again.`;
+  return `This repository's commit holds ${path}, which is no copy of this source, so the ${kindSaid(kind)} ${name} is not adopted over it. Rename or remove it in a commit, and read the source again.`;
+}
 
 /** One name a source holds, as `listingOf` reads it, with the files its adoption writes where it offers one. */
 interface Reading {
@@ -151,8 +166,8 @@ function readName(source: Tree, checkout: Tree, kind: SharedKind, name: string, 
   if (refused !== null) return { listed: listed(read, refused, null, module), copy: new Map() };
   const held = heldAs(checkout, kind, name, stated.repository);
   const heldModule = module === null ? "free" : heldAs(checkout, "inspector", module, stated.repository);
-  if (typeof held === "object") return { listed: listed(read, heldSays(kind, name, held.path), null, module), copy: new Map() };
-  if (typeof heldModule === "object" && module !== null) return { listed: listed(read, heldSays("inspector", module, heldModule.path), null, module), copy: new Map() };
+  if (typeof held === "object") return { listed: listed(read, heldSays(kind, name, held), null, module), copy: new Map() };
+  if (typeof heldModule === "object" && module !== null) return { listed: listed(read, heldSays("inspector", module, heldModule), null, module), copy: new Map() };
   if ("refused" in loaded) return { listed: listed(null, loaded.refused, null, module), copy: new Map() };
   return { listed: listed(read, null, held === "copy" ? "update" : "adopt", module), copy };
 }
@@ -163,9 +178,10 @@ function readName(source: Tree, checkout: Tree, kind: SharedKind, name: string, 
  * what the loaders read of each as its copy would stand, with the bundle at
  * `bundleDir`, and the sentence of the first refusal that holds: a file of
  * the name past the bounds, a workflow's module the source does not hold or
- * holds past the bounds, a path of the name or of its module that the
- * checkout's commit holds other than as a copy of this source, and the
- * loaders' sentence. A name the checkout holds as a copy of this source
+ * holds past the bounds, the folder of the name or of its module, or a
+ * folder above it, that the checkout's commit holds as no folder, a path of
+ * either that it holds as no plain file, a link among them, or other than
+ * as a copy of this source, and the loaders' sentence. A name the checkout holds as a copy of this source
  * offers its update.
  */
 export function listingOf(source: Tree, checkout: Tree, stated: StatedSource, bundleDir: string): SharedListed[] {

@@ -8,7 +8,7 @@
 // the fake adapter with the role bundle, on a repository and a source
 // repository the case makes, the source read at its `file://` address, and
 // no case starts an agent.
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { type Server, type Socket, createServer } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -186,6 +186,53 @@ describe("the shared workflows of a repository", () => {
     git(repo, "checkout", "--quiet", "--", GUIDE);
     git(repo, "checkout", "--quiet", "--detach");
     expect((await planned(c, 8, source.address, "inspector", "m")).blocked).toBe("No branch is checked out in this repository, so the commit has no branch to land on. Check a branch out and read the plan again.");
+  });
+
+  it("writes, reads and changes the mode of nothing through a link: refuses the plan and the commit where the checkout's commit holds a link under the copy's folder or at it, and the commit where the working tree holds one above a path, with the outside folder unchanged", async () => {
+    const elsewhere = temporaryRepository("elsewhere");
+    cleanups.push(elsewhere.remove);
+    const outside = join(elsewhere.base, "outside");
+    mkdirSync(outside);
+    writeFileSync(join(outside, "target.txt"), "outside original\n");
+    const source = sharedSource();
+    const { c, repo } = await kept();
+    // A copy, then a commit that holds a link to a file outside in place of its guide, then a newer guide in the source.
+    const first = await planned(c, 2, source.address, "inspector", "m");
+    c.send({ type: "adopt", requestId: 3, id: 1, address: source.address, kind: "inspector", name: "m", stamp: first.stamp });
+    await c.message("done", (m) => m.requestId === 3);
+    rmSync(join(repo, GUIDE));
+    symlinkSync(join(outside, "target.txt"), join(repo, GUIDE));
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "a link in the copy's folder");
+    commit(source.repo, { [GUIDE]: "# Guide of m, newer\n" }, "a newer guide");
+    const update = await planned(c, 4, source.address, "inspector", "m");
+    expect(update).toMatchObject({ files: [], blocked: `This repository's commit holds \`${GUIDE}\` as no plain file, a link or a submodule among them, so the inspector module \`m\` is not adopted over it: a copy is written as plain files, and a write would follow a link to wherever it leads. Remove it in a commit, and read the source again.` });
+    c.send({ type: "adopt", requestId: 5, id: 1, address: source.address, kind: "inspector", name: "m", stamp: update.stamp });
+    expect(await c.message("error", (m) => m.requestId === 5)).toMatchObject({ message: update.blocked });
+    expect(readFileSync(join(outside, "target.txt"), "utf8")).toBe("outside original\n");
+    // A commit that holds the copy's folder as a link to a folder outside, and no copy.
+    git(repo, "rm", "--quiet", "-r", "agentory/inspectors");
+    mkdirSync(join(repo, "agentory/inspectors"), { recursive: true });
+    symlinkSync(outside, join(repo, "agentory/inspectors/m"));
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "a link at the module's folder");
+    const linked = await planned(c, 6, source.address, "inspector", "m");
+    expect(linked).toMatchObject({ files: [], blocked: "This repository's commit holds `agentory/inspectors/m` as no folder, a link among them, where the copy of the inspector module `m` writes into a folder, so it is not adopted: a write would follow a link to wherever it leads. Remove it in a commit, and read the source again." });
+    c.send({ type: "adopt", requestId: 7, id: 1, address: source.address, kind: "inspector", name: "m", stamp: linked.stamp });
+    expect(await c.message("error", (m) => m.requestId === 7)).toMatchObject({ message: linked.blocked });
+    // The same link in the working tree alone, above a path the commit does not hold, which git's status does not report.
+    git(repo, "rm", "--quiet", "--cached", "agentory/inspectors/m");
+    git(repo, "commit", "--quiet", "-m", "no link");
+    const head = git(repo, "rev-parse", "HEAD").trim();
+    const above = await planned(c, 8, source.address, "inspector", "m");
+    expect(above).toMatchObject({ blocked: null });
+    expect(above.files.map(({ path, action }) => `${action} ${path}`)).toEqual([`add ${M}`, `add ${GUIDE}`]);
+    c.send({ type: "adopt", requestId: 9, id: 1, address: source.address, kind: "inspector", name: "m", stamp: above.stamp });
+    expect(await c.message("error", (m) => m.requestId === 9)).toMatchObject({ message: "This checkout holds `agentory/inspectors/m` as a link, or as no folder where the commit writes under it, so the commit would write through it to wherever it leads. Remove it, or put it back as the commit has it, and read the plan again." });
+    expect(readdirSync(outside)).toEqual(["target.txt"]);
+    expect(readFileSync(join(outside, "target.txt"), "utf8")).toBe("outside original\n");
+    expect(git(repo, "rev-parse", "HEAD").trim()).toBe(head);
+    expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toBe("?? agentory/inspectors/m\n");
   });
 
   it("takes its paths out of the index, removes what it created and writes back what it changed or removed where the commit fails, and answers with the hook's words (row 7)", async () => {

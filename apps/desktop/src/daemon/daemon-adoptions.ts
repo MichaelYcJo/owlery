@@ -9,7 +9,7 @@
 // the repository's main checkout stands at, as the setup of the records
 // place commits there (`records-place.ts#setUpRecords`): those paths alone,
 // with the repository's hooks, and nothing is pushed.
-import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { type Stats, chmodSync, lstatSync, mkdirSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
@@ -232,14 +232,18 @@ export class AdoptionsSubject {
    * checkout, a move of its branch or of the source's `HEAD`, or a change of
    * a file since the person read the plan refuses it, and where it is
    * blocked. A plan that writes no file makes no commit. Each path is
-   * written, or removed, then those paths alone are staged and committed,
+   * written, or removed, where the working tree holds no link at it or at a
+   * folder above it and no file where a folder above it stands, and the
+   * commit is refused at the first path where it does, so nothing is written
+   * through a link; then those paths alone are staged and committed,
    * on the branch the checkout stands on, with the person's git identity and
    * the repository's hooks, under `commitLimitMs` as
    * `worktree-stands.ts#commitRunner` states, and nothing is pushed. Where a
    * write or the commit fails, those paths leave the index, each file this
    * call created is removed with each folder it created that holds nothing
    * then, and each file it changed or removed is written back as it stood,
-   * and the error holds git's words, a hook's output among them.
+   * except where a link has come to stand at the path or above it, and the
+   * error holds git's words, a hook's output among them.
    */
   private async commit(folder: string, address: string, which: { kind: SharedKind; name: string }, stamp: string): Promise<void> {
     const { plan, files } = await this.planned(folder, address, which);
@@ -251,9 +255,27 @@ export class AdoptionsSubject {
     const madeFolders: string[] = [];
     const replaced: { path: string; bytes: Buffer; mode: number }[] = [];
     let staged = false;
+    // A write, a read, a removal and a change of mode each follow a link at the path or at a folder above it, so none is made through one. The plan refuses what the checkout's commit holds so (`adoption.ts#heldAs`); this finds what the working tree holds so, which git's status does not report above a path the commit does not hold: the first path from the repository's top down to `path` that is a link, or that stands above it as no folder, or null where none is.
+    const throughLink = (path: string): string | null => {
+      const parts = path.split("/");
+      for (let depth = 1; depth <= parts.length; depth++) {
+        const at = parts.slice(0, depth).join("/");
+        let held: Stats;
+        try {
+          held = lstatSync(join(folder, at));
+        } catch {
+          // Nothing stands there, so nothing stands under it.
+          return null;
+        }
+        if (held.isSymbolicLink() || (depth < parts.length && !held.isDirectory())) return at;
+      }
+      return null;
+    };
     try {
       for (const file of files) {
         const at = join(folder, file.path);
+        const link = throughLink(file.path);
+        if (link !== null) throw new Error(`This checkout holds \`${link}\` as a link, or as no folder where the commit writes under it, so the commit would write through it to wherever it leads. Remove it, or put it back as the commit has it, and read the plan again.`);
         if (file.action !== "add") {
           replaced.push({ path: file.path, bytes: readFileSync(at), mode: lstatSync(at).mode & 0o777 });
           if (file.action === "remove") rmSync(at);
@@ -288,12 +310,15 @@ export class AdoptionsSubject {
     } catch (error) {
       // A checkout with no commit has no state to reset a path to, so the paths leave the index by name.
       if (staged) await git(folder, (await git(folder, ["rev-parse", "--verify", "--quiet", "HEAD"])).code === 0 ? ["reset", "--quiet", "--", ...paths] : ["rm", "--cached", "--quiet", "--ignore-unmatch", "--", ...paths]).catch(() => undefined);
-      for (const path of madeFiles) rmSync(join(folder, path), { force: true });
+      // What came to stand as a link since a path was written is left as it stands, so the cleanup writes and removes nothing through it either.
+      for (const path of madeFiles) if (throughLink(path) === null) rmSync(join(folder, path), { force: true });
       for (const { path, bytes, mode } of replaced) {
+        if (throughLink(path) !== null) continue;
         writeFileSync(join(folder, path), bytes);
         chmodSync(join(folder, path), mode);
       }
       for (const made of madeFolders.reverse()) {
+        if (throughLink(made) !== null) continue;
         try {
           // Only an empty folder goes: one that gained a file meanwhile stays.
           rmdirSync(join(folder, made));

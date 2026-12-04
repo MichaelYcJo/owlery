@@ -103,6 +103,27 @@ describe("what a source lists", () => {
     const copies = treeOf({ [W]: copied(workflowW(), AT_C1), [M]: copied(moduleText(), AT_C1) });
     expect(listingOf(sharedSource(), copies, AT_C2, BUNDLE).map((each) => each.offer)).toEqual(["update", "update"]);
   });
+
+  it("refuses a name whose file or a path under its folder the checkout's commit holds as a link or a submodule, or whose folder or a folder above it it holds as no folder, naming the path, and plans no write through it", () => {
+    const link = (to: string): TreeFile => ({ ...file(to, "120000"), content: null });
+    const plainSays = (path: string, kind: string, name: string): string => `This repository's commit holds \`${path}\` as no plain file, a link or a submodule among them, so the ${kind} \`${name}\` is not adopted over it: a copy is written as plain files, and a write would follow a link to wherever it leads. Remove it in a commit, and read the source again.`;
+    const folderSays = (path: string, kind: string, name: string): string => `This repository's commit holds \`${path}\` as no folder, a link among them, where the copy of the ${kind} \`${name}\` writes into a folder, so it is not adopted: a write would follow a link to wherever it leads. Remove it in a commit, and read the source again.`;
+    // A copy of this source whose commit holds a link under its folder, as a teammate's commit may: its update is refused, the workflow that takes it with it too.
+    const linkedGuide = treeOf({ [M]: copied(moduleText(), AT_C1), "agentory/inspectors/m/guide.md": link("/elsewhere/target.txt") });
+    const [workflow, module] = listingOf(sharedSource(), linkedGuide, AT_C2, BUNDLE);
+    expect(module).toMatchObject({ offer: null, refused: plainSays("agentory/inspectors/m/guide.md", "inspector module", "m") });
+    expect(workflow).toMatchObject({ offer: null, refused: module?.refused });
+    expect(planOf(sharedSource(), linkedGuide, "inspector", "m", AT_C2, BUNDLE)).toMatchObject({ files: [], offer: null, refused: module?.refused });
+    // A link at the copy's file, at a folder under its folder, and a submodule under its folder.
+    expect(listingOf(sharedSource(), treeOf({ [M]: link("elsewhere.json") }), AT_C1, BUNDLE)[1]?.refused).toBe(plainSays(M, "inspector module", "m"));
+    expect(listingOf(sharedSource(), treeOf({ [M]: copied(moduleText(), AT_C1), "agentory/inspectors/m/docs": link("/elsewhere") }), AT_C2, BUNDLE)[1]?.refused).toBe(plainSays("agentory/inspectors/m/docs", "inspector module", "m"));
+    expect(listingOf(sharedSource(), treeOf({ [W]: copied(workflowW(), AT_C1), "agentory/workflows/w/sub": { mode: "160000", object: "c".repeat(40), bytes: 0, content: null } }), AT_C2, BUNDLE)[0]?.refused).toBe(plainSays("agentory/workflows/w/sub", "workflow", "w"));
+    // A link at the copy's folder, a plain file there, and a link at the folder of its kind above it.
+    expect(planOf(sharedSource(), treeOf({ "agentory/inspectors/m": link("/elsewhere") }), "inspector", "m", AT_C1, BUNDLE)).toMatchObject({ files: [], refused: folderSays("agentory/inspectors/m", "inspector module", "m") });
+    expect(listingOf(sharedSource(), treeOf({ "agentory/workflows/w": "a file\n" }), AT_C1, BUNDLE)[0]?.refused).toBe(folderSays("agentory/workflows/w", "workflow", "w"));
+    const linkedKind = listingOf(sharedSource(), treeOf({ "agentory/inspectors": link("/elsewhere") }), AT_C1, BUNDLE);
+    expect(linkedKind.map((each) => each.refused)).toEqual([folderSays("agentory/inspectors", "inspector module", "m"), folderSays("agentory/inspectors", "inspector module", "m")]);
+  });
 });
 
 describe("the plan of an adoption and of an update", () => {
