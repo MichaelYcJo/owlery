@@ -50,6 +50,14 @@ export function routeFields(plan: FormPlan | null, repo: string, only: boolean, 
   return { shown: !only && answered !== null && answered.owl, route, routeHint, destinationShown: route !== "direct", destinations, destination: chosen, destinationHint: chosen === null ? "" : hints[chosen] };
 }
 
+/** What the form says under the hint of a route the person chose, where Create hands the work over: the stages run on the models of Settings, and the orchestrator chooses a work item's models only on the route left to it. */
+export const ROUTE_MODELS_SAY = "Its stages run on the models of Settings. Only a route left to the orchestrator has its models chosen for the work item.";
+
+/** The sentence under the route's own hint (`ROUTE_MODELS_SAY`) for `route`, where `handsOver` says Create hands the work over (./form, `pickedForm`), and nothing for the route left to the orchestrator, for the direct route, and where "Open" holds a kind of pane. */
+export function routeModelsSays(route: RouteName, handsOver: boolean): string {
+  return handsOver && route !== "left" && route !== "direct" ? ROUTE_MODELS_SAY : "";
+}
+
 /** What a creation sends of the two fields: the route and the destination where they stand, and nothing where they do not, so the work item stores no route. */
 export function routeOf(fields: RouteFields): RouteChoice | undefined {
   return fields.shown ? { route: fields.route, destination: fields.route === "direct" ? null : fields.destination } : undefined;

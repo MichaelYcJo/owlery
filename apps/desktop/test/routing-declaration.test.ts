@@ -144,12 +144,23 @@ describe("a work item's route", () => {
     /** The 1-based lines of the text's block openers. */
     const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}iadd` ? [index + 1] : []));
     const refused = left(UNJUDGED, block("route: left to the orchestrator", "state: open"));
-    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:`, `grounds:` and `recommends:`, each written `<key>: <value>`" }]);
+    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:`, `grounds:`, `recommends:` and `applies:`, each written `<key>: <value>`" }]);
     const two = left(UNJUDGED, UNJUDGED);
     expect(routeUnread(two)).toEqual([{ line: openers(two)[1] ?? 0, why: "a block above opens with `route:` too: a routing holds one, so neither is read" }]);
     const whole = left(block("route: whole"));
     expect(routeUnread(whole)).toEqual([{ line: (openers(whole)[0] ?? 0) + 1, why: "`route: whole` does not read whole as `route: <value>`: it reads `left to the orchestrator`" }]);
     for (const read of [left(), left(UNJUDGED), left(judged()), left(UNJUDGED, block("decision: 1 route", "decided: Go on.", "grounds: The frame.", "state: decided")), left(`${F}iadd route\nroute: left to the orchestrator\n${F}\n\n`)]) expect(routeUnread(read)).toEqual([]);
+  });
+
+  it("refuses a block that holds an `applies:` line and no judgment, and one whose `applies:` lines name a stage twice, and reads one line for each stage after the judgment, with the model it was brought from or none (#699, H4)", () => {
+    const unjudged = left(block("route: left to the orchestrator", "applies: round sonnet: Small."));
+    expect(routeUnread(unjudged).map(({ why }) => why)).toEqual(["the route block holds an `applies:` line and no judgment: the orchestrator's choice of a model is applied in its judgment of the route"]);
+    const lines = ["route: left to the orchestrator", "judged: 2026-11-29", "read: nothing built", "by: orchestrator", "grounds: Small."];
+    const twice = left(block(...lines, "applies: round sonnet: Small.", "applies: round opus in place of fable: Again."));
+    expect(routeUnread(twice).map(({ why }) => why)).toEqual(["the route block holds two `applies:` lines for `round`: a model is applied once for a stage"]);
+    const read = left(block(...lines, "applies: round sonnet: Small.", "applies: judgment opus in place of fable: The rounds weigh a contract."));
+    expect(routeUnread(read)).toEqual([]);
+    expect(routeRows(read)?.left?.judged?.grounds).toBe("Small.");
   });
 
   it("is read alike by the pull request check, which gives no answer where an optional row holds none, and the daemon reads that as `the inspector` and `the person`, and the check reads a routing with a `route` block as the same declaration as without it", { timeout: 30_000 }, () => {

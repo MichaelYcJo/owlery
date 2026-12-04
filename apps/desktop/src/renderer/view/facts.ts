@@ -6,6 +6,7 @@ import { joined } from "../../shared/inspection-sheet";
 import type { ChainStage } from "../../shared/protocol-chain";
 import type { PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
+import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { type Entry, machineWaits } from "./line";
@@ -145,12 +146,34 @@ export function routeFact(route: WorkItemRoute | null | undefined): string | nul
   return label(route.route);
 }
 
-/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
+/**
+ * What the fact "Models" of a work item's view says, or null where the
+ * daemon sent no models of its routing's `Models` row (`WorkItemRoute.models`)
+ * or none stands: each stage by its word with its model, and for a model the
+ * orchestrator's judgment applied inside the person's range, that it chose
+ * it there, or that the range's nearest end stands in place of the model it
+ * chose, with its grounds.
+ */
+export function modelsFact(route: WorkItemRoute | null | undefined): string | null {
+  const models = route?.models ?? [];
+  if (models.length === 0) return null;
+  return models
+    .map(({ stage, model, applied }) => {
+      const runs = `${STAGE_WORDS[stage]}: ${MODEL_WORDS[model]}`;
+      if (applied === null) return `${runs}.`;
+      const how = applied.from === null ? "the orchestrator's choice inside your range" : `the nearest end of your range in place of the orchestrator's ${MODEL_WORDS[applied.from]}`;
+      return `${runs}, ${how}. ${asSentence(applied.grounds)}`;
+    })
+    .join(" ");
+}
+
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), its models where its routing names any (`modelsFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
 export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
   const { issue } = entry.workItem;
   const mark = issueMark(entry.workItem);
   const route = routeFact(entry.workItem.route);
+  const models = modelsFact(entry.workItem.route);
   return [
     ...(issue && mark ? [{ label: "Issue", value: `${mark.text} ${issue.title}`, link: { url: mark.url, says: mark.says } }] : []),
     { label: "Agent", value: kind ? kind.label : "None" },
@@ -158,6 +181,7 @@ export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now:
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
     { label: "Base", value: ahead(entry.workItem).fact },
     ...(route === null ? [] : [{ label: "Route", value: route }]),
+    ...(models === null ? [] : [{ label: "Models", value: models }]),
     ...((entry.workItem.noBatch ?? null) === null ? [] : [{ label: "Questions", value: `None needed you. ${entry.workItem.noBatch ?? ""}` }]),
     { label: "Worktree", value: entry.workItem.worktree },
   ];

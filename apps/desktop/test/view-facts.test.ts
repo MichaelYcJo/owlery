@@ -398,6 +398,23 @@ describe("viewFacts", () => {
     expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
   });
 
+  it("says the work item's models after its route: each stage of the `Models` row with its model, the orchestrator's grounds for one it applied inside the range, and the model the range brought it from; a stage with no `applies:` line shows its model alone, and no fact stands where the daemon sent no models (#699, scenario 15)", () => {
+    const route = { route: "whole" as const, destination: "pull-request" as const, left: { judged: { day: "2026-11-29", read: null, by: "orchestrator" as const, grounds: "It changes the protocol." } } };
+    const models = [
+      { stage: "build" as const, model: "haiku" as const, applied: null },
+      { stage: "round" as const, model: "sonnet" as const, applied: { grounds: "One heading's words change", from: null } },
+      { stage: "judgment" as const, model: "opus" as const, applied: { grounds: "The rounds weigh a contract.", from: "fable" as const } },
+    ];
+    const [entry] = workItemEntries([{ ...item, route: { ...route, models } }], [], KINDS);
+    const facts = viewFacts(entry!, KINDS, NOW);
+    expect(facts.map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Models", "Worktree"]);
+    expect(facts.find((fact) => fact.label === "Models")?.value).toBe("Builds: Haiku. Review rounds: Sonnet, the orchestrator's choice inside your range. One heading's words change. Judgments between rounds: Opus, the nearest end of your range in place of the orchestrator's Fable. The rounds weigh a contract.");
+    for (const none of [route, { ...route, models: [] }]) {
+      const [plain] = workItemEntries([{ ...item, route: none }], [], KINDS);
+      expect(viewFacts(plain!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
+    }
+  });
+
   it("hints under the form's route left to the orchestrator the four routes it chooses from, what it chooses by, and that direct leaves the person's look as a step", () => {
     expect(ROUTE_OPTIONS.find((option) => option.value === "left")?.hint).toBe("The orchestrator chooses the whole chain, the inspection only, the review only or direct from the issue, the change and this repository's earlier work, and writes why. Direct leaves your look as a step.");
   });
