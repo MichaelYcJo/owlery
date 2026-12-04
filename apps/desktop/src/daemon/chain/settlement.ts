@@ -49,9 +49,10 @@ export function followUpSettled(followUp: readonly number[]): Settled[] {
 
 /**
  * Why the order asks the settlement after a round
- * (`step.ts#gateBefore`): the orchestrator judged that the rounds are not
- * converging, a settlement stands after an earlier round, the round is the
- * ceiling of rounds, or it comes after the ceiling.
+ * (`step.ts#gateBefore`): the rounds are not converging, by the
+ * orchestrator's judgment or by Owlery's count at a chain's third finding,
+ * a settlement stands after an earlier round, the round is the ceiling of
+ * rounds, or it comes after the ceiling.
  */
 export type SettlementWhy = "unconverged" | "settled" | "ceiling" | "past";
 
