@@ -68,8 +68,8 @@ function pastBounds(source: Tree, kind: SharedKind, name: string): string | null
   for (const path of pathsOf(source, kind, name)) {
     const file = source.get(path);
     if (file === undefined) continue;
-    if (!PLAIN_MODES.includes(file.mode)) return `The source's commit holds ${path} as no plain file, a link or a submodule among them, so the ${kindSaid(kind)} ${name} is not adopted.`;
-    if (file.bytes > REPOSITORY_FILE_BYTES) return `The source's commit holds ${path} at ${String(file.bytes)} bytes, and Owlery reads at most ${String(REPOSITORY_FILE_BYTES)} of a file of a repository, so the ${kindSaid(kind)} ${name} is not adopted.`;
+    if (!PLAIN_MODES.includes(file.mode)) return `The source's commit holds \`${path}\` as no plain file, a link or a submodule among them, so the ${kindSaid(kind)} \`${name}\` is not adopted.`;
+    if (file.bytes > REPOSITORY_FILE_BYTES) return `The source's commit holds \`${path}\` at ${String(file.bytes)} bytes, and Owlery reads at most ${String(REPOSITORY_FILE_BYTES)} of a file of a repository, so the ${kindSaid(kind)} \`${name}\` is not adopted.`;
   }
   return null;
 }
@@ -96,12 +96,12 @@ function readOf(kind: SharedKind, name: string, held: ReadonlyMap<string, Held>,
   try {
     if (kind === "workflow") {
       const workflow = repositoryWorkflowOf(name, held, bundleDir, repositoryModules(held));
-      if (workflow === null) return { refused: `The commit holds no ${fileOf(kind, name)}.` };
+      if (workflow === null) return { refused: `The commit holds no \`${fileOf(kind, name)}\`.` };
       const stages = Object.values(workflow.stages).map((stage) => ({ stage: stage.pair.stage, role: stage.pair.role, agent: stage.agent, model: stage.model, documents: [...stage.documents] }));
       return { read: { kind, skeleton: workflow.skeleton, inspector: workflow.inspector, stages } };
     }
     const module = repositoryModuleOf(name, held, bundleDir);
-    if (module === null) return { refused: `The commit holds no ${fileOf(kind, name)}.` };
+    if (module === null) return { refused: `The commit holds no \`${fileOf(kind, name)}\`.` };
     return { read: { kind, checks: module.checks.map((check) => check.name), stage: { model: module.stage.model, documents: [...module.stage.documents] }, record: module.record } };
   } catch (error) {
     if (error instanceof WorkflowRefusal) return { refused: error.message };
@@ -138,7 +138,7 @@ function heldAs(checkout: Tree, kind: SharedKind, name: string, address: string)
 function heldSays(kind: SharedKind, name: string, { path, as }: { path: string; as: "folder" | "plain" | "other" }): string {
   if (as === "folder") return `This repository's commit holds \`${path}\` as no folder, a link among them, where the copy of the ${kindSaid(kind)} \`${name}\` writes into a folder, so it is not adopted: a write would follow a link to wherever it leads. Remove it in a commit, and read the source again.`;
   if (as === "plain") return `This repository's commit holds \`${path}\` as no plain file, a link or a submodule among them, so the ${kindSaid(kind)} \`${name}\` is not adopted over it: a copy is written as plain files, and a write would follow a link to wherever it leads. Remove it in a commit, and read the source again.`;
-  return `This repository's commit holds ${path}, which is no copy of this source, so the ${kindSaid(kind)} ${name} is not adopted over it. Rename or remove it in a commit, and read the source again.`;
+  return `This repository's commit holds \`${path}\`, which is no copy of this source, so the ${kindSaid(kind)} \`${name}\` is not adopted over it. Rename or remove it in a commit, and read the source again.`;
 }
 
 /** One name a source holds, as `listingOf` reads it, with the files its adoption writes where it offers one. */
@@ -157,7 +157,7 @@ function readName(source: Tree, checkout: Tree, kind: SharedKind, name: string, 
   const module = kind === "workflow" ? moduleNamedIn(source.get(file)?.content?.toString("utf8") ?? null) : null;
   let refused: string | null = null;
   if (module !== null) {
-    if (!source.has(inspectorFileOf(module))) refused = `The workflow ${name} names the inspector module ${module}, and the source's commit holds no ${inspectorFileOf(module)}, so the workflow is not adopted.`;
+    if (!source.has(inspectorFileOf(module))) refused = `The workflow \`${name}\` names the inspector module \`${module}\`, and the source's commit holds no \`${inspectorFileOf(module)}\`, so the workflow is not adopted.`;
     else refused = pastBounds(source, "inspector", module);
     if (refused === null) for (const [path, each] of copyOf(source, "inspector", module, stated)) copy.set(path, each);
   }
@@ -209,7 +209,7 @@ const textOf = (content: Buffer | null | undefined): string | null => (content =
  * source holds no such name.
  */
 export function planOf(source: Tree, checkout: Tree, kind: SharedKind, name: string, stated: StatedSource, bundleDir: string): { files: PlannedFile[]; refused: string | null; module: string | null; offer: SharedListed["offer"] } {
-  if (!namesIn(source).some((each) => each.kind === kind && each.name === name)) return { files: [], refused: `The source's commit holds no ${kindSaid(kind)} ${name}.`, module: null, offer: null };
+  if (!namesIn(source).some((each) => each.kind === kind && each.name === name)) return { files: [], refused: `The source's commit holds no ${kindSaid(kind)} \`${name}\`.`, module: null, offer: null };
   const { listed, copy } = readName(source, checkout, kind, name, stated, bundleDir);
   if (listed.refused !== null) return { files: [], refused: listed.refused, module: listed.module, offer: null };
   const current = new Set([...pathsOf(checkout, kind, name), ...(listed.module === null ? [] : pathsOf(checkout, "inspector", listed.module))]);

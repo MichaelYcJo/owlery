@@ -154,7 +154,7 @@ export class AdoptionsSubject {
   /** The commit the checkout stands at, null where it has none, and its branch, null where it stands on none. */
   private async checkoutAt(folder: string): Promise<{ head: string | null; branch: string | null }> {
     const inside = await git(folder, ["rev-parse", "--is-inside-work-tree"]);
-    if (inside.code !== 0 || inside.stdout.trim() !== "true") throw new Error(inside.stderr.trim() || `${folder} is no checkout of a repository`);
+    if (inside.code !== 0 || inside.stdout.trim() !== "true") throw new Error(inside.stderr.trim() || `\`${folder}\` is no checkout of a repository`);
     const [atHead, onBranch] = await Promise.all([git(folder, ["rev-parse", "--verify", "--quiet", "HEAD"]), git(folder, ["symbolic-ref", "--quiet", "--short", "HEAD"])]);
     return { head: atHead.code === 0 ? atHead.stdout.trim() : null, branch: onBranch.code === 0 ? onBranch.stdout.trim() : null };
   }
@@ -219,7 +219,7 @@ export class AdoptionsSubject {
       const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--ignored", "--untracked-files=all", "--", ...paths]);
       if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
       const differing = [...new Set(status.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)))];
-      if (differing.length > 0) blocked = `This checkout does not hold ${named(differing)} as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`;
+      if (differing.length > 0) blocked = `This checkout does not hold ${named(differing.map((path) => `\`${path}\``))} as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`;
       else if (branch === null) blocked = "No branch is checked out in this repository, so the commit has no branch to land on. Check a branch out and read the plan again.";
     }
     const subject = subjectOf(made.offer ?? "adopt", kind, name, made.module, address);

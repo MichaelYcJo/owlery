@@ -226,6 +226,16 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(CHANGED_SAYS)} && document.getElementById("adoptions-plan-source").textContent === ${JSON.stringify(said(`From \`${address}\` at \`${moved}\`.`))} && !document.getElementById("adoptions-submit").disabled`, "the refusal, and the plan read again", 40_000);
     expect([git(made.repo, "rev-parse", "HEAD").trim(), status()]).toEqual([before, ""]);
 
+    // A refusal of the commit draws the path it names as code, as the plan draws one: here the working tree changed a path the plan writes after the plan was read.
+    writeFileSync(join(made.repo, M_GUIDE), "an edit of my own\n");
+    await app.click("#adoptions-submit");
+    const differs = `This checkout does not hold \`${M_GUIDE}\` as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`;
+    await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(said(differs))} && document.querySelector("#adoptions-error code")?.textContent === ${JSON.stringify(M_GUIDE)}`, "the refusal of the commit, with its path as code", 40_000);
+    git(made.repo, "checkout", "--quiet", "--", M_GUIDE);
+    await app.click("#adoptions-back");
+    await offer("adoptions-copies-list", "Inspector module m");
+    await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the update, read again", 40_000);
+
     await app.click("#adoptions-submit");
     await dialogClosed("adoptions-dialog");
     expect(git(made.repo, "rev-parse", "HEAD~1").trim()).toBe(before);

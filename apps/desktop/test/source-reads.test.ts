@@ -120,13 +120,13 @@ describe("a read of a source", () => {
     const missing = `file://${join(made.base, "none")}`;
     const refused = await reads.read((store) => store.head(missing)).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(SourceUnread);
-    expect((refused as SourceUnread).message).toMatch(new RegExp(`^${missing} could not be read: '.*none' does not appear to be a git repository\\.$`, "u"));
+    expect((refused as SourceUnread).message).toMatch(new RegExp(`^\`${missing}\` could not be read: '.*none' does not appear to be a git repository\\.$`, "u"));
     expect((refused as SourceUnread).ended).toBe(false);
     // A source that serves no part of a commit warns of it first, and the sentence takes git's fatal line after the warning.
     git(made.repo, "config", "--unset", "uploadpack.allowFilter");
     const gone = await reads.read((store) => store.fetch(made.address, ["0".repeat(40)])).catch((error: unknown) => error);
     expect(gone).toBeInstanceOf(SourceUnread);
-    expect((gone as SourceUnread).message).toMatch(new RegExp(`^${made.address} could not be read: .*not our ref 0{40}\\.$`, "u"));
+    expect((gone as SourceUnread).message).toMatch(new RegExp(`^\`${made.address}\` could not be read: .*not our ref 0{40}\\.$`, "u"));
   });
 
   it("ends a read the source does not answer at the limit, with the sentence that says so, and asks nothing on a terminal (row 3)", async () => {
@@ -134,7 +134,7 @@ describe("a read of a source", () => {
     const reads = new SourceReads({ limitMs: 500 });
     const refused = await reads.read((store) => store.head(address)).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(SourceUnread);
-    expect((refused as SourceUnread).message).toBe(`${address} could not be read: git did not answer in 0.5 seconds and was ended.`);
+    expect((refused as SourceUnread).message).toBe(`\`${address}\` could not be read: git did not answer in 0.5 seconds and was ended.`);
     expect((refused as SourceUnread).ended).toBe(true);
     await until(() => sockets.length > 0 && sockets.every((held) => held.closed));
     expect(SOURCE_READ_MS).toBe(30_000);
@@ -153,7 +153,7 @@ describe("a read of a source", () => {
     expect(settled).toBe(true);
     const refused = await reading;
     expect(refused).toBeInstanceOf(SourceUnread);
-    expect((refused as SourceUnread).message).toBe(`${address} could not be read: Owlery closed during the read.`);
+    expect((refused as SourceUnread).message).toBe(`\`${address}\` could not be read: Owlery closed during the read.`);
     // Git's group was ended before the close resolved, so its socket closes without the case ending it.
     await until(() => sockets.every((held) => held.closed), 3_000);
     const after = await reads.read((store) => store.head(address)).catch((error: unknown) => error);

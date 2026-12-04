@@ -88,9 +88,9 @@ describe("the shared workflows of a repository", () => {
       { kind: "inspector", name: "m", offer: "adopt", module: null, refused: null },
     ]);
     c.send({ type: "listSource", requestId: 3, id: 1, address: "git@github.com:someone/flows.git" });
-    expect((await c.message("error", (m) => m.requestId === 3)).message).toMatch(/^git@github\.com:someone\/flows\.git is an address over ssh/u);
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toMatch(/^`git@github\.com:someone\/flows\.git` is an address over ssh/u);
     c.send({ type: "listSource", requestId: 4, id: 1, address: `file://${join(base, "none")}` });
-    expect((await c.message("error", (m) => m.requestId === 4)).message).toMatch(new RegExp(`^file://${join(base, "none")} could not be read: .*does not appear to be a git repository\\.$`, "u"));
+    expect((await c.message("error", (m) => m.requestId === 4)).message).toMatch(new RegExp(`^\`file://${join(base, "none")}\` could not be read: .*does not appear to be a git repository\\.$`, "u"));
     c.send({ type: "listSource", requestId: 5, id: 9, address: source.address });
     expect(await c.message("error", (m) => m.requestId === 5)).toMatchObject({ message: "no repository 9" });
   });
@@ -179,7 +179,7 @@ describe("the shared workflows of a repository", () => {
     commit(source.repo, { [GUIDE]: "# Guide of m, newer\n" }, "a newer guide");
     writeFileSync(join(repo, GUIDE), "my own edit\n");
     const blocked = await planned(c, 6, source.address, "inspector", "m");
-    expect(blocked.blocked).toBe(`This checkout does not hold ${GUIDE} as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`);
+    expect(blocked.blocked).toBe(`This checkout does not hold \`${GUIDE}\` as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`);
     c.send({ type: "adopt", requestId: 7, id: 1, address: source.address, kind: "inspector", name: "m", stamp: blocked.stamp });
     expect(await c.message("error", (m) => m.requestId === 7)).toMatchObject({ message: blocked.blocked });
     expect(readFileSync(join(repo, GUIDE), "utf8")).toBe("my own edit\n");

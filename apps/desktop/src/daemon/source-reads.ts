@@ -167,16 +167,16 @@ export class SourceReads {
 
   /** The sentence of a source whose read by git failed or was ended. */
   private unread(address: string, ran: Ran): SourceUnread {
-    if (ran.ended !== null) return new SourceUnread(`${address} could not be read: ${ran.ended}.`, true);
+    if (ran.ended !== null) return new SourceUnread(`\`${address}\` could not be read: ${ran.ended}.`, true);
     const line = firstLine(ran.stderr);
-    return new SourceUnread(`${address} could not be read${line === null ? "" : `: ${line}`}.`);
+    return new SourceUnread(`\`${address}\` could not be read${line === null ? "" : `: ${line}`}.`);
   }
 
   private async head(folder: string, address: string): Promise<string> {
     const ran = await this.git(folder, ["ls-remote", address, "HEAD"]);
     if (ran.code !== 0 || ran.ended !== null) throw this.unread(address, ran);
     const commit = /^([0-9a-f]{40}|[0-9a-f]{64})\tHEAD$/mu.exec(ran.stdout.toString("utf8"))?.[1];
-    if (commit === undefined) throw new SourceUnread(`${address} could not be read: its repository names no commit as its HEAD.`);
+    if (commit === undefined) throw new SourceUnread(`\`${address}\` could not be read: its repository names no commit as its HEAD.`);
     return commit;
   }
 
@@ -191,14 +191,14 @@ export class SourceReads {
   private async contents(folder: string, commit: string, from: string | null | undefined): Promise<Tree> {
     if (from !== null) {
       const listed = await this.git(folder, ["ls-tree", "-r", "-z", commit, "--", ...SOURCE_FOLDERS]);
-      if (listed.code !== 0 || listed.ended !== null) throw new Error(firstLine(listed.stderr) ?? listed.ended ?? `git could not list the commit ${commit}`);
+      if (listed.code !== 0 || listed.ended !== null) throw new Error(firstLine(listed.stderr) ?? listed.ended ?? `git could not list the commit \`${commit}\``);
       const bare = treeOf(listed.stdout.toString("utf8"));
       if (from === undefined) return bare;
       // A file and a link are blobs, and a submodule is a commit git does not fetch, so each blob is fetched and the sizes read once it is here.
       await this.fetch(folder, from, [...new Set([...bare.values()].filter((file) => file.mode !== "160000").map((file) => file.object))]);
     }
     const sized = await this.git(folder, ["ls-tree", "-r", "-l", "-z", commit, "--", ...SOURCE_FOLDERS]);
-    if (sized.code !== 0 || sized.ended !== null) throw new Error(firstLine(sized.stderr) ?? sized.ended ?? `git could not list the commit ${commit}`);
+    if (sized.code !== 0 || sized.ended !== null) throw new Error(firstLine(sized.stderr) ?? sized.ended ?? `git could not list the commit \`${commit}\``);
     const tree = treeOf(sized.stdout.toString("utf8"));
     const readable = [...tree.entries()].filter(([, file]) => PLAIN_MODES.includes(file.mode) && file.bytes <= REPOSITORY_FILE_BYTES);
     if (readable.length === 0) return tree;

@@ -32,7 +32,7 @@ const GITHUB_PART = /^[A-Za-z0-9_.-]+$/u;
 const GITHUB = "github.com";
 
 /** The sentence that says which addresses a source is read at, after a refusal's reason. */
-const READ_AT = "Give the source's https:// address, a file:// address of an absolute path, or <owner>/<repo> for a repository on GitHub.";
+const READ_AT = "Give the source's `https://` address, a `file://` address of an absolute path, or `<owner>/<repo>` for a repository on GitHub.";
 
 /** The path of an address without each `/` and each `.git` at its end, however many stand there, so a repository has one spelling and the path ends in neither. */
 function trimmed(path: string): string {
@@ -63,31 +63,31 @@ export function addressOf(given: string): { address: string } | { refusal: strin
   if (text === "") return { refusal: `No address was given. ${READ_AT}` };
   const parts = text.split("/");
   if (parts.length === 2 && parts.every((part) => GITHUB_PART.test(part) && part !== "." && part !== "..")) return addressOf(`https://${GITHUB}/${text}`);
-  if (/^http:\/\//iu.test(text)) return { refusal: `${text} is an http:// address, which anyone between this machine and the host can change on the way. ${READ_AT}` };
-  if (/^(ssh|git\+ssh|ssh\+git):\/\//iu.test(text) || /^[^/:@\s]+@[^/:\s]+:/u.test(text)) return { refusal: `${text} is an address over ssh, which a teammate's git reads only with a key of their own on the host. ${READ_AT}` };
+  if (/^http:\/\//iu.test(text)) return { refusal: `\`${text}\` is an \`http://\` address, which anyone between this machine and the host can change on the way. ${READ_AT}` };
+  if (/^(ssh|git\+ssh|ssh\+git):\/\//iu.test(text) || /^[^/:@\s]+@[^/:\s]+:/u.test(text)) return { refusal: `\`${text}\` is an address over ssh, which a teammate's git reads only with a key of their own on the host. ${READ_AT}` };
   if (/^https:\/\//iu.test(text)) {
     let url: URL;
     try {
       url = new URL(text);
     } catch {
-      return { refusal: `${text} is no address. ${READ_AT}` };
+      return { refusal: `\`${text}\` is no address. ${READ_AT}` };
     }
     // The copy commits the address and pushes it with the repository, so a user or a password in it would travel to every reader.
-    if (url.username !== "" || url.password !== "") return { refusal: `${text} holds a user or a password, which the copy would commit and every push would carry. ${READ_AT}` };
-    if (text.includes("?") || text.includes("#")) return { refusal: `${text} holds a query or a fragment, which no repository's address holds. ${READ_AT}` };
+    if (url.username !== "" || url.password !== "") return { refusal: `\`${text}\` holds a user or a password, which the copy would commit and every push would carry. ${READ_AT}` };
+    if (text.includes("?") || text.includes("#")) return { refusal: `\`${text}\` holds a query or a fragment, which no repository's address holds. ${READ_AT}` };
     const path = trimmed(url.pathname);
-    if (path === "") return { refusal: `${text} names a host and no repository on it. ${READ_AT}` };
+    if (path === "") return { refusal: `\`${text}\` names a host and no repository on it. ${READ_AT}` };
     return { address: `https://${url.host}${path}` };
   }
   if (/^file:\/\//iu.test(text)) {
     const path = text.slice("file://".length);
-    if (!path.startsWith("/")) return { refusal: `${text} names no absolute path. ${READ_AT}` };
+    if (!path.startsWith("/")) return { refusal: `\`${text}\` names no absolute path. ${READ_AT}` };
     const bare = path.replace(/\/+$/u, "");
-    if (bare === "") return { refusal: `${text} names the top of the disk and no repository. ${READ_AT}` };
+    if (bare === "") return { refusal: `\`${text}\` names the top of the disk and no repository. ${READ_AT}` };
     return { address: `file://${bare}` };
   }
-  if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(text)) return { refusal: `${text} is an address Owlery does not read a source at. ${READ_AT}` };
-  return { refusal: `${text} is a path and no address. ${READ_AT}` };
+  if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(text)) return { refusal: `\`${text}\` is an address Owlery does not read a source at. ${READ_AT}` };
+  return { refusal: `\`${text}\` is a path and no address. ${READ_AT}` };
 }
 
 /** Whether a value is an address in the stated form a copy names (`addressOf`), and not a spelling the dialog takes and states otherwise. */

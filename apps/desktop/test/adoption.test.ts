@@ -78,26 +78,26 @@ describe("what a source lists", () => {
   });
 
   it("refuses a workflow whose module the source does not hold, naming the module's file (row 5)", () => {
-    expect(listingOf(treeOf({ [W]: workflowW("gone") }), new Map(), AT_C1, BUNDLE)[0]).toMatchObject({ offer: null, module: "gone", refused: "The workflow w names the inspector module gone, and the source's commit holds no agentory/inspectors/gone.json, so the workflow is not adopted." });
+    expect(listingOf(treeOf({ [W]: workflowW("gone") }), new Map(), AT_C1, BUNDLE)[0]).toMatchObject({ offer: null, module: "gone", refused: "The workflow `w` names the inspector module `gone`, and the source's commit holds no `agentory/inspectors/gone.json`, so the workflow is not adopted." });
   });
 
   it("refuses a name whose file of its folder is past the bound or no plain file, naming the path, and a workflow whose module is (row 6)", () => {
     const big = { mode: "100644", object: "b".repeat(40), bytes: REPOSITORY_FILE_BYTES + 1, content: null };
     const [workflow, module] = listingOf(sharedSource({ "agentory/inspectors/m/huge.md": big }), new Map(), AT_C1, BUNDLE);
-    expect(module).toMatchObject({ offer: null, read: null, refused: `The source's commit holds agentory/inspectors/m/huge.md at ${String(REPOSITORY_FILE_BYTES + 1)} bytes, and Owlery reads at most ${String(REPOSITORY_FILE_BYTES)} of a file of a repository, so the inspector module m is not adopted.` });
+    expect(module).toMatchObject({ offer: null, read: null, refused: `The source's commit holds \`agentory/inspectors/m/huge.md\` at ${String(REPOSITORY_FILE_BYTES + 1)} bytes, and Owlery reads at most ${String(REPOSITORY_FILE_BYTES)} of a file of a repository, so the inspector module \`m\` is not adopted.` });
     expect(workflow).toMatchObject({ offer: null, refused: module?.refused });
     const linked = listingOf(sharedSource({ "agentory/workflows/w/link.md": { ...file("guide.md", "120000"), content: null } }), new Map(), AT_C1, BUNDLE)[0];
-    expect(linked).toMatchObject({ offer: null, refused: "The source's commit holds agentory/workflows/w/link.md as no plain file, a link or a submodule among them, so the workflow w is not adopted." });
-    expect(listingOf(treeOf({ "agentory/inspectors/s.json": moduleText("s"), "agentory/inspectors/s/sub": { mode: "160000", object: "c".repeat(40), bytes: 0, content: null } }), new Map(), AT_C1, BUNDLE)[0]?.refused).toBe("The source's commit holds agentory/inspectors/s/sub as no plain file, a link or a submodule among them, so the inspector module s is not adopted.");
+    expect(linked).toMatchObject({ offer: null, refused: "The source's commit holds `agentory/workflows/w/link.md` as no plain file, a link or a submodule among them, so the workflow `w` is not adopted." });
+    expect(listingOf(treeOf({ "agentory/inspectors/s.json": moduleText("s"), "agentory/inspectors/s/sub": { mode: "160000", object: "c".repeat(40), bytes: 0, content: null } }), new Map(), AT_C1, BUNDLE)[0]?.refused).toBe("The source's commit holds `agentory/inspectors/s/sub` as no plain file, a link or a submodule among them, so the inspector module `s` is not adopted.");
   });
 
   it("refuses a name the repository holds other than as a copy of this source, naming the path, and offers the update of one it holds as a copy (row 1)", () => {
     const own = treeOf({ [M]: moduleText() });
     const [workflow, module] = listingOf(sharedSource(), own, AT_C1, BUNDLE);
-    const says = `This repository's commit holds ${M}, which is no copy of this source, so the inspector module m is not adopted over it. Rename or remove it in a commit, and read the source again.`;
+    const says = `This repository's commit holds \`${M}\`, which is no copy of this source, so the inspector module \`m\` is not adopted over it. Rename or remove it in a commit, and read the source again.`;
     expect(module).toMatchObject({ offer: null, refused: says });
     expect(workflow).toMatchObject({ offer: null, refused: says, module: "m" });
-    expect(listingOf(sharedSource(), treeOf({ "agentory/workflows/w/notes.md": "mine" }), AT_C1, BUNDLE)[0]?.refused).toBe("This repository's commit holds agentory/workflows/w/notes.md, which is no copy of this source, so the workflow w is not adopted over it. Rename or remove it in a commit, and read the source again.");
+    expect(listingOf(sharedSource(), treeOf({ "agentory/workflows/w/notes.md": "mine" }), AT_C1, BUNDLE)[0]?.refused).toBe("This repository's commit holds `agentory/workflows/w/notes.md`, which is no copy of this source, so the workflow `w` is not adopted over it. Rename or remove it in a commit, and read the source again.");
     const elsewhere = treeOf({ [M]: copied(moduleText(), { repository: "file:///elsewhere", commit: C1 }) });
     expect(listingOf(sharedSource(), elsewhere, AT_C1, BUNDLE)[1]?.refused).toBe(says);
     const copies = treeOf({ [W]: copied(workflowW(), AT_C1), [M]: copied(moduleText(), AT_C1) });
@@ -162,8 +162,8 @@ describe("the plan of an adoption and of an update", () => {
   });
 
   it("writes nothing for a name the listing refuses or the source does not hold, with the sentence", () => {
-    expect(planOf(sharedSource(), treeOf({ [M]: moduleText() }), "inspector", "m", AT_C1, BUNDLE)).toMatchObject({ files: [], offer: null, refused: expect.stringMatching(/^This repository's commit holds agentory\/inspectors\/m\.json, which is no copy of this source/u) as unknown });
-    expect(planOf(sharedSource(), new Map(), "workflow", "x", AT_C1, BUNDLE)).toEqual({ files: [], refused: "The source's commit holds no workflow x.", module: null, offer: null });
+    expect(planOf(sharedSource(), treeOf({ [M]: moduleText() }), "inspector", "m", AT_C1, BUNDLE)).toMatchObject({ files: [], offer: null, refused: expect.stringMatching(/^This repository's commit holds `agentory\/inspectors\/m\.json`, which is no copy of this source/u) as unknown });
+    expect(planOf(sharedSource(), new Map(), "workflow", "x", AT_C1, BUNDLE)).toEqual({ files: [], refused: "The source's commit holds no workflow `x`.", module: null, offer: null });
   });
 
   it("stamps a plan so that another checkout commit, branch, source commit or file of the plan gives another stamp", () => {

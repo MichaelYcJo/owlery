@@ -70,20 +70,20 @@ describe("the address of a source", () => {
   });
 
   it("refuses, with a sentence and before any git runs, an empty address, http, a user or a password, a query or a fragment, ssh, a path and another scheme (row 2)", () => {
-    const tail = "Give the source's https:// address, a file:// address of an absolute path, or <owner>/<repo> for a repository on GitHub.";
+    const tail = "Give the source's `https://` address, a `file://` address of an absolute path, or `<owner>/<repo>` for a repository on GitHub.";
     expect(addressOf("   ")).toEqual({ refusal: `No address was given. ${tail}` });
-    expect(addressOf("http://github.com/someone/flows")).toEqual({ refusal: `http://github.com/someone/flows is an http:// address, which anyone between this machine and the host can change on the way. ${tail}` });
-    expect(addressOf("https://someone@github.com/someone/flows")).toEqual({ refusal: `https://someone@github.com/someone/flows holds a user or a password, which the copy would commit and every push would carry. ${tail}` });
+    expect(addressOf("http://github.com/someone/flows")).toEqual({ refusal: `\`http://github.com/someone/flows\` is an \`http://\` address, which anyone between this machine and the host can change on the way. ${tail}` });
+    expect(addressOf("https://someone@github.com/someone/flows")).toEqual({ refusal: `\`https://someone@github.com/someone/flows\` holds a user or a password, which the copy would commit and every push would carry. ${tail}` });
     expect(addressOf("https://someone:token@github.com/someone/flows")).toMatchObject({ refusal: expect.stringContaining("holds a user or a password") as unknown });
-    expect(addressOf("https://github.com/someone/flows?ref=main")).toEqual({ refusal: `https://github.com/someone/flows?ref=main holds a query or a fragment, which no repository's address holds. ${tail}` });
+    expect(addressOf("https://github.com/someone/flows?ref=main")).toEqual({ refusal: `\`https://github.com/someone/flows?ref=main\` holds a query or a fragment, which no repository's address holds. ${tail}` });
     expect(addressOf("https://github.com/someone/flows#readme")).toMatchObject({ refusal: expect.stringContaining("holds a query or a fragment") as unknown });
-    expect(addressOf("git@github.com:someone/flows.git")).toEqual({ refusal: `git@github.com:someone/flows.git is an address over ssh, which a teammate's git reads only with a key of their own on the host. ${tail}` });
+    expect(addressOf("git@github.com:someone/flows.git")).toEqual({ refusal: `\`git@github.com:someone/flows.git\` is an address over ssh, which a teammate's git reads only with a key of their own on the host. ${tail}` });
     expect(addressOf("ssh://git@github.com/someone/flows")).toMatchObject({ refusal: expect.stringContaining("is an address over ssh") as unknown });
-    expect(addressOf("/Users/someone/flows")).toEqual({ refusal: `/Users/someone/flows is a path and no address. ${tail}` });
+    expect(addressOf("/Users/someone/flows")).toEqual({ refusal: `\`/Users/someone/flows\` is a path and no address. ${tail}` });
     expect(addressOf("../flows")).toMatchObject({ refusal: expect.stringContaining("is a path and no address") as unknown });
-    expect(addressOf("file://flows")).toEqual({ refusal: `file://flows names no absolute path. ${tail}` });
-    expect(addressOf("https://github.com/")).toEqual({ refusal: `https://github.com/ names a host and no repository on it. ${tail}` });
-    expect(addressOf("git://github.com/someone/flows")).toEqual({ refusal: `git://github.com/someone/flows is an address Owlery does not read a source at. ${tail}` });
+    expect(addressOf("file://flows")).toEqual({ refusal: `\`file://flows\` names no absolute path. ${tail}` });
+    expect(addressOf("https://github.com/")).toEqual({ refusal: `\`https://github.com/\` names a host and no repository on it. ${tail}` });
+    expect(addressOf("git://github.com/someone/flows")).toEqual({ refusal: `\`git://github.com/someone/flows\` is an address Owlery does not read a source at. ${tail}` });
     expect(addressOf("someone/..")).toMatchObject({ refusal: expect.stringContaining("is a path and no address") as unknown });
   });
 

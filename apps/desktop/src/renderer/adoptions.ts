@@ -13,7 +13,8 @@ import { recordsOf } from "./view/repository";
 
 export const adoptionsDialogElement = byId<HTMLDialogElement>("adoptions-dialog");
 const addressField = byId<HTMLInputElement>("adoptions-address");
-const ADOPTIONS: Asking = { dialog: adoptionsDialogElement, error: byId("adoptions-error"), button: byId<HTMLButtonElement>("adoptions-submit") };
+// The daemon's refusal of a commit names its paths between backticks, as its plans do.
+const ADOPTIONS: Asking = { dialog: adoptionsDialogElement, error: byId("adoptions-error"), button: byId<HTMLButtonElement>("adoptions-submit"), code: true };
 
 // The repository the dialog is open on, what it holds, and the request each answer it waits on carries. An answer to an earlier request, or to one of a dialog that closed since, is let go.
 let repositoryId: number | undefined;
