@@ -64,4 +64,4 @@ No migration, environment variable or dependency. The orchestrator opens a draft
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | What does the orchestrator's reading of the frame decide? It takes the frame as written: two phases, the cause named from a hosted run and ten hosted passes in a row, both required; the orchestrator opens the draft pull request into `release/v0.4.0` after phase 1 and runs the hosted jobs of H2 (Q1's default), as the routing's Automation yes lets it; and #653 merges before #545, whose pull request #803 failed this case in each of its three attempts. | the framer's count of 8 failures in 67 hosted `app` jobs, which leaves 0.09 to 0.28 for ten passes in a row with no fix; #803's three failed attempts | `routing.md`; #653's *Done when*; the plugin's `skills/implement/orchestration.md`, AgenticSeal 0.50.2 |
