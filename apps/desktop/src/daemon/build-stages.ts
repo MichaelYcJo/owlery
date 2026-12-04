@@ -31,6 +31,7 @@ import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
 import { mergesAfter, roundChanges } from "./round-commits";
+import { workflowChanged } from "./workflow-choice";
 import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
 
 /**
@@ -322,14 +323,17 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * the diff are the changes of the commits of the branch's own and each
  * merge's resolution, with none of the content the base alone brought
  * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
- * resolution changed a path, or cannot be read.
+ * resolution changed a path, or cannot be read. The prompt also names each
+ * file of the work item's workflow that the head changed since the commit it
+ * last shared with the base (`workflow-choice.ts#workflowChanged`).
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree } = place;
+  const changed = await workflowChanged(worktree, place.directory, standing.head, base.reads);
   const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
   const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed });
 }
 
 /**

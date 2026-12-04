@@ -123,4 +123,16 @@ describe("a role's rules file", () => {
     rmSync(join(bundle, "skills/agent-contract/SKILL.md"));
     expect(() => rulesText(bundle, stageOf(PROOFER))).toThrow(`the role bundle lacks skills/agent-contract/SKILL.md (${bundle})`);
   });
+
+  it("holds a document of a repository's own workflow by the text the stage holds of it, named by its path from the repository's top and said in the head to be the repository's, in the list's order after the bundle's, in a role session's file and a pane's alike (acceptance row 4 of #347)", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    const own = "agentory/workflows/mine/guide.md";
+    const stage = { ...stageOf(PROOFER), documents: ["skills/code-review/SKILL.md", own], own: new Map([[own, "---\nname: not read\n---\n# The repository's guide\n"]]) };
+    // The bundle holds no file at the document's path, so a read of the bundle would throw.
+    for (const launch of ["session", "pane"] as const) {
+      const text = rulesText(bundle, stage, launch);
+      expect(text, launch).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
+      expect(text.endsWith("===== skills/code-review/SKILL.md =====\n\n# The body of skills/code-review/SKILL.md\n\n---\n\nIts last line.\n\n===== agentory/workflows/mine/guide.md =====\n\n# The repository's guide\n"), launch).toBe(true);
+    }
+  });
 });
