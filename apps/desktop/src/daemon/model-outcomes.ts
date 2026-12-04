@@ -54,15 +54,20 @@ function lineOf(value: unknown): ModelOutcome | undefined {
  * The line a work item that cleared at `commit` gets, from its ledger entries
  * (those of any work item may be given): its highest round among the entries
  * of the `round` stage, and the model every one of them names, or null where
- * they name two models or one of them names none. None where the work item
- * has no `round` entry, as an inspection-only work item has none.
+ * they name two models or one of them names none. An entry no chain started
+ * names no round. None where the work item has no `round` entry, as an
+ * inspection-only work item has none, and none where no entry names a round,
+ * or where the line would be one `read` refuses: the line is judged as the
+ * reader sees it, after the JSON the file holds, so the file never holds a line
+ * its own reader skips, which `noteCleared` would append again at each read.
  */
 export function outcomeOf(place: OutcomePlace, commit: string, entries: readonly LedgerEntry[], at: number): ModelOutcome | null {
   const rounds = entries.filter((entry) => entry.workItemId === place.workItemId && entry.stage !== null && entry.stage.role !== null && entry.stage.stage === "round");
   if (rounds.length === 0) return null;
-  const models = new Set(rounds.map(({ model }) => model ?? null));
+  const models = new Set(rounds.map(({ model }) => (model === undefined || model === "" ? null : model)));
   const [only] = [...models];
-  return { ...place, commit, at, rounds: Math.max(...rounds.map(({ chain }) => chain?.round ?? 0)), model: models.size === 1 && only !== undefined ? only : null };
+  const written: ModelOutcome = { ...place, commit, at, rounds: Math.max(0, ...rounds.map(({ chain }) => chain?.round ?? 0)), model: models.size === 1 && only !== undefined ? only : null };
+  return lineOf(JSON.parse(JSON.stringify(written))) ?? null;
 }
 
 /** A number to two places. */

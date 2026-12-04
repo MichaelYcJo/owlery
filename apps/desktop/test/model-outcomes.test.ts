@@ -60,6 +60,25 @@ describe("the line a work item that cleared gets", () => {
     expect(outcomeOf(place, "abc", [ran(4, PROOFER, 1, "opus"), ran(3, fix, 1, "opus"), ran(3, { role: null, stage: "gate" }, 1, null), ran(3, null, 1, "opus")], 1)).toBeNull();
     expect(outcomeOf(place, "abc", [], 1)).toBeNull();
   });
+
+  it("holds none for a line the file's reader would refuse, and a round entry no chain started names no round (A work item whose round entries name no round)", () => {
+    const outside = (round: number, model: string | null): LedgerEntry => ({ ...ran(3, PROOFER, round, model), chain: null });
+    expect(outcomeOf(place, "abc", [outside(1, "opus")], 1)).toBeNull();
+    expect(outcomeOf(place, "abc", [outside(1, "opus"), ran(3, PROOFER, 2, "opus")], 1)?.rounds).toBe(2);
+    expect(outcomeOf(place, "", [ran(3, PROOFER, 1, "opus")], 1)).toBeNull();
+    expect(outcomeOf(place, "abc", [ran(3, PROOFER, 1, "opus")], Number.NaN)).toBeNull();
+    expect(outcomeOf(place, "abc", [ran(3, PROOFER, 1.5, "opus")], 1)).toBeNull();
+    expect(outcomeOf(place, "abc", [ran(3, PROOFER, 1, "")], 1)?.model).toBeNull();
+  });
+
+  it("writes no line its reader refuses, so a work item whose round entries name no round is not appended at each read (A work item whose round entries name no round)", () => {
+    const folder = runFolder();
+    const entries = [{ ...ran(3, PROOFER, 1, "opus"), chain: null }];
+    for (const store of [new ModelOutcomes(folder), new ModelOutcomes(folder), new ModelOutcomes(folder)]) expect(store.noteCleared(place, "abc", entries, 1)).toBeNull();
+    expect(new ModelOutcomes(folder).read()).toEqual({ lines: [], unread: 0 });
+    expect(new ModelOutcomes(folder).noteCleared(place, "abc", [ran(3, PROOFER, 1, "opus")], 1)).not.toBeNull();
+    expect(new ModelOutcomes(folder).read().unread).toBe(0);
+  });
 });
 
 describe("what each model's cleared work items took", () => {
