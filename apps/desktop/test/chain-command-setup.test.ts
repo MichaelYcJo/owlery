@@ -256,7 +256,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const routing = read(join(on.repo, DIRECTORY, "routing.md"));
     expect(routing).toBe(routingText("1795388700-greet", BRANCH, TODAY, null, null, null, new Map(), null, false, "inspection-alone"));
     expect(routeRows(routing)).toMatchObject({ review: "straight to the PR", inspection: "the inspector" });
-    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo) });
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo), check: "broad gate" });
     const owlChain = await commandOn(cleanups, { world: greetWork });
     await owlChain.said(["start"]);
     expect(read(join(owlChain.repo, DIRECTORY, "routing.md"))).toBe(routingText("1795388700-greet", BRANCH, TODAY));

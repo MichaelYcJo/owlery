@@ -695,7 +695,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
       expect(head(on.repo), args.join(" ")).toBe(before);
     };
     const gate = await on.said(["owed"]);
-    expect(gate).toEqual({ step: "gate", round: 0, head: before });
+    expect(gate).toEqual({ step: "gate", round: 0, head: before, check: "broad gate" });
     await refused(["round", on.answer("round-1.md", "# Review round 1: 1795388700-greet\n")], "The records owe the broad gate, and `round` records a review round. Ask `owed` for the step.");
     await refused(["fix-pass", "--by", "the session"], "The records owe the broad gate, and `fix-pass` records a fix pass. Ask `owed` for the step.");
     await on.said(["gate"]);
