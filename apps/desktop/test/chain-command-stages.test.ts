@@ -594,6 +594,19 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
+  it("hands the judgment of the route of a work item made from an issue from the workflow the head's key `Workflow` names: the orchestrator's stage on the file's model, and a prompt that lists the stages' models in force from the file (acceptance rows 4 and 12 of #347)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const owlChain = JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: Record<string, object> };
+    write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model: "sonnet" }, judgment: { ...owlChain.stages.judgment, model: "haiku" } } }));
+    write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: "mine" }));
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));
+    write(on.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
+    commitAll(on.repo, "chore: run the repository's own workflow, declare the routing of the work item made from issue #7, and record the issue");
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "route", agent: "owlery:orchestrator", model: "haiku", from: "workflow" });
+    expect(read(owed.prompt)).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's\n");
+  });
+
   it("writes, with the judgment `route` commits for a work item made from an issue, the route question of its batch, as the daemon's chain does, and `owed` then prints the park (scenario 3)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));

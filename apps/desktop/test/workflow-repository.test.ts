@@ -102,7 +102,7 @@ describe("a repository's own workflow", () => {
   });
 
   describe("read at a commit", () => {
-    /** A repository whose commit holds the workflow `mine`, its guide, a document it names in no stage, a link in its folder and the file of `owl-chain`. */
+    /** A repository whose commit holds the workflow `mine`, its guide, a document it names in no stage, a link in its folder, the workflow `linked` as a link to `mine`'s file, and the file of `owl-chain`. */
     const held = world(() => {
       const made = temporaryRepository();
       write(made.repo, FILE, `﻿${JSON.stringify(mine())}`);
@@ -110,6 +110,7 @@ describe("a repository's own workflow", () => {
       write(made.repo, "agentory/workflows/mine/unnamed.md", "# Named in no stage\n");
       write(made.repo, "agentory/workflows/owl-chain.json", "{}\n");
       symlinkSync("guide.md", join(made.repo, "agentory/workflows/mine/link.md"));
+      symlinkSync("mine.json", join(made.repo, "agentory/workflows/linked.json"));
       const commit = commitAll(made.repo, "feat: a workflow of the repository's own");
       return { base: made.base, repo: made.repo, commit };
     });
@@ -126,6 +127,13 @@ describe("a repository's own workflow", () => {
       // The file opens with a byte order mark an editor wrote, which the reader passes.
       expect(stageFor(repositoryWorkflowOf("mine", read, BUNDLE) ?? loadWorkflow(BUNDLE), { role: "proofer", stage: "round" }).own).toEqual(new Map([[GUIDE, "# The guide\n"]]));
       expect([...(await heldAt(repo, commit, OWL_CHAIN)).keys()]).toEqual(["agentory/workflows/owl-chain.json"]);
+    });
+
+    it("reads no text of a workflow's file the commit holds as a link, and the form is refused as no plain file", async () => {
+      const { repo, commit } = await held.copy(cleanups);
+      const read = await heldAt(repo, commit, "linked");
+      expect(read.get("agentory/workflows/linked.json")).toEqual({ plain: false, bytes: 9, text: null });
+      expect(() => repositoryWorkflowOf("linked", read, BUNDLE)).toThrow("the commit holds it as no plain file");
     });
   });
 });
