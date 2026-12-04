@@ -271,7 +271,7 @@ export class AdoptionsSubject {
           madeFolders.push(made);
         }
         // `wx` refuses a path at which something stands, so nothing of the person's is written over.
-        writeFileSync(at, file.content ?? Buffer.alloc(0), { flag: "wx", mode: fileMode(file.mode) });
+        writeFileSync(at, file.content ?? Buffer.alloc(0), { flag: "wx" });
         chmodSync(at, fileMode(file.mode));
         madeFiles.push(file.path);
       }
