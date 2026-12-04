@@ -68,6 +68,17 @@ describe("the dialog of the records place", () => {
     expect(keyless.submit.shown).toBe(false);
   });
 
+  it("shows, beside the broad gate command of a repository that holds every part, each inspector module its `config.json` accepts in the list's order, none for an empty list, every module where no key stands, or the sentence of a list that does not read; and no line where the daemon sends none (acceptance rows 6, 11 and 12 of #352)", () => {
+    const plan = kept(PLAN, "agentory/README.md", "agentory/config.json", ".github/workflows/owlery-inspection.yml");
+    const holding = (inspectors?: Repository["records"]["inspectors"]) => recordsDialog({ ...PROJECT, records: { root: "agentory", check: ".github/workflows/owlery-inspection.yml", broadGate: "make check", ...(inspectors === undefined ? {} : { inspectors }) } }, plan, "", "").holds;
+    expect(holding({ is: "listed", names: ["strict-1", "owl-chain"] })[3]).toBe("Accepted inspectors: `strict-1`, `owl-chain`, kept in `agentory/config.json` under `Accepted inspectors`");
+    expect(holding({ is: "listed", names: [] })[3]).toBe("Accepted inspectors: none, as `agentory/config.json` holds an empty list under `Accepted inspectors`, so no inspection clears a pull request.");
+    expect(holding({ is: "unset" })[3]).toBe("Accepted inspectors: every inspector module, since `agentory/config.json` holds no `Accepted inspectors` key.");
+    const says = "`agentory/config.json` does not parse as JSON, so `Accepted inspectors` cannot be read";
+    expect(holding({ is: "unread", says })[3]).toBe(`Accepted inspectors do not read: ${says}. Owlery's chain starts no stage of this repository's work items, and the pull request check clears none of its pull requests, until the list reads.`);
+    expect([holding().length, holding(null).length]).toEqual([3, 3]);
+  });
+
   it("shows why a plan is blocked, or the daemon's refusal of the plan, names no commit and turns the button off", () => {
     const blocked = recordsDialog(PROJECT, { ...PLAN, branch: null, blocked: "No branch is checked out in this repository." }, "pnpm test", "pnpm test");
     expect([blocked.blocked, blocked.commit, blocked.submit]).toEqual(["No branch is checked out in this repository.", "", { shown: true, enabled: false, label: "Set up and commit" }]);
@@ -186,6 +197,17 @@ describe("the dialog of the records place", () => {
       const blocked = recordsDialog(HOLDING, { ...MOVE, blocked: "This checkout does not hold `.github/workflows/owlery-inspection.yml` as the commit it stands at does." }, "", "");
       expect([blocked.blocked, blocked.commit, blocked.submit]).toEqual(["This checkout does not hold `.github/workflows/owlery-inspection.yml` as the commit it stands at does.", "", { shown: true, enabled: false, label: "Move and commit" }]);
       expect([blocked.move === "", blocked.files.map((file) => file.path)]).toEqual([false, [WORKFLOW]]);
+    });
+
+    it("says in one sentence that the check of the older version does not read the list of accepted inspectors where the repository declares one, listed or that does not read, and the daemon reads that check as older than the first that reads it; and nothing of it where no list stands, where the daemon sends no list or does not say, and where the check reads the list (acceptance rows 11 and 15 of #352)", () => {
+      const NO_LIST = " The check of Owlery 0.0.4 does not read `Accepted inspectors`, so every inspector module clears a pull request there until the move.";
+      const MOVED = "`.github/workflows/owlery-inspection.yml` fetches the pull request check of Owlery 0.0.4, older than this app. The commit moves it to Owlery 0.1.0.";
+      const declaring = (inspectors?: Repository["records"]["inspectors"]): Repository => ({ ...HOLDING, records: { ...HOLDING.records, ...(inspectors === undefined ? {} : { inspectors }) } });
+      const older = { ...MOVE, move: { from: "0.0.4", to: "0.1.0", readsList: false } };
+      expect(recordsDialog(declaring({ is: "listed", names: ["owl-chain"] }), older, "", "").move).toBe(`${MOVED}${NO_LIST}`);
+      expect(recordsDialog(declaring({ is: "unread", says: "`Accepted inspectors` of `agentory/config.json` holds a JSON string, and its value is an array of module names" }), older, "", "").move).toBe(`${MOVED}${NO_LIST}`);
+      for (const repository of [declaring({ is: "unset" }), declaring(null), declaring()]) expect(recordsDialog(repository, older, "", "").move).toBe(MOVED);
+      for (const plan of [{ ...MOVE, move: { from: "0.0.4", to: "0.1.0", readsList: true } }, MOVE]) expect(recordsDialog(declaring({ is: "listed", names: ["owl-chain"] }), plan, "", "").move).toBe(MOVED);
     });
 
     it("says nothing of a move, and no work item, for a plan that moves nothing and for one of a daemon of an earlier build", () => {

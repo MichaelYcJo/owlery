@@ -99,6 +99,7 @@ WORKFLOW = "workflow:"
 INSPECTOR = "inspector:"
 RUN = "run:"
 PLUGIN = "plugin:"
+CHECK = "check:"
 
 # The inspector's three verdict words.
 CLEARED = "cleared"
@@ -318,6 +319,11 @@ VERDICT_BLOCK = Kind(
 # This check reads no more of it than its shape (issue #734).
 RELEASE_NUMBER = r"(?:0|[1-9][0-9]*)"
 RELEASE = rf"{RELEASE_NUMBER}\.{RELEASE_NUMBER}\.{RELEASE_NUMBER}"
+# A run block's `check:` line names the check of the work item's inspector
+# module that ran, where it is not the broad gate, as Owlery's daemon writes
+# it (`apps/desktop/src/daemon/record-blocks.ts#CHECK_NAME`). A block with no
+# such line is a run of the broad gate, the one this check reads (issue #768).
+CHECK_NAME = r"[a-z0-9]+(?:[ -][a-z0-9]+)*"
 RUN_BLOCK = Kind(
     "run",
     {
@@ -332,6 +338,13 @@ RUN_BLOCK = Kind(
             "it is a release's version, three whole numbers in digits joined "
             "by `.`, each `0` or a run of digits that does not open with `0`, "
             "such as `1.2.3`: no `v`, no suffix",
+        ),
+        CHECK: Spec(
+            rf"(?P<name>{CHECK_NAME})",
+            AT_MOST_ONE,
+            "it names the check of the inspector module that ran, lower-case "
+            "letters and digits in parts joined by single spaces or single "
+            "hyphens",
         ),
     },
 )

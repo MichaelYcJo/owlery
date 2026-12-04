@@ -4,6 +4,7 @@
 // draws nothing.
 import type { Recorded } from "../../shared/protocol-chain";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
+import { isSkeletonName, skeletonRuns } from "../../shared/protocol-skeletons";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED, inspectionShown } from "./inspection-words";
 import { type ApprovalPlace, type Role, ROLES, STAGES } from "./stages";
@@ -114,7 +115,13 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
  * proofer's and the inspector's. A work
  * item whose `route` names one holds the place of each role whose stages
- * the route runs (`ROUTE_PLACES`). Where the routing at the branch's head
+ * the route runs (`ROUTE_PLACES`). A role whose stages the skeleton of the
+ * work item's workflow does not run (`WorkItem.skeleton`,
+ * `protocol-skeletons.ts#skeletonRuns`) holds no place of the route, as a
+ * role out of the route holds none: under `inspection-alone`, which runs no
+ * review round, that is the proofer, whatever route the routing names and
+ * where it carries none. A work item that carries no skeleton, as one of a
+ * daemon of an earlier build, holds the places of its route alone. Where the routing at the branch's head
  * names the framer in its `Planning` row (`WorkItem.roles`), the work item
  * also holds the framer's place, first and from the start, since its chain
  * runs a frame stage before the build. Every other role's place, the
@@ -146,7 +153,8 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const route = workItem.route?.route ?? null;
   if (recorded === undefined || (route === "direct" && workItem.route?.destination === null)) return null;
   const roles = workItem.roles ?? null;
-  const inRoute: readonly Role[] = [...(roles?.planning === "framer" ? (["framer"] as const) : []), ...ROUTE_PLACES[route ?? "whole"]];
+  const skeleton = isSkeletonName(workItem.skeleton) ? workItem.skeleton : null;
+  const inRoute: readonly Role[] = [...(roles?.planning === "framer" ? (["framer"] as const) : []), ...ROUTE_PLACES[route ?? "whole"]].filter((role) => skeleton === null || skeletonRuns(skeleton, role));
   const open = parkedWith(workItem) ?? [];
   return ROLES.flatMap((role) => {
     const asked = open.find(({ by }) => by === role);

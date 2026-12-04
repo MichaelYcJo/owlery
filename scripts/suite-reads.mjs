@@ -30,6 +30,9 @@ export const SUITE_READERS = {
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
+  // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives.
+  "README.md": ["apps/desktop/test/pr-check-post.test.ts"],
+  "README.ko.md": ["apps/desktop/test/pr-check-post.test.ts"],
 };
 
 /** The documents the suite reads, from the repository's top. */
@@ -77,11 +80,14 @@ export const PATH_READERS = {
     "apps/desktop/test/role-bundle.test.ts",
     "apps/desktop/test/role-bundle-app.test.ts",
     "apps/desktop/test/role-bundle-review.test.ts",
+    "apps/desktop/test/role-bundle-shared-skills.test.ts",
     "apps/desktop/test/role-bundle-taken.test.ts",
     "apps/desktop/test/screenshots-scene.ts",
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",
   ],
+  // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite.
+  "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts"],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check.test.ts"],
   // A configuration of the guards' cases imports it by its absolute path, and a case copies it.
   "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],

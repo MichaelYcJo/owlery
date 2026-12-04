@@ -1,4 +1,5 @@
-// The text of the two records a chain ends with: the broad gate's runs in
+// The text of the two records a chain ends with: the passed runs of the
+// checks of the work item's inspector module, the broad gate's among them, in
 // `trail/gate.md` and the inspector's verdicts in `inspection.md` of a work
 // item's directory. This module gives each file's text with one run more,
 // reads an inspector's answer for its run's section, and reads the blocks both
@@ -28,7 +29,7 @@
 import { join } from "node:path";
 import { BUILDERS_JOIN, RUN_BLOCK, VERDICT_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
 
-/** The file of a work item's directory that holds the broad gate's passed runs. */
+/** The file of a work item's directory that holds the passed runs of the checks of its inspector module, the broad gate's among them. */
 export const GATE_FILE = join("trail", "gate.md");
 
 /** The file of a work item's directory that holds the inspector's verdicts. */
@@ -43,10 +44,11 @@ export interface RefusedLine {
   why: string;
 }
 
-/** One passed run of the broad gate: the commit it ran on, the base's commit, and the 1-based lines of its block's opener and closer. */
+/** One passed run of a check of the inspector module: the commit it ran on, the base's commit, the check its block's `check:` line names, or null for a block of the broad gate, which holds none, and the 1-based lines of its block's opener and closer. */
 export interface Run {
   commit: string;
   base: string;
+  check: string | null;
   line: number;
   end: number;
 }
@@ -108,7 +110,7 @@ export function readGate(text: string): GateRecord {
   return {
     runs: got.blocks.map((block) => {
       const run = field(block, "run:");
-      return { commit: run?.groups.commit ?? "", base: run?.groups.base ?? "", line: block.line, end: block.end };
+      return { commit: run?.groups.commit ?? "", base: run?.groups.base ?? "", check: field(block, "check:")?.value ?? null, line: block.line, end: block.end };
     }),
     refusals: got.refusals.map(({ line, why }) => ({ line, why })),
     notices: got.notices,
@@ -138,6 +140,11 @@ function verdictOf(block: Block): Verdict {
   };
 }
 
+/** The newest run of the check `check` among a gate record's runs, the newest last: the newest whose `check:` line names it, or, where `check` is null, the newest that holds no `check:` line, which is the broad gate's. Undefined where no run of it stands. */
+export function newestRunOf(runs: readonly Run[], check: string | null): Run | undefined {
+  return runs.findLast((run) => run.check === check);
+}
+
 /** Reads an inspection's text. */
 export function readInspection(text: string): InspectionFile {
   const got = read(text, [VERDICT_BLOCK]);
@@ -161,15 +168,16 @@ function above(stood: string): string {
  * unchanged, then the sentence of an earlier run where one is given
  * (`chain/says.ts#earlierRunSays`), then the notes the run's command left
  * (`gate.ts#gateNotes`) with their ending line ends cut, where any text is
- * left of them, and below them one run block that names the head the gate
- * passed on against the base's commit. `before` is the file as it stands,
- * or null.
+ * left of them, and below them one run block that names the head the check
+ * passed on against the base's commit, with a `check:` line that names the
+ * check where `run.check` names one: a run of the broad gate holds none.
+ * `before` is the file as it stands, or null.
  * It throws, saying which, where the reader refuses a line of what stands or
  * of the notes, where the notes hold a run block, where the head or the base
  * is no commit's hash, and where the reader would not read the run below
  * what stands.
  */
-export function gateText(before: string | null, workItem: string, run: { head: string; base: string }, earlier: string | null = null, notes: string | null = null): string {
+export function gateText(before: string | null, workItem: string, run: { head: string; base: string; check?: string | null }, earlier: string | null = null, notes: string | null = null): string {
   const refused = refusedAt(before === null ? [] : readGate(before).refusals, `${GATE_FILE} holds a line Owlery cannot read`);
   if (refused !== null) throw new Error(refused);
   const noted = (notes ?? "").replace(/[\r\n]+$/u, "");
@@ -181,7 +189,7 @@ export function gateText(before: string | null, workItem: string, run: { head: s
     const [forged] = got.runs;
     if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
   }
-  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${assemble([["run:", `${run.head} against ${run.base}`]], [RUN_BLOCK])}`;
+  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
   // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);

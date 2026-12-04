@@ -10,11 +10,13 @@ import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
 import { DESTINATION_LABELS } from "../../shared/protocol-route";
-import { type JudgedModel, MODEL_CHOICES, isModelChoice } from "../../shared/stage-models";
+import { OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } from "../../shared/protocol-skeletons";
+import { type JudgedModel, MODEL_CHOICES, type StageName, isModelChoice } from "../../shared/stage-models";
 import { rangeWords } from "../../shared/stage-ranges";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
-import { CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field } from "../record-blocks";
+import { CONVERGENCE_BLOCK, FOLD_BLOCK, type FindingKind, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field, listed as kindsListed } from "../record-blocks";
+import type { Finding } from "../round-record";
 import type { RouteRows } from "../routing-declaration";
 import type { OpenStage } from "../judged-models";
 import { type RouteModels, type Rung, type StageInForce, listed as namesListed, recordSays } from "../stage-models";
@@ -24,6 +26,7 @@ import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./pro
 import { OPEN_PULL_REQUEST } from "./pull-request";
 import { FRAME_FILES, FRAME_FOLDER, roundFile } from "./record-names";
 import { afterBatch } from "./routing";
+import { stagesRun } from "./skeletons";
 import { ChainStop, listed, listedWords, stageName } from "./says";
 import type { Fold } from "./step";
 
@@ -33,8 +36,10 @@ export const ORCHESTRATOR: RoleStage = { role: "orchestrator", stage: "judgment"
 /**
  * The prompt of the judgment of convergence after a round: the round, the
  * work item's worktree, the work item's directory, the path of every round
- * record, the path of the record of decisions where one stands, and the
- * form of the answer.
+ * record, the path of the record of decisions where one stands, that Owlery
+ * counted the chains of findings and that no open finding of the round is at
+ * a chain's third finding, since the order asks the judgment only then
+ * (`step.ts#gateBefore`), and the form of the answer.
  */
 export function convergencePrompt(given: { round: number; worktree: string; directory: string; rounds: readonly number[]; decisions: boolean }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -45,38 +50,50 @@ export function convergencePrompt(given: { round: number; worktree: string; dire
     `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Judge from the records whether the review rounds are converging. Your answer holds one \`iadd\` block, written so:`,
+    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' \`reopens:\` and \`recurs:\` lines make, and no open finding of round ${String(given.round)} stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one \`iadd\` block, written so:`,
     "",
     "```iadd",
     "converging: <yes or no>",
     "grounds: <why, on one line>",
     "```",
     "",
-    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
+    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by the settlement of the round's open findings, where Owlery sends each open `should` to a follow-up issue and you fix, reject or carry each other to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
     "",
   ].join("\n");
   return { shown, diff: "" };
 }
 
+/** The kinds of a finding that ground on the frame, which the fold's prompt names: the build broke a handover, changed a decision the frame fixed, or met a gap the frame left. */
+const FRAME_KINDS: readonly FindingKind[] = ["handover mismatch", "decision changed", "frame gap"];
+
 /**
  * The prompt of the orchestrator's fold before the fix pass on a round's
  * record, on a work item whose routing names a framer: the round, the work
  * item's worktree and directory, the frame's three files, the round's record
- * with its open findings, the path of the record of decisions where one
- * stands, and the form of the answer, read by `foldOf`.
+ * with its open findings, each with its kind as `findings` holds it, which
+ * are the round record's findings as the reader gives them, or that its
+ * block gives none, the path of the record of decisions where one stands, that the
+ * kinds `FRAME_KINDS` names ground on the frame and that a kind decides
+ * nothing, and the form of the answer, read by `foldOf`.
  */
-export function foldPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; decisions: boolean }): StagePrompt {
+export function foldPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; findings: readonly Pick<Finding, "number" | "kind">[]; decisions: boolean }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
+  const one = given.open.length === 1;
+  const kindOf = (number: number): FindingKind | null => given.findings.find((finding) => finding.number === number)?.kind ?? null;
   const shown = [
     openingLine(`The fold after review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
     "",
     `- The work item's directory: \`${given.directory}\``,
     `- The frame: ${listedWords(FRAME_FILES.map((file) => `\`${frame}/${file}\``))}`,
-    `- The round's record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\`, whose open ${given.open.length === 1 ? "finding is" : "findings are"} ${listed(given.open)}`,
+    `- The round's record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\`, whose open ${one ? "finding is" : "findings are"} ${listed(given.open)}, ${one ? "with" : "each with"} the kind its \`kind:\` line gives:`,
+    ...given.open.map((number) => {
+      const kind = kindOf(number);
+      return `  - finding ${String(number)}: ${kind === null ? "its block gives no kind" : `\`${kind}\``}`;
+    }),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    `Round ${String(given.round)} left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. Your answer holds one \`iadd\` block, written so:`,
+    `Round ${String(given.round)} left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind ${kindsListed([...FRAME_KINDS], "or")} grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one \`iadd\` block, written so:`,
     "",
     "```iadd",
     "fold: <yes or no>",
@@ -156,8 +173,10 @@ const DEFER_SHOWN = [
  * orchestrator: the work item's worktree and directory, its routing, the
  * record of the issue it was picked from where `issue` says one stands, and
  * that it names none otherwise, the folder of the records of the
- * repository's earlier work items, the four routes it may choose with what
- * each runs, the routing's `Destination` in the form's words and, where its
+ * repository's earlier work items, the routes it may choose with what
+ * each runs, which are the routes `skeleton`, the work item's, holds
+ * (`judgedRoutesOf`), and where that is not the four, that an answer naming
+ * another route stops the chain, the routing's `Destination` in the form's words and, where its
  * `Merge` names Owlery, that the person delegated the merge, with the
  * sentence that a route with no inspection ends at the branch whatever the
  * destination, the form of the answer, whose `look:` line stands under
@@ -185,10 +204,11 @@ const DEFER_SHOWN = [
  * lists none, and asks for no choice. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
-export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null }): StagePrompt {
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null; skeleton?: SkeletonName }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
   const { built } = given;
+  const held = judgedRoutesOf(given.skeleton ?? OWL_CHAIN_SKELETON);
   const chose = DESTINATION_LABELS[given.destination === "stop before the pull request" ? "stop" : "pull-request"];
   const merge = given.destination === OPEN_PULL_REQUEST && given.merge === "Owlery" ? ", and delegated the merge to Owlery" : "";
   const shown = [
@@ -199,14 +219,14 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     given.issue ? `- The issue: \`${issueRecordPath(given.directory)}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     `- The records of the repository's earlier work items: \`${threads}/\``,
     "",
-    "The person left the route to you. Choose one, by the rule of your definition: `whole`, review rounds with their fix passes, the broad gate and the inspection; `inspection`, the broad gate and the inspection, with no review round; `review`, review rounds with their fix passes, with no broad gate and no inspection; `direct`, no review round, broad gate or inspection, with the person's look left as their step.",
+    `The person left the route to you. Choose one, by the rule of your definition: ${held.map((route) => ROUTE_RUNS[route]).join("; ")}.${held.length === JUDGED_ROUTES.length ? "" : ` The work item's workflow runs the skeleton ${given.skeleton ?? OWL_CHAIN_SKELETON}, which holds these routes alone: an answer that names another route stops the chain.`}`,
     "",
     `The person chose "${chose}"${merge}. A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.`,
     "",
     "Your answer holds one `iadd` block, written so:",
     "",
     "```iadd",
-    "route: <whole, inspection, review or direct>",
+    `route: <${namesListed(held, "or")}>`,
     "grounds: <what decided it, on one line>",
     "look: <under direct alone: what the person looks at and how, on one line>",
     "```",
@@ -342,6 +362,22 @@ export function rulingsOf(answer: string, questions: number, defers = false): Ru
 /** The routes the orchestrator may judge a route the person left to it to be, in the order its prompt names them. */
 const JUDGED_ROUTES = ["whole", "inspection", "review", "direct"] as const;
 
+/** The routes of `JUDGED_ROUTES` that `skeleton` holds (`shared/protocol-skeletons.ts#SKELETONS`), in that order: the routes the orchestrator is offered for a work item of that skeleton, and no other. */
+export function judgedRoutesOf(skeleton: SkeletonName): (typeof JUDGED_ROUTES)[number][] {
+  return JUDGED_ROUTES.filter((route) => SKELETONS[skeleton].routes.includes(route));
+}
+
+/** What each route the orchestrator may judge runs, as its prompt words it. */
+const ROUTE_RUNS: Readonly<Record<(typeof JUDGED_ROUTES)[number], string>> = {
+  whole: "`whole`, review rounds with their fix passes, the broad gate and the inspection",
+  inspection: "`inspection`, the broad gate and the inspection, with no review round",
+  review: "`review`, review rounds with their fix passes, with no broad gate and no inspection",
+  direct: "`direct`, no review round, broad gate or inspection, with the person's look left as their step",
+};
+
+/** How a refusal of an answer names each route the orchestrator may judge. */
+const ROUTE_NAMES: Readonly<Record<(typeof JUDGED_ROUTES)[number], string>> = { whole: "the whole Owl Chain", inspection: "the inspection alone", review: "the review alone", direct: "direct" };
+
 /** The orchestrator's judgment of a route the person left to it: the whole Owl Chain, the inspection alone, the review alone or direct, its grounds, under direct alone what the person looks at and how, which is null under every other route, and its choices of a model, each with the person's range of its stage as its prompt listed it, in the answer's order. */
 export interface OrchestratorRoute {
   route: (typeof JUDGED_ROUTES)[number];
@@ -354,46 +390,57 @@ export interface OrchestratorRoute {
  * The orchestrator's judgment of a route left to it, from its answer's one
  * `route:` block. It throws a `ChainStop` where the reader refuses such a
  * block, where the answer holds none or more than one, where the block
- * names a route other than `whole`, `inspection`, `review` and `direct`,
+ * names a route other than those `skeleton`, the work item's, holds among
+ * `whole`, `inspection`, `review` and `direct` (`judgedRoutesOf`), whose
+ * sentence names them and, under another skeleton than the Owl Chain's,
+ * the skeleton,
  * where a judgment of `direct` holds no `look:` line, and where a `look:`
  * line stands under any other route; and, for its `recommend:` blocks,
  * where the reader refuses one, where one names a stage `open` does not
  * list, the stages its prompt listed as open to a choice
  * (`judged-models.ts#stagesOpen`), or, where `open` is null, as for a prompt
- * that listed no model, a stage none of `AFTER_BATCH`, where one names a
- * model none of `MODEL_CHOICES`, and where two name one stage. Each choice
- * holds the range `open` lists for its stage, and none where `open` is null.
+ * that listed no model, a stage none of `AFTER_BATCH` that `skeleton`, the
+ * work item's, runs (`skeletons.ts#stagesRun`), where one names a model
+ * none of `MODEL_CHOICES`, and where two name one stage. Each choice holds
+ * the range `open` lists for its stage, and none where `open` is null.
  */
-export function routeJudgmentOf(answer: string, open: readonly OpenStage[] | null = null): OrchestratorRoute {
+export function routeJudgmentOf(answer: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON, open: readonly OpenStage[] | null = null): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
   const [block] = blocks;
   if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`route:\`, and a judgment is one`);
   const named = field(block, "route:")?.value ?? "";
-  const route = JUDGED_ROUTES.find((known) => known === named);
-  if (route === undefined) throw new ChainStop(`the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named \`${named}\``);
+  const held = judgedRoutesOf(skeleton);
+  const route = held.find((known) => known === named);
+  if (route === undefined) throw new ChainStop(`the orchestrator chooses ${namesListed(held.map((known) => ROUTE_NAMES[known]), "or")}${skeleton === OWL_CHAIN_SKELETON ? "" : ` under the skeleton ${skeleton}`}, and the answer named \`${named}\``);
   const look = field(block, "look:")?.value ?? null;
   if (route === "direct" && look === null) throw new ChainStop("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
   if (route !== "direct" && look !== null) throw new ChainStop(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${route}\``);
-  return { route, grounds: field(block, "grounds:")?.value ?? "", look, models: recommendationsOf(answer, open) };
+  return { route, grounds: field(block, "grounds:")?.value ?? "", look, models: recommendationsOf(answer, skeleton, open) };
 }
 
-/** Why a `recommend:` block that names `stage` is refused, where its prompt listed `open` as the stages open to a choice, or no model where it is null. */
-function unlistedSays(stage: string, open: readonly OpenStage[] | null): string {
-  if (open === null) return `a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of ${namesListed(afterBatch(), "or")}`;
+/** The stages after the batch that `skeleton` runs, in the order of `AFTER_BATCH`: those a choice may name where its prompt listed no model. */
+function afterBatchRun(skeleton: SkeletonName): StageName[] {
+  const run = stagesRun(skeleton);
+  return afterBatch().filter((stage) => run.includes(stage));
+}
+
+/** Why a `recommend:` block that names `stage` is refused, where its prompt listed `open` as the stages open to a choice, or no model where it is null, under `skeleton`, the work item's. */
+function unlistedSays(stage: string, skeleton: SkeletonName, open: readonly OpenStage[] | null): string {
+  if (open === null) return `a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of ${namesListed(afterBatchRun(skeleton), "or")}`;
   const names = open.map((each) => each.stage);
   return `a \`recommend:\` block names \`${stage}\`, and its prompt lists ${names.length === 0 ? "no stage whose model the orchestrator chooses" : `the stages whose model the orchestrator chooses: ${namesListed(names, "and")}`}`;
 }
 
-/** The orchestrator's choices of a model, from its answer's `recommend:` blocks, in its order, each with the range `open` lists for its stage. It throws as `routeJudgmentOf` says. */
-function recommendationsOf(answer: string, open: readonly OpenStage[] | null): JudgedModel[] {
-  const listed: readonly OpenStage[] = open ?? afterBatch().map((stage) => ({ stage, range: null }));
+/** The orchestrator's choices of a model, from its answer's `recommend:` blocks, in its order, each with the range `open` lists for its stage, or, where `open` is null, each for a stage after the batch that `skeleton` runs. It throws as `routeJudgmentOf` says. */
+function recommendationsOf(answer: string, skeleton: SkeletonName, open: readonly OpenStage[] | null): JudgedModel[] {
+  const listed: readonly OpenStage[] = open ?? afterBatchRun(skeleton).map((stage) => ({ stage, range: null }));
   const models: JudgedModel[] = [];
   for (const block of blocksOf(answer, RECOMMEND_ANSWER_BLOCK, "its recommendation of a model")) {
     const stage = field(block, "recommend:")?.value ?? "";
     const model = field(block, "model:")?.value ?? "";
     const named = listed.find((known) => known.stage === stage);
-    if (named === undefined) throw new ChainStop(unlistedSays(stage, open));
+    if (named === undefined) throw new ChainStop(unlistedSays(stage, skeleton, open));
     if (!isModelChoice(model)) throw new ChainStop(`a \`recommend:\` block names the model \`${model}\`, and a model is one of ${namesListed(MODEL_CHOICES, "or")}`);
     if (models.some((each) => each.stage === named.stage)) throw new ChainStop(`the answer recommends a model for \`${named.stage}\` twice`);
     models.push({ stage: named.stage, model, grounds: field(block, "grounds:")?.value ?? "", range: named.range });
@@ -522,7 +569,7 @@ export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decide
   });
 }
 
-/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. */
+/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. Owlery's own decision at a chain's third finding writes the sentence of a `no` too (`daemon-chain-run.ts#ChainRunSubject.recordUnconverged`). */
 export function convergenceDecided(round: number, converging: boolean): string {
   return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the orchestrator settles its open findings.`;
 }

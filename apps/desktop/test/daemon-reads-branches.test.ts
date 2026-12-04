@@ -198,8 +198,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor the work it took, nor who plans and who builds, nor the build's commits: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles` and no `buildCommits`.
-    const { inspection: _inspection, took: _took, roles: _roles, buildCommits: _built, ...read } = workItem;
+    // Nor an inspection, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles`, no `skeleton` and no `buildCommits`.
+    const { inspection: _inspection, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
     // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.

@@ -2,12 +2,13 @@
 // view of ./screenshots.ts's list to the front of the app ./screenshots-app.ts
 // started, as a person does, waits until it is drawn, and closes what it
 // opened over the window.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll } from "vitest";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { modelText } from "../src/shared/inspection-sheet";
 import { workflowText } from "../src/daemon/records-place";
+import { stageFor } from "../src/daemon/workflow";
 import { JUDGED_LABEL } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
@@ -18,11 +19,11 @@ import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice"
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
-import { app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource } from "./screenshots-scene";
+import { ALONE_ID, app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
+import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource } from "./screenshots-scene";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
-const MODEL_CELLS = [["Round 1", modelText(String(WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"].model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"].model))], ["Broad gate", ""], ["Inspector", modelText(String(WORKFLOW_OF_THE_BUNDLE.stages["inspector at inspection"].model))]];
+const MODEL_CELLS = [["Round 1", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Broad gate", ""], ["Inspector", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "inspector", stage: "inspection" }).model))]];
 const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
 const LAPSED_ID = WORK_ITEMS.findIndex(({ title }) => title === LAPSED) + 1;
 const REVIEWED_ID = WORK_ITEMS.findIndex(({ title }) => title === REVIEWED) + 1;
@@ -65,6 +66,17 @@ const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 const OLDER_CHECK = "0.0.4";
 /** The button of the older check on the scene's repository's row. */
 const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-check`;
+/** The scene's records root's `config.json`, and the list of accepted inspectors the views `records` and `check-move` write into it. */
+const CONFIG = "agentory/config.json";
+const ACCEPTED = ["owl-chain", "strict-review"];
+/** The line the dialog "Records and check" shows of that list. */
+const ACCEPTED_LINE = "Accepted inspectors: `owl-chain`, `strict-review`, kept in `agentory/config.json` under `Accepted inspectors`";
+/** Writes that list into the scene's `config.json`, beside the keys it holds, and stages it. */
+const writeAccepted = (): void => {
+  const file = join(made.repo, CONFIG);
+  writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), "Accepted inspectors": ACCEPTED }, null, 2)}\n`);
+  git(made.repo, "add", CONFIG);
+};
 /**
  * The scene's source repository, made at the first view of the dialog of the
  * shared workflows, which every later one reads. It stands under `/tmp`, not
@@ -242,7 +254,7 @@ export const show: Record<View, () => Promise<void>> = {
     // The finished work item's view, with its proofer's place pressed: the sheet marks the two rounds and scrolls to the first, each line's second row names the session, the account, the model and what the stage was given, and the view's commits light the rounds' marks.
     await show.finished();
     await app.click(`${place("proofer")} button.press`);
-    const round = WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"];
+    const round = stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" });
     await app.until(`document.querySelector('${place("proofer")}.picked > button.press[aria-current="true"]') && document.querySelectorAll("#back .round.marked").length === 2 && ${ROUND_ONE}?.querySelector(".second .facts")?.textContent.startsWith(${JSON.stringify(`Session ${FINISHED_SESSIONS[0]} under ${HANDED}. Given ${round.agent} and `)}) && ${ROUND_ONE}.querySelector(".model")?.textContent === ${JSON.stringify(modelText(String(round.model)))} && [...document.querySelectorAll("#view-detail section.commits .commit-mark.lit")].map((mark) => mark.textContent).sort().join() === "Round 1,Round 2"`, "the finished work item's proofer's place picked, its two rounds marked on the sheet, round 1's session under the account with what it was given and its model in the column, and the rounds' marks of its commits lit");
     // "Show the record" on round 1's own line draws the round's record under its second row, once the daemon answers.
     await app.click(`${ROUND_ONE_SELECTOR} .second .show`);
@@ -276,6 +288,11 @@ export const show: Record<View, () => Promise<void>> = {
   "inspection-only": async () => {
     await app.click(`#repositories button[data-work-item="${INSPECTED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(INSPECTED)} && ${ROLES_DRAWN} === "crafter,inspector" && ${CRAFTER_NOTE} === "Your session" && document.querySelector('${place("inspector")} .mark') && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Inspection only"`, `the view of ${INSPECTED}, its approval line holding the crafter's and the inspector's places after the words "Inspection only", the crafter's place saying "Your session" over a branch of its routing's commit alone`);
+    await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
+  },
+  "inspection-alone": async () => {
+    await app.click(`#repositories button[data-work-item="${ALONE_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(ALONE)} && ${ROLES_DRAWN} === "crafter,inspector" && ${CRAFTER_NOTE} === "1 commit" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Whole Owl Chain" && document.body.textContent.includes(${JSON.stringify(ALONE_SAYS)})`, `the view of ${ALONE}, whose workflow runs the skeleton inspection-alone and whose routing names the whole Owl Chain: its approval line holding the crafter's and the inspector's places and no proofer's after the words "Whole Owl Chain", the crafter's place counting the one commit of its workflow's file and routing, and the sentence of its stopped chain`);
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
   direct: async () => {
@@ -452,15 +469,27 @@ export const show: Record<View, () => Promise<void>> = {
     await searchSidebar(NARROWED_QUERY);
     await app.until(`document.getElementById("sidebar-empty")?.textContent === ${JSON.stringify(NARROWED_SAYS)} && document.getElementById("show-every")?.textContent === "Show every work item" && document.querySelectorAll("#repositories section").length === 0 && (() => { const control = document.getElementById("sidebar-filter-control"); return control.classList.contains("on") && control.title === ${JSON.stringify(`Showing: Decided without asking, matching "${NARROWED_QUERY}"`)} && getComputedStyle(control).boxShadow !== "none"; })()`, `the inbox with "Decided without asking" chosen in the sidebar's filter and "${NARROWED_QUERY}" typed in its search, the filter's icon inside its edge and the sidebar saying "${NARROWED_SAYS}"`);
   },
+  records: async () => {
+    await show.inbox();
+    // A list of accepted inspectors, committed into the scene's `config.json`, which the daemon reads from the main checkout's working tree. The leave takes the commit back.
+    writeAccepted();
+    git(made.repo, "commit", "--quiet", "-m", "chore: name the inspector modules the repository accepts");
+    await app.click("#sidebar section[data-repository] .repository-menu");
+    await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
+    await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
+    await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).at(-1) === ${JSON.stringify(ACCEPTED_LINE)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command", 20_000);
+  },
   "check-move": async () => {
     await show.inbox();
-    // Owlery's workflow of an older version, committed on the repository's branch, so the daemon reads the repository's check as older than its own and its row holds the button. The leave takes the commit back.
+    // Owlery's workflow of an older version, committed on the repository's branch with a list of accepted inspectors, so the daemon reads the repository's check as older than its own and its row holds the button, and the dialog says that the older check does not read the list. The leave takes the commit back.
     writeFileSync(join(made.repo, WORKFLOW), workflowText(OLDER_CHECK));
     git(made.repo, "add", WORKFLOW);
+    writeAccepted();
     git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
     await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`, 20_000);
     await app.click(CHECK_BUTTON);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.endsWith("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors", 20_000);
   },
   adoptions: openShared,
   "adoptions-plan": async () => {
@@ -570,6 +599,12 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await searchSidebar("");
     await filterSidebar("all");
     await app.until(`!document.getElementById("sidebar-empty") && document.querySelectorAll("#repositories section").length === 1 && document.getElementById("search-field").value === "" && !document.getElementById("sidebar-filter-control").classList.contains("on")`, "the sidebar listing its repository again, the search empty and the filter at All");
+  },
+  records: async () => {
+    // Close commits nothing. The commit of the list is taken back.
+    await app.click("#records-cancel");
+    await dialogClosed("records-dialog");
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
   },
   "check-move": async () => {
     // A cancel commits nothing. The commit of the older workflow is taken back, and the row loses its button before the next view.

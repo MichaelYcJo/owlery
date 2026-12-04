@@ -1,9 +1,9 @@
 // The turns on the machine: how many heavy commands run at once, across every
 // work item and every repository, and the order those that wait are given
-// theirs. A heavy command is one that loads the whole machine, the broad gate
-// always. The keeper starts no process and imports nothing of the daemon: it
+// theirs. A heavy command is one that loads the whole machine, each check
+// of a gate's step always. The keeper starts no process and imports nothing of the daemon: it
 // is given its limit, its clock and its reading of the load. The daemon asks
-// it in process for the broad gate of its own chain, and for each command
+// it in process for each check of its own chain's gate, and for each command
 // that asks on the turn socket (`turn-socket.ts`). It is no turn of
 // `stage-commit.ts#InTurn`, which puts the commits of one worktree in order.
 // The queue lives in memory alone: a daemon that starts again holds none, and
@@ -12,7 +12,7 @@ import type { MachineWait } from "../shared/protocol-work-item";
 
 /**
  * Where an ask stands in the order of those that wait, by what the person
- * waits on first: a work item's broad gate, which is one step from its
+ * waits on first: a check of a work item's gate, which is one step from its
  * inspection; a command of a work item whose branch holds a review round's record;
  * one of a work item whose branch holds none, still being built; and one run
  * in a folder no work item's records name.
@@ -28,7 +28,7 @@ export const BROAD_GATE_NAME = "Broad gate";
 /** The limit of a daemon given no reading of the machine. */
 export const NO_READING_LIMIT = 1;
 
-/** How long a second run of a broad gate waits, at most, for the load average to come to the cores or under. */
+/** How long a second run of a check waits, at most, for the load average to come to the cores or under. */
 export const CALM_WAIT_MS = 10 * 60_000;
 
 /** How often that wait reads the load, and how often the daemon reads it during each turn. */
@@ -37,7 +37,7 @@ export const LOAD_EVERY_MS = 5_000;
 /**
  * One command that asks for a turn: the folder it runs in, the worktree's
  * top, its name, its place, and whether it must run alone, as the second
- * run of a broad gate that failed while the machine was over its load does.
+ * run of a check that failed while the machine was over its load does.
  * `gone` aborts once the asker is gone, which ends the ask or the turn.
  */
 export interface TurnAsk {

@@ -13,6 +13,7 @@ import { addressOf, copyText, isStatedAddress, ownerOf, publishedAddressOf, stat
 import { repositoryModuleOf, repositoryModules } from "../src/daemon/inspector-repository";
 import { WorkflowRefusal, loadWorkflow } from "../src/daemon/workflow";
 import { type Held, repositoryWorkflowOf } from "../src/daemon/workflow-repository";
+import { OWL_CHAIN_SKELETON as SKELETON } from "../src/shared/protocol-skeletons";
 import { BUNDLE } from "./chain-command-run";
 
 const cleanups: (() => void)[] = [];
@@ -108,8 +109,8 @@ describe("the address of a source", () => {
 describe("a copy's source as the loaders read it", () => {
   it("reads a workflow and a module that state their source as the same files without it (H1)", () => {
     expect(readWorkflow(mine({ source: SOURCE }))).toEqual(readWorkflow(mine()));
-    const own = repositoryModuleOf("m", holding({ [MODULE]: moduleM() }), BUNDLE);
-    expect(repositoryModuleOf("m", holding({ [MODULE]: moduleM({ source: SOURCE }) }), BUNDLE)).toEqual(own);
+    const own = repositoryModuleOf("m", holding({ [MODULE]: moduleM() }), BUNDLE, SKELETON);
+    expect(repositoryModuleOf("m", holding({ [MODULE]: moduleM({ source: SOURCE }) }), BUNDLE, SKELETON)).toEqual(own);
     expect(own?.inspector).toBe("m");
   });
 
@@ -135,7 +136,7 @@ describe("a copy's source as the loaders read it", () => {
   });
 
   it("refuses a module's source as a workflow's, naming the module's file (row 8)", () => {
-    expect(() => repositoryModuleOf("m", holding({ [MODULE]: moduleM({ source: { ...SOURCE, commit: "abc" } }) }), BUNDLE)).toThrow(`The inspector module ${MODULE} is refused at \`source.commit\`: it names "abc", and a copy's source names the whole id of the commit it came from, 40 or 64 lower-case hexadecimal characters.`);
+    expect(() => repositoryModuleOf("m", holding({ [MODULE]: moduleM({ source: { ...SOURCE, commit: "abc" } }) }), BUNDLE, SKELETON)).toThrow(`The inspector module ${MODULE} is refused at \`source.commit\`: it names "abc", and a copy's source names the whole id of the commit it came from, 40 or 64 lower-case hexadecimal characters.`);
   });
 
   it("refuses a source in the role bundle's workflow, which holds none (H1)", () => {

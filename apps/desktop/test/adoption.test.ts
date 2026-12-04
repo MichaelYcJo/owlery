@@ -73,7 +73,7 @@ describe("what a source lists", () => {
 
   it("lists a file the loaders refuse as its copy would stand with their sentence, and offers no adoption (row 1)", () => {
     const listed = listingOf(treeOf({ [W]: workflowW("owl-chain", { skeleton: "other" }) }), new Map(), AT_C1, BUNDLE);
-    expect(listed).toEqual([{ kind: "workflow", name: "w", file: W, read: null, refused: `The workflow file ${W} is refused at \`skeleton\`: it names "other", and the one skeleton of this version is rounds-then-inspection.`, offer: null, module: null }]);
+    expect(listed).toEqual([{ kind: "workflow", name: "w", file: W, read: null, refused: `The workflow file ${W} is refused at \`skeleton\`: it names "other", and the skeletons of this version are rounds-then-inspection and inspection-alone.`, offer: null, module: null }]);
     expect(listingOf(treeOf({ [M]: "not json" }), new Map(), AT_C1, BUNDLE)[0]?.refused).toMatch(/^The inspector module agentory\/inspectors\/m\.json holds no JSON: /u);
   });
 

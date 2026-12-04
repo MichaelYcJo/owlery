@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import type { AdoptionFile, CopyState, OwnShared, SharedKind, SharedListed, SharedRead, StatedSource } from "../shared/protocol-adoption";
+import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { copyText, statedSource } from "./copy-source";
 import { inspectorFileOf, inspectorFolderOf, moduleNamedIn, repositoryModuleOf, repositoryModules } from "./inspector-repository";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
@@ -91,7 +92,7 @@ function heldOf(files: ReadonlyMap<string, { mode: string; bytes?: number; conte
   return new Map([...files].map(([path, file]) => [path, { plain: PLAIN_MODES.includes(file.mode), bytes: file.bytes ?? file.content?.length ?? 0, text: file.content?.toString("utf8") ?? null }]));
 }
 
-/** What the loaders read of the name in `held`, with the bundle at `bundleDir`, or their sentence where they refuse it. */
+/** What the loaders read of the name in `held`, with the bundle at `bundleDir`, or their sentence where they refuse it. A module listed alone is read for no workflow, so it is read under the Owl Chain's skeleton, as a work item runs where no workflow was read; the skeleton names only the refusal of its stage's role, and every skeleton runs the inspection as the inspector. */
 function readOf(kind: SharedKind, name: string, held: ReadonlyMap<string, Held>, bundleDir: string): { read: SharedRead } | { refused: string } {
   try {
     if (kind === "workflow") {
@@ -100,7 +101,7 @@ function readOf(kind: SharedKind, name: string, held: ReadonlyMap<string, Held>,
       const stages = Object.values(workflow.stages).map((stage) => ({ stage: stage.pair.stage, role: stage.pair.role, agent: stage.agent, model: stage.model, documents: [...stage.documents] }));
       return { read: { kind, skeleton: workflow.skeleton, inspector: workflow.inspector, stages } };
     }
-    const module = repositoryModuleOf(name, held, bundleDir);
+    const module = repositoryModuleOf(name, held, bundleDir, OWL_CHAIN_SKELETON);
     if (module === null) return { refused: `The commit holds no \`${fileOf(kind, name)}\`.` };
     return { read: { kind, checks: module.checks.map((check) => check.name), stage: { model: module.stage.model, documents: [...module.stage.documents] }, record: module.record } };
   } catch (error) {

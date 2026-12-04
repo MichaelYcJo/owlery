@@ -22,7 +22,7 @@ import type { MachineReader } from "../src/daemon/machine";
 import { declaredBranch } from "../src/daemon/routing-declaration";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import { readRoundRecord } from "../src/daemon/round-record";
-import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
 import { clean, closeBlock, closeFinding, commitFix, fixes, gateRecord, givenFix, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -43,7 +43,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
   /** A stage as a chain lists one that ended. */
   const ended = (kind: ChainStage["kind"], round: number, headlessId: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId, refusals: 0, gate: null, ...more });
   /** The stage of a broad gate whose command, the stand-in `true`, passed after the round given. */
-  const passed = (round: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind: "gate", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: { command: "true", exitCode: 0, output: false }, ...more });
+  const passed = (round: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind: "gate", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: { command: "true", check: BROAD_GATE, exitCode: 0, output: false }, ...more });
   /** The stage that pushed the cleared branch and opened its pull request at the stand-in for gh, after the round given. */
   const opened = (round: number): ChainStage => ({ kind: "pull-request", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: null });
   const recordAt = (worktree: string, round: number): string => join(worktree, DIRECTORY, "trail", "rounds", `round-${String(round)}.md`);

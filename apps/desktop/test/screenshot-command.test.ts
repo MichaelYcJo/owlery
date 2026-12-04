@@ -46,6 +46,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-commits.png",
       "night-watch-dark-reviewed.png",
       "night-watch-dark-inspection-only.png",
+      "night-watch-dark-inspection-alone.png",
       "night-watch-dark-direct.png",
       "night-watch-dark-judged-direct.png",
       "night-watch-dark-frame.png",
@@ -70,6 +71,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-app-settings.png",
       "night-watch-dark-delete.png",
       "night-watch-dark-narrowed.png",
+      "night-watch-dark-records.png",
       "night-watch-dark-check-move.png",
       "night-watch-dark-adoptions.png",
       "night-watch-dark-adoptions-plan.png",
@@ -87,6 +89,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-commits.png",
       "night-watch-light-reviewed.png",
       "night-watch-light-inspection-only.png",
+      "night-watch-light-inspection-alone.png",
       "night-watch-light-direct.png",
       "night-watch-light-judged-direct.png",
       "night-watch-light-frame.png",
@@ -111,15 +114,16 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-app-settings.png",
       "night-watch-light-delete.png",
       "night-watch-light-narrowed.png",
+      "night-watch-light-records.png",
       "night-watch-light-check-move.png",
       "night-watch-light-adoptions.png",
       "night-watch-light-adoptions-plan.png",
       "night-watch-light-adoptions-listed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(246);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(246);
-    expect(all[245]).toEqual({ theme: "desk", appearance: "light", view: "adoptions-listed", file: "desk-light-adoptions-listed.png" });
+    expect(all).toHaveLength(258);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(258);
+    expect(all[257]).toEqual({ theme: "desk", appearance: "light", view: "adoptions-listed", file: "desk-light-adoptions-listed.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

@@ -1,7 +1,8 @@
 // The form of a workflow as data, and the Owl Chain's reading of it from the
-// role bundle: the workflow file `workflows/owl-chain.json`, which names a
-// skeleton, the content of each of the skeleton's session stages and an
-// inspector module, and the module's file `inspectors/owl-chain.json`, which
+// role bundle: the workflow file `workflows/owl-chain.json`, which names one
+// of the skeletons Owlery holds (`shared/protocol-skeletons.ts#SKELETONS`),
+// the content of each of that skeleton's session stages and an inspector
+// module, and the module's file `inspectors/owl-chain.json`, which
 // names the checks Owlery runs before the inspection, the inspector's own
 // stage and the record it answers with. A stage's content is the role it runs
 // as, its agent's definition, the documents its launch carries after the two
@@ -21,9 +22,9 @@
 // file names is read by the source's `ModuleReads`. Every other rule of
 // either form stands here once, for both sources.
 //
-// What stays code: the skeleton, which is the order (`chain/step.ts#stepOwed`
-// for `rounds-then-inspection`) and the pairs of the protocol it runs
-// (`shared/protocol-roles.ts#ROLE_STAGES`), and each pair's grant
+// What stays code: each skeleton, which is an order
+// (`chain/skeletons.ts#stepUnder`) and the pairs of the protocol it runs
+// (`shared/protocol-skeletons.ts#SKELETONS`), and each pair's grant
 // (`role-grants.ts`), which no file states or widens: a stage's agent is the
 // bundle's definition of the stage's role, so a pane's subagent holds the
 // tools that definition names, or, in a repository's own workflow, a
@@ -39,34 +40,23 @@
 // loader refuses stops the start with the file and the key named, and again
 // at each role launch, as it reads the bundle's documents again
 // (`adapters/claude.ts`). The chain command reads the work item's workflow
-// where it hands a stage (`workflow-choice.ts#workItemWorkflow`), and the
-// build loads the built bundle's copy to name each stage's model in its
+// at each step, for the skeleton whose order owes the step and for the
+// stage it hands (`workflow-choice.ts#workItemWorkflow`), and the build loads the built bundle's copy to name each stage's model in its
 // agent's definition (`writeDefinitionModels`).
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
+import { BROAD_GATE } from "../shared/protocol-chain";
 import { type RoleStage, type PairKey, pairKey } from "../shared/protocol-roles";
+import { INSPECTION_PAIR, SKELETONS, SKELETON_NAMES, type SkeletonName, isSkeletonName } from "../shared/protocol-skeletons";
 import { BROAD_GATE_NAME } from "./machine-turns";
+import { CHECK_NAME } from "./record-blocks";
+import { listedWords } from "./chain/says";
 
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `workflow:` line names where the work item runs the Owl Chain and its `inspector:` line where the work item's workflow names the Owl Chain's module. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
 export const OWL_CHAIN = "owl-chain";
 
-/** The one skeleton of this version: the frame, where the routing names a framer and nothing is built, then the build of the plan's phases, one stage each, where the routing names a crafter, then review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain/step.ts#stepOwed` reads from the records. */
-export const SKELETON = "rounds-then-inspection";
-
 /** The providers a stage may name, by their adapter's name: the one adapter that launches a role. */
 const PROVIDERS = ["claude"] as const;
-
-/** The pairs of the skeleton whose content the workflow file's `stages` holds, each under its stage kind, in the order the file states them. */
-const WORKFLOW_PAIRS: readonly RoleStage[] = [
-  { role: "framer", stage: "frame" },
-  { role: "crafter", stage: "build" },
-  { role: "proofer", stage: "round" },
-  { role: "crafter", stage: "fix-pass" },
-  { role: "orchestrator", stage: "judgment" },
-];
-
-/** The skeleton's pair whose content the inspector module's `stage` holds. */
-const INSPECTION_PAIR: RoleStage = { role: "inspector", stage: "inspection" };
 
 /** The keys of a stage, of a workflow file and of an inspector module, each of which the file holds, and no other. */
 const STAGE_KEYS = ["role", "agent", "documents", "provider", "model"] as const;
@@ -89,24 +79,24 @@ export interface Stage {
   model: string | null;
 }
 
-/** A check an inspector module names: a command the repository's `config.json` names under the key `config`. */
+/** A check an inspector module names: its name, and a command the repository's `config.json` names under the key `config`, `Broad gate` or an entry of `Heavy commands` (`gate-checks.ts#checkCommandOf`). */
 export interface Check {
   name: string;
   command: { config: string };
 }
 
-/** The workflow and the inspector module it names as one reading: their names, the skeleton, a stage for each pair of the skeleton, the inspection's from the module, the module's checks and the template of the record its inspector answers with, by the path a document is named by. */
+/** The workflow and the inspector module it names as one reading: their names, the skeleton, a stage for each pair the skeleton runs, none for another pair, and the inspection's from the module, the module's checks and the template of the record its inspector answers with, by the path a document is named by. */
 export interface Workflow {
   workflow: string;
-  skeleton: typeof SKELETON;
+  skeleton: SkeletonName;
   inspector: string;
-  stages: Readonly<Record<PairKey, Stage>>;
+  stages: Readonly<Partial<Record<PairKey, Stage>>>;
   checks: readonly Check[];
   record: string;
 }
 
-/** The one check this version runs before the inspection, which the Owl Chain's module names: the repository's broad gate (`gate.ts`). */
-const BROAD_GATE_CHECK: Check = { name: "broad gate", command: { config: BROAD_GATE_NAME } };
+/** The check of the repository's broad gate (`gate.ts`), which every inspector module names once and the Owl Chain's names alone. A run of it is a block of `trail/gate.md` with no `check:` line, which the pull request check reads. */
+export const BROAD_GATE_CHECK: Check = { name: BROAD_GATE, command: { config: BROAD_GATE_NAME } };
 
 /** The refusal of a workflow, whose message is the whole sentence that names the file and the key, or the choice, that does not read. */
 export class WorkflowRefusal extends Error {}
@@ -236,10 +226,10 @@ const BUNDLE_READS: StageReads = {
   },
 };
 
-/** A stage of the file at a key, which the skeleton runs as `pair`, its documents and its model read by `reads`. */
-function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, reads: StageReads): Stage {
+/** A stage of the file at a key, which the skeleton `skeleton` runs as `pair`, its agent, its documents and its model read by `reads`. */
+function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, reads: StageReads, skeleton: SkeletonName): Stage {
   const stage = objectAt(at, value, key, STAGE_KEYS, formOf("a stage"));
-  if (stage.role !== pair.role) refuse(at, `${key}.role`, `it names ${JSON.stringify(stage.role)}, and the skeleton ${SKELETON} runs the stage ${pair.stage} as the ${pair.role}`);
+  if (stage.role !== pair.role) refuse(at, `${key}.role`, `it names ${JSON.stringify(stage.role)}, and the skeleton ${skeleton} runs the stage ${pair.stage} as the ${pair.role}`);
   const { path: agent, name: agentName, definition } = reads.agent(at, stage.agent, `${key}.agent`, pair);
   if (!Array.isArray(stage.documents)) refuse(at, `${key}.documents`, "it holds no list of the bundle's documents");
   const read = (stage.documents as unknown[]).map((document, index) => reads.document(at, document, `${key}.documents.${String(index)}`));
@@ -248,6 +238,38 @@ function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, read
   const model = reads.model(at, stage.model, `${key}.model`);
   const own = new Map(read.flatMap(({ path, text }) => (text === undefined ? [] : [[path, text] as const])));
   return { pair, agent, agentName, ...(definition === undefined ? {} : { definition }), documents: read.map(({ path }) => path), ...(own.size === 0 ? {} : { own }), provider, model };
+}
+
+/**
+ * The checks an inspector module's `checks` holds, `value`, in the order
+ * they run: a list of one check or more, each an object of the keys `name`
+ * and `command` alone, whose `name` holds to `CHECK_NAME` and whose
+ * `command` holds the key `config` alone, a text that is not empty. No two
+ * checks share a name or a `config`, and the list holds the broad gate's
+ * check (`BROAD_GATE_CHECK`) once: the pull request check owes its run
+ * whatever the module names, and no other check is named `broad gate` or
+ * has the `config` `Broad gate`. It throws the refusal at the key of the
+ * first defect, the checks read in the list's order and each check's keys
+ * in the order above.
+ */
+export function checksForm(at: Reading, value: unknown): Check[] {
+  if (!Array.isArray(value) || value.length === 0) refuse(at, "checks", "it holds no list of one check or more, in the order they run");
+  const checks: Check[] = [];
+  for (const [index, each] of (value as unknown[]).entries()) {
+    const key = `checks.${String(index)}`;
+    const check = objectAt(at, each, key, ["name", "command"], formOf("a check"));
+    const { name } = check;
+    if (typeof name !== "string" || !new RegExp(`^${CHECK_NAME}$`, "u").test(name)) refuse(at, `${key}.name`, `it names ${JSON.stringify(name)}, and a check's name is lower-case letters and digits in parts joined by single spaces or single hyphens`);
+    if (checks.some((earlier) => earlier.name === name)) refuse(at, `${key}.name`, `another check of the list is named "${name}", and each check's name is its own`);
+    const { config } = objectAt(at, check.command, `${key}.command`, ["config"], formOf("a check's command"));
+    if (typeof config !== "string" || config.trim() === "") refuse(at, `${key}.command.config`, "it names no key of config.json, as a text that is not empty");
+    if (checks.some((earlier) => earlier.command.config === config)) refuse(at, `${key}.command.config`, `another check of the list runs "${config}", and each check runs a command of its own`);
+    if (name === BROAD_GATE_CHECK.name && config !== BROAD_GATE_NAME) refuse(at, `${key}.command.config`, `it names "${config}", and the check "${BROAD_GATE_CHECK.name}" runs the command config.json names under "${BROAD_GATE_NAME}"`);
+    if (config === BROAD_GATE_NAME && name !== BROAD_GATE_CHECK.name) refuse(at, `${key}.name`, `it names "${name}", and the check that runs "${BROAD_GATE_NAME}" is named "${BROAD_GATE_CHECK.name}"`);
+    checks.push({ name, command: { config } });
+  }
+  if (!checks.some(({ name }) => name === BROAD_GATE_CHECK.name)) refuse(at, "checks", `it holds no check { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } }, the broad gate, whose run the pull request check owes whatever the module names`);
+  return checks;
 }
 
 /** An inspector module as one reading: its name, its checks, the inspector's stage and the template of the record it answers with, by the path a document is named by. */
@@ -259,66 +281,72 @@ export interface Module {
 }
 
 /**
- * The module `name` from the JSON its file holds, read as `at` names the
+ * The module `name` from the JSON its file holds, read for a workflow of the
+ * skeleton `skeleton`, as `at` names the
  * file, its stage's documents and model and its record by `reads`, the record
  * read as a document is, and its stage's agent as the bundle's definition of
  * the inspector (`bundleAgent`) whatever `reads` reads an agent as. Where `carries` is true, as it is for a repository's
  * own module, the inspection's stage carries the record's template whole
  * (`Stage.template`), with its text where `reads` gave one. It throws a
  * `WorkflowRefusal`, naming the file and the key, where the file names
- * another module, a check other than the repository's broad gate, a stage of
- * another role or agent, or a key or a value the form does not hold.
+ * another module, checks that do not hold to their form (`checksForm`), a
+ * stage of another role or agent, or a key or a value the form does not
+ * hold.
  */
-export function moduleForm(at: Reading, json: unknown, name: string, reads: StageReads, carries: boolean): Module {
+export function moduleForm(at: Reading, json: unknown, name: string, reads: StageReads, carries: boolean, skeleton: SkeletonName): Module {
   const top = objectAt(at, json, "", MODULE_KEYS, formOf("an inspector module"));
   if (top.inspector !== name) refuse(at, "inspector", `it names ${JSON.stringify(top.inspector)}, where the file is the module ${name}`);
-  // The gate is code: this version runs the broad gate alone before the inspection, so a module that named another check would name one nothing runs.
-  if (JSON.stringify(top.checks) !== JSON.stringify([BROAD_GATE_CHECK])) refuse(at, "checks", `this version runs one check before the inspection, the command the repository's config.json names under "${BROAD_GATE_NAME}", so the list holds that check alone, as { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } }`);
+  const checks = checksForm(at, top.checks);
   // The inspection's agent is the bundle's definition of the inspector under every module, so no definition of a module's folder runs the inspection.
-  const stage = stageAt(at, top.stage, "stage", INSPECTION_PAIR, { ...reads, agent: bundleAgent });
+  const stage = stageAt(at, top.stage, "stage", INSPECTION_PAIR, { ...reads, agent: bundleAgent }, skeleton);
   const record = reads.document(at, top.record, "record");
-  if (!carries) return { inspector: name, checks: [BROAD_GATE_CHECK], stage, record: record.path };
+  if (!carries) return { inspector: name, checks, stage, record: record.path };
   const own = new Map(stage.own ?? []);
   if (record.text !== undefined) own.set(record.path, record.text);
-  return { inspector: name, checks: [BROAD_GATE_CHECK], stage: { ...stage, ...(own.size === 0 ? {} : { own }), template: record.path }, record: record.path };
+  return { inspector: name, checks, stage: { ...stage, ...(own.size === 0 ? {} : { own }), template: record.path }, record: record.path };
 }
 
-/** The Owl Chain's inspector module, `inspectors/<OWL_CHAIN>.json` of the bundle at `bundleDir`, whose launch carries no template: the inspector's definition names its own. */
-function owlChainModule(bundleDir: string): Module {
+/** The Owl Chain's inspector module, `inspectors/<OWL_CHAIN>.json` of the bundle at `bundleDir`, read for a workflow of the skeleton `skeleton`, whose launch carries no template: the inspector's definition names its own. Its checks are the broad gate's alone, so a repository on the Owl Chain runs the one check its `config.json` names under `Broad gate`. */
+function owlChainModule(bundleDir: string, skeleton: SkeletonName): Module {
   const at: Reading = { what: "inspector module", file: join(bundleDir, "inspectors", `${OWL_CHAIN}.json`), bundleDir };
-  return moduleForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS, false);
+  const module = moduleForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS, false, skeleton);
+  if (module.checks.length !== 1) refuse(at, "checks", `the Owl Chain's module runs the broad gate alone, so the list holds { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } } and no other check`);
+  return module;
 }
 
-/** How a source of a workflow reads the module the workflow file's `inspector` holds, `value`: the module, or the refusal at the key `inspector` of the file `at` names. */
-export type ModuleReads = (at: Reading, value: unknown) => Module;
+/** How a source of a workflow reads the module the workflow file's `inspector` holds, `value`, for a workflow of the skeleton `skeleton`: the module, or the refusal at the key `inspector` of the file `at` names. */
+export type ModuleReads = (at: Reading, value: unknown, skeleton: SkeletonName) => Module;
 
 /** The Owl Chain's read of a workflow's module: the bundle's module `owl-chain`, and no other. A repository's workflow that names `owl-chain` reads it the same way. */
-export const BUNDLE_MODULES: ModuleReads = (at, value) => {
+export const BUNDLE_MODULES: ModuleReads = (at, value, skeleton) => {
   const module = join("inspectors", `${OWL_CHAIN}.json`);
   if (value !== OWL_CHAIN) refuse(at, "inspector", `it names ${JSON.stringify(value)}, and the one inspector module the Owl Chain's workflow names is ${OWL_CHAIN}, in ${module}`);
   if (!isFile(join(at.bundleDir, module))) refuse(at, "inspector", `it names "${OWL_CHAIN}", and the bundle holds no module ${module}`);
-  return owlChainModule(at.bundleDir);
+  return owlChainModule(at.bundleDir, skeleton);
 };
 
 /**
  * The workflow `name` from the JSON its file holds, read as `at` names the
  * file, each stage's documents and model by `reads`, and the inspector module
- * its `inspector` names by `modules`. It throws a `WorkflowRefusal`, naming
- * the file and the key, where the file names another workflow, a skeleton
- * this version does not hold, a stage the skeleton does not hold or lacks
- * one it holds, or a key or a value the form does not hold, and each refusal
- * `modules` throws of the module.
+ * its `inspector` names by `modules`, read for the file's skeleton. It
+ * throws a `WorkflowRefusal`, naming the file and the key, where the file
+ * names another workflow, a skeleton none of `SKELETONS`, a stage the
+ * skeleton does not hold or lacks one it holds, a role other than the one
+ * the skeleton runs a stage as, or a key or a value the form does not hold,
+ * and each refusal `modules` throws of the module.
  */
 export function workflowForm(at: Reading, json: unknown, name: string, reads: StageReads, modules: ModuleReads): Workflow {
   const top = objectAt(at, json, "", WORKFLOW_KEYS, formOf("a workflow file"));
   if (top.workflow !== name) refuse(at, "workflow", `it names ${JSON.stringify(top.workflow)}, where the file is the workflow ${name}`);
-  if (top.skeleton !== SKELETON) refuse(at, "skeleton", `it names ${JSON.stringify(top.skeleton)}, and the one skeleton of this version is ${SKELETON}`);
-  const kinds = WORKFLOW_PAIRS.map(({ stage }) => stage);
-  const stages = objectAt(at, top.stages, "stages", kinds, { missing: (kind) => `it is missing, and the skeleton ${SKELETON} holds the stage ${kind}`, unknown: (kind) => `the skeleton ${SKELETON} holds no stage ${kind}` });
-  const read = WORKFLOW_PAIRS.map((pair) => stageAt(at, stages[pair.stage], `stages.${pair.stage}`, pair, reads));
-  const { inspector, checks, stage, record } = modules(at, top.inspector);
-  const byPair = Object.fromEntries([...read, stage].map((each) => [pairKey(each.pair), each])) as Record<PairKey, Stage>;
-  return { workflow: name, skeleton: SKELETON, inspector, stages: byPair, checks, record };
+  const skeleton = top.skeleton;
+  if (!isSkeletonName(skeleton)) refuse(at, "skeleton", `it names ${JSON.stringify(skeleton)}, and the skeletons of this version are ${listedWords(SKELETON_NAMES)}`);
+  const pairs = SKELETONS[skeleton].stages;
+  const kinds = pairs.map(({ stage }) => stage);
+  const stages = objectAt(at, top.stages, "stages", kinds, { missing: (kind) => `it is missing, and the skeleton ${skeleton} holds the stage ${kind}`, unknown: (kind) => `the skeleton ${skeleton} holds no stage ${kind}` });
+  const read = pairs.map((pair) => stageAt(at, stages[pair.stage], `stages.${pair.stage}`, pair, reads, skeleton));
+  const { inspector, checks, stage, record } = modules(at, top.inspector, skeleton);
+  const byPair = Object.fromEntries([...read, stage].map((each) => [pairKey(each.pair), each])) as Partial<Record<PairKey, Stage>>;
+  return { workflow: name, skeleton, inspector, stages: byPair, checks, record };
 }
 
 /**
@@ -332,9 +360,16 @@ export function loadWorkflow(bundleDir: string): Workflow {
   return workflowForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS, BUNDLE_MODULES);
 }
 
-/** The stage of a workflow that runs as a pair of the protocol. */
+/** Whether a workflow's skeleton runs a pair of the protocol, so the workflow holds a stage for it. */
+export function holdsStage(workflow: Pick<Workflow, "stages">, pair: RoleStage): boolean {
+  return workflow.stages[pairKey(pair)] !== undefined;
+}
+
+/** The stage of a workflow that runs as a pair of the protocol. It throws where the workflow's skeleton runs no such stage (`holdsStage`), which no step a skeleton owes asks for. */
 export function stageFor(workflow: Workflow, pair: RoleStage): Stage {
-  return workflow.stages[pairKey(pair)];
+  const stage = workflow.stages[pairKey(pair)];
+  if (stage === undefined) throw new Error(`The workflow ${workflow.workflow} runs the skeleton ${workflow.skeleton}, which holds no stage ${pair.stage}.`);
+  return stage;
 }
 
 /**
@@ -368,7 +403,7 @@ export function withModel(text: string, model: string, agent: string): string {
 export function writeDefinitionModels(bundleDir: string): string[] {
   const workflow = loadWorkflow(bundleDir);
   const byAgent = new Map<string, Stage>();
-  for (const stage of Object.values(workflow.stages)) {
+  for (const stage of Object.values(workflow.stages).filter((each) => each !== undefined)) {
     const first = byAgent.get(stage.agent);
     if (first === undefined) byAgent.set(stage.agent, stage);
     else if (first.model !== stage.model) throw new Error(`The stages ${first.pair.stage} and ${stage.pair.stage} share the agent definition ${stage.agent} and name ${modelsSaid(first.model, stage.model)}: a pane's subagent runs on the one model its definition names, so stages that share a definition name one model.`);

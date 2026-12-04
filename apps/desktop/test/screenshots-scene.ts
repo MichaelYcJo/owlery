@@ -5,7 +5,10 @@
 // front, and ./screenshot-command.test.ts reads the order of its work items.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { chainStoppedSays } from "../src/daemon/chain/says";
+import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { copyText } from "../src/daemon/copy-source";
+import { SKELETONS } from "../src/shared/protocol-skeletons";
 import type { ModelRecommendation } from "../src/shared/stage-models";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -41,6 +44,9 @@ export const UPLOADS_SAYS = "A failed upload now retries with a growing wait bet
  * The ninth and the tenth are the request's two work items
  * (`HANDED_OVER`), which the run stores with no pane, as a creation of
  * several issues opens none, so their kind is never read.
+ * The eleventh is the one whose workflow is the repository's own, of the
+ * skeleton `inspection-alone`, and whose chain stopped on its routing
+ * (`ALONE`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -79,6 +85,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Filter the history by tag", kind: "shell", events: [], setup: null },
   { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
+  { title: "Rename the export's columns", kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -238,8 +245,32 @@ export const TOOK = "Filter the history by tag";
 export const TOOK_RECORDS = "1795396360-filter-the-history-by-tag";
 /** The other work item, whose commit the merge takes before the base holds it. */
 export const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
+/**
+ * The work item whose workflow is the repository's own, named by the row
+ * `Workflow` of its routing, and whose skeleton is `inspection-alone`: the
+ * run commits in its worktree the workflow's file (`aloneWorkflowText`) and
+ * a routing that holds the whole Owl Chain's rows, which the skeleton holds
+ * no route of, and stores its chain stopped on that routing, as the daemon's
+ * chain stops (`chain/skeletons.ts#skeletonRefusesSays`). So its approval
+ * line holds the crafter's and the inspector's places and no proofer's. Its
+ * view is the view "inspection-alone".
+ */
+export const ALONE = "Rename the export's columns";
+export const ALONE_RECORDS = "1795396359-rename-the-exports-columns";
+/** The name of the workflow the work item's routing names, and the file of that name the run commits. */
+export const ALONE_WORKFLOW = "alone";
+/** The workflow's file, from the repository's top. */
+export const ALONE_FILE = `agentory/workflows/${ALONE_WORKFLOW}.json`;
+/** The workflow's file as the run commits it: the Owl Chain's file of the role bundle with the skeleton `inspection-alone` and the stage kinds that skeleton holds, as a person writes one for a repository. */
+export function aloneWorkflowText(): string {
+  const owlChain = JSON.parse(readFileSync(join(APP_DIR, "role-bundle", "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+  const stages = Object.fromEntries(Object.entries(owlChain.stages).filter(([kind]) => SKELETONS["inspection-alone"].stages.some((pair) => pair.stage === kind)));
+  return `${JSON.stringify({ ...owlChain, workflow: ALONE_WORKFLOW, skeleton: "inspection-alone", stages }, null, 2)}\n`;
+}
+/** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
+export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title)];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";

@@ -25,6 +25,7 @@
 // workflow*). The steps that stop on it call the judgment; the reading of the
 // module does not, so the other steps run.
 import { ROOT } from "../shared/protocol-repository";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import { pathsSinceFork } from "./commit-reads";
 import { withoutSource } from "./copy-source";
 import { BUNDLE_MODULES, type Module, type ModuleReads, OWL_CHAIN, type Reading, moduleForm, refuse } from "./workflow";
@@ -52,7 +53,8 @@ export function inspectorNamed(at: Reading, value: unknown): string {
 /**
  * The repository's module `name` as `held` gives what a commit holds at its
  * file and under its folder, each by its path from the repository's top,
- * with the bundle at `bundleDir`: the form of the Owl Chain's module, its
+ * with the bundle at `bundleDir`, read for a workflow of the skeleton
+ * `skeleton`: the form of the Owl Chain's module, its
  * stage's documents and its record read in the folder or the bundle, and the
  * record's template carried by the inspection's launch. Null where `held`
  * holds no file of the name. It throws a `workflow.ts#WorkflowRefusal`,
@@ -61,11 +63,11 @@ export function inspectorNamed(at: Reading, value: unknown): string {
  * at each refusal of a copy's `source` (`copy-source.ts#withoutSource`), and
  * at each refusal of the form.
  */
-export function repositoryModuleOf(name: string, held: ReadonlyMap<string, Held>, bundleDir: string): Module | null {
+export function repositoryModuleOf(name: string, held: ReadonlyMap<string, Held>, bundleDir: string, skeleton: SkeletonName): Module | null {
   const file = held.get(inspectorFileOf(name));
   if (file === undefined) return null;
   const at: Reading = { what: "inspector module", file: inspectorFileOf(name), bundleDir };
-  return moduleForm(at, withoutSource(at, heldJson(at, file)), name, folderReads(inspectorFolderOf(name), held), true);
+  return moduleForm(at, withoutSource(at, heldJson(at, file)), name, folderReads(inspectorFolderOf(name), held), true, skeleton);
 }
 
 /**
@@ -77,10 +79,10 @@ export function repositoryModuleOf(name: string, held: ReadonlyMap<string, Held>
  * each refusal of the module's file.
  */
 export function repositoryModules(held: ReadonlyMap<string, Held>): ModuleReads {
-  return (at, value) => {
+  return (at, value, skeleton) => {
     const name = inspectorNamed(at, value);
-    if (name === OWL_CHAIN) return BUNDLE_MODULES(at, value);
-    return repositoryModuleOf(name, held, at.bundleDir) ?? refuse(at, "inspector", `it names the module ${name}, and the commit holds no ${inspectorFileOf(name)}`);
+    if (name === OWL_CHAIN) return BUNDLE_MODULES(at, value, skeleton);
+    return repositoryModuleOf(name, held, at.bundleDir, skeleton) ?? refuse(at, "inspector", `it names the module ${name}, and the commit holds no ${inspectorFileOf(name)}`);
   };
 }
 

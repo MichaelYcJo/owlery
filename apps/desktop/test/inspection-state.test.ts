@@ -14,7 +14,9 @@ import { stepOwed } from "../src/daemon/chain/step";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { gateText } from "../src/daemon/inspection-records";
-import { workItemInspection } from "../src/daemon/inspection-state";
+import { routeAt, workItemInspection } from "../src/daemon/inspection-state";
+import { type Workflow, WorkflowRefusal } from "../src/daemon/workflow";
+import type { WorkflowReader } from "../src/daemon/workflow-choice";
 import { closeFinding, commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
@@ -378,5 +380,52 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     const took = performance.now() - started;
     expect(read).toEqual({ state: "cleared", commit: target, why: null });
     expect(took, `the head reading of 10 round records took ${took.toFixed(0)} ms`).toBeLessThan(3000);
+  });
+});
+
+describe("the route and the skeleton a head's reading holds (`routeAt`)", { timeout: 30_000 }, () => {
+  const REVIEW: RouteAnswer = { route: "review", destination: "stop", answered: "2026-12-04" };
+  /** A reader that counts its reads and answers as `answer` says: a workflow of the skeleton, or a refusal, or a git failure it throws. */
+  const reading = (answer: Pick<Workflow, "skeleton"> | WorkflowRefusal | Error): { reader: WorkflowReader; reads: () => number } => {
+    let reads = 0;
+    const reader: WorkflowReader = () => {
+      reads += 1;
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer as Workflow);
+    };
+    return { reader, reads: () => reads };
+  };
+
+  it("reads the workflow once at a head whose routing takes no inspection, and gives the head as reviewed under the Owl Chain's skeleton where the rounds hold", async () => {
+    const { item, repo } = clearedBranch({ route: REVIEW, inspection: false });
+    const { reader, reads } = reading({ skeleton: "rounds-then-inspection" });
+    const read = await routeAt(item, head(repo), reader);
+    expect([read.skeleton, read.reviewed, reads()]).toEqual(["rounds-then-inspection", head(repo), 1]);
+  });
+
+  it("reads the workflow once and gives no `reviewed` where the skeleton holds no route with the routing's `Review` answer, and sends the skeleton", async () => {
+    const { item, repo } = clearedBranch({ route: REVIEW, inspection: false });
+    const { reader, reads } = reading({ skeleton: "inspection-alone" });
+    const read = await routeAt(item, head(repo), reader);
+    expect([read.skeleton, read.reviewed, reads()]).toEqual(["inspection-alone", null, 1]);
+  });
+
+  it("reads the workflow once and gives no skeleton and no `reviewed` where the choice or the file does not read", async () => {
+    const { item, repo } = clearedBranch({ route: REVIEW, inspection: false });
+    const { reader, reads } = reading(new WorkflowRefusal("the workflow does not read"));
+    const read = await routeAt(item, head(repo), reader);
+    expect([read.skeleton, read.reviewed, reads()]).toEqual([null, null, 1]);
+  });
+
+  it("throws what git throws, as the reader throws it", async () => {
+    const { item, repo } = clearedBranch({ route: REVIEW, inspection: false });
+    const { reader } = reading(new Error("git cannot read the commit"));
+    await expect(routeAt(item, head(repo), reader)).rejects.toThrow("git cannot read the commit");
+  });
+
+  it("reads the workflow once where the routing takes the inspection, and gives no `reviewed`", async () => {
+    const { item, repo } = clearedBranch();
+    const { reader, reads } = reading({ skeleton: "rounds-then-inspection" });
+    const read = await routeAt(item, head(repo), reader);
+    expect([read.skeleton, read.reviewed, reads()]).toEqual(["rounds-then-inspection", null, 1]);
   });
 });

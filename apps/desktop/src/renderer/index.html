@@ -601,7 +601,7 @@
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
       #pull-request-more:empty, #pull-request-held:empty, #pull-request-failure:empty { display: none; }
 
-      /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the broad gate the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
+      /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the check the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
       #view-chain { flex: none; box-sizing: border-box; min-height: 0; max-height: 40%; overflow: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-chain li { padding: var(--space-3) 0; border-bottom: 1px solid var(--rule-soft); }
       #view-chain li:last-child { border-bottom: 0; }
@@ -611,7 +611,7 @@
       #view-chain .answer { display: block; margin-top: var(--space-2); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* What a failed session's process printed on its error stream, under its error, as the process printed it. */
       #view-chain .error-output { display: block; margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* The broad gate's line: its command in the fixed-width face after the words "Broad gate", and, above what its command printed, which is drawn as a failed session's error output is, a note where the daemon kept the end alone. */
+      /* The gate's line: its command in the fixed-width face after the words "Broad gate", or the name of the check the run is of, and, above what its command printed, which is drawn as a failed session's error output is, a note where the daemon kept the end alone. */
       #view-chain .gate .command { font-family: var(--font-mono); color: var(--ink-strong); }
       #view-chain .output-note { display: block; margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
 

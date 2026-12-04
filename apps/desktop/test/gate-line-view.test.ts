@@ -1,0 +1,131 @@
+// layer: app
+// The gate's line at a work item's view's foot in the built app, while the
+// daemon's chain runs the checks of the work item's inspector module (#768).
+// It starts the app once, in the background, on a temporary repository whose
+// main branch holds the records root, a workflow that names the inspector
+// module `m`, and `m`, whose checks are the broad gate and then `lint`, with a
+// command for each in `config.json`. The broad gate's command waits for a
+// file, then passes. `lint`'s prints a line, waits for another file, then
+// exits with 1. The run folder stores one work item on a branch of its own,
+// whose records hold its routing and a round 1 that left no finding, with its
+// chain stored `running`, as the daemon's end leaves one. So the daemon starts
+// that chain again at its start, from the records, and the chain owes the
+// gate. The login shell is a script that names a script CLI, so no real
+// `claude` runs: the chain stops at `lint`'s failure, before the inspection.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { routingText } from "../src/daemon/chain/routing";
+import { MARKER } from "../src/shared/protocol-repository";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { BUNDLE, MODULE_M } from "./chain-command-run";
+import { roundRecord } from "./chain-roles";
+import { TODAY, commitAll, write } from "./chain-work-item";
+import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
+
+/** The work item's title and the folder of its records. */
+const TITLE = "Check the greeting";
+const RECORDS = "1795400740-check-the-greeting";
+
+/** The gate's line as the page draws it: the words before the command, the command, the state's word beside the mark, each button's words and title, the sentence under the line and what the command printed under it, or null where no gate's line stands. */
+interface Drawn {
+  head: string;
+  command: string;
+  state: string;
+  buttons: [string, string][];
+  answer: string;
+  printed: string | null;
+}
+
+describe("the gate's line in the built app, under a module whose checks are the broad gate and lint", { timeout: 120_000 }, () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  /** The files the two commands wait for, and the commands. */
+  let broadPasses = "";
+  let lintEnds = "";
+  let broad = "";
+  let lint = "";
+
+  /** The gate's line of the view in front, as `Drawn` reads it. */
+  const drawn = (): Promise<Drawn | null> =>
+    app.evaluate(`(() => {
+      const line = document.querySelector("#view-chain li.gate");
+      if (!line) return null;
+      const command = line.querySelector(".command").textContent;
+      const prompt = line.querySelector(".prompt").textContent;
+      return { head: prompt.slice(0, prompt.length - command.length).trim(), command, state: line.querySelector(".state:not(.state-icon)").textContent, buttons: [...line.querySelectorAll("button")].map((button) => [button.textContent, button.title]), answer: line.querySelector(".answer").textContent, printed: line.querySelector(".error-output")?.textContent ?? null };
+    })()`);
+  /** The expression that is true while the gate's line says the words and the state given. */
+  const says = (head: string, state: string): string => `(() => { const line = document.querySelector("#view-chain li.gate"); return Boolean(line) && line.querySelector(".prompt").textContent.startsWith(${JSON.stringify(`${head} `)}) && line.querySelector(".state:not(.state-icon)").textContent === ${JSON.stringify(state)}; })()`;
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    broadPasses = join(made.base, "broad-passes");
+    lintEnds = join(made.base, "lint-ends");
+    broad = `until [ -e '${broadPasses}' ]; do sleep 0.1; done`;
+    lint = `echo lint ran; until [ -e '${lintEnds}' ]; do sleep 0.1; done; exit 1`;
+    // The main branch: the records root, the workflow `mine` that names the module `m`, and `m`, whose checks are the broad gate and then `lint`.
+    write(made.repo, "agentory/README.md", `${MARKER}\n`);
+    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": broad, "Heavy commands": { lint }, Workflow: "mine" }, null, 2)}\n`);
+    const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as object;
+    write(made.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "m" }));
+    write(made.repo, "agentory/inspectors/m.json", JSON.stringify({ ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] }));
+    write(made.repo, "agentory/inspectors/m/guide.md", "# The guide of m\n");
+    write(made.repo, "agentory/inspectors/m/record.md", "# The record of m\n");
+    commitAll(made.repo, "chore: add the place for work records and the module m");
+    // The work item's branch: its routing, and round 1 on the routing's commit with no finding, each in a commit of its own as a chain commits them.
+    const at = await branchedWorktree({ folder: made.repo, title: TITLE, root: made.root });
+    write(at.worktree, `agentory/threads/${RECORDS}/routing.md`, routingText(RECORDS, at.branch, TODAY));
+    const routed = commitAll(at.worktree, "chore: declare the work item's routing");
+    write(at.worktree, `agentory/threads/${RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${RECORDS}`, `${routed} against main`));
+    commitAll(at.worktree, "chore: record review round 1");
+    // The daemon runs the CLI at its start, to read its version, and starts no session of it here.
+    const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
+    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    const place = { id: 1, title: TITLE, createdAt: Date.now() - 60 * 60_000, worktree: at.worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch: at.branch, ownsBranch: true };
+    app = await BuiltApp.start(
+      { SHELL: shell, OWLERY_WORKTREES: made.root },
+      {
+        writeRun: (runDir) => {
+          writeStore(runDir, made.repo, [place]);
+          // The chain as the daemon's end left it: `running`, so the next daemon starts it again from the records.
+          const file = join(runDir, "repositories.json");
+          const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { chain: unknown }[] }[] };
+          for (const item of store.repositories[0]?.workItems ?? []) item.chain = { state: "running", says: "Owlery is reading the work item's records.", stages: [], since: Date.now() - 60_000 };
+          writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+        },
+      },
+    );
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    await app.click(`#repositories button[data-work-item="1"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)}`, `the view of ${TITLE}`);
+  }, 120_000);
+
+  afterAll(async () => {
+    // A command still waiting for its file ends with the app.
+    writeFileSync(broadPasses, "");
+    writeFileSync(lintEnds, "");
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("names the check that runs, with its command and Stop, says Broad gate for the broad gate, and names the check that failed, with the failure's sentence and Show output, which shows what its command printed (acceptance row 13 of #768)", async () => {
+    await app.until(says("Broad gate", "working"), "the broad gate's line at work", 30_000);
+    expect(await drawn()).toEqual({ head: "Broad gate", command: broad, state: "working", buttons: [["Stop", "Stop the command of the broad gate"]], answer: "", printed: null });
+
+    writeFileSync(broadPasses, "");
+    await app.until(says("lint", "working"), "lint's line at work", 30_000);
+    expect(await drawn()).toEqual({ head: "lint", command: lint, state: "working", buttons: [["Stop", "Stop the command of the check lint"]], answer: "", printed: null });
+
+    writeFileSync(lintEnds, "");
+    await app.until(says("lint", "failed"), "lint's line failed", 30_000);
+    expect(await drawn()).toEqual({ head: "lint", command: lint, state: "failed", buttons: [["Show output", "Show what the command of the check lint printed"]], answer: "The command exited with code 1.", printed: null });
+    // The chain's sentence on the work item's line names the check too.
+    expect(await app.evaluate<string>(`document.getElementById("inspection-says").textContent`)).toContain("The check lint failed: the command exited with code 1.");
+
+    await app.click(`#view-chain li.gate button[data-answer="gate:output"]`);
+    await app.until(`document.querySelector("#view-chain li.gate .error-output")?.textContent === "lint ran\\n"`, "what lint printed under its line");
+    expect((await drawn())?.printed).toBe("lint ran\n");
+  });
+});
