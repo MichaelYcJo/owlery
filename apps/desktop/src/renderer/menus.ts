@@ -13,6 +13,7 @@ import { repositoryOf } from "./dialog";
 import { openRename, openRoute, openAccount } from "./work-item-dialogs";
 import { openSettings, openIcon, openGroup } from "./repository-dialogs";
 import { openRecords } from "./records";
+import { openAdoptions } from "./adoptions";
 import { openRemove, archive, openDelete } from "./removal";
 
 /** Puts the screen of a repository's archived work items in front, as the root does it (`initMenus`). */
@@ -79,6 +80,9 @@ function pressMenu(action: MenuAction): void {
       return;
     case "records":
       openRecords(action.id);
+      return;
+    case "adoptions":
+      openAdoptions(action.id);
       return;
     case "hide":
       send({ type: "setRepository", requestId: request(), id: action.id, hidden: true });

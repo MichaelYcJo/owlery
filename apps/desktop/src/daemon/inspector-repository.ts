@@ -9,7 +9,8 @@
 // takes, and its launch carries the record's template whole after the
 // documents (`Stage.template`). The file and each file of its folder it names
 // are held to the bound and to a plain file at the commit, as a workflow's
-// are (`workflow-repository.ts#folderReads`).
+// are (`workflow-repository.ts#folderReads`). A copy adopted from another
+// repository also holds the key `source` (`copy-source.ts`).
 //
 // A repository's workflow names its module by its `inspector` key: `owl-chain`
 // for the Owl Chain's, or the name of a file of `agentory/inspectors/`
@@ -26,6 +27,7 @@
 import { ROOT } from "../shared/protocol-repository";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import { pathsSinceFork } from "./commit-reads";
+import { withoutSource } from "./copy-source";
 import { BUNDLE_MODULES, type Module, type ModuleReads, OWL_CHAIN, type Reading, moduleForm, refuse } from "./workflow";
 import { type Held, WORKFLOW_NAME, folderReads, heldJson, heldWithFolder, jsonOrNull, ownPathsAmong } from "./workflow-repository";
 
@@ -58,13 +60,14 @@ export function inspectorNamed(at: Reading, value: unknown): string {
  * holds no file of the name. It throws a `workflow.ts#WorkflowRefusal`,
  * naming the module's file by its path from the repository's top and the
  * key, where the file is no plain file, is past the bound or holds no JSON,
- * and at each refusal of the form.
+ * at each refusal of a copy's `source` (`copy-source.ts#withoutSource`), and
+ * at each refusal of the form.
  */
 export function repositoryModuleOf(name: string, held: ReadonlyMap<string, Held>, bundleDir: string, skeleton: SkeletonName): Module | null {
   const file = held.get(inspectorFileOf(name));
   if (file === undefined) return null;
   const at: Reading = { what: "inspector module", file: inspectorFileOf(name), bundleDir };
-  return moduleForm(at, heldJson(at, file), name, folderReads(inspectorFolderOf(name), held), true, skeleton);
+  return moduleForm(at, withoutSource(at, heldJson(at, file)), name, folderReads(inspectorFolderOf(name), held), true, skeleton);
 }
 
 /**

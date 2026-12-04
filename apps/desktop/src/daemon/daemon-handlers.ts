@@ -8,6 +8,7 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { ClientsSubject } from "./daemon-clients";
 import type { CreationSubject } from "./daemon-creation";
 import type { GateSubject } from "./daemon-gate";
@@ -42,6 +43,7 @@ export interface Subjects {
   word: WordSubject;
   route: RouteSubject;
   repositories: RepositoriesSubject;
+  adoptions: AdoptionsSubject;
   workItems: WorkItemsSubject;
   creation: CreationSubject;
   gate: GateSubject;
@@ -51,7 +53,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, workItems, creation, gate, reads, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, adoptions, workItems, creation, gate, reads, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -88,6 +90,10 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     planRecords: (socket, message) => repositories.planRecords(socket, message),
     setUpRecords: (socket, message) => repositories.setUpRecords(socket, message),
     addGroup: (socket, message) => repositories.addGroup(socket, message),
+    listSource: (socket, message) => adoptions.listSource(socket, message),
+    readAdoptions: (socket, message) => adoptions.readAdoptions(socket, message),
+    planAdoption: (socket, message) => adoptions.planAdoption(socket, message),
+    adopt: (socket, message) => adoptions.adopt(socket, message),
     createWorkItem: (socket, message) => creation.createWorkItem(socket, message),
     listIssues: (socket, message) => creation.listIssues(socket, message),
     readIssue: (socket, message) => creation.readIssue(socket, message),

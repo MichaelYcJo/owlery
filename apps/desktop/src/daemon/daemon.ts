@@ -27,6 +27,7 @@ import { COMMIT_CLOSE_WAIT_MS, WordSubject } from "./daemon-word";
 import type { WordTries } from "./word-tries";
 import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
+import { AdoptionsSubject } from "./daemon-adoptions";
 import { WorkItemsSubject } from "./daemon-work-items";
 import { CreationSubject } from "./daemon-creation";
 import { ReadsSubject } from "./daemon-reads";
@@ -42,6 +43,7 @@ import { RecordTimes } from "./record-times";
 import { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
 import { BaseFetches } from "./worktree-bases";
+import { SourceReads } from "./source-reads";
 import type { CommitBounds } from "./worktree-stands";
 export interface DaemonOptions {
   token: string;
@@ -171,6 +173,8 @@ export class Daemon {
   private readonly route: RouteSubject;
   // The repositories: adding, setting and removing one, its groups, its records place, and a repository as the lists carry it.
   private readonly repositories: RepositoriesSubject;
+  // The shared workflows and inspector modules of a repository: the listing of a source, the repository's own files and its copies with each one's state, and the plan and the commit of an adoption or an update.
+  private readonly adoptions: AdoptionsSubject;
   // The work items: what a person sets on one, its rename, archive, restore and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
   private readonly workItems: WorkItemsSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
@@ -207,6 +211,8 @@ export class Daemon {
   private readonly recordsRead = new Map<number, RecordRead>();
   // The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch.
   private readonly fetches: BaseFetches;
+  // The reads of a shared workflow's source and of a checkout's commit for the adoptions, which the close ends and waits for.
+  private readonly sources = new SourceReads();
   // What takes or gives up a folder or a branch runs one after another: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`daemon-reads.ts#ReadsSubject.branchUp`), and a delete. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, and a creation never checks out a branch a delete is removing. A repository's removal runs among them, so no creation adds a work item to the repository while the removal waits for its sessions to end. A plan and a read of a loss change nothing and do not wait behind them. Each step is queued through `queueChange`, and the close waits for the queue's tail.
   private changing: Promise<void> = Promise.resolve();
   // The new commits last read for each work item, by its id; the list itself does not store them.
@@ -456,6 +462,7 @@ export class Daemon {
       runningTold: (workItemIds, told) => this.workItems.runningTold(workItemIds, told),
       deleteOne: (id, stamp, force, told) => this.workItems.deleteOne(id, stamp, force, told),
     });
+    this.adoptions = new AdoptionsSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), queueChange: (step) => this.queueChange(step) });
     this.creation = new CreationSubject(options, {
       store: this.store,
       times: this.times,
@@ -578,7 +585,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -670,7 +677,8 @@ export class Daemon {
    * ended and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
    * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
-   * which it ends (`worktree-bases.ts#BaseFetches`), the steps of the queue
+   * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
+   * workflow's source, which it ends (`source-reads.ts#SourceReads`), the steps of the queue
    * that takes a folder or a branch (`queueChange`), a creation's read of its
    * issue among them (`daemon-creation.ts#CreationSubject.pickedIssue`), and the measures of a worktree, whose
    * `du` it ends (`machine.ts#MachineReader`). A turn of the watch, a fetch,
@@ -716,6 +724,7 @@ export class Daemon {
     }
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
+    const sourcesRead = this.sources.close();
     this.machine.releaseHold();
     for (const client of this.clients.keys()) client.terminate();
     // A person's word whose worktree git is still reading is waited for, and then its commit and every other under way, so the close leaves no git at work in a worktree.
@@ -728,7 +737,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.machine.measured();
