@@ -24,7 +24,7 @@ const LANGUAGES = { "Commit and pull request language": "English", "Record langu
 /** A `config.json` of the records root that holds the members given, written as `JSON.stringify` writes them. */
 export const configWith = (members: Record<string, unknown> = {}): string => `${JSON.stringify({ ...LANGUAGES, "Broad gate": "true", ...members }, null, 2)}\n`;
 
-/** Each input of acceptance rows 1, 2 and 6 of #352, with the empty array and a name written twice. */
+/** Each input of acceptance rows 1, 2 and 6 of #352, with the empty array and a name written twice, and each spelling Python's `json` and `JSON.parse` read apart: a constant JSON does not hold, an integer of more digits than Python turns into a number, and an object, which the check's reader parses into a list. A lone surrogate, which both parsers read, stands with them. */
 export const LIST_INPUTS: ListInput[] = [
   { is: "no config.json", text: null, names: null, unread: null },
   { is: "no key", text: configWith(), names: null, unread: null },
@@ -33,14 +33,21 @@ export const LIST_INPUTS: ListInput[] = [
   { is: "an empty array", text: configWith({ [KEY]: [] }), names: [], unread: null },
   { is: "a byte order mark before the object", text: `﻿${configWith({ [KEY]: ["strict-1"] })}`, names: ["strict-1"], unread: null },
   { is: "a file that does not parse", text: `{ "${KEY}": ["m"], }\n`, names: null, unread: "parse" },
+  { is: "NaN beside the list", text: `{ "${KEY}": ["m"], "Pad": NaN }\n`, names: null, unread: "parse" },
+  { is: "Infinity beside the list", text: `{ "${KEY}": ["m"], "Pad": Infinity }\n`, names: null, unread: "parse" },
+  { is: "-Infinity beside the list", text: `{ "${KEY}": ["m"], "Pad": -Infinity }\n`, names: null, unread: "parse" },
+  { is: "an integer of 5000 digits beside the list", text: `{ "${KEY}": ["m"], "Pad": ${"1".repeat(5000)} }\n`, names: ["m"], unread: null },
   { is: "an array at the top", text: `[{ "${KEY}": ["m"] }]\n`, names: null, unread: "object" },
   { is: "the key written twice", text: `{ "${KEY}": ["m"], "${KEY}": ["m"] }\n`, names: null, unread: "twice" },
   { is: "a string for the array", text: configWith({ [KEY]: "m" }), names: null, unread: "array" },
   { is: "an object for the array", text: configWith({ [KEY]: { m: true } }), names: null, unread: "array" },
+  { is: "an empty object for the array", text: configWith({ [KEY]: {} }), names: null, unread: "array" },
   { is: "a number among the members", text: configWith({ [KEY]: ["m", 1] }), names: null, unread: "member" },
   { is: "an array among the members", text: configWith({ [KEY]: [["m"]] }), names: null, unread: "member" },
+  { is: "an object among the members", text: configWith({ [KEY]: [{ m: true }] }), names: null, unread: "member" },
   { is: "a name with a capital", text: configWith({ [KEY]: ["Owl-chain"] }), names: null, unread: "name" },
   { is: "a name that ends in a hyphen", text: configWith({ [KEY]: ["m-"] }), names: null, unread: "name" },
   { is: "a name with a space", text: configWith({ [KEY]: ["owl chain"] }), names: null, unread: "name" },
   { is: "an empty name", text: configWith({ [KEY]: [""] }), names: null, unread: "name" },
+  { is: "a lone surrogate for a name", text: `{ "${KEY}": ["\\ud800"] }\n`, names: null, unread: "name" },
 ];

@@ -9,4 +9,4 @@
 
 ## Not done
 
-nothing
+- The check's reader and the daemon's still read apart a `config.json` nested past the Python interpreter's recursion limit. Under Python 3.12 and 3.13, `json.loads` raises `RecursionError` on a text nested 100,000 levels deep, `accepted_inspectors` does not catch it, and the check ends on the error, where the daemon's `JSON.parse` reads the list. Python 3.14 and 3.15 read the same text (executed, a probe of round 1's fix pass under each interpreter). Left, because the depth at which the error comes is the interpreter's and not the list's, so a case of it passes or fails by the Python that runs the suite, and because the check then clears nothing where the daemon reads, so no module clears that the list leaves out. Fix pass 1 of round 1, finding 1.

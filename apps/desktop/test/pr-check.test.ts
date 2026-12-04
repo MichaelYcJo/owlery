@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { planRecords, setUpRecords } from "../src/daemon/records-place";
 import { recordFrame } from "../src/daemon/stages-before-build";
+import { acceptedInspectors } from "../src/daemon/accepted-inspectors";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { givenInspection, roles, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
@@ -509,7 +510,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       parse: "`config.json` does not parse as JSON (",
       object: "`config.json` holds a JSON array where the config is one object of keys, so `Accepted inspectors` cannot be read",
       twice: "`Accepted inspectors` appears 2 times — one value",
-      array: "`Accepted inspectors` holds a JSON ",
+      array: ", and its value is an array of module names",
       member: " among its members, and each member is a module's name",
       name: "which is no module's name: a name is lowercase letters and digits, in parts joined by `-`",
     };
@@ -517,7 +518,9 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const addedWork = world(() => reviewedBuild({ "agentory/config.json": configWith({ [KEY]: ["owl-chain", "m"] }) }));
     const writtenWork = world(() => reviewedBuild({ "agentory/config.json": configWith({ [KEY]: ["owl-chain"] }) }));
 
-    it("reads each input of the list as the daemon's reader is held to read it: no list, the names in their order each once, an empty array, and each case of a list that does not read, by its sentence (rows 1, 2, 6 and 14)", () => {
+    it("reads each input of the list as the daemon's reader reads it: no list, the names in their order each once, an empty array, and each case of a list that does not read, by its sentence, which names the JSON type the daemon's names (rows 1, 2, 6 and 14)", () => {
+      /** The JSON type a sentence of a list that does not read names, as `holds a JSON <type>`, or null where it names none. */
+      const typeNamed = (says: string): string | null => /holds a JSON (\w+)/u.exec(says)?.[1] ?? null;
       const script = ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import config", "out = []", "for text in json.loads(sys.stdin.buffer.read().decode('utf-8')):", "    names, unread = config.accepted_inspectors(text)", "    out.append({'names': None if names is None else list(names), 'unread': unread})", "json.dump(out, sys.stdout)"].join("\n");
       const read = spawnSync("python3", ["-B", "-I", "-c", script, join(PR_CHECK, "lib")], { input: JSON.stringify(LIST_INPUTS.map((input) => input.text)), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
       expect(read.status, read.stderr).toBe(0);
@@ -529,8 +532,12 @@ describe("the pull request check", { timeout: 30_000 }, () => {
         else {
           expect(answer?.unread, input.is).toContain(UNREAD_SAYS[input.unread]);
           expect(answer?.unread, input.is).toContain(`\`${KEY}\``);
+          const daemons = acceptedInspectors(input.text);
+          expect(typeNamed(answer?.unread ?? ""), input.is).toBe(daemons.is === "unread" ? typeNamed(daemons.says) : "the daemon's reader reads it");
         }
       });
+      // A constant Python's `json` takes and JSON does not is named in the sentence of a text that does not parse.
+      expect(answers[LIST_INPUTS.findIndex((input) => input.is === "-Infinity beside the list")]?.unread).toContain("(-Infinity is no JSON value)");
     });
 
     it("passes a cleared block whose module the base's list names, fails one whose module it leaves out at its `inspector:` line, the Owl Chain's among them, and passes it as a draft, and passes every module where the base holds no list (rows 1 to 4)", async () => {

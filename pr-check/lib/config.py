@@ -684,13 +684,30 @@ def accepted_inspectors(text):
     wrong character would otherwise accept every module the repository
     meant to refuse. Where a list holds more than one defect, UNREAD names
     the first in the order above, members read in their order. A byte order
-    mark an editor wrote reads, as it does in `config.json`."""
+    mark an editor wrote reads, as it does in `config.json`.
+
+    TEXT is read as the daemon's `JSON.parse` reads it: `NaN`, `Infinity`
+    and `-Infinity`, which Python's reader takes and JSON does not, do not
+    parse, and an integer of more digits than Python turns into an `int`
+    parses as a number."""
     if text is None:
         return None, None
+    constants = []
+    why = None
     try:
-        parsed = json.loads(text.removeprefix(BOM), object_pairs_hook=Members)
+        parsed = json.loads(
+            text.removeprefix(BOM),
+            object_pairs_hook=Members,
+            parse_constant=constants.append,
+            parse_int=float,
+        )
     except ValueError as exc:
-        return None, f"`{CONFIG}` does not parse as JSON ({exc}), so `{ACCEPTED_KEY}` cannot be read"
+        why = str(exc)
+    else:
+        if constants:
+            why = f"{constants[0]} is no JSON value"
+    if why is not None:
+        return None, f"`{CONFIG}` does not parse as JSON ({why}), so `{ACCEPTED_KEY}` cannot be read"
     if not isinstance(parsed, Members):
         return None, (
             f"`{CONFIG}` holds a JSON {json_type(parsed)} where the config is one "
@@ -702,7 +719,8 @@ def accepted_inspectors(text):
     if len(found) > 1:
         return None, doubled_row(ACCEPTED_KEY, len(found))
     listed = found[0]
-    if not isinstance(listed, list):
+    # `Members` is a list too, and an object is no array of names.
+    if isinstance(listed, Members) or not isinstance(listed, list):
         return None, (
             f"`{ACCEPTED_KEY}` holds a JSON {json_type(listed)}, and its value "
             "is an array of module names"
