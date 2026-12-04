@@ -166,6 +166,25 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: linted, why: null });
   });
 
+  it("tells, in the inspection's prompt, a check the module orders after the broad gate from one it orders before: the check's run is on a commit after the target, which the closing records alone follow it by, and the prompt says so and does not call that commit one before the target (#768 review round 1)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    moduleOnMain(on, { "Heavy commands": { lint: "true" } }, { ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const settled = head(on.repo);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "broad gate" });
+    await on.said(["gate"]);
+    const gated = head(on.repo);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "lint", head: gated });
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", commit: settled });
+    const line = read(inspection.prompt).split("\n").find((said) => said.startsWith("- The check `lint`"));
+    expect(line).toBe(`- The check \`lint\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: lint\`: its newest run passed on \`${gated}\`, a commit after your target that differs from it in the work item's closing records alone`);
+    expect(gated).not.toBe(settled);
+  });
+
   it("refuses the check owed where another check's command is missing, and names in the inspection's prompt the command the branch gave it, and no commit of a check's run where the check ran on the commit the inspection is owed on: under the inspection alone, a change of `lint`'s input alone owes `lint` alone (acceptance row 4, H5 of #768)", async () => {
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-12-04"}' } });
     // `lint` reads `src/` alone and the broad gate every path outside it.

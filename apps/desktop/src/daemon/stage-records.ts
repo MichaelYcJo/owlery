@@ -119,9 +119,10 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * and each file of the work item's workflow that the head changed since the
  * commit it last shared with the base (`workflow-choice.ts#workflowChanged`),
  * each check of the inspector module beyond the broad gate with the commit
- * its newest run names, and each value of `config.json` a check runs or
- * reads that the inspected commit holds differently from the commit it last
- * shared with the base (`gate-checks.ts#checkChanges`).
+ * its newest run names, told as before the target or after it, and each
+ * value of `config.json` a check runs or reads that the inspected commit
+ * holds differently from the commit it last shared with the base
+ * (`gate-checks.ts#checkChanges`).
  * `carried` is the questions the orchestrator carried to the person, given
  * where the daemon's chain offers `cleared` and `withheld` alone
  * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
@@ -136,7 +137,8 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const changed = await workflowChanged(worktree, directory, standing.head, base.reads);
   // A check runs the command the branch's own config.json holds, so the prompt names each value of it a check runs or reads that the branch changed.
   const changes = await checkChanges(worktree, configPathOf(standing.directory), step.commit, base.reads, standing.checks);
-  const checks = standing.beyond.map(({ name, commit }) => ({ name, commit: commit === step.commit ? null : commit }));
+  // A check the module orders after the broad gate ran on a commit after the target, which the closing records alone follow it by, so the prompt tells the two orders apart.
+  const checks = await Promise.all(standing.beyond.map(async ({ name, commit }) => ({ name, commit: commit === step.commit ? null : commit, after: commit !== null && commit !== step.commit && (await holdsCommit(worktree, commit, step.commit)) })));
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
   const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes });
   return { prompt, target };

@@ -416,6 +416,14 @@ describe("the inspection's prompt", () => {
     expect(inspectionPrompt({ ...given, checks: [], checkChanges: [] }).shown).toBe(inspectionPrompt(given).shown);
   });
 
+  it("says of a check whose newest run passed on a commit after the target that the commit differs from the target in the work item's closing records alone, and of one given no `after` that it is a commit before the target (#768 review round 1)", () => {
+    const lines = inspectionPrompt({ ...given, checks: [{ name: "lint", commit: HEAD, after: true }, { name: "types", commit: B, after: false }, { name: "fmt", commit: B }] }).shown.split("\n");
+    const head = (name: string): string => `- The check \`${name}\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: ${name}\``;
+    expect(lines).toContain(`${head("lint")}: its newest run passed on \`${HEAD}\`, a commit after your target that differs from it in the work item's closing records alone`);
+    expect(lines).toContain(`${head("types")}: its newest run passed on \`${B}\`, a commit before your target, and no path of its input differs between that commit and your target`);
+    expect(lines).toContain(`${head("fmt")}: its newest run passed on \`${B}\`, a commit before your target, and no path of its input differs between that commit and your target`);
+  });
+
   it("names the inspection a later commit lapsed, by its run and its cleared commit, and says that the paths and the diff are what changed since that commit, while the target line stays the gate's commit against the base", () => {
     const after = inspectionPrompt({ ...given, run: 3, earlier: { run: 2, commit: B }, paths: ["later.txt"], diff: "diff --git a/later.txt b/later.txt\n" });
     expect(after.shown.split("\n").slice(4, 16)).toEqual([
