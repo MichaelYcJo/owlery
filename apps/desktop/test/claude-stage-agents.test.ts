@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stageAgentName, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { stageAgentText, writeStageAgents } from "../src/daemon/adapters/claude-stage-agents";
-import { WorkflowRefusal, loadWorkflow } from "../src/daemon/workflow";
+import { BUNDLE_MODULES, WorkflowRefusal, loadWorkflow } from "../src/daemon/workflow";
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { BUNDLE } from "./chain-command-run";
@@ -76,8 +76,8 @@ describe("the bundle's stage agents", () => {
     for (const pair of ROLE_STAGES.filter(({ stage }) => stage !== "inspection")) {
       const file = { ...owlChain, workflow: "mine", stages: { ...owlChain.stages, [pair.stage]: { ...owlChain.stages[pair.stage], agent: `agents/${stageAgentName(pair)}.md` } } };
       const held = new Map([["agentory/workflows/mine.json", { plain: true, bytes: 1, text: JSON.stringify(file) }]]);
-      expect(() => repositoryWorkflowOf("mine", held, bundle), pair.stage).toThrow(WorkflowRefusal);
-      expect(() => repositoryWorkflowOf("mine", held, bundle), pair.stage).toThrow(`The workflow file agentory/workflows/mine.json is refused at \`stages.${pair.stage}.agent\`: agents/${stageAgentName(pair)}.md is the definition of the ${stageAgentName(pair)}, and the stage ${pair.stage} runs as the ${pair.role}, whose definition names the tools of its grant.`);
+      expect(() => repositoryWorkflowOf("mine", held, bundle, BUNDLE_MODULES), pair.stage).toThrow(WorkflowRefusal);
+      expect(() => repositoryWorkflowOf("mine", held, bundle, BUNDLE_MODULES), pair.stage).toThrow(`The workflow file agentory/workflows/mine.json is refused at \`stages.${pair.stage}.agent\`: agents/${stageAgentName(pair)}.md is the definition of the ${stageAgentName(pair)}, and the stage ${pair.stage} runs as the ${pair.role}, whose definition names the tools of its grant.`);
     }
     // The Owl Chain's own file loads from the bundle with the stage agents beside its definitions.
     expect(() => loadWorkflow(bundle)).not.toThrow();
