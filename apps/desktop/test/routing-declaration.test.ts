@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { ModelsRowRefusal, type RouteRows, chosenModels, declaredBranch, modelsOf, routeRows, routeUnread, withModels, withRouteJudgment } from "../src/daemon/routing-declaration";
-import { changedInView, rerouted, routingText } from "../src/daemon/chain/routing";
+import { changedInView, judgedRoutingText, rerouted, routingText } from "../src/daemon/chain/routing";
 import { F, PR_CHECK_LIB, block } from "./record-texts";
 
 describe("the batch of a work item's record", () => {
@@ -357,5 +357,25 @@ describe("a work item's choice of models", () => {
     const twice = routeRows(routing([["Workflow", "mine"], ["Models", "round: sonnet"], ["Workflow", "owl-chain"]]));
     expect(twice?.workflow).toEqual(["mine", "owl-chain"]);
     expect([twice?.review, twice?.branch, twice?.models]).toEqual(["through the review chain", "feature", { reads: true, choice: new Map([["round", "sonnet"]]) }]);
+  });
+
+  it("is kept by each of Owlery's rewrites of a routing, as it stood: the orchestrator's judgment of a route, a route answered in the batch, a route changed in the work item's view, and a model answered in the batch, written and taken out (acceptance row 10 of #347)", () => {
+    const ROW = "| Workflow | mine |";
+    const DAY = "2026-12-04";
+    const left = routingText("1-mine", "feature", DAY, null, { route: "left", destination: "pull-request", answered: DAY }).replace("| Branch |", `${ROW}\n| Branch |`);
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, DAY);
+    const modelled = withModels(judged, new Map([["round", "sonnet"]]));
+    const rewrites = {
+      judged,
+      rerouted: rerouted(judged, "inspection", DAY),
+      changed: changedInView(judged, { route: "review", destination: "stop" }, "The diff is one file of copy.", DAY),
+      modelled,
+      unmodelled: withModels(modelled, new Map()),
+    };
+    for (const [name, text] of Object.entries(rewrites)) {
+      expect([name, text.split("\n").filter((line) => line === ROW).length, routeRows(text)?.workflow]).toEqual([name, 1, ["mine"]]);
+      const lines = text.split("\n");
+      expect([name, lines.indexOf(ROW) < lines.findIndex((line) => line.startsWith("| Branch |"))]).toEqual([name, true]);
+    }
   });
 });

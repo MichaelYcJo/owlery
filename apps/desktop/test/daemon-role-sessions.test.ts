@@ -15,6 +15,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { ROLE_STAGES, pairKey } from "../src/shared/protocol-roles";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { removeFolder } from "./remove-folder";
+import { git } from "./repositories";
 import { cleanups, client, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
 import { BUNDLE, pause, told, withWorkItem, withFramedWorkItem, watched } from "./daemon-role-sessions-cases";
 
@@ -105,6 +106,37 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.until(() => (adapter.starts.length === 2 ? true : undefined));
     expect(adapter.starts[1]?.model).toBe("haiku");
+  });
+
+  it("launches a session from its stage in the workflow the key `Workflow` names, read at the worktree's head: the stage's documents, one of the workflow's own folder as the head commit holds it and not as an edit no commit holds, and the stage's model, which the entry of the ledger names; a key that names no file refuses the session with the file's sentence and starts nothing (acceptance rows 1, 4 and 5 of #347)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-workflow-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const adapter = fakeAdapter();
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir, bundleDir: BUNDLE });
+    const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown> & { stages: Record<string, Record<string, unknown>> };
+    const guide = "agentory/workflows/mine/guide.md";
+    const put = (path: string, text: string): void => {
+      mkdirSync(dirname(join(workItem.worktree, path)), { recursive: true });
+      writeFileSync(join(workItem.worktree, path), text);
+    };
+    put("agentory/config.json", JSON.stringify({ Workflow: "mine" }));
+    put("agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, documents: ["skills/code-review/SKILL.md", "./guide.md"], model: "haiku" } } }));
+    put(guide, "# The guide of mine\n");
+    git(workItem.worktree, "add", "--all");
+    git(workItem.worktree, "commit", "--quiet", "-m", "chore: run the work items under the workflow mine");
+    put(guide, "# An edit no commit holds\n");
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await c.until(() => (adapter.starts.length === 1 ? true : undefined));
+    const [start] = adapter.starts;
+    expect([start?.model, start?.stage?.documents, start?.stage?.own?.get(guide), start?.stage?.agent]).toEqual(["haiku", ["skills/code-review/SKILL.md", guide], "# The guide of mine\n", "agents/proofer.md"]);
+    const ledger = join(runDir, "ledger.jsonl");
+    const entry = await c.until(() => (existsSync(ledger) ? (JSON.parse(readFileSync(ledger, "utf8").trim()) as { model: unknown; given: unknown }) : undefined));
+    expect([entry.model, entry.given]).toEqual(["haiku", { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md", guide] }]);
+
+    put("agentory/config.json", JSON.stringify({ Workflow: "gone" }));
+    git(workItem.worktree, "commit", "--quiet", "-m", "chore: name a workflow with no file", "--", "agentory/config.json");
+    await expect(d.startRoleSession(workItem.id, "Q", PROOFER)).rejects.toThrow("The workflow gone that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/gone.json.");
+    expect(adapter.starts).toHaveLength(1);
   });
 
   /** Waits until `folder` is gone, five seconds at most, and says whether it is. */

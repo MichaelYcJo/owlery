@@ -12,7 +12,9 @@
 // name `owl-chain` are each refused with a sentence that names the file and
 // the key, or the row, and no workflow is read in their place, as no stage
 // runs on a model nobody chose under a `Models` row that does not read. No
-// code of Owlery writes the row or the key.
+// code of Owlery writes the row or the key. The chain command reads the
+// workflow through `workItemWorkflow`, and the daemon's parts through the
+// reader the daemon gives them (`workflowReader`).
 import { relative, sep } from "node:path";
 import { ROOT } from "../shared/protocol-repository";
 import { fileAt } from "./commit-reads";
@@ -87,4 +89,18 @@ export async function workItemWorkflow(worktree: string, directory: string | nul
   const workflow = repositoryWorkflowOf(choice.name, held, bundleDir);
   if (workflow === null) throw new WorkflowRefusal(`The workflow ${choice.name} that ${choice.namedBy ?? "the work item"} names has no file: the work item's commit holds no ${workflowFileOf(choice.name)}.`);
   return workflow;
+}
+
+/** How the daemon's parts read the workflow of the work item at `directory` of the worktree as the commit `head` holds it, or null where they read none. It throws as `workItemWorkflow` throws. */
+export type WorkflowReader = (worktree: string, directory: string | null, head: string) => Promise<Workflow | null>;
+
+/**
+ * The reader the daemon gives its parts (`daemon.ts#Daemon`): the work item's
+ * workflow at a commit (`workItemWorkflow`) with the bundle at `bundleDir`,
+ * and null for every work item where the daemon was given no bundle, so a
+ * launch then names no stage and the adapter reads its own.
+ */
+export function workflowReader(bundleDir: string | undefined): WorkflowReader {
+  if (bundleDir === undefined) return () => Promise.resolve(null);
+  return (worktree, directory, head) => workItemWorkflow(worktree, directory, head, bundleDir);
 }
