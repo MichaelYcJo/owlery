@@ -76,4 +76,4 @@ What each other work item had framed is as `frame/design.md` *Grounding* read it
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | The orchestrator read the frame at `349cd0fc` against issue #756: 0 proposals: 0 agree, 0 agree with a change, 0 reject. No split. #348's frame, committed after this one at `672551a6`, holds a module's inspector stage to the bundle's inspector until this frame shows the grant holds under a person's definition; this frame's stage agent for `inspector at inspection` shows it, so lifting that hold once both merge is issue #781, and neither build takes it. Of *What the daemon could do beyond the issue*, none is in scope: the first candidate is a comment on #760, the second is issue #779, the third a comment on #757, the fourth issue #780, the fifth a comment on #769. Phase 1 starts once #347's work item merges into `release/v0.4.0`. | The issue's *Done when* lines against *Scope* and the acceptance rows; *Overlap with the release* of this frame and of #348's. | `docs/roadmap.md` *Releases and the tracker*; this repository's `CLAUDE.md` *Framing and research* |
