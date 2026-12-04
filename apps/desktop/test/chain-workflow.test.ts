@@ -642,7 +642,7 @@ describe("a work item's chain under a repository's own inspector module", { time
     expect([inspected(adapter).at(-1), namedLines(a.worktree)]).toEqual([underModule("n", "haiku"), "\nworkflow: mine\ninspector: n\n"]);
   });
 
-  it("stops each step of a work item whose module the base's list of accepted inspectors leaves out before any session starts, and no rest, with the sentence that names the file, the key, the module and the base; a commit of the branch that adds the module lifts nothing, a commit of the base that adds it lets the next step run, and a commit of the base made while a step runs leaves that step running and stops the next (acceptance rows 3, 7 and 10 of #352, H2 and H5)", async () => {
+  it("stops each step of a work item whose module the base's list of accepted inspectors leaves out before any session starts, and none of the rests `reviewed`, `framed` and `unplanned`, with the sentence that names the file, the key, the module and the base; a commit of the branch that adds the module lifts nothing, a commit of the base that adds it lets the next step run, and a commit of the base made while a step runs leaves that step running and stops the next (acceptance rows 3, 7 and 10 of #352, H2 and H5)", async () => {
     let duringRound: (() => void) | null = null;
     const adapter = roles({
       proofer: (given) => {

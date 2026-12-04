@@ -317,7 +317,7 @@ export class ChainRunSubject {
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
         // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
-        // No step starts under an inspector module the base's list of accepted inspectors leaves out, or under a list that does not read; a rest starts nothing.
+        // No step starts under an inspector module the base's list of accepted inspectors leaves out, or under a list that does not read; the rests `reviewed`, `framed` and `unplanned` start nothing, and `cleared` is stopped even where it opens no pull request (acceptance row 10 of #352).
         if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await this.inspectorAccepted(worktree, directory, standing.head, base, reads);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
