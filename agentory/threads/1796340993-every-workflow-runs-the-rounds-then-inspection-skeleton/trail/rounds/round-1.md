@@ -30,6 +30,11 @@ Why phase 3's run missed it: the claim in `trail/phases/phase-3.md` *The runs* i
     expect(Object.keys(ready.archived[0]!).sort()).toEqual(WORK_ITEM_FIELDS.filter((key) => key !== "inspection" && key !== "took" && key !== "roles" && key !== "skeleton" && key !== "buildCommits"));
 ```
 
+```iadd
+verdict: fixed 56b62617
+answer: Added `skeleton` to the exclusion list of `daemon-repositories.test.ts:83` and to its comment. The case was red before the edit (`- "skeleton"`, 1 failed of 22) and is green after (22 passed). The class: `git grep -n WORK_ITEM_FIELDS -- apps/desktop/test` prints `daemon-creation.test.ts:78` and `:104`, which the phase already fitted, `daemon-repositories.test.ts:83` and the list itself in `daemon-run.ts:38`; no other place filters it. The cause, a repair that changed `daemon-run.ts` without listing its readers, is answered by the run after the fixes: `node apps/desktop/scripts/tests-reading.mjs` over the seven paths of this pass names 82 files, and all ran under `node scripts/test-in-electron.mjs`: 80 passed, 2 skipped, 0 failed, 1409 tests passed. The `Verified by` command of the suite is that one.
+```
+
 ### 2. The window's reading of a branch reads the work item's workflow twice at each head whose route takes no inspection
 
 ```iadd
@@ -66,6 +71,11 @@ The skeleton is read once, so the docstring's sentence "The workflow is read at 
   }
 ```
 
+```iadd
+verdict: fixed f050668b, 8db4360d
+answer: `routeAt` calls `stepUnder` on the skeleton it read, and returns before the records where the skeleton is null. The replaced call `stepAt` handled four inputs and each is kept: the workflow reads (case `reads the workflow once at a head whose routing takes no inspection, and gives the head as reviewed`, and the one for a skeleton that refuses, which gives a null `reviewed`); the choice or the file does not read (case `gives no skeleton and no reviewed`); git cannot read the commit (case `throws what git throws`, which passes before and after); the records or the skeleton refuse (the same refusing case, through the unchanged `catch`). Red before the change: three of the five new cases failed on the read count alone, `expected [ ... 2 ] to equal [ ... 1 ]`, the other two (a git failure and a route that takes the inspection) held before and after. Green after: 23 passed. Mutants: `agentic mutate` over `inspection-state.ts` removed the null return and replaced `skeleton` in `stepUnder` by a constant: 2 mutants, 2 red, 0 survived. The docstring of `routeAt` now says the workflow is read once and names `stepUnder`; phase 3's record line 10, "A head whose route takes no inspection reads the workflow twice", and phase 1's line 39 on `stepAt` stand as written of their commits, and HEAD reads the workflow once.
+```
+
 ### 3. The stopped chain's sentence tells the person to pick "Direct, left to your look" in "Route…", which offers no such route
 
 ```iadd
@@ -95,6 +105,11 @@ export function skeletonRefusesSays(skeleton: SkeletonName, standing: Pick<Stand
 ```
 
 The pin at `chain-skeletons.test.ts:116` then ends `…"Inspection only" and "Direct, left to your look", so change the route with "Route…" to "Leave it to the orchestrator" or "Inspection only"`.
+
+```iadd
+verdict: fixed 8ebe8b47
+answer: `skeletonRefusesSays` ends with `to "Leave it to the orchestrator" or "Inspection only"`, drawn from `ROUTE_OPTIONS` through `routesPicked`, which leaves out `direct` and takes the skeleton's other routes. The pin at `chain-skeletons.test.ts:116` was changed first and was red (1 failed of 18), then green (18 passed). The readers `chain-command-stages.test.ts:745`, `chain-workflow.test.ts:303` and `screenshots-scene.ts:270` call the function and follow it; `git grep -n -F 'so change the route with' -- apps docs` prints the function and the pin only. `pnpm run screenshots` ran through the runner (78 shots, 1 test passed); the two shots `night-watch-{dark,light}-inspection-alone.png` replace the committed ones in this work item's `screenshots/` and I opened both: each ends the view's sentence with `so change the route with "Route…" to "Leave it to the orchestrator" or "Inspection only".` and the rest of the view is as before. `docs/design.md:475` and its Korean twin hold the approval line's rule, not this sentence. Mutants: removing the `direct` filter and changing `or` to `and`: 2 red, 0 survived. Phase 1's record line 63, which says the sentence ends `so change the route with "Route…"`, stands as written of its commit, and HEAD's sentence goes on with the routes.
+```
 
 ### 4. Acceptance row 5 says the batch's route question offers the inspection alone and direct, and after a judged inspection the build offers one option
 
@@ -138,6 +153,11 @@ evidence: read `apps/desktop/test/chain-skeletons.test.ts:1-9`, `apps/desktop/te
 Why it matters: row 8 asks, for each skeleton H1 names, a case of each invariant "drawn from H1's table so that a skeleton added to it without passing them fails". `chain-skeletons.test.ts` draws invariants 2, 3, 4, 5 and 7 from `SKELETON_NAMES`. Its header sends invariants 1 and 6, the verdict block's judge and lines, to `chain-workflow.test.ts`. There the case at line 327 runs one work item under a workflow of `inspection-alone`, and the Owl Chain's existing cases run its own. A third skeleton added to `SKELETONS` meets no case of invariants 1 and 6 until someone writes one. Today the verdict writer reads no skeleton, so the release ships no wrong verdict, and the gap is the case the row promised for the skeleton after it.
 
 The fix, in sentences: make the case at `chain-workflow.test.ts:327` run once for each name of `SKELETON_NAMES` whose routes hold `inspection`, with a repository workflow file of that skeleton built from `SKELETONS[name].stages` the way `test/chain-command-run.ts#writeAlone` builds the file `alone`, the route "Inspection only", and the same expectations of the verdict block. The route "Inspection only" runs no round under either skeleton, so the second run adds one short chain through the fake adapter. The case's name keeps citing invariants 1 and 6, and adds that it runs under each skeleton of the table.
+
+```iadd
+verdict: fixed dcb3ca44
+answer: The case of invariants 1 and 6 at `chain-workflow.test.ts` runs through `it.each` over each name of `SKELETON_NAMES` whose `SKELETONS[name].routes` hold `inspection`, with a workflow file written by `writeAlone(repo, skeleton)` from `SKELETONS[skeleton].stages`: the Owl Chain's kinds that another skeleton of the table holds and this one does not are left out. Both skeletons pass with the same expectations (17 tests of the file, 0 failed, in the listed run). Red where a skeleton is added without passing: with a third skeleton `inspection-third` put into the table for one run and then restored, the case of that name failed with `The chain stopped: ORDERS[skeleton] is not a function.`; the table file stands as committed. The case keeps its name's citation of acceptance rows 1 and 8 and invariants 1 and 6. The read of the range after the commit `142c5e3b` against HEAD: `git diff --stat 142c5e3b HEAD` names nine files, the two shots, `skeletons.ts`, `inspection-state.ts` and five test files; `git diff --check 142c5e3b HEAD` printed nothing; `git grep -n "stepAt" -- apps` prints the function at `inspection-state.ts:43`, its call in `inspectionAt` and the docstring and comment lines that describe the refusal it throws, which stand; `pnpm run typecheck` in `apps/desktop` exited 0 at HEAD.
+```
 
 ### 6. After the settle, `docs/architecture.md` repeats the list of routes that `docs/iadd.md` *A work item's route* keeps
 
