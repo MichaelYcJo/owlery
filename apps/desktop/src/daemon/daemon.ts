@@ -35,6 +35,7 @@ import { ChainRunSubject } from "./daemon-chain-run";
 import { GateSubject } from "./daemon-gate";
 import { ClientsSubject } from "./daemon-clients";
 import { Ledger } from "./ledger";
+import { ModelOutcomes } from "./model-outcomes";
 import { RecordTimes } from "./record-times";
 import { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
@@ -197,6 +198,8 @@ export class Daemon {
   private readonly times: RecordTimes;
   // The cost ledger: one entry for each headless session that ended and for each run of a broad gate that ended. Between two reads it holds in memory only the entries whose append failed.
   private readonly ledger: Ledger;
+  // The work items that cleared, one line for each commit an inspection cleared at, in the run folder beside the ledger, which the routing's recommendation of a model reads.
+  private readonly outcomes: ModelOutcomes;
   // What was last read of each work item's record of decisions, questions and steps, by the work item's id, as a client is sent it. The record is the store: this is what the last read found, and nothing is written from it.
   private readonly recordsRead = new Map<number, RecordRead>();
   // The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch.
@@ -267,6 +270,7 @@ export class Daemon {
     });
     // The chain's start reads and writes the ledger, so the ledger is built first. Its constructor reads nothing.
     this.ledger = new Ledger(options.runDir);
+    this.outcomes = new ModelOutcomes(options.runDir);
     // The chain's start, as it is built, gives each work item whose chain is stored `stopped` before its batch a request of its own, at the place of the daemon's start where the root gave it.
     this.chainStart = new ChainStartSubject(options, {
       store: this.store,
@@ -345,6 +349,7 @@ export class Daemon {
       store: this.store,
       stageModels: this.stageModels,
       ledger: this.ledger,
+      outcomes: this.outcomes,
       routeTries: this.routeTries,
       routeHeld: this.routeHeld,
       routeRunning: this.routeRunning,
@@ -400,6 +405,7 @@ export class Daemon {
     });
     this.workItems = new WorkItemsSubject(options, {
       store: this.store,
+      ledger: this.ledger,
       sessions: this.sessions,
       headless: this.headless,
       archiving: this.archiving,
@@ -479,6 +485,8 @@ export class Daemon {
       aheadCounts: this.aheadCounts,
       branches: this.branches,
       branchReads: this.branchReads,
+      ledger: this.ledger,
+      outcomes: this.outcomes,
       isClosed: () => this.closed,
       record: this.record,
       repositories: this.repositories,

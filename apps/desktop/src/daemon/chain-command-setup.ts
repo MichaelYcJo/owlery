@@ -15,6 +15,7 @@ import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays, migrateRecords, planMigration } from "./records-migration";
 import { repositoryFileText } from "./repository-file";
 import { Ledger } from "./ledger";
+import { ModelOutcomes } from "./model-outcomes";
 import { StageModelsStore, modelRecord, stagesInForce } from "./stage-models";
 import { DIRECT_SAYS } from "./pane-chain";
 import { type StoredAnswer, askRoute } from "./turn-socket";
@@ -256,7 +257,8 @@ export async function models(context: CommandContext, args: readonly string[]): 
   const workflow = await workflowHere(context, at);
   const store = new StageModelsStore(runFolder(context));
   const stages = stagesInForce(workflow, await routedHere(at), (stage) => store.get(stage));
-  const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(at.worktree)).entries);
+  const repo = await repositoryOf(at.worktree);
+  const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo));
   return { stages, record, unnamed };
 }
 

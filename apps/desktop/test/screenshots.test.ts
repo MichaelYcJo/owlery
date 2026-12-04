@@ -152,7 +152,7 @@
 // request, the view of the question screen opens it from that item, and the
 // view of the work item whose batch waits opens the first one. The run
 // appends the entries of that chain's stages to the daemon's ledger, each
-// with what the stage used, so that work item's view opens to the back of
+// with what the stage used but the fix pass's, which ran in a pane, so that work item's view opens to the back of
 // its inspection, with the finding, the commit that fixed it and each stage's
 // converted cost, above the inspection's place, which is lit, and the pull
 // request under it. The lapsed work item holds the records of
