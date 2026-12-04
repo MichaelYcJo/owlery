@@ -12,7 +12,8 @@
 // bound `repository-file.ts` holds a file of a person's repository to, and to
 // a plain file at the commit. The name `owl-chain` is the app's alone, and a
 // commit that holds `agentory/workflows/owl-chain.json` is refused for every
-// stage (`owlChainHeldSays`).
+// stage (`owlChainHeldSays`). A copy adopted from another repository also
+// holds the key `source`, which `copy-source.ts` reads and the form does not.
 //
 // The reads of a file that names documents of a folder of its own
 // (`folderReads`, `heldJson`) and of what a commit holds at such a file and
@@ -27,6 +28,7 @@ import { isModelChoice, MODEL_CHOICES } from "../shared/stage-models";
 import { ROOT } from "../shared/protocol-repository";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 import { definitionOf } from "./agent-definition";
+import { withoutSource } from "./copy-source";
 import { listed } from "./stage-models";
 import { OWL_CHAIN, type ModuleReads, type Reading, type StageReads, type Workflow, bundleAgent, bundleFile, jsonIn, refuse, workflowForm } from "./workflow";
 import { git } from "./worktree-git";
@@ -110,14 +112,15 @@ export function heldJson(at: Reading, file: Held): unknown {
  * read by `modules`. Null where `held` holds no file of the name. It throws a
  * `workflow.ts#WorkflowRefusal`, naming the file by its path from the
  * repository's top and the key, where the file is no plain file, is past the
- * bound or holds no JSON, at each refusal of the form, and at each refusal
- * `modules` throws.
+ * bound or holds no JSON, at each refusal of the form, at each refusal of a
+ * copy's `source` (`copy-source.ts#withoutSource`), which the form reads
+ * apart from its own keys, and at each refusal `modules` throws.
  */
 export function repositoryWorkflowOf(name: string, held: ReadonlyMap<string, Held>, bundleDir: string, modules: ModuleReads): Workflow | null {
   const file = held.get(workflowFileOf(name));
   if (file === undefined) return null;
   const at: Reading = { what: "workflow file", file: workflowFileOf(name), bundleDir };
-  return workflowForm(at, heldJson(at, file), name, folderReads(workflowFolderOf(name), held), modules);
+  return workflowForm(at, withoutSource(at, heldJson(at, file)), name, folderReads(workflowFolderOf(name), held), modules);
 }
 
 /**
