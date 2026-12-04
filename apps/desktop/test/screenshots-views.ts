@@ -228,7 +228,7 @@ export const show: Record<View, () => Promise<void>> = {
   },
   "inspection-alone": async () => {
     await app.click(`#repositories button[data-work-item="${ALONE_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(ALONE)} && ${ROLES_DRAWN} === "crafter,inspector" && ${CRAFTER_NOTE} === "Your session" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Whole Owl Chain" && document.body.textContent.includes(${JSON.stringify(ALONE_SAYS)})`, `the view of ${ALONE}, whose workflow runs the skeleton inspection-alone and whose routing names the whole Owl Chain: its approval line holding the crafter's and the inspector's places and no proofer's after the words "Whole Owl Chain", and the sentence of its stopped chain`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(ALONE)} && ${ROLES_DRAWN} === "crafter,inspector" && ${CRAFTER_NOTE} === "1 commit" && document.querySelector(${JSON.stringify(ROUTE_WORDS)})?.textContent === "Whole Owl Chain" && document.body.textContent.includes(${JSON.stringify(ALONE_SAYS)})`, `the view of ${ALONE}, whose workflow runs the skeleton inspection-alone and whose routing names the whole Owl Chain: its approval line holding the crafter's and the inspector's places and no proofer's after the words "Whole Owl Chain", the crafter's place counting the one commit of its workflow's file and routing, and the sentence of its stopped chain`);
     await app.evaluate(`document.querySelector("#view-detail section.approval").scrollIntoView({ block: "end" })`);
   },
   direct: async () => {
