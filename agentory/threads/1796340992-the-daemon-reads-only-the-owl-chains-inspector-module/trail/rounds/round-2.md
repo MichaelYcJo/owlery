@@ -33,6 +33,11 @@ The line stands under `apps/desktop/src/shared/`, which the `screenshots` entry 
   given?: { agent: string; documents: string[] } | null;
 ```
 
+```iadd
+verdict: fixed
+answer: Took the round's paste-ready text: the comment of `apps/desktop/src/shared/protocol-ledger.ts#LedgerEntry.given` now names "a document of a repository's own workflow or inspector module by its path from the repository's top", as `daemon-role-sessions.ts:140`, `workflow.ts:76` and `claude-roles.ts:9` say it. The round-1 close's claim that the frame calls that folder the workflow folder was wrong, as the finding says: `frame/design.md:126` calls it the module's own folder. `git grep -n -F "own workflow folder" -- apps` printed none after the edit (exit 1), so no other comment says it. The path is one the `screenshots` entry of `Check inputs` selects, so the screenshot run was taken once: `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_DIR=<scratch>/shots sh heavy.sh pnpm run screenshots` in `apps/desktop` exited 0 (1 file, `test/screenshots.test.ts`, passed). This work item commits no shot. `pnpm run typecheck` exited 0. The files `node apps/desktop/scripts/tests-reading.mjs apps/desktop/src/shared/protocol-ledger.ts` names, `test/citations.test.ts` and `test/file-sizes.test.ts`, passed under `test-in-electron.mjs` (2 files, 24 cases); the script stands at `apps/desktop/scripts/tests-reading.mjs`, and `scripts/tests-reading.mjs` from the top does not exist. The change is a comment, so no case is written and none was seen red.
+```
+
 ## Confirmations
 
 ```iadd
