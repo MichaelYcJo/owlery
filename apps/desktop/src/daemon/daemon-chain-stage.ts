@@ -1,7 +1,9 @@
 // The chain's stage, one part of the chain's run: one stage of a work
 // item's chain as a headless session of its role, with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
-// records are written, and the listing a crafter's stage runs. The root
+// records are written, the listing a crafter's stage runs, and the stop of
+// the broad gate's step and the inspection's under an inspector module that
+// does not read or that the branch changed (`inspectorUnchanged`). The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
@@ -27,15 +29,17 @@ import { runListing } from "./gate";
 import type { Held, RepositoryStore } from "./repositories";
 import { grantOf } from "./role-grants";
 import { routedModels } from "./stage-models";
-import { WorkflowRefusal } from "./workflow";
+import { type Workflow, WorkflowRefusal } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
+import { moduleChanged, moduleChangedSays } from "./inspector-repository";
+import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
 import { ignoredEnvFiles, worktreeHead } from "./commit-reads";
 
-/** Who a decision of the kind `local` names as having made it: Owlery's own read of the worktree, and no role's. */
-const OWLERY_DECIDES = "owlery";
+/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
+export const OWLERY_DECIDES = "owlery";
 
 /** The grounds of a decision of the kind `local`. */
 const ENV_GROUNDS = "Owlery read the hash of each ignored `.env` file of the worktree before the stage and after it.";
@@ -266,6 +270,31 @@ export class ChainStageSubject {
       if (error instanceof ModelsRowRefusal || error instanceof WorkflowRefusal) throw new StageStopped(error.message);
       throw error;
     }
+  }
+
+  /**
+   * Stops the broad gate's step and the inspection's before the command or
+   * the session starts, as the chain command's `gate`, `owed` and `inspect`
+   * do (`chain-command-here.ts#inspectorHere`): it reads the work item's
+   * workflow at `head`, the commit the step was read at, and throws a
+   * `StageStopped` with the refusal's sentence where the workflow or the
+   * inspector module it names does not read, and with
+   * `inspector-repository.ts#moduleChangedSays` where the branch changed that
+   * module's file or a file of its folder since the commit `head` last shared
+   * with the base the chain reads (`inspector-repository.ts#moduleChanged`).
+   * A daemon given no bundle reads no workflow, and stops nothing here.
+   */
+  async inspectorUnchanged(worktree: string, directory: string | null, head: string, base: ChainBase): Promise<void> {
+    let workflow: Workflow | null;
+    try {
+      workflow = await this.workflowOf(worktree, directory, head);
+    } catch (error) {
+      if (error instanceof WorkflowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+    if (workflow === null) return;
+    const changed = await moduleChanged(worktree, workflow.inspector, head, base.reads);
+    if (changed.length > 0) throw new StageStopped(moduleChangedSays(workflow.inspector, changed));
   }
 
   /**

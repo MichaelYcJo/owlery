@@ -18,7 +18,7 @@ import { recordFrame } from "../src/daemon/stages-before-build";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { roles, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
-import { commandOn, inspectThrough } from "./chain-command-run";
+import { commandOn, inspectThrough, moduleOnMain } from "./chain-command-run";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -243,7 +243,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const design = ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: docs/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by framer, before the build.", ""].join("\n");
     for (const [file, text] of [["design.md", design], ["plan.md", "# Implementation Plan: x (#1)\n"], ["questions.md", "# Questions for the planner: x (#1)\n"]] as const) write(made.repo, `agentory/threads/1-x/frame/${file}`, text);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false });
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false });
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the frame of the work item\nIADD-Routing: 1-x");
     const framed = check(made, "draft");
     for (const line of framed.output.split("\n").filter((said) => said.includes("frame/") || /rule changes|Rule changes/u.test(said))) expect(line).toBe("");
@@ -259,7 +259,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     commitAll(made.repo, "chore: record the frame of the work item", "1-x");
     write(made.repo, "agentory/threads/1-x/frame/design.md", `${design.replace("1. **x holds one line.**", "1. **x holds one line, which ends with a full stop.**")}Reframed 2026-12-01 by framer, after round 1.\n`);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false }, undefined, undefined, 1);
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false }, undefined, undefined, 1);
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the reframe after round 1\nIADD-Routing: 1-x");
     const reframed = check(made, "draft");
     for (const line of reframed.output.split("\n").filter((said) => said.includes("frame/"))) expect(line).toBe("");
@@ -470,6 +470,15 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     // The same branch with its verdict taken off is refused, so the pass above read the command's records.
     git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
     expect((await run(made, { body: null })).exit).toBe(1);
+  });
+
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command under a workflow that names a repository's own inspector module, whose verdict block names the module on its `inspector:` line (acceptance row 10 of #348)", async () => {
+    const on = await commandOn(cleanups);
+    moduleOnMain(on);
+    await inspectThrough(on);
+    expect(readFileSync(join(on.repo, "agentory/threads/1795388700-greet/inspection.md"), "utf8")).toContain("\nworkflow: mine\ninspector: m\n");
+    const checked = await run({ base: on.folder, repo: on.repo }, { body: null });
+    expect(checked.exit, checked.output).toBe(0);
   });
 
   it("says of a verdict that is not cleared what Owlery does next, at the verdict's line: the person fixes what a withheld reason names and the chain is started again, in the pane's session or by the daemon, an undecided question is decided by the pane's session or by the orchestrator agent, or answered by the person, and the gate and the inspector's stage then append their blocks", async () => {

@@ -14,7 +14,8 @@ import { type JudgedModel, MODEL_CHOICES, isModelChoice } from "../../shared/sta
 import { rangeWords } from "../../shared/stage-ranges";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
-import { CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field } from "../record-blocks";
+import { CONVERGENCE_BLOCK, FOLD_BLOCK, type FindingKind, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field, listed as kindsListed } from "../record-blocks";
+import type { Finding } from "../round-record";
 import type { RouteRows } from "../routing-declaration";
 import type { OpenStage } from "../judged-models";
 import { type RouteModels, type Rung, type StageInForce, listed as namesListed, recordSays } from "../stage-models";
@@ -33,8 +34,10 @@ export const ORCHESTRATOR: RoleStage = { role: "orchestrator", stage: "judgment"
 /**
  * The prompt of the judgment of convergence after a round: the round, the
  * work item's worktree, the work item's directory, the path of every round
- * record, the path of the record of decisions where one stands, and the
- * form of the answer.
+ * record, the path of the record of decisions where one stands, that Owlery
+ * counted the chains of findings and that no open finding of the round is at
+ * a chain's third finding, since the order asks the judgment only then
+ * (`step.ts#gateBefore`), and the form of the answer.
  */
 export function convergencePrompt(given: { round: number; worktree: string; directory: string; rounds: readonly number[]; decisions: boolean }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -45,38 +48,50 @@ export function convergencePrompt(given: { round: number; worktree: string; dire
     `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Judge from the records whether the review rounds are converging. Your answer holds one \`iadd\` block, written so:`,
+    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' \`reopens:\` and \`recurs:\` lines make, and no open finding of round ${String(given.round)} stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one \`iadd\` block, written so:`,
     "",
     "```iadd",
     "converging: <yes or no>",
     "grounds: <why, on one line>",
     "```",
     "",
-    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
+    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by the settlement of the round's open findings, where Owlery sends each open `should` to a follow-up issue and you fix, reject or carry each other to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
     "",
   ].join("\n");
   return { shown, diff: "" };
 }
 
+/** The kinds of a finding that ground on the frame, which the fold's prompt names: the build broke a handover, changed a decision the frame fixed, or met a gap the frame left. */
+const FRAME_KINDS: readonly FindingKind[] = ["handover mismatch", "decision changed", "frame gap"];
+
 /**
  * The prompt of the orchestrator's fold before the fix pass on a round's
  * record, on a work item whose routing names a framer: the round, the work
  * item's worktree and directory, the frame's three files, the round's record
- * with its open findings, the path of the record of decisions where one
- * stands, and the form of the answer, read by `foldOf`.
+ * with its open findings, each with its kind as `findings` holds it, which
+ * are the round record's findings as the reader gives them, or that its
+ * block gives none, the path of the record of decisions where one stands, that the
+ * kinds `FRAME_KINDS` names ground on the frame and that a kind decides
+ * nothing, and the form of the answer, read by `foldOf`.
  */
-export function foldPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; decisions: boolean }): StagePrompt {
+export function foldPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; findings: readonly Pick<Finding, "number" | "kind">[]; decisions: boolean }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
+  const one = given.open.length === 1;
+  const kindOf = (number: number): FindingKind | null => given.findings.find((finding) => finding.number === number)?.kind ?? null;
   const shown = [
     openingLine(`The fold after review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
     "",
     `- The work item's directory: \`${given.directory}\``,
     `- The frame: ${listedWords(FRAME_FILES.map((file) => `\`${frame}/${file}\``))}`,
-    `- The round's record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\`, whose open ${given.open.length === 1 ? "finding is" : "findings are"} ${listed(given.open)}`,
+    `- The round's record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\`, whose open ${one ? "finding is" : "findings are"} ${listed(given.open)}, ${one ? "with" : "each with"} the kind its \`kind:\` line gives:`,
+    ...given.open.map((number) => {
+      const kind = kindOf(number);
+      return `  - finding ${String(number)}: ${kind === null ? "its block gives no kind" : `\`${kind}\``}`;
+    }),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    `Round ${String(given.round)} left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. Your answer holds one \`iadd\` block, written so:`,
+    `Round ${String(given.round)} left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind ${kindsListed([...FRAME_KINDS], "or")} grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one \`iadd\` block, written so:`,
     "",
     "```iadd",
     "fold: <yes or no>",
@@ -522,7 +537,7 @@ export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decide
   });
 }
 
-/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. */
+/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. Owlery's own decision at a chain's third finding writes the sentence of a `no` too (`daemon-chain-run.ts#ChainRunSubject.recordUnconverged`). */
 export function convergenceDecided(round: number, converging: boolean): string {
   return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the orchestrator settles its open findings.`;
 }

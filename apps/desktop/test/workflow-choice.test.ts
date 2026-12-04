@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { workItemWorkflow, workflowChanged, workflowChoiceAt, workflowChosen } from "../src/daemon/workflow-choice";
+import { inspectorChoiceAt, workItemWorkflow, workflowChanged, workflowChoiceAt, workflowChosen } from "../src/daemon/workflow-choice";
 import { OWL_CHAIN, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BUNDLE } from "./chain-command-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
@@ -110,6 +110,56 @@ describe("the choice of a work item's workflow", () => {
       write(at.repo, "agentory/config.json", config(""));
       const refused = commitAll(at.repo, "chore: empty the key");
       await expect(workflowChoiceAt(at.repo, null, refused)).rejects.toThrow(new WorkflowRefusal(`The key \`Workflow\` of agentory/config.json does not read: it holds an empty string. ${NAME_SAYS}`));
+    });
+  });
+
+  describe("the inspector module of the work item's workflow, read at the work item's commit", () => {
+    /** A repository whose key names `mine`, which names the module `m` with a guide and a record of its folder, then commits that change the module's guide, name the Owl Chain beside a module file of its name, and name a module by no name. */
+    const commits = world(() => {
+      const made = temporaryRepository();
+      const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as object;
+      const module = { inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["./guide.md"], provider: "claude", model: "haiku" }, record: "./record.md" };
+      write(made.repo, "agentory/config.json", config("mine"));
+      write(made.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "m" }));
+      write(made.repo, "agentory/inspectors/m.json", JSON.stringify(module));
+      write(made.repo, "agentory/inspectors/m/guide.md", "# The guide of m\n");
+      write(made.repo, "agentory/inspectors/m/record.md", "# The record of m\n");
+      const named = commitAll(made.repo, "feat: the repository's workflow names its own module");
+      write(made.repo, "agentory/inspectors/m/guide.md", "# The guide of m, changed\n");
+      const changed = commitAll(made.repo, "docs: change m's guide");
+      write(made.repo, "agentory/config.json", config(OWL_CHAIN));
+      write(made.repo, "agentory/inspectors/owl-chain.json", "{}\n");
+      const owlChainHeld = commitAll(made.repo, "chore: run the Owl Chain beside a module file of its name");
+      write(made.repo, "agentory/config.json", config("mine"));
+      write(made.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "M" }));
+      git(made.repo, "rm", "--quiet", "agentory/inspectors/owl-chain.json");
+      const noName = commitAll(made.repo, "chore: name a module by no name");
+      return { base: made.base, repo: made.repo, named, changed, owlChainHeld, noName };
+    });
+
+    it("reads the module the workflow names, its documents and its template as each commit holds them, so a commit that changes them is followed from the next read, and refuses every work item whose commit holds the module file of `owl-chain`, whichever workflow it runs (acceptance rows 6 and 12, H3, H4 of #348)", async () => {
+      const at = await commits.copy(cleanups);
+      writeFileSync(join(at.repo, "agentory/inspectors/m/guide.md"), "# An edit no commit holds\n");
+      const inspection = async (commit: string) => stageFor(await workItemWorkflow(at.repo, null, commit, BUNDLE), { role: "inspector", stage: "inspection" });
+      expect(await workItemWorkflow(at.repo, null, at.named, BUNDLE)).toMatchObject({ workflow: "mine", inspector: "m", record: "agentory/inspectors/m/record.md" });
+      expect(await inspection(at.named)).toMatchObject({ agent: "agents/inspector.md", documents: ["agentory/inspectors/m/guide.md"], template: "agentory/inspectors/m/record.md", model: "haiku", own: new Map([["agentory/inspectors/m/guide.md", "# The guide of m\n"], ["agentory/inspectors/m/record.md", "# The record of m\n"]]) });
+      expect((await inspection(at.changed)).own?.get("agentory/inspectors/m/guide.md")).toBe("# The guide of m, changed\n");
+      const owlChainSays = "The work item's commit holds agentory/inspectors/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.";
+      await expect(workItemWorkflow(at.repo, null, at.owlChainHeld, BUNDLE)).rejects.toThrow(new WorkflowRefusal(owlChainSays));
+      await expect(workItemWorkflow(at.repo, null, at.noName, BUNDLE)).rejects.toThrow("The workflow file agentory/workflows/mine.json is refused at `inspector`: it names \"M\"");
+    });
+
+    it("gives the names a verdict block holds: the workflow the commit chooses and the module it names there, the Owl Chain's under the Owl Chain, and refuses a module by no name, a workflow file that holds no JSON object and a name whose file the commit does not hold (acceptance row 10, H7 of #348)", async () => {
+      const at = await commits.copy(cleanups);
+      expect(await inspectorChoiceAt(at.repo, null, at.named)).toEqual({ workflow: "mine", inspector: "m" });
+      expect(await inspectorChoiceAt(at.repo, null, at.owlChainHeld)).toEqual({ workflow: OWL_CHAIN, inspector: OWL_CHAIN });
+      await expect(inspectorChoiceAt(at.repo, null, at.noName)).rejects.toThrow(new WorkflowRefusal("The workflow file agentory/workflows/mine.json is refused at `inspector`: it names \"M\", and a workflow names the Owl Chain's module owl-chain or a repository's own by its name, lower-case letters and digits in parts joined by single hyphens, whose file is agentory/inspectors/<name>.json."));
+      write(at.repo, "agentory/workflows/mine.json", "[]\n");
+      const listed = commitAll(at.repo, "chore: make the workflow file a list");
+      await expect(inspectorChoiceAt(at.repo, null, listed)).rejects.toThrow(new WorkflowRefusal("The workflow file agentory/workflows/mine.json holds no JSON object, so no inspector module is named in it."));
+      git(at.repo, "rm", "--quiet", "agentory/workflows/mine.json");
+      const removed = commitAll(at.repo, "chore: remove the workflow file");
+      await expect(inspectorChoiceAt(at.repo, null, removed)).rejects.toThrow(new WorkflowRefusal("The workflow mine that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/mine.json."));
     });
   });
 
