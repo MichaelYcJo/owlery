@@ -4,7 +4,7 @@
 // probe printed it, which counts a hit where its path is a workflow's or a
 // module's file, its repository is not the source's, and a fragment holds
 // the source's address between double quotes; and the call on a stand-in for
-// `gh` that notes its arguments (acceptance rows 5 and 18 of #793's scope).
+// `gh` that notes its arguments (acceptance row 5 and *Scope* item 18 of #793's frame).
 // No case reaches GitHub.
 import { afterEach, describe, expect, it } from "vitest";
 import { HITS_READ, HIT_FIELDS, countUsers, usersOf } from "../src/daemon/shared-users";

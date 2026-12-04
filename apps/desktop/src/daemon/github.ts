@@ -99,7 +99,7 @@ export interface GitHubCli {
   gh: readonly [string, ...string[]];
   /** The environment `gh` and the push run with. */
   env: Record<string, string>;
-  /** The work item's worktree, where `gh` resolves the repository. */
+  /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, and the repository's folder for the calls of its issues and of its dialog of shared workflows. */
   cwd: string;
   limitMs: number;
   /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
