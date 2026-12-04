@@ -149,6 +149,42 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(read(prompt)).toBe("stale\n");
   });
 
+  it("names in the round's and the inspection's prompt the files of the workflow the head's key `Workflow` names that the branch changed, and writes the workflow's name on the verdict block's `workflow:` line, which the daemon's reader then reads as cleared (acceptance rows 11 and 15 of #347)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const owlChain = JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: Record<string, object> };
+    write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, documents: ["./guide.md"], model: "sonnet" } } }));
+    write(on.repo, "agentory/workflows/mine/guide.md", "# The guide of mine\n");
+    write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: "mine" }));
+    commitAll(on.repo, "feat: run the repository's own workflow");
+    const changed = "The branch changed these files of the workflow `mine` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:\n- `agentory/workflows/mine.json`\n- `agentory/workflows/mine/guide.md`\n";
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    expect(read(round.prompt)).toContain(`\n${changed}`);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const gate = await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    expect(read(inspection.prompt)).toContain(`\n${changed}`);
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(["Verdict: cleared", "built-by: the session", "inspected-by: agent-inspector", "model: owl-large", `rules: owlery ${VERSION}`, "workflow: mine", "inspector: owl-chain", "```"].join("\n"));
+    expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.commit, why: null });
+  });
+
+  it("writes no verdict, with the sentence of the choice's refusal, where the routing of the inspected commit names a workflow by no name, as a commit of the work item's records after `owed` handed the inspection can make it (acceptance row 5 of #347, H6)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    const routingFile = join(on.repo, DIRECTORY, "routing.md");
+    write(on.repo, `${DIRECTORY}/routing.md`, read(routingFile).replace("| Branch |", "| Workflow | Mine |\n| Branch |"));
+    const renamed = commitAll(on.repo, "docs: name the work item's workflow");
+    const answer = runSection({ ...givenInspection(read(inspection.prompt)), target: `${renamed} against main` });
+    const why = `its verdict names the workflow the inspected commit chooses, and the row \`Workflow\` of ${DIRECTORY}/routing.md does not read: \`Mine\` is no workflow's name. It holds one workflow's name, lower-case letters and digits in parts joined by single hyphens, as \`owl-chain\` or the name of a file of agentory/workflows/`;
+    expect(await on.run(["inspect", on.answer("inspection-1.md", answer), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ code: 1, out: "", err: `${stoppedSays("inspection", 1, why)}\n` });
+    expect([head(on.repo), existsSync(join(on.repo, DIRECTORY, "inspection.md"))]).toEqual([renamed, false]);
+  });
+
   it("hands each stage on the model in force: the person's default from `stage-models.json` of the run folder over the workflow's, with the rung each came from, and the workflow's where the file names none for the stage or holds no object (scenario 6, its rung of the person)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet", round: "gpt" }));

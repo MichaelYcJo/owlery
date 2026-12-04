@@ -2,17 +2,18 @@
 // Which workflow a work item runs (`src/daemon/workflow-choice.ts`): the row
 // `Workflow` of its routing, then the key `Workflow` of the records root's
 // `config.json`, then the Owl Chain, and the refusal of a choice that does not
-// read. The cases of the choice call it with the row's values and the
-// config's text, and one case reads the work item's workflow at the commits of
-// a repository with git.
+// read, and the files of the chosen workflow a branch changed. The cases of
+// the choice call it with the row's values and the config's text, and the
+// others read the work item's workflow and its changes at the commits of a
+// repository with git.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { workItemWorkflow, workflowChosen } from "../src/daemon/workflow-choice";
+import { workItemWorkflow, workflowChanged, workflowChoiceAt, workflowChosen } from "../src/daemon/workflow-choice";
 import { OWL_CHAIN, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BUNDLE } from "./chain-command-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
-import { temporaryRepository } from "./repositories";
+import { git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -97,6 +98,69 @@ describe("the choice of a work item's workflow", () => {
       await expect(workItemWorkflow(at.repo, directory, at.owlChainHeld, BUNDLE)).rejects.toThrow(new WorkflowRefusal(owlChainSays));
       // With no routing the key names `gone`, and the file of `owl-chain` is refused before the name is looked for.
       await expect(workItemWorkflow(at.repo, null, at.owlChainHeld, BUNDLE)).rejects.toThrow(new WorkflowRefusal(owlChainSays));
+    });
+
+    it("gives the choice a commit holds, whatever files it holds, and refuses one that does not read with its sentence (H6)", async () => {
+      const at = await commits.copy(cleanups);
+      const directory = join(at.repo, "agentory/threads/1795388700-greet");
+      expect(await workflowChoiceAt(at.repo, directory, at.byKey)).toEqual({ name: "mine", namedBy: KEY });
+      expect(await workflowChoiceAt(at.repo, directory, at.byRow)).toEqual({ name: OWL_CHAIN, namedBy: ROW });
+      // The choice is a name: a name whose file the commit does not hold is the launch's refusal.
+      expect(await workflowChoiceAt(at.repo, null, at.noFile)).toEqual({ name: "gone", namedBy: KEY });
+      write(at.repo, "agentory/config.json", config(""));
+      const refused = commitAll(at.repo, "chore: empty the key");
+      await expect(workflowChoiceAt(at.repo, null, refused)).rejects.toThrow(new WorkflowRefusal(`The key \`Workflow\` of agentory/config.json does not read: it holds an empty string. ${NAME_SAYS}`));
+    });
+  });
+
+  describe("what the branch changed of the work item's workflow", () => {
+    /**
+     * A branch `feat/greet` off `main` whose key names `mine`: `main` holds the
+     * workflow's file and a document of its folder, then gains a second
+     * document that the branch takes by a merge, and the branch's own commit
+     * then changes the file, adds a document, and adds a file beside the
+     * folder whose name opens with `mine` and a file outside the records root.
+     */
+    const branch = world(() => {
+      const made = temporaryRepository();
+      const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+      const mine = (model: string): string => JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model } } });
+      write(made.repo, "agentory/config.json", config("mine"));
+      write(made.repo, "agentory/workflows/mine.json", mine("sonnet"));
+      write(made.repo, "agentory/workflows/mine/guide.md", "# The guide\n");
+      const cut = commitAll(made.repo, "feat: the repository runs its own workflow");
+      git(made.repo, "checkout", "--quiet", "-b", "feat/greet");
+      git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: start the work");
+      const forked = git(made.repo, "rev-parse", "HEAD").trim();
+      git(made.repo, "checkout", "--quiet", "main");
+      write(made.repo, "agentory/workflows/mine/base.md", "# The base's document\n");
+      commitAll(made.repo, "docs: a document of the base's");
+      git(made.repo, "checkout", "--quiet", "feat/greet");
+      git(made.repo, "merge", "--quiet", "--no-edit", "main");
+      const merged = git(made.repo, "rev-parse", "HEAD").trim();
+      write(made.repo, "agentory/workflows/mine.json", mine("haiku"));
+      write(made.repo, "agentory/workflows/mine/added.md", "# Added by the branch\n");
+      write(made.repo, "agentory/workflows/minefield.json", "{}\n");
+      write(made.repo, "src/a.ts", "export {};\n");
+      const changed = commitAll(made.repo, "chore: change the workflow mine");
+      write(made.repo, "agentory/config.json", config(OWL_CHAIN));
+      const owlChainRun = commitAll(made.repo, "chore: run the Owl Chain");
+      write(made.repo, "agentory/config.json", config("Mine"));
+      const refused = commitAll(made.repo, "chore: name no workflow");
+      return { base: made.base, repo: made.repo, cut, forked, merged, changed, owlChainRun, refused };
+    });
+
+    it("names each path of the file and the folder of the workflow the head chooses that differs between the head and the commit it last shared with the base, a file the branch added among them, and none a merge of the base alone brought, none beside the folder, none for the Owl Chain and none where the choice does not read (acceptance row 15 of #347, H8)", async () => {
+      const at = await branch.copy(cleanups);
+      expect(await workflowChanged(at.repo, null, at.forked, "main")).toBeNull();
+      // The merge brought `base.md`, which no commit of the branch's own changed.
+      expect(await workflowChanged(at.repo, null, at.merged, "main")).toBeNull();
+      expect(await workflowChanged(at.repo, null, at.changed, "main")).toEqual({ workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/added.md"] });
+      // Read against the commit the branch was cut at, the merge's document differs too.
+      expect(await workflowChanged(at.repo, null, at.changed, at.cut)).toEqual({ workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/added.md", "agentory/workflows/mine/base.md"] });
+      expect(await workflowChanged(at.repo, null, at.owlChainRun, "main")).toBeNull();
+      // A choice that does not read is the launch's refusal, which names it.
+      expect(await workflowChanged(at.repo, null, at.refused, "main")).toBeNull();
     });
   });
 });

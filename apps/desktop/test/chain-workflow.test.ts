@@ -38,6 +38,9 @@ const GUIDE = "agentory/workflows/mine/guide.md";
 const WHOLE: RouteAnswer = { route: "whole", destination: "stop", answered: TODAY };
 const REVIEW: RouteAnswer = { route: "review", destination: "stop", answered: TODAY };
 
+/** What a round's and an inspection's prompt say of a branch that added the file of the workflow `mine` and its guide. */
+const CHANGED_MINE = `The branch changed these files of the workflow \`mine\` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:\n- \`agentory/workflows/mine.json\`\n- \`${GUIDE}\`\n`;
+
 /** The Owl Chain's workflow file of the bundle, which each case's workflow copies. */
 const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown> & { stages: Record<string, Record<string, unknown>> };
 
@@ -68,7 +71,7 @@ const owlStage = (pair: RoleStage) => stageFor(loadWorkflow(BUNDLE), pair);
 
 // Each chain is some tens of git commands and one or more sessions, beside the rest of the suite.
 describe("a work item's chain under a repository's own workflow", { timeout: 60_000 }, () => {
-  it("launches each stage of the workflow the routing's row names from its file, with its documents, the document of its own folder as the head commit holds it, and its model as the workflow's rung, names them in the stage's ledger entry, and launches the inspection from the Owl Chain's module (acceptance rows 1 and 4 of #347)", async () => {
+  it("launches each stage of the workflow the routing's row names from its file, with its documents, the document of its own folder as the head commit holds it, and its model as the workflow's rung, names them in the stage's ledger entry, launches the inspection from the Owl Chain's module, names in the round's and the inspection's prompt the workflow's files the branch changed, and writes the workflow's name on the verdict block's `workflow:` line (acceptance rows 1, 4, 11 and 15 of #347)", async () => {
     const adapter = roles({ proofer: clean }) as FakeAdapter;
     const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
     const a = workItems[0]!;
@@ -89,6 +92,9 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
       { stage: PROOFER, model: "sonnet", given: { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md", GUIDE] } },
       { stage: INSPECTOR, model: owlStage(INSPECTOR).model, given: { agent: owlStage(INSPECTOR).agent, documents: [...owlStage(INSPECTOR).documents] } },
     ]);
+    // The branch's own commit added the workflow's file and its document, which each prompt that reads the branch names.
+    for (const { prompt } of adapter.starts) expect(prompt).toContain(`\n${CHANGED_MINE}`);
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toMatch(/\nrules: owlery \S+\nworkflow: mine\ninspector: owl-chain\n```\n/u);
   });
 
   it("stops before a stage, with no session started and the refusal's sentence, where the row does not read, where the key names a workflow whose file the head commit does not hold, where that file does not hold to the form, and where the commit holds the file of the name `owl-chain`, which also refuses a role session the view starts (acceptance rows 5 and 7 of #347)", async () => {
@@ -125,7 +131,7 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
     expect(adapter.starts).toEqual([]);
   });
 
-  it("starts while a registered repository's commits hold a workflow file the loader refuses, and runs at once two work items of that repository that name another workflow and none, each stage from its own (acceptance row 8 of #347)", async () => {
+  it("starts while a registered repository's commits hold a workflow file the loader refuses, and runs at once two work items of that repository that name another workflow and none, each stage from its own, the round's prompt naming the changed files of the work item's own workflow and none of the Owl Chain's (acceptance rows 8 and 15 of #347)", async () => {
     const built = await standingWorld(["First", "Second"]);
     cleanups.push(() => removeFolder(built.base));
     const [first, second] = built.workItems as [(typeof built.workItems)[number], (typeof built.workItems)[number]];
@@ -143,6 +149,8 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
     await c.chain(b.id, "rested");
     const of = (worktree: string) => adapter.starts.filter(({ cwd }) => cwd === worktree).map(({ model, stage }) => ({ model, documents: stage?.documents }));
     expect([of(a.worktree), of(b.worktree)]).toEqual([[{ model: "sonnet", documents: ["skills/code-review/SKILL.md", GUIDE] }], [{ model: owlStage(PROOFER).model, documents: [...owlStage(PROOFER).documents] }]]);
+    // The work item that runs the Owl Chain is told of no workflow's files, though its branch changed those of `mine` (acceptance row 15 of #347).
+    expect(Object.fromEntries(adapter.starts.map(({ cwd, prompt }) => [cwd, prompt.includes(CHANGED_MINE)]))).toEqual({ [a.worktree]: true, [b.worktree]: false });
   });
 
   it("follows a commit between two stages that changes the workflow's file and its document, from the next stage launched, while the stage launched before it keeps what it was launched with (acceptance row 9 of #347)", async () => {

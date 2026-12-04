@@ -14,6 +14,7 @@ import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING_TRAILER, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
 import type { MergeAfter } from "../round-commits";
+import type { WorkflowChanged } from "../workflow-choice";
 import type { Recurrence } from "./recurrences";
 import type { Carried, Reversal, Settlement } from "./step";
 
@@ -78,17 +79,36 @@ function mergesLines(merges: readonly MergeAfter[]): string[] {
 }
 
 /**
+ * What a round's and an inspection's prompt say of the files of the work
+ * item's workflow that its branch changed (`workflow-choice.ts#workflowChanged`):
+ * the workflow's name, that those files name the documents and the models
+ * the stages are launched with, that a session of the branch can change them
+ * and so the change is read as a claim to check, and each path. Null gives
+ * no line.
+ */
+function workflowChangedLines(changed: WorkflowChanged | null): string[] {
+  if (changed === null) return [];
+  return [
+    `The branch changed these files of the workflow \`${changed.workflow}\` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:`,
+    ...changed.paths.map((path) => `- \`${path}\``),
+    "",
+  ];
+}
+
+/**
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
- * decisions where one stands, the paths the reviewed commits changed, and
- * their diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says
- * so. Every path but the worktree's is from the top of the worktree the
- * prompt names (`openingLine`). It says to write no file of that worktree,
- * and names no place for the proofer's commands: the daemon appends the
- * scratch folder it makes when the session starts (`daemon-role-sessions.ts#withScratch`).
+ * decisions where one stands, the paths the reviewed commits changed, the
+ * files of the work item's workflow the branch changed where `changed` names
+ * any (`workflowChangedLines`), and the diff, cut at `PROMPT_DIFF_CHARS`
+ * characters with a line that says so. Every path but the worktree's is from
+ * the top of the worktree the prompt names (`openingLine`). It says to write
+ * no file of that worktree, and names no place for the proofer's commands:
+ * the daemon appends the scratch folder it makes when the session starts
+ * (`daemon-role-sessions.ts#withScratch`).
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -106,6 +126,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     ...given.paths.map((path) => `- \`${path}\``),
     "",
     ...mergesLines(given.merges ?? []),
+    ...workflowChangedLines(given.changed ?? null),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }
@@ -180,9 +201,10 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * frame, of the phase records and of the changelog fragment where each
  * stands, the path of the issue's record where one stands
  * (`issue-record.ts#ISSUE_FILE`), and that the work item names no issue
- * where none does, the paths the branch changed,
- * and their diff, cut at `PROMPT_DIFF_CHARS` characters with a line that
- * says so. Every path but the worktree's is from the top of the worktree
+ * where none does, the paths the branch changed, the files of the work
+ * item's workflow the branch changed where `changed` names any
+ * (`workflowChangedLines`), and the branch's diff, cut at
+ * `PROMPT_DIFF_CHARS` characters with a line that says so. Every path but the worktree's is from the top of the worktree
  * the prompt names (`openingLine`). The form of the answer is named by the
  * inspector's definition, whose paths are the bundle's, so the prompt gives
  * no path of the bundle. It says to write no file of that worktree, and
@@ -219,7 +241,7 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[] }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null }): StagePrompt {
   const owed = given.owed ?? [];
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -250,6 +272,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     given.paths.length === 0 ? `The branch changed no path ${since}.` : `The branch changed these paths ${since}:`,
     ...given.paths.map((path) => `- \`${path}\``),
     "",
+    ...workflowChangedLines(given.changed ?? null),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }
