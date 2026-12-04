@@ -6,9 +6,11 @@
 // session runs the role as. The protocol's pairs of a role and a stage are
 // neutral. A pair's stage in a workflow (`workflow.ts`) names its agent's
 // definition and the documents its launch carries, a document of a
-// repository's own workflow among them with its text as a commit holds it,
-// and this module is where that stage turns into Claude Code's names. The
-// tools come from the pair's grant, which is code.
+// repository's own workflow or inspector module among them with its text as a
+// commit holds it, and, for the inspection under a repository's own module,
+// the record template the inspector answers with (`Stage.template`). This
+// module is where that stage turns into Claude Code's names. The tools come
+// from the pair's grant, which is code.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -95,7 +97,8 @@ const FILES_WRITE: Record<RoleGrant["writes"], string> = {
 
 /**
  * The head of a rules file: who the session is, where the bundle stands, the
- * documents that follow, the tools the session holds with what to do where a
+ * documents that follow and the record template where the stage carries one,
+ * the tools the session holds with what to do where a
  * call is refused, and what to do at a step that names something the bundle
  * does not hold. The taken documents still name AgenticSeal's commands and
  * scripts, which the bundle does not ship, and tools the session does not
@@ -118,8 +121,9 @@ export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "ses
     "",
     launch === "pane" ? "The documents below follow this head whole, in this order, so do not open them again in the bundle:" : "The documents below follow this head whole, in this order. Each is in your context already, so do not open it again:",
     "",
-    // A document of the repository's own workflow is named by its path from the worktree's top, which the bundle's root does not hold.
-    ...roleDocuments(stage).map((document) => (stage.own?.has(document) === true ? `- \`${document}\`, the repository's own, as the work item's commit holds it` : `- \`${document}\``)),
+    // A document of the repository's own workflow or module is named by its path from the worktree's top, which the bundle's root does not hold.
+    ...roleDocuments(stage).map((document) => documentLine(stage, document)),
+    ...(stage.template === undefined ? [] : [`${documentLine(stage, stage.template)}, the template of your answer`]),
     "",
     launch === "pane"
       ? "You hold, of the tools your definition names, those the session that started you offers, and that session's tools where your definition names none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call."
@@ -130,6 +134,14 @@ export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "ses
   ].join("\n");
 }
 
+/** The head's line of one document of a stage: its path, and where the stage holds its text, that it is the repository's own. */
+function documentLine(stage: Stage, document: string): string {
+  return stage.own?.has(document) === true ? `- \`${document}\`, the repository's own, as the work item's commit holds it` : `- \`${document}\``;
+}
+
+/** The line before the template a repository's inspector module names, which says what it stands in place of. */
+export const TEMPLATE_SAYS = "The template below is the record template of the inspector module the work item's workflow names. Write your answer in its form, in place of the template your definition names. Your run's heading and your verdict block keep the form your prompt gives them, whatever the template says.";
+
 /** A document without its frontmatter, the lines between a first line `---` and the next, which is for the harness that lists a skill or an agent and no rule. */
 function withoutFrontmatter(text: string): string {
   return text.replace(/^---\n[\s\S]*?\n---\n+/, "");
@@ -138,13 +150,15 @@ function withoutFrontmatter(text: string): string {
 /**
  * The text of a stage's rules file: the head of the launch, then each of the
  * stage's documents whole, without its frontmatter, after a line that names
- * it. A document of a repository's own workflow is the text the stage holds
- * of it, as the commit the workflow was read at holds it (`Stage.own`), and
- * every other is read from the bundle. It throws, naming the document, where
- * the bundle lacks one.
+ * it, then, where the stage carries a record template (`Stage.template`),
+ * the line `TEMPLATE_SAYS` and the template whole after the line that names
+ * it. A document or a template of a repository's own workflow or module is
+ * the text the stage holds of it, as the commit the workflow was read at
+ * holds it (`Stage.own`), and every other is read from the bundle. It
+ * throws, naming the document, where the bundle lacks one.
  */
 export function rulesText(bundleDir: string, stage: Stage, launch: Launch = "session"): string {
-  const documents = roleDocuments(stage).map((document) => {
+  const whole = (document: string): string => {
     let text: string | undefined = stage.own?.get(document);
     if (text === undefined) {
       try {
@@ -154,6 +168,8 @@ export function rulesText(bundleDir: string, stage: Stage, launch: Launch = "ses
       }
     }
     return `===== ${document} =====\n\n${withoutFrontmatter(text)}`;
-  });
-  return [rulesHead(bundleDir, stage, launch), ...documents].join("\n");
+  };
+  const documents = roleDocuments(stage).map(whole);
+  const template = stage.template === undefined ? [] : [`${TEMPLATE_SAYS}\n`, whole(stage.template)];
+  return [rulesHead(bundleDir, stage, launch), ...documents, ...template].join("\n");
 }

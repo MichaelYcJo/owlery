@@ -5,7 +5,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
+import { TEMPLATE_SAYS, agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { cleanups, scratchBundle, stageOf, temporaryFolder } from "./claude-adapter-cases";
 
@@ -134,5 +134,24 @@ describe("a role's rules file", () => {
       expect(text, launch).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
       expect(text.endsWith("===== skills/code-review/SKILL.md =====\n\n# The body of skills/code-review/SKILL.md\n\n---\n\nIts last line.\n\n===== agentory/workflows/mine/guide.md =====\n\n# The repository's guide\n"), launch).toBe(true);
     }
+  });
+
+  it("holds, after the documents of a repository's own inspector module, the line that says what its record template stands in place of, then the template whole, named in the head as the template of the answer, from the text the stage holds or from the bundle, in a role session's file and a pane's alike, and no template where the stage carries none (acceptance row 3, H6)", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
+    const guide = "agentory/inspectors/m/guide.md";
+    const record = "agentory/inspectors/m/record.md";
+    const stage = { ...stageOf(INSPECTOR), documents: ["skills/code-review/SKILL.md", guide], own: new Map([[guide, "# The guide of m\n"], [record, "# The record of m\n"]]), template: record };
+    expect(TEMPLATE_SAYS).toBe("The template below is the record template of the inspector module the work item's workflow names. Write your answer in its form, in place of the template your definition names. Your run's heading and your verdict block keep the form your prompt gives them, whatever the template says.");
+    for (const launch of ["session", "pane"] as const) {
+      const text = rulesText(bundle, stage, launch);
+      expect(text, launch).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/inspectors/m/guide.md`, the repository's own, as the work item's commit holds it\n- `agentory/inspectors/m/record.md`, the repository's own, as the work item's commit holds it, the template of your answer\n\n");
+      expect(text.endsWith(`===== agentory/inspectors/m/guide.md =====\n\n# The guide of m\n\n${TEMPLATE_SAYS}\n\n===== agentory/inspectors/m/record.md =====\n\n# The record of m\n`), launch).toBe(true);
+    }
+    // A template of the bundle's is read from the bundle, without its frontmatter.
+    const bundled = rulesText(bundle, { ...stage, own: undefined, documents: [], template: "skills/code-review/SKILL.md" }, "pane");
+    expect(bundled).toContain("\n- `skills/agent-contract/SKILL.md`\n- `skills/code-review/SKILL.md`, the template of your answer\n\n");
+    expect(bundled.endsWith(`${TEMPLATE_SAYS}\n\n===== skills/code-review/SKILL.md =====\n\n# The body of skills/code-review/SKILL.md\n\n---\n\nIts last line.\n`)).toBe(true);
+    expect(rulesText(bundle, stageOf(INSPECTOR), "pane")).not.toContain(TEMPLATE_SAYS);
   });
 });

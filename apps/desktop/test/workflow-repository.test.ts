@@ -10,8 +10,9 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
-import { type Held, heldAt, owlChainHeldSays, repositoryWorkflowOf, workflowFileOf } from "../src/daemon/workflow-repository";
-import { OWL_CHAIN, SKELETON, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
+import { type Held, heldAt, owlChainHeldSays, repositoryWorkflowOf as workflowOf, workflowFileOf } from "../src/daemon/workflow-repository";
+import { repositoryModules } from "../src/daemon/inspector-repository";
+import { OWL_CHAIN, SKELETON, type Workflow, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BUNDLE } from "./chain-command-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { temporaryRepository } from "./repositories";
@@ -41,6 +42,9 @@ const holding = (files: Record<string, string>): Map<string, Held> => new Map(Ob
 const committed = (json: unknown): Map<string, Held> => holding({ [FILE]: JSON.stringify(json), [GUIDE]: "# The guide\n" });
 
 const refusedAt = (key: string, reason: string): string => `The workflow file ${FILE} is refused at ${key === "" ? "its top" : `\`${key}\``}: ${reason}.`;
+
+/** The repository's workflow `name` as `held` gives it, with the modules a repository's workflow names read from the same commit. */
+const repositoryWorkflowOf = (name: string, held: ReadonlyMap<string, Held>, bundleDir: string): Workflow | null => workflowOf(name, held, bundleDir, repositoryModules(held));
 
 describe("a repository's own workflow", () => {
   it("reads each stage of the file as the Owl Chain's file is read, a document of its own folder by its path from the repository's top with the commit's text of it, the bundle's documents as the bundle holds them, the stage's model from the file, and the inspection's stage from the Owl Chain's module (acceptance rows 2 and 4 of #347)", () => {
@@ -85,7 +89,6 @@ describe("a repository's own workflow", () => {
       [new Map([[FILE, { plain: false, bytes: 20, text: null }]]), refusedAt("", "the commit holds it as no plain file")],
       [committed(stage(mine(), "round", { provider: "codex" })), refusedAt("stages.round.provider", 'it names "codex", and the one provider of this version is claude')],
       ...[null, "gpt", "claude-opus-4-1", 3].map((model): [Map<string, Held>, string] => [committed(stage(mine(), "round", { model })), refusedAt("stages.round.model", `it names ${JSON.stringify(model)}, ${MODELS}`)]),
-      [committed(top({ inspector: "mine" })), refusedAt("inspector", `it names "mine", and the one inspector module this version loads is ${OWL_CHAIN}, in inspectors/owl-chain.json`)],
     ];
     for (const [held, says] of cases) {
       expect(() => repositoryWorkflowOf("mine", held, BUNDLE), says).toThrow(says);
@@ -95,10 +98,11 @@ describe("a repository's own workflow", () => {
 
   it("names the file of `owl-chain` where the commit holds it, or anything under it, and nothing otherwise (acceptance row 7 of #347)", () => {
     const says = `The work item's commit holds ${workflowFileOf(OWL_CHAIN)}, and the name ${OWL_CHAIN} is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.`;
-    expect(owlChainHeldSays(holding({ "agentory/workflows/owl-chain.json": "{}" }))).toBe(says);
-    expect(owlChainHeldSays(holding({ "agentory/workflows/owl-chain.json/stray.md": "" }))).toBe(says);
-    expect(owlChainHeldSays(committed(mine()))).toBeNull();
-    expect(owlChainHeldSays(holding({ "agentory/workflows/owl-chain.json.bak": "{}", "agentory/workflows/owl-chain/guide.md": "" }))).toBeNull();
+    const files = [workflowFileOf(OWL_CHAIN)];
+    expect(owlChainHeldSays(holding({ "agentory/workflows/owl-chain.json": "{}" }), files)).toBe(says);
+    expect(owlChainHeldSays(holding({ "agentory/workflows/owl-chain.json/stray.md": "" }), files)).toBe(says);
+    expect(owlChainHeldSays(committed(mine()), files)).toBeNull();
+    expect(owlChainHeldSays(holding({ "agentory/workflows/owl-chain.json.bak": "{}", "agentory/workflows/owl-chain/guide.md": "" }), files)).toBeNull();
   });
 
   describe("read at a commit", () => {
