@@ -4,7 +4,7 @@
 // a request. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent. The commit of the person's word
 // stands in `daemon-word.test.ts`.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -301,6 +301,33 @@ describe("the batch of a request", () => {
     expect(refused.said).toEqual({ type: "error", requestId: 1, message: `Question 2 of work item ${String(refused.id)} takes one of its options: Fable, Opus, Sonnet or Haiku.` });
     expect(refused.routing).toBe(refused.judged);
     expect(refused.record?.questions.map(({ state }) => state.is)).toEqual(["open", "open"]);
+  });
+
+  it("compares the answer to a question of a model with the stage's model in the work item's workflow, read at the worktree's head, so an answer of that model writes no row where the Owl Chain's model would be written, and keeps the routing's `Workflow` row through the orchestrator's judgment and the answers' rewrite (acceptance rows 10 and 12 of #347)", async () => {
+    const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+    const [a] = given.workItems as [WorkItem];
+    const bundle = ownPath("apps/desktop/role-bundle", __filename);
+    const owlChain = JSON.parse(readFileSync(join(bundle, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown> & { stages: Record<string, Record<string, unknown>> };
+    mkdirSync(join(a.worktree, "agentory", "workflows"), { recursive: true });
+    writeFileSync(join(a.worktree, "agentory", "config.json"), JSON.stringify({ Workflow: "mine" }));
+    writeFileSync(join(a.worktree, "agentory", "workflows", "mine.json"), JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model: "sonnet" } } }));
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: run the work items under the workflow mine");
+    const directory = withDirectory(a, "1-recommended");
+    const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) }).replace("| Branch |", "| Workflow | mine |\n| Branch |");
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, dayOf(CLOCK), [{ stage: "round", model: "sonnet", grounds: "The change is small." }]);
+    expect(routeRows(judged)?.workflow).toEqual(["mine"]);
+    writeFileSync(join(directory, "routing.md"), judged);
+    const asked = routeQuestion(judged);
+    if (asked === null) throw new Error("the judged routing asks no route question");
+    writeFileSync(join(directory, RECORD_FILE), [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
+    const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: bundle });
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer: "Sonnet" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    const routing = readFileSync(join(directory, "routing.md"), "utf8");
+    expect(routing).not.toContain("| Models |");
+    expect(routeRows(routing)?.workflow).toEqual(["mine"]);
+    expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, { is: "answered", answer: "Sonnet" }]);
   });
 
   it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {

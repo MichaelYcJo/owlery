@@ -28,6 +28,8 @@ import { workItemDirectory } from "./decision-record";
 import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
+import type { Ledger } from "./ledger";
+import type { ModelOutcomes } from "./model-outcomes";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchName, headStands, makeBranch } from "./worktrees";
 
@@ -39,6 +41,7 @@ interface BranchReadOf {
 
 /** The options of the daemon the reads read, each as `daemon.ts#DaemonOptions` states it. */
 export interface ReadsOptions {
+  now?: () => number;
   commitPollMs?: number;
   gateOutputChars?: number;
 }
@@ -95,6 +98,10 @@ export interface ReadsUses {
   branches: Map<number, BranchReading>;
   /** The reads of one work item's branch under way that a chain's end asked for, which the daemon's close waits for. */
   branchReads: Set<Promise<void>>;
+  /** The cost ledger, whose entries of a work item that cleared the record of the work items that cleared takes its rounds from. */
+  ledger: Pick<Ledger, "ofRepository">;
+  /** The record of the work items that cleared, which a read of a head whose inspection is cleared adds a line to. */
+  outcomes: Pick<ModelOutcomes, "noteCleared">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the reads call, by the name the root holds each subject under. */
@@ -121,6 +128,8 @@ export class ReadsSubject {
   private readonly aheadCounts: ReadsUses["aheadCounts"];
   private readonly branches: ReadsUses["branches"];
   private readonly branchReads: ReadsUses["branchReads"];
+  private readonly ledger: ReadsUses["ledger"];
+  private readonly outcomes: ReadsUses["outcomes"];
   private readonly isClosed: ReadsUses["isClosed"];
   private readonly record: ReadsUses["record"];
   private readonly repositories: ReadsUses["repositories"];
@@ -132,6 +141,8 @@ export class ReadsSubject {
   constructor(private readonly options: ReadsOptions, uses: ReadsUses) {
     this.store = uses.store;
     this.clients = uses.clients;
+    this.ledger = uses.ledger;
+    this.outcomes = uses.outcomes;
     this.renaming = uses.renaming;
     this.commitCounts = uses.commitCounts;
     this.aheadCounts = uses.aheadCounts;
@@ -281,7 +292,13 @@ export class ReadsSubject {
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
     this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, took, buildCommits: built });
     this.commitCounts.set(item.id, count);
+    if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;
+  }
+
+  /** Has the record of the work items that cleared note this one, cleared at `commit`, from its rounds in the ledger and at the daemon's clock (`model-outcomes.ts#ModelOutcomes.noteCleared`). */
+  private noteCleared(item: Held["item"], repo: string, commit: string): void {
+    this.outcomes.noteCleared({ workItemId: item.id, repo, branch: item.branch }, commit, this.ledger.ofRepository(repo), (this.options.now ?? Date.now)());
   }
 
   /**

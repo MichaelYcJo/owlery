@@ -195,8 +195,8 @@ describe("the routing a first start writes", () => {
 
   it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
     const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
-    // A routing written with no choice of models holds no `Models` row, so it chooses none.
-    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: null, models: { reads: true, choice: new Map() } };
+    // A routing written with no choice of models holds no `Models` row, so it chooses none, and no `Workflow` row, which no code of Owlery writes.
+    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: null, models: { reads: true, choice: new Map() }, workflow: [] };
     expect(rows("whole", "pull-request")).toEqual(whole);
     expect(rows("whole", "stop")).toEqual({ ...whole, destination: "stop before the pull request" });
     expect(rows("whole", "merge")).toEqual({ ...whole, merge: "Owlery" });
@@ -294,7 +294,7 @@ describe("the routing a first start writes", () => {
         "```",
         "",
       ]);
-      expect(routeRows(judged), route).toEqual({ review, destination: "open the pull request", inspection, merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: HEAD, by: "orchestrator", grounds: `Judged ${route}.` } }, models: { reads: true, choice: new Map() } });
+      expect(routeRows(judged), route).toEqual({ review, destination: "open the pull request", inspection, merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: HEAD, by: "orchestrator", grounds: `Judged ${route}.` } }, models: { reads: true, choice: new Map() }, workflow: [] });
     }
     // A routing whose `Inspection` row is absent or written twice reads as `the inspector`, so a route that takes no inspection is refused there, and nothing is written.
     const routed = { route: "review" as const, grounds: "Rounds alone.", look: null };
@@ -321,7 +321,7 @@ describe("the routing a first start writes", () => {
       "```",
       "",
     ]);
-    expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } }, models: { reads: true, choice: new Map() } });
+    expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } }, models: { reads: true, choice: new Map() }, workflow: [] });
     const whole = judgedRoutingText(left.replace("| Inspection | the inspector |", "| Inspection | none |"), { route: "whole", grounds: "It changes the protocol.", look: null }, HEAD, "2026-11-30");
     expect(routeRows(whole)).toMatchObject({ review: "through the review chain", inspection: "the inspector", left: { judged: { read: HEAD, grounds: "It changes the protocol." } } });
     // A row written twice holds no value, which reads as `the inspector`, so the judgment leaves both lines as they stand.

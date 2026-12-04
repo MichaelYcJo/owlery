@@ -15,6 +15,7 @@ import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays, migrateRecords, planMigration } from "./records-migration";
 import { repositoryFileText } from "./repository-file";
 import { Ledger } from "./ledger";
+import { ModelOutcomes } from "./model-outcomes";
 import { StageModelsStore, modelRecord, stagesInForce } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
 import { DIRECT_SAYS } from "./pane-chain";
@@ -242,22 +243,25 @@ export async function start(context: CommandContext, args: readonly string[]): P
  * (`stage-models.ts#modelFor`), with the work item's `Models` row at the
  * head where one stands, the person's default and range from
  * `stage-models.json` and `stage-ranges.json` of the run folder and the
- * stage's model in the bundle's workflow, and the
+ * stage's model in the work item's workflow at the head
+ * (`chain-command-here.ts#workflowHere`), and the
  * record of the models the stages ran on (`stage-models.ts#modelRecord`),
  * read from `ledger.jsonl` of the run folder for the repository whose main
  * checkout holds the worktree. A pane's session reads it at routing, to
  * recommend a model for a stage with its grounds (`skills/inspection/SKILL.md`
  * *The models of the stages*). It takes no option, writes and commits
- * nothing, and refuses a `Models` row that does not read with its sentence.
+ * nothing, and refuses a `Models` row, and a choice of a workflow or a
+ * workflow, that does not read with its sentence.
  */
 export async function models(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
-  const workflow = workflowHere(context);
   const at = await here(context);
+  const workflow = await workflowHere(context, at);
   const store = new StageModelsStore(runFolder(context));
   const ranges = new StageRangesStore(runFolder(context));
   const stages = stagesInForce(workflow, await routedHere(at), (stage) => store.get(stage), (stage) => ranges.get(stage));
-  const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(at.worktree)).entries);
+  const repo = await repositoryOf(at.worktree);
+  const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo));
   return { stages, record, unnamed };
 }
 

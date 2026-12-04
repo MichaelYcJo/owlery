@@ -421,7 +421,7 @@ export class WordSubject {
       if (routed !== undefined && viewed !== undefined && viewed.routeChange !== null) throw new Error(`Your change of work item ${String(id)}'s route in its view is not in routing.md yet: ${this.routeOwedOf(viewed)?.why ?? "its commit is under way"}. Answer its route once Owlery has committed it.`);
       const rerouting = routed === undefined ? undefined : this.reroutingOf(directory, own.get(routed.id) ?? "", day);
       const modelled = (record?.questions ?? []).flatMap((question) => (question.sets !== null && question.sets !== "route" && own.has(question.id) ? [{ stage: question.sets.slice("model ".length) as StageName, label: own.get(question.id) ?? "" }] : []));
-      const routing = modelled.length === 0 ? rerouting : this.modelsAnsweredOf(directory, rerouting, modelled);
+      const routing = modelled.length === 0 ? rerouting : await this.modelsAnsweredOf(worktree, directory, rerouting, modelled);
       const change = (text: string): string => {
         // The answers are held against the record as it stands at the write, as an answer to a park's are.
         const open = readDecisionRecord(text).questions.filter((question) => question.asked === "batch" && question.state.is === "open");

@@ -11,6 +11,7 @@ import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
 import { type Workflow, loadWorkflow } from "./workflow";
+import { workflowReader } from "./workflow-choice";
 import { LastLook } from "./last-look";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
@@ -35,6 +36,7 @@ import { ChainRunSubject } from "./daemon-chain-run";
 import { GateSubject } from "./daemon-gate";
 import { ClientsSubject } from "./daemon-clients";
 import { Ledger } from "./ledger";
+import { ModelOutcomes } from "./model-outcomes";
 import { RecordTimes } from "./record-times";
 import { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
@@ -62,7 +64,7 @@ export interface DaemonOptions {
   loadEveryMs?: number;
   /** How the daemon holds the Mac awake. A daemon given none holds nothing, sends no `keepAwake` and takes no choice. */
   holdAwake?: HoldAwake;
-  /** The role bundle whose workflow names each stage's model, read at each launch and at each `ready`. A daemon given none reads no workflow: it launches a stage with no default with no model, so the adapter reads its stage's, and names no stage's workflow model to a client. */
+  /** The role bundle, which holds the Owl Chain's workflow and the definitions and documents every workflow names. Each stage is launched from the work item's workflow, read at each launch at the worktree's head (`workflow-choice.ts#workItemWorkflow`), and `ready` names each stage's model in the Owl Chain's. A daemon given none reads no workflow: it launches a stage with no default with no model and with no stage, so the adapter reads its stage's, and names no stage's workflow model to a client. */
   bundleDir?: string;
   /** How the daemon turns the display on at a heavy command's start, under every choice but `never`. A daemon given none wakes nothing. */
   wakeDisplay?: WakeDisplay;
@@ -198,6 +200,8 @@ export class Daemon {
   private readonly times: RecordTimes;
   // The cost ledger: one entry for each headless session that ended and for each run of a broad gate that ended. Between two reads it holds in memory only the entries whose append failed.
   private readonly ledger: Ledger;
+  // The work items that cleared, one line for each commit an inspection cleared at, in the run folder beside the ledger, which the routing's recommendation of a model reads.
+  private readonly outcomes: ModelOutcomes;
   // What was last read of each work item's record of decisions, questions and steps, by the work item's id, as a client is sent it. The record is the store: this is what the last read found, and nothing is written from it.
   private readonly recordsRead = new Map<number, RecordRead>();
   // The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch.
@@ -249,6 +253,8 @@ export class Daemon {
   }
 
   constructor(private readonly options: DaemonOptions) {
+    // The one reader of a work item's workflow the parts that launch a stage and that say its model share.
+    const workflowOf = workflowReader(options.bundleDir);
     this.store = new RepositoryStore(options.runDir, options.now);
     this.accounts = new AccountStore(options.runDir);
     this.accountsSubject = new AccountsSubject<Session>(options, {
@@ -266,6 +272,7 @@ export class Daemon {
     });
     // The chain's start reads and writes the ledger, so the ledger is built first. Its constructor reads nothing.
     this.ledger = new Ledger(options.runDir);
+    this.outcomes = new ModelOutcomes(options.runDir);
     // The chain's start, as it is built, gives each work item whose chain is stored `stopped` before its batch a request of its own, at the place of the daemon's start where the root gave it.
     this.chainStart = new ChainStartSubject(options, {
       store: this.store,
@@ -334,7 +341,7 @@ export class Daemon {
       broadcast: (message) => this.clientsSubject.broadcast(message),
       checkIdle: () => this.clientsSubject.checkIdle(),
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
-      workflowNow: () => this.workflowNow(),
+      workflowOf,
     });
     this.record = new RecordSubject(options, {
       store: this.store,
@@ -347,6 +354,7 @@ export class Daemon {
       stageModels: this.stageModels,
       stageRanges: this.stageRanges,
       ledger: this.ledger,
+      outcomes: this.outcomes,
       routeTries: this.routeTries,
       routeHeld: this.routeHeld,
       routeRunning: this.routeRunning,
@@ -367,6 +375,7 @@ export class Daemon {
       mergeBase: (repo, asked, naming) => this.repositories.mergeBase(repo, asked, naming),
       commitBounds: () => this.commitBounds(),
       workflowNow: () => this.workflowNow(),
+      workflowOf,
       armWordPass: () => this.word.armWordPass(),
       inWorktree: (worktree, act) => this.word.inWorktree(worktree, act),
     });
@@ -395,12 +404,13 @@ export class Daemon {
       flushTimes: () => this.record.flushTimes(),
       routeOwedOf: (item) => this.route.routeOwedOf(item),
       reroutingOf: (directory, label, day) => this.route.reroutingOf(directory, label, day),
-      modelsAnsweredOf: (directory, before, answered) => this.route.modelsAnsweredOf(directory, before, answered),
+      modelsAnsweredOf: (worktree, directory, before, answered) => this.route.modelsAnsweredOf(worktree, directory, before, answered),
       routingTextOf: (held) => this.route.routingTextOf(held),
       tryRoute: (held) => this.route.tryRoute(held),
     });
     this.workItems = new WorkItemsSubject(options, {
       store: this.store,
+      ledger: this.ledger,
       sessions: this.sessions,
       headless: this.headless,
       archiving: this.archiving,
@@ -480,6 +490,8 @@ export class Daemon {
       aheadCounts: this.aheadCounts,
       branches: this.branches,
       branchReads: this.branchReads,
+      ledger: this.ledger,
+      outcomes: this.outcomes,
       isClosed: () => this.closed,
       record: this.record,
       repositories: this.repositories,
@@ -514,7 +526,7 @@ export class Daemon {
       closes: this.closes,
       ending: this.ending,
       isClosed: () => this.closed,
-      route: this.route,
+      workflowOf,
       roleSessions: this.roleSessions,
       word: this.word,
       pullRequest: this.pullRequest,
@@ -553,6 +565,7 @@ export class Daemon {
       checkIdle: () => this.clientsSubject.checkIdle(),
       commitBounds: () => this.commitBounds(),
       runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
+      launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
       chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
@@ -803,7 +816,9 @@ export class Daemon {
    * that cannot launch a role, a role that writes the frame where the
    * worktree holds no directory for the branch (`NO_FRAME_FOLDER`), and a
    * work item whose `Models` row does not read, with the row's sentence
-   * (`daemon-route.ts#RouteSubject.routedModel`). `accountId` is the session's own account, as
+   * (`routing-declaration.ts#ModelsRowRefusal`), and a work item whose
+   * workflow is refused, with the refusal's sentence
+   * (`workflow-choice.ts#workItemWorkflow`). `accountId` is the session's own account, as
    * `daemon-accounts.ts#AccountsSubject.accountSetting` reads it; without it the session takes the account
    * `accountFor` gives. Where the cap on agents is reached the session waits
    * at the queue's last rank, behind every stage of a chain that runs.
@@ -834,7 +849,7 @@ export class Daemon {
     this.chainStart.startRequest(request);
   }
 
-  /** The bundle's workflow as it stands, or null where the daemon was given no bundle or the loader refuses its files, which a launch then says (`adapters/claude.ts`). */
+  /** The bundle's workflow as it stands, the Owl Chain's, which the Settings dialog shows beside each stage's default, or null where the daemon was given no bundle or the loader refuses its files. */
   private workflowNow(): Workflow | null {
     if (this.options.bundleDir === undefined) return null;
     try {
