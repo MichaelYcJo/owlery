@@ -23,10 +23,19 @@ An owlery is an abode of owls, or an enclosure where owls are kept ([Wiktionary 
 - **Harry Potter.** Many readers will first think of the owlery at Hogwarts. The word predates the books, but the product's screens and promotion do not borrow images from them, such as owls carrying letters.
 - **Trademarks have not been checked.** Before release, search the software classes (9 and 42) at the USPTO, the EUIPO and KIPRIS.
 - **The name is taken on PyPI.** The npm and Homebrew names are free. A Python package would need another name.
-- **A brand name is searched against these criteria before it is proposed.**
-  - Its meaning is read from a dictionary's own entry, such as Wiktionary's, and a meaning not read there is marked as one from memory.
-  - English and Korean speakers read it one way at first sight, and it sounds the same in its source language and in English.
-  - It runs to about three syllables, and its ending does not sound like a person's name. Endings such as -os, -a and -ia sound like a name, and endings such as -ic, -al, -on and -um sound like a concept.
-  - Its domains are looked up under .com, .dev, .app, .ai, .sh, .io and .co, and each look-up states its date.
+- **A brand name is searched against these criteria before it is proposed.** The owner set them on 2026-11-20, from the rounds of the search that chose the umbrella brand, and they are the basis of every later search for a brand or product name. The owner removed the criterion on the name's first letter on 2026-12-04, so none is written here.
+  - It runs to two or three syllables.
+  - Its GitHub name is the brand's and is free, as a user and as an organization, since the two share one namespace.
+  - Its `.com` is free, and its other domains are looked up under .dev, .app, .ai, .sh, .io and .co, and each look-up states its date.
+  - English and Korean speakers read it one way at first sight, and it sounds the same in its source language and in English, read as it is spelt.
+  - Its meaning is read from a dictionary's own entry, such as Wiktionary's, and a meaning not read there is marked as one from memory. It belongs to the family the owner named: apex, highest point, light, a guiding star, dawn, clarity.
+  - It rings: its stress falls on the middle syllable, its consonants are plain, and it sounds like a concept or an adjective and not like a person's name. Endings such as -os, -a and -ia sound like a name and are avoided, and endings such as -ic, -al, -on and -um sound like a concept.
+  - It is a dictionary word, or a compound of dictionary words, and not a coined word grown by adding -ic to a root.
+  - It is avoided where a Greek a- or an- may read as a negation, where another field reads it badly, where a search splits it into a prefix and a dictionary word, and where it differs by one or two letters from an existing company or word. A name that shares a root with another and sits in another field, and that a search does not rank first, is allowed.
   - The same and similar names are searched on GitHub, npm and the web. A product of the same field with the same or a near spelling rules the name out, and so does a software trademark (class 9 or 42) with a near spelling.
-  - Before the name is taken, its trademarks are searched as the bullet *Trademarks have not been checked* above says, and the names of its GitHub organization and its social accounts are checked.
+- **A name search runs in this order.**
+  1. Look up the `.com` and the GitHub name of every candidate first: `whois -h whois.verisign-grs.com <name>.com` prints `No match for` for a free `.com`, and `gh api users/<name>` exits 1 with `404 Not Found` for a free GitHub name, which answers for a user and an organization alike.
+  2. Search each survivor on the web for a near spelling before it is shown to the owner.
+  3. Then read the meaning in the source entry, and look at the other domains, npm, products of the same name, and the trademarks as the bullet *Trademarks have not been checked* above says.
+  4. On the day the name is chosen, buy the `.com` and make the GitHub organization, and check the names of the social accounts.
+  5. Never delete a GitHub organization. Its name can then be used by nobody, the owner included, for 90 days, and the deletion cannot be undone. A change is made in the organization's settings, or by renaming it.
