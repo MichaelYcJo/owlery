@@ -45,14 +45,12 @@ export async function installKeyboardTrail(app: BuiltApp, dialog: string): Promi
   })()`);
 }
 
-/** What the page's trail holds, as the page answers it, or null where no trail stands in it. */
+/** What the page answers at a read: where the keyboard is, and the trail, or null where no trail stands in the page. */
 interface Held {
   holder: string;
   hasFocus: boolean;
   visibility: string;
-  pressAt: number | null;
-  closeAt: number | null;
-  moves: Array<{ kind: string; at: number; on: string }>;
+  trail: { pressAt: number | null; closeAt: number | null; moves: Array<{ kind: string; at: number; on: string }> } | null;
 }
 
 /**
@@ -61,46 +59,39 @@ interface Held {
  * whether the window had focus at the app's start, whether the dialog's close
  * event reached the page and when, and each move of the keyboard since the
  * trail was installed, in order, with its time in milliseconds from the
- * press's click (negative where it came before it). A field the page cannot
- * answer says so.
+ * press's click (negative where it came before it). Where no trail stands in
+ * the page, the fields of the trail are the ones it cannot answer, and the
+ * report says so in their place.
  */
 export async function keyboardReport(app: BuiltApp): Promise<string> {
   const start = `window had focus at start: ${app.focusedAtStart}`;
-  let held: Held | null;
+  let held: Held;
   try {
-    held = await app.evaluate<Held | null>(
-      `window.__keyboardTrail ? ((trail) => {
+    held = await app.evaluate<Held>(
+      `((trail) => {
         ${NAMED}
         const on = document.activeElement;
         return {
           holder: on === null ? "none" : named(on),
           hasFocus: document.hasFocus(),
           visibility: document.visibilityState,
-          pressAt: trail.pressAt,
-          closeAt: trail.closeAt,
-          moves: trail.moves,
+          trail: trail ? { pressAt: trail.pressAt, closeAt: trail.closeAt, moves: trail.moves } : null,
         };
-      })(window.__keyboardTrail) : null`,
+      })(window.__keyboardTrail)`,
     );
   } catch (error) {
     return `the page could not be read for the keyboard's trail: ${error instanceof Error ? error.message : String(error)}; ${start}`;
   }
-  if (held === null) return `no keyboard trail stands in the page; ${start}`;
-  const from = held.pressAt;
+  const page = [`the keyboard is on ${held.holder}`, `document.hasFocus() ${held.hasFocus}`, `visibilityState ${held.visibility}`, start];
+  // The fields of the trail are the ones a page with no trail cannot answer, and the report says so in their place.
+  if (held.trail === null) return [...page, "no keyboard trail stands in the page"].join("; ");
+  const from = held.trail.pressAt;
   // Without a press the times stand on the page's own clock, and the report says so.
   const ms = (at: number): string => (from === null ? `${Math.round(at)} ms of the page's clock` : `${Math.round(at - from)} ms`);
-  const close = held.closeAt === null ? "the dialog's close event had not reached the page" : `the dialog's close event reached the page at ${ms(held.closeAt)} from the press`;
-  const moves = held.moves.length === 0 ? "none" : held.moves.map((move) => `${move.kind} ${move.on} at ${ms(move.at)}`).join("; ");
+  const close = held.trail.closeAt === null ? "the dialog's close event had not reached the page" : `the dialog's close event reached the page at ${ms(held.trail.closeAt)} from the press`;
+  const moves = held.trail.moves.length === 0 ? "none" : held.trail.moves.map((move) => `${move.kind} ${move.on} at ${ms(move.at)}`).join("; ");
   const press = from === null ? "no press reached the page" : "a press reached the page";
-  return [
-    `the keyboard is on ${held.holder}`,
-    `document.hasFocus() ${held.hasFocus}`,
-    `visibilityState ${held.visibility}`,
-    start,
-    close,
-    press,
-    `focus moves since the press: ${moves}`,
-  ].join("; ");
+  return [...page, close, press, `focus moves since the press: ${moves}`].join("; ");
 }
 
 /**

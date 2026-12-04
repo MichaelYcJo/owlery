@@ -267,7 +267,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
     expect(await keyboardReport(app)).toContain("; a press reached the page; ");
     await app.evaluate(`void (window.__keyboardTrail.stop(), delete window.__keyboardTrail)`);
-    expect(await keyboardReport(app)).toMatch(/^no keyboard trail stands in the page; window had focus at start: (?:true|false)$/);
+    expect(await keyboardReport(app)).toMatch(/^the keyboard is on .+; document\.hasFocus\(\) (?:true|false); visibilityState (?:visible|hidden); window had focus at start: (?:true|false); no keyboard trail stands in the page$/);
     await command("W");
     await app.until(DIALOG_OPEN, "the dialog a third time");
     await app.click("#close-pane-confirm");
