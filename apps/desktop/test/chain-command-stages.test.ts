@@ -98,6 +98,93 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(on.repo).filter(({ subject }) => subject === "chore: record the broad gate's run")).toHaveLength(1);
   });
 
+  describe("a stage that runs a definition of the workflow's own (#756)", () => {
+    const REVIEWER = "agentory/workflows/mine/agents/reviewer.md";
+    const FIXER = "agentory/workflows/mine/agents/fixer.md";
+    const definition = (role: string, body: string): string => `---\nname: ${role}\ndescription: of this workflow\n---\n\n${body}\n`;
+    /** The work item's repository with the workflow `mine` committed, whose round, fix pass and judgment stages name definitions of its own folder, and the key `Workflow` naming it. */
+    function mineOn(on: Awaited<ReturnType<typeof commandOn>>, files: Record<string, string> = {}): void {
+      const owlChain = JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: Record<string, object> };
+      const stages = { ...owlChain.stages, round: { ...owlChain.stages.round, agent: "./agents/reviewer.md", model: "sonnet" }, "fix-pass": { ...owlChain.stages["fix-pass"], agent: "./agents/fixer.md" }, judgment: { ...owlChain.stages.judgment, agent: "./agents/judge.md" } };
+      write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages }));
+      write(on.repo, REVIEWER, definition("proofer", "Open the record with the word Heron."));
+      write(on.repo, FIXER, definition("crafter", "Fix one finding at a time."));
+      write(on.repo, "agentory/workflows/mine/agents/judge.md", definition("orchestrator", "Judge the route briefly."));
+      for (const [path, text] of Object.entries(files)) write(on.repo, path, text);
+      write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: "mine" }));
+      commitAll(on.repo, "feat: run the repository's own workflow, with its own agents");
+    }
+
+    it("prints as `agent` the bundle's stage agent of the stage's pair, on the model in force, and writes a rules file that holds the definition's body after the head and before the core, at the round and at the fix pass; a commit that changes the definition changes the next hand, and the round's prompt names the changed path (acceptance rows 1 and 9)", async () => {
+      const on = await commandOn(cleanups, { world: greetWork });
+      mineOn(on);
+      await on.said(["start"]);
+      const round = await on.said(["owed"]);
+      expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:stage-round", model: "sonnet", from: "workflow" });
+      const rules = read(round.rules);
+      const head = rules.indexOf("# Owlery role session: proofer, round");
+      const body = rules.indexOf(`===== ${REVIEWER} =====\n\nOpen the record with the word Heron.\n`);
+      expect([head, body > head, rules.indexOf("===== skills/core/SKILL.md =====") > body]).toEqual([0, true, true]);
+      expect(rules).toContain(`Your definition is \`${REVIEWER}\`, a file of the repository's own workflow as the work item's commit holds it`);
+      expect(rules).not.toContain("name: proofer");
+      expect(rules).not.toContain("description: of this workflow");
+      expect(rules).toContain("of the tools the stage agent that started you names");
+      expect(read(round.prompt)).toContain(`\n- \`${REVIEWER}\`\n`);
+      // A commit that changes the definition is followed from the next hand.
+      write(on.repo, REVIEWER, definition("proofer", "Open the record with the word Egret."));
+      commitAll(on.repo, "docs: change the reviewer");
+      const again = read((await on.said(["owed"])).rules);
+      expect([again.includes("the word Egret."), again.includes("the word Heron.")]).toEqual([true, false]);
+      await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(round.prompt))))]);
+      const pass = await on.said(["owed"]);
+      expect(pass).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:stage-fix-pass", model: "opus", from: "workflow" });
+      expect(read(pass.rules)).toContain(`===== ${FIXER} =====\n\nFix one finding at a time.\n\n===== skills/core/SKILL.md =====`);
+    });
+
+    it("prints the stage agent of the judgment's pair at `route`, as the orchestrator's definition of the workflow's own folder (acceptance row 1)", async () => {
+      const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
+      mineOn(on);
+      await on.said(["start"]);
+      const owed = await on.said(["owed"]);
+      expect(owed).toMatchObject({ step: "route", agent: "owlery:stage-judgment", model: "opus", from: "workflow" });
+      expect(read(owed.rules)).toContain("===== agentory/workflows/mine/agents/judge.md =====\n\nJudge the route briefly.\n\n===== skills/core/SKILL.md =====");
+    });
+
+    it("ends refused, with the sentence that names the workflow file, `stages.<kind>.agent`, the definition and its key, and writes no prompt, where any one stage's definition is refused, and it stops every stage of the work item, one that names the bundle's definition among them; a work item of a workflow that names no such definition runs (acceptance rows 5 and 6)", async () => {
+      const on = await commandOn(cleanups, { world: greetWork });
+      mineOn(on);
+      await on.said(["start"]);
+      const round = await on.said(["owed"]);
+      const prompt = round.prompt ?? "";
+      writeFileSync(prompt, "stale\n");
+      // The fix pass's definition names a tool, and the round's is as it was: the round is refused as the workflow is.
+      write(on.repo, FIXER, `---\nname: crafter\ntools: Read, Glob, Grep, Bash, Edit, Write, WebFetch\n---\nFix.\n`);
+      commitAll(on.repo, "docs: let the fixer name a tool");
+      const refused = { code: 1, out: "", err: `The workflow file agentory/workflows/mine.json is refused at \`stages.fix-pass.agent\`: ${FIXER} states the key \`tools\`, and a stage kind's grant of tools is Owlery's code, which no definition states or widens, so remove the key.\n` };
+      expect(await on.run(["owed"])).toEqual(refused);
+      expect(read(prompt)).toBe("stale\n");
+      write(on.repo, REVIEWER, definition("crafter", "Wrong role."));
+      write(on.repo, FIXER, definition("crafter", "Fix."));
+      commitAll(on.repo, "docs: give the reviewer another role");
+      expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The workflow file agentory/workflows/mine.json is refused at \`stages.round.agent\`: the key \`name\` of ${REVIEWER} is "crafter", and the stage runs as the proofer.\n` });
+      expect(read(prompt)).toBe("stale\n");
+      // The round names the bundle's definition again, and the fix pass's definition is refused: the round is refused with it.
+      const owlRound = (JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: { round: { agent: string } } }).stages.round.agent;
+      const mineFile = JSON.parse(read(join(on.repo, "agentory/workflows/mine.json"))) as { stages: Record<string, object> };
+      write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...mineFile, stages: { ...mineFile.stages, round: { ...mineFile.stages.round, agent: owlRound } } }));
+      write(on.repo, FIXER, `---\nname: crafter\ntools: Read\n---\nFix.\n`);
+      commitAll(on.repo, "docs: run the bundle's reviewer, and let the fixer name a tool");
+      const bundleRound = await on.run(["owed"]);
+      expect([bundleRound.code, bundleRound.out]).toEqual([1, ""]);
+      expect(bundleRound.err).toContain("is refused at `stages.fix-pass.agent`");
+      expect(read(prompt)).toBe("stale\n");
+      // Another work item of the same repository, whose commit holds a workflow that names no definition of its own, runs.
+      const other = await commandOn(cleanups, { world: greetWork });
+      await other.said(["start"]);
+      expect(await other.said(["owed"])).toMatchObject({ step: "round", agent: "owlery:proofer" });
+    });
+  });
+
   it("hands a stage on the nearest end of the person's range from `stage-ranges.json` of the run folder where its model in force stands outside it, with the rung `range`, and on the person's default again once the file holds no range (scenario 2 of #699)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "haiku" }));
