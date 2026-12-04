@@ -215,6 +215,6 @@ export function recordSays(line: ModelLine): string {
   const counted = line.workItems ?? 0;
   const rounds = line.stage !== "round" ? "" : counted === 0 || line.meanRounds === undefined || line.meanRounds === null ? "; no work item ran every round on it" : `; ${String(counted)} ${counted === 1 ? "work item" : "work items"} ran every round on it, ${String(line.meanRounds)} rounds on average`;
   const { cleared } = line;
-  const clears = line.stage !== "round" || cleared === undefined ? "" : `; ${String(cleared.workItems)} ${cleared.workItems === 1 ? "work item" : "work items"} cleared with every round on it, ${String(cleared.meanRounds)} rounds on average, ${String(cleared.above)} of them above that mean`;
+  const clears = cleared === undefined ? "" : `; ${String(cleared.workItems)} ${cleared.workItems === 1 ? "work item" : "work items"} cleared with every round on it, ${String(cleared.meanRounds)} rounds on average, ${String(cleared.above)} of them above that mean`;
   return `\`${line.stage}\` on \`${line.model}\`: ${runs}, ${cost}${rounds}${clears}`;
 }

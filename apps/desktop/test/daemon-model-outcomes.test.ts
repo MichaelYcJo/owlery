@@ -61,14 +61,23 @@ describe("the record of the work items that cleared", { timeout: 60_000 }, () =>
     expect(lines(stood.runDir)).toHaveLength(1);
   });
 
-  it("writes no line for a work item whose ledger holds no round entry, and none for a line of the file that is no whole record, which the reader skips (issue #420)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { commitPollMs: 50 });
-    const [item] = stood.workItems as [(typeof stood.workItems)[number]];
-    commitInspection(item.worktree, { workItem: NAME, branch: branchOf(item), base: item.baseCommit });
-    await stood.c.until(() => (stood.c.workItem(item.id)?.inspection?.state === "cleared" ? true : undefined));
+  it("writes no line for a work item whose ledger holds no round entry, none for one whose inspection is lapsed where the daemon first reads it, and none for a line of the file that is no whole record, which the reader skips (issue #420)", async () => {
+    const stood = await standing(cleanups, ["Cleared work", "Lapsed work"], { commitPollMs: 50 });
+    const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
+    writeFileSync(join(stood.runDir, "ledger.jsonl"), rounds(stood.made, b.id, branchOf(b), ["sonnet"]).map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+    // The commits are made while no daemon reads, so the first read of each branch holds the inspection as the case left it.
+    await stood.d.close();
+    commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
+    commitInspection(b.worktree, { workItem: "1795396352-lapsed-work", branch: branchOf(b), base: b.baseCommit });
+    writeFileSync(join(b.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
+    git(b.worktree, "commit", "--quiet", "-am", "fix: change the greeting");
+    const second = await client(await stood.start(), cleanups);
+    await second.message("ready");
+    await second.until(() => (second.workItem(a.id)?.inspection?.state === "cleared" && second.workItem(b.id)?.inspection?.state === "lapsed" ? true : undefined));
     expect(lines(stood.runDir)).toEqual([]);
     appendFileSync(join(stood.runDir, "model-outcomes.jsonl"), "{\"workItemId\": 1,\n");
-    const printed = await models(stood.runDir, stood.made.base, item.worktree);
-    expect(printed.record).toEqual([]);
+    const printed = await models(stood.runDir, stood.made.base, a.worktree);
+    expect(printed.record.map(({ model }) => model)).toEqual(["sonnet"]);
+    expect(printed.record[0]).not.toHaveProperty("cleared");
   });
 });
