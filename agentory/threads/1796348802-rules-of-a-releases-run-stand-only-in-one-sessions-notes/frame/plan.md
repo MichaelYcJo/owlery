@@ -52,4 +52,4 @@ No migration, no environment variable, no dependency and no compatibility break.
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | What did the orchestrator's reading of the frame against #804 propose before the first crafter spawn? 0 proposals: 0 agree, 0 agree with a change, 0 reject. The owner answered Q1 and Q2 the same day, folded at `3a999a67` and `a05da724`; the candidates of *What the daemon could do beyond the issue* are #809, #810 and #811, and the lessons outside this repository are AgenticSeal#1831 and #808. | `frame/questions.md` Q1 and Q2; the framer's answer | this repository's `CLAUDE.md` *Framing and research*; the plugin's `skills/implement/orchestration.md`, AgenticSeal 0.50.2 |
