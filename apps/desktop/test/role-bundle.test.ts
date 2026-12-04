@@ -622,7 +622,7 @@ describe("the role bundle", () => {
       ["agents/crafter.md", "In a fix pass, a place in a line of the frame is corrected too, since your *Job* gives you that line."],
       ["agents/crafter.md", "In a fix pass, each item this rule has you name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you append, since no party of the Owl Chain folds a fix pass's hand-back."],
       ["skills/implement/fix-pass.md", "Where the finding corrects a fact, the `answer:` also names the search the pass ran for the other places that state the fact, and each place beyond the finding's `location:` lines that the pass corrected, or says that the search found none."],
-      ["skills/implement/fix-pass.md", "The search is the `git grep` on the fact's words that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, and the `answer:` calls it a sample."],
+      ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
     ] as const)
       expect(flat(file), `${file}: ${said}`).toContain(said);
   });
