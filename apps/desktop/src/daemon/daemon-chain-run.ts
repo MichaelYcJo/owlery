@@ -694,7 +694,8 @@ export class ChainRunSubject {
    * Asks the orchestrator whether the open findings of a round change the
    * design, before the fix pass on its record, on a work item whose routing
    * names a framer and whose head holds the design
-   * (`chain/judgments.ts#foldPrompt`). Its answer's one `fold:` block is the
+   * (`chain/judgments.ts#foldPrompt`), which names each open finding with
+   * the kind the round's record at the head gives it. Its answer's one `fold:` block is the
    * fold (`chain/judgments.ts#foldOf`): the daemon records it as a decision of
    * the kind `fold` made by `orchestrator`, in the sentence
    * `chain/judgments.ts#foldDecided` gives, which the gate reads back
@@ -705,7 +706,8 @@ export class ChainRunSubject {
    */
   private async runFold({ item }: Held, directory: string, standing: Standing, round: number, open: readonly number[]): Promise<void> {
     const record = join(directory, RECORD_FILE);
-    const prompt = foldPrompt({ round, worktree: item.worktree, directory: standing.directory, open, decisions: existsSync(record) });
+    const recorded = standing.rounds.find((each) => each.round === round)?.findings ?? [];
+    const prompt = foldPrompt({ round, worktree: item.worktree, directory: standing.directory, open, findings: recorded, decisions: existsSync(record) });
     await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
       const { findings, grounds } = foldOf(answer, open);
       if (this.decided(item.id, { kind: "fold", says: foldDecided(round, findings), grounds, by: ORCHESTRATOR.role }) === undefined) throw new ChainStop("its fold was not written into the work item's record of decisions");
