@@ -30,6 +30,10 @@ The files are Owlery's own from the day they were taken, and Owlery changes them
 
 The manifest `.claude-plugin/plugin.json` states no version: the bundle ships inside the app, so its version is the app's.
 
+## Numbering the contract's rules
+
+A rule number of `skills/agent-contract/SKILL.md` is never reused and never re-ordered, because a text and a role's answer cite a rule as `contract rule <N>` or `rule <N>`. A rule that retires leaves the contract, and its number is listed here: the retired numbers are 8, 16 and 20. A new rule takes the number after the highest one used, retired or not. No role session acts on this, so it stands in this file and not in the contract, which opens every rules file.
+
 ## What the bundle leaves out
 
 - **No hook that prints the rules or draws a stamp.** AgenticSeal's `SessionStart` hook prints the core, and its `Stop` hook draws the stamp. The rules reach a role in its rules file, and Owlery draws the inspection from the records. The one hook the bundle holds is the one *The hook* above describes.
