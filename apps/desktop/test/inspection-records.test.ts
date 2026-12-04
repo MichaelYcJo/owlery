@@ -7,7 +7,7 @@
 // `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
 // `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { GATE_FILE, INSPECTION_FILE, gateText, inspectionText, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
+import { GATE_FILE, INSPECTION_FILE, gateText, holdsNotes, inspectionText, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
 const F = "```";
 const HEAD = "0123abc0123abc0123abc0123abc0123abc01234";
@@ -53,6 +53,22 @@ describe("the text of a gate record", () => {
     expect(() => gateText(verdict, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 2: `target: ");
     const open = `# Broad gate: 1-x\n\n${F}\nnever closed\n`;
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
+  });
+
+  it("holds text above a run block where the earlier run's sentence or the command's notes stand there, as `gateText` writes them, and none in a record of a heading and run blocks, in one that holds no run block, or in text below the newest block (S2)", () => {
+    const first = gateText(null, "1-x", { head: HEAD, base: BASE });
+    expect(holdsNotes(first)).toBe(false);
+    expect(holdsNotes(gateText(first, "1-x", { head: LATER, base: BASE }))).toBe(false);
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, "An earlier run failed.", null))).toBe(true);
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "The gate passed over a.test.ts."))).toBe(true);
+    // A note above an older run stays above the newest.
+    expect(holdsNotes(gateText(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note."), "1-x", { head: LATER, base: BASE }))).toBe(true);
+    // A record with no run block, and a text that only follows the newest block, stand above no run block.
+    expect(holdsNotes("# Broad gate: 1-x\n\nA note.\n")).toBe(false);
+    expect(holdsNotes("")).toBe(false);
+    expect(holdsNotes(`${first}\nA line below the block.\n`)).toBe(false);
+    // A first line that is no heading of the gate's is text.
+    expect(holdsNotes(`A record with no heading.\n\n${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`)).toBe(true);
   });
 
   it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {

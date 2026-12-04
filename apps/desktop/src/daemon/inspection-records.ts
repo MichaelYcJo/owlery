@@ -188,6 +188,26 @@ export function gateText(before: string | null, workItem: string, run: { head: s
   return text;
 }
 
+/**
+ * Whether a gate record's text holds text above its newest run block other
+ * than blank lines, its heading `# Broad gate: <work item>` on the first line
+ * (`gateText`) and the run blocks themselves: the sentence of an earlier run
+ * that failed under load and the notes a run's command left. A record with
+ * no run block holds none.
+ */
+export function holdsNotes(text: string): boolean {
+  const { runs } = readGate(text);
+  const newest = runs.at(-1);
+  if (newest === undefined) return false;
+  return text
+    .split("\n")
+    .slice(0, newest.end)
+    .some((line, index) => {
+      const number = index + 1;
+      return line.trim() !== "" && !runs.some(({ line: opens, end }) => number >= opens && number <= end) && !(number === 1 && line.startsWith("# Broad gate:"));
+    });
+}
+
 /** The heading a run's section of an inspection opens with. */
 export function runHeading(run: number): string {
   return `## Run ${String(run)}`;

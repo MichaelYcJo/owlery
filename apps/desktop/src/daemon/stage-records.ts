@@ -38,10 +38,10 @@ import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { readRecordsPlace } from "./records-place";
-import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
+import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, holdsNotes, inspectionText, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { diffBetween, fileAt, holdsCommit, trailerValues, worktreeHead } from "./commit-reads";
+import { commitsOutside, diffBetween, fileAt, holdsCommit, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
 import { WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 
@@ -109,6 +109,12 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * The prompt names the findings the step owes a confirmation (`Step.owed`),
  * and each file of the work item's workflow that the head changed since the
  * commit it last shared with the base (`workflow-choice.ts#workflowChanged`).
+ * It also names, where each holds, that the gate's record at the head holds
+ * text above a run block (`inspection-records.ts#holdsNotes`), the last round
+ * record's findings fixed in the records alone and the commits after its
+ * target that change a path outside the work item's directory
+ * (`roundsUnread`), which the inspector's definition tells it to
+ * read.
  * `carried` is the questions the orchestrator carried to the person, given
  * where the daemon's chain offers `cleared` and `withheld` alone
  * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
@@ -122,8 +128,29 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const { paths, text: diff } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
   const changed = await workflowChanged(worktree, directory, standing.head, base.reads);
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed });
+  const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "");
+  const lastRound = await roundsUnread(worktree, standing, step.commit);
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, notes, lastRound });
   return { prompt, target };
+}
+
+/**
+ * What the last round record leaves no round to read, for the inspection's
+ * prompt: that record's target commit, the findings of it closed `fixed` by a
+ * fix of the work item's records alone (`Standing.recordsOnly`), as
+ * `round-<N>#<n>`, and the commits of the branch's own after the target, up to
+ * the inspected commit, that change a path outside the work item's directory,
+ * merges and the commits the base holds aside. A commit a close of that record
+ * names is among them: the inspector's definition has it read the commits
+ * that no `fixed` close names, since the confirmation owed reads those. Null
+ * where no round record stands.
+ */
+async function roundsUnread(worktree: string, standing: Standing, inspected: string): Promise<{ target: string; recordsOnly: string[]; unread: string[] } | null> {
+  const last = standing.rounds.at(-1);
+  if (last === undefined) return null;
+  const recordsOnly = last.findings.flatMap(({ number }) => (standing.recordsOnly.includes(number) ? [`round-${String(last.round)}#${String(number)}`] : []));
+  const unread = await commitsOutside(worktree, last.target.commit, inspected, await sharedCommit(worktree, standing.head, standing.base), standing.directory);
+  return { target: last.target.commit, recordsOnly, unread };
 }
 
 /**
