@@ -96,6 +96,11 @@ The fix, in words, since it moves lines:
 
 Where the orchestrator keeps the group in `chain-command-workflows.test.ts` for its subject, the other fix is to have the settle write `apps/desktop/test/chain-command-workflows.test.ts` in place of `apps/desktop/test/chain-command-stages.test.ts` in those four lines, and to say so where the settling session reads it, since `agentic rules --check` will not name it. The fix pass then closes this finding `deferred` to that home.
 
+```iadd
+verdict: fixed 1c37df29
+answer: The group moved back to `apps/desktop/test/chain-command-stages.test.ts`, at the place it held on the base, between the case of #699's neighbour that prints the inspection and the case that hands a stage the nearest end of the person's range. The line the merge added for it left the head comment of `chain-command-workflows.test.ts`, and `chain-command-stages.test.ts` holds 792 lines. `diff` against `git show origin/release/v0.4.0:apps/desktop/test/chain-command-stages.test.ts` shows the group's text unchanged; the file's other differences are the cases that moved to the workflows file and the `bundleCopy` import this branch no longer uses there. `chain-command-stages.test.ts`, `chain-command-workflows.test.ts` and `file-sizes.test.ts` passed (3 files, 49 cases) and `pnpm run typecheck` exited 0.
+```
+
 ## Confirmations
 
 ```iadd
