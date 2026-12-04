@@ -6,11 +6,11 @@ The tree as read at `1cd06fed`. The work of #347, which this work stands on, as 
 
 | Policy clause | What it fixes for this work |
 |---|---|
-| `docs/iadd.md` *A workflow as data* | A skeleton is code and its name picks a function of the committed records, so a new skeleton is a function (*Scope* item 2) and a workflow file only names it (H2). Each stage kind's grant stays code, so `inspection-alone` runs pairs whose grants exist and adds none (*Scope* item 12). |
+| `docs/iadd.md` *A workflow as data* | A skeleton is code and its name picks a function of the committed records, so a new skeleton is a function (*Scope* item 2) and a workflow file only names it (H2). Each stage kind's grant stays code, so `inspection-alone` runs pairs whose grants exist and adds none (*Scope* item 12). The sentence #348's `## Rule changes` writes there says a repository's workflow file names the skeleton `rounds-then-inspection`, and `## Rule changes` here has it name one of Owlery's skeletons. |
 | `docs/iadd.md` *A work item's route* | The routes take stages of the Owl Chain away and add none, and the `Review` row says whether review rounds run. So a skeleton that runs no review round holds only the routes whose `Review` row reads `straight to the PR` (H1, H3). |
 | `docs/iadd.md` *What holds for every workflow* | The seven invariants hold whatever a workflow file says, and invariant 4 says the step owed comes through the skeleton's function. Acceptance row 8 pins each one under each skeleton, as the issue's second *Done when* line asks. |
 | `docs/iadd.md` *What is the Owl Chain's alone* | The review rounds, the fix passes and the judgment of convergence are the Owl Chain's, and another workflow may hold none of them. `inspection-alone` holds none (H1). |
-| `docs/iadd.md` *What no code reads yet* | The sentence #347's `## Rule changes` writes there says every workflow names `rounds-then-inspection`, and `## Rule changes` here takes it out. |
+| `docs/iadd.md` *What no code reads yet* | #348's `## Rule changes` rewrites the paragraph #347's writes there. Its paragraph says the skeleton every workflow names is `rounds-then-inspection`, and lists other skeletons among what the milestone still holds. `## Rule changes` here takes both out. |
 | `docs/architecture.md` *Code runs the order, the orchestrator judges* | The order is code and the orchestrator agent judges a route among those it is offered. So the offers follow the skeleton (H4), and no agent orders a stage. |
 | `docs/architecture.md` *Overall layout* | Each new subject stands in a module of its own (*Scope* items 1 and 2), and a file under `apps/desktop/src` stands around 800 lines and never passes 1,000. |
 | `docs/design.md` *Components and their states*, the row *The approval line*, and *A pull request that changes the window carries its screenshots* | What the approval line holds under each route, which *Scope* item 7 changes, and the views the screenshot run makes, to which *Scope* item 8 adds one. |
@@ -35,6 +35,7 @@ Facts the scope, the decisions and the order stand on:
 - **executed**, `wc -l` at `1cd06fed`: `apps/desktop/src/daemon/daemon-chain-run.ts` 775, `apps/desktop/src/daemon/stages-before-build.ts` 548, `apps/desktop/src/daemon/chain/step.ts` 539, `apps/desktop/src/daemon/chain/judgments.ts` 515, `apps/desktop/src/daemon/chain-command-stages.ts` 505, `apps/desktop/src/daemon/chain/routing.ts` 383, `apps/desktop/src/daemon/chain-command-setup.ts` 289, `apps/desktop/src/daemon/workflow.ts` 267, `apps/desktop/src/daemon/stage-models.ts` 210, `apps/desktop/src/daemon/inspection-state.ts` 192, `apps/desktop/src/renderer/view/approval-line.ts` 178, `apps/desktop/test/chain.test.ts` 735, `apps/desktop/test/approval-line.test.ts` 610, `apps/desktop/test/screenshots-views.ts` 511. The case `apps/desktop/test/file-sizes.test.ts` fails a file past 1,000 lines, and `node scripts/file-sizes-notice.mjs --grew <base>` names a file past 800 that the change grew. `daemon-chain-run.ts` stands near the guide, so the daemon's chain gains no unit of this work: it asks the module of *Scope* item 2 where it asked `stepOwed`.
 - **executed**, `git show v0.2.0:seal/threads/1795797447-322-workflows-compose-around-iadd/frame/plan.md` failed: the settle of release 0.2.0 removed #322's records before the tag, so they are read at the merge `7413b3f0`, which holds them.
 - **executed**, `git ls-tree -r --name-only origin/<branch> -- agentory/threads` on 2026-12-04, after `git fetch origin`, for the branches of the brief's work items: #545's branch held a frame at `381a7fa3`, that of #418, #419 and #420 at `eb70d15f`, that of #699 and #487 at `1dfc69e2`, and those of #348 (`74a9c4ab`), #756 (`df44fd17`) and #700 with #508 and #542 (`12c53664`) held none. `frame/plan.md` *Overlap with the release* is written from those three frames and from the issues of the others, read with `gh issue view`.
+- **executed**, on 2026-12-04 at the fold of review round 3: `python3 test_tmp_settle_order.py <plugin root> <the branch worktree> origin/release/v0.4.0`, under the framer's scratch directory. It placed each design's `## Rule changes` over the policy root as this branch's HEAD holds it, through the plugin's `skills/settle/scripts/rule_changes.py#parse` and `#apply_op`. The order was the release branch's first-parent order of the squashes that add each design: #804 (`cf658547`), #347 (`9abd7d05`), #418, #419 and #420 (`097bf26c`), #699 and #487 (`e41fc2aa`), #756 (`df598a17`), #545 (`7b71be2b`), #348 (`b092afeb`) and #653 (`2e02d94a`), then this design. #653's design was read from the release branch with `git show`, and every other from HEAD. Every operation of every design placed, this design's 30 of 30. Each sentence of the documents it drafted that holds `skeleton` or `뼈대` was listed with `grep -o` and read: none says that every workflow names `rounds-then-inspection`, or that Owlery holds no skeleton but it. `## Rule changes` stands on this.
 
 ## Scope
 
@@ -133,6 +134,16 @@ In each row "the work item's commit" is the commit #347's H4 names, "refused" ha
   section: 작업의 경로
   to: **뼈대는 자기가 돌리는 단계의 경로를 두고, 라우팅의 행이 뼈대가 돌리지 않는 단계를 밝히면 작업은 멈춥니다.** `rounds-then-inspection`은 위의 모든 경로를 둡니다. `inspection-alone`은 `Review` 행이 `straight to the PR`인 경로, 곧 검수만과 판단된 직접이 쓰는 행을 두고, orchestrator에게 맡긴 경로는 판단되기 전까지 둡니다. 이 뼈대에서 `Review` 행이 `through the review chain`인 라우팅은 멈춤을 뺀 모든 단계를 멈춥니다. 그 문장은 `routing.md`, 그 행, 뼈대, 뼈대가 두는 경로를 밝히고, 읽히지 않는 `Models` 행이 단계를 멈추는 것과 같습니다. Owlery는 그 때문에 행을 고쳐 쓰지 않고, 사람이 "Route…"로 경로를 바꿉니다. 경로의 판단, 묶음의 경로 질문, 칸의 경로 질문은 뼈대가 두는 경로만 내놓습니다. 칸의 경로에 아무도 답하지 않으면 체인 명령은 `rounds-then-inspection`에서는 Owl Chain 전체를, `inspection-alone`에서는 검수만을 씁니다. PR 검사는 `Review` 행을 읽고 워크플로는 읽지 않으며, 리뷰 회차를 밝힌 라우팅의 브랜치에 회차 기록이 없으면 거절합니다.
     check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgments-route.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/chain-routing.test.ts apps/desktop/test/inspection-state.test.ts
+- change
+  file: docs/iadd.md
+  section: A workflow as data
+  from: It names the skeleton `rounds-then-inspection` and an inspector module: `owl-chain`, or a repository's own by its name.
+  to: It names one of Owlery's skeletons and an inspector module: `owl-chain`, or a repository's own by its name.
+- change
+  file: docs/iadd.ko.md
+  section: 데이터로서의 워크플로
+  from: 파일은 뼈대 `rounds-then-inspection`과 검수자 모듈 하나를 밝힙니다.
+  to: 파일은 Owlery의 뼈대 하나와 검수자 모듈 하나를 밝힙니다.
 - add
   file: docs/iadd.md
   section: A workflow as data
@@ -174,23 +185,23 @@ In each row "the work item's commit" is the commit #347's H4 names, "refused" ha
 - change
   file: docs/iadd.md
   section: What no code reads yet
-  from: so every workflow names the inspector module `owl-chain`, and the skeleton every workflow names is `rounds-then-inspection`.
-  to: so every workflow names the inspector module `owl-chain`.
+  from: Every inspector module names the repository's `Broad gate` command as its one check, and the skeleton every workflow names is `rounds-then-inspection`.
+  to: Every inspector module names the repository's `Broad gate` command as its one check.
 - change
   file: docs/iadd.ko.md
   section: 아직 어떤 코드도 읽지 않는 것
-  from: 그래서 모든 워크플로는 검수자 모듈 `owl-chain`을 밝히고, 모든 워크플로가 밝히는 뼈대는 `rounds-then-inspection`입니다.
-  to: 그래서 모든 워크플로는 검수자 모듈 `owl-chain`을 밝힙니다.
+  from: 모든 검수자 모듈은 저장소의 `Broad gate` 명령 하나를 검사로 밝히고, 모든 워크플로가 밝히는 뼈대는 `rounds-then-inspection`입니다.
+  to: 모든 검수자 모듈은 저장소의 `Broad gate` 명령 하나를 검사로 밝힙니다.
 - change
   file: docs/iadd.md
   section: What no code reads yet
-  from: a person's own inspector module, other skeletons, the window's editor of a workflow
-  to: a person's own inspector module, the window's editor of a workflow
+  from: A check beyond the broad gate, other skeletons, the window's editor of a workflow
+  to: A check beyond the broad gate, the window's editor of a workflow
 - change
   file: docs/iadd.ko.md
   section: 아직 어떤 코드도 읽지 않는 것
-  from: 사람이 만든 검수자 모듈, 다른 뼈대, 창에서 워크플로를 고치는 편집기
-  to: 사람이 만든 검수자 모듈, 창에서 워크플로를 고치는 편집기
+  from: 전체 검사 말고 다른 검사, 다른 뼈대, 창에서 워크플로를 고치는 편집기
+  to: 전체 검사 말고 다른 검사, 창에서 워크플로를 고치는 편집기
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
