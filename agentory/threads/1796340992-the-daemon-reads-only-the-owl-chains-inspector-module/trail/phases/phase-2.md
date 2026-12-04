@@ -48,3 +48,43 @@ The phase changes no path the `screenshots` entry of `Check inputs` selects, so 
 ### The run on the real path
 
 Not taken. It starts a role session of a real `claude`, which no agent of this release runs. `gaps.md` names the owner for it, by `frame/questions.md` Q1.
+
+## The merge of the base at `eafa6a2f`
+
+`eafa6a2f` merges the base after the gate record `421f81f0`. The base had gained one commit since the merge base `e41fc2aa`: `df598a17`, the squash of #756 (pull request #826). #756 lets a stage of a repository's own workflow name an agent definition of the workflow's own folder by a path that opens with `./`. The stage then runs as the built bundle's stage agent `owlery:stage-<stage>`, and the ledger names the definition's path in `given.agent`. Eight files conflicted, and two test files #756 added broke on this branch's signature without a conflict.
+
+### How each conflict was resolved
+
+Each resolution keeps both sides' behaviour:
+
+- `src/daemon/workflow-repository.ts`. This branch had turned the workflow's reads into `folderReads(folder, held)`, which a repository's inspector module shares. #756 had added an `agent` read and an `own` helper to the old `repositoryReads(name, held)`. `folderReads` now holds #756's `agent` read and its `own` helper, and the helper's refusal names the source through this branch's `sourceOf`. `stagePathsNamed` gives the text of a stage's `./` agent as #756's `ownPathsNamed` did, through this branch's `ownPathsAmong`.
+- `src/daemon/workflow.ts`. Only the head comment conflicted. It now says that a stage's agent is the bundle's definition or, in a repository's workflow, a definition of the workflow's own folder, and that the inspection's agent is the bundle's definition of the inspector under every module. It also says three rules differ between the sources, where it said two.
+- `src/daemon/adapters/claude-roles.ts`. The head lists #756's line for the definition first, then the documents, then this branch's line for the template. `rulesText` writes the definition after the head, the documents after it, and `TEMPLATE_SAYS` with the template last.
+- `src/shared/protocol-ledger.ts` and `src/daemon/daemon-role-sessions.ts`. Only comments conflicted. The comment of `LedgerEntry.given` now names every kind of path it holds. `agent` holds a definition of the bundle or of a repository's own workflow's folder. `documents` holds a document of the bundle, a document of a repository's own workflow or inspector module, and the record template last.
+- `test/claude-roles.test.ts` and `test/workflow-repository.test.ts`. Both sides' cases are kept, and both sides' imports are joined.
+- `test/chain-command-stages.test.ts`. This branch moved #347's cases of the chain command under a workflow to `test/chain-command-workflows.test.ts`. #756 added its group of cases among those cases. The group is carried into the new file, and the old file stands as this branch left it.
+
+### One decision the merge took
+
+**A definition of a module's own folder runs no inspection.** Once `folderReads` read a stage's `./` agent, a repository's inspector module would have read one too, since the module reads its stage through the same `folderReads`. `frame/design.md` H2 and acceptance row 4 refuse a module's `stage.agent` that is not the bundle's definition of the inspector. #756's frame gives the `./` agent to a workflow's folder alone. So `workflow.ts#moduleForm` reads the stage's agent through `bundleAgent`, whatever its `reads` give. A new line of the refusals' case in `test/inspector-repository.test.ts` names the module's `./agents/inspector.md`, a well-formed definition of the inspector that the module's folder holds, and expects the refusal at `stage.agent`. With `moduleForm` given its `reads` alone, that line failed because nothing was thrown. With `bundleAgent` it passes.
+
+### What was carried
+
+- #756's group *a stage that runs a definition of the workflow's own (#756)*, with its three cases and its helper `mineOn`, moved whole from `test/chain-command-stages.test.ts` into `test/chain-command-workflows.test.ts`. It stands after the case of acceptance rows 2, 4, 5, 7, 12 and 13 of #347, as it stood in the base. The new file's head comment names the group's subject.
+- #756's `ownRest` in `workflow-repository.ts` is this branch's `ownPathsAmong`, which reads a value the same way.
+- `test/claude-role-launch.test.ts` and `test/claude-stage-agents.test.ts`. #756's cases called `repositoryWorkflowOf` with three arguments, and this branch gave it a fourth, the module reads. They pass `BUNDLE_MODULES`, as this branch's own cases of a workflow that names `owl-chain` do. The merge did not conflict here. `pnpm run typecheck` named the three calls, and the first run of the files failed the three cases of `claude-role-launch.test.ts` with `TypeError: modules is not a function`.
+
+### How the merge was checked
+
+The script `line_check.py`, under the scratch folder of this merge, compares each side against the merge base, file by file and line by line. Lines are compared without their surrounding white space. It checks two things:
+
+- Each line a side added is in the merged file, or it is found in another file of `apps/`.
+- No line a side removed is in the merged file more often than the other side's own additions explain.
+
+For #756 against `e41fc2aa`, each line its group of chain command cases added is found in `test/chain-command-workflows.test.ts`. Each other added line that the merged file lacks is a comment rewritten above, an import joined above, `ownRest`, the `return` of `rulesText` joined with the template, or a call given `BUNDLE_MODULES`. For this branch against `e41fc2aa`, each added line the merged file lacks is a comment rewritten above, an import joined above, the `return` of `rulesText`, `stagePathsNamed`'s `return`, or `moduleForm`'s call of `stageAt`. On both sides, no removed line came back.
+
+### The runs at the merge
+
+- `pnpm run typecheck` in `apps/desktop` exited 0 after the calls were given `BUNDLE_MODULES`.
+- `node apps/desktop/scripts/tests-reading.mjs` over the five conflicted source paths named 105 test files, which include the three conflicted test files, `test/chain-command-workflows.test.ts` and `test/inspector-repository.test.ts`. They ran in one `node scripts/test-in-electron.mjs` call. 100 files passed and 4 skipped, as they skip in every run their own scripts do not start. `test/claude-role-launch.test.ts` failed its three cases of #756, since that run had started before the calls were given `BUNDLE_MODULES`. That file, `test/claude-stage-agents.test.ts` and `test/inspector-repository.test.ts` then ran again at the merge's tree and exited 0, with 49 cases passed.
+- `protocol-ledger.ts` is an input of the screenshot run, so `pnpm run screenshots` ran once and exited 0, writing 76 shots into the scratch folder. The work item commits no shot, so none was opened or compared.
