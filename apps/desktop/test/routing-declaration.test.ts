@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { ModelsRowRefusal, type RouteRows, chosenModels, declaredBranch, modelsOf, routeRows, routeUnread, withModels, withRouteJudgment } from "../src/daemon/routing-declaration";
-import { changedInView, rerouted, routingText } from "../src/daemon/chain/routing";
+import { changedInView, judgedRoutingText, rerouted, routingText } from "../src/daemon/chain/routing";
 import { F, PR_CHECK_LIB, block } from "./record-texts";
 
 describe("the batch of a work item's record", () => {
@@ -79,8 +79,8 @@ describe("a work item's route", () => {
   const DIRECT = "straight to the PR";
   const OPEN = "open the pull request";
   const STOP = "stop before the pull request";
-  /** The route a reader gives, with the branch `feature`, no route left to the orchestrator, and the choice of models given. */
-  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null, implementation: string | null = null, choice: [string, string][] = []): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, implementation, left: null, models: { reads: true, choice: new Map(choice) } }) as RouteRows;
+  /** The route a reader gives, with the branch `feature`, no route left to the orchestrator, the choice of models given, and no `Workflow` row. */
+  const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null, implementation: string | null = null, choice: [string, string][] = []): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, implementation, left: null, models: { reads: true, choice: new Map(choice) }, workflow: [] }) as RouteRows;
 
   /** Each routing of `docs/iadd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
   const ROUTES: { name: string; text: string; route: RouteRows | null }[] = [
@@ -144,12 +144,23 @@ describe("a work item's route", () => {
     /** The 1-based lines of the text's block openers. */
     const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}iadd` ? [index + 1] : []));
     const refused = left(UNJUDGED, block("route: left to the orchestrator", "state: open"));
-    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:`, `grounds:` and `recommends:`, each written `<key>: <value>`" }]);
+    expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:`, `grounds:`, `recommends:` and `applies:`, each written `<key>: <value>`" }]);
     const two = left(UNJUDGED, UNJUDGED);
     expect(routeUnread(two)).toEqual([{ line: openers(two)[1] ?? 0, why: "a block above opens with `route:` too: a routing holds one, so neither is read" }]);
     const whole = left(block("route: whole"));
     expect(routeUnread(whole)).toEqual([{ line: (openers(whole)[0] ?? 0) + 1, why: "`route: whole` does not read whole as `route: <value>`: it reads `left to the orchestrator`" }]);
     for (const read of [left(), left(UNJUDGED), left(judged()), left(UNJUDGED, block("decision: 1 route", "decided: Go on.", "grounds: The frame.", "state: decided")), left(`${F}iadd route\nroute: left to the orchestrator\n${F}\n\n`)]) expect(routeUnread(read)).toEqual([]);
+  });
+
+  it("refuses a block that holds an `applies:` line and no judgment, and one whose `applies:` lines name a stage twice, and reads one line for each stage after the judgment, with the model it was brought from or none (#699, H4)", () => {
+    const unjudged = left(block("route: left to the orchestrator", "applies: round sonnet: Small."));
+    expect(routeUnread(unjudged).map(({ why }) => why)).toEqual(["the route block holds an `applies:` line and no judgment: the orchestrator's choice of a model is applied in its judgment of the route"]);
+    const lines = ["route: left to the orchestrator", "judged: 2026-11-29", "read: nothing built", "by: orchestrator", "grounds: Small."];
+    const twice = left(block(...lines, "applies: round sonnet: Small.", "applies: round opus in place of fable: Again."));
+    expect(routeUnread(twice).map(({ why }) => why)).toEqual(["the route block holds two `applies:` lines for `round`: a model is applied once for a stage"]);
+    const read = left(block(...lines, "applies: round sonnet: Small.", "applies: judgment opus in place of fable: The rounds weigh a contract."));
+    expect(routeUnread(read)).toEqual([]);
+    expect(routeRows(read)?.left?.judged?.grounds).toBe("Small.");
   });
 
   it("is read alike by the pull request check, which gives no answer where an optional row holds none, and the daemon reads that as `the inspector` and `the person`, and the check reads a routing with a `route` block as the same declaration as without it", { timeout: 30_000 }, () => {
@@ -160,8 +171,8 @@ describe("a work item's route", () => {
     expect(run.status, run.stderr).toBe(0);
     const parsed = JSON.parse(run.stdout) as ({ review: string; destination: string; branch: string; inspection: string | null; merge: string | null; planning: string | null; implementation: string | null } | null)[];
     const read = parsed.map((got) => (got === null ? null : { review: got.review, destination: got.destination, inspection: got.inspection ?? "the inspector", merge: got.merge ?? "the person", branch: got.branch, planning: got.planning ?? null, implementation: got.implementation ?? null, left: null }));
-    // The check reads no `Models` row, so the route is compared without the choice of models.
-    expect(read.slice(0, ROUTES.length)).toEqual(ROUTES.map(({ route: expected }) => (expected === null ? null : (({ models: _models, ...rest }) => rest)(expected))));
+    // The check reads no `Models` row and no `Workflow` row, so the route is compared without the choice of models and of a workflow.
+    expect(read.slice(0, ROUTES.length)).toEqual(ROUTES.map(({ route: expected }) => (expected === null ? null : (({ models: _models, workflow: _workflow, ...rest }) => rest)(expected))));
     // The check gives no answer, and no default of its own, for a routing written before the two rows.
     expect(parsed.map((got) => [got?.inspection, got?.merge])[1]).toEqual([null, null]);
     // The first of LEFT holds no block, and every other is the declaration it is.
@@ -348,5 +359,34 @@ describe("a work item's choice of models", () => {
 
   it("is written into no routing that declares no branch", () => {
     expect(() => withModels(routing([]).replace("| Review | through the review chain |", "| Review | none |"), new Map([["round", "sonnet"]]))).toThrow("the routing declares no branch");
+  });
+
+  it("reads beside it the value of each `Workflow` row, in the file's order, as `workflow-choice.ts` judges them: none where no row stands, an empty value as it stands, and each value of a row written twice, and the routing still declares its branch and its route (H3 of #347)", () => {
+    expect(routeRows(routing([]))?.workflow).toEqual([]);
+    expect(routeRows(routing([["Workflow", "mine"]]))?.workflow).toEqual(["mine"]);
+    expect(routeRows(routing([["Workflow", ""]]))?.workflow).toEqual([""]);
+    const twice = routeRows(routing([["Workflow", "mine"], ["Models", "round: sonnet"], ["Workflow", "owl-chain"]]));
+    expect(twice?.workflow).toEqual(["mine", "owl-chain"]);
+    expect([twice?.review, twice?.branch, twice?.models]).toEqual(["through the review chain", "feature", { reads: true, choice: new Map([["round", "sonnet"]]) }]);
+  });
+
+  it("is kept by each of Owlery's rewrites of a routing, as it stood: the orchestrator's judgment of a route, a route answered in the batch, a route changed in the work item's view, and a model answered in the batch, written and taken out (acceptance row 10 of #347)", () => {
+    const ROW = "| Workflow | mine |";
+    const DAY = "2026-12-04";
+    const left = routingText("1-mine", "feature", DAY, null, { route: "left", destination: "pull-request", answered: DAY }).replace("| Branch |", `${ROW}\n| Branch |`);
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, DAY);
+    const modelled = withModels(judged, new Map([["round", "sonnet"]]));
+    const rewrites = {
+      judged,
+      rerouted: rerouted(judged, "inspection", DAY),
+      changed: changedInView(judged, { route: "review", destination: "stop" }, "The diff is one file of copy.", DAY),
+      modelled,
+      unmodelled: withModels(modelled, new Map()),
+    };
+    for (const [name, text] of Object.entries(rewrites)) {
+      expect([name, text.split("\n").filter((line) => line === ROW).length, routeRows(text)?.workflow]).toEqual([name, 1, ["mine"]]);
+      const lines = text.split("\n");
+      expect([name, lines.indexOf(ROW) < lines.findIndex((line) => line.startsWith("| Branch |"))]).toEqual([name, true]);
+    }
   });
 });

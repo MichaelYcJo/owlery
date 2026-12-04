@@ -17,6 +17,14 @@ const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
 
+/** The lines a round's and an inspection's prompt end with where the branch changed the file of the workflow `mine` and a document of its folder. */
+const WORKFLOW_CHANGED_LINES = [
+  "The branch changed these files of the workflow `mine` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:",
+  "- `agentory/workflows/mine.json`",
+  "- `agentory/workflows/mine/guide.md`",
+  "",
+];
+
 const REVERSAL = { id: 3, decided: "Start from main.", message: "Start from the release branch." };
 
 /** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
@@ -73,6 +81,16 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ ...given, merges: [{ merge: A, paths: [], why: null }] }).shown).not.toContain("These merges are to be read");
     expect(roundPrompt(given).shown).not.toContain("merge");
     expect(roundPrompt({ ...given, merges: [] }).shown).toBe(roundPrompt(given).shown);
+  });
+
+  it("names in a round's prompt, after the paths and the merges, each file of the work item's workflow the branch changed, with the workflow's name and why the reviewer reads the change as a claim, and names none where it is given none (acceptance row 15 of #347, H8)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: false, paths: ["src/a.ts"], diff: "" };
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/guide.md"] };
+    expect(roundPrompt({ ...given, changed }).shown.split("\n").slice(-6)).toEqual(["- `src/a.ts`", "", ...WORKFLOW_CHANGED_LINES]);
+    const merges = [{ merge: B, paths: ["src/a.ts"], why: null }];
+    expect(roundPrompt({ ...given, merges, changed }).shown.endsWith(`whose resolution changed \`src/a.ts\`\n\n${WORKFLOW_CHANGED_LINES.join("\n")}`)).toBe(true);
+    expect(roundPrompt({ ...given, changed: null }).shown).toBe(roundPrompt(given).shown);
+    expect(roundPrompt(given).shown).not.toContain("workflow");
   });
 
   it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
@@ -365,6 +383,13 @@ describe("the inspection's prompt", () => {
     expect(bare.diff).toBe("");
     const long = inspectionPrompt({ ...given, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) });
     expect(long.diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+  });
+
+  it("names, after the paths the branch changed, each file of the work item's workflow the branch changed, with the workflow's name and why the inspector reads the change as a claim, and names none where it is given none (acceptance row 15 of #347, H8)", () => {
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/guide.md"] };
+    expect(inspectionPrompt({ ...given, changed }).shown.split("\n").slice(-8)).toEqual(["The branch changed these paths since it left its base:", "- `feature.txt`", `- \`${DIRECTORY}/routing.md\``, "", ...WORKFLOW_CHANGED_LINES]);
+    expect(inspectionPrompt({ ...given, changed: null }).shown).toBe(inspectionPrompt(given).shown);
+    expect(inspectionPrompt(given).shown).not.toContain("workflow");
   });
 
   it("names the inspection a later commit lapsed, by its run and its cleared commit, and says that the paths and the diff are what changed since that commit, while the target line stays the gate's commit against the base", () => {

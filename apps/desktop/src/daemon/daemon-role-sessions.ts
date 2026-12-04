@@ -29,7 +29,9 @@ import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
 import { grantOf, verdictOn } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
-import { type Workflow, stageFor } from "./workflow";
+import type { StageRangesStore } from "./stage-ranges";
+import { type Stage, type Workflow, stageFor } from "./workflow";
+import type { WorkflowReader } from "./workflow-choice";
 import { gitFolderOf, worktreeHead } from "./commit-reads";
 
 /** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
@@ -85,6 +87,8 @@ export interface RoleSessionsUses {
   ledger: Ledger;
   /** The person's default model of each stage. */
   stageModels: Pick<StageModelsStore, "get">;
+  /** The person's range of each stage. */
+  stageRanges: Pick<StageRangesStore, "get">;
   /** What each chain that waits for its sessions to end asks again at each change of a session. */
   idleWaits: ReadonlySet<() => void>;
   /** The acts of the accounts the role sessions call. */
@@ -101,8 +105,14 @@ export interface RoleSessionsUses {
   checkIdle: () => void;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: (workItemId: number) => string | null;
-  /** The bundle's workflow as it stands now, or null where the daemon loads none. */
-  workflowNow: () => Workflow | null;
+  /** Reads a work item's workflow at a commit (`workflow-choice.ts#workflowReader`). */
+  workflowOf: WorkflowReader;
+}
+
+/** What a session's launch reads of its work item at the worktree's head: the work item's choice of a model for the stage, or null where it names none, and the work item's workflow, or null where the daemon reads none. */
+export interface LaunchReads {
+  routed: ModelChoice | null;
+  workflow: Workflow | null;
 }
 
 export interface HeadlessSession {
@@ -125,7 +135,9 @@ export interface HeadlessSession {
   named: { id: string; model: string | null } | null;
   /** The commit the worktree's head named when the session's run started, after any wait for the machine and before the adapter was asked to start it, and null until then and where git named none, which the session's entry of the ledger names. */
   head: string | null;
-  /** The agent's definition and the documents the stage of the bundle's workflow gave the launch, as the workflow stood when the session began, or null where the daemon loaded no workflow, which the session's entry of the ledger names. */
+  /** The stage of the work item's workflow the session is launched from, as the worktree's head held the workflow when the session began, which the adapter is given, or null where the daemon read no workflow and the adapter reads its own. */
+  stage: Stage | null;
+  /** The agent's definition and the documents that stage gave the launch, a document of the repository's own workflow by its path from the repository's top, or null where the daemon read no workflow, which the session's entry of the ledger names. */
   given: LedgerEntry["given"];
   /** The wait for the session's time limit. Its end and the daemon's close each cancel it. */
   limit: NodeJS.Timeout | undefined;
@@ -169,6 +181,7 @@ export class RoleSessionsSubject {
   private readonly headless: Map<number, HeadlessSession>;
   private readonly ledger: Ledger;
   private readonly stageModels: Pick<StageModelsStore, "get">;
+  private readonly stageRanges: Pick<StageRangesStore, "get">;
   private readonly idleWaits: ReadonlySet<() => void>;
   private readonly accountsSubject: RoleSessionsUses["accountsSubject"];
   private readonly machine: RoleSessionsUses["machine"];
@@ -177,7 +190,7 @@ export class RoleSessionsSubject {
   private readonly broadcast: (message: ServerMessage) => void;
   private readonly checkIdle: () => void;
   private readonly whyNoRun: (workItemId: number) => string | null;
-  private readonly workflowNow: () => Workflow | null;
+  private readonly workflowOf: WorkflowReader;
 
   constructor(private readonly options: RoleSessionsOptions, uses: RoleSessionsUses) {
     this.store = uses.store;
@@ -185,6 +198,7 @@ export class RoleSessionsSubject {
     this.headless = uses.headless;
     this.ledger = uses.ledger;
     this.stageModels = uses.stageModels;
+    this.stageRanges = uses.stageRanges;
     this.idleWaits = uses.idleWaits;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
@@ -193,7 +207,7 @@ export class RoleSessionsSubject {
     this.broadcast = uses.broadcast;
     this.checkIdle = uses.checkIdle;
     this.whyNoRun = uses.whyNoRun;
-    this.workflowNow = uses.workflowNow;
+    this.workflowOf = uses.workflowOf;
   }
 
   /** Whether the daemon closed (`RoleSessionsUses.isClosed`). */
@@ -239,19 +253,20 @@ export class RoleSessionsSubject {
     if (gone !== null) throw new Error(gone);
     const found = this.store.workItem(workItemId);
     if (!found) throw new Error(`no work item ${String(workItemId)}`);
-    // A work item with no directory chooses no model, and its session starts in this turn of the event loop.
+    // A work item with no directory chooses no model, and the key alone chooses its workflow (`workflow-choice.ts#workItemWorkflow`).
     const directory = workItemDirectory(found.item.worktree, found.item.branch);
-    // A worktree whose repository's folder git cannot find has no head to read the routing at, so the session chooses no model, and `beginHeadless` fails it with the sentence that says so (#127). A `Models` row that does not read still refuses the session.
-    const head = directory === null ? null : await worktreeHead(found.item.worktree).catch(() => null);
-    const routed = directory === null || head === null ? null : ((await routedModels(found.item.worktree, directory, head)).get(role.stage) ?? null);
-    // The read of the routing waited on git, and the work item can have gone meanwhile.
+    // A worktree whose repository's folder git cannot find has no head to read the routing and the workflow at, so the session chooses no model and reads no workflow, and `beginHeadless` fails it with the sentence that says so (#127). A `Models` row or a workflow that does not read still refuses the session, with its sentence.
+    const head = await worktreeHead(found.item.worktree).catch(() => null);
+    const routed = head === null ? null : ((await routedModels(found.item.worktree, directory, head)).get(role.stage) ?? null);
+    const workflow = head === null ? null : await this.workflowOf(found.item.worktree, directory, head);
+    // The reads of the routing and the workflow waited on git, and the work item can have gone meanwhile.
     const again = this.whyNoRun(workItemId);
     if (again !== null) throw new Error(again);
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
     const writable = this.writableOf(role, held.item.worktree, held.item.branch);
     if (writable === null) throw new Error(NO_FRAME_FOLDER);
-    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage", routed).info };
+    return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage", { routed, workflow }).info };
   }
 
   /**
@@ -416,7 +431,7 @@ export class RoleSessionsSubject {
       // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
       session.head = await worktreeHead(cwd).catch(() => null);
       if (this.closed) throw new Error("the daemon closed");
-      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }) }, onEvent);
+      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }), ...(session.stage === null ? {} : { stage: session.stage }) }, onEvent);
     });
     session.started = given.then(
       (adapted) => {
@@ -466,12 +481,17 @@ export class RoleSessionsSubject {
    * that account's folder where it has one. Through an adapter that does not
    * declare `accounts` it runs under none: it is given no folder, carries no
    * account and names none in its entry, and its limit values are kept as
-   * System default's. It is launched on the model the order of precedence
-   * gives its stage now (`stage-models.ts#modelFor`): the work item's choice
-   * `routed` (`daemon-route.ts#RouteSubject.routedModel`), the person's default of the stage, then the
-   * stage's model in the bundle's workflow, and its entry names that model.
+   * System default's. It is launched from the role's stage of the work
+   * item's workflow `read.workflow`, which the adapter is given, on the model
+   * the order of precedence gives its stage now (`stage-models.ts#modelFor`):
+   * the work item's choice `read.routed`, the person's default of the stage,
+   * then the stage's model in that workflow, then the CLI's own default, each
+   * of the last three brought into the person's range of the stage, and its
+   * entry names that model and what the stage gave the launch. The choice and
+   * the workflow were read at the worktree's head before the session began
+   * (`daemon-chain-stage.ts#ChainStageSubject.launchReads`).
    */
-  beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, routed: ModelChoice | null, started?: (info: HeadlessInfo) => void): HeadlessSession {
+  beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, read: LaunchReads, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
     const ended = new Promise<void>((resolve) => {
       end = resolve;
@@ -482,10 +502,9 @@ export class RoleSessionsSubject {
     const account = accountId === null ? undefined : this.accounts.account(accountId);
     const accountDir = account?.folder;
     this.accountsSubject.furnish(accountId);
-    // The stage's model in the bundle's workflow as it stands now, under the person's default of the stage and the work item's choice.
-    const workflow = this.workflowNow();
-    const stage = workflow === null ? null : stageFor(workflow, role);
-    const launchedOn = modelFor(stage ?? { model: null }, routed, this.stageModels.get(role.stage));
+    // The stage's model in the work item's workflow, under the person's default of the stage and the work item's choice, inside the person's range.
+    const stage = read.workflow === null ? null : stageFor(read.workflow, role);
+    const launchedOn = modelFor(stage ?? { model: null }, read.routed, this.stageModels.get(role.stage), this.stageRanges.get(role.stage));
     const session: HeadlessSession = {
       info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,
@@ -497,6 +516,7 @@ export class RoleSessionsSubject {
       refusals: [],
       named: null,
       head: null,
+      stage,
       given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents] },
       limit: undefined,
       repo: repository.folder,

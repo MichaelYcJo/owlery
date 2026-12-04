@@ -117,9 +117,14 @@ that Owlery's ledger holds for this repository: `runs`, `stopped`, the runs
 that failed or were stopped, `meanCostUsd`, with `converted` true where a
 cost was converted at API prices, and for `round`, `workItems` and
 `meanRounds`, the work items whose every round ran on that model and the
-mean of their last round. `unnamed` counts the entries that named no
-model. The ledger holds the stages Owlery's daemon ran: a pane's stages
-make no entry.
+mean of their last round, and where some work item cleared Owlery's
+inspection with every round on that model, `cleared`: `workItems`, how many
+cleared, `meanRounds`, the rounds they took on average, and `above`, how
+many of them took more rounds than that mean, which a recommendation of a
+less costly model weighs. `unnamed` counts the entries that named no model.
+The ledger holds the stages Owlery's daemon ran, and the stages a pane
+ran that its chain command told the daemon ended; a pane's entry names the
+model `owed` handed the stage, and reports no cost.
 
 - Where every stage's model fits the work, say so in one sentence and
   recommend nothing.
@@ -155,8 +160,10 @@ For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values be
 the step: `agent`, the name of the bundle's agent, `model`, the model the
 stage runs on, the work item's choice in the `Models` row of its
 `routing.md`, the person's default from Owlery's Settings or the stage's
-own, or null where none names one, `from`, which of them it is (`routing`,
-`person`, `workflow` or `cli`), `rules`, the path of the role's rules file,
+own, or null where none names one, or the nearest end of the person's range
+of the stage from Owlery's Settings where one of the last three stands
+outside it, `from`, which of them it is (`routing`, `person`, `workflow`,
+`cli` or `range`), `rules`, the path of the role's rules file,
 and `prompt`, the path of the stage's prompt. Start a subagent of
 the type `agent` names, on the model `model` names where it names one, and
 with no model where it is null, so that it runs on the model your subagent

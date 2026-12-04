@@ -12,7 +12,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
-import { rulesText } from "../src/daemon/adapters/claude-roles";
+import { rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import { paneHead } from "../src/daemon/pane-chain";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -165,7 +165,7 @@ describe("the built app's role bundle", () => {
     expect([headless.state, headless.answer, headless.error, headless.role]).toEqual(["finished", "read", null, role]);
 
     const bundleDir = join(APP_DIR, "dist", "bundle");
-    const rulesFile = join(runDir, "roles", "proofer-round.md");
+    const rulesFile = join(runDir, "roles", sessionRulesFileName(role, rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role))));
     // The proofer's commands write in the scratch folder the daemon made for the session, the last folder of the launch, are refused the worktree, the repository's git folder and the bundle, and read nothing of the run folder but that scratch folder.
     const args = readFileSync(join(made.base, "args"), "utf8").split("\n").slice(0, -1);
     const scratch = args.at(-1) ?? "";

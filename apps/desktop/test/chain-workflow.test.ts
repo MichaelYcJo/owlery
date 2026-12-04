@@ -1,0 +1,230 @@
+// layer: pty
+// A work item's chain under a repository's own workflow, as the daemon runs
+// it from `Daemon#startChain` (`src/daemon/daemon-chain-stage.ts#ChainStageSubject.launchReads`
+// and `src/daemon/workflow-choice.ts`): each stage launched from the
+// workflow the routing's row or the config's key names, read at the
+// worktree's head, the stage that stops where the choice or the file does
+// not read, two work items under different workflows, a change between two
+// stages and a chain the daemon's end cut. Every session runs on the fake
+// adapter, on a temporary repository, the gate's command is a stand-in, and
+// no case starts an agent.
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { type FakeAdapter, fakeAdapter } from "../src/daemon/adapters/fake";
+import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
+import { loadWorkflow, stageFor } from "../src/daemon/workflow";
+import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import type { RoleStage } from "../src/shared/protocol-roles";
+import { clean, fixes, judges, noted, roles } from "./chain-roles";
+import { client, stageWorld, standing, standingWorld } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
+import { BUNDLE } from "./daemon-role-sessions-cases";
+import { removeFolder } from "./remove-folder";
+import { branchOf, git } from "./repositories";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+
+const PROOFER: RoleStage = { role: "proofer", stage: "round" };
+const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
+const GUIDE = "agentory/workflows/mine/guide.md";
+const WHOLE: RouteAnswer = { route: "whole", destination: "stop", answered: TODAY };
+const REVIEW: RouteAnswer = { route: "review", destination: "stop", answered: TODAY };
+
+/** What a round's and an inspection's prompt say of a branch that added the file of the workflow `mine` and its guide. */
+const CHANGED_MINE = `The branch changed these files of the workflow \`mine\` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:\n- \`agentory/workflows/mine.json\`\n- \`${GUIDE}\`\n`;
+
+/** The Owl Chain's workflow file of the bundle, which each case's workflow copies. */
+const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown> & { stages: Record<string, Record<string, unknown>> };
+
+/** Writes into a worktree the workflow `mine`, the Owl Chain's with the round naming the code review skill and the guide of its folder on `model`, and that guide. */
+function writeMine(worktree: string, model = "sonnet", guide = "# The guide of mine\n"): void {
+  write(worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, documents: ["skills/code-review/SKILL.md", "./guide.md"], model } } }));
+  write(worktree, GUIDE, guide);
+}
+
+/** The routing of a world's work item under `answer`, with a row `Workflow` that names `name` where one is given. */
+function routing(item: { branch: string | null }, answer: RouteAnswer, name?: string): string {
+  const text = routingText(NAME, branchOf(item), TODAY, null, answer);
+  return name === undefined ? text : text.replace("| Branch |", `| Workflow | ${name} |\n| Branch |`);
+}
+
+/** Writes the worktree's `agentory/config.json` with the key `Workflow` naming `name`, beside the keys it holds, or without that key for null. */
+function keyed(worktree: string, name: string | null): void {
+  const file = join(worktree, "agentory", "config.json");
+  const { Workflow: _was, ...kept } = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  writeFileSync(file, `${JSON.stringify(name === null ? kept : { ...kept, Workflow: name }, null, 2)}\n`);
+}
+
+/** What each start of the adapter was launched from: its pair, its model, its stage's documents and the text of each of its own. */
+const launched = (adapter: FakeAdapter) => adapter.starts.map(({ role, model, stage }) => ({ role, model, documents: stage?.documents, own: stage?.own === undefined ? null : Object.fromEntries(stage.own) }));
+
+/** The Owl Chain's stage of the pair as a launch reads it. */
+const owlStage = (pair: RoleStage) => stageFor(loadWorkflow(BUNDLE), pair);
+
+// Each chain is some tens of git commands and one or more sessions, beside the rest of the suite.
+describe("a work item's chain under a repository's own workflow", { timeout: 60_000 }, () => {
+  it("launches each stage of the workflow the routing's row names from its file, with its documents, the document of its own folder as the head commit holds it, and its model as the workflow's rung, names them in the stage's ledger entry, launches the inspection from the Owl Chain's module, names in the round's and the inspection's prompt the workflow's files the branch changed, and writes the workflow's name on the verdict block's `workflow:` line (acceptance rows 1, 4, 11 and 15 of #347)", async () => {
+    const adapter = roles({ proofer: clean }) as FakeAdapter;
+    const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    writeMine(a.worktree);
+    // The key names another workflow, and the row wins.
+    keyed(a.worktree, "other");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine");
+
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    expect(launched(adapter)).toEqual([
+      { role: PROOFER, model: "sonnet", documents: ["skills/code-review/SKILL.md", GUIDE], own: { [GUIDE]: "# The guide of mine\n" } },
+      { role: INSPECTOR, model: owlStage(INSPECTOR).model, documents: [...owlStage(INSPECTOR).documents], own: null },
+    ]);
+    const entries = readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as LedgerEntry);
+    expect(entries.filter(({ stage }) => stage?.role !== null).map(({ stage, model, given }) => ({ stage, model, given }))).toEqual([
+      { stage: PROOFER, model: "sonnet", given: { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md", GUIDE] } },
+      { stage: INSPECTOR, model: owlStage(INSPECTOR).model, given: { agent: owlStage(INSPECTOR).agent, documents: [...owlStage(INSPECTOR).documents] } },
+    ]);
+    // The branch's own commit added the workflow's file and its document, which each prompt that reads the branch names.
+    for (const { prompt } of adapter.starts) expect(prompt).toContain(`\n${CHANGED_MINE}`);
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toMatch(/\nrules: owlery \S+\nworkflow: mine\ninspector: owl-chain\n```\n/u);
+  });
+
+  it("stops before a stage, with no session started and the refusal's sentence, where the row does not read, where the key names a workflow whose file the head commit does not hold, where that file does not hold to the form, and where the commit holds the file of the name `owl-chain`, which also refuses a role session the view starts (acceptance rows 5 and 7 of #347)", async () => {
+    const adapter = roles({ proofer: clean }) as FakeAdapter;
+    const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    const stopsWith = async (says: string): Promise<void> => {
+      expect(await c.startChain(a.id)).toBe("done");
+      expect((await c.chain(a.id, "stopped")).says).toBe(says);
+      expect(adapter.starts).toEqual([]);
+    };
+    const nameSays = "It holds one workflow's name, lower-case letters and digits in parts joined by single hyphens, as `owl-chain` or the name of a file of agentory/workflows/.";
+    writeMine(a.worktree);
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, REVIEW, "Mine"));
+    commitAll(a.worktree, "chore: name a workflow by no name");
+    await stopsWith(`The row \`Workflow\` of ${DIRECTORY}/routing.md does not read: \`Mine\` is no workflow's name. ${nameSays}`);
+
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, REVIEW));
+    keyed(a.worktree, "gone");
+    commitAll(a.worktree, "chore: name a workflow with no file");
+    await stopsWith("The workflow gone that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/gone.json.");
+
+    keyed(a.worktree, "mine");
+    write(a.worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", skeleton: "rounds-alone" }));
+    commitAll(a.worktree, "chore: name a workflow the loader refuses");
+    await stopsWith('The workflow file agentory/workflows/mine.json is refused at `skeleton`: it names "rounds-alone", and the one skeleton of this version is rounds-then-inspection.');
+
+    writeMine(a.worktree);
+    write(a.worktree, "agentory/workflows/owl-chain.json", JSON.stringify(owlChain));
+    commitAll(a.worktree, "chore: hold a file of the name owl-chain");
+    const held = "The work item's commit holds agentory/workflows/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.";
+    await stopsWith(held);
+    await expect(d.startRoleSession(a.id, "Which workflow?", PROOFER)).rejects.toThrow(held);
+    expect(adapter.starts).toEqual([]);
+  });
+
+  it("starts while a registered repository's commits hold a workflow file the loader refuses, and runs at once two work items of that repository that name another workflow and none, each stage from its own, the round's prompt naming the changed files of the work item's own workflow and none of the Owl Chain's (acceptance rows 8 and 15 of #347)", async () => {
+    const built = await standingWorld(["First", "Second"]);
+    cleanups.push(() => removeFolder(built.base));
+    const [first, second] = built.workItems as [(typeof built.workItems)[number], (typeof built.workItems)[number]];
+    for (const [item, name] of [[first, "mine"], [second, undefined]] as const) {
+      writeMine(item.worktree);
+      write(item.worktree, "agentory/workflows/broken.json", "{ not json");
+      write(item.worktree, `${DIRECTORY}/routing.md`, routing(item, REVIEW, name));
+      commitAll(item.worktree, "chore: hold a refused workflow beside the one the work item runs");
+    }
+    const adapter = roles({ proofer: clean }) as FakeAdapter;
+    const { c, workItems } = await standing(cleanups, ["First", "Second"], { world: { copy: () => Promise.resolve(built) }, roleAdapter: adapter, bundleDir: BUNDLE });
+    const [a, b] = workItems as [(typeof workItems)[number], (typeof workItems)[number]];
+    expect(await Promise.all([c.startChain(a.id), c.startChain(b.id)])).toEqual(["done", "done"]);
+    await c.chain(a.id, "rested");
+    await c.chain(b.id, "rested");
+    const of = (worktree: string) => adapter.starts.filter(({ cwd }) => cwd === worktree).map(({ model, stage }) => ({ model, documents: stage?.documents }));
+    expect([of(a.worktree), of(b.worktree)]).toEqual([[{ model: "sonnet", documents: ["skills/code-review/SKILL.md", GUIDE] }], [{ model: owlStage(PROOFER).model, documents: [...owlStage(PROOFER).documents] }]]);
+    // The work item that runs the Owl Chain is told of no workflow's files, though its branch changed those of `mine` (acceptance row 15 of #347).
+    expect(Object.fromEntries(adapter.starts.map(({ cwd, prompt }) => [cwd, prompt.includes(CHANGED_MINE)]))).toEqual({ [a.worktree]: true, [b.worktree]: false });
+  });
+
+  it("follows a commit between two stages that changes the workflow's file and its document, from the next stage launched, while the stage launched before it keeps what it was launched with (acceptance row 9 of #347)", async () => {
+    // The fix pass commits a change of the workflow before its fix.
+    const crafter = (cwd: string, prompt: string): void => {
+      writeMine(cwd, "haiku", "# The guide, changed\n");
+      commitAll(cwd, "chore: change the workflow mine");
+      fixes(cwd, prompt);
+    };
+    const adapter = roles({ crafter }) as FakeAdapter;
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    writeMine(a.worktree);
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, REVIEW, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine");
+
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    expect(launched(adapter).filter(({ role }) => role?.role === "proofer")).toEqual([
+      { role: PROOFER, model: "sonnet", documents: ["skills/code-review/SKILL.md", GUIDE], own: { [GUIDE]: "# The guide of mine\n" } },
+      { role: PROOFER, model: "haiku", documents: ["skills/code-review/SKILL.md", GUIDE], own: { [GUIDE]: "# The guide, changed\n" } },
+    ]);
+  });
+
+  it("reads the choice and the workflow's file again at the head a stage the daemon's end cut starts again at (acceptance row 9 of #347)", async () => {
+    // The first daemon's round works until the daemon ends.
+    const held = fakeAdapter({ work: () => new Promise<void>(() => undefined) });
+    const { c, d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: held, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    writeMine(a.worktree);
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, REVIEW, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (held.starts.length === 1 && c.workItem(a.id)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
+    expect(held.starts[0]?.model).toBe("sonnet");
+
+    // The store as a daemon left it that the machine's end stopped, with the chain stored running.
+    const store = join(runDir, "repositories.json");
+    const kept = readFileSync(store, "utf8");
+    const ledger = join(runDir, "ledger.jsonl");
+    const ledgerKept = existsSync(ledger) ? readFileSync(ledger, "utf8") : null;
+    await d.close();
+    writeFileSync(store, kept);
+    if (ledgerKept === null) rmSync(ledger, { force: true });
+    else writeFileSync(ledger, ledgerKept);
+    writeMine(a.worktree, "haiku");
+    commitAll(a.worktree, "chore: run the rounds of mine on haiku");
+
+    const next = roles({ proofer: clean }) as FakeAdapter;
+    const started = await start({ roleAdapter: next });
+    const again = await client(started, cleanups);
+    await again.message("ready");
+    await again.chain(a.id, "rested");
+    expect(launched(next)).toEqual([{ role: PROOFER, model: "haiku", documents: ["skills/code-review/SKILL.md", GUIDE], own: { [GUIDE]: "# The guide of mine\n" } }]);
+  });
+
+  it("gives the judgment of a route left to the orchestrator the stages' models in force with the workflow's rung read from the work item's workflow (acceptance row 12 of #347)", async () => {
+    const judgesInspection = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "I read the issue and the diff.\n\n```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n" : judges(prompt));
+    const noting = noted(roles({ orchestrator: judgesInspection }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    // Nothing is built, and the judged route is asked in the work item's batch, so the chain parks once the route is judged.
+    git(a.worktree, "reset", "--quiet", "--hard", "HEAD~1");
+    writeMine(a.worktree);
+    keyed(a.worktree, "mine");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+    // A work item handed over from an issue, whose batch is still to be written, is the one whose judgment is given the models.
+    write(a.worktree, `${DIRECTORY}/issue.md`, "# Issue #7: run under the workflow mine\n");
+    commitAll(a.worktree, "chore: leave the route to the orchestrator under the workflow mine");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "parked");
+    const prompt = noting.started[0]?.prompt ?? "";
+    expect(prompt.startsWith("The judgment of the route")).toBe(true);
+    expect(prompt).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's; it has no range, so the batch asks your choice\n");
+    expect(prompt).toContain("\n- `build`, the crafter's: `opus`, the workflow's; it has no range, so the batch asks your choice\n");
+  });
+});

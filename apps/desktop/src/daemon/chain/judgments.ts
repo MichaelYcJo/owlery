@@ -10,12 +10,14 @@ import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
 import { DESTINATION_LABELS } from "../../shared/protocol-route";
-import { MODEL_CHOICES, type ModelRecommendation, isModelChoice } from "../../shared/stage-models";
+import { type JudgedModel, MODEL_CHOICES, isModelChoice } from "../../shared/stage-models";
+import { rangeWords } from "../../shared/stage-ranges";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
 import { CONVERGENCE_BLOCK, FOLD_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field } from "../record-blocks";
 import type { RouteRows } from "../routing-declaration";
-import { type RouteModels, type Rung, listed as namesListed, recordSays } from "../stage-models";
+import type { OpenStage } from "../judged-models";
+import { type RouteModels, type Rung, type StageInForce, listed as namesListed, recordSays } from "../stage-models";
 import { type Ask, blocksOf } from "./answers";
 import type { EarlierMust } from "./earlier-musts";
 import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./prompts";
@@ -174,11 +176,13 @@ const DEFER_SHOWN = [
  * never calls a branch unbuilt that the judgment records as built. Where
  * `models` is given, which its caller gives where the work item was handed
  * over from an issue and its record holds no batch yet
- * (`stages-before-build.ts#modelsAsked`), it also lists each stage after the
- * batch, every pair of `ROLE_STAGES` but the frame's, with the model in
- * force and where it came from, the lines of the record of the models the
- * stages ran on, and the `recommend:` block of a recommendation; where it is
- * null it lists none, and asks for no recommendation. Every path but the worktree's is from the top of the
+ * (`stages-before-build.ts#modelsAsked`), it also lists each stage open to
+ * the orchestrator's choice of a model (`RouteModels.open`), with the model
+ * in force, where it came from, and whether its choice is applied inside
+ * the person's range or asked in the batch, the lines of the record of the
+ * models the stages ran on, and the `recommend:` block of a choice; where no
+ * stage is open it says so and asks for no block, and where it is null it
+ * lists none, and asks for no choice. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
 export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null }): StagePrompt {
@@ -229,21 +233,28 @@ export function mustsShown(musts: readonly EarlierMust[] | null): string[] {
 }
 
 /** How the judgment's prompt names the rung a stage's model came from. */
-const FROM_SAYS: Readonly<Record<Rung, string>> = { routing: "the work item's `Models` row", person: "the person's default", workflow: "the workflow's", cli: "Claude Code's own default" };
+const FROM_SAYS: Readonly<Record<Rung, string>> = { routing: "the work item's `Models` row", person: "the person's default", workflow: "the workflow's", cli: "Claude Code's own default", range: "the nearest end of the person's range for the stage, which the default stood outside" };
 
-/** What the judgment of a route is told of the stages' models where it is given them (`routePrompt`), ending with a blank line, and nothing where it is given none. */
+/** One stage open to the judgment's choice, as its prompt lists it: the stage and its role, the model in force and where it came from, and whether its choice is applied inside the person's range or asked in the batch. */
+function openSays({ stage, range }: OpenStage, stages: readonly StageInForce[]): string {
+  const { role = "", model = null, from = "cli" } = stages.find((each) => each.stage === stage) ?? {};
+  const runs = model === null ? FROM_SAYS.cli : `\`${model}\`, ${FROM_SAYS[from]}`;
+  return `- \`${stage}\`, the ${role}'s: ${runs}; ${range === null ? "it has no range, so the batch asks your choice" : `its range is ${rangeWords(range)}, so your choice is applied`}`;
+}
+
+/** What the judgment of a route is told of the stages' models where it is given them (`routePrompt`), ending with a blank line, and nothing where it is given none: the stages open to its choice (`judged-models.ts#stagesOpen`), or that none is, the record of the models the stages ran on, and the block of a choice. */
 function modelsShown(models: RouteModels | null): string[] {
   if (models === null) return [];
-  const after = models.stages.filter(({ stage }) => afterBatch().includes(stage));
+  if (models.open.length === 0) return ["The person's ranges leave no stage's model to your choice, so write no `recommend:` block.", ""];
   return [
-    "The work item's batch asks the person each model you recommend. The stages that run after the batch, each with the model it runs on now and where that model comes from:",
-    ...after.map(({ role, stage, model, from }) => `- \`${stage}\`, the ${role}'s: ${model === null ? FROM_SAYS.cli : `\`${model}\`, ${FROM_SAYS[from]}`}`),
+    "Owlery applies with no question the model you choose for a stage the person gave a range, inside that range, and brings a model outside it to the range's nearest end. The work item's batch asks the person the model you recommend for a stage with no range. The stages whose model is yours to choose, each with the model it runs on now, where that model comes from, and the person's range for it:",
+    ...models.open.map((open) => openSays(open, models.stages)),
     "",
     models.record.length === 0 ? "Owlery's ledger names the model of no stage this repository ran." : "The models this repository's stages ran on, from Owlery's ledger:",
     ...models.record.map((line) => `- ${recordSays(line)}`),
     ...(models.unnamed === 0 ? [] : [`${String(models.unnamed)} ${models.unnamed === 1 ? "entry" : "entries"} of the ledger named no model, and no line above counts ${models.unnamed === 1 ? "it" : "them"}.`]),
     "",
-    "Where a stage after the batch is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, recommend it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
+    "Where a stage of this list is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, choose it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
     "",
     "```iadd",
     "recommend: <the stage>",
@@ -251,7 +262,7 @@ function modelsShown(models: RouteModels | null): string[] {
     "grounds: <why, and what the record above says the model costs, on one line>",
     "```",
     "",
-    "Write no such block where every stage's model fits the work.",
+    "Write no such block where every stage's model fits the work, and none for a stage this list does not name.",
     "",
   ];
 }
@@ -331,12 +342,12 @@ export function rulingsOf(answer: string, questions: number, defers = false): Ru
 /** The routes the orchestrator may judge a route the person left to it to be, in the order its prompt names them. */
 const JUDGED_ROUTES = ["whole", "inspection", "review", "direct"] as const;
 
-/** The orchestrator's judgment of a route the person left to it: the whole Owl Chain, the inspection alone, the review alone or direct, its grounds, under direct alone what the person looks at and how, which is null under every other route, and its recommendations of a model for a stage after the batch, in the answer's order. */
+/** The orchestrator's judgment of a route the person left to it: the whole Owl Chain, the inspection alone, the review alone or direct, its grounds, under direct alone what the person looks at and how, which is null under every other route, and its choices of a model, each with the person's range of its stage as its prompt listed it, in the answer's order. */
 export interface OrchestratorRoute {
   route: (typeof JUDGED_ROUTES)[number];
   grounds: string;
   look: string | null;
-  models: readonly ModelRecommendation[];
+  models: readonly JudgedModel[];
 }
 
 /**
@@ -346,11 +357,14 @@ export interface OrchestratorRoute {
  * names a route other than `whole`, `inspection`, `review` and `direct`,
  * where a judgment of `direct` holds no `look:` line, and where a `look:`
  * line stands under any other route; and, for its `recommend:` blocks,
- * where the reader refuses one, where one names a stage none of
- * `AFTER_BATCH` or a model none of `MODEL_CHOICES`, and where two name one
- * stage.
+ * where the reader refuses one, where one names a stage `open` does not
+ * list, the stages its prompt listed as open to a choice
+ * (`judged-models.ts#stagesOpen`), or, where `open` is null, as for a prompt
+ * that listed no model, a stage none of `AFTER_BATCH`, where one names a
+ * model none of `MODEL_CHOICES`, and where two name one stage. Each choice
+ * holds the range `open` lists for its stage, and none where `open` is null.
  */
-export function routeJudgmentOf(answer: string): OrchestratorRoute {
+export function routeJudgmentOf(answer: string, open: readonly OpenStage[] | null = null): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
   const [block] = blocks;
   if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
@@ -361,21 +375,28 @@ export function routeJudgmentOf(answer: string): OrchestratorRoute {
   const look = field(block, "look:")?.value ?? null;
   if (route === "direct" && look === null) throw new ChainStop("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
   if (route !== "direct" && look !== null) throw new ChainStop(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${route}\``);
-  return { route, grounds: field(block, "grounds:")?.value ?? "", look, models: recommendationsOf(answer) };
+  return { route, grounds: field(block, "grounds:")?.value ?? "", look, models: recommendationsOf(answer, open) };
 }
 
-/** The orchestrator's recommendations of a model, from its answer's `recommend:` blocks, in its order. It throws as `routeJudgmentOf` says. */
-function recommendationsOf(answer: string): ModelRecommendation[] {
-  const after = afterBatch();
-  const models: ModelRecommendation[] = [];
+/** Why a `recommend:` block that names `stage` is refused, where its prompt listed `open` as the stages open to a choice, or no model where it is null. */
+function unlistedSays(stage: string, open: readonly OpenStage[] | null): string {
+  if (open === null) return `a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of ${namesListed(afterBatch(), "or")}`;
+  const names = open.map((each) => each.stage);
+  return `a \`recommend:\` block names \`${stage}\`, and its prompt lists ${names.length === 0 ? "no stage whose model the orchestrator chooses" : `the stages whose model the orchestrator chooses: ${namesListed(names, "and")}`}`;
+}
+
+/** The orchestrator's choices of a model, from its answer's `recommend:` blocks, in its order, each with the range `open` lists for its stage. It throws as `routeJudgmentOf` says. */
+function recommendationsOf(answer: string, open: readonly OpenStage[] | null): JudgedModel[] {
+  const listed: readonly OpenStage[] = open ?? afterBatch().map((stage) => ({ stage, range: null }));
+  const models: JudgedModel[] = [];
   for (const block of blocksOf(answer, RECOMMEND_ANSWER_BLOCK, "its recommendation of a model")) {
     const stage = field(block, "recommend:")?.value ?? "";
     const model = field(block, "model:")?.value ?? "";
-    const named = after.find((known) => known === stage);
-    if (named === undefined) throw new ChainStop(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of ${namesListed(after, "or")}`);
+    const named = listed.find((known) => known.stage === stage);
+    if (named === undefined) throw new ChainStop(unlistedSays(stage, open));
     if (!isModelChoice(model)) throw new ChainStop(`a \`recommend:\` block names the model \`${model}\`, and a model is one of ${namesListed(MODEL_CHOICES, "or")}`);
-    if (models.some((each) => each.stage === named)) throw new ChainStop(`the answer recommends a model for \`${named}\` twice`);
-    models.push({ stage: named, model, grounds: field(block, "grounds:")?.value ?? "" });
+    if (models.some((each) => each.stage === named.stage)) throw new ChainStop(`the answer recommends a model for \`${named.stage}\` twice`);
+    models.push({ stage: named.stage, model, grounds: field(block, "grounds:")?.value ?? "", range: named.range });
   }
   return models;
 }
@@ -387,9 +408,13 @@ export const ROUTE_HISTORY_ITEMS = 20;
 const REVIEW_COSTS: readonly ChainStageKind[] = ["route", "round", "fix-pass", "judgment", "ruling"];
 const CLOSING_COSTS: readonly ChainStageKind[] = ["gate", "inspection"];
 
-/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices. */
+/** The words of a set of entries of agents' stages none of which reported a cost, as a pane's stages are: a sum of $0.00 would read as free. */
+export const NO_COST_REPORTED = "no cost reported";
+
+/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices, or `NO_COST_REPORTED` where the set holds an entry of an agent's stage and none reported a cost. A broad gate runs no agent, so its entry is no stage that failed to report, and a set with none stays a sum. */
 function costLine(entries: readonly LedgerEntry[]): string {
   const reported = entries.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
+  if (reported.length === 0 && entries.some(({ stage }) => stage?.role !== null)) return NO_COST_REPORTED;
   const sum = reported.reduce((total, usage) => total + (usage.costUsd ?? 0), 0);
   return `$${sum.toFixed(2)}${reported.some((usage) => usage.converted) ? ", converted at API prices" : ""}`;
 }
@@ -402,7 +427,8 @@ function costLine(entries: readonly LedgerEntry[]): string {
  * route, rounds, fix passes, judgments and rulings, and the cost of its broad
  * gate and inspection, each marked where a usage in it was converted. The
  * work item `workItemId` names has no line, nor has one with no entry that
- * names a chain's stage. A cost no entry reported counts as none.
+ * names a chain's stage. A set of agents' stages none of which reported a
+ * cost says `NO_COST_REPORTED` in place of a sum.
  */
 export function routeHistory(entries: readonly LedgerEntry[], repo: string, workItemId: number): string[] {
   const items = new Map<number, LedgerEntry[]>();
@@ -427,7 +453,9 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
  * rounds, counted as the highest round of a `round` entry, the cost of its
  * judgments of the route, rounds, fix passes, judgments and rulings, and the
  * cost of its broad gate and inspection, each marked where a usage in it was
- * converted. An entry that names no chain's stage counts toward neither cost.
+ * converted, or marked `NO_COST_REPORTED` where the set holds an agent's stage
+ * and none reported a cost. An entry that names no chain's stage counts toward
+ * neither cost.
  */
 export function costsOf(held: readonly LedgerEntry[]): string {
   const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));
