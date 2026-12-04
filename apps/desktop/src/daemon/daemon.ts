@@ -6,6 +6,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
@@ -225,7 +226,7 @@ export class Daemon {
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), the route and who plans and who builds read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`) and how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`).
-  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; took: TakenWork | null; buildCommits: number | null }>();
+  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; took: TakenWork | null; buildCommits: number | null }>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
   // The work items an archive is ending the sessions of, by their ids. Each is archived once the wait for its panes is over, so no pane and no headless session starts in one meanwhile.
@@ -499,6 +500,7 @@ export class Daemon {
       send: (socket, message) => this.clientsSubject.send(socket, message),
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
+      workflowOf,
     });
     this.pullRequest = new PullRequestSubject(options, {
       store: this.store,
@@ -566,6 +568,7 @@ export class Daemon {
       commitBounds: () => this.commitBounds(),
       runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
       launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
+      skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
       inspectorUnchanged: (worktree, directory, head, base) => this.chainStage.inspectorUnchanged(worktree, directory, head, base),
       chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
