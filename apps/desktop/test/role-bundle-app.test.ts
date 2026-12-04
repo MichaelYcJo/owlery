@@ -180,7 +180,7 @@ describe("the built app's role bundle", () => {
     expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
-    expect(readFileSync(rulesFile, "utf8")).toContain("the retired numbers are 8, 16 and 20");
+    expect(readFileSync(rulesFile, "utf8")).toContain("## 19 A change rewrites the text it amends in place, and writes nothing that goes stale\n");
   }, 30_000);
 
   it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {

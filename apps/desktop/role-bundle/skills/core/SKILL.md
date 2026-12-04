@@ -1,18 +1,14 @@
 ---
 name: core
 description: |
-  The values every AgenticSeal party judges by, and the rule a mechanism is
-  kept against. Not a command to run: it opens the rules file Owlery hands every role.
-  Use when: two designs break no rule either way and one has to be chosen,
-  or a mechanism's keep is in question.
-  NOT for: a rule true of every agent (`agent-contract`), one agent's own
-  rule (`agents/<name>.md`), or a procedure (`implement`, `code-review`).
+  The values every IADD party judges by, and the rule a mechanism is kept
+  against. It opens the rules file Owlery hands every role.
 user-invocable: false
 ---
 
 # The core
 
-This file governs work run through the AgenticSeal process, everything the
+This file governs work run through the IADD process, everything the
 plugin does with one issue from the routing question to the inspector's
 inspection; a session doing other work is not bound by it to start the
 process. Each path this file cites is relative to the plugin's root, the
@@ -25,22 +21,22 @@ the directory named `agentory`. The root has one name, and the same marker
 tells it: the first line of its `README.md` reads
 `# What IADD keeps in agentory/`.
 
-## The first value: efficient development through the AgenticSeal process
+## The first value: efficient development through the IADD process
 
-**AgenticSeal exists for efficient development through a process of agents,
+**IADD exists for efficient development through a process of agents,
 and two things make it: judgment where judgment is needed, and the source
 documents a judgment is made against.** Neither does it alone. An agent that
 judges everything spends more tokens than the work is worth and drifts from
 what the source documents decided; one that only runs scripts and sequences
-adds nothing a script would not. Verification through the AgenticSeal
+adds nothing a script would not. Verification through the IADD
 process serves this value by buying time and stability. The value decides
 between two designs that break no rule below.
 
 **Judgment is spent where meaning is the question, and a script answers the
 rest.** Whether two things mean the same or give the same result is the
-judgment the AgenticSeal process delegates, and the proofer's findings and
+judgment the IADD process delegates, and the proofer's findings and
 the inspector's verdict gate a pull request on it. A script that answers "these
-differ" where the meaning is the same is the worst result the AgenticSeal
+differ" where the meaning is the same is the worst result the IADD
 process can give, so a script does not re-encode that judgment as a grammar
 rule: it reads what a command wrote or what a real parser returns. What a
 script answers exactly, such as the suite, the lint, the broad gate and the
@@ -50,22 +46,22 @@ than reasoning about what it would print.
 **Each agent judges its own target, independently of the others.** The
 framer judges what the work should be, the crafter whether the build holds
 to the frame, the proofer whether the diff holds, and the inspector whether
-every party's account agrees with the issue and the tree. Each reaches its
-result without leaning on another's verdict, so one agent's mistake does
-not pass through the next unread. Each reads the records the others hand
-it as claims and reaches its own result. An agent's own rules live in its
+every party's account agrees with the issue and the tree. Each reads the
+records the others hand it as claims and reaches its result without leaning
+on another's verdict, so one agent's mistake does not pass through the next
+unread. An agent's own rules live in its
 definition or in the document it reads at that step; this file holds what
 they share. What they share is text, so every sentence an agent or a check
 reads has one reading, by the rules `skills/writing-style/SKILL.md`
 *에이전트와 검사가 읽는 글은 한 가지로만 읽히게 쓴다* states.
 
-**A document is cut by who opens it and at which step, so a party opens
-only what its step needs.** A party pays for every byte of each file it
-opens, on every spawn that opens it. A form two parties exchange has one
-home that both cite. Text no agent acts on, such as a hook's edge cases,
-stands in the code's docstring or in a document only a person opens. A
-skill's `SKILL.md` holds what every invocation needs and names each
-supporting file with the step that opens it.
+**A document is cut by who acts on it, so a party carries only what its
+stage needs.** A party pays for every byte of each file it carries, on every
+spawn that carries it. A form two parties exchange has one home that both
+cite. Text no agent acts on, such as a hook's edge cases, stands in the
+code's docstring or in a document only a person opens. A skill's `SKILL.md`
+holds what every invocation needs, and what one kind of stage alone acts
+on stands in a document the workflow names for that stage.
 
 **A rule is guidance for a judgment, not a sequence to execute.** The
 orchestrator and the agents it spawns read a rule for what to weigh, what
@@ -117,10 +113,6 @@ one of those protections, is guidance.
 | No fix that no round reads | every change after the last round is read by a round, or by the inspector where it touched the work item's records alone and each finding it closed is located in those records alone, or where it is small by the count of `Small change` in `agentory/config.json` and the inspector's verdict confirms each close it made, read as a verifying round reads one and against the two judged clauses of a small change | the same check: the last record is at HEAD or only the work item's records follow it, or the commits after it are small by count and the newest verdict block holds a `confirms:` line for each `fixed` finding of the last record but a records-only fix, one located in the records alone whose `fixed` commit touched them alone; every other `fixed` finding, and every `rejected` one, is named by the next record |
 | No inspection without the broad run at the gate's input | the inspector clears a tree that, at every path of the gate's input, is the tree the command in the repository's `Broad gate` key of `agentory/config.json` passed on, the input being what `Check inputs` of that file names | Owlery's order owes the inspector's stage only where the newest run of `trail/gate.md` holds at the branch's head, where no path of the gate's input differs since its commit, and Owlery writes no verdict where the head moved (`agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input*); the same check's broad gate arm |
 | No pull request without a cleared inspection | nothing reaches the base that the last independent party did not clear | the same check's inspection arm: a ready pull request fails without `Verdict: cleared` at HEAD; and its body arm: a ready pull request fails where its body's inspection section, which Owlery composes, holds a verdict block other than the newest of the work item's `inspection.md` at HEAD |
-
-The check refuses only a ready pull request, where its GitHub Actions
-workflow is installed; before the pull request, and in local mode, the four
-rows are held by Owlery's order of the stages.
 
 ## The rule a mechanism is kept against
 
