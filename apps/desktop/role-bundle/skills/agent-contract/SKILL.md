@@ -236,7 +236,7 @@ Nor does what a change writes state the value of a state outside the work
 item's branch that a later act can make false with no commit on that
 branch. A branch's name or tip, the branch a pull request merges into, a
 tag, the version a release carries, what another work item has branched,
-framed or been ordered to do, and the order in which the release's other
+framed, merged or been ordered to do, and the order in which the release's other
 items merge, even where the run chose it, are examples of such a state, not
 a list of it, and a sentence that predicts the state after a later act, or
 a phase's result that waits on it, is held the same way. The acts that

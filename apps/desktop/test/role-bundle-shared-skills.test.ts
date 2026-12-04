@@ -63,7 +63,7 @@ describe("the role bundle's shared texts", () => {
       "What a change writes states no count and no universal about the tree that a later change can make false without editing the sentence.",
       "A count stands only in the sentence that opens the list it counts, the one its members follow.",
       "Nor does what a change writes state the value of a state outside the work item's branch that a later act can make false with no commit on that branch.",
-      "A branch's name or tip, the branch a pull request merges into, a tag, the version a release carries, what another work item has branched, framed or been ordered to do",
+      "A branch's name or tip, the branch a pull request merges into, a tag, the version a release carries, what another work item has branched, framed, merged or been ordered to do",
       "A line of the bundle's forms that a check reads by value keeps the value its form gives it: the `Branch` row of `routing.md`, and the `target:` line of a round record and of `inspection.md`.",
       "The rule reaches every text a change writes: a record, a document, a comment, a docstring, and a paste-ready fix written for another party to apply.",
     ])
@@ -72,7 +72,7 @@ describe("the role bundle's shared texts", () => {
     const template = flat("templates/records/sdd-plan.md");
     expect(template).toContain("What another item has branched, framed or merged is stated with the date or the commit it was read at, as contract rule 19 states");
     expect(template).toContain("with a version number stated only of a named moment, as contract rule 19 states");
-    for (const said of ["what another work item has branched, framed", "the version a release carries", "A count, a universal or a value stated of a named commit, a published release, a dated measurement"]) expect(rule, said).toContain(said);
+    for (const said of ["what another work item has branched, framed, merged", "the version a release carries", "A count, a universal or a value stated of a named commit, a published release, a dated measurement"]) expect(rule, said).toContain(said);
   });
 
   it("holds nothing in the rules file that no stage acts on: the core ends its table of invariants with its last row and then opens its next heading, the contract holds no sentence on numbering its rules, and the bundle's README holds them", () => {
