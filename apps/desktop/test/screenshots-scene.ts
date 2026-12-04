@@ -246,13 +246,16 @@ export const CHECKS = ["records", "inspection"];
 export const FINISHED_RECORDS = "1795396352-add-an-export-of-the-history";
 /** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
 export const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
-/** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none. */
-export const FINISHED_SESSIONS = ["3b9d6f2e-41c8-4a7e-9f05-c2d81e6a4b73", "a7e04c91-6d2b-4f38-b1e9-5c3f8d2a0e67", "e52f8b3d-9a16-4c4e-8d27-1f6b0c9e3a85", null, "0c6a3e7f-b84d-4e19-a5f2-9d71e2c8b046"] as const;
+/** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none, and the fix pass ran in a pane's session, which the daemon read no session of. */
+export const FINISHED_SESSIONS = ["3b9d6f2e-41c8-4a7e-9f05-c2d81e6a4b73", null, "e52f8b3d-9a16-4c4e-8d27-1f6b0c9e3a85", null, "0c6a3e7f-b84d-4e19-a5f2-9d71e2c8b046"] as const;
 /** The bundle's workflow, which gives each agent's stage of the finished chain the model it was launched on and what it was given, as the daemon's `beginHeadless` reads it. */
 export const WORKFLOW_OF_THE_BUNDLE = loadWorkflow(ownPath("apps/desktop/role-bundle", __filename));
-/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. */
+/** The model the finished chain's fix pass was handed in the pane that ran it, which the daemon enters as that stage's model and no session (`PANE_MODEL`'s place is the fix pass's in `FINISHED_STAGES`). */
+export const PANE_MODEL = "sonnet";
+/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account or thing given, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`). */
 export function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
   if (entry.stage === null || entry.stage.role === null) return entry;
+  if (session === null) return { ...entry, model: PANE_MODEL, usage: null };
   const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
   return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
 }
@@ -281,6 +284,11 @@ export const MARKED_NAME = "build";
 export const SHOWN_RECORDS = "1795396357-fix-the-login-redirect";
 /** The grounds of the orchestrator's judgment of the shown work item's route, which its view's fact "Route" shows. */
 export const SHOWN_GROUNDS = "The redirect changes how a session's login is read, which the protocol carries.";
+/** The models that judgment applied without asking, inside the scene's ranges of the review rounds and the builds: the rounds' as the orchestrator chose it, and the builds' brought to the nearest end of their range in place of the model it chose. Its view's fact "Models" shows them with their grounds. */
+export const SHOWN_APPLIES = [
+  { stage: "build", model: "sonnet", from: "haiku", grounds: "The redirect's change is one function's." },
+  { stage: "round", model: "opus", from: null, grounds: "The rounds weigh what the protocol carries." },
+] as const;
 /** The word the view "issues-found" types into "Issue", which no listed issue holds, and the number of the issue the stand-in for `gh` finds for any search (fixtures/sample-gh/gh). */
 export const FOUND_WORD = "scroll";
 export const FOUND_ISSUE = 38;

@@ -67,7 +67,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const created = gh.calls().findIndex((call) => call[1] === "create");
     const body = gh.bodies()[created] ?? "";
     expect(body).toContain("\n<!-- /owlery:inspection -->\n\n<!-- owlery:back -->\n## Inspection sheet\n");
-    expect(body).toContain("\n| Round 1 | | under 1 min | 1,000 / 200 | 3,000 / 400 | $0.25 converted |\n");
+    expect(body).toContain("\n| Round 1 | | | under 1 min | 1,000 / 200 | 3,000 / 400 | $0.25 converted |\n");
     const passed = await run({ base: join(a.worktree, ".."), repo: a.worktree }, { body });
     expect(passed.exit, passed.output).toBe(0);
     expect(passed.output).not.toContain("the pull request's body");

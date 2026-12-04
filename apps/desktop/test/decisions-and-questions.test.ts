@@ -22,12 +22,15 @@
 // second work item as a second client of the daemon. The case before the
 // last sets the words of the first work item's line to the issue's, then to
 // the widest its second row's rule bounds, and measures the row each time.
-// The last case writes a step left for the person into the third work
-// item's record, as a judgment of direct leaves it, and presses its "Mark
-// taken" in the work item's view.
+// The case before the last writes a step left for the person into the
+// third work item's record, as a judgment of direct leaves it, and presses
+// its "Mark taken" in the work item's view. The last commits a routing in
+// the fourth's worktree whose route the orchestrator judged, with the models
+// its judgment applied without asking, and reads them in its view.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
@@ -55,6 +58,12 @@ const QUESTIONS = [
 ];
 /** The step a judgment of direct leaves for the person's look, which the last case writes into the third work item's record. */
 const LOOK = { does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Open `site/index.html` and read the hero's two lines.", grounds: "Done is the person's eye.", by: "orchestrator" } as const;
+/** The models the orchestrator's judgment of the fourth work item's route applied without asking, one inside its range and one brought to its range's nearest end, beside a model the person chose, as the last case commits them. */
+const APPLIES = [
+  { stage: "round", model: "sonnet", from: null, grounds: "One heading's words change." },
+  { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
+] as const;
+const MODELS = "Builds: Haiku. Review rounds: Sonnet, the orchestrator's choice inside your range. One heading's words change. Judgments between rounds: Opus, the nearest end of your range in place of the orchestrator's Fable. The rounds weigh a contract.";
 const MESSAGE = "기본값 말고 release에서 시작해 주세요";
 const TYPED = "둘 다 아니고, rebase로";
 
@@ -429,5 +438,22 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     expect(recordOf("gamma").steps.map(({ state }) => state)).toEqual(["taken"]);
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="3"] .second .decided')?.textContent === ""`, "the third work item's line with no count of a step");
+  });
+
+  it("shows in a work item's view, from the routing its branch commits, the fact \"Models\" after \"Route\": each stage the `Models` row names with its model, the orchestrator's grounds for each model its judgment applied, and the model the range brought one from (scenario 15 of #699)", async () => {
+    // Run alone, the case meets the first case's hold on the fourth's inspection, so it lets the hold go as that case does.
+    heldInspection.release();
+    const day = "2026-12-01";
+    const left = routingText("1-delta", "owlery/delta", day, null, { route: "left", destination: "pull-request", answered: day }, null, new Map([["build", "haiku"], ["round", "sonnet"], ["judgment", "opus"]]));
+    writeFileSync(join(directoryOf("delta"), "routing.md"), judgedRoutingText(left, { route: "whole", grounds: "The issue names a change of the protocol.", look: null }, null, day, [], APPLIES));
+    const delta = join(made.root, "delta");
+    git(delta, "add", "agentory");
+    git(delta, "commit", "--quiet", "-m", "chore: record the orchestrator's judgment of the work item's route");
+    await openView(4, "Delta");
+    await app.until(`[...document.querySelectorAll("#view-fact-list dt")].some((term) => term.textContent === "Models")`, "the view's fact Models");
+    const facts: { term: string; value: string }[] = await app.evaluate(`[...document.querySelectorAll("#view-fact-list dt")].map((term) => ({ term: term.textContent, value: term.nextElementSibling.textContent }))`);
+    const at = facts.findIndex(({ term }) => term === "Route");
+    expect(facts.slice(at, at + 2).map(({ term }) => term)).toEqual(["Route", "Models"]);
+    expect(facts[at + 1]?.value).toBe(MODELS);
   });
 });

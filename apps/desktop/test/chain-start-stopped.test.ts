@@ -11,6 +11,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { BASE_NAMED_IN_A_PANE, takenWorkSays } from "../src/daemon/chain/standing";
 import { routingText } from "../src/daemon/chain/routing";
 import { withBatchQuestion, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
+import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { builds, planOf, clean, judges, roles } from "./chain-roles";
 import { client, standing } from "./chain-run";
 import { type Cleanups, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -344,8 +345,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       }
     });
 
-    /** Two work items of one request, each with a routing committed by hand and the record given, written and not committed, read by a second daemon from a run folder that holds the request. */
-    const handedOver = async (roleAdapter: ReturnType<typeof roles>, given: { routing: (name: string, branch: string) => string; issue: boolean; record: string | null }[]) => {
+    /** Two work items of one request, each with a routing committed by hand and the record given, written and not committed, read by a second daemon from a run folder that holds the request, and the person's ranges given where `ranges` names any. */
+    const handedOver = async (roleAdapter: ReturnType<typeof roles>, given: { routing: (name: string, branch: string) => string; issue: boolean; record: string | null }[], ranges: object | null = null) => {
       const stood = await standing(cleanups, ["Framed first", "Still framing"], { roleAdapter });
       const names = ["1795388700-framed-first", "1795388701-still-framing"];
       for (const [at, item] of stood.workItems.entries()) {
@@ -358,6 +359,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       }
       await stood.d.close();
       writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
+      if (ranges !== null) writeFileSync(join(stood.runDir, STAGE_RANGES_FILE), JSON.stringify(ranges));
       const c = await client(await stood.start({ roleAdapter }), cleanups);
       await c.message("ready");
       return { ...stood, c, names };
@@ -377,7 +379,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         { routing: plain, issue: true, record: NONE },
         // A record that holds a decision and no batch is still no batch.
         { routing: left, issue: true, record: withDecision("", { kind: "scope", decided: "The issue's words stand.", grounds: "The issue names them." }) },
-      ]);
+      ], { judgment: { highest: "sonnet" } });
       const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
       await refusedWith(stood, a.id, "The work item waits for its request's other work items to be framed: Still framing.", stands(a.worktree));
       // The first now waits on an open question of its own batch, and the second, which holds none, is refused by neither.
@@ -390,6 +392,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(record).toContain("\nasks: Which route does this work item take?\ngrounds: The issue names a change of the protocol.\nby: orchestrator\nasked: batch\nsets: route\n");
       expect(record).toContain("\ndefault: `Whole Owl Chain`\nstate: open\n");
       expect(asked).toContain("\n- `round`, the proofer's: ");
+      // The person's range reaches the stages' models the daemon gives the judgment (#699).
+      expect(asked).toContain("\n- `judgment`, the orchestrator's: `sonnet`, the nearest end of the person's range for the stage, which the default stood outside; its range is Sonnet and below, so your choice is applied\n");
       expect(record).toContain('\nasks: Which model does "Review rounds" run on?\ngrounds: The rounds read one heading.\nby: orchestrator\nasked: batch\nsets: model round\n');
     });
 
