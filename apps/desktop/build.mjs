@@ -71,14 +71,19 @@ await copyFile("assets/icon/app-icon.png", join(out, "app-icon.png"));
 // The role bundle, the plugin folder a role session loads for itself alone: the daemon and the chain command each find it beside their own script. The folder is replaced whole, so a file the tree no longer holds does not stay in the build.
 await rm(join(out, "bundle"), { recursive: true, force: true });
 await cp("role-bundle", join(out, "bundle"), { recursive: true });
-// Each stage's model, which the bundle's workflow file and inspector module name and no definition does, written into the built definition of its agent: a
-// pane's session may start the stage's subagent with no model, and the definition's then holds (`writeDefinitionModels` of src/daemon/workflow.ts, which
-// loads the built bundle's workflow first, so a file its loader refuses stops the build). The module is bundled and run from memory, as scripts/settle.mjs
-// runs the settle, and writes nothing else.
-{
-  const entry = resolve("src/daemon/workflow.ts");
+// The two steps that write into the built copy of the bundle, each a module of the daemon bundled and run from memory, as scripts/settle.mjs runs the
+// settle, and neither writes anything else. A step loads the built bundle first, so a file its loader refuses stops the build.
+const bundled = async (path) => {
+  const entry = resolve(path);
   const built = await esbuild.build({ entryPoints: [entry], bundle: true, platform: "node", format: "cjs", write: false, logLevel: "warning" });
   const module = { exports: {} };
   runInThisContext(`(function (require, module, exports) {${built.outputFiles[0].text}\n})`, { filename: `${entry}, bundled` })(createRequire(entry), module, module.exports);
-  module.exports.writeDefinitionModels(join(resolve(out), "bundle"));
-}
+  return module.exports;
+};
+// Each stage's model, which the bundle's workflow file and inspector module name and no definition does, written into the built definition of its agent: a
+// pane's session may start the stage's subagent with no model, and the definition's then holds (`writeDefinitionModels` of src/daemon/workflow.ts, which
+// loads the built bundle's workflow first).
+(await bundled("src/daemon/workflow.ts")).writeDefinitionModels(join(resolve(out), "bundle"));
+// The stage agents, one definition for each pair of the protocol, which a stage that runs a definition of a repository's own workflow is launched as, and which
+// the tree's bundle holds none of (`writeStageAgents` of src/daemon/adapters/claude-stage-agents.ts). They are written after the models, which they name none of.
+(await bundled("src/daemon/adapters/claude-stage-agents.ts")).writeStageAgents(join(resolve(out), "bundle"));

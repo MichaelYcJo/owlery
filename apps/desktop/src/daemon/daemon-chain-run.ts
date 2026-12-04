@@ -82,6 +82,8 @@ export interface ChainRunUses {
   commitBounds: () => CommitBounds;
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
   runStage: ChainStageSubject["runStage"];
+  launchReads: ChainStageSubject["launchReads"];
+  inspectorUnchanged: ChainStageSubject["inspectorUnchanged"];
   chainCommit: ChainStageSubject["chainCommit"];
   placeOf: ChainStageSubject["placeOf"];
   turnOf: ChainStageSubject["turnOf"];
@@ -110,6 +112,8 @@ export class ChainRunSubject {
   private readonly checkIdle: ChainRunUses["checkIdle"];
   private readonly commitBounds: ChainRunUses["commitBounds"];
   private readonly runStage: ChainRunUses["runStage"];
+  private readonly launchReads: ChainRunUses["launchReads"];
+  private readonly inspectorUnchanged: ChainRunUses["inspectorUnchanged"];
   private readonly chainCommit: ChainRunUses["chainCommit"];
   private readonly placeOf: ChainRunUses["placeOf"];
   private readonly turnOf: ChainRunUses["turnOf"];
@@ -136,6 +140,8 @@ export class ChainRunSubject {
     this.checkIdle = uses.checkIdle;
     this.commitBounds = uses.commitBounds;
     this.runStage = uses.runStage;
+    this.launchReads = uses.launchReads;
+    this.inspectorUnchanged = uses.inspectorUnchanged;
     this.chainCommit = uses.chainCommit;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
@@ -333,7 +339,11 @@ export class ChainRunSubject {
           const asks = await this.runBuild(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
-        else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
+        else if (step.is === "gate") {
+          // No gate runs under an inspector module that does not read or that the branch changed.
+          await this.inspectorUnchanged(worktree, directory, standing.head, base);
+          await this.runGate(held, directory, standing, step.round, base);
+        }
         else if (step.is === "inspection") {
           const stops = await this.runInspection(held, directory, standing, step, base);
           if (stops !== null) return rest("stopped", stops);
@@ -527,9 +537,13 @@ export class ChainRunSubject {
    * Asks the orchestrator to judge a route the person left to it
    * (`stages-before-build.ts#routeStage`), as a stage of the kind `route` after
    * round 0, with the costs of the repository's earlier work items from the
-   * ledger (`chain/judgments.ts#routeHistory`), and the stages' models in force
-   * with the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`). Its answer's one `route:` block is the
-   * judgment (`chain/judgments.ts#routeJudgmentOf`), which the daemon writes
+   * ledger (`chain/judgments.ts#routeHistory`), and the stages' models in force,
+   * each stage's in the work item's workflow as the worktree's head holds it,
+   * with the stages open to its choice and the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`).
+   * A workflow that does not read stops the stage before its prompt is
+   * written, as the stage's launch would (`daemon-chain-stage.ts#ChainStageSubject.launchReads`). Its answer's one `route:` block is the
+   * judgment (`chain/judgments.ts#routeJudgmentOf`), read against the stages
+   * the prompt listed as open, which the daemon writes
    * into the routing, with the step of the person's look in the record for a
    * judgment of direct on a built branch, and commits in the worktree's turn
    * (`stages-before-build.ts#recordRouteJudgment`), and it gives the route
@@ -540,9 +554,11 @@ export class ChainRunSubject {
   private async runRoute(held: Held, directory: string, standing: Standing, base: ChainBase): Promise<{ route: OrchestratorRoute["route"]; asked: boolean }> {
     const { item, repository } = held;
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
-    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder));
+    const { workflow } = await this.launchReads(item.worktree, directory, ORCHESTRATOR.stage);
+    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      const judged = routeJudgmentOf(answer);
+      // The stages the prompt listed, with their ranges, decide what each choice comes to, whatever the person changed in Settings since.
+      const judged = routeJudgmentOf(answer, prompt.open);
       const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
       return { route: judged.route, asked };
     });
@@ -706,7 +722,10 @@ export class ChainRunSubject {
   /**
    * Runs the inspection: a fresh inspector session that resumes no
    * conversation, in
-   * the work item's worktree, whose prompt names its run, the `target:`
+   * the work item's worktree, launched from the inspector module the work
+   * item's workflow names, and started by no step where that module does
+   * not read or the branch changed it (`daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`),
+   * whose prompt names its run, the `target:`
    * line its verdict carries, `<inspected commit> against <base>`
    * (`chain/step.ts#Standing.inspected`), the records
    * to read, and the paths the branch changed with their diff
@@ -764,6 +783,7 @@ export class ChainRunSubject {
       await this.runRuling(held, directory, standing.directory, "inspection", step.round, "inspector", [undecidedAsk(at.run, at.question)], INSPECTION_RULING_SUBJECT, at.defers);
       return null;
     }
+    await this.inspectorUnchanged(item.worktree, directory, standing.head, base);
     const { prompt, target } = await inspectionStage(place, standing, step, base, at.carried);
     const verdict = await this.runStage(item.id, "inspection", step.round, INSPECTOR, item.worktree, prompt, async (answer, refused, named, left) => {
       const version = this.options.version;

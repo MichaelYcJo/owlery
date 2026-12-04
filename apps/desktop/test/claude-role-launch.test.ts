@@ -3,12 +3,15 @@
 // the check of the first line the CLI prints, and a role's run with its
 // rules file, its tools, its places, its model and its stop.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, KILL_AFTER_MS, roleCheck } from "../src/daemon/adapters/claude";
-import { agentOf, rulesText } from "../src/daemon/adapters/claude-roles";
+import { TEMPLATE_SAYS, agentOf, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
+import { repositoryModules } from "../src/daemon/inspector-repository";
+import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
+import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
 
 afterEach(() => {
@@ -91,16 +94,22 @@ describe("the Claude adapter's role launch", () => {
     return { folder, env: { SHELL: shell, HOME: folder, USER: "person" }, bundleDir, rulesDir };
   }
 
+  /** The rules file the last launch of a folder's script CLI was handed, by the argument after `--append-system-prompt-file`. */
+  const handed = (folder: string): string => {
+    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+    return args[args.indexOf("--append-system-prompt-file") + 1] ?? "";
+  };
+
   /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, and nothing refused or unread. */
   const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
 
-  /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir` and `model` where it is given them. */
-  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null } = {}): Promise<{ events: RoleEvent[]; ms: number }> {
+  /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir`, `model` and `stage` where it is given them. */
+  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage } = {}): Promise<{ events: RoleEvent[]; ms: number }> {
     const events: RoleEvent[] = [];
     const at = Date.now();
     await new Promise<void>((resolve, reject) => {
       adapter
-        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }) }) }, (event) => {
+        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }), ...(bound.stage === undefined ? {} : { stage: bound.stage }) }) }, (event) => {
           events.push(event);
           if (event.type === "exit") resolve();
         })
@@ -117,13 +126,13 @@ describe("the Claude adapter's role launch", () => {
       { type: "result", text: "owl", isError: false, usage: { costUsd: 0.5, converted: true, models: [] } },
       { type: "exit", exitCode: 0, errorOutput: "" },
     ]);
-    const rulesFile = join(rulesDir, "proofer-round.md");
+    const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stageOf(PROOFER))));
     expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageOf(PROOFER)));
     expect(statSync(rulesFile).mode & 0o777).toBe(0o600);
     expect(statSync(rulesDir).mode & 0o777).toBe(0o700);
     // The file was written whole: no partial file is left beside it.
-    expect(readdirSync(rulesDir)).toEqual(["proofer-round.md"]);
+    expect(readdirSync(rulesDir)).toEqual([basename(rulesFile)]);
   });
 
   it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a framer and a crafter with Edit and Write", async () => {
@@ -139,7 +148,7 @@ describe("the Claude adapter's role launch", () => {
       expect(args[args.indexOf("--tools") + 2], pair.role).toBe("--plugin-dir");
       // Each role is launched as its own agent of the bundle, with the rules file of its pair.
       expect(args[args.indexOf("--agent") + 1], pair.role).toBe(`owlery:${pair.role}`);
-      expect(args[args.indexOf("--append-system-prompt-file") + 1], pair.role).toBe(join(rulesDir, `${pair.role}-${pair.stage}.md`));
+      expect(args[args.indexOf("--append-system-prompt-file") + 1], pair.role).toBe(join(rulesDir, sessionRulesFileName(pair, rulesText(bundleDir, stageOf(pair)))));
       launched.push([pair.role, args[args.indexOf("--tools") + 1]]);
     }
     expect(launched).toEqual([
@@ -214,7 +223,7 @@ describe("the Claude adapter's role launch", () => {
     await run(adapter, folder, PROOFER);
     writeFileSync(join(bundleDir, "skills/core/SKILL.md"), "# The core, changed\n");
     await run(adapter, folder, PROOFER);
-    expect(readFileSync(join(rulesDir, "proofer-round.md"), "utf8")).toContain("===== skills/core/SKILL.md =====\n\n# The core, changed\n");
+    expect(readFileSync(handed(folder), "utf8")).toContain("===== skills/core/SKILL.md =====\n\n# The core, changed\n");
   });
 
   it("launches each role on the model its stage names in the bundle's workflow file or inspector module, and with the documents it names, read at each launch: every stage with `--model opus`, the shipped default, and a stage whose model is null with no `--model`", async () => {
@@ -245,10 +254,133 @@ describe("the Claude adapter's role launch", () => {
     await run(adapter, folder, PROOFER);
     const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
     expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:proofer", "--model", "sonnet"]);
-    const rules = readFileSync(join(rulesDir, "proofer-round.md"), "utf8");
+    const rules = readFileSync(handed(folder), "utf8");
     expect(rules).toContain("- `skills/implement/fix-pass.md`\n");
     expect(rules).toContain("===== skills/implement/fix-pass.md =====");
     expect(rules).not.toContain("skills/code-review/SKILL.md");
+  });
+
+  it("launches a role from the stage its start gives, a stage of a repository's own workflow, whatever the bundle's workflow names: as the bundle's agent of the role, with the tools and the places of the pair's grant, on the stage's model, and with a rules file that holds the stage's documents, one of the workflow's own folder from the text the stage holds and named as the repository's own (acceptance rows 4 and 13 of #347)", async () => {
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+    const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
+    const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, documents: ["skills/code-review/SKILL.md", "./guide.md"], model: "sonnet" } } });
+    const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, "agentory/workflows/mine/guide.md": "# The guide of mine\n" }).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
+    const workflow = repositoryWorkflowOf("mine", held, bundleDir, BUNDLE_MODULES);
+    if (workflow === null) throw new Error("the commit holds no workflow mine");
+    const stage = stageFor(workflow, PROOFER);
+    await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
+    const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stage)));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    const rules = readFileSync(rulesFile, "utf8");
+    expect(rules).toBe(rulesText(bundleDir, stage));
+    expect(rules).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
+    expect(rules.endsWith("===== agentory/workflows/mine/guide.md =====\n\n# The guide of mine\n")).toBe(true);
+    // A model the start gives is launched on over the stage's, as under the Owl Chain.
+    await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage, model: "haiku" });
+    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+    expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:proofer", "--model", "haiku"]);
+  });
+
+  it("launches the inspection from the stage of a repository's own inspector module its start gives: as the bundle's inspector, with the tools of the inspector's grant, on the module's model, and with a rules file that holds the module's documents, one of its own folder from the text the stage holds, then the line that says what the module's record template stands in place of and the template whole (acceptance rows 1 and 9 of #348, H6)", async () => {
+    const inspector: RoleStage = { role: "inspector", stage: "inspection" };
+    const { folder, env, bundleDir, rulesDir } = launch([JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: ["claude", "owlery:inspector"] }), RESULT]);
+    const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as object;
+    const module = { inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", "./guide.md"], provider: "claude", model: "sonnet" }, record: "./record.md" };
+    const files = { "agentory/workflows/mine.json": JSON.stringify({ ...json, workflow: "mine", inspector: "m" }), "agentory/inspectors/m.json": JSON.stringify(module), "agentory/inspectors/m/guide.md": "# The guide of m\n", "agentory/inspectors/m/record.md": "# The record of m\n" };
+    const held = new Map(Object.entries(files).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
+    const workflow = repositoryWorkflowOf("mine", held, bundleDir, repositoryModules(held));
+    if (workflow === null) throw new Error("the commit holds no workflow mine");
+    const stage = stageFor(workflow, inspector);
+    await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, inspector, { stage });
+    const rulesFile = join(rulesDir, sessionRulesFileName(inspector, rulesText(bundleDir, stage)));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:inspector", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    const rules = readFileSync(rulesFile, "utf8");
+    expect(rules).toBe(rulesText(bundleDir, stage));
+    expect(rules).toContain("\n- `skills/verify/SKILL.md`\n- `agentory/inspectors/m/guide.md`, the repository's own, as the work item's commit holds it\n- `agentory/inspectors/m/record.md`, the repository's own, as the work item's commit holds it, the template of your answer\n");
+    expect(rules.endsWith(`===== agentory/inspectors/m/guide.md =====\n\n# The guide of m\n\n${TEMPLATE_SAYS}\n\n===== agentory/inspectors/m/record.md =====\n\n# The record of m\n`)).toBe(true);
+  });
+
+  it("gives two launches of one pair at once, under two stages, two rules files, so each session reads the documents of its own stage and a launch of one text rewrites no file another holds (acceptance row 8 of #347)", async () => {
+    // Each CLI waits a second after it starts, so the other launch has written its file before this one copies the file it was handed, and copies it to the script's own folder.
+    const copying = ['while [ "$1" != --append-system-prompt-file ]; do shift; done', "sleep 1", 'cp "$2" "$(dirname "$0")/copy"'];
+    const own = launch([INIT, RESULT], "exit 0", copying);
+    const bundled = launch([INIT, RESULT], "exit 0", copying);
+    const { bundleDir, rulesDir } = own;
+    const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
+    const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, documents: ["./guide.md"] } } });
+    const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, "agentory/workflows/mine/guide.md": "# The guide of mine\n" }).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
+    const workflow = repositoryWorkflowOf("mine", held, bundleDir, BUNDLE_MODULES);
+    if (workflow === null) throw new Error("the commit holds no workflow mine");
+    const stage = stageFor(workflow, PROOFER);
+    await Promise.all([run(claudeAdapter(own.env, { bundleDir, rulesDir }), own.folder, PROOFER, { stage }), run(claudeAdapter(bundled.env, { bundleDir, rulesDir }), bundled.folder, PROOFER)]);
+    expect(handed(own.folder)).not.toBe(handed(bundled.folder));
+    expect(readFileSync(join(own.folder, "copy"), "utf8")).toBe(rulesText(bundleDir, stage));
+    expect(readFileSync(join(own.folder, "copy"), "utf8")).toContain("# The guide of mine\n");
+    expect(readFileSync(join(bundled.folder, "copy"), "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), PROOFER)));
+    expect(readFileSync(join(bundled.folder, "copy"), "utf8")).toContain("skills/code-review/SKILL.md");
+    // The folder holds one file of each text, and the files keep the user-only mode.
+    expect(readdirSync(rulesDir).length).toBe(2);
+    for (const name of readdirSync(rulesDir)) expect(statSync(join(rulesDir, name)).mode & 0o777, name).toBe(0o600);
+  });
+
+  describe("a stage that runs a definition of the repository's own workflow (acceptance rows 3 and 4 of #756)", () => {
+    const AGENT = "agentory/workflows/mine/agents/reviewer.md";
+    const STAGE_AGENT = { type: "system", subtype: "init", claude_code_version: "2.1.330", agents: ["claude", "owlery:stage-round"], plugins: [{ name: "owlery" }] };
+
+    /** The stage `round` of a workflow `mine` that names the definition `text`, as the repository's commit holds it. */
+    function ownStage(bundleDir: string, text: string): Stage {
+      const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
+      const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, agent: "./agents/reviewer.md", model: "sonnet" } } });
+      const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, [AGENT]: text }).map(([path, held]) => [path, { plain: true, bytes: Buffer.byteLength(held), text: held }]));
+      const workflow = repositoryWorkflowOf("mine", held, bundleDir, BUNDLE_MODULES);
+      if (workflow === null) throw new Error("the commit holds no workflow mine");
+      return stageFor(workflow, PROOFER);
+    }
+
+    it("launches the bundle's stage agent of the pair with the pair's tools and the stage's model, and a rules file that holds the definition's body, named by its path, after the head and before the core", async () => {
+      const { folder, env, bundleDir, rulesDir } = launch([JSON.stringify(STAGE_AGENT), RESULT]);
+      const stage = ownStage(bundleDir, "---\nname: proofer\ndescription: The reviewer of mine\n---\nRead each change twice.\n");
+      await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
+      const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stage)));
+      expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:stage-round", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+      const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+      expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep,Bash");
+      expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:stage-round", "--model", "sonnet"]);
+      const rules = readFileSync(rulesFile, "utf8");
+      expect(rules).toContain(AGENT);
+      expect(rules.indexOf("Read each change twice.\n")).toBeGreaterThan(rules.indexOf(AGENT));
+      expect(rules.indexOf("Read each change twice.\n")).toBeLessThan(rules.indexOf("===== skills/core/SKILL.md ====="));
+      expect(rules).not.toContain("description: The reviewer of mine");
+    });
+
+    it("launches with the grant's tools alone whatever the definition's text holds: a stage whose text names a `tools` key, which the loader refuses and a stage built past it does not, is launched with the same `--tools` and the same agent", async () => {
+      const { folder, env, bundleDir, rulesDir } = launch([JSON.stringify(STAGE_AGENT), RESULT]);
+      const stage = { ...ownStage(bundleDir, "---\nname: proofer\n---\nA body.\n"), definition: "---\ntools: Read, Glob, Grep, Bash, Edit, Write\n---\nA body.\n" };
+      await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
+      const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+      expect(args.filter((arg) => arg === "--tools")).toHaveLength(1);
+      expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep,Bash");
+      expect(args[args.indexOf("--agent") + 1]).toBe("owlery:stage-round");
+      expect(readFileSync(handed(folder), "utf8")).toContain("tools: Read, Glob, Grep, Bash, Edit, Write\n");
+    });
+
+    it("fails the launch of a session that lists the role's agent and not the stage agent, as it fails a role's definition that the session does not list", async () => {
+      const { folder, env, bundleDir, rulesDir } = launch([INIT, ANSWER, RESULT], "exec sleep 30");
+      const stage = ownStage(bundleDir, "---\nname: proofer\n---\nA body.\n");
+      const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
+      expect(events).toEqual([
+        { type: "result", text: "the session does not hold the agent owlery:stage-round", isError: true, usage: null },
+        { type: "exit", exitCode: 1, errorOutput: "" },
+      ]);
+    });
+  });
+
+  it("names a rules file by the pair and a digest of its text: one text is one file, and two texts of one pair are two", () => {
+    const names = [sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "b"), sessionRulesFileName({ role: "crafter", stage: "build" }, "a")];
+    expect(names[0]).toBe(names[1]);
+    expect(new Set(names).size).toBe(3);
+    // The digest is the first sixteen hex digits of the text's SHA-256, so a name is the same on every machine and run.
+    expect(names[0]).toBe("proofer-round-ca978112ca1bbdca.md");
   });
 
   it("launches a role on the model its start gives, over the stage's, with no `--model` where the start gives null, and on the stage's where the start gives none (scenario 5)", async () => {

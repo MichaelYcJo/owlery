@@ -1,13 +1,15 @@
 // The chain's stage, one part of the chain's run: one stage of a work
 // item's chain as a headless session of its role, with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
-// records are written, and the listing a crafter's stage runs. The root
+// records are written, the listing a crafter's stage runs, and the stop of
+// the broad gate's step and the inspection's under an inspector module that
+// does not read or that the branch changed (`inspectorUnchanged`). The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
 // the broad gate (`daemon-gate.ts`) call it.
 import { join } from "node:path";
-import type { ModelChoice } from "../shared/stage-models";
+import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { RoleStage } from "../shared/protocol-roles";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
@@ -18,8 +20,7 @@ import type { QueueRank } from "./agent-queue";
 import { chainBranch } from "./daemon-chain-branch";
 import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
 import type { PullRequestSubject } from "./daemon-pull-request";
-import { type HeadlessSession, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
-import type { RouteSubject } from "./daemon-route";
+import { type HeadlessSession, type LaunchReads, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
 import type { WordSubject } from "./daemon-word";
 import { RECORD_FILE, workItemDirectory } from "./decision-record";
 import { ModelsRowRefusal } from "./routing-declaration";
@@ -27,10 +28,15 @@ import { withDecision, withStep } from "./decision-record-text";
 import { runListing } from "./gate";
 import type { Held, RepositoryStore } from "./repositories";
 import { grantOf } from "./role-grants";
+import { routedModels } from "./stage-models";
+import { type Workflow, WorkflowRefusal } from "./workflow";
+import type { WorkflowReader } from "./workflow-choice";
+import { moduleChanged, moduleChangedSays } from "./inspector-repository";
+import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
-import { ignoredEnvFiles } from "./commit-reads";
+import { ignoredEnvFiles, worktreeHead } from "./commit-reads";
 
 /** Who a decision of the kind `local` names as having made it: Owlery's own read of the worktree, and no role's. */
 const OWLERY_DECIDES = "owlery";
@@ -55,8 +61,9 @@ export interface ChainStageUses {
   ending: { readonly signal: AbortSignal };
   /** Whether the daemon closed. */
   isClosed: () => boolean;
+  /** Reads a work item's workflow at a commit (`workflow-choice.ts#workflowReader`). */
+  workflowOf: WorkflowReader;
   /** The acts of other subjects the chain's stage calls, by the name the root holds each subject under. */
-  route: Pick<RouteSubject, "routedModel">;
   roleSessions: Pick<RoleSessionsSubject, "writableOf" | "beginHeadless">;
   word: Pick<WordSubject, "inWorktree">;
   pullRequest: Pick<PullRequestSubject, "commandEnvironment">;
@@ -71,7 +78,7 @@ export class ChainStageSubject {
   private readonly closes: ChainStageUses["closes"];
   private readonly ending: ChainStageUses["ending"];
   private readonly isClosed: ChainStageUses["isClosed"];
-  private readonly route: ChainStageUses["route"];
+  private readonly workflowOf: ChainStageUses["workflowOf"];
   private readonly roleSessions: ChainStageUses["roleSessions"];
   private readonly word: ChainStageUses["word"];
   private readonly pullRequest: ChainStageUses["pullRequest"];
@@ -84,7 +91,7 @@ export class ChainStageSubject {
     this.closes = uses.closes;
     this.ending = uses.ending;
     this.isClosed = uses.isClosed;
-    this.route = uses.route;
+    this.workflowOf = uses.workflowOf;
     this.roleSessions = uses.roleSessions;
     this.word = uses.word;
     this.pullRequest = uses.pullRequest;
@@ -157,19 +164,13 @@ export class ChainStageSubject {
    * nothing. A role that writes the frame, where the worktree holds no
    * directory for the branch, starts no session: it throws a `ChainStop`
    * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
-   * item's `Models` row does not read, it starts no session and throws a
-   * `StageStopped` with the row's sentence (`daemon-route.ts#RouteSubject.routedModel`), so the chain
-   * stops on it.
+   * item's `Models` row or its workflow does not read, it starts no session
+   * and throws a `StageStopped` with the refusal's sentence (`launchReads`),
+   * so the chain stops on it.
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>): Promise<T> {
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
-    let routed: ModelChoice | null = null;
-    try {
-      routed = directory === null ? null : await this.route.routedModel(worktree, directory, role.stage);
-    } catch (error) {
-      if (error instanceof ModelsRowRefusal) throw new StageStopped(error.message);
-      throw error;
-    }
+    const read = await this.launchReads(worktree, directory, role.stage);
     const held = this.store.workItem(workItemId);
     const before = held?.item.chain;
     if (!held || !before) throw new ChainStop("the daemon no longer keeps the work item");
@@ -190,7 +191,7 @@ export class ChainStageSubject {
       working = { ...was, pid: run.pid };
       this.chainStart.chainSet(workItemId, { ...chain, stages: chain.stages.map((stage) => (stage === was ? working : stage)) });
     };
-    const session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, routed, (info) => {
+    const session = this.roleSessions.beginHeadless(held, { shown: prompt.shown, given: promptText(prompt) }, role, { kind, round }, worktree, writable, null, rank, read, (info) => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       working = { ...was, startedAt: info.startedAt };
@@ -246,6 +247,54 @@ export class ChainStageSubject {
       throw new StageStopped(stoppedSays(kind, round, failure ?? "the session failed"));
     }
     return left.gave;
+  }
+
+  /**
+   * What a stage's launch reads of the work item at `directory` of the
+   * worktree, both as the worktree's head holds them: the work item's choice
+   * of a model for `stage` from its `Models` row (`stage-models.ts#routedModels`),
+   * none where it has no directory, and its workflow (`workflow-choice.ts#workItemWorkflow`),
+   * which the key alone chooses where it has none. A row that does not read
+   * and a workflow that does not read each throw a `StageStopped` with the
+   * refusal's sentence, which names the file and the key, or the row, so no
+   * session starts on a model or a workflow nobody chose. The chain's run
+   * reads the workflow here too where a prompt names the stages' models
+   * (`daemon-chain-run.ts#ChainRunSubject.runRoute`).
+   */
+  async launchReads(worktree: string, directory: string | null, stage: StageName): Promise<LaunchReads> {
+    try {
+      const head = await worktreeHead(worktree);
+      const routed = (await routedModels(worktree, directory, head)).get(stage) ?? null;
+      return { routed, workflow: await this.workflowOf(worktree, directory, head) };
+    } catch (error) {
+      if (error instanceof ModelsRowRefusal || error instanceof WorkflowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Stops the broad gate's step and the inspection's before the command or
+   * the session starts, as the chain command's `gate`, `owed` and `inspect`
+   * do (`chain-command-here.ts#inspectorHere`): it reads the work item's
+   * workflow at `head`, the commit the step was read at, and throws a
+   * `StageStopped` with the refusal's sentence where the workflow or the
+   * inspector module it names does not read, and with
+   * `inspector-repository.ts#moduleChangedSays` where the branch changed that
+   * module's file or a file of its folder since the commit `head` last shared
+   * with the base the chain reads (`inspector-repository.ts#moduleChanged`).
+   * A daemon given no bundle reads no workflow, and stops nothing here.
+   */
+  async inspectorUnchanged(worktree: string, directory: string | null, head: string, base: ChainBase): Promise<void> {
+    let workflow: Workflow | null;
+    try {
+      workflow = await this.workflowOf(worktree, directory, head);
+    } catch (error) {
+      if (error instanceof WorkflowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+    if (workflow === null) return;
+    const changed = await moduleChanged(worktree, workflow.inspector, head, base.reads);
+    if (changed.length > 0) throw new StageStopped(moduleChangedSays(workflow.inspector, changed));
   }
 
   /**
