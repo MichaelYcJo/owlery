@@ -205,14 +205,14 @@ describe("the reader of a round record", () => {
         severity: "must",
         located: ["path"],
         places: [{ path: "path", lines: "12" }],
-        regression: { round: 1, finding: 1, line: 15 },
+        regression: { round: 1, finding: 1, line: 16 },
         reopens: null,
-        recurs: { round: 1, finding: 1, line: 16 },
-        close: { verdict: "fixed", commit: "1a2b3c4", home: null, answer: "filled", located: [], line: 25, end: 28 },
+        recurs: { round: 1, finding: 1, line: 17 },
+        close: { verdict: "fixed", commit: "1a2b3c4", home: null, answer: "filled", located: [], line: 26, end: 29 },
       },
     ]);
     expect(got.held).toEqual([1]);
-    expect(got.confirmations).toEqual([{ round: 1, finding: 2, line: 33 }]);
+    expect(got.confirmations).toEqual([{ round: 1, finding: 2, line: 34 }]);
   });
 
   it("gives a verifying round's target its range and its original, each finding its close where it has one, and each reference the line it stands at", () => {
