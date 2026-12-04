@@ -26,7 +26,14 @@ So the build follows the frame's H1 to H4 and adds no departure from them.
 
 **Which case of row 6 a list with more than one defect is refused at, a `left to the build` row.** The reader refuses at the first of: a file that is no JSON object, the key written twice, a value that is no array, then each member in its order, a member that is no string before one outside the grammar. The order is written in `accepted_inspectors`'s docstring.
 
-**The comment sample, a `left to the build` row.** At `36a825c0`, `git grep -n -E 'Not cleared:|each title|every title|title of a (cleared|lapsed)|titles? (it|the check) posts' -- apps scripts pr-check README.md README.ko.md CLAUDE.md .github ':!agentory'` printed the title rows of both READMEs, `pr-check/README.md`, the title constants and `outcome`'s docstring in `chain_check.py`, and the route's title in `apps/desktop/role-bundle/skills/inspection/SKILL.md` and its pin in `test/role-bundle.test.ts`. The last two name a title this work keeps, and hold. Every other place states the titles this phase rewrote. The search is a sample by wording. The texts under `docs/` are the settle's, from `frame/design.md` *Rule changes*.
+**The comment sample, a `left to the build` row.** `git grep -n -E 'Not cleared:|each title|every title|title of a (cleared|lapsed)|titles? (it|the check) posts' 36a825c0 -- apps scripts pr-check README.md README.ko.md CLAUDE.md .github ':!agentory'` prints:
+
+- the title rows of both READMEs, `pr-check/README.md`, the title constants and `outcome`'s docstring in `chain_check.py`, and the comment in `scripts/suite-reads.mjs`, each of which this phase wrote;
+- the route's title in `apps/desktop/role-bundle/skills/inspection/SKILL.md` and its pin in `test/role-bundle.test.ts`, which name a title this work keeps, and hold;
+- the cases of `test/pr-check-post.test.ts` and `test/pr-check-shots.test.ts` that pin titles this work keeps;
+- lines of `test/chain-run.ts`, `test/daemon-run.ts`, `test/notifier.test.ts` and `test/view-lists.test.ts` where "each title" means a work item's or a notification's title, and not the check's.
+
+The search is a sample by wording. The texts under `docs/` are the settle's, from `frame/design.md` *Rule changes*.
 
 **No file grew past the guide.** `node scripts/file-sizes-notice.mjs --grew origin/release/v0.4.0` before the commit printed that no file under `apps/desktop/src` or `apps/desktop/test` grew past the guide of 800 lines. `test/pr-check.test.ts` holds 715 lines.
 
