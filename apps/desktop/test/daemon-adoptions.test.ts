@@ -8,7 +8,7 @@
 // the fake adapter with the role bundle, on a repository and a source
 // repository the case makes, the source read at its `file://` address, and
 // no case starts an agent.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type Server, type Socket, createServer } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -48,7 +48,10 @@ function commit(folder: string, files: Record<string, string | Buffer>, subject:
 function sharedSource() {
   const made = temporaryRepository("source");
   cleanups.push(made.remove);
-  const head = commit(made.repo, { [W]: workflowW(), [LOGO]: Buffer.from([0, 255, 10]), [M]: MODULE_M, [GUIDE]: "# Guide of m\n" }, "shared");
+  mkdirSync(join(made.repo, LOGO, ".."), { recursive: true });
+  writeFileSync(join(made.repo, LOGO), Buffer.from([0, 255, 10]));
+  chmodSync(join(made.repo, LOGO), 0o755);
+  const head = commit(made.repo, { [W]: workflowW(), [M]: MODULE_M, [GUIDE]: "# Guide of m\n" }, "shared");
   return { repo: made.repo, address: `file://${made.repo}`, head };
 }
 
@@ -109,7 +112,8 @@ describe("the shared workflows of a repository", () => {
     expect(git(repo, "show", "--name-only", "--format=", "HEAD").trim().split("\n")).toEqual([M, GUIDE, W, LOGO]);
     expect(committedJson(repo, W).source).toEqual({ repository: source.address, commit: source.head });
     expect(committedJson(repo, M).source).toEqual({ repository: source.address, commit: source.head });
-    expect(git(repo, "rev-parse", `HEAD:${LOGO}`).trim()).toBe(git(source.repo, "rev-parse", `HEAD:${LOGO}`).trim());
+    expect(git(repo, "ls-tree", "HEAD", "--", LOGO).split("\t")[0]).toBe(git(source.repo, "ls-tree", "HEAD", "--", LOGO).split("\t")[0]);
+    expect(git(repo, "ls-tree", "HEAD", "--", LOGO)).toMatch(/^100755 /u);
     expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toBe("A  other.txt\n");
     expect(git(repo, "for-each-ref", "refs/remotes")).toBe("");
     git(repo, "reset", "--quiet", "--", "other.txt");
@@ -119,7 +123,7 @@ describe("the shared workflows of a repository", () => {
     expect(workflow.stages["inspector at inspection"]).toMatchObject({ model: "sonnet", documents: [GUIDE] });
   });
 
-  it("reads the repository's own files under the address its origin is adopted by, and each copy's state: none newer, none after a commit outside the copy, newer after a commit to its module's document, which the update commits (rows 9, 10 and 11)", async () => {
+  it("reads the repository's own files under the address its origin is adopted by, and each copy's state: none newer, none after a commit outside the copy, newer after a commit to its module's document, which the update commits, and the update to the HEAD's commit of a copy whose commit the source lost (rows 9, 10 and 11)", async () => {
     const source = sharedSource();
     const { c, repo } = await kept();
     git(repo, "remote", "add", "origin", "git@github.com:someone/mine.git");
@@ -149,9 +153,14 @@ describe("the shared workflows of a repository", () => {
     await c.message("done", (m) => m.requestId === 8);
     expect(git(repo, "show", `HEAD:${GUIDE}`)).toBe("# Guide of m, newer\n");
     expect((await read(9)).copies[0]?.state).toEqual({ state: "current" });
+    // A copy whose commit the source no longer holds is offered the update to the commit its HEAD names, which holds the file.
+    const gone = { repository: source.address, commit: "0".repeat(40) };
+    const head = git(source.repo, "rev-parse", "HEAD").trim();
+    commit(repo, { [M]: `${JSON.stringify({ ...(JSON.parse(MODULE_M) as object), source: gone }, null, 2)}\n` }, "chore: a copy of a commit the source lost");
+    expect((await read(10)).copies[0]).toMatchObject({ source: gone, state: { state: "commit-gone", commit: head } });
   });
 
-  it("refuses the second of two plans made at once once the first has committed, and a plan whose paths the checkout holds otherwise than its commit (rows 7 and 13)", async () => {
+  it("refuses the second of two plans made at once once the first has committed, a plan whose paths the checkout holds otherwise than its commit, and one with no branch to land on (rows 7 and 13)", async () => {
     const source = sharedSource();
     const { c, repo } = await kept();
     const one = await planned(c, 2, source.address, "inspector", "m");
@@ -170,6 +179,9 @@ describe("the shared workflows of a repository", () => {
     c.send({ type: "adopt", requestId: 7, id: 1, address: source.address, kind: "inspector", name: "m", stamp: blocked.stamp });
     expect(await c.message("error", (m) => m.requestId === 7)).toMatchObject({ message: blocked.blocked });
     expect(readFileSync(join(repo, GUIDE), "utf8")).toBe("my own edit\n");
+    git(repo, "checkout", "--quiet", "--", GUIDE);
+    git(repo, "checkout", "--quiet", "--detach");
+    expect((await planned(c, 8, source.address, "inspector", "m")).blocked).toBe("No branch is checked out in this repository, so the commit has no branch to land on. Check a branch out and read the plan again.");
   });
 
   it("takes its paths out of the index, removes what it created and writes back what it changed or removed where the commit fails, and answers with the hook's words (row 7)", async () => {

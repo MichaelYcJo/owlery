@@ -106,8 +106,9 @@ describe("what a source lists", () => {
 });
 
 describe("the plan of an adoption and of an update", () => {
-  it("writes the copy of a workflow and of its module as H4 states them: each file with source set to the address and the commit read, each file of the folders byte for byte, in git's order of their paths (rows 4 and 5)", () => {
-    const plan = planOf(sharedSource(), new Map(), "workflow", "w", AT_C1, BUNDLE);
+  it("writes the copy of a workflow and of its module as H4 states them: each file with source set to the address and the commit read, each file of the folders byte for byte and no other file, in git's order of their paths (rows 4 and 5)", () => {
+    // A module whose name the copy's name opens is no file of the copy.
+    const plan = planOf(sharedSource({ "agentory/inspectors/mm.json": moduleText("mm"), "agentory/workflows/w2.json": workflowW("owl-chain") }), new Map(), "workflow", "w", AT_C1, BUNDLE);
     expect(plan).toMatchObject({ refused: null, module: "m", offer: "adopt" });
     expect(plan.files.map(({ path, action, mode }) => ({ path, action, mode }))).toEqual([
       { path: M, action: "add", mode: "100644" },
