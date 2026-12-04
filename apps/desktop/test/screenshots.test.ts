@@ -240,6 +240,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
     const wanted: Shot[] = shots(themesAsked(process.env.OWLERY_SCREENSHOT_THEMES));
     mkdirSync(folder, { recursive: true });
+    // The bytes each file was written with, kept here: reading the files back would be a read of the repository's `apps/desktop/screenshots` that no place declares (`test/reach-guard.ts`), and a folder named by `OWLERY_SCREENSHOT_DIR` is no place the guard judges either.
+    const written: Buffer[] = [];
 
     for (const shot of wanted) {
       await choose("theme", shot.theme);
@@ -247,13 +249,14 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(shot.theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(shot.appearance)}`, `the window in ${shot.theme}, ${shot.appearance}`);
       await show[shot.view]();
       await rest();
-      writeFileSync(join(folder, shot.file), await capture());
+      const png = await capture();
+      writeFileSync(join(folder, shot.file), png);
+      written.push(png);
       await leave[shot.view]?.();
     }
 
     // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
     process.stdout.write(`\n${wanted.length} screenshots in ${folder}\n`);
-    const written = wanted.map((shot) => readFileSync(join(folder, shot.file)));
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
