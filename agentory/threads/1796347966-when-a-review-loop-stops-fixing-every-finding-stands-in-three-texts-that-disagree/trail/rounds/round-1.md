@@ -43,6 +43,11 @@ The fix pins each removed bullet as `flat` holds it. The base's text is `orchest
 
 The fix pass shows each new item red against `origin/release/v0.4.0`'s `agents/orchestrator.md` before it commits it (contract rule 15).
 
+```iadd
+verdict: fixed d631b9f3
+answer: The dead item `is enough for `no`:\n- A finding carries a `reopens:` line` is out of `gone` at `role-bundle.test.ts:765`, and the round's two items stand in its place, as `flat` holds them. Against `agents/orchestrator.md` at `origin/release/v0.4.0` the dead item is absent from `flat` (it passes whatever the text says), and both new items are present, so the case fails there. At HEAD all three are absent, and `role-bundle.test.ts` passes.
+```
+
 ### 2. The frame and the plan say that an older build fails at a `follow-up` settlement, and it settles the round again instead
 
 ```iadd
@@ -95,6 +100,11 @@ H5 asks only that the prompt "says that one more return ends the fixing of every
 
 The same sentence replaces the old one in `chain-prompts.test.ts:292` and `chain-command-stages.test.ts:374`. The fix pass shows each pin red against the old line before it commits.
 
+```iadd
+verdict: fixed d631b9f3
+answer: The fix pass's prompt at `prompts.ts:184` now reads "where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word", the round's sentence. The two pins, `chain-prompts.test.ts:292` and `chain-command-stages.test.ts:374`, carry the same sentence. Both files failed against `prompts.ts` as HEAD held it before the fix, one case each, and passed with the fix.
+```
+
 ### 4. The rule change to `docs/iadd.md` says the orchestrator settles every third return of the Owl Chain, and a pane settles none
 
 ```iadd
@@ -140,6 +150,11 @@ The definition already has a home in the tree that a release session can read be
 ```
 
 The `changelog.md` row of `CLAUDE.md` *Review* states no definition of a chain, so it needs no change.
+
+```iadd
+verdict: fixed d631b9f3
+answer: `CLAUDE.md:33` now takes the round's paste-ready rule: it cites the orchestrator definition's rule opening *The rounds are converging where each round leaves less to do than the round before it* for what a chain is, and keeps who counts, from which round, what the fix pass takes and where a `should` goes. *Scope* item 6 and acceptance row 18 of `frame/design.md` still hold, since they ask for the count as H1 defines it, the `must` alone, the follow-up issue and the owner's words, all of which the rule keeps. `frame/design.md:129` (the `add` to `docs/architecture.md`) states the definition of a chain in the same words as the orchestrator definition, which is what the cited rule now shares with it, and it is not edited here.
+```
 
 ## Confirmations
 
