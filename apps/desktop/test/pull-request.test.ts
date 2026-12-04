@@ -383,7 +383,7 @@ function entry(kind: ChainStageKind, round: number, minutes: number, cost: numbe
 }
 
 /** The ledger's entries of a chain of two rounds and one fix pass, then the broad gate and the inspector. */
-const ENTRIES = [entry("round", 1, 4, 0.28), entry("fix-pass", 1, 6, 0.41), entry("round", 2, 3, 0.19), entry("gate", 2, 2, null), entry("inspection", 2, 3, 0.22)];
+const ENTRIES = [entry("round", 1, 4, 0.28, { model: "sonnet" }), entry("fix-pass", 1, 6, 0.41, { model: "opus" }), entry("round", 2, 3, 0.19, { model: "sonnet" }), entry("gate", 2, 2, null), entry("inspection", 2, 3, 0.22, { model: "claude-opus-4-1" })];
 
 /** Round 1's finding, closed by a fix. */
 const FIXED: BackFinding = { number: 1, says: "The greeting misses its full stop.", severity: "must", places: [{ path: "feature.txt", lines: "1" }], close: { verdict: "fixed", commit: OLDER.slice(0, 7), home: null, answer: "The greeting ends with a full stop." }, reopens: null, regression: null };
@@ -426,13 +426,13 @@ const BACK_PART = [
   "",
   "No finding.",
   "",
-  "| Stage | Ended | Time | Tokens in / out | Cache read / written | Cost |",
-  "|---|---|---|---|---|---|",
-  "| Round 1 | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.28 converted |",
-  "| Fix pass on round 1 | | 6 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.41 converted |",
-  "| Round 2 | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.19 converted |",
-  "| Broad gate | | 2 min | | | |",
-  "| Inspector | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.22 converted |",
+  "| Stage | Model | Ended | Time | Tokens in / out | Cache read / written | Cost |",
+  "|---|---|---|---|---|---|---|",
+  "| Round 1 | Sonnet | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.28 converted |",
+  "| Fix pass on round 1 | Opus | | 6 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.41 converted |",
+  "| Round 2 | Sonnet | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.19 converted |",
+  "| Broad gate | | | 2 min | | | |",
+  "| Inspector | claude-opus-4-1 | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.22 converted |",
   "",
   "The chain's stages cost $1.10 converted. A converted cost is the usage priced at API prices, and it is not a charge.",
   BACK_CLOSE,
@@ -588,7 +588,7 @@ describe("the inspection sheet in a pull request's body", () => {
   it("writes the head's sentences, each round's findings with their places and closes, a round's lines not read, one table of the stages, the sums, the sessions outside the chain, the refused calls and the lines not read, between its two markers", () => {
     const open: BackFinding = { number: 2, says: "The farewell is missing", severity: "should", places: [{ path: "feature.txt", lines: "2-3" }, { path: "other.txt", lines: null }], close: null, reopens: null, regression: { round: 1, finding: 1 } };
     const records: BackRecords = { ...RECORDS, rounds: [{ ...RECORDS.rounds[0]!, findings: [FIXED, open], unread: 2 }, { ...RECORDS.rounds[1]!, confirms: [{ round: 1, finding: 1 }] }], refusals: [{ kind: "round", round: 1, rule: "no-write" }, { kind: "round", round: 1, rule: "no-write" }, { kind: "inspection", round: 2, rule: "no-command" }], unreadRefusals: 1 };
-    const entries = [entry("round", 1, 4, 0.28), entry("fix-pass", 1, 75, null, { state: "failed", stopped: "limit" }), entry("round", 2, 3, 0.19, { usage: { costUsd: 0.19, converted: false, models: [] } }), entry("gate", 2, 0, null), entry("inspection", 2, 3, 0.22), { ...entry("round", 1, 1, 0.05), chain: null }];
+    const entries = [entry("round", 1, 4, 0.28, { model: "sonnet" }), entry("fix-pass", 1, 75, null, { state: "failed", stopped: "limit", model: "opus" }), entry("round", 2, 3, 0.19, { usage: { costUsd: 0.19, converted: false, models: [] } }), entry("gate", 2, 0, null), entry("inspection", 2, 3, 0.22, { model: "claude-opus-4-1" }), { ...entry("round", 1, 1, 0.05), chain: null }];
     expect(backSection(composeBack(records, entries, 1), DIRECTORY)).toBe(
       [
         BACK_OPEN,
@@ -607,13 +607,13 @@ describe("the inspection sheet in a pull request's body", () => {
         "",
         "No finding. It confirmed round 1's finding 1.",
         "",
-        "| Stage | Ended | Time | Tokens in / out | Cache read / written | Cost |",
-        "|---|---|---|---|---|---|",
-        "| Round 1 | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.28 converted |",
-        "| Fix pass on round 1 | Stopped at its limit | 1 h 15 min | | | No cost reported |",
-        "| Round 2 | | 3 min | | | $0.19 |",
-        "| Broad gate | | under 1 min | | | |",
-        "| Inspector | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.22 converted |",
+        "| Stage | Model | Ended | Time | Tokens in / out | Cache read / written | Cost |",
+        "|---|---|---|---|---|---|---|",
+        "| Round 1 | Sonnet | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.28 converted |",
+        "| Fix pass on round 1 | Opus | Stopped at its limit | 1 h 15 min | | | No cost reported |",
+        "| Round 2 | | | 3 min | | | $0.19 |",
+        "| Broad gate | | | under 1 min | | | |",
+        "| Inspector | claude-opus-4-1 | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.22 converted |",
         "",
         "The chain's stages cost $0.50 converted and $0.19 charged. 1 stage reported no cost. A converted cost is the usage priced at API prices, and it is not a charge.",
         "",

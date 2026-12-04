@@ -12,7 +12,8 @@ import { basename, dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
-import { rulesText } from "../src/daemon/adapters/claude-roles";
+import { rulesText, sessionRulesFileName, stageAgentName } from "../src/daemon/adapters/claude-roles";
+import { stageAgentText } from "../src/daemon/adapters/claude-stage-agents";
 import { paneHead } from "../src/daemon/pane-chain";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -47,7 +48,7 @@ describe("the built app's role bundle", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model", { timeout: 30_000 }, () => {
+  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model, and the stage agent of each pair of the protocol (acceptance rows 2 and 7 of #756)", { timeout: 30_000 }, () => {
     // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
     // The case makes two whole builds, so it carries a bound of its own: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
@@ -59,7 +60,11 @@ describe("the built app's role bundle", () => {
     writeFileSync(join(built, "hooks", "session-start.json"), "{}\n");
     buildInto(folder);
     const files = filesOf(BUNDLE);
-    expect(filesOf(built)).toEqual(files);
+    // The stage agents stand in the built bundle alone, one for each pair, beside the role definitions.
+    const stageAgents = ROLE_STAGES.map((pair) => join("agents", `${stageAgentName(pair)}.md`));
+    expect(filesOf(built)).toEqual([...files, ...stageAgents].sort());
+    expect(stageAgents.filter((file) => files.includes(file))).toEqual([]);
+    for (const pair of ROLE_STAGES) expect(readFileSync(join(built, "agents", `${stageAgentName(pair)}.md`), "utf8"), pair.stage).toBe(stageAgentText(pair));
     // A pane's session may start a stage's subagent with no model, so the built definition names the stage's model.
     const modelled = new Map(ROLE_STAGES.flatMap((pair) => {
       const stage = stageFor(loadWorkflow(BUNDLE), pair);
@@ -165,7 +170,7 @@ describe("the built app's role bundle", () => {
     expect([headless.state, headless.answer, headless.error, headless.role]).toEqual(["finished", "read", null, role]);
 
     const bundleDir = join(APP_DIR, "dist", "bundle");
-    const rulesFile = join(runDir, "roles", "proofer-round.md");
+    const rulesFile = join(runDir, "roles", sessionRulesFileName(role, rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role))));
     // The proofer's commands write in the scratch folder the daemon made for the session, the last folder of the launch, are refused the worktree, the repository's git folder and the bundle, and read nothing of the run folder but that scratch folder.
     const args = readFileSync(join(made.base, "args"), "utf8").split("\n").slice(0, -1);
     const scratch = args.at(-1) ?? "";

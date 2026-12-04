@@ -239,7 +239,7 @@ export function heavyCommandsIn(folder: string, root: string): Record<string, st
 }
 
 /** The JSON object a text of a records root's `config.json` holds, read past a byte order mark an editor wrote, or null where the text is null or holds no JSON object. */
-function configFrom(configText: string | null): Record<string, unknown> | null {
+export function configFrom(configText: string | null): Record<string, unknown> | null {
   if (configText === null) return null;
   try {
     const config = JSON.parse(configText.replace(/^\uFEFF/u, "")) as unknown;

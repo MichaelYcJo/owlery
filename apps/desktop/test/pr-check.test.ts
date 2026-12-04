@@ -18,7 +18,7 @@ import { recordFrame } from "../src/daemon/stages-before-build";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { roles, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
-import { commandOn, inspectThrough } from "./chain-command-run";
+import { commandOn, inspectThrough, moduleOnMain } from "./chain-command-run";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -470,6 +470,15 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     // The same branch with its verdict taken off is refused, so the pass above read the command's records.
     git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
     expect((await run(made, { body: null })).exit).toBe(1);
+  });
+
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command under a workflow that names a repository's own inspector module, whose verdict block names the module on its `inspector:` line (acceptance row 10 of #348)", async () => {
+    const on = await commandOn(cleanups);
+    moduleOnMain(on);
+    await inspectThrough(on);
+    expect(readFileSync(join(on.repo, "agentory/threads/1795388700-greet/inspection.md"), "utf8")).toContain("\nworkflow: mine\ninspector: m\n");
+    const checked = await run({ base: on.folder, repo: on.repo }, { body: null });
+    expect(checked.exit, checked.output).toBe(0);
   });
 
   it("says of a verdict that is not cleared what Owlery does next, at the verdict's line: the person fixes what a withheld reason names and the chain is started again, in the pane's session or by the daemon, an undecided question is decided by the pane's session or by the orchestrator agent, or answered by the person, and the gate and the inspector's stage then append their blocks", async () => {

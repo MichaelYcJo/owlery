@@ -111,12 +111,15 @@ describe("headless sessions", () => {
     const { daemon: d, workItem, noted, held } = await heldInWorktree('[ "$1" = rev-parse ] && [ "$3" = --git-common-dir ]', { roleAdapter: adapter });
     const headless = await d.startRoleSession(workItem.id, "Q", PROOFER);
     await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+    const heads = (): string[] => noted.noted().filter((line) => line.startsWith("rev-parse --verify HEAD^{commit}"));
+    // The session's launch read the head once, for the routing and the work item's workflow, before the session began (#347).
+    expect(heads()).toEqual(["rev-parse --verify HEAD^{commit}"]);
     const closing = d.close();
     held.release();
     await closing;
     // A wait that measures time on purpose: a git or a start after the close would have come within it.
     await pause(400);
-    expect(noted.noted().filter((line) => line.startsWith("rev-parse --verify HEAD^{commit}"))).toEqual([]);
+    expect(heads()).toEqual(["rev-parse --verify HEAD^{commit}"]);
     expect(seen.started).toEqual([]);
     // The close entered the session still working, and the start it ended changes no session's state after it.
     expect((d as unknown as { headless: Map<number, { info: HeadlessInfo }> }).headless.get(headless.id)?.info.state).toBe("working");
@@ -124,7 +127,9 @@ describe("headless sessions", () => {
 
   it("asks the adapter for no run where the daemon closed while git read the head the run would start on (#513)", async () => {
     const { adapter, seen } = watched();
-    const { daemon: d, workItem, held } = await heldInWorktree('[ "$1" = rev-parse ] && [ "$2" = --verify ] && [ "$3" = "HEAD^{commit}" ]', { roleAdapter: adapter });
+    // The launch reads the head first, for the routing and the work item's workflow (#347), and passes; the read of the head the run would start on is held.
+    const second = `{ [ -e "$(dirname "$0")/head-read" ] || { touch "$(dirname "$0")/head-read"; false; }; }`;
+    const { daemon: d, workItem, held } = await heldInWorktree(`[ "$1" = rev-parse ] && [ "$2" = --verify ] && [ "$3" = "HEAD^{commit}" ] && ${second}`, { roleAdapter: adapter });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
     const closing = d.close();

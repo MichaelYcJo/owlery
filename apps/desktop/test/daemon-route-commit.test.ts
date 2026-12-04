@@ -194,7 +194,7 @@ describe("the commit of the person's change of the route in the work item's view
     const { place } = declared(made, a);
     const before = commitsIn(a.worktree);
     const pane = await workingPane(d, c, 1, a.id);
-    d.stageTold({ is: "stage", folder: a.worktree, pane, kind: "round", round: 1 });
+    d.stageTold({ is: "stage", folder: a.worktree, pane, kind: "round", round: 1, model: null });
     // The session asks the person for a permission in the middle of the round, so it is not working, and its stage stands.
     d.agentEvent(pane, "PermissionRequest", { tool_name: "Bash" });
     await change(c, 2, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");

@@ -283,12 +283,17 @@ describe("the stage lines of the turn socket", { timeout: 60_000 }, () => {
     const told: StageLine[] = [];
     const server = await TurnServer.listen(socketPath, turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), (line) => told.push(line));
     cleanups.push(() => server.close());
-    const stage = { is: "stage", folder: on.repo, pane: 7, kind: "round", round: 1 };
+    const stage = { is: "stage", folder: on.repo, pane: 7, kind: "round", round: 1, model: "sonnet" };
     expect(await wrote(socketPath, JSON.stringify(stage))).toBe("");
     expect(await wrote(socketPath, JSON.stringify({ ...stage, kind: "fix-pass", round: 2 }))).toBe("");
     expect(await wrote(socketPath, JSON.stringify({ ...stage, kind: "inspection" }))).toBe("");
     expect(await wrote(socketPath, JSON.stringify({ is: "stage-ended", folder: on.repo }))).toBe("");
     expect(told).toEqual([stage, { ...stage, kind: "fix-pass", round: 2 }, { ...stage, kind: "inspection" }, { is: "stage-ended", folder: on.repo }]);
+    told.length = 0;
+    // A `model` that is missing or is no non-empty string reads as null, and the line is taken: a chain command of an earlier build sends none.
+    const { model: _model, ...noModel } = stage;
+    for (const line of [noModel, { ...stage, model: "" }, { ...stage, model: 3 }, { ...stage, model: null }]) expect(await wrote(socketPath, JSON.stringify(line)), JSON.stringify(line)).toBe("");
+    expect(told).toEqual(Array.from({ length: 4 }, () => ({ ...stage, model: null })));
     told.length = 0;
     const { folder: _folder, ...noFolder } = stage;
     const { pane: _pane, ...noPane } = stage;
