@@ -8,6 +8,7 @@
 import { ROLE_STAGES } from "../shared/protocol-roles";
 import { AFTER_BATCH, type AppliedModel, type JudgedModel, type ModelChoice, type ModelRecommendation, type StageName, isStageName } from "../shared/stage-models";
 import { type StageRange, modelsIn, nearestEnd, rangeOf } from "../shared/stage-ranges";
+import { type Workflow, holdsStage } from "./workflow";
 
 /** A stage the judgment of a route may choose a model for, as its prompt lists it, with the person's range of it, or null where it has none and the batch asks the choice. */
 export interface OpenStage {
@@ -21,10 +22,15 @@ export interface OpenStage {
  * after the batch (`AFTER_BATCH`) with no range or a range of more than one
  * model, and the frame where its range holds more than one model. A stage
  * whose range holds one model runs on it, so no choice is open, and the
- * frame with no range runs before the batch that would ask it.
+ * frame with no range runs before the batch that would ask it. Only the
+ * stages the skeleton of `workflow` runs are listed (`workflow.ts#holdsStage`),
+ * every stage where no workflow was read, as `stage-models.ts#stagesInForce`
+ * lists them.
  */
-export function stagesOpen(ranges: (stage: StageName) => StageRange | null): OpenStage[] {
-  return ROLE_STAGES.flatMap(({ stage }) => {
+export function stagesOpen(ranges: (stage: StageName) => StageRange | null, workflow: Pick<Workflow, "stages"> | null): OpenStage[] {
+  return ROLE_STAGES.flatMap((pair) => {
+    const { stage } = pair;
+    if (workflow !== null && !holdsStage(workflow, pair)) return [];
     const range = ranges(stage);
     const open = range === null ? AFTER_BATCH.some((pair) => pair.stage === stage) : modelsIn(range).length > 1;
     return open ? [{ stage, range }] : [];

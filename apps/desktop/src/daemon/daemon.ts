@@ -6,6 +6,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
@@ -110,7 +111,7 @@ export interface DaemonOptions {
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` of `daemon-role-sessions.ts` when absent. */
   keptHeadless?: number;
-  /** The round at which a chain's rounds end: its open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
+  /** The round at which a chain's rounds end: each open `should` is settled `follow-up` by the daemon, the round's other open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the chains of findings or the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
@@ -225,7 +226,7 @@ export class Daemon {
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), the route and who plans and who builds read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`) and how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`).
-  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; took: TakenWork | null; buildCommits: number | null }>();
+  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; took: TakenWork | null; buildCommits: number | null }>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
   // The work items an archive is ending the sessions of, by their ids. Each is archived once the wait for its panes is over, so no pane and no headless session starts in one meanwhile.
@@ -499,6 +500,7 @@ export class Daemon {
       send: (socket, message) => this.clientsSubject.send(socket, message),
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
+      workflowOf,
     });
     this.pullRequest = new PullRequestSubject(options, {
       store: this.store,
@@ -566,6 +568,7 @@ export class Daemon {
       commitBounds: () => this.commitBounds(),
       runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
       launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
+      skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
       inspectorUnchanged: (worktree, directory, head, base) => this.chainStage.inspectorUnchanged(worktree, directory, head, base),
       chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),

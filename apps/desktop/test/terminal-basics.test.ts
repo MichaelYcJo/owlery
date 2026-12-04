@@ -2,7 +2,9 @@
 // What a terminal pane and the window around it do for a person, read in the
 // built app: the window stays on its own page, the menu leaves the page its
 // keys, the Command key with W closes the pane in front, a pane whose
-// session is working asks before it closes, a file dropped on a pane types
+// session is working asks before it closes and gives the pane the keyboard
+// back at "Cancel" and at Escape, a failed read of the keyboard names where
+// it was (./keyboard-trail.ts), a file dropped on a pane types
 // its path, Shift+Enter sends a line feed, the Settings dialog keeps each
 // stage's default model in the daemon and closes at the answers of a Save
 // that the close event of its last opening came after, the left arrow, the
@@ -21,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, untilGone } from "./built-app";
+import { installKeyboardTrail, keyboardReport, readKeyboard } from "./keyboard-trail";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -189,12 +192,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await hasKeyboard("close-pane-cancel")).toBe(true);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
 
+    // The trail stands before the press, and a failed read of the keyboard names where it was (./keyboard-trail.ts).
+    await installKeyboardTrail(app, "close-pane-dialog");
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
-    expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
+    await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Cancel");
 
     await command("W");
     await app.until(DIALOG_OPEN, "the dialog again, at Command+W");
@@ -204,12 +209,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // A wait that measures time on purpose: its fact is that the form does not open, and the window opens it within this moment where it reads the key.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
+    await installKeyboardTrail(app, "close-pane-dialog");
     await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
     // A wait that measures time on purpose: its fact is that Escape closes no pane, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
+    await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Escape");
 
     await command("W");
     await app.until(DIALOG_OPEN, "the dialog a third time");
@@ -217,6 +224,54 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
+    await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
+  });
+
+  it("names where the keyboard was in the failure of a read of it, after a Cancel whose close event the page has not delivered (issue #653)", async () => {
+    await openPane("Claude Code");
+    await app.until(`document.getElementById("strip-state").textContent.startsWith("Working")`, "the new pane's session as working");
+    await command("W");
+    await app.until(DIALOG_OPEN, "the dialog that asks before the close");
+    // The hold stands before the trail, so that the trail sees the close event where it was delivered, and not where the hold keeps it.
+    await holdCloseUntilSent("close-pane-dialog", "never sent");
+    await installKeyboardTrail(app, "close-pane-dialog");
+    // The close event of another dialog is not the dialog's.
+    await app.evaluate(`void (() => { const other = document.createElement("dialog"); other.id = "other-dialog"; document.body.append(other); other.dispatchEvent(new Event("close")); other.remove(); })()`);
+    await app.click("#close-pane-cancel");
+    await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Cancel");
+    await app.until(`window.__heldClose === "held"`, "the close event of the dialog held in the page");
+    // The page's own close of a dialog gives the pane the keyboard before the close event arrives, as the trail of this run showed, so the case takes the keyboard off the pane by hand: a read that fails is what the report is for.
+    await app.evaluate(`void document.activeElement.blur()`);
+    const failure = await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Cancel").then(
+      () => "",
+      (error: Error) => error.message,
+    );
+    // Each field of the report, in the words of ./keyboard-trail.ts: the holder named as the harness names an element, the window's focus and visibility, the focus at the app's start, the close event, the press, and each move of the keyboard.
+    expect(failure).toMatch(/^the keyboard was not in the pane after Cancel; the keyboard is on body saying "[^"]*"; /);
+    expect(failure).toMatch(/; document\.hasFocus\(\) (?:true|false); visibilityState (?:visible|hidden); window had focus at start: (?:true|false); /);
+    expect(failure).toContain("; the dialog's close event had not reached the page; a press reached the page; focus moves since the press: ");
+    // The Cancel button gives the keyboard up and the pane takes it at the close, and the blur of the case takes it off the pane.
+    expect(failure).toMatch(/focus moves since the press: focusout button#close-pane-cancel\S* saying "Cancel" at -?\d+ ms; focusin textarea\.xterm-helper-textarea at -?\d+ ms; focusout textarea\.xterm-helper-textarea at -?\d+ ms$/);
+    expect(await keyboardReport(app)).toBe(failure.slice("the keyboard was not in the pane after Cancel; ".length));
+    // The event reaches the page: the trail answers when, and the pane has the keyboard that the close hands it.
+    await app.evaluate(`void document.getElementById("close-pane-dialog").dispatchEvent(new Event("close"))`);
+    expect(await keyboardReport(app)).toMatch(/; the dialog's close event reached the page at -?\d+ ms from the press; /);
+    await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane at the close event");
+    // A press of Escape counts as the press too, and a page with no trail says so.
+    await command("W");
+    await app.until(DIALOG_OPEN, "the dialog again, at Command+W");
+    await installKeyboardTrail(app, "close-pane-dialog");
+    expect(await keyboardReport(app)).toContain("; no press reached the page; ");
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
+    expect(await keyboardReport(app)).toContain("; a press reached the page; ");
+    await app.evaluate(`void (window.__keyboardTrail.stop(), delete window.__keyboardTrail)`);
+    expect(await keyboardReport(app)).toMatch(/^the keyboard is on .+; document\.hasFocus\(\) (?:true|false); visibilityState (?:visible|hidden); window had focus at start: (?:true|false); no keyboard trail stands in the page$/);
+    await command("W");
+    await app.until(DIALOG_OPEN, "the dialog a third time");
+    await app.click("#close-pane-confirm");
+    await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
 

@@ -1,16 +1,17 @@
 // layer: logic
 // The Owl Chain as data: the role bundle's workflow file and inspector
 // module, which the daemon and the chain command read each stage's content
-// from, the loader's refusal of a file that does not hold to the skeleton or
-// to the form, and the build's step that names a stage's model in its agent's
-// definition. Each case that changes a file changes a copy of the bundle in a
-// temporary folder.
+// from, the stages of each skeleton a file names, the loader's refusal of a
+// file that does not hold to its skeleton or to the form, and the build's
+// step that names a stage's model in its agent's definition. Each case that
+// changes a file changes a copy of the bundle in a temporary folder.
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
-import { OWL_CHAIN, SKELETON, checksForm, loadWorkflow, stageFor, withModel, writeDefinitionModels } from "../src/daemon/workflow";
+import { OWL_CHAIN_SKELETON as SKELETON } from "../src/shared/protocol-skeletons";
+import { OWL_CHAIN, checksForm, holdsStage, loadWorkflow, stageFor, withModel, writeDefinitionModels } from "../src/daemon/workflow";
 import { ownPath } from "./own-repository";
 
 const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
@@ -63,7 +64,7 @@ describe("the Owl Chain's workflow", () => {
     const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
       [(json) => ({ ...json, stages: { ...(json.stages as object), review: (json.stages as Record<string, unknown>).round } }), (b) => `The workflow file ${file(b)} is refused at \`stages.review\`: the skeleton ${SKELETON} holds no stage review.`],
       ...["frame", "build", "judgment"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => ({ ...json, stages: Object.fromEntries(Object.entries(json.stages as object).filter(([key]) => key !== kind)) }), (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: it is missing, and the skeleton ${SKELETON} holds the stage ${kind}.`]),
-      [(json) => ({ ...json, skeleton: "rounds-alone" }), (b) => `The workflow file ${file(b)} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is ${SKELETON}.`],
+      [(json) => ({ ...json, skeleton: "rounds-alone" }), (b) => `The workflow file ${file(b)} is refused at \`skeleton\`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.`],
       [(json) => ({ ...json, inspector: "another" }), (b) => `The workflow file ${file(b)} is refused at \`inspector\`: it names "another", and the one inspector module the Owl Chain's workflow names is ${OWL_CHAIN}, in ${MODULE}.`],
       [(json) => ({ ...json, workflow: "another" }), (b) => `The workflow file ${file(b)} is refused at \`workflow\`: it names "another", where the file is the workflow ${OWL_CHAIN}.`],
     ];
@@ -71,6 +72,35 @@ describe("the Owl Chain's workflow", () => {
       const bundle = bundleCopy();
       rewrite(bundle, WORKFLOW, change);
       expect(() => loadWorkflow(bundle)).toThrow(says(bundle));
+    }
+  });
+
+  it("reads a file whose skeleton is `inspection-alone` as the stages frame, build and judgment, run as the framer, the crafter and the orchestrator, and the inspection, with no stage of a round or a fix pass; and refuses under it a stage `round` or `fix-pass`, a missing frame, build or judgment, and a role other than the skeleton's, naming the file and the key (acceptance row 3)", () => {
+    const file = (bundle: string) => join(bundle, WORKFLOW);
+    const alone = (json: Record<string, unknown>): Record<string, unknown> => ({ ...json, skeleton: "inspection-alone", stages: Object.fromEntries(Object.entries(json.stages as object).filter(([kind]) => kind !== "round" && kind !== "fix-pass")) });
+    const bundle = bundleCopy();
+    rewrite(bundle, WORKFLOW, alone);
+    const workflow = loadWorkflow(bundle);
+    const owlChain = loadWorkflow(BUNDLE);
+    expect(workflow.skeleton).toBe("inspection-alone");
+    expect(ROLE_STAGES.filter((pair) => holdsStage(workflow, pair))).toEqual([
+      { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
+      { role: "inspector", stage: "inspection" },
+      { role: "orchestrator", stage: "judgment" },
+    ]);
+    for (const pair of ROLE_STAGES.filter((each) => holdsStage(workflow, each))) expect(stageFor(workflow, pair), pair.stage).toEqual(stageFor(owlChain, pair));
+    expect(() => stageFor(workflow, { role: "proofer", stage: "round" })).toThrow(`The workflow ${OWL_CHAIN} runs the skeleton inspection-alone, which holds no stage round.`);
+    const owlStages = (JSON.parse(readFileSync(join(BUNDLE, WORKFLOW), "utf8")) as { stages: Record<string, unknown> }).stages;
+    const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
+      ...["round", "fix-pass"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => { const made = alone(json); return { ...made, stages: { ...(made.stages as object), [kind]: owlStages[kind] } }; }, (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: the skeleton inspection-alone holds no stage ${kind}.`]),
+      ...["frame", "build", "judgment"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => { const made = alone(json); return { ...made, stages: Object.fromEntries(Object.entries(made.stages as object).filter(([key]) => key !== kind)) }; }, (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: it is missing, and the skeleton inspection-alone holds the stage ${kind}.`]),
+      [(json) => stage(alone(json), "judgment", { role: "proofer" }), (b) => `The workflow file ${file(b)} is refused at \`stages.judgment.role\`: it names "proofer", and the skeleton inspection-alone runs the stage judgment as the orchestrator.`],
+    ];
+    for (const [change, says] of cases) {
+      const refused = bundleCopy();
+      rewrite(refused, WORKFLOW, change);
+      expect(() => loadWorkflow(refused)).toThrow(says(refused));
     }
   });
 

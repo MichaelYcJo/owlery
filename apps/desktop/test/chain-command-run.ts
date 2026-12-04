@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { chainCommand } from "../src/daemon/chain-command";
 import type { CommandEnd } from "../src/daemon/chain-command-here";
 import { MARKER } from "../src/shared/protocol-repository";
+import { SKELETON_NAMES, SKELETONS, type SkeletonName } from "../src/shared/protocol-skeletons";
 import { clean, givenRound, givenInspection, runSection } from "./chain-roles";
 import { type Cleanups, NOW, VERSION, WORLD_BOUND, commitAll, smallChangeKey, write } from "./chain-work-item";
 import { ownPath } from "./own-repository";
@@ -40,6 +41,7 @@ export interface Owed {
   commit?: string;
   head?: string;
   open?: number[];
+  chains?: string[][];
   ceiling?: number;
   agent?: string;
   model?: string | null;
@@ -99,9 +101,9 @@ export async function commandOn(cleanups: Cleanups, options: { env?: Record<stri
   const { repo, base: folder, main, built, runDir } = made;
   /** Each line a run of the command said on its error output while it ran, in the order said. */
   const told: string[] = [];
-  /** Runs the command in the repository. `input` is what its input holds, which `ask` alone reads, and `cwd` another folder to run it in. */
-  const run = (args: string[], env: Record<string, string | undefined> = {}, input = "", cwd = repo): Promise<CommandEnd> =>
-    chainCommand(args, { cwd, env: { PATH: process.env.PATH, HOME: folder, OWLERY_RUN_DIR: runDir, OWLERY_BASE: "main", ...options.env, ...env }, bundleDir: options.bundleDir ?? BUNDLE, version: VERSION, now: () => NOW, roundsCeiling: options.roundsCeiling, gateLimitMs: options.gateLimitMs, input: () => Promise.resolve(input), say: (line) => told.push(line) });
+  /** Runs the command in the repository. `input` is what its input holds, which `ask` alone reads, `cwd` another folder to run it in, and `bundleDir` the role bundle beside it, which a call that passes `null` runs beside none. */
+  const run = (args: string[], env: Record<string, string | undefined> = {}, input = "", cwd = repo, bundleDir: string | null = options.bundleDir ?? BUNDLE): Promise<CommandEnd> =>
+    chainCommand(args, { cwd, env: { PATH: process.env.PATH, HOME: folder, OWLERY_RUN_DIR: runDir, OWLERY_BASE: "main", ...options.env, ...env }, bundleDir: bundleDir ?? undefined, version: VERSION, now: () => NOW, roundsCeiling: options.roundsCeiling, gateLimitMs: options.gateLimitMs, input: () => Promise.resolve(input), say: (line) => told.push(line) });
   /** What a subcommand printed as its JSON object. It throws the command's sentence where it was refused. */
   const said = async <T = Owed>(args: string[], env?: Record<string, string | undefined>): Promise<T> => {
     const end = await run(args, env);
@@ -131,6 +133,28 @@ export async function inspectThrough(on: Awaited<ReturnType<typeof commandOn>>, 
   const inspection = await on.said(["owed"]);
   await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(readFileSync(inspection.prompt ?? "", "utf8")))), "--inspected-by", inspectedBy, "--model", "owl-large"]);
   return inspection.commit ?? "";
+}
+
+/** The skeleton that runs no review round. */
+export const INSPECTION_ALONE: SkeletonName = "inspection-alone";
+
+/**
+ * Writes into a repository the workflow `alone`, the Owl Chain's file of the
+ * bundle with the skeleton given, `inspection-alone` where none is, and the
+ * stages of the skeleton's table (`SKELETONS[skeleton].stages`): the Owl
+ * Chain's stage kinds that another skeleton of the table holds and this one
+ * does not, the round and the fix pass for `inspection-alone`, are left out.
+ * It has the key `Workflow` of its `agentory/config.json` name it. The case
+ * commits the change.
+ */
+export function writeAlone(repo: string, skeleton: SkeletonName = INSPECTION_ALONE): void {
+  const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+  const held = new Set<string>(SKELETONS[skeleton].stages.map(({ stage }) => stage));
+  const tabled = new Set<string>(SKELETON_NAMES.flatMap((name) => SKELETONS[name].stages.map(({ stage }) => stage)));
+  const stages = Object.fromEntries(Object.entries(owlChain.stages).filter(([kind]) => held.has(kind) || !tabled.has(kind)));
+  write(repo, "agentory/workflows/alone.json", JSON.stringify({ ...owlChain, workflow: "alone", skeleton, stages }));
+  const config = join(repo, "agentory", "config.json");
+  writeFileSync(config, JSON.stringify({ ...(JSON.parse(readFileSync(config, "utf8")) as object), Workflow: "alone" }));
 }
 
 /** The module `m` a repository writes, on the bundle's inspector and on sonnet, with a guide and a record template of its own. */

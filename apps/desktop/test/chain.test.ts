@@ -29,12 +29,12 @@ import type { SmallChange } from "../src/daemon/small-change";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import { closeBlock, closedRecord, round, roundRecord } from "./chain-roles";
 import { recurrencesOf } from "../src/daemon/chain/recurrences";
-import { fixPassPrompt, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
+import { FIX_CLASS_SECTION, fixPassPrompt, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
 import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -394,7 +394,7 @@ describe("what a chain does before a fix pass", () => {
   const RUN = { judged: false, first: false, settles: true };
   const PANE = { judged: true, first: false, settles: false };
   /** The records of a work item the routing names no framer of, with no judgment, settlement or fold. */
-  const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [] };
+  const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [] };
   const settlement = (round: number): Settlement => ({ id: 4, round, settled: [{ finding: 1, settles: "fix", grounds: "The code says so." }] });
 
   it("asks no judgment before the fix pass of round 1, and the orchestrator's before the fix pass of round 2 and of each later round below the ceiling", () => {
@@ -405,6 +405,23 @@ describe("what a chain does before a fix pass", () => {
     expect(gateBefore({ round: 5, open: [1] }, [stage("round", 5)], 6, RUN)).toBe("judgment");
     // A daemon that holds no stage of the chain asks too: nothing says that anybody judged.
     expect(gateBefore({ round: 2, open: [1] }, [], 6, RUN)).toBe("judgment");
+  });
+
+  it("asks no judgment where an open finding of the round is at a chain's third finding, in the daemon's chain: Owlery records that the rounds are not converging itself, and the settlement follows; a pane is asked as before, and nothing changes once the decision or a settlement stands (#801 scenarios 1, 2 and 13)", () => {
+    const chained = { ...RECORDS, atThird: [{ finding: 1, findings: ["round-1#1", "round-2#1", "round-3#1"], counts: 3 }] };
+    const stages = [stage("round", 3)];
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, RUN, chained)).toBe("chained");
+    // A chain of two asks the judgment.
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, RUN, RECORDS)).toBe("judgment");
+    // Once the decision is recorded, the settlement is owed and no judgment is asked; once the settlement stands, nothing more.
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, RUN, { ...chained, unconverged: [3] })).toBe("settlement");
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, RUN, { ...chained, unconverged: [3], settlements: [settlement(3)] })).toBe("none");
+    // A judgment answered yes for this run, the ceiling and a pane are read as before.
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, { ...RUN, judged: true }, chained)).toBe("none");
+    expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN, chained)).toBe("settlement");
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, PANE, chained)).toBe("none");
+    // A run that settles nothing records no decision of Owlery's: it is asked the judgment, whatever the chains.
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, { ...PANE, judged: false }, chained)).toBe("judgment");
   });
 
   it("asks nothing more once this run's judgment after that round was answered yes, and asks again where the judgment that was answered followed another round", () => {
@@ -656,7 +673,7 @@ describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3
     for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
       const owed = stepOwed({ ...NOTHING, rounds: settledAt(at - 1), resolved: [EDITED] });
       expect(owed, String(at)).toMatchObject({ is: "round", round: at });
-      const records = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [settlement(at - 1)] };
+      const records = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [settlement(at - 1)], atThird: [] };
       // The round the resolution owed leaves a finding open, and no settlement of its own round stands.
       expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, records), String(at)).toBe("settlement");
       // Once that settlement stands, the pass and the judgment are not owed.
@@ -718,8 +735,10 @@ describe("the units a fix pass's open findings recur in (#543)", () => {
   it("has the fix pass's prompt name each such finding, its unit's earlier findings oldest first, how many findings the unit holds, that the pass owes the unit's whole class and the section of fix-pass.md that says how, below the open findings (S1, H2)", () => {
     const recurring = recurrencesOf([ROUND_1, record(2, [3], { 3: "recurs: round-1#4" }), record(3, [1, 2, 5], { 1: "recurs: round-2#3", 5: "recurs: round-1#9" })], 3, [1, 2, 5]);
     const lines = fixPassPrompt({ ...DIRECTORY_GIVEN, round: 3, open: [1, 2, 5], recurring }).shown.split("\n");
-    expect(lines.slice(3, 7)).toEqual([
+    // The line of the section that holds each fix to its class stands between the open findings and the recurring ones (S5 of #700's first work item).
+    expect(lines.slice(3, 8)).toEqual([
       "- Its open findings: 1, 2 and 5",
+      `- For each fix you make, the pass owes, by \`skills/implement/fix-pass.md\` *${FIX_CLASS_SECTION}*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives`,
       `- The open findings whose \`recurs:\` line says they stand in a function or a method an earlier finding of the work item named. For each, the pass owes the unit's whole class, and not the coordinate the finding names, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*:`,
       "  - finding 1: the unit's earlier findings are `round-1#4` and `round-2#3`, so the unit holds 3 findings",
       "  - finding 5: the unit's earlier findings the records hold: none. Its chain stops at `round-1#9`, which no earlier record holds, so the records show 1 of the unit's findings",

@@ -360,6 +360,23 @@ describe("the batch of a work item's record", () => {
       expect(readDecisionRecord(withBatchQuestion(HEAD, question!)).questions).toMatchObject([{ id: 1, asked: "batch", sets: "route", default: "Inspection only", state: { is: "open" } }]);
     });
 
+    it("offers under the skeleton inspection-alone only the routes it holds: the inspection alone, and direct where it was judged, and asks nothing where the judged route is none of them", () => {
+      expect(routeQuestion(leftRouting("inspection"), "inspection-alone")).toMatchObject({ options: [{ label: "Inspection only", implies: HINTS.inspection }], default: "Inspection only" });
+      expect(routeQuestion(leftRouting("direct"), "inspection-alone")).toMatchObject({
+        options: [{ label: "Inspection only", implies: HINTS.inspection }, { label: "Direct, left to your look", implies: HINTS.direct }],
+        default: "Direct, left to your look",
+      });
+      // The review alone is no option under a destination that stops at the branch, and the whole Owl Chain none under any.
+      expect(routeQuestion(leftRouting("inspection", "stop"), "inspection-alone")?.options?.map(({ label }) => label)).toEqual(["Inspection only"]);
+      for (const route of ["whole", "review"] as const) expect(routeQuestion(leftRouting(route, "stop"), "inspection-alone"), route).toBeNull();
+      // The Owl Chain's skeleton, named or not, offers what it offered before.
+      expect(routeQuestion(leftRouting("whole", "stop"), "rounds-then-inspection")).toEqual(routeQuestion(leftRouting("whole", "stop")));
+      // The batch at a frame writes the question the skeleton offers.
+      const framed = (skeleton: "rounds-then-inspection" | "inspection-alone"): string[] => (readDecisionRecord(batchAtFrame(HEAD, "", leftRouting("inspection", "stop"), skeleton) ?? "").questions[0]?.options ?? []).map(({ label }) => label);
+      expect(framed("rounds-then-inspection")).toEqual(["Whole Owl Chain", "Inspection only", "Review only"]);
+      expect(framed("inspection-alone")).toEqual(["Inspection only"]);
+    });
+
     it("offers for each route the orchestrator judges, under each destination, the routes the form offers there that keep the records and the judged route besides, each in its judged words, with the judged route as its default (scenario 3)", () => {
       const WHOLE = { label: "Whole Owl Chain", implies: HINTS.whole };
       const ALONE = { label: "Inspection only", implies: HINTS.inspection };

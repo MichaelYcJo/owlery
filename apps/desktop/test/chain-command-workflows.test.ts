@@ -46,7 +46,7 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     writeFileSync(file, read(file).replace('"rounds-then-inspection"', '"rounds-alone"'));
     const prompt = round.prompt ?? "";
     writeFileSync(prompt, "stale\n");
-    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is rounds-then-inspection.\n` });
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.\n` });
     expect(read(prompt)).toBe("stale\n");
   });
 
@@ -249,6 +249,32 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: "The work item's commit holds agentory/inspectors/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.\n" });
   });
 
+  it("refuses `gate`, `owed` at the inspection and `inspect` with the workflow's own sentence, writing nothing, where the head's workflow does not read, and refuses all three beside no role bundle: the steps that run under an inspector module read the workflow once, before the module is looked at", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const keyed = (name: string): void => write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: name }));
+    keyed("gone");
+    commitAll(on.repo, "chore: name a workflow with no file");
+    const noFile = { code: 1, out: "", err: "The workflow gone that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/gone.json.\n" };
+    expect(await on.run(["gate"])).toEqual(noFile);
+    expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
+    // The commit that names it is dropped, so the round it would owe is not.
+    git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    const given = givenInspection(read(inspection.prompt));
+    keyed("gone");
+    const named = commitAll(on.repo, "chore: name a workflow with no file after the gate");
+    expect(await on.run(["owed"])).toEqual(noFile);
+    const inspect = (): Promise<{ code: number; out: string; err: string }> => on.run(["inspect", on.answer("inspection-1.md", runSection({ ...given, target: `${named} against main` })), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await inspect()).toEqual(noFile);
+    expect(existsSync(join(on.repo, DIRECTORY, "inspection.md"))).toBe(false);
+    const noBundle = { code: 1, out: "", err: "The chain command stands beside no role bundle, so it has no rules to hand the role.\n" };
+    for (const args of [["gate"], ["owed"], ["inspect", on.answer("inspection-2.md", "x\n"), "--inspected-by", "agent-inspector", "--model", "owl-large"]]) expect(await on.run(args, {}, "", on.repo, null)).toEqual(noBundle);
+  });
+
   it("writes no verdict, with the sentence of the choice's refusal, where the routing of the inspected commit names a workflow by no name, as a commit of the work item's records after `owed` handed the inspection can make it (acceptance row 5 of #347, H6)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
@@ -260,8 +286,9 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     write(on.repo, `${DIRECTORY}/routing.md`, read(routingFile).replace("| Branch |", "| Workflow | Mine |\n| Branch |"));
     const renamed = commitAll(on.repo, "docs: name the work item's workflow");
     const answer = runSection({ ...givenInspection(read(inspection.prompt)), target: `${renamed} against main` });
-    const why = `its verdict names the workflow the inspected commit chooses, and the row \`Workflow\` of ${DIRECTORY}/routing.md does not read: \`Mine\` is no workflow's name. It holds one workflow's name, lower-case letters and digits in parts joined by single hyphens, as \`owl-chain\` or the name of a file of agentory/workflows/`;
-    expect(await on.run(["inspect", on.answer("inspection-1.md", answer), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ code: 1, out: "", err: `${stoppedSays("inspection", 1, why)}\n` });
+    // The step is read under the skeleton of the workflow the head chooses, so the choice's refusal comes before the step is read, as at `owed`.
+    const says = `The row \`Workflow\` of ${DIRECTORY}/routing.md does not read: \`Mine\` is no workflow's name. It holds one workflow's name, lower-case letters and digits in parts joined by single hyphens, as \`owl-chain\` or the name of a file of agentory/workflows/.`;
+    expect(await on.run(["inspect", on.answer("inspection-1.md", answer), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ code: 1, out: "", err: `${says}\n` });
     expect([head(on.repo), existsSync(join(on.repo, DIRECTORY, "inspection.md"))]).toEqual([renamed, false]);
   });
 

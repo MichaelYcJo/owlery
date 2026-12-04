@@ -19,6 +19,7 @@ import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects
 import { mergesAfter, owingRound } from "../round-commits";
 import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
+import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
 import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, frameFoot, roundFile, roundNumber } from "./record-names";
@@ -187,7 +188,8 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * verdict, where it reads `undecided`, is owed its ruling (`Standing.unruled`,
  * read from the subjects of the branch's own commits since it last shared a
  * commit with the base), the questions the record of decisions carries to the
- * person, and the
+ * person, the chains of the last round's open findings at their third
+ * finding (`Standing.atThird`), and the
  * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
  * commit holds it (`routing-declaration.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
@@ -358,6 +360,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     unconverged: convergedOf(decisions?.decisions ?? [], false),
     // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
+    atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, last.findings.filter(({ close }) => close === null).map(({ number }) => number), from(directory))),
     unruled,
     carried: carriedOf(decisions?.decisions ?? []),
     built,
