@@ -88,6 +88,7 @@ export interface ChainRunUses {
   launchReads: ChainStageSubject["launchReads"];
   skeletonAt: ChainStageSubject["skeletonAt"];
   inspectorUnchanged: ChainStageSubject["inspectorUnchanged"];
+  inspectorAccepted: ChainStageSubject["inspectorAccepted"];
   chainCommit: ChainStageSubject["chainCommit"];
   placeOf: ChainStageSubject["placeOf"];
   turnOf: ChainStageSubject["turnOf"];
@@ -119,6 +120,7 @@ export class ChainRunSubject {
   private readonly launchReads: ChainRunUses["launchReads"];
   private readonly skeletonAt: ChainRunUses["skeletonAt"];
   private readonly inspectorUnchanged: ChainRunUses["inspectorUnchanged"];
+  private readonly inspectorAccepted: ChainRunUses["inspectorAccepted"];
   private readonly chainCommit: ChainRunUses["chainCommit"];
   private readonly placeOf: ChainRunUses["placeOf"];
   private readonly turnOf: ChainRunUses["turnOf"];
@@ -148,6 +150,7 @@ export class ChainRunSubject {
     this.launchReads = uses.launchReads;
     this.skeletonAt = uses.skeletonAt;
     this.inspectorUnchanged = uses.inspectorUnchanged;
+    this.inspectorAccepted = uses.inspectorAccepted;
     this.chainCommit = uses.chainCommit;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
@@ -305,7 +308,8 @@ export class ChainRunSubject {
         const directory = await this.chainDirectory(held);
         const head = stands !== null && declared ? stands.head : await worktreeHead(worktree);
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
-        const base = await this.chainBase(held.item, directory, head, baseReads(held.item, stands));
+        const reads = baseReads(held.item, stands);
+        const base = await this.chainBase(held.item, directory, head, reads);
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
         // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
@@ -313,6 +317,8 @@ export class ChainRunSubject {
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
         // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
+        // No step starts under an inspector module the base's list of accepted inspectors leaves out, or under a list that does not read; the rests `reviewed`, `framed` and `unplanned` start nothing, and `cleared` is stopped even where it opens no pull request (acceptance row 10 of #352).
+        if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await this.inspectorAccepted(worktree, directory, standing.head, base, reads);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request.

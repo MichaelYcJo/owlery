@@ -45,7 +45,7 @@ import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
-import { type CommandContext, type Here, Refusal, USAGE, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
+import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
 
 /** The option of `owed` and `fix-pass` that passes the ceiling's stop of one round, once the person has said to go on: its value is the number of the round whose record the stop stands on. */
@@ -236,7 +236,11 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * and hands no stage: the crafter's build runs in the daemon's chain alone.
  * Where the step is the inspection and the branch changed the inspector
  * module the work item's workflow names, it refuses with the paths it
- * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Once the
+ * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Where
+ * the step hands a stage or is `cleared`, and the base's list of accepted
+ * inspectors leaves out the module the work item's workflow names, or does
+ * not read, it refuses with the list's sentence and writes nothing
+ * (`chain-command-here.ts#acceptedHere`). Once the
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
@@ -271,16 +275,23 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") {
+    // The base's list of accepted inspectors is read before the prompt is composed, so a list that refuses leaves no prompt behind.
+    await acceptedHere(at, base);
     const prompt = await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow), workflow.skeleton);
     // `route` reads the answer against the stages this prompt listed, so a range changed in Settings meanwhile moves no choice.
     writeWholeFile(join(stageFolder(context, workItem), ROUTE_OPEN_FILE), JSON.stringify(prompt.open));
     return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", prompt, (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   }
-  if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
+  if (step.is === "cleared") {
+    // The opening of the pull request is a step after the inspection, which the base's list refuses as it refuses a stage (acceptance row 10 of #352).
+    await acceptedHere(at, base);
+    return none({ step: "cleared", round: step.round, commit: step.at });
+  }
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
-  // The work item's choice of models is read before a prompt is written, so a row that does not read leaves no prompt behind.
+  // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
+  await acceptedHere(at, base);
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
   if (step.is === "inspection") await inspectorHere(at, base, workflow);
@@ -456,7 +467,9 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * printed after the sentence, which names both runs where there were two,
  * and commits nothing. Before the turn it reads the work item's workflow
  * and its inspector module at the head, and refuses, with nothing run, where
- * either does not read and where the branch changed the module
+ * the base's list of accepted inspectors leaves the module out or does not
+ * read (`chain-command-here.ts#acceptedHere`), where the workflow or the
+ * module does not read and where the branch changed the module
  * (`chain-command-here.ts#inspectorHere`).
  */
 export async function gate(context: CommandContext, args: readonly string[]): Promise<object> {
@@ -466,6 +479,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   const standing = await standingHere(at, base);
   const owedNow = await owedHere(context, at, standing);
   const step = owes(owedNow.step, "gate", "gate");
+  await acceptedHere(at, base);
   await inspectorHere(at, base, owedNow.workflow);
   const place = placeOf(at);
   const { check } = step;
@@ -533,7 +547,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   return { run, failure, output: end.output, notes: noted, again };
 }
 
-/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
+/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
 export async function inspect(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--inspected-by", "--model"]);
   const answer = answerOf(context, positional[0], "inspect");
@@ -547,6 +561,7 @@ export async function inspect(context: CommandContext, args: readonly string[]):
   const owedNow = await owedHere(context, at, standing);
   const step = owes(owedNow.step, "inspection", "inspect");
   await inspectorHere(at, base, owedNow.workflow);
+  await acceptedHere(at, base);
   try {
     const place = placeOf(at);
     const { target } = await inspectionStage(place, standing, step, base);
@@ -570,7 +585,12 @@ export async function inspect(context: CommandContext, args: readonly string[]):
  * so it says that the stages ran outside the daemon. It refuses, naming each
  * file, and writes no file where the text leaves a file under the work
  * item's `screenshots/` at the head without its link
- * (`shot-links.ts#refuseUnlinked`).
+ * (`shot-links.ts#refuseUnlinked`). The body opens the pull request, a step
+ * after the inspection, so it also refuses with the list's sentence, and
+ * writes no file, where the list of accepted inspectors the base holds, read
+ * at the base `owed` reads (`chain-command-here.ts#baseHere`), leaves out the
+ * module the work item's workflow names, or does not read
+ * (`chain-command-here.ts#acceptedHere`).
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -581,6 +601,7 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
   } catch (error) {
     throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}, so the body has no inspection to carry.`);
   }
+  await acceptedHere(at, await baseHere(context, at, undefined));
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
   const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
   try {

@@ -9,7 +9,10 @@
 // the skeleton `inspection-alone`, whose order runs no review round and
 // refuses a routing that names one; and the inspection and the broad
 // gate under the inspector module the workflow names, a repository's own
-// among them (`src/daemon/daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`).
+// among them (`src/daemon/daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`);
+// and each step stopped where the list of accepted inspectors on the base
+// leaves that module out or does not read
+// (`src/daemon/daemon-chain-stage.ts#ChainStageSubject.inspectorAccepted`).
 // Every session runs on the fake adapter, on a temporary repository, the
 // gate's command is a stand-in, and no case starts an agent.
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +22,8 @@ import { type FakeAdapter, fakeAdapter } from "../src/daemon/adapters/fake";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { routeRows } from "../src/daemon/routing-declaration";
 import { moduleChangedSays } from "../src/daemon/inspector-repository";
+import { ACCEPTED_KEY, refusalSays } from "../src/daemon/accepted-inspectors";
+import { reviewedSays } from "../src/daemon/chain/says";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -635,6 +640,93 @@ describe("a work item's chain under a repository's own inspector module", { time
     commitAll(a.worktree, "chore: run the work item under the module n");
     await again(c, a.id, "rested");
     expect([inspected(adapter).at(-1), namedLines(a.worktree)]).toEqual([underModule("n", "haiku"), "\nworkflow: mine\ninspector: n\n"]);
+  });
+
+  it("stops each step of a work item whose module the base's list of accepted inspectors leaves out before any session starts, and none of the rests `reviewed`, `framed` and `unplanned`, with the sentence that names the file, the key, the module and the base; a commit of the branch that adds the module lifts nothing, a commit of the base that adds it lets the next step run, and a commit of the base made while a step runs leaves that step running and stops the next (acceptance rows 3, 7 and 10 of #352, H2 and H5)", async () => {
+    let duringRound: (() => void) | null = null;
+    const adapter = roles({
+      proofer: (given) => {
+        duringRound?.();
+        duringRound = null;
+        return clean(given);
+      },
+    }) as FakeAdapter;
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    const main = onMain(made.repo, [a.worktree], { m: MODULE_M }, { mine: "m" }, { [ACCEPTED_KEY]: ["owl-chain"] });
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine");
+    const listOn = (folder: string, names: string[], subject: string): void => {
+      const file = join(folder, "agentory", "config.json");
+      writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), [ACCEPTED_KEY]: names }, null, 2)}\n`);
+      commitAll(folder, subject);
+    };
+    const refused = (names: string[]): string | null => refusalSays({ is: "listed", names }, "m", `${main} at ${git(made.repo, "rev-parse", "--short=7", main).trim()}`);
+
+    expect([(await again(c, a.id, "stopped")).says, adapter.starts.length]).toEqual([refused(["owl-chain"]), 0]);
+    listOn(a.worktree, ["owl-chain", "m"], "chore: accept m on the branch");
+    expect([(await again(c, a.id, "stopped")).says, adapter.starts.length]).toEqual([refused(["owl-chain"]), 0]);
+    listOn(made.repo, ["owl-chain", "m"], "chore: accept m on the base");
+    duringRound = () => listOn(made.repo, ["owl-chain"], "chore: leave m out on the base while the round runs");
+    const afterRound = await again(c, a.id, "stopped");
+    expect([afterRound.says, afterRound.stages.at(-1)?.kind, afterRound.stages.at(-1)?.state, adapter.starts.map(({ role }) => role?.role)]).toEqual([refused(["owl-chain"]), "round", "finished", ["proofer"]]);
+    // A rest starts nothing, so the list stops none: the route that takes no inspection rests on the round's review under the same list.
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, { route: "review", destination: "stop", answered: TODAY }, "mine"));
+    commitAll(a.worktree, "chore: take the route that takes no inspection");
+    expect((await again(c, a.id, "rested")).says).toBe(reviewedSays(1));
+  });
+
+  it("stops the step `cleared` before the pull request opens where a commit of the base made while the inspection runs leaves the work item's module out, with the sentence that names the file, the key, the module and the base (acceptance row 10 of #352, H5)", async () => {
+    let duringInspection: (() => void) | null = null;
+    const adapter = roles({
+      proofer: clean,
+      inspector: (given) => {
+        duringInspection?.();
+        duringInspection = null;
+        return runSection(given, "cleared", given.owed);
+      },
+    }) as FakeAdapter;
+    const { c, made, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    const main = onMain(made.repo, [a.worktree], { m: MODULE_M }, { mine: "m" }, { [ACCEPTED_KEY]: ["owl-chain", "m"] });
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, { route: "whole", destination: "pull-request", answered: TODAY }, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine to a pull request");
+    duringInspection = () => {
+      const file = join(made.repo, "agentory", "config.json");
+      writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), [ACCEPTED_KEY]: ["owl-chain"] }, null, 2)}\n`);
+      commitAll(made.repo, "chore: leave m out on the base while the inspection runs");
+    };
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    const ended = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
+    });
+    const at = `${main} at ${git(made.repo, "rev-parse", "--short=7", main).trim()}`;
+    expect([ended.state, ended.says, ended.stages.at(-1)?.kind, ended.stages.at(-1)?.state]).toEqual(["stopped", refusalSays({ is: "listed", names: ["owl-chain"] }, "m", at), "inspection", "finished"]);
+    expect(gh.calls().filter(([, call]) => call === "create")).toEqual([]);
+  });
+
+  it("stops the first step of a work item that runs the Owl Chain where the base's list names another module alone, and of a work item of a repository whose list on the base does not read, naming why, with no session started; and stops a work item whose choice of a workflow does not read with the choice's own sentence where a list reads, as where none stands (acceptance rows 4 and 6 of #352, H5)", async () => {
+    const adapter = roles() as FakeAdapter;
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    const main = onMain(made.repo, [a.worktree], {}, {}, { [ACCEPTED_KEY]: ["m"] });
+    const at = (): string => `${main} at ${git(made.repo, "rev-parse", "--short=7", main).trim()}`;
+    expect((await again(c, a.id, "stopped")).says).toBe(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", at()));
+    const { [ACCEPTED_KEY]: _listed, ...config } = JSON.parse(readFileSync(join(made.repo, "agentory", "config.json"), "utf8")) as Record<string, unknown>;
+    write(made.repo, "agentory/config.json", "{ \"Broad gate\": \"true\",\n");
+    commitAll(made.repo, "chore: a config.json that does not parse");
+    expect((await again(c, a.id, "stopped")).says).toBe(`The list of accepted inspectors does not read as ${at()} holds it: \`agentory/config.json\` does not parse as JSON, so \`Accepted inspectors\` cannot be read. Owlery starts no stage of this repository's work items until the list on the base reads.`);
+    write(made.repo, "agentory/config.json", JSON.stringify({ ...config, [ACCEPTED_KEY]: ["owl-chain"] }));
+    commitAll(made.repo, "chore: a list that accepts the Owl Chain");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "Mine"));
+    commitAll(a.worktree, "chore: name the work item's workflow by no workflow's name");
+    const listed = (await again(c, a.id, "stopped")).says;
+    write(made.repo, "agentory/config.json", JSON.stringify(config));
+    commitAll(made.repo, "chore: take the list away");
+    expect([listed, adapter.starts]).toEqual([(await again(c, a.id, "stopped")).says, []]);
+    expect(listed).toContain("`Mine` is no workflow's name");
   });
 
   it("keeps what an inspection was launched with while a commit names another module, and reads the module again at the head an inspection the daemon's end cut starts again at (acceptance row 12 of #348)", async () => {

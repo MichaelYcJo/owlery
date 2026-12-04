@@ -4,7 +4,9 @@
 // each stage handed from the workflow the head's key `Workflow` names, the
 // Owl Chain's or the repository's own, the inspection and the broad gate
 // under the inspector module that workflow names, the models in force, and
-// the workflow's and the module's names on the verdict block. Each case calls
+// the workflow's and the module's names on the verdict block, and the
+// refusal of a step where the list of accepted inspectors on the base leaves
+// that module out or does not read. Each case calls
 // the subcommands in a temporary repository, in the case's own process, and
 // reads the commits they made. No case starts an agent or reaches a remote.
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
@@ -15,6 +17,7 @@ import { TEMPLATE_SAYS } from "../src/daemon/adapters/claude-roles";
 import { moduleChangedSays } from "../src/daemon/inspector-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { workItemInspection } from "../src/daemon/inspection-state";
+import { ACCEPTED_KEY, refusalSays } from "../src/daemon/accepted-inspectors";
 import { clean, givenRound, givenInspection, proofs, runSection } from "./chain-roles";
 import { VERSION, commitAll, head, write } from "./chain-work-item";
 import { BRANCH, BUNDLE, MODULE_M, bundleCopy, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
@@ -247,6 +250,80 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     write(on.repo, "agentory/inspectors/owl-chain.json", "{}\n");
     commitAll(on.repo, "chore: commit a module file of the Owl Chain's name");
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: "The work item's commit holds agentory/inspectors/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.\n" });
+  });
+
+  it("refuses `owed` at a stage it hands and at `cleared`, `gate`, `inspect` and `body`, writing nothing, where the list of accepted inspectors on the base leaves out the module the work item's workflow names, naming the file, the key, the module and the base; a commit of the branch that adds the module does not lift it, and a commit of the base that adds it does, from the next step (acceptance rows 2, 3, 7 and 10 of #352, H2 and H5)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    moduleOnMain(on, { [ACCEPTED_KEY]: ["owl-chain"] });
+    /** Writes the list into `config.json` on the branch the repository stands on, and gives the commit. */
+    const listed = (names: string[], subject: string): string => {
+      write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), [ACCEPTED_KEY]: names }));
+      return commitAll(on.repo, subject);
+    };
+    const onMain = (names: string[]): string => {
+      git(on.repo, "checkout", "--quiet", "main");
+      const commit = listed(names, "chore: the list of accepted inspectors on the base");
+      git(on.repo, "checkout", "--quiet", BRANCH);
+      return commit;
+    };
+    const refused = (names: string[]) => ({ code: 1, out: "", err: `${String(refusalSays({ is: "listed", names }, "m", `main at ${git(on.repo, "rev-parse", "--short=7", "main").trim()}`))}\n` });
+    await on.said(["start"]);
+    const stages = join(on.runDir, "chain", "1795388700-greet");
+    expect(await on.run(["owed"])).toEqual(refused(["owl-chain"]));
+    expect(existsSync(stages) ? readdirSync(stages) : []).toEqual([]);
+    listed(["owl-chain", "m"], "chore: accept m on the branch");
+    expect(await on.run(["owed"])).toEqual(refused(["owl-chain"]));
+    onMain(["owl-chain", "m"]);
+    const round = await on.said(["owed"]);
+    expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer" });
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    onMain(["owl-chain"]);
+    expect(await on.run(["gate"])).toEqual(refused(["owl-chain"]));
+    expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
+    onMain(["m"]);
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    onMain([]);
+    expect(await on.run(["owed"])).toEqual(refused([]));
+    const answer = on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt))));
+    expect(await on.run(["inspect", answer, "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual(refused([]));
+    expect(existsSync(join(on.repo, DIRECTORY, "inspection.md"))).toBe(false);
+    // The opening of the pull request is a step after the inspection: once the base leaves the module out, `owed` refuses at `cleared` and `body` writes no body.
+    onMain(["m"]);
+    await on.said(["inspect", answer, "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared" });
+    onMain(["owl-chain"]);
+    expect(await on.run(["owed"])).toEqual(refused(["owl-chain"]));
+    expect(await on.run(["body"])).toEqual(refused(["owl-chain"]));
+    expect(existsSync(join(stages, "pull-request-body.md"))).toBe(false);
+  });
+
+  it("refuses `owed` at the judgment of the route of a work item that runs the Owl Chain where the base's list names another module alone, and of every work item where the base's list does not read, naming why; and hands the judgment where the base holds no list (acceptance rows 1, 4 and 6 of #352, H5)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
+    const onMain = (text: string): string => {
+      git(on.repo, "checkout", "--quiet", "main");
+      write(on.repo, "agentory/config.json", text);
+      commitAll(on.repo, "chore: the list of accepted inspectors on the base");
+      git(on.repo, "checkout", "--quiet", BRANCH);
+      return `main at ${git(on.repo, "rev-parse", "--short=7", "main").trim()}`;
+    };
+    const config = JSON.parse(read(join(on.repo, "agentory/config.json"))) as object;
+    await on.said(["start"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "route", agent: "owlery:orchestrator" });
+    let at = onMain(JSON.stringify({ ...config, [ACCEPTED_KEY]: ["m"] }));
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `${String(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", at))}\n` });
+    at = onMain(JSON.stringify({ ...config, [ACCEPTED_KEY]: ["m", 1] }));
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The list of accepted inspectors does not read as ${at} holds it: \`Accepted inspectors\` of \`agentory/config.json\` holds a JSON number among its members, and each member is a module's name. Owlery starts no stage of this repository's work items until the list on the base reads.\n` });
+    onMain(JSON.stringify(config));
+    expect(await on.said(["owed"])).toMatchObject({ step: "route", agent: "owlery:orchestrator" });
+    // A choice of a workflow that does not read is refused with the choice's own sentence where a list reads, as where none stands.
+    onMain(JSON.stringify({ ...config, [ACCEPTED_KEY]: ["owl-chain"] }));
+    write(on.repo, `${DIRECTORY}/routing.md`, read(join(on.repo, DIRECTORY, "routing.md")).replace("| Branch |", "| Workflow | Mine |\n| Branch |"));
+    commitAll(on.repo, "docs: name the work item's workflow by no workflow's name");
+    const listed = await on.run(["owed"]);
+    onMain(JSON.stringify(config));
+    expect(listed).toEqual(await on.run(["owed"]));
+    expect([listed.code, listed.err]).toEqual([1, expect.stringContaining("`Mine` is no workflow's name") as unknown]);
   });
 
   it("refuses `gate`, `owed` at the inspection and `inspect` with the workflow's own sentence, writing nothing, where the head's workflow does not read, and refuses all three beside no role bundle: the steps that run under an inspector module read the workflow once, before the module is looked at", async () => {
