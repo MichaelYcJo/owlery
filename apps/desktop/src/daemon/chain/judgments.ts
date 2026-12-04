@@ -33,8 +33,10 @@ export const ORCHESTRATOR: RoleStage = { role: "orchestrator", stage: "judgment"
 /**
  * The prompt of the judgment of convergence after a round: the round, the
  * work item's worktree, the work item's directory, the path of every round
- * record, the path of the record of decisions where one stands, and the
- * form of the answer.
+ * record, the path of the record of decisions where one stands, that Owlery
+ * counted the chains of findings and that no open finding of the round is at
+ * a chain's third finding, since the order asks the judgment only then
+ * (`step.ts#gateBefore`), and the form of the answer.
  */
 export function convergencePrompt(given: { round: number; worktree: string; directory: string; rounds: readonly number[]; decisions: boolean }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -45,14 +47,14 @@ export function convergencePrompt(given: { round: number; worktree: string; dire
     `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Judge from the records whether the review rounds are converging. Your answer holds one \`iadd\` block, written so:`,
+    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' \`reopens:\` and \`recurs:\` lines make, and no open finding of round ${String(given.round)} stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one \`iadd\` block, written so:`,
     "",
     "```iadd",
     "converging: <yes or no>",
     "grounds: <why, on one line>",
     "```",
     "",
-    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
+    "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by the settlement of the round's open findings, where Owlery sends each open `should` to a follow-up issue and you fix, reject or carry each other to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -522,7 +524,7 @@ export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decide
   });
 }
 
-/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. */
+/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. Owlery's own decision at a chain's third finding writes the sentence of a `no` too (`daemon-chain-run.ts#ChainRunSubject.recordUnconverged`). */
 export function convergenceDecided(round: number, converging: boolean): string {
   return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the orchestrator settles its open findings.`;
 }
