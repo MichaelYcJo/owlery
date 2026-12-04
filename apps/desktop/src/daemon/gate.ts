@@ -1,4 +1,5 @@
-// The broad gate's run: one command of a repository's, started as a check on
+// A gate's run: the command of one check of the work item's inspector
+// module, the broad gate or another, started as a check on
 // another machine starts it, with what it printed kept and its process group
 // ended at a stop. The command of `Tests reading paths` that lists the test
 // files reading given paths runs the same way, bounded in time
@@ -16,19 +17,19 @@ import { join } from "node:path";
 import { shellQuote, withoutPaneVariables } from "./hooks";
 import { terminalEnv } from "./pty";
 
-/** How long a broad gate's command may run, from its start, before the daemon ends it, where the options name no time. */
+/** How long a check's command may run, from its start, before the daemon ends it, where the options name no time. */
 export const GATE_LIMIT_MS = 60 * 60_000;
 
 /** How many of the last characters a command printed the daemon keeps, on its two streams together, in a string's characters: the bound of a pane's kept output. */
 export const GATE_OUTPUT_CHARS = 262_144;
 
-/** The folder of the daemon's run folder that holds what each work item's newest broad gate printed, in `<work item's id>.txt`. */
+/** The folder of the daemon's run folder that holds what each work item's newest gate's check printed, in `<work item's id>.txt`. */
 export const GATE_OUTPUT_FOLDER = "gate-output";
 
-/** The variable that names to a broad gate's command the file it may leave its notes in, which a run that passes places above its run block (`inspection-records.ts#gateText`). */
+/** The variable that names to a check's command the file it may leave its notes in, which a run that passes places above its run block (`inspection-records.ts#gateText`). */
 export const GATE_NOTES_VARIABLE = "OWLERY_GATE_NOTES";
 
-/** The file one run of a broad gate's command may leave its notes in. */
+/** The file one run of a check's command may leave its notes in. */
 export interface GateNotes {
   /** The file's path, which no file holds when the run starts. */
   file: string;
@@ -68,7 +69,7 @@ export function gateNotes(): GateNotes {
       try {
         rmSync(folder, { recursive: true, force: true });
       } catch (error) {
-        console.error(`the folder of a broad gate's notes, ${folder}, was not removed: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`the folder of a check's notes, ${folder}, was not removed: ${error instanceof Error ? error.message : String(error)}`);
       }
     },
   };
@@ -100,7 +101,7 @@ export function loginPath(env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<s
 }
 
 /**
- * The environment a broad gate's command runs with: a terminal pane's
+ * The environment a check's command runs with: a terminal pane's
  * (`pty.ts#terminalEnv`), without the two variables that say a terminal
  * stands, without the variables of the pane the chain command was run in
  * (`hooks.ts#PANE_VARIABLES`), and with `path` as its `PATH`. Where `path` is

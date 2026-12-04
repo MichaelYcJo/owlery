@@ -44,6 +44,7 @@
 // agent's definition (`writeDefinitionModels`).
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
+import { BROAD_GATE } from "../shared/protocol-chain";
 import { type RoleStage, type PairKey, pairKey } from "../shared/protocol-roles";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { CHECK_NAME } from "./record-blocks";
@@ -107,7 +108,7 @@ export interface Workflow {
 }
 
 /** The check of the repository's broad gate (`gate.ts`), which every inspector module names once and the Owl Chain's names alone. A run of it is a block of `trail/gate.md` with no `check:` line, which the pull request check reads. */
-export const BROAD_GATE_CHECK: Check = { name: "broad gate", command: { config: BROAD_GATE_NAME } };
+export const BROAD_GATE_CHECK: Check = { name: BROAD_GATE, command: { config: BROAD_GATE_NAME } };
 
 /** The refusal of a workflow, whose message is the whole sentence that names the file and the key, or the choice, that does not read. */
 export class WorkflowRefusal extends Error {}

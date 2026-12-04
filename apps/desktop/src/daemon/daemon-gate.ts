@@ -249,12 +249,12 @@ export class GateSubject {
       }
       // A check takes its turn under its `config` name in the place of a broad gate, so a check of another work item that runs the same command waits for it.
       const asked = this.machine.turnGiver().ask({ folder: worktree, name: owed.check.command.config, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
-      const listed: ChainStage | undefined = asked.waits ? { kind: "gate", round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: { command: cutText(owed.command), exitCode: null, output: false, waits: true } } : undefined;
+      const listed: ChainStage | undefined = asked.waits ? { kind: "gate", round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: { command: cutText(owed.command), check, exitCode: null, output: false, waits: true } } : undefined;
       if (listed !== undefined) this.chainStart.chainSet(item.id, { ...before, says: withGateInput(earlier === null ? gateWaitsSays(check) : gateAgainSays(check), unread, check), stages: [...before.stages, listed].slice(-CHAIN_STAGES_KEPT) });
       /** Fails the stage that waited, which no command ran for, with why. */
       const unstarted = (failure: string): void => {
         const chain = this.store.workItem(item.id)?.item.chain;
-        if (chain && listed !== undefined) this.chainStart.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? { ...listed, state: "failed", failure, endedAt: now(), gate: { command: cutText(owed.command), exitCode: null, output: false } } : stage)) });
+        if (chain && listed !== undefined) this.chainStart.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === listed ? { ...listed, state: "failed", failure, endedAt: now(), gate: { command: cutText(owed.command), check, exitCode: null, output: false } } : stage)) });
       };
       // Read through a call, since a stop sets it while the gate waits.
       const stopped = (): boolean => gate.stopped !== null;
@@ -283,7 +283,7 @@ export class GateSubject {
       const memory = watchMemory(started.pid);
       gate.process = started;
       gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs ?? GATE_LIMIT_MS);
-      const run: GateRun = { command: cutText(command), exitCode: null, output: false };
+      const run: GateRun = { command: cutText(command), check, exitCode: null, output: false };
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.

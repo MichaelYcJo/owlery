@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
-import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
 import { untilGone } from "./built-app";
 import { clean, fixes, gateRecord, noted, roles } from "./chain-roles";
 import { client, heldGit, standing, stageWorld } from "./chain-run";
@@ -33,8 +33,11 @@ const settledWork = world(() => stageWorld("settled"));
 // Each gate is a stand-in command the case names, never a repository's own check.
 describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
   const ended = (round: number, headlessId: number | null | undefined): ChainStage => ({ kind: "round", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: headlessId ?? null, refusals: 0, gate: null });
-  /** The stage of a broad gate after round 1: one whose command, `true`, passed, with what a case names of another. */
-  const gateStage = (more: Partial<ChainStage> = {}): ChainStage => ({ kind: "gate", round: 1, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: { command: "true", exitCode: 0, output: false }, ...more });
+  /** The stage of a broad gate after round 1: one whose command, `true`, passed, with what a case names of another. Its run names its check, the broad gate where the case names none (H6 of #768). */
+  const gateStage = (more: Partial<ChainStage> = {}): ChainStage => {
+    const stage: ChainStage = { kind: "gate", round: 1, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: null, refusals: 0, gate: { command: "true", exitCode: 0, output: false }, ...more };
+    return stage.gate === null ? stage : { ...stage, gate: { check: BROAD_GATE, ...stage.gate } };
+  };
   const GATE_PATH = `${DIRECTORY}/trail/gate.md`;
   const GATE_COMMIT = { subject: "chore: record the broad gate's run", body: TRAILER, paths: [GATE_PATH] };
   const INSPECTION_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [`${DIRECTORY}/inspection.md`] };
@@ -666,14 +669,14 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       const merged = head(a.worktree);
       const failed = await again(c, a.id, "stopped");
       expect(failed.says).toBe("The check lint failed: the command exited with code 3.");
-      expect(failed.stages.at(-1)).toEqual(gateStage({ round: 1, state: "failed", failure: "the command exited with code 3", gate: { command: LINTS, exitCode: 3, output: true } }));
+      expect(failed.stages.at(-1)).toEqual(gateStage({ round: 1, state: "failed", failure: "the command exited with code 3", gate: { command: LINTS, check: "lint", exitCode: 3, output: true } }));
       expect(await output(c, a.id, 2)).toEqual({ text: "lint ran\n", cut: false });
       expect([head(a.worktree), existsSync(join(a.worktree, GATE_PATH))]).toEqual([merged, false]);
 
       writeFileSync(join(out, `${basename(a.worktree)}.lint`), "");
       const rested = await again(c, a.id, "rested");
       expect(kinds(rested)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-      expect(rested.stages.slice(2, 4).map(({ gate }) => gate?.command)).toEqual([LINTS, "true"]);
+      expect(rested.stages.slice(2, 4).map(({ gate }) => [gate?.command, gate?.check])).toEqual([[LINTS, "lint"], ["true", BROAD_GATE]]);
       const [linted, gated] = git(a.worktree, "log", "--format=%H", `${merged}..HEAD`, "--", GATE_PATH).trim().split("\n").reverse();
       expect(runsOf(a.worktree)).toEqual([[merged, "lint"], [linted, null]]);
       expect(git(a.worktree, "log", "-1", "--format=%s", gated ?? "")).toBe("chore: record the broad gate's run\n");
