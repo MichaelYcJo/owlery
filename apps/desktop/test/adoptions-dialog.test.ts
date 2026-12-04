@@ -80,15 +80,17 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     expect(shape.codeFonts.length).toBe(1);
     expect(shape.codeFonts[0]).not.toBe(shape.ink);
   };
-  /** The same in the plan: its words between backticks and each path in the face its lines are in. */
+  /** The same in the plan: its words between backticks and each path in the face its lines are in, each path read whole. */
   const planShapedAsDesigned = async (): Promise<void> => {
-    const fonts = await value<{ pre: string; code: string[]; path: string[]; headCode: string[] }>(`(() => {
+    const fonts = await value<{ pre: string; code: string[]; path: string[]; wrapped: string[]; headCode: string[] }>(`(() => {
       const font = (element) => getComputedStyle(element).fontFamily;
-      return { pre: font(document.querySelector("#adoptions-plan-files pre")), code: [...document.querySelectorAll("#adoptions-plan code")].map(font), path: [...document.querySelectorAll("#adoptions-plan-files .path")].map(font), headCode: [...document.querySelectorAll("#adoptions-plan-head code")].map((code) => code.textContent) };
+      return { pre: font(document.querySelector("#adoptions-plan-files pre")), code: [...document.querySelectorAll("#adoptions-plan code")].map(font), path: [...document.querySelectorAll("#adoptions-plan-files .path")].map(font), wrapped: [...document.querySelectorAll("#adoptions-plan-files .path")].map((path) => getComputedStyle(path).whiteSpace), headCode: [...document.querySelectorAll("#adoptions-plan-head code")].map((code) => code.textContent) };
     })()`);
     expect(fonts.headCode).toEqual(["w"]);
     expect(fonts.code.length).toBeGreaterThan(1);
     for (const font of [...fonts.code, ...fonts.path]) expect(font).toBe(fonts.pre);
+    // A path is read whole, wrapped where it does not fit, and not cut with an ellipsis as the paths of the window's other lists are.
+    expect(fonts.wrapped).toEqual(Array(4).fill("normal"));
   };
   /** Opens the dialog from the repository's menu, and waits until it has read each copy's source. */
   const openDialog = async (): Promise<void> => {
