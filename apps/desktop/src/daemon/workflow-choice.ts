@@ -1,0 +1,153 @@
+// Which workflow a work item runs (docs/iadd.md, *Where a workflow is
+// stored, and how one is shared*): the one the row `Workflow` of its
+// `routing.md` names, otherwise the one the key `Workflow` of the records
+// root's `config.json` names, otherwise the Owl Chain. A name is a
+// repository's workflow's (`workflow-repository.ts#WORKFLOW_NAME`) or
+// `owl-chain`, which names the Owl Chain in either place. The row and the key
+// are read as the work item's commit holds them, and so is the workflow's
+// file, at the commit the step owed is read at (`workItemWorkflow`).
+//
+// A row or a key that does not read, a name whose file the commit does not
+// hold, a file the loader refuses, and a commit that holds the file of the
+// name `owl-chain` are each refused with a sentence that names the file and
+// the key, or the row, and no workflow is read in their place, as no stage
+// runs on a model nobody chose under a `Models` row that does not read. No
+// code of Owlery writes the row or the key. The chain command reads the
+// workflow through `workItemWorkflow`, and the daemon's parts through the
+// reader the daemon gives them (`workflowReader`). The verdict block names
+// the workflow the inspected commit chooses (`workflowChoiceAt`), and the
+// prompts of a round and of the inspection name the files of it the branch
+// changed (`workflowChanged`).
+import { relative, sep } from "node:path";
+import { ROOT } from "../shared/protocol-repository";
+import { fileAt, pathsSinceFork } from "./commit-reads";
+import { ROUTING_FILE } from "./decision-record";
+import { configFrom } from "./records-place";
+import { WORKFLOW_LABEL, routeRows } from "./routing-declaration";
+import { OWL_CHAIN, type Workflow, WorkflowRefusal, loadWorkflow } from "./workflow";
+import { WORKFLOW_NAME, heldAt, owlChainHeldSays, repositoryWorkflowOf, workflowFileOf, workflowFolderOf } from "./workflow-repository";
+
+/** The records root's `config.json`, from the repository's top. */
+const CONFIG_FILE = `${ROOT}/config.json`;
+
+/** What a name holds to, as a refusal of the row or the key says it. */
+const NAME_SAYS = `It holds one workflow's name, lower-case letters and digits in parts joined by single hyphens, as \`${OWL_CHAIN}\` or the name of a file of ${ROOT}/workflows/.`;
+
+/** A work item's choice of a workflow: the name, and where it was named, as a sentence names the place, or null where neither the row nor the key names one and the Owl Chain runs. */
+export interface WorkflowChoice {
+  name: string;
+  namedBy: string | null;
+}
+
+/**
+ * The workflow the values of a routing's `Workflow` rows and the text of the
+ * records root's `config.json` choose: the one row's value, otherwise the
+ * key's, otherwise `owl-chain`. `routingFile` is the routing's path from the
+ * repository's top, which a refusal names. A `config.json` that holds no JSON
+ * object holds no key. It throws a `workflow.ts#WorkflowRefusal` that names
+ * the routing and the row where the row is written twice or holds no name,
+ * and one that names `config.json` and the key where the key holds no
+ * string, an empty one, or no name.
+ */
+export function workflowChosen(rows: readonly string[], routingFile: string, configText: string | null): WorkflowChoice {
+  const row = `the row \`${WORKFLOW_LABEL}\` of ${routingFile}`;
+  const rowRefused = (part: string): WorkflowRefusal => new WorkflowRefusal(`The row \`${WORKFLOW_LABEL}\` of ${routingFile} does not read: ${part}. ${NAME_SAYS}`);
+  if (rows.length > 1) throw rowRefused("it is written twice");
+  const value = rows[0];
+  if (value !== undefined) {
+    if (value === "") throw rowRefused("it holds no name");
+    if (!WORKFLOW_NAME.test(value)) throw rowRefused(`\`${value}\` is no workflow's name`);
+    return { name: value, namedBy: row };
+  }
+  const config = configFrom(configText);
+  if (config === null || !(WORKFLOW_LABEL in config)) return { name: OWL_CHAIN, namedBy: null };
+  const keyRefused = (part: string): WorkflowRefusal => new WorkflowRefusal(`The key \`${WORKFLOW_LABEL}\` of ${CONFIG_FILE} does not read: ${part}. ${NAME_SAYS}`);
+  const key = config[WORKFLOW_LABEL];
+  if (typeof key !== "string") throw keyRefused(`it holds ${JSON.stringify(key)}, which is no string`);
+  if (key === "") throw keyRefused("it holds an empty string");
+  if (!WORKFLOW_NAME.test(key)) throw keyRefused(`${JSON.stringify(key)} is no workflow's name`);
+  return { name: key, namedBy: `the key \`${WORKFLOW_LABEL}\` of ${CONFIG_FILE}` };
+}
+
+/**
+ * The choice of the work item at `directory` of the worktree, with its row
+ * and the key read as the commit `commit` holds them (`workflowChosen`). A
+ * `directory` that is null holds no routing, and the key alone chooses. The
+ * choice is a name, whatever files the commit holds. It throws as
+ * `workflowChosen` throws, and git's words where git cannot read the commit.
+ */
+export async function workflowChoiceAt(worktree: string, directory: string | null, commit: string): Promise<WorkflowChoice> {
+  const routingFile = directory === null ? null : [...relative(worktree, directory).split(sep), ROUTING_FILE].join("/");
+  const [routingText, configText] = await Promise.all([routingFile === null ? null : fileAt(worktree, commit, routingFile), fileAt(worktree, commit, CONFIG_FILE)]);
+  return workflowChosen(routeRows(routingText ?? "")?.workflow ?? [], routingFile ?? "", configText);
+}
+
+/**
+ * The workflow the work item at `directory` of the worktree runs, with its
+ * row, its key and its files read as the commit `head` holds them, and the
+ * bundle at `bundleDir`: the Owl Chain's, read from the bundle, for the name
+ * `owl-chain`, and the repository's file otherwise. A `directory` that is
+ * null holds no routing, and the key alone chooses. It throws a
+ * `workflow.ts#WorkflowRefusal` with the sentence of a choice that does not
+ * read (`workflowChoiceAt`), of a commit that holds the file of `owl-chain`
+ * (`workflow-repository.ts#owlChainHeldSays`), of a name whose file the commit
+ * does not hold, and of the loader's refusal of a file, and git's words where
+ * git cannot read the commit.
+ */
+export async function workItemWorkflow(worktree: string, directory: string | null, head: string, bundleDir: string): Promise<Workflow> {
+  const choice = await workflowChoiceAt(worktree, directory, head);
+  const held = await heldAt(worktree, head, choice.name);
+  const owlChainHeld = owlChainHeldSays(held);
+  if (owlChainHeld !== null) throw new WorkflowRefusal(owlChainHeld);
+  if (choice.name === OWL_CHAIN) return loadWorkflow(bundleDir);
+  const workflow = repositoryWorkflowOf(choice.name, held, bundleDir);
+  if (workflow === null) throw new WorkflowRefusal(`The workflow ${choice.name} that ${choice.namedBy ?? "the work item"} names has no file: the work item's commit holds no ${workflowFileOf(choice.name)}.`);
+  return workflow;
+}
+
+/** The files of a work item's workflow that its branch changed: the workflow's name, and each path from the repository's top, in git's order. */
+export interface WorkflowChanged {
+  workflow: string;
+  paths: readonly string[];
+}
+
+/**
+ * What the branch changed of the workflow the work item at `directory` of the
+ * worktree chooses at the commit `head` (`workflowChoiceAt`): each path that
+ * is the workflow's file or stands under its folder and that differs between
+ * `head` and the commit it last shared with `base`, a name git reads as a
+ * commit (`commit-reads.ts#pathsSinceFork`). A path that a merge of the base
+ * alone brought is none of them, since the merge moves the commit the two
+ * last shared. Null where the workflow is `owl-chain`, where no such path
+ * differs, and where the choice does not read, since the stage's launch then
+ * stops with the choice's refusal. It throws git's words where git cannot
+ * read a commit.
+ */
+export async function workflowChanged(worktree: string, directory: string | null, head: string, base: string): Promise<WorkflowChanged | null> {
+  let choice: WorkflowChoice;
+  try {
+    choice = await workflowChoiceAt(worktree, directory, head);
+  } catch (error) {
+    if (error instanceof WorkflowRefusal) return null;
+    throw error;
+  }
+  if (choice.name === OWL_CHAIN) return null;
+  const file = workflowFileOf(choice.name);
+  const folder = `${workflowFolderOf(choice.name)}/`;
+  const paths = (await pathsSinceFork(worktree, base, head)).filter((path) => path === file || path.startsWith(folder));
+  return paths.length === 0 ? null : { workflow: choice.name, paths };
+}
+
+/** How the daemon's parts read the workflow of the work item at `directory` of the worktree as the commit `head` holds it, or null where they read none. It throws as `workItemWorkflow` throws. */
+export type WorkflowReader = (worktree: string, directory: string | null, head: string) => Promise<Workflow | null>;
+
+/**
+ * The reader the daemon gives its parts (`daemon.ts#Daemon`): the work item's
+ * workflow at a commit (`workItemWorkflow`) with the bundle at `bundleDir`,
+ * and null for every work item where the daemon was given no bundle, so a
+ * launch then names no stage and the adapter reads its own.
+ */
+export function workflowReader(bundleDir: string | undefined): WorkflowReader {
+  if (bundleDir === undefined) return () => Promise.resolve(null);
+  return (worktree, directory, head) => workItemWorkflow(worktree, directory, head, bundleDir);
+}
