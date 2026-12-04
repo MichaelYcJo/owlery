@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The broad gate (`node scripts/gate.mjs`) at the work item's head. Only its documents' leg, `node scripts/documents-check.mjs`, was run, and it passed | the orchestrator, once after the rounds, as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* gives it |
+| closed the broad gate (`node scripts/gate.mjs`) at the work item's head. | run by the orchestrator with `agentic gate --base origin/release/v0.4.0 --record`, passed at `0b3c91ea` against `6cfd2936`, recorded in `trail/gate.md` at `c7a426c3` |
 
 ## Not done
 
