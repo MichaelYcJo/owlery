@@ -5,7 +5,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
+import { agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, stageAgentName, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { cleanups, scratchBundle, stageOf, temporaryFolder } from "./claude-adapter-cases";
 
@@ -134,5 +134,35 @@ describe("a role's rules file", () => {
       expect(text, launch).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
       expect(text.endsWith("===== skills/code-review/SKILL.md =====\n\n# The body of skills/code-review/SKILL.md\n\n---\n\nIts last line.\n\n===== agentory/workflows/mine/guide.md =====\n\n# The repository's guide\n"), launch).toBe(true);
     }
+  });
+
+  /** The round's stage of the Owl Chain, as a repository's workflow gives it a definition of its own. */
+  const DEFINITION = "agentory/workflows/mine/agents/reviewer.md";
+  const ownRound = (pair: RoleStage = PROOFER): ReturnType<typeof stageOf> => ({ ...stageOf(pair), agent: DEFINITION, definition: "# The reviewer\n\nOpen the record with a word.\n" });
+
+  it("names the bundle's stage agent of the pair for a stage that runs a definition of its own, whose name is no role's and stands once for each pair, and the stage's own agent for any other stage (H4 and H5 of #756, acceptance rows 1 and 7)", () => {
+    expect(ROLE_STAGES.map(stageAgentName)).toEqual(["stage-frame", "stage-build", "stage-round", "stage-fix-pass", "stage-inspection", "stage-judgment"]);
+    expect(ROLE_STAGES.map((pair) => agentOf({ ...ownRound(pair), agentName: pair.role }))).toEqual(ROLE_STAGES.map((pair) => `owlery:${stageAgentName(pair)}`));
+    for (const pair of ROLE_STAGES) expect(ROLE_STAGES.map((other) => other.role), pair.stage).not.toContain(stageAgentName(pair));
+    expect(agentOf(stageOf(PROOFER))).toBe("owlery:proofer");
+  });
+
+  it("holds a definition of the stage's own after the head and before the core, in a role session's file and a pane's alike: the head names its path from the repository's top and says it is the repository's own, and the body follows whole without its frontmatter, and the stage's tools are the ones its pair's grant names (H5 of #756, acceptance row 1)", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    const stage = ownRound();
+    for (const launch of ["session", "pane"] as const) {
+      const head = rulesHead(bundle, stage, launch);
+      expect(head, launch).toContain(`You are the proofer of the Owlery role bundle, at the stage \`round\`. Your definition is \`${DEFINITION}\`, a file of the repository's own workflow as the work item's commit holds it, and it is the first of the documents below.\n`);
+      expect(head, launch).not.toContain("of the bundle.");
+      expect(head, launch).toContain(`\n- \`${DEFINITION}\`, your definition, the repository's own, as the work item's commit holds it\n- \`skills/core/SKILL.md\`\n`);
+      const text = rulesText(bundle, stage, launch);
+      expect(text.startsWith(`${head}\n===== ${DEFINITION} =====\n\n# The reviewer\n\nOpen the record with a word.\n\n===== skills/core/SKILL.md =====\n`), launch).toBe(true);
+      expect(text, launch).not.toContain("name: proofer");
+    }
+    expect(rulesHead(bundle, stage, "session")).toContain(`You hold these tools and no other: ${toolsOf(PROOFER).join(", ")}.`);
+    expect(rulesHead(bundle, stage, "pane")).toContain("You hold, of the tools the stage agent that started you names, those the session that started you offers, and that session's tools where it names none.");
+    expect(rulesHead(bundle, stage, "pane")).not.toContain("your definition names");
+    // A stage that runs the bundle's definition is written as before: no section of a definition, and the head's sentence as it stood.
+    expect(rulesText(bundle, stageOf(PROOFER))).not.toContain("your definition, the repository's own");
   });
 });
