@@ -98,8 +98,9 @@ describe("the dialog of the records place in the built app", { timeout: 60_000 }
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Records and check…").click()`);
     await dialogOpen("records-dialog");
-    await app.until(`document.querySelectorAll("#records-holds li").length === 3`, "what the repository holds");
-    expect(await value<string[]>(`[...document.querySelectorAll("#records-holds li")].map((line) => line.textContent)`)).toEqual(["Records: `agentory/`", `Check: \`${WORKFLOW}\``, "Broad gate: `npm run check`, kept in `agentory/config.json` under `Broad gate`"]);
+    await app.until(`document.querySelectorAll("#records-holds li").length === 4`, "what the repository holds");
+    // The config the commit wrote holds no list of accepted inspectors, so the dialog says that every inspector module is accepted (acceptance row 12 of #352).
+    expect(await value<string[]>(`[...document.querySelectorAll("#records-holds li")].map((line) => line.textContent)`)).toEqual(["Records: `agentory/`", `Check: \`${WORKFLOW}\``, "Broad gate: `npm run check`, kept in `agentory/config.json` under `Broad gate`", "Accepted inspectors: every inspector module, since `agentory/config.json` holds no `Accepted inspectors` key."]);
     expect(await value<unknown[]>(`[document.getElementById("records-submit").hidden, document.getElementById("records-gate-label").hidden, document.getElementById("records-cancel").textContent, document.querySelectorAll("#records-files > *").length]`)).toEqual([true, true, "Close", 0]);
     expect(await value<unknown[]>(`[document.getElementById("records-required").hidden, document.getElementById("records-required").textContent]`)).toEqual([false, REQUIRED]);
     await app.click("#records-cancel");
