@@ -13,4 +13,40 @@
 
 ## Not done
 
-nothing
+The shots of the views `adoptions`, `adoptions-plan` and `adoptions-listed` in Night watch's, Register's and Desk's dark and light appearances, taken in phase 3. The merge of the release branch (`3fecb41e`) retook none: the dialogs differ only in the source's folder name, the commit ids and the scene behind (`trail/phases/merge-1.md`, `trail/rounds/round-2.md`).
+
+![The Shared workflows dialog with an adopted inspector module and a newer version at its source, Night watch, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/night-watch-dark-adoptions.png?raw=true)
+
+![The Shared workflows dialog's plan of the copy's update, with the lines it removes, Night watch, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/night-watch-dark-adoptions-plan.png?raw=true)
+
+![The Shared workflows dialog listing a source's workflows and modules, each offered to adopt, Night watch, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/night-watch-dark-adoptions-listed.png?raw=true)
+
+![The Shared workflows dialog with an adopted inspector module and a newer version at its source, Night watch, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/night-watch-light-adoptions.png?raw=true)
+
+![The Shared workflows dialog's plan of the copy's update, with the lines it removes, Night watch, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/night-watch-light-adoptions-plan.png?raw=true)
+
+![The Shared workflows dialog listing a source's workflows and modules, each offered to adopt, Night watch, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/night-watch-light-adoptions-listed.png?raw=true)
+
+![The Shared workflows dialog with an adopted inspector module and a newer version at its source, Register, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/register-dark-adoptions.png?raw=true)
+
+![The Shared workflows dialog's plan of the copy's update, with the lines it removes, Register, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/register-dark-adoptions-plan.png?raw=true)
+
+![The Shared workflows dialog listing a source's workflows and modules, each offered to adopt, Register, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/register-dark-adoptions-listed.png?raw=true)
+
+![The Shared workflows dialog with an adopted inspector module and a newer version at its source, Register, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/register-light-adoptions.png?raw=true)
+
+![The Shared workflows dialog's plan of the copy's update, with the lines it removes, Register, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/register-light-adoptions-plan.png?raw=true)
+
+![The Shared workflows dialog listing a source's workflows and modules, each offered to adopt, Register, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/register-light-adoptions-listed.png?raw=true)
+
+![The Shared workflows dialog with an adopted inspector module and a newer version at its source, Desk, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/desk-dark-adoptions.png?raw=true)
+
+![The Shared workflows dialog's plan of the copy's update, with the lines it removes, Desk, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/desk-dark-adoptions-plan.png?raw=true)
+
+![The Shared workflows dialog listing a source's workflows and modules, each offered to adopt, Desk, dark](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/desk-dark-adoptions-listed.png?raw=true)
+
+![The Shared workflows dialog with an adopted inspector module and a newer version at its source, Desk, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/desk-light-adoptions.png?raw=true)
+
+![The Shared workflows dialog's plan of the copy's update, with the lines it removes, Desk, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/desk-light-adoptions-plan.png?raw=true)
+
+![The Shared workflows dialog listing a source's workflows and modules, each offered to adopt, Desk, light](../blob/cd33fddcbbbd56f39606de7204863325da00070d/agentory/threads/1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated/screenshots/desk-light-adoptions-listed.png?raw=true)
