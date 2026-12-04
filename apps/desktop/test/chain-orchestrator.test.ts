@@ -9,6 +9,7 @@ import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, fold
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
 import { asksFold, deferBlock, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
 
@@ -136,6 +137,14 @@ describe("the orchestrator's answer", () => {
     expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides the hero's tone.", LOOK))).toEqual({ route: "direct", grounds: "The person's eye decides the hero's tone.", look: LOOK, models: [] });
   });
 
+  it("is, under the skeleton inspection-alone, its judgment of the route only where the block names the inspection alone or direct, and refuses the whole Owl Chain and the review alone with a sentence that names the routes it holds and the skeleton (acceptance row 5)", () => {
+    expect(routeJudgmentOf(routeBlock("inspection"), "inspection-alone")).toMatchObject({ route: "inspection" });
+    expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides.", LOOK), "inspection-alone")).toMatchObject({ route: "direct", look: LOOK });
+    for (const named of ["whole", "review", "left", "none"]) expect(refused(() => routeJudgmentOf(routeBlock(named), "inspection-alone")), named).toBe(`the orchestrator chooses the inspection alone or direct under the skeleton inspection-alone, and the answer named \`${named}\``);
+    // Named or not, the Owl Chain's skeleton judges among the four.
+    expect(routeJudgmentOf(routeBlock("whole"), "rounds-then-inspection")).toMatchObject({ route: "whole" });
+  });
+
   it("is refused where its block names a route outside the four, where a judgment of direct names no look and another route names one, where it holds no such block or more than one, and where the reader refuses the block", () => {
     for (const named of ["none", "Whole", "Direct", "left to the orchestrator", "inspection alone"]) expect(refused(() => routeJudgmentOf(routeBlock(named))), named).toBe(`the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named \`${named}\``);
     expect(refused(() => routeJudgmentOf(routeBlock("direct")))).toBe("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
@@ -161,7 +170,7 @@ describe("the orchestrator's answer", () => {
   it("holds each choice with the person's range of its stage as its prompt listed the stage, the frame's among them, and none for a stage listed with no range (#699, scenarios 7, 9 and 14)", () => {
     const open = [{ stage: "frame", range: { lowest: "sonnet", highest: "fable" } }, { stage: "round", range: { lowest: "sonnet", highest: "opus" } }, { stage: "inspection", range: null }] as const;
     const answer = `${routeBlock("whole")}${recommendBlock("inspection", "fable")}${recommendBlock("frame", "fable")}${recommendBlock("round", "haiku")}`;
-    expect(routeJudgmentOf(answer, open).models).toEqual([
+    expect(routeJudgmentOf(answer, OWL_CHAIN_SKELETON, open).models).toEqual([
       { stage: "inspection", model: "fable", grounds: "The change is one heading's words.", range: null },
       { stage: "frame", model: "fable", grounds: "The change is one heading's words.", range: { lowest: "sonnet", highest: "fable" } },
       { stage: "round", model: "haiku", grounds: "The change is one heading's words.", range: { lowest: "sonnet", highest: "opus" } },
@@ -175,15 +184,21 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`iadd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
   });
 
+  it("is refused, under a skeleton that runs no review round, where a recommendation names a round or a fix pass, as a stage the batch does not ask about is (acceptance row 7)", () => {
+    for (const stage of ["round", "fix-pass"]) expect(refused(() => routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock(stage, "sonnet")}`, "inspection-alone")), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of build, inspection or judgment`);
+    expect(routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock("build", "haiku")}`, "inspection-alone").models).toEqual([{ stage: "build", model: "haiku", grounds: "The change is one heading's words.", range: null }]);
+    expect(routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock("round", "sonnet")}`, "rounds-then-inspection").models).toEqual([{ stage: "round", model: "sonnet", grounds: "The change is one heading's words.", range: null }]);
+  });
+
   it("is refused where a choice names a stage its prompt did not list, one whose range holds one model or the frame with no range among them, and names the stages it listed, or that it listed none (#699, scenario 11)", () => {
     const open = [{ stage: "build", range: null }, { stage: "fix-pass", range: { lowest: "sonnet", highest: null } }] as const;
-    for (const stage of ["round", "frame"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`, open)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and its prompt lists the stages whose model the orchestrator chooses: build and fix-pass`);
-    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("build", "sonnet")}`, []))).toBe("a `recommend:` block names `build`, and its prompt lists no stage whose model the orchestrator chooses");
+    for (const stage of ["round", "frame"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`, OWL_CHAIN_SKELETON, open)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and its prompt lists the stages whose model the orchestrator chooses: build and fix-pass`);
+    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("build", "sonnet")}`, OWL_CHAIN_SKELETON, []))).toBe("a `recommend:` block names `build`, and its prompt lists no stage whose model the orchestrator chooses");
   });
 });
 
 describe("a judgment's prompt", () => {
-  it("gives the judgment of convergence its round, the directory, every round record, the record of decisions where one stands, and the block its answer holds", () => {
+  it("gives the judgment of convergence its round, the directory, every round record, the record of decisions where one stands, that Owlery counted the chains and none reaches its third finding, and the block its answer holds (#801 H5)", () => {
     const prompt = convergencePrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, rounds: [1, 2], decisions: true });
     expect(prompt.shown.split("\n")).toEqual([
       `The judgment after review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
@@ -192,14 +207,14 @@ describe("a judgment's prompt", () => {
       `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      "Round 2 left a finding open, and a fix pass on its record is owed. Judge from the records whether the review rounds are converging. Your answer holds one `iadd` block, written so:",
+      "Round 2 left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' `reopens:` and `recurs:` lines make, and no open finding of round 2 stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one `iadd` block, written so:",
       "",
       "```iadd",
       "converging: <yes or no>",
       "grounds: <why, on one line>",
       "```",
       "",
-      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
+      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by the settlement of the round's open findings, where Owlery sends each open `should` to a follow-up issue and you fix, reject or carry each other to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
     expect(prompt.diff).toBe("");
@@ -207,17 +222,27 @@ describe("a judgment's prompt", () => {
     expect(givenQuestions(prompt.shown)).toBe(0);
   });
 
-  it("gives the fold before a fix pass its round, the directory, the frame, the round's record with its open findings, the record of decisions where one stands, and the block its answer holds (#55, Scope item 7)", () => {
-    const prompt = foldPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], decisions: true });
+  it("gives the fold before a fix pass its round, the directory, the frame, the round's record with its open findings, each with the kind its `kind:` line gives or that its block gives none, the record of decisions where one stands, which kinds ground on the frame, and the block its answer holds (#55, Scope item 7; S2, S3 and H4 of #700's first work item)", () => {
+    // Finding 4 is closed, so its kind is named nowhere.
+    const findings = [
+      { number: 1, kind: "frame gap" as const },
+      { number: 2, kind: "unforeseen defect" as const },
+      { number: 3, kind: null },
+      { number: 4, kind: "decision changed" as const },
+    ];
+    const prompt = foldPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2, 3], findings, decisions: true });
     expect(prompt.shown.split("\n")).toEqual([
       `The fold after review round 1 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
       "",
       `- The work item's directory: \`${DIRECTORY}\``,
       `- The frame: \`${DIRECTORY}/frame/design.md\`, \`${DIRECTORY}/frame/plan.md\` and \`${DIRECTORY}/frame/questions.md\``,
-      `- The round's record: \`${DIRECTORY}/trail/rounds/round-1.md\`, whose open findings are 1 and 2`,
+      `- The round's record: \`${DIRECTORY}/trail/rounds/round-1.md\`, whose open findings are 1, 2 and 3, each with the kind its \`kind:\` line gives:`,
+      "  - finding 1: `frame gap`",
+      "  - finding 2: `unforeseen defect`",
+      "  - finding 3: its block gives no kind",
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      "Round 1 left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. Your answer holds one `iadd` block, written so:",
+      "Round 1 left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind `handover mismatch`, `decision changed` or `frame gap` grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one `iadd` block, written so:",
       "",
       "```iadd",
       "fold: <yes or no>",
@@ -229,7 +254,10 @@ describe("a judgment's prompt", () => {
       "",
     ]);
     expect(prompt.diff).toBe("");
-    expect(foldPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [3], decisions: false }).shown).not.toContain("decisions.md");
+    const alone = foldPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [3], findings: [], decisions: false }).shown;
+    expect(alone).not.toContain("decisions.md");
+    // A finding the reader gave no kind, or that the findings given do not hold, is named as giving none.
+    expect(alone).toContain("whose open finding is 3, with the kind its `kind:` line gives:\n  - finding 3: its block gives no kind\n\n");
     expect(givenQuestions(prompt.shown)).toBe(0);
     expect(asksFold(prompt.shown)).toBe(true);
   });
@@ -396,6 +424,16 @@ describe("a judgment's prompt", () => {
     // A routing that stops before the pull request reads `Merge` as the person's (`routeRows`), and the prompt names no merge whatever is given.
     expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "the person" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
     expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "Owlery" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
+  });
+
+  it("gives the judgment of the route, under the skeleton inspection-alone, the routes it holds alone with what each runs, says that an answer naming another stops the chain, and writes the block with those routes", () => {
+    const prompt = routePrompt({ ...built, skeleton: "inspection-alone" }).shown;
+    expect(prompt).toContain("Choose one, by the rule of your definition: `inspection`, the broad gate and the inspection, with no review round; `direct`, no review round, broad gate or inspection, with the person's look left as their step. The work item's workflow runs the skeleton inspection-alone, which holds these routes alone: an answer that names another route stops the chain.\n");
+    expect(prompt).toContain("\nroute: <inspection or direct>\n");
+    for (const gone of ["`whole`, review rounds", "`review`, review rounds", "route: <whole"]) expect(prompt, gone).not.toContain(gone);
+    // The Owl Chain's skeleton, named or not, offers the four and adds no sentence.
+    expect(routePrompt({ ...built, skeleton: "rounds-then-inspection" })).toEqual(routePrompt(built));
+    expect(routePrompt(built).shown).not.toContain("which holds these routes alone");
   });
 
   /** A ledger entry of a chain's stage of a work item of `/repos/owlery`, which ended at `endedAt`, costing `costUsd`. */

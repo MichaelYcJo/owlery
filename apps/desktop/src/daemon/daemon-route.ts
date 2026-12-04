@@ -36,7 +36,7 @@ import { stagesOpen } from "./judged-models";
 import type { StageRange } from "../shared/stage-ranges";
 import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
-import { type Workflow, stageFor } from "./workflow";
+import { type Workflow, holdsStage, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
@@ -547,7 +547,8 @@ export class RouteSubject {
       const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
       const pair = ROLE_STAGES.find((each) => each.stage === stage);
       if (model === undefined || pair === undefined) throw new Error(`The answer ${label} names no model a stage runs on: ${MODEL_CHOICES.map((choice) => MODEL_WORDS[choice]).join(", ")}.`);
-      const fallback = modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage), this.stageRanges.get(stage)).model;
+      // A stage the work item's skeleton does not run has no model in its workflow, and a choice of one reads as before and changes no launch (`stage-models.ts#stagesInForce`).
+      const fallback = modelFor(workflow === null || !holdsStage(workflow, pair) ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage), this.stageRanges.get(stage)).model;
       return { stage, model, kept: model === fallback };
     });
     const apply = (text: string): string => {
@@ -568,7 +569,7 @@ export class RouteSubject {
   /** The stages' models in force without a work item's `Models` row, from the person's defaults and ranges and the work item's `workflow`, the stages open to the judgment's choice of a model, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger and the record of the work items that cleared, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
   routeModelsOf(repo: string, workflow: Workflow | null): RouteModels {
     const ranges = (stage: StageName): StageRange | null => this.stageRanges.get(stage);
-    return { stages: stagesInForce(workflow, new Map(), (stage) => this.stageModels.get(stage), ranges), open: stagesOpen(ranges), ...modelRecord(this.ledger.ofRepository(repo), this.outcomes.ofRepository(repo)) };
+    return { stages: stagesInForce(workflow, new Map(), (stage) => this.stageModels.get(stage), ranges), open: stagesOpen(ranges, workflow), ...modelRecord(this.ledger.ofRepository(repo), this.outcomes.ofRepository(repo)) };
   }
 
   /**

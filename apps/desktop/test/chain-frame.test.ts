@@ -19,6 +19,8 @@ import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commits
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { frameMarkOf, recordFrame, reframeStage } from "../src/daemon/stages-before-build";
 import { world } from "./worlds";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { BUNDLE, writeAlone } from "./chain-command-run";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -30,7 +32,7 @@ const builtWork = world(() => stageWorld("built"));
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
 
 // Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
 describe("a work item's chain", { timeout: 60_000 }, () => {
@@ -67,6 +69,24 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect([chain.says, chain.stages.map(({ kind, round, state }) => [kind, round, state])]).toEqual([PARKED_SAYS, [["route", 0, "finished"], ["frame", 0, "finished"]]]);
       expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "framer"]);
       expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/decisions.md`)).toContain("\nasks: Which route does this work item take?\n");
+    });
+
+    it("writes under a workflow of the skeleton inspection-alone the frame's batch with the route question of the routes the skeleton holds alone (acceptance row 5)", async () => {
+      const judgment = "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n";
+      const { adapter } = noted(fakeAdapter({ pieces: (_prompt, role) => [role?.role === "orchestrator" ? judgment : "The frame is written."], work: (cwd, _prompt, role) => (role?.role === "framer" ? Object.entries(FRAME).forEach(([file, text]) => write(cwd, `${DIRECTORY}/frame/${file}`, text)) : undefined) }));
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+      const a = workItems[0]!;
+      // The workflow's files stand on the base, so the branch holds no build.
+      writeAlone(a.repo);
+      commitAll(a.repo, "chore: run the repository's work under the workflow alone");
+      git(a.worktree, "reset", "--quiet", "--hard", "main");
+      write(a.worktree, `${DIRECTORY}/issue.md`, "# Issue #52: a role session frames the work\n");
+      write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "stop", answered: TODAY }, 52).replace("| Planning | the session |", "| Planning | framer |"));
+      commitAll(a.worktree, "chore: leave the route to the orchestrator under the workflow alone");
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.chain(a.id, "parked");
+      const record = readDecisionRecord(git(a.worktree, "show", `HEAD:${DIRECTORY}/decisions.md`));
+      expect(record.questions.map(({ options }) => options.map(({ label }) => label))).toEqual([["Inspection only"]]);
     });
 
     it("runs a framer session in the worktree, commits the frame it left in one commit with the trailer, enters the stage in the ledger as the framer at the frame, round 0, and rests where the frame is committed and nothing is built; a second start runs no stage (scenarios 2, 4, 7 and 9)", async () => {

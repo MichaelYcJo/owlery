@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { changedInView, rerouted, routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
 import { declaredBranch, routeApplies, routedModelsOf, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol-route";
+import { SKELETONS, SKELETON_NAMES } from "../src/shared/protocol-skeletons";
 import { NAME } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
@@ -445,12 +446,45 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
     expect(apart).toEqual({ questions: [{ header: "Route", question: "Which route outside IADD does this work take?", multiSelect: false, options: [offered("review"), offered("direct")] }] });
   });
 
+  it("offers under the skeleton inspection-alone the inspection alone and direct as options of their own in the first call, no route left to the orchestrator and no second call, and says in the second question that only direct ignores it (acceptance row 5)", () => {
+    const { ask, apart } = routeQuestions("inspection-alone");
+    expect(apart).toBeUndefined();
+    expect(ask.questions.map(({ header }) => header)).toEqual(["Route", "Done"]);
+    expect(ask.questions[0]?.options).toEqual([offered("inspection"), offered("direct")]);
+    expect(ask.questions[1]?.question).toBe('Where does the run end? Owlery merges a pull request only where the person chose it in Owlery\'s window, so this pane offers no merge. The answer is not read under "Direct, no records".');
+    expect(ask.questions[1]?.options).toEqual(routeQuestions().ask.questions[1]?.options);
+    // The Owl Chain's skeleton, named, asks what it asked before.
+    expect(routeQuestions("rounds-then-inspection")).toEqual(routeQuestions());
+  });
+
+  it("offers within each skeleton only the routes it holds, and a route left to the orchestrator only where it holds the whole Owl Chain", () => {
+    for (const name of SKELETON_NAMES) {
+      const { ask, apart } = routeQuestions(name);
+      const labels = [...ask.questions.slice(0, 1), ...(apart?.questions ?? [])].flatMap(({ options }) => options.map(({ label }) => label)).filter((label) => label !== "Review only, or direct");
+      const held = SKELETONS[name].routes.filter((route) => route !== "left" || SKELETONS[name].routes.includes("whole")).map((route) => ROUTE_OPTIONS.find(({ value }) => value === route)?.label);
+      expect(labels, name).toEqual(held);
+    }
+  });
+
+  it("writes where nobody chose a route the rows of the route the skeleton writes then: the whole Owl Chain's with no `Inspection` row under the Owl Chain's skeleton, and the inspection alone's under inspection-alone, with a sentence that names the skeleton and no review chain (acceptance row 5)", () => {
+    const alone = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null, null, new Map(), null, false, "inspection-alone");
+    expect(alone).toContain("\n| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n");
+    expect(alone).toContain("\nThe branch was built in the person's own session, and its chain was started for an inspection of it. The work item's workflow runs the skeleton inspection-alone, which runs no review round, so the routing holds the inspection alone.\n");
+    expect(alone).not.toContain("review chain");
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null, null, new Map(), null, false, "rounds-then-inspection")).toBe(routingText(NAME, "owlery/cleared-work", "2026-11-23"));
+    // A work item made from an issue says the same, in the words of its hand-over, and a person's answer is written as before whatever the skeleton.
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null, 7, new Map(), null, true, "inspection-alone")).toContain(' Handed over 2026-11-23 by the person, in the "New work item" form of Owlery\'s window. The work item\'s workflow runs the skeleton inspection-alone, which runs no review round, so the routing holds the inspection alone. The work goes to a pull request once the inspection is cleared.\n');
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, null, 7, new Map(), null, false, "inspection-alone")).toContain(" The person's own session plans and builds the work. The work item's workflow runs the skeleton inspection-alone, which runs no review round, so the routing holds the inspection alone. The work goes to a pull request once the inspection is cleared.\n");
+    const chosen: RouteAnswer = { route: "whole", destination: "pull-request", answered: "2026-11-29" };
+    expect(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, chosen, null, new Map(), null, false, "inspection-alone")).toBe(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, chosen));
+  });
+
   it("offers each of the form's routes once across the two calls, and each destination of `DESTINATION_LABELS`, within the two to four options `AskUserQuestion` takes a question", () => {
     const { ask, apart } = routeQuestions();
     const [route, done] = ask.questions;
-    expect([...(route?.options.slice(0, 3) ?? []), ...(apart.questions[0]?.options ?? [])].map(({ label }) => label)).toEqual(ROUTE_OPTIONS.map(({ label }) => label));
+    expect([...(route?.options.slice(0, 3) ?? []), ...(apart?.questions[0]?.options ?? [])].map(({ label }) => label)).toEqual(ROUTE_OPTIONS.map(({ label }) => label));
     expect(done?.options.map(({ label }) => label)).toEqual([DESTINATION_LABELS["pull-request"], DESTINATION_LABELS.stop]);
-    for (const question of [...ask.questions, ...apart.questions]) {
+    for (const question of [...ask.questions, ...(apart?.questions ?? [])]) {
       expect(question.options.length, question.header).toBeGreaterThanOrEqual(2);
       expect(question.options.length, question.header).toBeLessThanOrEqual(4);
       expect(question.header.length, question.header).toBeLessThanOrEqual(12);
