@@ -127,7 +127,7 @@ describe("the plan of an adoption or an update in the dialog", () => {
     expect(adoptionsDialog({ name: "p" }, { ...STATE, plan: { offer: ADOPT, answer: plan } }).plan).toEqual(words);
   });
 
-  it("shows each line an update removes from a file and each it adds, a line the person changed in the copy among the removed, each line of a file it removes, and Update and commit (row 10)", () => {
+  it("shows each line an update removes from a file and each it adds, a line the person changed in the copy among the removed, each line of a file it removes, no line of a file that was no text before, and Update and commit (row 10)", () => {
     const plan: AdoptionPlan = {
       ...PLAN,
       kind: "inspector",
@@ -136,6 +136,7 @@ describe("the plan of an adoption or an update in the dialog", () => {
         { path: "agentory/inspectors/pair/guide.md", action: "change", before: "# Guide\nRead the diff.\nMy own line.\nEnd.\n", after: "# Guide\nRead the diff whole.\nEnd.\n" },
         { path: "agentory/inspectors/pair/old.md", action: "remove", before: "gone\n", after: null },
         { path: "agentory/inspectors/pair/image.png", action: "change", before: null, after: null },
+        { path: "agentory/inspectors/pair/notes.md", action: "change", before: null, after: "Now text.\n" },
       ],
     };
     const words = planWords(UPDATE, plan);
@@ -154,6 +155,7 @@ describe("the plan of an adoption or an update in the dialog", () => {
       },
       { path: "agentory/inspectors/pair/old.md", says: "The commit removes this file.", lines: [{ mark: "-", text: "gone" }] },
       { path: "agentory/inspectors/pair/image.png", says: "The commit changes this file, which is no text, so its lines are not shown.", lines: null },
+      { path: "agentory/inspectors/pair/notes.md", says: "The commit changes this file, which is no text, so its lines are not shown.", lines: null },
     ]);
     expect(words.submit).toEqual({ label: "Update and commit", enabled: true });
   });
@@ -165,7 +167,8 @@ describe("the plan of an adoption or an update in the dialog", () => {
     expect([blocked.commit, blocked.blocked, blocked.submit.enabled, blocked.files.length]).toEqual(["", "The working tree differs at agentory/workflows/careful.json.", false, 1]);
     const branchless = planWords(ADOPT, { ...PLAN, files: [file], branch: null, blocked: "No branch is checked out." });
     expect([branchless.commit, branchless.submit.enabled]).toEqual(["", false]);
-    expect(planWords(ADOPT, { ...PLAN, files: [file], branch: null }).submit.enabled).toBe(false);
+    const unnamed = planWords(ADOPT, { ...PLAN, files: [file], branch: null });
+    expect([unnamed.commit, unnamed.submit.enabled]).toEqual(["", false]);
     const nothing = planWords(UPDATE, PLAN);
     expect([nothing.commit, nothing.blocked, nothing.submit.enabled]).toEqual(["", "The copy already holds what the source holds at this commit, so there is nothing to commit.", false]);
   });
