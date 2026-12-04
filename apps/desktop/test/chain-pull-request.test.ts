@@ -168,7 +168,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(back).toContain(`\n- 1. The greeting of line 1 misses its full stop. \`feature.txt:1\`. must. Fixed in \`${fix}\`.\n`);
     expect(back).toContain("\nThe review rounds caught 1 defect that was fixed before the inspection. Findings by round: 1, 0.\n");
     expect(back.split("\n").filter((line) => line.startsWith("| ")).map((line) => line.split(" | ")[0])).toEqual(["| Stage", "| Round 1", "| Fix pass on round 1", "| Round 2", "| Broad gate", "| Inspector"]);
-    expect(back).toContain("\n| Inspector | | under 1 min | 1,000 / 200 | 3,000 / 400 | $0.25 converted |\n");
+    expect(back).toContain("\n| Inspector | | | under 1 min | 1,000 / 200 | 3,000 / 400 | $0.25 converted |\n");
     expect(back).toContain("\nThe chain's stages cost $1.00 converted. A converted cost is the usage priced at API prices, and it is not a charge.\n");
   });
 

@@ -29,6 +29,7 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
 import { type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
@@ -224,12 +225,12 @@ export async function owed(context: CommandContext, args: readonly string[]): Pr
   const { printed, stage } = await stepHere(context, found, options, word);
   const pane = paneOf(context);
   if (stage === null) await tell(context, { is: "stage-ended", folder: found.worktree });
-  else if (pane !== null) await tell(context, { is: "stage", folder: found.worktree, pane, ...stage });
+  else if (pane !== null) await tell(context, { is: "stage", folder: found.worktree, pane, kind: stage.kind, round: stage.round, model: stage.model });
   return printed;
 }
 
 /** What `owed` prints, and the stage it hands, or null for a step that hands none. The judgment of the route, a round, a fix pass and an inspection have their prompt and rules file written, and the judgment of the route hands no stage the daemon is told of. */
-async function stepHere(context: CommandContext, found: Here, options: ReadonlyMap<string, string>, word: number | null): Promise<{ printed: object; stage: { kind: "round" | "fix-pass" | "inspection"; round: number } | null }> {
+async function stepHere(context: CommandContext, found: Here, options: ReadonlyMap<string, string>, word: number | null): Promise<{ printed: object; stage: { kind: "round" | "fix-pass" | "inspection"; round: number; model: string | null } | null }> {
   const none = (printed: object) => ({ printed, stage: null });
   if (found.directory === null) return none({ step: "start" });
   const at = declared(found);
@@ -253,14 +254,20 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
-  const stage = { kind: step.is, round: step.round };
   // The work item's choice of models and its workflow are read before a prompt is written, so a row, a key or a file that does not read leaves no prompt behind.
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
   const workflow = await workflowHere(context, at);
-  if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workflow, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed) }, stage };
-  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed) }, stage };
+  if (step.is === "round") {
+    const given = handed(context, workflow, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed);
+    return { printed: { step: "round", round: step.round, target: step.target, ...given }, stage: { kind: "round", round: step.round, model: given.model } };
+  }
+  if (step.is === "fix-pass") {
+    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
+  }
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
-  return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workflow, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed) }, stage };
+  const given = handed(context, workflow, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed);
+  return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...given }, stage: { kind: "inspection", round: step.round, model: given.model } };
 }
 
 /** What `owed` runs the command of `Tests reading paths` with for a fix pass's prompt: the command in the worktree with the pane's environment less what says a terminal stands, as the broad gate's command runs, and no turn on the machine (`gate.ts#runListing`). */
@@ -278,7 +285,8 @@ function listsHere(context: CommandContext): Lists {
  */
 async function routeModelsHere(context: CommandContext, worktree: string, workflow: Workflow): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));
-  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
+  const repo = await repositoryOf(worktree);
+  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
 }
 
 /**

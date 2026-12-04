@@ -174,6 +174,18 @@ describe("the record of the models the stages ran on", () => {
     });
   });
 
+  it("gives a round line the `cleared` part of the work items that cleared with every round on its model, beside the counts of the ledger, and gives a model no cleared work item names none, and a line of another stage none (The record of the models after a clear)", () => {
+    const entries: LedgerEntry[] = [ran(1, PROOFER, 1, "sonnet", 0.2), ran(2, PROOFER, 1, "sonnet", 0.2), ran(2, PROOFER, 2, "sonnet", 0.2), ran(3, PROOFER, 1, "opus", 0.4), ran(1, CRAFTER, 1, "sonnet", 0.1)];
+    const cleared = (workItemId: number, rounds: number, model: string | null, commit = "c1") => ({ workItemId, repo: "/repos/project", branch: "owlery/work", commit, at: 1, rounds, model });
+    const { record } = modelRecord(entries, [cleared(1, 1, "sonnet"), cleared(2, 2, "sonnet"), cleared(7, 4, "sonnet")]);
+    expect(record.map(({ stage, model, cleared: part }) => [stage, model, part])).toEqual([
+      ["round", "sonnet", { workItems: 3, meanRounds: 2.33, above: 1 }],
+      ["round", "opus", undefined],
+      ["fix-pass", "sonnet", undefined],
+    ]);
+    expect(modelRecord(entries).record.some((line) => "cleared" in line)).toBe(false);
+  });
+
   it("is empty for a ledger with no entry, and gives a round line no mean of rounds where no work item ran every round on its model", () => {
     expect(modelRecord([])).toEqual({ record: [], unnamed: 0 });
     expect(modelRecord([ran(1, PROOFER, 1, "opus", 0.5), ran(1, PROOFER, 2, "sonnet", 0.5)]).record).toEqual([
