@@ -270,6 +270,26 @@ describe("the role bundle", () => {
     expect(form).toContain("Where the finding's `evidence:` line names a command that lists the places stating a fact, the fix pass runs it again after its fix, and `answer:` names each place it still prints and why that place stands.");
   });
 
+  it("lists in the proofer's definition each record a later step acts on, and has a pane's session name the listing command unrun where every `evidence:` line is `read`, in the review skill and in the form (Scope item 10 of #700's first work item)", () => {
+    // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const proofer = flat("agents/proofer.md");
+    for (const item of [
+      "- `routing.md`;",
+      "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release*, *Operational impact* and *Judgments of the run*;",
+      "- the rows of `frame/questions.md`;",
+      "- a keep file of the frame;",
+      "- `decisions.md`, where your prompt names it;",
+      "- `pr.md` and `pr.<lang>.md`, where one stands;",
+      "- the rows of `gaps.md` `## Not verified`;",
+      "- `changelog.md`;",
+      "- in every record, a field a check reads.",
+    ])
+      expect(proofer, item).toContain(item);
+    expect(flat("skills/code-review/SKILL.md")).toContain("In a pane's session, where every `evidence:` line is `read`, the grounds name the command, unrun, for the fix pass to run.");
+    expect(flat("docs/forms/the-round-record.md")).toContain("In a pane's session, where every `evidence:` line is `read`, its grounds name the command, unrun.");
+  });
+
   it("names who acts in the review skill and the fix pass's document, in place of a reader addressed as you, and spells the skill's title with no dash (the port of AgenticSeal 0.50.2's rewrite)", () => {
     // A `you` that stands in a cited heading of another text is that text's spelling, and the case leaves it.
     const cited = "Before you hand back, your range and the work item's records are read whole against HEAD";
