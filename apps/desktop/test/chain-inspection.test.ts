@@ -125,7 +125,7 @@ describe("the inspection of a work item's chain", { timeout: 60_000 }, () => {
     const given = { run: 1, heading: "## Run 1", target: `${B} against main` };
     const refusedSays = (text: string): string => {
       try {
-        inspectionText(null, NAME, sectionOf(text, given), { builtBy: ["the session"], inspectedBy: "fake-1", model: "fake", version: VERSION, workflow: "owl-chain" });
+        inspectionText(null, NAME, sectionOf(text, given), { builtBy: ["the session"], inspectedBy: "fake-1", model: "fake", version: VERSION, workflow: "owl-chain", inspector: "owl-chain" });
       } catch (error) {
         return stoppedSays("inspection", 1, error instanceof Error ? error.message : String(error));
       }

@@ -7,9 +7,10 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, KILL_AFTER_MS, roleCheck } from "../src/daemon/adapters/claude";
-import { agentOf, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
+import { TEMPLATE_SAYS, agentOf, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
-import { loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
+import { repositoryModules } from "../src/daemon/inspector-repository";
+import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
 
@@ -264,7 +265,7 @@ describe("the Claude adapter's role launch", () => {
     const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
     const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, documents: ["skills/code-review/SKILL.md", "./guide.md"], model: "sonnet" } } });
     const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, "agentory/workflows/mine/guide.md": "# The guide of mine\n" }).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
-    const workflow = repositoryWorkflowOf("mine", held, bundleDir);
+    const workflow = repositoryWorkflowOf("mine", held, bundleDir, BUNDLE_MODULES);
     if (workflow === null) throw new Error("the commit holds no workflow mine");
     const stage = stageFor(workflow, PROOFER);
     await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
@@ -280,6 +281,25 @@ describe("the Claude adapter's role launch", () => {
     expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:proofer", "--model", "haiku"]);
   });
 
+  it("launches the inspection from the stage of a repository's own inspector module its start gives: as the bundle's inspector, with the tools of the inspector's grant, on the module's model, and with a rules file that holds the module's documents, one of its own folder from the text the stage holds, then the line that says what the module's record template stands in place of and the template whole (acceptance rows 1 and 9 of #348, H6)", async () => {
+    const inspector: RoleStage = { role: "inspector", stage: "inspection" };
+    const { folder, env, bundleDir, rulesDir } = launch([JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: ["claude", "owlery:inspector"] }), RESULT]);
+    const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as object;
+    const module = { inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", "./guide.md"], provider: "claude", model: "sonnet" }, record: "./record.md" };
+    const files = { "agentory/workflows/mine.json": JSON.stringify({ ...json, workflow: "mine", inspector: "m" }), "agentory/inspectors/m.json": JSON.stringify(module), "agentory/inspectors/m/guide.md": "# The guide of m\n", "agentory/inspectors/m/record.md": "# The record of m\n" };
+    const held = new Map(Object.entries(files).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
+    const workflow = repositoryWorkflowOf("mine", held, bundleDir, repositoryModules(held));
+    if (workflow === null) throw new Error("the commit holds no workflow mine");
+    const stage = stageFor(workflow, inspector);
+    await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, inspector, { stage });
+    const rulesFile = join(rulesDir, sessionRulesFileName(inspector, rulesText(bundleDir, stage)));
+    expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:inspector", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+    const rules = readFileSync(rulesFile, "utf8");
+    expect(rules).toBe(rulesText(bundleDir, stage));
+    expect(rules).toContain("\n- `skills/verify/SKILL.md`\n- `agentory/inspectors/m/guide.md`, the repository's own, as the work item's commit holds it\n- `agentory/inspectors/m/record.md`, the repository's own, as the work item's commit holds it, the template of your answer\n");
+    expect(rules.endsWith(`===== agentory/inspectors/m/guide.md =====\n\n# The guide of m\n\n${TEMPLATE_SAYS}\n\n===== agentory/inspectors/m/record.md =====\n\n# The record of m\n`)).toBe(true);
+  });
+
   it("gives two launches of one pair at once, under two stages, two rules files, so each session reads the documents of its own stage and a launch of one text rewrites no file another holds (acceptance row 8 of #347)", async () => {
     // Each CLI waits a second after it starts, so the other launch has written its file before this one copies the file it was handed, and copies it to the script's own folder.
     const copying = ['while [ "$1" != --append-system-prompt-file ]; do shift; done', "sleep 1", 'cp "$2" "$(dirname "$0")/copy"'];
@@ -289,7 +309,7 @@ describe("the Claude adapter's role launch", () => {
     const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
     const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, documents: ["./guide.md"] } } });
     const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, "agentory/workflows/mine/guide.md": "# The guide of mine\n" }).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
-    const workflow = repositoryWorkflowOf("mine", held, bundleDir);
+    const workflow = repositoryWorkflowOf("mine", held, bundleDir, BUNDLE_MODULES);
     if (workflow === null) throw new Error("the commit holds no workflow mine");
     const stage = stageFor(workflow, PROOFER);
     await Promise.all([run(claudeAdapter(own.env, { bundleDir, rulesDir }), own.folder, PROOFER, { stage }), run(claudeAdapter(bundled.env, { bundleDir, rulesDir }), bundled.folder, PROOFER)]);
@@ -312,7 +332,7 @@ describe("the Claude adapter's role launch", () => {
       const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
       const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, agent: "./agents/reviewer.md", model: "sonnet" } } });
       const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, [AGENT]: text }).map(([path, held]) => [path, { plain: true, bytes: Buffer.byteLength(held), text: held }]));
-      const workflow = repositoryWorkflowOf("mine", held, bundleDir);
+      const workflow = repositoryWorkflowOf("mine", held, bundleDir, BUNDLE_MODULES);
       if (workflow === null) throw new Error("the commit holds no workflow mine");
       return stageFor(workflow, PROOFER);
     }
