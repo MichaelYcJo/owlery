@@ -621,6 +621,15 @@ const HANDLERS: Handlers = {
   agent() {
     // The window draws nothing for a hook event. Its state arrives in the lists of the `inbox` that follows.
   },
+  sourceListing() {
+    // The answers of the dialog of a repository's shared workflows, which no request of this window asks for yet.
+  },
+  adoptions() {
+    // As `sourceListing`.
+  },
+  adoptionPlan() {
+    // As `sourceListing`.
+  },
 };
 
 function onMessage(message: ServerMessage): void {

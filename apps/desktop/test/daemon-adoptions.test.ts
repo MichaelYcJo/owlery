@@ -1,0 +1,215 @@
+// layer: pty
+// The daemon's handling of a repository's shared workflows and inspector
+// modules (`src/daemon/daemon-adoptions.ts`): the listing of a source by its
+// address, the plan and the commit of an adoption and of an update, the
+// repository's own files with the address they are adopted by, its copies
+// with each one's state, the refusals of a plan that changed and of a commit
+// that failed, and the close during a read of a source. Every daemon runs on
+// the fake adapter with the role bundle, on a repository and a source
+// repository the case makes, the source read at its `file://` address, and
+// no case starts an agent.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { type Server, type Socket, createServer } from "node:net";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { CHANGED_SAYS } from "../src/daemon/daemon-adoptions";
+import { workItemWorkflow } from "../src/daemon/workflow-choice";
+import { BUNDLE } from "./chain-command-run";
+import { cleanups, client, daemon } from "./daemon-run";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+
+const W = "agentory/workflows/w.json";
+const M = "agentory/inspectors/m.json";
+const GUIDE = "agentory/inspectors/m/guide.md";
+const LOGO = "agentory/workflows/w/logo.bin";
+
+/** The Owl Chain's workflow file as the workflow `w`, which names the module `m`. */
+function workflowW(): string {
+  const json = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown>;
+  return `${JSON.stringify({ ...json, workflow: "w", inspector: "m" }, null, 2)}\n`;
+}
+
+/** The module `m`, whose stage carries the guide of its folder, on sonnet. */
+const MODULE_M = `${JSON.stringify({ inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["./guide.md"], provider: "claude", model: "sonnet" }, record: "templates/records/sdd-inspection.md" }, null, 2)}\n`;
+
+/** Writes each file under the folder and commits them all, and gives the commit. */
+function commit(folder: string, files: Record<string, string | Buffer>, subject: string): string {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(folder, path, ".."), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  git(folder, "add", "--all");
+  git(folder, "commit", "--quiet", "-m", subject);
+  return git(folder, "rev-parse", "HEAD").trim();
+}
+
+/** A source repository that holds the workflow `w` with a binary file of its folder, and the module `m` it names with its guide; its address and its head. */
+function sharedSource() {
+  const made = temporaryRepository("source");
+  cleanups.push(made.remove);
+  const head = commit(made.repo, { [W]: workflowW(), [LOGO]: Buffer.from([0, 255, 10]), [M]: MODULE_M, [GUIDE]: "# Guide of m\n" }, "shared");
+  return { repo: made.repo, address: `file://${made.repo}`, head };
+}
+
+/** A daemon with the role bundle that keeps one repository, number 1, and a client that was told so. */
+async function kept() {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  const { daemon: d, url } = await daemon({ worktreesRoot: made.root, bundleDir: BUNDLE, commitPollMs: 60_000 });
+  const c = await client(url);
+  await c.message("ready");
+  c.send({ type: "addRepository", requestId: 1, folder: made.repo });
+  await c.message("inbox");
+  return { ...made, d, c };
+}
+
+/** The plan the daemon answers for `w` or `m` of the source, under a request id of its own. */
+async function planned(c: Awaited<ReturnType<typeof kept>>["c"], requestId: number, address: string, kind = "workflow", name = "w") {
+  c.send({ type: "planAdoption", requestId, id: 1, address, kind, name });
+  return (await c.message("adoptionPlan", (m) => m.requestId === requestId)).plan;
+}
+
+/** The copy's file's JSON as the repository's commit holds it. */
+const committedJson = (repo: string, path: string): Record<string, unknown> => JSON.parse(git(repo, "show", `HEAD:${path}`)) as Record<string, unknown>;
+
+describe("the shared workflows of a repository", () => {
+  it("lists a source by its address at the commit its HEAD names; refuses an address outside the grammar before git runs, a source git cannot read, and a repository it does not keep (rows 1, 2 and 3)", async () => {
+    const source = sharedSource();
+    const { c, base } = await kept();
+    c.send({ type: "listSource", requestId: 2, id: 1, address: `${source.address}/` });
+    const { listing } = await c.message("sourceListing", (m) => m.requestId === 2);
+    expect(listing).toMatchObject({ address: source.address, owner: null, commit: source.head });
+    expect(listing.listed.map(({ kind, name, offer, module, refused }) => ({ kind, name, offer, module, refused }))).toEqual([
+      { kind: "workflow", name: "w", offer: "adopt", module: "m", refused: null },
+      { kind: "inspector", name: "m", offer: "adopt", module: null, refused: null },
+    ]);
+    c.send({ type: "listSource", requestId: 3, id: 1, address: "git@github.com:someone/flows.git" });
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toMatch(/^git@github\.com:someone\/flows\.git is an address over ssh/u);
+    c.send({ type: "listSource", requestId: 4, id: 1, address: `file://${join(base, "none")}` });
+    expect((await c.message("error", (m) => m.requestId === 4)).message).toMatch(new RegExp(`^file://${join(base, "none")} could not be read: .*does not appear to be a git repository\\.$`, "u"));
+    c.send({ type: "listSource", requestId: 5, id: 9, address: source.address });
+    expect(await c.message("error", (m) => m.requestId === 5)).toMatchObject({ message: "no repository 9" });
+  });
+
+  it("plans an adoption and writes nothing, then commits what the person read: the copies with their source, those paths alone, on the checkout's branch, with nothing pushed; a work item whose workflow names the copy runs it (rows 4, 5 and 7)", async () => {
+    const source = sharedSource();
+    const { c, repo } = await kept();
+    writeFileSync(join(repo, "other.txt"), "staged\n");
+    git(repo, "add", "other.txt");
+    const before = git(repo, "rev-parse", "HEAD").trim();
+    const plan = await planned(c, 2, source.address);
+    expect(plan).toMatchObject({ kind: "workflow", name: "w", source: { repository: source.address, commit: source.head }, branch: "main", subject: `chore: adopt the workflow w and its inspector module m from ${source.address}`, blocked: null });
+    expect(plan.files.map(({ path, action }) => `${action} ${path}`)).toEqual([`add ${M}`, `add ${GUIDE}`, `add ${W}`, `add ${LOGO}`]);
+    expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toBe("A  other.txt\n");
+    c.send({ type: "adopt", requestId: 3, id: 1, address: source.address, kind: "workflow", name: "w", stamp: plan.stamp });
+    await c.message("done", (m) => m.requestId === 3);
+    expect(git(repo, "rev-parse", "HEAD~1").trim()).toBe(before);
+    expect(git(repo, "log", "-1", "--format=%s").trim()).toBe(plan.subject);
+    expect(git(repo, "show", "--name-only", "--format=", "HEAD").trim().split("\n")).toEqual([M, GUIDE, W, LOGO]);
+    expect(committedJson(repo, W).source).toEqual({ repository: source.address, commit: source.head });
+    expect(committedJson(repo, M).source).toEqual({ repository: source.address, commit: source.head });
+    expect(git(repo, "rev-parse", `HEAD:${LOGO}`).trim()).toBe(git(source.repo, "rev-parse", `HEAD:${LOGO}`).trim());
+    expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toBe("A  other.txt\n");
+    expect(git(repo, "for-each-ref", "refs/remotes")).toBe("");
+    git(repo, "reset", "--quiet", "--", "other.txt");
+    const head = commit(repo, { "agentory/config.json": '{ "Workflow": "w" }\n' }, "chore: run w");
+    const workflow = await workItemWorkflow(repo, null, head, BUNDLE);
+    expect(workflow).toMatchObject({ workflow: "w", inspector: "m" });
+    expect(workflow.stages["inspector at inspection"]).toMatchObject({ model: "sonnet", documents: [GUIDE] });
+  });
+
+  it("reads the repository's own files under the address its origin is adopted by, and each copy's state: none newer, none after a commit outside the copy, newer after a commit to its module's document, which the update commits (rows 9, 10 and 11)", async () => {
+    const source = sharedSource();
+    const { c, repo } = await kept();
+    git(repo, "remote", "add", "origin", "git@github.com:someone/mine.git");
+    commit(repo, { "agentory/workflows/own.json": `${JSON.stringify({ ...(JSON.parse(workflowW()) as object), workflow: "own", inspector: "owl-chain" })}\n` }, "chore: a workflow of our own");
+    const plan = await planned(c, 2, source.address, "inspector", "m");
+    c.send({ type: "adopt", requestId: 3, id: 1, address: source.address, kind: "inspector", name: "m", stamp: plan.stamp });
+    await c.message("done", (m) => m.requestId === 3);
+    const read = async (requestId: number) => {
+      c.send({ type: "readAdoptions", requestId, id: 1 });
+      return (await c.message("adoptions", (m) => m.requestId === requestId)).adoptions;
+    };
+    const first = await read(4);
+    expect(first.address).toBe("https://github.com/someone/mine");
+    expect(first.own).toEqual([{ kind: "workflow", name: "own", file: "agentory/workflows/own.json", read: expect.objectContaining({ inspector: "owl-chain" }) as unknown, refused: null }]);
+    expect(first.copies).toEqual([{ kind: "inspector", name: "m", file: M, source: { repository: source.address, commit: source.head }, state: { state: "current" } }]);
+    commit(source.repo, { "README.md": "changed elsewhere\n" }, "elsewhere");
+    expect((await read(5)).copies[0]?.state).toEqual({ state: "current" });
+    const newer = commit(source.repo, { [GUIDE]: "# Guide of m, newer\n" }, "a newer guide");
+    expect((await read(6)).copies[0]?.state).toEqual({ state: "newer", commit: newer });
+    const update = await planned(c, 7, source.address, "inspector", "m");
+    expect(update.subject).toBe(`chore: update the inspector module m from ${source.address}`);
+    expect(update.files.map(({ path, action, before, after }) => ({ path, action, before, after }))).toEqual([
+      { path: M, action: "change", before: git(repo, "show", `HEAD:${M}`), after: `${JSON.stringify({ ...(JSON.parse(MODULE_M) as object), source: { repository: source.address, commit: newer } }, null, 2)}\n` },
+      { path: GUIDE, action: "change", before: "# Guide of m\n", after: "# Guide of m, newer\n" },
+    ]);
+    c.send({ type: "adopt", requestId: 8, id: 1, address: source.address, kind: "inspector", name: "m", stamp: update.stamp });
+    await c.message("done", (m) => m.requestId === 8);
+    expect(git(repo, "show", `HEAD:${GUIDE}`)).toBe("# Guide of m, newer\n");
+    expect((await read(9)).copies[0]?.state).toEqual({ state: "current" });
+  });
+
+  it("refuses the second of two plans made at once once the first has committed, and a plan whose paths the checkout holds otherwise than its commit (rows 7 and 13)", async () => {
+    const source = sharedSource();
+    const { c, repo } = await kept();
+    const one = await planned(c, 2, source.address, "inspector", "m");
+    const two = await planned(c, 3, source.address, "inspector", "m");
+    expect(two.stamp).toBe(one.stamp);
+    c.send({ type: "adopt", requestId: 4, id: 1, address: source.address, kind: "inspector", name: "m", stamp: one.stamp });
+    await c.message("done", (m) => m.requestId === 4);
+    const head = git(repo, "rev-parse", "HEAD").trim();
+    c.send({ type: "adopt", requestId: 5, id: 1, address: source.address, kind: "inspector", name: "m", stamp: two.stamp });
+    expect(await c.message("error", (m) => m.requestId === 5)).toMatchObject({ message: CHANGED_SAYS });
+    expect(git(repo, "rev-parse", "HEAD").trim()).toBe(head);
+    commit(source.repo, { [GUIDE]: "# Guide of m, newer\n" }, "a newer guide");
+    writeFileSync(join(repo, GUIDE), "my own edit\n");
+    const blocked = await planned(c, 6, source.address, "inspector", "m");
+    expect(blocked.blocked).toBe(`This checkout does not hold ${GUIDE} as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`);
+    c.send({ type: "adopt", requestId: 7, id: 1, address: source.address, kind: "inspector", name: "m", stamp: blocked.stamp });
+    expect(await c.message("error", (m) => m.requestId === 7)).toMatchObject({ message: blocked.blocked });
+    expect(readFileSync(join(repo, GUIDE), "utf8")).toBe("my own edit\n");
+  });
+
+  it("takes its paths out of the index, removes what it created and writes back what it changed or removed where the commit fails, and answers with the hook's words (row 7)", async () => {
+    const source = sharedSource();
+    const { c, repo } = await kept();
+    const first = await planned(c, 2, source.address, "inspector", "m");
+    c.send({ type: "adopt", requestId: 3, id: 1, address: source.address, kind: "inspector", name: "m", stamp: first.stamp });
+    await c.message("done", (m) => m.requestId === 3);
+    commit(repo, { "agentory/inspectors/m/mine.md": "a file of my own\n" }, "chore: a file of my own beside the copy");
+    commit(source.repo, { [GUIDE]: "# Guide of m, newer\n", "agentory/inspectors/m/added.md": "added\n" }, "a newer guide");
+    standIn(join(repo, ".git", "hooks", "pre-commit"), 'echo "the hook refused the commit" >&2\nexit 1');
+    const update = await planned(c, 4, source.address, "inspector", "m");
+    expect(update.files.map(({ path, action }) => `${action} ${path}`)).toEqual([`change ${M}`, "add agentory/inspectors/m/added.md", `change ${GUIDE}`, "remove agentory/inspectors/m/mine.md"]);
+    const head = git(repo, "rev-parse", "HEAD").trim();
+    c.send({ type: "adopt", requestId: 5, id: 1, address: source.address, kind: "inspector", name: "m", stamp: update.stamp });
+    expect((await c.message("error", (m) => m.requestId === 5)).message).toContain("the hook refused the commit");
+    expect(git(repo, "rev-parse", "HEAD").trim()).toBe(head);
+    expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toBe("");
+    expect(readFileSync(join(repo, "agentory/inspectors/m/mine.md"), "utf8")).toBe("a file of my own\n");
+    expect(readFileSync(join(repo, GUIDE), "utf8")).toBe("# Guide of m\n");
+  });
+
+  it("ends the git of a source's read at the daemon's close and resolves the close once it has exited (row 12)", async () => {
+    const sockets: { socket: Socket; closed: boolean }[] = [];
+    const server: Server = createServer((socket) => {
+      const held = { socket, closed: false };
+      socket.on("close", () => (held.closed = true));
+      socket.on("error", () => undefined);
+      // Read and dropped, so the socket sees the end git's exit makes of it.
+      socket.resume();
+      sockets.push(held);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const { port } = server.address() as { port: number };
+    const { c, d } = await kept();
+    c.send({ type: "listSource", requestId: 2, id: 1, address: `https://127.0.0.1:${String(port)}/shared` });
+    await c.until(() => (sockets.length > 0 ? true : undefined), 10_000);
+    await d.close();
+    await c.until(() => (sockets.every((held) => held.closed) ? true : undefined), 3_000);
+    expect(sockets).toHaveLength(1);
+  });
+});
