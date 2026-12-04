@@ -110,7 +110,8 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * and each file of the work item's workflow that the head changed since the
  * commit it last shared with the base (`workflow-choice.ts#workflowChanged`).
  * It also names, where each holds, that the gate's record at the head holds
- * text above a run block (`inspection-records.ts#holdsNotes`), the last round
+ * text its newest run wrote above that run's block
+ * (`inspection-records.ts#holdsNotes`), the last round
  * record's findings fixed in the records alone and the commits after its
  * target that change a path outside the work item's directory
  * (`roundsUnread`), which the inspector's definition tells it to

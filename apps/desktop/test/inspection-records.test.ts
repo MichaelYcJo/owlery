@@ -61,12 +61,22 @@ describe("the text of a gate record", () => {
     expect(holdsNotes(gateText(first, "1-x", { head: LATER, base: BASE }))).toBe(false);
     expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, "An earlier run failed.", null))).toBe(true);
     expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "The gate passed over a.test.ts."))).toBe(true);
-    // A note above an older run stays above the newest.
-    expect(holdsNotes(gateText(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note."), "1-x", { head: LATER, base: BASE }))).toBe(true);
+    // A note above an older run is not above the newest: only what the newest run wrote counts, and a later run that wrote none lifts it.
+    const noted = gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.");
+    expect(holdsNotes(noted)).toBe(true);
+    expect(holdsNotes(gateText(noted, "1-x", { head: LATER, base: BASE }))).toBe(false);
+    // A note the newest run wrote still counts below older blocks, and the older run's note does not join it.
+    expect(holdsNotes(gateText(noted, "1-x", { head: LATER, base: BASE }, null, "Another note."))).toBe(true);
+    expect(holdsNotes(gateText(gateText(noted, "1-x", { head: LATER, base: BASE }, null, "Another note."), "1-x", { head: "c".repeat(40), base: BASE }))).toBe(false);
     // A record with no run block, and a text that only follows the newest block, stand above no run block.
     expect(holdsNotes("# Broad gate: 1-x\n\nA note.\n")).toBe(false);
     expect(holdsNotes("")).toBe(false);
     expect(holdsNotes(`${first}\nA line below the block.\n`)).toBe(false);
+    // Only the first line of the record's start is the heading: the same words anywhere else above the newest block, a first line directly below an older block included, are text, and so is a note on the line directly above the newest block.
+    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    expect(holdsNotes(`# Broad gate: 1-x\n\n# Broad gate: 1-x\n\n${block}`)).toBe(true);
+    expect(holdsNotes(`${first}# Broad gate: 1-x\n\n${block}`)).toBe(true);
+    expect(holdsNotes(`# Broad gate: 1-x\n\nA note.\n${block}`)).toBe(true);
     // A first line that is no heading of the gate's is text.
     expect(holdsNotes(`A record with no heading.\n\n${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`)).toBe(true);
   });
