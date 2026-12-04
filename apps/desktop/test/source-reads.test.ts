@@ -196,6 +196,8 @@ describe("a read of a source", () => {
     expect(fetches).toHaveLength(2);
     for (const line of fetches) expect(line.endsWith(` --stdin ${address}`), line).toBe(true);
     expect((await reads.checkoutTree(made.repo, head)).get("agentory/workflows/w/doc-0.md")?.content?.toString("utf8")).toBe("doc 0\n");
+    // A commit that holds no plain file under the two folders starts no git to read files.
+    expect(await reads.checkoutTree(made.repo, git(made.repo, "rev-parse", "HEAD~1").trim())).toEqual(new Map());
     expect(readFileSync(log, "utf8").trim().split("\n").filter((line) => line.startsWith("cat-file"))).toEqual(["cat-file --batch", "cat-file --batch"]);
   });
 
