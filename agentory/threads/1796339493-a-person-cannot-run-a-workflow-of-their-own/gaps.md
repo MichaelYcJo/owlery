@@ -11,4 +11,6 @@
 
 ## Not done
 
-nothing
+| Item | Why |
+|---|---|
+| Nothing prunes the daemon's folder of role sessions' rules files, `<run folder>/roles`, which now holds one file for each distinct text of a role and stage that a launch wrote (`apps/desktop/src/daemon/adapters/claude-roles.ts#sessionRulesFileName`). A repository whose workflow documents change between launches adds a file for each text. | A prune is a unit the frame does not name, and a file a running session still reads cannot be told from an old one by name alone. A later work item that prunes at the daemon's start, or by the age of the file, would be framed by the framer. |
