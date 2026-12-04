@@ -96,7 +96,7 @@ describe("a change of documents alone", () => {
     write(copy.repo, "docs/product.md", `${DOCUMENT}| 1 | 2 |\n`);
     write(copy.repo, "docs/product.ko.md", `${DOCUMENT}| 1 | 2 |\n`);
     write(copy.repo, "CLAUDE.md", "# Notes, changed\n");
-    write(copy.repo, "README.ko.md", `${DOCUMENT}A line.\n`);
+    write(copy.repo, "agentory/follow-up.md", "# Follow-up\n");
     commitAll(copy.repo, "docs: a row");
     write(copy.repo, "agentory/threads/1-a/routing.md", "a work item's record, not committed\n");
     const ran = gate(copy);

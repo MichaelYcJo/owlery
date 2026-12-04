@@ -110,7 +110,14 @@ not judged (`carried_by`). The arms are ten:
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
-                verdict block, or with a line the reader refuses, fails
+                verdict block, or with a line the reader refuses, fails;
+                and where `Accepted inspectors` of the records root's
+                `config.json` stands at the commit `--baseline` names, never
+                at HEAD, the module the block's `inspector:` line names is
+                on that list, a block with no such line naming none, and a
+                list that does not read fails every judged block
+                (`lib/config.py#accepted_inspectors`, `module_judged`), the
+                list read only where a newest verdict block is judged
   body          where the event payload holds `pull_request.body` with one
                 inspection section, the lines between one
                 `<!-- owlery:inspection -->` line and one
@@ -2329,6 +2336,82 @@ def inspection(reader, root, item, base, notices=None, behind=None):
     return problems
 
 
+# The list of the inspector modules a repository accepts, `Accepted
+# inspectors` of the records root's `config.json`, read as the work item's
+# base holds it (`lib/config.py#accepted_inspectors`). A branch's own change
+# to the list is followed once it merges, so a branch cannot accept the
+# module that inspects it.
+NO_NAMED_MODULE = "no named module"
+ACCEPTED_UNREAD = (
+    "the repository's list of accepted inspectors does not read: {why}, in "
+    "`{config}` at `{baseline}`. A list that does not read is refused and "
+    "never read as absent, so no verdict block clears until the base's list "
+    "reads"
+)
+NOT_ACCEPTED = (
+    "`{line}` names an inspector module that `{key}` of `{config}` at "
+    "`{baseline}` leaves out, so this verdict block clears nothing. The base "
+    "accepts {names}"
+)
+NAMES_NONE = (
+    "the verdict block names no inspector module on an `{line}` line, and "
+    "`{key}` of `{config}` at `{baseline}` names the modules the repository "
+    "accepts, so this verdict block clears nothing. The base accepts {names}"
+)
+
+
+def accepted_list(root, home, baseline):
+    """`(names, unread, config)`: `lib/config.py#accepted_inspectors` over
+    HOME's `config.json` as the commit BASELINE names holds it, never as
+    HEAD or the working tree does, and that file's path as a line names it.
+    A BASELINE that holds no such file holds no list."""
+    config = sibling.load("lib/config.py")
+    rel = f"{home}/{config.CONFIG}"
+    names, unread = config.accepted_inspectors(git(root, "show", f"{baseline}:{rel}"))
+    return names, unread, rel
+
+
+def accepted_unread(listed, baseline):
+    """`(config, 0, sentence)` for LISTED, `accepted_list`'s answer read at
+    BASELINE, where its list does not read; None where it reads or none
+    stands."""
+    _names, unread, config = listed
+    if unread is None:
+        return None
+    return (config, 0, ACCEPTED_UNREAD.format(why=unread, config=config, baseline=baseline))
+
+
+def module_judged(rel, block, listed, baseline):
+    """`(module, problem)` for BLOCK, the newest verdict block of the
+    `inspection.md` at REL, against LISTED, `accepted_list`'s answer read at
+    BASELINE: `(None, None)` where no list stands or the list names the
+    block's module, and otherwise the module the list leaves out, or
+    `NO_NAMED_MODULE` for a block with no `inspector:` line, with the
+    problem at that line, or at the block's first where it holds none. A
+    list that does not read is `accepted_unread`'s."""
+    names, _unread, config = listed
+    if names is None:
+        return None, None
+    key = sibling.load("lib/config.py").ACCEPTED_KEY
+    accepts = ", ".join(f"`{name}`" for name in names) if names else "no module"
+    field = block.fields.get(FIELDS.INSPECTOR)
+    if field is None:
+        said = NAMES_NONE.format(
+            line=FIELDS.INSPECTOR, key=key, config=config, baseline=baseline, names=accepts
+        )
+        return NO_NAMED_MODULE, (rel, block.line, said)
+    if field.value in names:
+        return None, None
+    said = NOT_ACCEPTED.format(
+        line=f"{FIELDS.INSPECTOR} {field.value}",
+        key=key,
+        config=config,
+        baseline=baseline,
+        names=accepts,
+    )
+    return field.value, (rel, field.line, said)
+
+
 # The pull request's body, read from the event payload. The body arm reads its
 # inspection section alone, the lines between two marker lines, which Owlery's
 # daemon writes as a copy of the newest verdict block of the work item's
@@ -2816,13 +2899,17 @@ def retired(reader, root, fork, records):
 # judged work item as `newest_verdict` gives it, the sentence that says
 # why nothing was judged or why the check stopped, and the refusals of the
 # count of the screenshots' links (`lib/shots.py`), each also among the
-# refusals. An inspection lapsed where
+# refusals, whether the base's list of accepted inspectors did not read where
+# a newest verdict block was judged, and each module that list leaves out,
+# once, in the order the work items were judged, `NO_NAMED_MODULE` for a
+# block that names none (`module_judged`). An inspection lapsed where
 # the newest verdict block reads `cleared` and the rounds arm, the gate arm
 # or the inspection arm found its record behind HEAD, off it, or naming a
 # commit the repository cannot resolve: a fact the arms' comparisons
 # answered, and no sentence read back.
 Judged = collections.namedtuple(
-    "Judged", "ran judged problems strict uncleared lapsed verdicts why shots"
+    "Judged",
+    "ran judged problems strict uncleared lapsed verdicts why shots unlisted unaccepted",
 )
 COULD_NOT_RUN = Judged(
     False,
@@ -2834,6 +2921,8 @@ COULD_NOT_RUN = Judged(
     [],
     "chain_check.py stopped before it judged the records, and the job's log "
     "says why",
+    [],
+    False,
     [],
 )
 
@@ -2929,7 +3018,7 @@ def judge(args):
             print(CONSOLE.annotate("notice", rel, line, message))
         for rel, line, message in problems:
             print(CONSOLE.annotate(kind, rel, line, message))
-        return Judged(True, False, problems, strict, [], [], [], why, [])
+        return Judged(True, False, problems, strict, [], [], [], why, [], False, [])
 
     # A declared work item's commit can write another work item's section
     # without touching its `routing.md`, so the diff's designs are read too.
@@ -2953,6 +3042,10 @@ def judge(args):
     # no inspection, and the newest verdict block of each work item whose
     # inspection lapsed, which `outcome` tells apart.
     uncleared, lapsed = [], []
+    # The base's list of accepted inspectors, read at the first newest verdict
+    # block judged and at no other point; whether it did not read, and each
+    # module it leaves out, which `outcome` titles first.
+    listed, unlisted, unaccepted = None, False, []
     for rel in declarations:
         item = os.path.dirname(rel)
         text = texts[rel]
@@ -3009,6 +3102,19 @@ def judge(args):
         notices.extend(unread(reader, routing, root, item, item in chained))
         gate = broad_gate(reader, root, item, args.baseline, home, notices, closing)
         inspecting = inspection(reader, root, item, args.baseline, notices, closing)
+        judged_block = newest_verdict(root, item)
+        if judged_block is not None:
+            if listed is None:
+                listed = accepted_list(root, home, args.baseline)
+                found = accepted_unread(listed, args.baseline)
+                if found is not None:
+                    inspecting = [found, *inspecting]
+                    unlisted = not args.inspecting
+            module, found = module_judged(judged_block[0], judged_block[1], listed, args.baseline)
+            if found is not None:
+                inspecting = [*inspecting, found]
+                if not args.inspecting and module not in unaccepted:
+                    unaccepted.append(module)
         if args.inspecting:
             notices.extend(
                 (p, n, f"{INSPECTING_SAYS}: {m}") for p, n, m in gate + inspecting
@@ -3047,12 +3153,16 @@ def judge(args):
     for rel, line, message in problems:
         print(CONSOLE.annotate(kind, rel, line, message))
     verdicts = [v for v in (newest_verdict(root, item) for item in bodied) if v]
-    return Judged(True, True, problems, strict, uncleared, lapsed, verdicts, "", shots)
+    return Judged(
+        True, True, problems, strict, uncleared, lapsed, verdicts, "", shots, unlisted, unaccepted
+    )
 
 
 # The check `--post` sends, and its title for each outcome. A cleared and a
 # lapsed inspection have a title that names the Owl Chain, for verdict blocks
-# whose `workflow:` line names it, and one that names no workflow.
+# whose `workflow:` line names it, and one that names no workflow. A refusal
+# by the base's list of accepted inspectors has a title that names the list
+# where it does not read, and each module it leaves out otherwise.
 CHECK_NAME = "inspection"
 POST = "--post"
 SUCCESS, FAILURE, NEUTRAL = "success", "failure", "neutral"
@@ -3063,6 +3173,12 @@ OWL_CHAIN_CLEARED_TITLE = "Cleared by the Owl Chain at {commits}"
 LAPSED_TITLE = "Inspection lapsed: a commit landed after {commits}"
 OWL_CHAIN_LAPSED_TITLE = "Inspection of the Owl Chain lapsed: a commit landed after {commits}"
 NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
+# The titles of a pull request whose base's list of accepted inspectors does
+# not read, and of one whose judged verdict block names a module that list
+# leaves out, or names none (`module_judged`). They come first among the
+# failures, since inspecting again under the same module never clears.
+UNLISTED_TITLE = "Not cleared: the repository's list of accepted inspectors does not read"
+UNACCEPTED_TITLE = "Not cleared: inspected by {modules}, which the repository does not accept"
 # The title of a pull request that holds no inspection because its work
 # item's route takes none (`docs/iadd.md` *A work item's route*): it still
 # fails, and only its words name the cause.
@@ -3087,7 +3203,11 @@ def outcome(judged):
     reading of the check's result, whose exit code `main` returns and which
     `post` sends. The exit code is 2 where the check could not run, 1 where a
     refusal fails the pull request, and 0 otherwise. A refusal in a draft is
-    `neutral`. One in a ready pull request is a `failure`, titled with each
+    `neutral`. One in a ready pull request is a `failure`, titled as the
+    base's list of accepted inspectors that does not read where it did not
+    (`UNLISTED_TITLE`), and otherwise with each module that list leaves out
+    where a judged verdict block names one or none (`UNACCEPTED_TITLE`), and
+    otherwise with each
     lapsed inspection's cleared commit where an inspection lapsed, and
     otherwise by whether the inspection arm refused, and, where it refused,
     by whether every work item it refused takes no inspection by its route
@@ -3101,6 +3221,10 @@ def outcome(judged):
         return Outcome(2, FAILURE, COULD_NOT_RUN_TITLE)
     if judged.problems and not judged.strict:
         return Outcome(0, NEUTRAL, DRAFT_TITLE)
+    if judged.problems and judged.unlisted:
+        return Outcome(1, FAILURE, UNLISTED_TITLE)
+    if judged.problems and judged.unaccepted:
+        return Outcome(1, FAILURE, UNACCEPTED_TITLE.format(modules=", ".join(judged.unaccepted)))
     if judged.problems and judged.lapsed:
         commits = ", ".join(cleared_commits(judged.lapsed))
         title = OWL_CHAIN_LAPSED_TITLE if by_owl_chain(judged.lapsed) else LAPSED_TITLE

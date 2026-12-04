@@ -53,6 +53,8 @@ pnpm --filter @owlery/desktop start
 | `inspection`의 결과 | 제목 | 언제 |
 |---|---|---|
 | 통과 | "Cleared by the Owl Chain at"과 검수한 커밋. 다른 워크플로의 검수나 워크플로를 밝히지 않은 검수에는 "Cleared at"과 검수한 커밋 | head 커밋에 합격한 검수가 있는 ready 상태의 PR, 그리고 ready가 되면 통과할 draft |
+| 실패 | "Not cleared: the repository's list of accepted inspectors does not read" | base에 있는 받아들이는 검수자 목록이 읽히지 않는 ready 상태의 PR. 검사가 작업의 가장 새 판정 블록을 판단할 때만입니다 |
+| 실패 | "Not cleared: inspected by"와 base의 받아들이는 검수자 목록에 없는 모듈을 하나씩, 그 뒤에 ", which the repository does not accept". 모듈을 밝히지 않은 판정 블록은 "no named module"로 씁니다 | 검사가 판단하는 작업의 가장 새 판정 블록이 base의 목록에 없는 검수자 모듈을 밝히거나 모듈을 밝히지 않은 ready 상태의 PR. 읽히지 않는 목록이 아니면 다른 거절이 함께 있어도 이 제목입니다 |
 | 실패 | "Inspection of the Owl Chain lapsed: a commit landed after"와 검수한 커밋. 다른 워크플로의 검수나 워크플로를 밝히지 않은 검수에는 "Inspection lapsed: a commit landed after"와 검수한 커밋 | 검수 뒤에 들어온 커밋이 검수의 효력을 잃게 한 ready 상태의 PR, 그리고 베이스 머지가 전체 검사의 가장 새 실행을 head 뒤에 남긴 PR. 베이스 머지가 검수 자체의 효력을 잃게 하는 곳은 PR이 여전히 바꾸는 경로 가운데, 머지의 해결이 head의 내용을 바꾼 경로, 곧 머지 커밋이 두 부모를 git이 스스로 머지한 결과와 다른 경로나 검수한 커밋이 갈라진 뒤로 베이스의 내용이 바뀐 경로, PR의 변경을 머지나 브랜치 자신의 커밋이 되돌린 경로, 곧 베이스가 바꾼 적 없는 경로는 갈라진 곳의 내용으로, 베이스가 바꾼 경로는 검수한 커밋이 바꿨던 경우에 한해 베이스의 내용으로 되돌린 경로, 그리고 부모가 둘보다 많은 머지처럼 해결을 읽을 수 없는 머지뿐입니다 |
 | 실패 | "Not cleared: no inspection at the head commit" | head 커밋에 합격한 검수가 없는 ready 상태의 PR |
 | 실패 | "Not cleared: the work item's route takes no inspection" | 같은 PR에서, 합격한 검수가 없는 작업마다 그 `routing.md`의 `Inspection`이 `none`일 때([docs/iadd.ko.md](docs/iadd.ko.md#작업의-경로)) |
@@ -61,6 +63,8 @@ pnpm --filter @owlery/desktop start
 | 중립 | "Draft: judged when it is ready" | ready가 되면 거절될 draft |
 | 통과 | "Not judged: no work item is declared" | 작업을 하나도 밝히지 않은 PR |
 | 실패 | "The inspection check could not run" | 검사가 체크아웃이나 판정 기준인 base 브랜치를 읽지 못했을 때 |
+
+**저장소는 자기가 받아들이는 검수자 모듈을 밝히고, 다른 모듈의 검수는 그 저장소의 PR을 하나도 통과시키지 못합니다.** `agentory/config.json`의 키 `Accepted inspectors`에는 `["owl-chain"]`처럼 모듈 이름의 배열이 있습니다. 검사는 판정 블록의 `inspector:` 줄이 밝히는 모듈을 읽습니다. 이 줄은 검수를 낸 검수자 모듈을 밝히려고 Owlery가 쓰는 줄입니다. 이 줄이 없는 블록은 어떤 모듈도 밝히지 않고, 목록은 그런 블록을 받아들이지 않습니다. `owl-chain`도 목록이 밝힐 때만 받아들이고, 빈 배열은 어떤 모듈도 받아들이지 않습니다. 키가 없으면 모든 모듈을 받아들입니다. 검사는 목록을 PR의 base 브랜치가 담은 그대로 읽고, PR 자신의 커밋이 담은 것으로는 읽지 않습니다. 그래서 목록에 모듈을 더한 브랜치는 아직 병합하지 않은 그 목록이 아니라 base의 목록으로 판단되고, 브랜치의 변경은 병합한 뒤부터 효력이 있습니다. 읽히지 않는 목록은 없는 것으로 읽지 않고 거절합니다. 파싱되지 않는 `config.json`, 두 번 쓴 키, 배열이 아닌 값, 모듈 이름이 아닌 항목은 검사가 검수를 판단하는 ready 상태의 PR마다 실패시키고, 검사의 요약이 그 가운데 무엇인지 밝힙니다. 이 목록보다 앞선 검사를 받는 워크플로의 저장소는 목록을 읽지 않는 검사를 돌리고, 워크플로가 나중 검사로 옮길 때까지 거기서는 모든 모듈이 통과합니다.
 
 **검사를 필수로 정하는 것은 저장소의 관리자입니다.** 관리자는 GitHub에서 base 브랜치에 걸린 저장소 규칙 가운데 상태 검사 통과를 요구하는 규칙에 `inspection`을 넣습니다. Owlery는 저장소의 설정을 하나도 바꾸지 않고, 앱의 "Records and check" 대화 상자도 같은 것을 말합니다. 포크에서 온 PR은 `inspection` 검사를 받지 않습니다. GitHub가 그 워크플로 실행에 검사를 쓸 수 없는 토큰을 주기 때문입니다. 그래서 필수 검사는 관리자가 통과시킬 때까지 그 PR을 붙잡아 둡니다.
 

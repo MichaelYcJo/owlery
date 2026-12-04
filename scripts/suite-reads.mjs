@@ -30,6 +30,9 @@ export const SUITE_READERS = {
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
+  // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives.
+  "README.md": ["apps/desktop/test/pr-check-post.test.ts"],
+  "README.ko.md": ["apps/desktop/test/pr-check-post.test.ts"],
 };
 
 /** The documents the suite reads, from the repository's top. */
