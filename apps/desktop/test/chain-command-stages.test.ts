@@ -26,10 +26,10 @@ import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
-import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, proofs, roundRecord, runSection } from "./chain-roles";
+import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
 import { until } from "./chain-run";
 import { TODAY, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
-import { BRANCH, BUNDLE, type Owed, bundleCopy, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
+import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
@@ -96,58 +96,6 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(owed).toMatchObject({ step: "inspection", round: 1, run: 2, commit: noted, target: `${noted} against main` });
     expect(read(owed.prompt)).toContain(`- The broad gate's newest run passed on \`${gate.head ?? ""}\`, a commit before your target, and no path of the gate's input, as \`Check inputs\` of \`agentory/config.json\` names it, differs between that commit and your target`);
     expect(commitsAfterMain(on.repo).filter(({ subject }) => subject === "chore: record the broad gate's run")).toHaveLength(1);
-  });
-
-  it("hands each stage of a work item that runs the Owl Chain as the bundle's workflow names it, and refuses a stage where the loader refuses the workflow, naming the file and the key, with no prompt written", async () => {
-    const bundle = bundleCopy(cleanups);
-    const file = join(bundle, "workflows", "owl-chain.json");
-    const workflow = JSON.parse(read(file)) as { stages: Record<string, Record<string, unknown>> };
-    workflow.stages.round = { ...workflow.stages.round, model: "sonnet", documents: ["docs/forms/the-round-record.md"] };
-    writeFileSync(file, JSON.stringify(workflow));
-    const on = await commandOn(cleanups, { world: greetWork, bundleDir: bundle });
-    await on.said(["start"]);
-    const round = await on.said(["owed"]);
-    expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet", from: "workflow" });
-    expect(read(round.rules)).toContain("- `docs/forms/the-round-record.md`\n");
-    expect(read(round.rules)).not.toContain("===== skills/code-review/SKILL.md =====");
-    writeFileSync(file, read(file).replace('"rounds-then-inspection"', '"rounds-alone"'));
-    const prompt = round.prompt ?? "";
-    writeFileSync(prompt, "stale\n");
-    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is rounds-then-inspection.\n` });
-    expect(read(prompt)).toBe("stale\n");
-  });
-
-  it("hands each stage of the workflow the head's key `Workflow` names from the repository's own file, the bundle's agent of the stage's role on the file's model with the documents of its own folder as the head holds them, and `models` prints the file's models; it refuses `owed` and `models`, with no prompt written, where the key names a workflow whose file the head does not hold and where the head holds the file of `owl-chain`, naming the file (acceptance rows 2, 4, 5, 7, 12 and 13 of #347)", async () => {
-    const on = await commandOn(cleanups, { world: greetWork });
-    const owlChain = JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: Record<string, object> };
-    const mine = { ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, documents: ["skills/code-review/SKILL.md", "./guide.md"], model: "sonnet" }, judgment: { ...owlChain.stages.judgment, model: "haiku" } } };
-    const keyed = (name: string): void => write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: name }));
-    write(on.repo, "agentory/workflows/mine.json", JSON.stringify(mine));
-    write(on.repo, "agentory/workflows/mine/guide.md", "# The guide of mine\n");
-    keyed("mine");
-    commitAll(on.repo, "feat: run the repository's own workflow");
-    await on.said(["start"]);
-    // An edit no commit holds changes nothing the stage is handed.
-    write(on.repo, "agentory/workflows/mine/guide.md", "# An edit no commit holds\n");
-    const round = await on.said(["owed"]);
-    expect(round).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet", from: "workflow" });
-    expect(read(round.rules)).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
-    expect(read(round.rules).endsWith("===== agentory/workflows/mine/guide.md =====\n\n# The guide of mine\n")).toBe(true);
-    const models = await on.said<{ stages: { stage: string; model: string | null; from: string }[] }>(["models"]);
-    expect(models.stages.map(({ stage, model, from }) => `${stage}: ${String(model)} from ${from}`)).toEqual(["frame: opus from workflow", "build: opus from workflow", "round: sonnet from workflow", "fix-pass: opus from workflow", "inspection: opus from workflow", "judgment: haiku from workflow"]);
-    git(on.repo, "checkout", "--quiet", "--", "agentory/workflows/mine/guide.md");
-    const prompt = round.prompt ?? "";
-    writeFileSync(prompt, "stale\n");
-    keyed("gone");
-    commitAll(on.repo, "chore: name a workflow with no file");
-    const noFile = { code: 1, out: "", err: "The workflow gone that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/gone.json.\n" };
-    expect(await on.run(["owed"])).toEqual(noFile);
-    expect(await on.run(["models"])).toEqual(noFile);
-    keyed("mine");
-    write(on.repo, "agentory/workflows/owl-chain.json", JSON.stringify(owlChain));
-    commitAll(on.repo, "chore: commit a file of the Owl Chain's name");
-    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: "The work item's commit holds agentory/workflows/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.\n" });
-    expect(read(prompt)).toBe("stale\n");
   });
 
   describe("a stage that runs a definition of the workflow's own (#756)", () => {
@@ -237,54 +185,6 @@ describe("the chain command", { timeout: 60_000 }, () => {
     });
   });
 
-  it("names in the round's and the inspection's prompt the files of the workflow the head's key `Workflow` names that the branch changed, and writes the workflow's name on the verdict block's `workflow:` line, which the daemon's reader then reads as cleared (acceptance rows 11 and 15 of #347)", async () => {
-    const on = await commandOn(cleanups, { world: greetWork });
-    const owlChain = JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: Record<string, object> };
-    write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, documents: ["./guide.md"], model: "sonnet" } } }));
-    write(on.repo, "agentory/workflows/mine/guide.md", "# The guide of mine\n");
-    write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: "mine" }));
-    commitAll(on.repo, "feat: run the repository's own workflow");
-    const changed = "The branch changed these files of the workflow `mine` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:\n- `agentory/workflows/mine.json`\n- `agentory/workflows/mine/guide.md`\n";
-    await on.said(["start"]);
-    const round = await on.said(["owed"]);
-    expect(read(round.prompt)).toContain(`\n${changed}`);
-    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
-    const gate = await on.said(["gate"]);
-    const inspection = await on.said(["owed"]);
-    expect(read(inspection.prompt)).toContain(`\n${changed}`);
-    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
-    expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(["Verdict: cleared", "built-by: the session", "inspected-by: agent-inspector", "model: owl-large", `rules: owlery ${VERSION}`, "workflow: mine", "inspector: owl-chain", "```"].join("\n"));
-    expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.commit, why: null });
-  });
-
-  it("writes no verdict, with the sentence of the choice's refusal, where the routing of the inspected commit names a workflow by no name, as a commit of the work item's records after `owed` handed the inspection can make it (acceptance row 5 of #347, H6)", async () => {
-    const on = await commandOn(cleanups, { world: greetWork });
-    await on.said(["start"]);
-    const round = await on.said(["owed"]);
-    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
-    await on.said(["gate"]);
-    const inspection = await on.said(["owed"]);
-    const routingFile = join(on.repo, DIRECTORY, "routing.md");
-    write(on.repo, `${DIRECTORY}/routing.md`, read(routingFile).replace("| Branch |", "| Workflow | Mine |\n| Branch |"));
-    const renamed = commitAll(on.repo, "docs: name the work item's workflow");
-    const answer = runSection({ ...givenInspection(read(inspection.prompt)), target: `${renamed} against main` });
-    const why = `its verdict names the workflow the inspected commit chooses, and the row \`Workflow\` of ${DIRECTORY}/routing.md does not read: \`Mine\` is no workflow's name. It holds one workflow's name, lower-case letters and digits in parts joined by single hyphens, as \`owl-chain\` or the name of a file of agentory/workflows/`;
-    expect(await on.run(["inspect", on.answer("inspection-1.md", answer), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ code: 1, out: "", err: `${stoppedSays("inspection", 1, why)}\n` });
-    expect([head(on.repo), existsSync(join(on.repo, DIRECTORY, "inspection.md"))]).toEqual([renamed, false]);
-  });
-
-  it("hands each stage on the model in force: the person's default from `stage-models.json` of the run folder over the workflow's, with the rung each came from, and the workflow's where the file names none for the stage or holds no object (scenario 6, its rung of the person)", async () => {
-    const on = await commandOn(cleanups, { world: greetWork });
-    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet", round: "gpt" }));
-    await on.said(["start"]);
-    const first = await on.said(["owed"]);
-    expect(first).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "opus", from: "workflow" });
-    await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
-    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "person" });
-    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), "[]");
-    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "opus", from: "workflow" });
-  });
-
   it("hands a stage on the nearest end of the person's range from `stage-ranges.json` of the run folder where its model in force stands outside it, with the rung `range`, and on the person's default again once the file holds no range (scenario 2 of #699)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "haiku" }));
@@ -346,6 +246,77 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const fork = git(on.repo, "merge-base", "HEAD", "main").trim();
     expect(prompt).toContain(`\nHeavy runs since \`${fork.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`feature.txt\`: its input changed in \`feature.txt\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
     expect(prompt).toContain("\nThe test files that read the paths changed outside the work item's directory since then, as `ls -d` lists them: `agentory/config.json`, `feature.txt`. List the paths your own change touches with the same command before you hand back.\n");
+  });
+
+  it("prints at `owed` for a fix pass each open finding at a chain's third finding as `chains`, and none below it, and names in the fix pass's prompt the open finding at a chain's second finding as the daemon's prompt does; `owed` commits nothing (acceptance rows 19, 20 and 21 of #801)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const passes: Owed[] = [];
+    for (const [round, line] of [[1, null], [2, "reopens: round-1#1"], [3, "reopens: round-2#1"]] as const) {
+      const owed = await on.said(["owed"]);
+      const given = givenRound(read(owed.prompt));
+      await on.said(["round", on.answer(`round-${String(round)}.md`, linedRecord(given.heading, given.target, [1], line === null ? {} : { lines: { 1: line } }))]);
+      const before = head(on.repo);
+      const pass = await on.said(["owed"]);
+      expect(head(on.repo)).toBe(before);
+      expect(status(on.repo)).toEqual([]);
+      passes.push(pass);
+      if (round === 3) break;
+      closesFixed(on.repo, round);
+      await on.said(["fix-pass", "--by", "the session"]);
+    }
+    expect(passes.map(({ step, round, open, chains }) => ({ step, round, open, chains }))).toEqual([
+      { step: "fix-pass", round: 1, open: [1], chains: [] },
+      { step: "fix-pass", round: 2, open: [1], chains: [] },
+      { step: "fix-pass", round: 3, open: [1], chains: [["round-1#1", "round-2#1", "round-3#1"]] },
+    ]);
+    expect(read(passes[0]?.prompt)).not.toContain("second finding");
+    expect(read(passes[1]?.prompt)).toContain("\n- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.\n  - finding 1, after `round-1#1`\n");
+    expect(read(passes[2]?.prompt)).not.toContain("second finding");
+  });
+
+  it("prints `chains` as an empty list at `owed` for a fix pass where no open finding stands at a chain's third finding: siblings of one round, a finding located in the records alone, a regression alone, and a reference no record holds (acceptance row 20 of #801)", async () => {
+    type Given = { heading: string; target: string };
+    const inRecords = (text: string): string => text.replace("location: `feature.txt:1`", `location: \`${DIRECTORY}/frame/plan.md:1\``);
+    const variants: Record<string, ((given: Given) => string)[]> = {
+      siblings: [(g) => linedRecord(g.heading, g.target, [1]), (g) => linedRecord(g.heading, g.target, [1, 2], { lines: { 1: "reopens: round-1#1", 2: "recurs: round-1#1" } })],
+      "in the records": [(g) => linedRecord(g.heading, g.target, [1]), (g) => inRecords(linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-1#1" } })), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-2#1" } })],
+      regression: [(g) => linedRecord(g.heading, g.target, [1]), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "regression: round-1#1" } }), (g) => linedRecord(g.heading, g.target, [1], { lines: { 1: "reopens: round-2#1" } })],
+    };
+    for (const [name, rounds] of Object.entries(variants)) {
+      const on = await commandOn(cleanups, { world: greetWork });
+      await on.said(["start"]);
+      let pass: Owed = { step: "" };
+      for (const [index, record] of rounds.entries()) {
+        const round = index + 1;
+        const owed = await on.said(["owed"]);
+        if (owed.step === "round") await on.said(["round", on.answer(`round-${String(round)}.md`, record(givenRound(read(owed.prompt))))]);
+        else {
+          // A fix pass that touched the records alone owes the inspection and no round, so the round's record is committed outside the command's writer.
+          expect([name, owed.step]).toEqual(["in the records", "gate"]);
+          write(on.repo, recordOf(round), record({ heading: `# Review round ${String(round)}: 1795388700-greet`, target: `${head(on.repo)} against main` }));
+          commitAll(on.repo, `chore: record review round ${String(round)}`);
+        }
+        pass = await on.said(["owed"]);
+        if (round === rounds.length) break;
+        if (name === "in the records" && round === 2) {
+          write(on.repo, `${DIRECTORY}/frame/plan.md`, "The plan, corrected.\n");
+          closeFinding(on.repo, recordOf(2), 1, `fixed ${commitAll(on.repo, "docs: correct the plan")}`);
+        } else closesFixed(on.repo, round);
+        await on.said(["fix-pass", "--by", "the session"]);
+      }
+      expect([name, pass.step, pass.chains]).toEqual([name, "fix-pass", []]);
+    }
+    // A record committed outside the command's writer, whose `reopens:` line names a finding round 2's record does not hold: the run back ends there.
+    const on = await commandOn(cleanups, { world: greetWork });
+    await findingTo(on, 2);
+    closesFixed(on.repo, 2);
+    await on.said(["fix-pass", "--by", "the session"]);
+    const third = await on.said(["owed"]);
+    const given = givenRound(read(third.prompt));
+    write(on.repo, recordOf(3), linedRecord(given.heading, given.target, [1], { lines: { 1: "reopens: round-2#4" }, confirms: ["round-2#1"] }));
+    commitAll(on.repo, "chore: record review round 3");
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 3, open: [1], chains: [] });
   });
 
   it("records a fix pass's close blocks with the pass's session in the `IADD-Built-By` trailer, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for", async () => {

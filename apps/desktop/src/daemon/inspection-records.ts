@@ -14,9 +14,9 @@
 // the daemon's chain and in the chain command a pane's session runs
 // (`stage-records.ts#recordVerdict`): who built the work, who inspected it,
 // the inspecting model, the version of the rules, the workflow the inspected
-// commit chooses for the work item (`workflow-choice.ts#workflowChoiceAt`),
-// and the inspector module that produced the inspection, which is the Owl
-// Chain's under every workflow (`workflow.ts#OWL_CHAIN`). No
+// commit chooses for the work item, and the inspector module that workflow
+// names at that commit, which produced the inspection
+// (`workflow-choice.ts#inspectorChoiceAt`). No
 // earlier run's section is edited, so the grounds of an earlier verdict stay
 // beside its block (docs/architecture.md, "Records are committed to the
 // repository").
@@ -27,7 +27,6 @@
 // no capital and no full stop, as a `ChainStop`'s is.
 import { join } from "node:path";
 import { BUILDERS_JOIN, RUN_BLOCK, VERDICT_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
-import { OWL_CHAIN } from "./workflow";
 
 /** The file of a work item's directory that holds the broad gate's passed runs. */
 export const GATE_FILE = join("trail", "gate.md");
@@ -93,13 +92,14 @@ export interface InspectionFile {
   notices: Notice[];
 }
 
-/** Who built a work item and who inspected it, as the daemon holds them: each building session's name, the inspecting session's id, the model its adapter reported, the version the daemon was given, and the workflow's name the inspected commit chooses for the work item. */
+/** Who built a work item and who inspected it, as the daemon holds them: each building session's name, the inspecting session's id, the model its adapter reported, the version the daemon was given, the workflow's name the inspected commit chooses for the work item, and the name of the inspector module that workflow names there. */
 export interface Parties {
   builtBy: readonly string[];
   inspectedBy: string;
   model: string;
   version: string;
   workflow: string;
+  inspector: string;
 }
 
 /** Reads a gate record's text. */
@@ -273,7 +273,7 @@ export function inspectionText(before: string | null, workItem: string, section:
   if (parties.builtBy.length === 0) throw new Error("no session is named as having built the work, and a verdict names one or more");
   if (parties.builtBy.includes(parties.inspectedBy)) throw new Error(`the inspecting session, ${parties.inspectedBy}, is one of the sessions that built the work, and a session that built gives no verdict`);
   const block = inspectorsBlock(section);
-  const lines = [`built-by: ${parties.builtBy.join(BUILDERS_JOIN)}`, `inspected-by: ${parties.inspectedBy}`, `model: ${parties.model}`, `rules: owlery ${parties.version}`, `workflow: ${parties.workflow}`, `inspector: ${OWL_CHAIN}`];
+  const lines = [`built-by: ${parties.builtBy.join(BUILDERS_JOIN)}`, `inspected-by: ${parties.inspectedBy}`, `model: ${parties.model}`, `rules: owlery ${parties.version}`, `workflow: ${parties.workflow}`, `inspector: ${parties.inspector}`];
   const closer = lineStart(section, block.end);
   const ended = `${section}${/[\r\n]$/u.test(section) ? "" : "\n"}`;
   const text = `${above(before ?? `# Inspection: ${workItem}\n`)}${ended.slice(0, closer)}${lines.map((line) => `${line}\n`).join("")}${ended.slice(closer)}`;
@@ -285,6 +285,6 @@ export function inspectionText(before: string | null, workItem: string, section:
   if (JSON.stringify(newest.builtBy) !== JSON.stringify(parties.builtBy)) {
     throw new Error(`the building sessions do not read back as they were given: \`${parties.builtBy.join("`, `")}\``);
   }
-  if (newest.inspectedBy !== parties.inspectedBy || newest.model !== parties.model || newest.rules !== `owlery ${parties.version}` || newest.workflow !== parties.workflow || newest.inspector !== OWL_CHAIN) throw new Error("the inspecting session, its model, the rules, the workflow or the inspector module do not read back as they were given");
+  if (newest.inspectedBy !== parties.inspectedBy || newest.model !== parties.model || newest.rules !== `owlery ${parties.version}` || newest.workflow !== parties.workflow || newest.inspector !== parties.inspector) throw new Error("the inspecting session, its model, the rules, the workflow or the inspector module do not read back as they were given");
   return text;
 }

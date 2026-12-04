@@ -43,7 +43,7 @@ import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
 import { diffBetween, fileAt, holdsCommit, trailerValues, worktreeHead } from "./commit-reads";
 import { WorkflowRefusal } from "./workflow";
-import { workflowChanged, workflowChoiceAt } from "./workflow-choice";
+import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 
 // ---------------------------------------------------------------------------
 // The broad gate.
@@ -145,9 +145,10 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
  * having built the work, and the inspecting session is none of them; and the
  * worktree's head is the one the step was read at, so the gate still holds
  * there, with no change outside the work item's directory; and the row and
- * the key of the inspected commit choose a workflow
- * (`workflow-choice.ts#workflowChoiceAt`), whose name the block's `workflow:`
- * line holds. Where one does not hold, nothing is written.
+ * the key of the inspected commit choose a workflow that names an inspector
+ * module there (`workflow-choice.ts#inspectorChoiceAt`), whose names the
+ * block's `workflow:` and `inspector:` lines hold. Where one does not hold,
+ * nothing is written.
  *
  * The sessions that built the work are `the session` where the
  * `Implementation` row of the `routing.md` the head holds reads so
@@ -187,9 +188,9 @@ export async function recordVerdict(
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the inspection, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the broad gate no longer holds at the head the inspector read`);
   await noChangeOutside(worktree, directory);
-  let workflow: string;
+  let chosen: { workflow: string; inspector: string };
   try {
-    workflow = (await workflowChoiceAt(worktree, directory, step.commit)).name;
+    chosen = await inspectorChoiceAt(worktree, directory, step.commit);
   } catch (error) {
     if (!(error instanceof WorkflowRefusal)) throw error;
     throw new ChainStop(`its verdict names the workflow the inspected commit chooses, and ${error.message.replace(/^The /u, "the ").replace(/\.$/u, "")}`);
@@ -200,7 +201,7 @@ export async function recordVerdict(
   const stood = await fileAt(worktree, head, relative(worktree, file));
   let written: string;
   try {
-    written = inspectionText(stood, basename(directory), section, { builtBy, inspectedBy: given.inspectedBy, model: given.model, version: given.version, workflow });
+    written = inspectionText(stood, basename(directory), section, { builtBy, inspectedBy: given.inspectedBy, model: given.model, version: given.version, ...chosen });
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }

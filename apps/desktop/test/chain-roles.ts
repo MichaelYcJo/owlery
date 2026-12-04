@@ -67,6 +67,14 @@ export function roundRecord(heading: string, target: string, findings: number[] 
   ].join("\n");
 }
 
+/** A round record as `roundRecord` shapes it, with lines given beside a finding's own, such as a `reopens:` or a `recurs:` line, and each finding `should` names reading `severity: should`. */
+export function linedRecord(heading: string, target: string, findings: number[], more: { lines?: Record<number, string>; should?: number[]; confirms?: string[] } = {}): string {
+  let text = roundRecord(heading, target, findings, more.confirms ?? []);
+  for (const [finding, line] of Object.entries(more.lines ?? {})) text = text.replace(`evidence: read \`feature.txt:${finding}\``, `evidence: read \`feature.txt:${finding}\`\n${line}`);
+  for (const finding of more.should ?? []) text = text.replace(`severity: must\nlocation: \`feature.txt:${String(finding)}\``, `severity: should\nlocation: \`feature.txt:${String(finding)}\``);
+  return text;
+}
+
 /** A record of round `round` of the work item `Cleared work`, with a close block under each finding given a verdict. */
 export function closedRecord(round: number, target: string, findings: Record<number, string | null>, confirms: string[] = []): string {
   let text = roundRecord(HEADING(round), target, Object.keys(findings).map(Number), confirms);
@@ -133,7 +141,7 @@ export function inspectionRecord(workItem: string, sections: readonly string[]):
 
 /** The inspection's text with one run more, as the daemon writes it (`inspection-records.ts#inspectionText`): the section an inspector answers with, its verdict `cleared` where none is given, a `confirms:` line for each finding given, and the daemon's lines in its block. */
 export function inspectionWith(before: string | null, workItem: string, run: number, target: string, verdict = "cleared", confirms: readonly string[] = []): string {
-  return inspectionText(before, workItem, runSection({ heading: `## Run ${String(run)}`, target }, verdict, confirms), { builtBy: ["the session"], inspectedBy: "s-2", model: "fake", version: VERSION, workflow: "owl-chain" });
+  return inspectionText(before, workItem, runSection({ heading: `## Run ${String(run)}`, target }, verdict, confirms), { builtBy: ["the session"], inspectedBy: "s-2", model: "fake", version: VERSION, workflow: "owl-chain", inspector: "owl-chain" });
 }
 
 /**
@@ -367,11 +375,11 @@ export function givenQuestions(prompt: string): number {
   return [...prompt.matchAll(/^\d+\. /gmu)].length;
 }
 
-/** What a settlement's prompt gave (`chain/settlement.ts#settlementPrompt`): the round, the open findings of its record and the values it offers, or null for another prompt. */
+/** What a settlement's prompt gave (`chain/settlement.ts#settlementPrompt`): the round, the open findings of its record it asks the orchestrator to settle and the values it offers, or null for another prompt. */
 export function givenSettlement(prompt: string): { round: number; open: number[]; offered: string[] } | null {
   const [, round = ""] = /^The settlement after review round (\d+) /mu.exec(prompt) ?? [];
   if (round === "") return null;
-  const [, open = ""] = /^- The round's record: `.*`, whose open findings? (?:is|are) (.*)$/mu.exec(prompt) ?? [];
+  const [, open = ""] = /^- The round's record: `.*`, whose open findings? you settle (?:is|are) (.*)$/mu.exec(prompt) ?? [];
   const [, offered = ""] = /^settles: <the finding's number> <(.*)>$/mu.exec(prompt) ?? [];
   return { round: Number(round), open: [...open.matchAll(/\d+/gu)].map(([digits]) => Number(digits)), offered: offered.split(/, | or /u) };
 }
