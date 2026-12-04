@@ -284,6 +284,11 @@ export const MARKED_NAME = "build";
 export const SHOWN_RECORDS = "1795396357-fix-the-login-redirect";
 /** The grounds of the orchestrator's judgment of the shown work item's route, which its view's fact "Route" shows. */
 export const SHOWN_GROUNDS = "The redirect changes how a session's login is read, which the protocol carries.";
+/** The models that judgment applied without asking, inside the scene's ranges of the review rounds and the builds: the rounds' as the orchestrator chose it, and the builds' brought to the nearest end of their range in place of the model it chose. Its view's fact "Models" shows them with their grounds. */
+export const SHOWN_APPLIES = [
+  { stage: "build", model: "sonnet", from: "haiku", grounds: "The redirect's change is one function's." },
+  { stage: "round", model: "opus", from: null, grounds: "The rounds weigh what the protocol carries." },
+] as const;
 /** The word the view "issues-found" types into "Issue", which no listed issue holds, and the number of the issue the stand-in for `gh` finds for any search (fixtures/sample-gh/gh). */
 export const FOUND_WORD = "scroll";
 export const FOUND_ISSUE = 38;

@@ -18,6 +18,7 @@ import { repositoryFileText } from "./repository-file";
 import { Ledger } from "./ledger";
 import { ModelOutcomes } from "./model-outcomes";
 import { StageModelsStore, modelRecord, stagesInForce } from "./stage-models";
+import { StageRangesStore } from "./stage-ranges";
 import { DIRECT_SAYS } from "./pane-chain";
 import { type StoredAnswer, askRoute } from "./turn-socket";
 import { declaredDirectory } from "./stages-before-build";
@@ -264,9 +265,10 @@ export async function start(context: CommandContext, args: readonly string[]): P
 /**
  * Prints each pair of `ROLE_STAGES` with the model in force and its rung
  * (`stage-models.ts#modelFor`), with the work item's `Models` row at the
- * head where one stands, the person's default from `stage-models.json` of
- * the run folder and the stage's model in the work item's workflow at the
- * head (`chain-command-here.ts#workflowHere`), and the
+ * head where one stands, the person's default and range from
+ * `stage-models.json` and `stage-ranges.json` of the run folder and the
+ * stage's model in the work item's workflow at the head
+ * (`chain-command-here.ts#workflowHere`), and the
  * record of the models the stages ran on (`stage-models.ts#modelRecord`),
  * read from `ledger.jsonl` of the run folder for the repository whose main
  * checkout holds the worktree. A pane's session reads it at routing, to
@@ -280,7 +282,8 @@ export async function models(context: CommandContext, args: readonly string[]): 
   const at = await here(context);
   const workflow = await workflowHere(context, at);
   const store = new StageModelsStore(runFolder(context));
-  const stages = stagesInForce(workflow, await routedHere(at), (stage) => store.get(stage));
+  const ranges = new StageRangesStore(runFolder(context));
+  const stages = stagesInForce(workflow, await routedHere(at), (stage) => store.get(stage), (stage) => ranges.get(stage));
   const repo = await repositoryOf(at.worktree);
   const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo));
   return { stages, record, unnamed };

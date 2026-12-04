@@ -9,7 +9,7 @@ import { OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } from "../../shared/p
 import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../../shared/stage-models";
 import type { NewBatchQuestion } from "../decision-record-text";
 import { ROUTE_BLOCK, assemble } from "../record-blocks";
-import { type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../routing-declaration";
+import { type AppliesLine, type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../routing-declaration";
 import { listed as namesListed } from "../stage-models";
 import type { OrchestratorRoute } from "./judgments";
 import { OPEN_PULL_REQUEST } from "./pull-request";
@@ -218,15 +218,17 @@ const LEFT_SAYS = "The orchestrator judges the route, and the block below holds 
  * (`routing-declaration.ts#withRouteJudgment`): the `Review` and `Inspection`
  * rows of the route judged, as `JUDGED_ROWS` holds them, and the block's four
  * lines, the day, the commit `read` or `nothing built` where it is null,
- * `orchestrator` and the grounds, and a line `recommends: <stage> <model>:
+ * `orchestrator` and the grounds, a line `recommends: <stage> <model>:
  * <grounds>` for each recommendation of `recommends`, which its caller gives
- * where the judgment's prompt listed the models
+ * where the judgment's prompt listed the models, and a line `applies:` for
+ * each model of `applies`, which its caller gives where the judgment applied
+ * a model inside a stage's range, or kept the lines of the judgment before it
  * (`stages-before-build.ts#recordRouteJudgment`). Every other row stays as it
  * stood, `Destination` and `Merge` among them. It throws what that writer
  * throws.
  */
-export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = []): string {
-  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends);
+export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = [], applies: readonly Omit<AppliesLine, "line">[] = []): string {
+  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends, applies);
 }
 
 /** The routes a person's answer in the batch rewrites a routing to: the four the orchestrator judges among, the whole Owl Chain, the inspection alone, the review alone and direct. */
@@ -237,7 +239,7 @@ export type BatchRoute = Exclude<RouteName, "left">;
  * in (`routing-declaration.ts#withRoute`): the rows of the route as
  * `JUDGED_ROWS` holds them, direct as `straight to the PR` with `none`, the
  * line that says the change on the day given in the route's words of
- * `shared/protocol-route.ts#JUDGED_LABEL`, and no `route` block. It throws for
+ * `shared/protocol-route.ts#JUDGED_LABEL`, no `route` block and, in the `Models` row, no model that block's `applies:` lines named. It throws for
  * a route that leaves the route to the orchestrator, and what that writer
  * throws.
  */
@@ -295,7 +297,8 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * judgment made again on the built diff with it. Its grounds are the
  * judgment's, and it is asked by `orchestrator`. The answer is an option's
  * label: one that names another route than the rows hold rewrites the
- * routing and takes its `route` block out (`rerouted`), and one that names
+ * routing and takes its `route` block out with the models its `applies:` lines
+ * named (`rerouted`), and one that names
  * the route the rows hold leaves the routing as it stands
  * (`daemon-route.ts#RouteSubject.reroutingOf`). It offers only the routes
  * the work item's `skeleton` holds (`shared/protocol-skeletons.ts#SKELETONS`),

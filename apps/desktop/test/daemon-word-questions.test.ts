@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
+import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { routeRows, withModels } from "../src/daemon/routing-declaration";
 import { withBatchQuestion, withDecision, withQuestion } from "../src/daemon/decision-record-text";
 import type { ModelChoice, StageName } from "../src/shared/stage-models";
@@ -263,8 +264,9 @@ describe("the batch of a request", () => {
   });
 
   it("writes the `Models` row from the answers to the questions of a model, a stage on the answer's model where it differs from its default and none where it is its default, refuses an answer that names none of the options with nothing written, and writes no row where every answer keeps the default (scenario 12)", async () => {
-    const recommended = async (answer: string, own: ReadonlyMap<StageName, ModelChoice>, refuses = false) => {
+    const recommended = async (answer: string, own: ReadonlyMap<StageName, ModelChoice>, refuses = false, ranges: object | null = null) => {
       const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+      if (ranges !== null) writeFileSync(join(given.runDir, STAGE_RANGES_FILE), JSON.stringify(ranges));
       const [a] = given.workItems as [WorkItem];
       const directory = withDirectory(a, "1-recommended");
       const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
@@ -291,6 +293,11 @@ describe("the batch of a request", () => {
     // Where every answer keeps the default and the routing holds no row, the routing stands as it was.
     const kept = await recommended("Opus", new Map());
     expect(kept.routing).toBe(kept.judged);
+    // The default a person's range brings the stage to is the one an answer keeps: a highest of Sonnet runs the rounds on Sonnet, so an answer of Sonnet writes no row and one of Opus writes it (#699).
+    const bounded = await recommended("Sonnet", new Map(), false, { round: { highest: "sonnet" } });
+    expect(bounded.routing).toBe(bounded.judged);
+    const moved = await recommended("Opus", new Map(), false, { round: { highest: "sonnet" } });
+    expect(routeRows(moved.routing)?.models).toEqual({ reads: true, choice: new Map([["round", "opus"]]) });
     const refused = await recommended("sonnet", new Map(), true);
     expect(refused.said).toEqual({ type: "error", requestId: 1, message: `Question 2 of work item ${String(refused.id)} takes one of its options: Fable, Opus, Sonnet or Haiku.` });
     expect(refused.routing).toBe(refused.judged);

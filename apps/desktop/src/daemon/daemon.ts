@@ -9,6 +9,7 @@ import type { WorkItemRoute } from "../shared/protocol-route";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
+import { StageRangesStore } from "./stage-ranges";
 import { type Workflow, loadWorkflow } from "./workflow";
 import { workflowReader } from "./workflow-choice";
 import { LastLook } from "./last-look";
@@ -51,7 +52,7 @@ export interface DaemonOptions {
   setupCommandFor?: (command: string, id: number) => PaneCommand;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first nine are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first ten are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no broad gate's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -165,7 +166,7 @@ export class Daemon {
   private readonly record: RecordSubject;
   // The person's word: a reversal, an answer, a step marked taken and the batch of a request's answers, and the commit of the person's words with its pass and its retries.
   private readonly word: WordSubject;
-  // The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default of each stage, and what the chain command asks and keeps of a route.
+  // The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default and range of each stage, and what the chain command asks and keeps of a route.
   private readonly route: RouteSubject;
   // The repositories: adding, setting and removing one, its groups, its records place, and a repository as the lists carry it.
   private readonly repositories: RepositoriesSubject;
@@ -190,6 +191,7 @@ export class Daemon {
   // The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit.
   private readonly clientsSubject: ClientsSubject;
   private readonly stageModels: StageModelsStore;
+  private readonly stageRanges: StageRangesStore;
   // The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as.
   private readonly chainStaged = new Set<number>();
   // The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, before their next stage (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), each by the check that ends its wait or says its line again.
@@ -288,6 +290,7 @@ export class Daemon {
     this.lastLook = new LastLook(options.runDir);
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
     this.stageModels = new StageModelsStore(options.runDir);
+    this.stageRanges = new StageRangesStore(options.runDir);
     this.machine = new MachineSubject(options, {
       store: this.store,
       sessions: this.sessions,
@@ -329,6 +332,7 @@ export class Daemon {
       headless: this.headless,
       ledger: this.ledger,
       stageModels: this.stageModels,
+      stageRanges: this.stageRanges,
       idleWaits: this.idleWaits,
       accountsSubject: this.accountsSubject,
       machine: this.machine,
@@ -348,6 +352,7 @@ export class Daemon {
     this.route = new RouteSubject(options, {
       store: this.store,
       stageModels: this.stageModels,
+      stageRanges: this.stageRanges,
       ledger: this.ledger,
       outcomes: this.outcomes,
       routeTries: this.routeTries,

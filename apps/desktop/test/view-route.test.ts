@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { type FormPlan } from "../src/renderer/view/form";
-import { routeDialog, routeFields, routeOf, routeOpening } from "../src/renderer/view/route";
+import { ROUTE_MODELS_SAY, routeDialog, routeFields, routeModelsSays, routeOf, routeOpening } from "../src/renderer/view/route";
 
 // A plan's answer as the form holds it: a clone whose checkout stands on `feature`.
 const PLAN: FormPlan = {
@@ -111,5 +111,16 @@ describe("routeDialog", () => {
       const fields = routeDialog(plan, "/r/project", "whole", "pull-request", "main");
       expect([fields.shown, fields.says]).toEqual([false, ""]);
     }
+  });
+});
+
+describe("routeModelsSays", () => {
+  it("says under a route the person chose that its stages run on the models of Settings and that only a route left to the orchestrator has its models chosen, where the form hands the work over, and nothing under the orchestrator's route, the direct route or a pane (S17)", () => {
+    for (const route of ["whole", "inspection", "review"] as const) {
+      expect(routeModelsSays(route, true), route).toBe(ROUTE_MODELS_SAY);
+      expect(routeModelsSays(route, false), route).toBe("");
+    }
+    expect([routeModelsSays("left", true), routeModelsSays("direct", true)]).toEqual(["", ""]);
+    expect(ROUTE_MODELS_SAY).toBe("Its stages run on the models of Settings. Only a route left to the orchestrator has its models chosen for the work item.");
   });
 });

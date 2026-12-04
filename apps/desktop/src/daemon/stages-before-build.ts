@@ -36,7 +36,8 @@ import { gfmLines, stripped, walk } from "./markdown-walk";
 import { writeRecordFile } from "./record-writer";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
-import { routeRows } from "./routing-declaration";
+import { chosenModels, routeApplies, routeRows, withModels } from "./routing-declaration";
+import { type OpenStage, judgedModelsOf } from "./judged-models";
 import { AT_ONCE, type InTurn, type Place, commitRecords } from "./stage-commit";
 import { changedOutside, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
@@ -283,18 +284,25 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
  * head's routing declares no route, which no step `route` is owed on.
  * `history` is the costs of the repository's earlier work items
  * (`chain/judgments.ts#routeHistory`), or null where the caller gives none, as the chain command does.
- * `models` is the stages' models in force and the record of the models they
- * ran on, which the prompt lists where the batch will ask a recommendation
- * (`modelsAsked`), and not otherwise. `skeleton` is the work item's, whose
- * routes the prompt offers (`chain/judgments.ts#routePrompt`).
+ * `models` is the stages' models in force, the stages open to the
+ * orchestrator's choice of a model with the person's range of each, and the
+ * record of the models they ran on, which the prompt lists where the
+ * judgment's choices are still to be applied or asked (`modelsAsked`), and
+ * not otherwise. It gives with the prompt `open`, the stages it listed as
+ * open, or null where it listed no model, which the reader of the answer
+ * takes (`chain/judgments.ts#routeJudgmentOf`), so the ranges the prompt
+ * listed decide whether each choice is applied or asked, whatever the person
+ * changes in Settings while the orchestrator judges. `skeleton` is the work
+ * item's, whose routes the prompt offers (`chain/judgments.ts#routePrompt`).
  */
-export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null, models: RouteModels, skeleton: SkeletonName = OWL_CHAIN_SKELETON): Promise<StagePrompt> {
+export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null, models: RouteModels, skeleton: SkeletonName = OWL_CHAIN_SKELETON): Promise<StagePrompt & { open: readonly OpenStage[] | null }> {
   const rows = routeRows((await fileAt(place.worktree, standing.head, join(standing.directory, ROUTING_FILE))) ?? "");
   if (rows === null) throw new ChainStop("the routing at the head declares no route, so no judgment of the route is owed");
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
   const asked = await modelsAsked(place, standing);
   const musts = await earlierMusts(place.worktree, standing.head, standing.directory);
-  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, skeleton });
+  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, skeleton });
+  return { ...prompt, open: asked ? models.open : null };
 }
 
 /**
@@ -356,12 +364,19 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * (`chain/judgments.ts#routeJudgedSays`).
  *
  * Where the judgment's prompt listed the stages' models (`modelsAsked`),
- * the judged block keeps each of the judgment's recommendations as a
+ * its choices come to what `judged-models.ts#judgedModelsOf` gives against
+ * the routing's `Models` row as the head holds it, each by the range the
+ * prompt listed for its stage. The judged block keeps each choice asked as a
  * `recommends:` line, and the commit that writes the route question also
  * writes after it a question of a model for each
  * (`chain/routing.ts#modelQuestions`), so a frame that writes the batch later
- * reads them from the block. Where it listed none, the recommendations are
- * written nowhere.
+ * reads them from the block. It keeps each choice applied as an `applies:`
+ * line, and writes its model into the `Models` row in the same commit, so
+ * the frame stage and every later stage launch on it. Where it listed none,
+ * the choices are written nowhere, and the block keeps the `applies:` lines
+ * of the judgment before it, as the judgment made again on the built diff
+ * does; the row stands as it is. A `Models` row that does not read refuses
+ * a judgment that holds a choice, with nothing written.
  */
 export async function recordRouteJudgment(place: Place, standing: Standing, skeleton: SkeletonName, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const { worktree, directory } = place;
@@ -373,11 +388,16 @@ export async function recordRouteJudgment(place: Place, standing: Standing, skel
   // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
   const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
   if (repositoryFileText(file) !== stood) throw new ChainStop(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
-  const recommends = (await modelsAsked(place, standing)) ? judged.models : [];
+  const asksModels = await modelsAsked(place, standing);
   let text: string;
   let modelled: ReturnType<typeof modelQuestions>;
   try {
-    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now), recommends);
+    const routed = asksModels && judged.models.length > 0 ? chosenModels(routeRows(stood)?.models ?? { reads: true, choice: new Map() }) : new Map<StageName, ModelChoice>();
+    const chosen = asksModels ? judgedModelsOf(judged.models, routed) : { applies: [], asks: [] };
+    // The lines of the judgment before this one stand, but for a stage this one applies a model to.
+    const applies = [...routeApplies(stood).filter(({ stage }) => !chosen.applies.some((each) => each.stage === stage)), ...chosen.applies];
+    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now), chosen.asks, applies);
+    if (chosen.applies.length > 0) text = withModels(text, new Map([...routed, ...chosen.applies.map(({ stage, model }): [StageName, ModelChoice] => [stage, model])]));
     modelled = modelQuestions(text);
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));

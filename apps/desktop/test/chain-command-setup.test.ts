@@ -19,6 +19,7 @@ import { inside } from "../src/daemon/hooks";
 import { NO_ROUTES_SAYS, type StageLine, TURN_SOCKET } from "../src/daemon/turn-socket";
 import { routeRows, routingAnswer } from "../src/daemon/routing-declaration";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
+import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { clean, givenRound, proofs } from "./chain-roles";
 import { TODAY, commitAll, commitsAfterMain, head, status } from "./chain-work-item";
 import { BRANCH, commandOn, commandWorld, writeAlone } from "./chain-command-run";
@@ -122,10 +123,12 @@ describe("the chain command", { timeout: 60_000 }, () => {
       { role: "crafter", stage: "build", model: "opus", from: "workflow" },
       { role: "proofer", stage: "round", ...round },
       { role: "crafter", stage: "fix-pass", model: "sonnet", from: "person" },
-      { role: "inspector", stage: "inspection", model: "opus", from: "workflow" },
+      { role: "inspector", stage: "inspection", model: "sonnet", from: "range" },
       { role: "orchestrator", stage: "judgment", model: "opus", from: "workflow" },
     ];
-    // Before `start` no routing chooses, so the stages stand on the person's defaults and the workflow's models.
+    // The person's range of the inspection brings the workflow's model to its highest, and the round's range moves no model the routing chooses.
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({ inspection: { highest: "sonnet" }, round: { lowest: "opus" } }));
+    // Before `start` no routing chooses, so the stages stand on the person's defaults and ranges and the workflow's models.
     expect(await on.said(["models"])).toEqual({ stages: stages({ model: "opus", from: "workflow" }), record, unnamed: 1 });
     await on.said(["start", "--models", "round: haiku"]);
     expect(await on.said(["models"])).toEqual({ stages: stages({ model: "haiku", from: "routing" }), record, unnamed: 1 });
