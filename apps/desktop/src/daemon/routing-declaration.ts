@@ -392,8 +392,11 @@ export interface RouteChange {
  * `Changed <day> by the person, in the work item's view: <the words>.`,
  * then the person's grounds as `groundsSaid` writes them.
  *
- * Every other line stays as it is, `Planning`, `Implementation`, `Models`
- * and `Branch` among them. It throws where the text declares no route, and
+ * The `Models` row loses each stage whose model an `applies:` line of the
+ * `route` block taken out names (`withoutAppliedModels`), the orchestrator's
+ * judgment having gone with the block, and the row itself where none is left;
+ * a model the person chose stays. Every other line stays as it is,
+ * `Planning`, `Implementation` and `Branch` among them. It throws where the text declares no route, and
  * for the rows of a route with no inspection, the review alone or direct,
  * under a destination other than `stop before the pull request`, the one
  * such a route takes, which is the routing's for the batch and the
@@ -405,10 +408,11 @@ export interface RouteChange {
  * with no judgment beside `Automation` `yes` for a route left to the
  * orchestrator, or no block for any other route.
  */
-export function withRoute(text: string, route: RouteChange, day: string): string {
-  const rows = routeRows(text);
+export function withRoute(given: string, route: RouteChange, day: string): string {
+  const rows = routeRows(given);
   if (rows === null) throw new Error("the routing declares no branch");
   const { view } = route;
+  const text = withoutAppliedModels(given, rows);
   const destination = view?.destination ?? rows.destination;
   const held = rows.review === route.review && rows.inspection === route.inspection;
   if (route.inspection === "none" && destination !== "stop before the pull request" && !held) throw new Error(`${route.review === "straight to the PR" ? "direct" : "the review alone"} stops at the branch, and the ${view === undefined ? "routing's" : "change's"} destination is \`${destination}\``);
@@ -434,6 +438,23 @@ export function withRoute(text: string, route: RouteChange, day: string): string
   const leftRead = view.left ? read?.left?.judged === null && routingAnswer(next, "Automation") === "yes" : read?.left === null;
   if (read?.review !== route.review || read.inspection !== route.inspection || read.destination !== view.destination || !mergeRead || !leftRead) throw new Error(unreadable);
   return next;
+}
+
+/**
+ * The text with the `Models` row without each stage whose model an `applies:`
+ * line of the judged `route` block names (`routeApplies`), the row taken out
+ * where no stage is left, and the text as it is where the row does not read,
+ * names no such stage or the stage holds another model than the line's, which
+ * is the person's. A person's route takes the orchestrator's judgment out with
+ * its block (`withRoute`), and the models that judgment applied leave with it.
+ */
+function withoutAppliedModels(text: string, rows: RouteRows): string {
+  const { models } = rows;
+  if (!models.reads) return text;
+  const applied = routeApplies(text).filter(({ stage, model }) => isStageName(stage) && models.choice.get(stage) === model);
+  if (applied.length === 0) return text;
+  const left = new Map([...models.choice].filter(([stage]) => !applied.some((line) => line.stage === stage)));
+  return withModels(text, left);
 }
 
 /**

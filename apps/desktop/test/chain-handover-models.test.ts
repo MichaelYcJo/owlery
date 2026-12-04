@@ -129,4 +129,39 @@ describe("the judgment of a hand-over's route chooses the stages' models inside 
     const launched = (role: string): unknown[] => started.filter((each) => each.role?.role === role).map((each) => (each as { model?: string }).model);
     expect([launched("framer"), launched("crafter"), launched("proofer")]).toEqual([["fable"], ["sonnet"], ["sonnet"]]);
   });
+
+  it("takes the applied models out of the `Models` row with their lines where the person answers the batch's route question with another route, keeps the model the person's own answer writes, and launches each stage after the batch on the person's default inside its range, the frame having run before the answer on the model applied (scenario 18)", { timeout: 60_000 }, async () => {
+    const answer = [
+      "```iadd\nroute: review\ngrounds: The issue names a change of the greeting.\n```\n",
+      recommend("frame", "fable", "The frame weighs a protocol."),
+      recommend("build", "opus", "The build changes one file's contract."),
+      recommend("round", "sonnet", "The rounds read one heading."),
+      recommend("inspection", "fable", "The inspection reads a contract."),
+    ].join("\n");
+    const { adapter, started } = noted(handed(answer, () => Promise.resolve()));
+    const stood = await standing(cleanups, ["Other work"], { world: otherWork, roleAdapter: adapter });
+    await stood.d.close();
+    writeFileSync(join(stood.runDir, STAGE_MODELS_FILE), JSON.stringify({ frame: "sonnet", build: "haiku", round: "opus" }));
+    writeFileSync(join(stood.runDir, STAGE_RANGES_FILE), JSON.stringify({ frame: { lowest: "sonnet", highest: "fable" }, build: { lowest: "haiku", highest: "sonnet" }, round: { lowest: "sonnet", highest: "opus" } }));
+    const c = await client(await stood.start({ roleAdapter: adapter, gh: issueGh(stood.made.base, stood.gh.gh[0]) }), cleanups);
+    await c.message("ready");
+    const lists = (): WorkItem[] => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? [...m.workItems, ...m.archived] : []));
+    c.send({ type: "createWorkItem", requestId: 1, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [ISSUE.number], handOver: true, route: { route: "left", destination: "stop" } });
+    const id = await c.until(() => lists().find((item) => item.issue?.number === ISSUE.number)?.id);
+    await c.chain(id, "parked");
+    const worktree = c.workItem(id)?.worktree ?? "";
+    expect(readFileSync(join(worktree, ROUTING), "utf8")).toContain("\n| Models | frame: fable, build: sonnet, round: sonnet |\n");
+    const asked = readDecisionRecord(readFileSync(join(worktree, RECORD), "utf8")).questions;
+    const answers = [
+      { workItemId: id, questionId: asked[0]?.id ?? 0, answer: "Whole Owl Chain" },
+      { workItemId: id, questionId: asked[1]?.id ?? 0, answer: "Haiku" },
+    ];
+    expect(await c.asked({ type: "answerBatch", requestId: 3, request: c.workItem(id)?.request ?? 0, answers })).toMatchObject({ type: "done" });
+    await c.chain(id, "rested");
+    const routing = readFileSync(join(worktree, ROUTING), "utf8");
+    expect([routing.includes("applies:"), routing.includes("```iadd"), routing.includes("\n| Models | inspection: haiku |\n")]).toEqual([false, false, true]);
+    expect(await c.until(() => c.workItem(id)?.route?.models?.every((each) => each.applied === null) ? c.workItem(id)?.route?.models : undefined)).toEqual([{ stage: "inspection", model: "haiku", applied: null }]);
+    const launched = (role: string): unknown[] => started.filter((each) => each.role?.role === role).map((each) => (each as { model?: string }).model);
+    expect([launched("framer"), launched("crafter"), launched("proofer"), launched("inspector")]).toEqual([["fable"], ["haiku"], ["opus"], ["haiku"]]);
+  });
 });

@@ -220,7 +220,7 @@ export type BatchRoute = Exclude<RouteName, "left">;
  * in (`routing-declaration.ts#withRoute`): the rows of the route as
  * `JUDGED_ROWS` holds them, direct as `straight to the PR` with `none`, the
  * line that says the change on the day given in the route's words of
- * `shared/protocol-route.ts#JUDGED_LABEL`, and no `route` block. It throws for
+ * `shared/protocol-route.ts#JUDGED_LABEL`, no `route` block and, in the `Models` row, no model that block's `applies:` lines named. It throws for
  * a route that leaves the route to the orchestrator, and what that writer
  * throws.
  */
@@ -278,7 +278,8 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * judgment made again on the built diff with it. Its grounds are the
  * judgment's, and it is asked by `orchestrator`. The answer is an option's
  * label: one that names another route than the rows hold rewrites the
- * routing and takes its `route` block out (`rerouted`), and one that names
+ * routing and takes its `route` block out with the models its `applies:` lines
+ * named (`rerouted`), and one that names
  * the route the rows hold leaves the routing as it stands
  * (`daemon-route.ts#RouteSubject.reroutingOf`).
  */

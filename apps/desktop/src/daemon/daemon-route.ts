@@ -569,7 +569,8 @@ export class RouteSubject {
    * diff, and a judged direct leaves the step of the person's look there
    * (`frame/plan.md` *Alternatives considered* row 5h). An answer that names
    * another route is the person stepping in, and the rewrite takes the
-   * block out (`chain/routing.ts#rerouted`). It reads the routing of the directory as its
+   * block out, and the `Models` row's models its `applies:` lines named
+   * (`chain/routing.ts#rerouted`). It reads the routing of the directory as its
    * worktree holds it and rewrites it once here, so a routing that refuses
    * the route throws before anything is written. The answer is read back to
    * its route through the route's words of

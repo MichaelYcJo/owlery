@@ -4,7 +4,7 @@
 // route question a pane puts. Each case calls the function with the answers
 // it is given.
 import { describe, expect, it } from "vitest";
-import { routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
+import { changedInView, rerouted, routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
 import { declaredBranch, routeApplies, routedModelsOf, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol-route";
 import { NAME } from "./chain-work-item";
@@ -64,6 +64,30 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
     expect(routedModelsOf(left)).toBeNull();
     const twice = `${judged}\n${judged.slice(judged.indexOf("```iadd\nroute:"))}`;
     expect(routeApplies(twice)).toEqual([]);
+  });
+
+  it("takes out of the `Models` row, with the `route` block and its `applies:` lines, each stage whose model a line names, in the batch's route answer and in the view's change of the route, keeps a model no line names or a line names another model for, and takes the row out where none is left, so the view's fact names the person's own models alone (#699, H4, H5, scenarios 18 and 19)", () => {
+    const applies = [
+      { stage: "build", model: "opus", from: null, grounds: "The person chose another model since." },
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
+    ] as const;
+    const judgedWith = (models: [string, string][]): string => {
+      const rowed = routingText(NAME, "owlery/cleared-work", "2026-11-29", null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, null, new Map(models as never));
+      return judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [], applies);
+    };
+    const mixed = judgedWith([["judgment", "opus"], ["build", "haiku"], ["round", "sonnet"]]);
+    const batch = rerouted(mixed, "inspection", "2026-12-01");
+    const viewed = changedInView(mixed, { route: "whole", destination: "stop" }, "Why.", "2026-12-01");
+    for (const after of [batch, viewed]) {
+      expect(after).toContain("\n| Models | build: haiku |\n");
+      expect([after.includes("applies:"), routeApplies(after)]).toEqual([false, []]);
+      expect(routedModelsOf(after)).toEqual([{ stage: "build", model: "haiku", applied: null }]);
+    }
+    const all = judgedWith([["judgment", "opus"], ["round", "sonnet"]]);
+    for (const after of [rerouted(all, "inspection", "2026-12-01"), changedInView(all, { route: "review", destination: "stop" }, "Why.", "2026-12-01")]) {
+      expect([after.includes("| Models |"), routedModelsOf(after)]).toEqual([false, null]);
+    }
   });
 
   it("asks which model each recommended stage runs on, by its word, with the recommendation's grounds, every choice as an option and the recommended one as the default, and asks none where the block holds no recommendation (scenario 12)", () => {
