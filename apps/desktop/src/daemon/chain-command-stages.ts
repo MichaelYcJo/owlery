@@ -44,7 +44,7 @@ import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
-import { type CommandContext, type Here, Refusal, USAGE, baseHere, here, inspectedModuleHere, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
+import { type CommandContext, type Here, Refusal, USAGE, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
 
 /** The option of `owed` and `fix-pass` that passes the ceiling's stop of one round, once the person has said to go on: its value is the number of the round whose record the stop stands on. */
@@ -278,7 +278,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   // The work item's choice of models is read before a prompt is written, so a row that does not read leaves no prompt behind.
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
-  if (step.is === "inspection") await inspectorHere(context, at, base);
+  if (step.is === "inspection") await inspectorHere(at, base, workflow);
   if (step.is === "round") {
     const given = handed(context, workflow, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed);
     return { printed: { step: "round", round: step.round, target: step.target, ...given }, stage: { kind: "round", round: step.round, model: given.model } };
@@ -452,8 +452,9 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes((await owedHere(context, at, standing)).step, "gate", "gate");
-  await inspectorHere(context, at, base);
+  const owedNow = await owedHere(context, at, standing);
+  const step = owes(owedNow.step, "gate", "gate");
+  await inspectorHere(at, base, owedNow.workflow);
   const place = placeOf(at);
   const first = await gateRun(context, at.worktree, place, standing, base, false);
   let passed = first;
@@ -517,7 +518,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   return { run, failure, output: end.output, notes: noted, again };
 }
 
-/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. It first reads the name of the inspector module the work item's workflow names at the head, and refuses where the branch changed that module (`chain-command-here.ts#inspectedModuleHere`); a choice that does not read is the stage's stop, with the choice's sentence. A refused call commits and tells nothing. */
+/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
 export async function inspect(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--inspected-by", "--model"]);
   const answer = answerOf(context, positional[0], "inspect");
@@ -528,8 +529,9 @@ export async function inspect(context: CommandContext, args: readonly string[]):
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes((await owedHere(context, at, standing)).step, "inspection", "inspect");
-  await inspectedModuleHere(at, base);
+  const owedNow = await owedHere(context, at, standing);
+  const step = owes(owedNow.step, "inspection", "inspect");
+  await inspectorHere(at, base, owedNow.workflow);
   try {
     const place = placeOf(at);
     const { target } = await inspectionStage(place, standing, step, base);

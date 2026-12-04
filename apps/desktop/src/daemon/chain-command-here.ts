@@ -22,7 +22,7 @@ import { rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import { routedModels } from "./stage-models";
 import { type Workflow, WorkflowRefusal } from "./workflow";
-import { inspectorChoiceAt, workItemWorkflow } from "./workflow-choice";
+import { workItemWorkflow } from "./workflow-choice";
 import { moduleChanged, moduleChangedSays } from "./inspector-repository";
 import { TURN_SOCKET } from "./turn-socket";
 import { readsAt, worktreeHead } from "./commit-reads";
@@ -205,43 +205,18 @@ export async function workflowHere(context: CommandContext, at: Pick<Here, "work
 }
 
 /**
- * The work item's workflow at the head (`workflowHere`), at a step that runs
- * under its inspector module, the broad gate's or the inspection's. It throws
- * a `Refusal` as `workflowHere` does, and one with
- * `inspector-repository.ts#moduleChangedSays` where the branch changed the
- * module's file or a file of its folder since the commit it last shared with
- * the base the chain reads (`inspector-repository.ts#moduleChanged`).
- */
-export async function inspectorHere(context: CommandContext, at: Here, base: ChainBase): Promise<Workflow> {
-  const workflow = await workflowHere(context, at);
-  await moduleUnchanged(at, base, workflow.inspector);
-  return workflow;
-}
-
-/**
  * Throws a `Refusal` with `inspector-repository.ts#moduleChangedSays` where
- * the branch changed the inspector module the work item's workflow names at
- * the head since the commit it last shared with the base the chain reads, as
- * `inspectorHere` does, for `inspect`, which reads the workflow no further
- * than its module's name (`workflow-choice.ts#inspectorChoiceAt`). Where the
- * choice at the head does not read, it refuses nothing: the verdict is read
- * under the choice of the inspected commit, which the stage then refuses
- * with the choice's sentence (`stage-records.ts#recordVerdict`).
+ * the branch changed the inspector module `workflow` names, its file or a
+ * file of its folder, since the commit the head last shared with the base the
+ * chain reads (`inspector-repository.ts#moduleChanged`), at a step that runs
+ * under that module, the broad gate's or the inspection's. `workflow` is the
+ * work item's workflow at the head (`workflowHere`), which the step was read
+ * under (`chain-command-stages.ts#owedHere`), so a choice, a file or a module
+ * that does not read has already been refused there.
  */
-export async function inspectedModuleHere(at: Here, base: ChainBase): Promise<void> {
-  let inspector: string;
-  try {
-    ({ inspector } = await inspectorChoiceAt(at.worktree, at.directory, at.head));
-  } catch (error) {
-    if (error instanceof WorkflowRefusal) return;
-    throw error;
-  }
-  await moduleUnchanged(at, base, inspector);
-}
-
-async function moduleUnchanged(at: Here, base: ChainBase, inspector: string): Promise<void> {
-  const changed = await moduleChanged(at.worktree, inspector, at.head, base.reads);
-  if (changed.length > 0) throw new Refusal(moduleChangedSays(inspector, changed));
+export async function inspectorHere(at: Here, base: ChainBase, workflow: Pick<Workflow, "inspector">): Promise<void> {
+  const changed = await moduleChanged(at.worktree, workflow.inspector, at.head, base.reads);
+  if (changed.length > 0) throw new Refusal(moduleChangedSays(workflow.inspector, changed));
 }
 
 /** The work item's choice of models, as its `Models` row at the head reads (`stage-models.ts#routedModels`), and none where no row stands. It throws a `Refusal` with the row's sentence where the row does not read. */
