@@ -65,6 +65,12 @@ def accepted_inspectors(text):
       array: ", and its value is an array of module names",
 ```
 
+```iadd
+verdict: fixed c7edd8ae
+location: `agentory/threads/1796342848-a-repository-cannot-name-the-inspectors-it-accepts/gaps.md`
+answer: The class was listed by taking each step of `accepted_inspectors` and `acceptedInspectors` apart (the text's decoding, the parse, the top's type, the key count, the value's type, each member's type, the name's grammar), and for the parse by the deviations from strict JSON that the "Standard Compliance and Interoperability" section of Python's `json` documentation names, each probed under Python 3.12 to 3.15 and Node (`test_tmp_parsers.py`, `test_tmp_parsers.mjs` in the fix pass's scratch). Fixed: an object as the value, by `isinstance(listed, Members)` without a new name; `NaN`, `Infinity` and `-Infinity`, gathered by `parse_constant=constants.append` and refused as a text that does not parse, naming the constant; an integer of more digits than Python turns into an `int` (4300 by default), which Python refused and `JSON.parse` reads, by `parse_int=float`. Read alike by both and now held by a shared input: a lone surrogate escape for a name (`name`), an object among the members (`member`). Read alike and left with no new input: a byte order mark, a key written twice, a key spelt with escapes, digits outside ASCII, which both refuse, and invalid UTF-8, which both decode to U+FFFD (`errors="replace"` in the check's `git`, `utf8` in the daemon's `execFile`). Left apart: a text nested past the interpreter's recursion limit, which Python 3.12 and 3.13 end on with `RecursionError` and 3.14 and `JSON.parse` read; gaps.md `## Not done` holds why. The shared inputs gain the three constants, the 5000-digit integer, the empty object for the array, the object among the members and the lone surrogate; the check's case holds `UNREAD_SAYS.array` by the words the member sentence does not hold, the JSON type the daemon's sentence names (`typeNamed`), and the sentence `(-Infinity is no JSON value)`. Seen red against the old reader, at "NaN beside the list: expected [ 'm' ] to deeply equal null". `agentic mutate pr-check/lib/config.py` over the case: 5 mutants (no `parse_constant`, no `parse_int`, `if False` for the constants, the constant's sentence, no `Members` test), 5 red, none survived. Run after the fix: the 88 files of the narrow set, exit 0.
+```
+
 ### 2. H5, the changelog and the fold's judgment say a step that starts nothing is not refused, and the build refuses `cleared` where it rests and leaves `models` unrefused
 
 ```iadd
@@ -100,6 +106,11 @@ H5 said the step stops at every step, and the build refuses every step but the r
 
 The case name at `apps/desktop/test/chain-workflow.test.ts:459` says "and no rest". It reads "and none of the rests `reviewed`, `framed` and `unplanned`" after the fix.
 
+```iadd
+verdict: fixed 9b30baa2
+answer: The fix pass changed what stands outside the frame at `57129c66`: changelog line 9, the guard's comment in `daemon-chain-run.ts` and the daemon case's name now say that every step but a park and the rests `reviewed`, `framed` and `unplanned` is refused, `cleared` among them. The orchestrator's fold `9b30baa2` rewrote H5 to name the steps and subcommands the build refuses (`owed` at a stage's step and at `cleared`, `gate`, `inspect`, `body`; not `models`), and the plan's row of the earlier fold to match.
+```
+
 ### 3. Acceptance row 10's refusal of the pull request's opening holds in the daemon alone, and no case holds it there
 
 ```iadd
@@ -132,6 +143,12 @@ The cases, described: in `apps/desktop/test/chain-command-workflows.test.ts:171`
 
 The doc comment of `owed` names the steps that refuse, and it gains `cleared`. The doc comment of `body` gains the refusal. `frame/design.md` H5 changes by finding 2's text.
 
+```iadd
+verdict: fixed f61a6051
+location: `apps/desktop/src/daemon/chain-command-here.ts`, `agentory/threads/1796342848-a-repository-cannot-name-the-inspectors-it-accepts/changelog.md`
+answer: In a pane `owed` reads the base's list at `cleared` before it prints the step, and `body` reads it after its own refusal of a branch with no verdict and before it writes the file; the doc comments of `owed`, `body` and `acceptedHere`, the header of `chain-command-here.ts` and the changelog's line 9 name both. Gap of the frame, filled: `body` read no base, so it now reads the one `owed` reads (`baseHere`), and refuses too where `baseHere` refuses (no base named and no round record, a branch that left its base, another work item's unmerged commit); the reader is the next round. The pane's case of row 10 runs to the verdict under a list that names `m`, then a commit of `main` leaves `m` out, and holds that `owed` and `body` refuse with `refusalSays` and that no `pull-request-body.md` is written; seen red in the merge's run before the fix, at `chain-command-workflows.test.ts:212`, where `owed` printed `{"step":"cleared",…}`. A case of the daemon leaves `m` out while the inspection runs under the route `open the pull request`, and holds that the chain stops after the inspection with H5's sentence and that `gh pr create` is never called; it was seen red, before it was committed, on the mutant that adds `step.is !== "cleared"` to the guard (`agentic mutate src/daemon/daemon-chain-run.ts`, red at "expected [ 'rested', … ] to deeply equal [ 'stopped', … ]", the mutant having opened "Pull request #1"). `agentic mutate src/daemon/chain-command-stages.ts`: the refusal at `cleared` and the one in `body` taken out, 2 mutants, 2 red, none survived. On the real path the built `dist/chain.js`, run through a launcher as `pane-chain.ts#launcherText` writes it in a repository under the fix pass's scratch, ran `start`, `owed`, `round`, `gate` and `inspect` to `{"step":"cleared",…}` under a base that accepts `m`; after a commit of `main` that leaves `m` out, `owed` and `body` each exited 1 with H5's sentence naming `main at 589263f`, and no body file stood. `trail/phases/phase-2.md` line 27 says `body` records what a stage already handed and that `owed` refuses only where it hands a stage; HEAD has `owed` refuse at `cleared` and `body` refuse. Run after the fix: the 88 files of the narrow set, exit 0.
+```
+
 ### 4. The rule `## Rule changes` adds to `docs/iadd.md` repeats the paragraph the branch writes into `README.md`, so the rule keeps two homes after the settle
 
 ```iadd
@@ -158,6 +175,11 @@ The settle writes that `to` into `docs/iadd.md` *The inspection and its check*. 
 ```
 
 The Korean link names `docs/iadd.ko.md`, as `README.ko.md` links that file elsewhere. Neither paragraph changes a line that opens with `|` or `#`, so the two files keep the one count `scripts/documents-check.mjs` holds them to.
+
+```iadd
+verdict: fixed 4a7f23ba
+answer: Both paragraphs are the round's text as written, read against row 13 (where the list stands, how the check reads it, what a check of an earlier version does) and against the sections they link, which hold the rule once the release's settle writes the `to`. `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline origin/release/v0.4.0 --root <the branch worktree> --worktree`, run again after the commit, printed no notice of a repeated passage at `frame/design.md:113` or anywhere else. `node scripts/documents-check.mjs` exited 0. The `to` of `## Rule changes` stands as the frame wrote it.
+```
 
 ## Confirmations
 
