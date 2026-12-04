@@ -27,9 +27,9 @@ const WORKFLOW_CHANGED_LINES = [
 
 const REVERSAL = { id: 3, decided: "Start from main.", message: "Start from the release branch." };
 
-/** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
 /** The line of a fix pass's prompt that names the section holding each fix to its class, which stands where the round leaves a finding open (S5 of #700's first work item). */
 const FIX_CLASS_LINE = "- For each fix you make, the pass owes, by `skills/implement/fix-pass.md` *A fix covers the class, not the coordinate*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives";
+/** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
 const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null };
 /** The block a prompt ends with for `NO_RUNS`. */
 const NO_RUNS_LINES = [
@@ -292,9 +292,10 @@ describe("a stage's prompt", () => {
     // Finding 3 is located in the records alone, so its chain names it last and does not count it: the finding before it is the one counted before it.
     const returning = [{ finding: 1, findings: ["round-1#4", "round-3#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3", "round-3#3"], counts: 2 }];
     const lines = fixPassPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3], returning, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
-    expect(lines.slice(2, 8)).toEqual([
+    expect(lines.slice(2, 9)).toEqual([
       `- The round record: \`${DIRECTORY}/trail/rounds/round-3.md\``,
       "- Its open findings: 1 and 3",
+      FIX_CLASS_LINE,
       "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.",
       "  - finding 1, after `round-1#4`",
       "  - finding 3, after `round-2#3`",
