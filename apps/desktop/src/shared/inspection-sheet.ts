@@ -230,7 +230,7 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left
   };
 }
 
-/** The line of a stage the records say ran and no entry names: its name, the commit its record says it read and the records it left, with no time, tokens, cost, session or thing given. */
+/** The line of a stage the records say ran and no entry names: its name, the commit its record says it read and the records it left, with no model, time, tokens, cost, session or thing given. */
 function outsideLine(stage: Left): StageLine {
   const round = stage.round ?? 0;
   return { name: STAGE_NAMES[stage.kind](round), model: null, ended: null, failed: false, time: null, tokens: null, cost: null, kind: stage.kind, round, read: stage.read, session: null, given: null, record: [...stage.paths], outside: true };
