@@ -9,7 +9,7 @@
 
 ## Not done
 
-Phase 4 retook none of the shots below: the screenshot run it ran draws the four views as the committed files do, and the files differ in bytes only where a random temporary folder's name and the scene's commit ids stand (`trail/phases/phase-4.md`).
+Phase 4 retook none of the shots below: the screenshot run it ran draws the four views as the committed files do, and the files differ in bytes only where a random temporary folder's name and the scene's commit ids stand (`trail/phases/phase-4.md`). After the merge of the base at `58f2590c`, whose diff changes the inspection sheet's back (`index.html`, `shared.ts`, `view/inspection.ts`, `inspection-sheet.ts`), the orchestrator ran `pnpm run screenshots` again at `8d15bc13` (Night watch, exit 0, 76 files) and compared this work item's four views: `night-watch-dark-view` and `night-watch-dark-pick-remembered` were opened beside the committed files and draw the same, differing only in the temporary folder's name and the scene's commit ids; the eight Night watch files of the four views differ from the committed ones in decoded pixels by 1,630 to 9,478 bytes each, the size of those two random parts. No shot is retaken.
 
 The shots of the Settings dialog, with the stages' range menus and the sentence under the rows, of a work item's view, with its fact "Models", and of the "New work item" form with its sentence of the models, with one issue picked and the hand-over chosen and with two issues picked, in the dark and light appearances of Night watch and of Desk (`trail/phases/phase-1.md`, `trail/phases/phase-2.md`, `trail/phases/phase-3.md`).
 
