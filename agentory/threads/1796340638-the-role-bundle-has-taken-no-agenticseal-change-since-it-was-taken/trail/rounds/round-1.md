@@ -27,6 +27,11 @@ The phase record names this departure (`trail/phases/phase-1.md`, *Departure: wh
 | Stage 1's reading of the code against the work item's SDD set as a whole, and the paragraph that has stage 1 govern the phase records and `gaps.md` | `apps/desktop/role-bundle/skills/code-review/SKILL.md` *Two stages, in order* | The same section, rewritten to the frame's promises, handovers and fixed decisions (*Scope* item 3). The phase records and `gaps.md` `## Not done` are read as claims by `apps/desktop/role-bundle/agents/proofer.md` *Order of work* step 3 and *The implementer's account is a claim*, and the rows of `gaps.md` `## Not verified` as records a later step acts on, by the rule *A round reads the records a later step acts on, for what their reader will do with them* of the same file (*Scope* item 2) |
 ```
 
+```iadd
+verdict: fixed 8b33b71f
+answer: The orchestrator folded the third cell of the first `## Removes` row with the round's text: the phase records and `gaps.md` `## Not done` are read as claims by `agents/proofer.md` step 3 and *The implementer's account is a claim*, and the rows of `## Not verified` as records a later step acts on.
+```
+
 ### 2. Scope item 10 promises a pin for each sentence items 2 to 6 add, and no case pins the list of records a later step acts on or the pane's proviso on the listing command
 
 ```iadd
