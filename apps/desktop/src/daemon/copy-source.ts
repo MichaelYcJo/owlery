@@ -34,10 +34,15 @@ const GITHUB = "github.com";
 /** The sentence that says which addresses a source is read at, after a refusal's reason. */
 const READ_AT = "Give the source's https:// address, a file:// address of an absolute path, or <owner>/<repo> for a repository on GitHub.";
 
-/** The path of an address without the `/` at its end and then without `.git`, so a repository has one spelling. */
+/** The path of an address without each `/` and each `.git` at its end, however many stand there, so a repository has one spelling and the path ends in neither. */
 function trimmed(path: string): string {
-  const bare = path.replace(/\/+$/u, "");
-  return bare.endsWith(".git") ? bare.slice(0, -".git".length).replace(/\/+$/u, "") : bare;
+  let bare = path;
+  for (let last = ""; last !== bare; ) {
+    last = bare;
+    bare = bare.replace(/\/+$/u, "");
+    if (bare.endsWith(".git")) bare = bare.slice(0, -".git".length);
+  }
+  return bare;
 }
 
 /**

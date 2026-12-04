@@ -58,6 +58,17 @@ describe("the address of a source", () => {
     expect(addressOf("file:///srv/flows.git/")).toEqual({ address: "file:///srv/flows.git" });
   });
 
+  it("states every address it takes in the form it holds as stated, so an address that ends in `.git` or `/` more than once is stated without each of them (H2, row 2)", () => {
+    expect(addressOf("https://example.com/x.git.git")).toEqual({ address: "https://example.com/x" });
+    expect(addressOf("https://example.com/x.git/.git/")).toEqual({ address: "https://example.com/x" });
+    expect(addressOf("someone/flows.git.git")).toEqual({ address: "https://github.com/someone/flows" });
+    expect(addressOf("https://example.com/.git.git")).toMatchObject({ refusal: expect.stringContaining("names a host and no repository on it") as unknown });
+    for (const given of ["someone/flows", "someone/flows.git", "someone/flows.git.git", "https://example.com/x", "https://example.com/x/", "https://example.com/x.git", "https://example.com/x.git.git", "https://example.com/x.git/.git", "https://example.com/x//.git//", "https://example.com/x.git/./", "HTTPS://Example.COM:443/a%20b.git", "https://example.com/a/b.git/../c.git", "file:///srv/flows.git", "file:///srv/flows.git.git/", "file:///srv/flows//"]) {
+      const read = addressOf(given);
+      expect("address" in read && isStatedAddress(read.address), given).toBe(true);
+    }
+  });
+
   it("refuses, with a sentence and before any git runs, an empty address, http, a user or a password, a query or a fragment, ssh, a path and another scheme (row 2)", () => {
     const tail = "Give the source's https:// address, a file:// address of an absolute path, or <owner>/<repo> for a repository on GitHub.";
     expect(addressOf("   ")).toEqual({ refusal: `No address was given. ${tail}` });
