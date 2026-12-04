@@ -34,6 +34,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext 
 import { MARKER } from "../src/shared/protocol-repository";
 import { ASK_OPTION } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
+import { ROUTE_MODELS_SAY } from "../src/renderer/view/route";
 import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view/issue-field";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
@@ -504,6 +505,8 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 4 });
     await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 4 });
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "the second issue added by a press with ⌘ held");
+    // With two issues picked Create hands both over, so the route's sentence of the models stands too, as the route is "Whole Owl Chain".
+    expect(await app.evaluate<string>(`document.getElementById("work-item-route-models").textContent`)).toBe(ROUTE_MODELS_SAY);
     await app.click("#work-item-create");
     const lines = `[...document.querySelectorAll("#inbox-lines button.line .title")].map((title) => title.textContent)`;
     await app.until(`!document.getElementById("work-item-dialog").open && ${lines}.includes(${JSON.stringify(EXPORT.title)}) && ${lines}.includes(${JSON.stringify(CLOSED.title)})`, "the form closed, and a line for each issue", CREATION_MS);
@@ -530,10 +533,20 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
         app.evaluate(`(() => { const field = document.getElementById("work-item-kind"); const hint = document.getElementById("work-item-kind-hint"); return [field.value, [...field.options].at(-1).label, ["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].map((id) => document.getElementById(id).hidden), hint.hidden ? "" : hint.textContent]; })()`);
       // No choice is remembered, so the pick asks: Open stands on the question, and Name and Branch stand (#539, scenario S1).
       expect(await open()).toEqual([ASK_OPTION.value, HAND_OVER_OPTION.label, [false, false, false], ASK_OPTION.hint]);
+      // The sentence of the models stands under the route's hint where Create hands the work over on a route the person chose, and nowhere else (#487, scenario S17).
+      const modelsSay = (): Promise<[string, boolean]> => app.evaluate(`(() => { const says = document.getElementById("work-item-route-models"); return [says.textContent, says.hidden]; })()`);
+      expect(await modelsSay()).toEqual(["", true]);
       await choose("work-item-kind", HAND_OVER_OPTION.value);
       expect(await open()).toEqual([HAND_OVER_OPTION.value, HAND_OVER_OPTION.label, [true, true, false], HAND_OVER_OPTION.hint]);
+      expect(await modelsSay()).toEqual([ROUTE_MODELS_SAY, false]);
+      await choose("work-item-route", "left");
+      expect(await modelsSay()).toEqual(["", true]);
+      await choose("work-item-route", "inspection");
+      expect(await modelsSay()).toEqual([ROUTE_MODELS_SAY, false]);
+      await choose("work-item-route", "whole");
       await choose("work-item-kind", "claude");
       expect(await open()).toEqual(["claude", HAND_OVER_OPTION.label, [false, false, false], ""]);
+      expect(await modelsSay()).toEqual(["", true]);
       await choose("work-item-kind", HAND_OVER_OPTION.value);
       expect(await open()).toEqual([HAND_OVER_OPTION.value, HAND_OVER_OPTION.label, [true, true, false], HAND_OVER_OPTION.hint]);
       // The direct route takes no issue, so Open gives the hand-over up for the pane the form prefers, and offers it again on another route without choosing it.
