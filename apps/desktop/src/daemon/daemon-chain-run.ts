@@ -84,6 +84,7 @@ export interface ChainRunUses {
   runStage: ChainStageSubject["runStage"];
   launchReads: ChainStageSubject["launchReads"];
   inspectorUnchanged: ChainStageSubject["inspectorUnchanged"];
+  inspectorAccepted: ChainStageSubject["inspectorAccepted"];
   chainCommit: ChainStageSubject["chainCommit"];
   placeOf: ChainStageSubject["placeOf"];
   turnOf: ChainStageSubject["turnOf"];
@@ -114,6 +115,7 @@ export class ChainRunSubject {
   private readonly runStage: ChainRunUses["runStage"];
   private readonly launchReads: ChainRunUses["launchReads"];
   private readonly inspectorUnchanged: ChainRunUses["inspectorUnchanged"];
+  private readonly inspectorAccepted: ChainRunUses["inspectorAccepted"];
   private readonly chainCommit: ChainRunUses["chainCommit"];
   private readonly placeOf: ChainRunUses["placeOf"];
   private readonly turnOf: ChainRunUses["turnOf"];
@@ -142,6 +144,7 @@ export class ChainRunSubject {
     this.runStage = uses.runStage;
     this.launchReads = uses.launchReads;
     this.inspectorUnchanged = uses.inspectorUnchanged;
+    this.inspectorAccepted = uses.inspectorAccepted;
     this.chainCommit = uses.chainCommit;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
@@ -303,6 +306,8 @@ export class ChainRunSubject {
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
         // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
+        // No step starts under an inspector module the base's list of accepted inspectors leaves out, or under a list that does not read; a rest starts nothing.
+        if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await this.inspectorAccepted(worktree, directory, standing.head, base);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request.

@@ -11,7 +11,8 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
+import { type AcceptedInspectors, MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
+import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
 import { repositoryFileText } from "./repository-file";
 import { commitRunner } from "./worktree-stands";
 
@@ -202,22 +203,26 @@ export function onOwlChain(folder: string): boolean {
 /**
  * What the repository's main checkout holds of the records place, read from
  * its working tree, committed or not. Git is not asked, and a folder that
- * holds none of it, or does not stand, gives null four times. The older
+ * holds none of it, or does not stand, gives null five times. The older
  * check is the version `pinnedVersion` reads in Owlery's workflow where it
  * is older than `version`, the daemon's own, and null where no version is
- * given and for a workflow whose version is not read.
+ * given and for a workflow whose version is not read. The inspectors are
+ * what the root's `config.json` says under `Accepted inspectors`
+ * (`accepted-inspectors.ts#acceptedInspectors`), as the window shows them.
  */
 export function readRecordsPlace(folder: string, version?: string): RecordsPlace {
   const root = rootOf(folder);
-  const value = root === null ? undefined : configOf(folder, root)?.["Broad gate"];
+  const configText = root === null ? null : textOf(join(folder, root, "config.json"));
+  const value = configFrom(configText)?.["Broad gate"];
   const check = checkOf(folder);
   const pinned = version === undefined ? null : pinnedVersion(textOf(join(folder, WORKFLOW)));
-  return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null };
+  return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null, inspectors: root === null ? null : shownInspectors(configText) };
 }
 
-/** The keys of the root's `config.json` in a working tree, or null where it holds no JSON object (`configFrom`). A config.json that is no JSON holds no key. */
-function configOf(folder: string, root: string): Record<string, unknown> | null {
-  return configFrom(textOf(join(folder, root, "config.json")));
+/** What the window is sent of the list of accepted inspectors a text of `config.json` holds: the reader's answer without which case of a list that does not read it is, which no window reads. */
+function shownInspectors(configText: string | null): AcceptedInspectors {
+  const list = acceptedInspectors(configText);
+  return list.is === "unread" ? { is: "unread", says: list.says } : list;
 }
 
 /**
@@ -556,7 +561,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
   }
   // The move: where the plan writes no file of the setup and the commit's text of Owlery's workflow pins an older version than this one, the workflow is written whole for this version.
   const pinned = root !== null && check === WORKFLOW && files.every((file) => file.text === null) ? pinnedVersion(await committed(WORKFLOW)) : null;
-  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version } : null;
+  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION) } : null;
   files.push({ path: check ?? WORKFLOW, text: check === null || move !== null ? workflowText(version) : null });
   /** Whether the plan writes the file over the commit's: the moved workflow, which is compared below as a kept file, since the commit holds it. */
   const moved = (path: string): boolean => move !== null && path === WORKFLOW;

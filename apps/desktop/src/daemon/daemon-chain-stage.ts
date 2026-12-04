@@ -3,8 +3,9 @@
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
 // the broad gate's step and the inspection's under an inspector module that
-// does not read or that the branch changed (`inspectorUnchanged`). The root
-// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// does not read or that the branch changed (`inspectorUnchanged`), and the
+// stop of every step under a module the base's list of accepted inspectors
+// leaves out (`inspectorAccepted`). The root (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
 // the broad gate (`daemon-gate.ts`) call it.
@@ -30,8 +31,9 @@ import type { Held, RepositoryStore } from "./repositories";
 import { grantOf } from "./role-grants";
 import { routedModels } from "./stage-models";
 import { type Workflow, WorkflowRefusal } from "./workflow";
-import type { WorkflowReader } from "./workflow-choice";
+import { type WorkflowReader, inspectorChoiceAt } from "./workflow-choice";
 import { moduleChanged, moduleChangedSays } from "./inspector-repository";
+import { acceptedRefusal } from "./accepted-inspectors";
 import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
@@ -295,6 +297,29 @@ export class ChainStageSubject {
     if (workflow === null) return;
     const changed = await moduleChanged(worktree, workflow.inspector, head, base.reads);
     if (changed.length > 0) throw new StageStopped(moduleChangedSays(workflow.inspector, changed));
+  }
+
+  /**
+   * Stops a step of the chain before any session or command starts, as the
+   * chain command's subcommands do (`chain-command-here.ts#acceptedHere`),
+   * where the list of accepted inspectors the base holds leaves out the
+   * work item's inspector module, or does not read
+   * (`accepted-inspectors.ts#acceptedRefusal`): it reads the list at the
+   * name git reads the base at, `base.reads`, and the module the work item's
+   * workflow names at `head`, the commit the step was read at
+   * (`workflow-choice.ts#inspectorChoiceAt`), and throws a `StageStopped`
+   * with the refusal's sentence, or with the choice's where a list reads
+   * and the choice does not.
+   */
+  async inspectorAccepted(worktree: string, directory: string | null, head: string, base: ChainBase): Promise<void> {
+    let refused: string | null;
+    try {
+      refused = await acceptedRefusal(worktree, base.reads, async () => (await inspectorChoiceAt(worktree, directory, head)).inspector);
+    } catch (error) {
+      if (error instanceof WorkflowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+    if (refused !== null) throw new StageStopped(refused);
   }
 
   /**

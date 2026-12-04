@@ -13,6 +13,9 @@ export const MARKER = "# What IADD keeps in agentory/";
 /** The one name a records root takes. A repository that keeps an `agentory/` of its own has no place for the records. */
 export const ROOT = "agentory";
 
+/** What a records root's `config.json` says under `Accepted inspectors`, the inspector modules the repository accepts: no key, so every module is accepted; the names in the list's order, each once, an empty list accepting none; or the sentence of a list that does not read, which names the file, the key and why. */
+export type AcceptedInspectors = { is: "unset" } | { is: "listed"; names: string[] } | { is: "unread"; says: string };
+
 /** What a repository's main checkout holds of the place for work records, as the daemon last read its working tree. */
 export interface RecordsPlace {
   /** The root's folder from the top of the repository, `agentory`, or null where none stands. */
@@ -25,6 +28,8 @@ export interface RecordsPlace {
   olderCheck?: string | null;
   /** The folder of a records root in the earlier form, one of the names `records-migration.ts#EARLIER_ROOTS` gives, where the main checkout holds one and no `agentory` root, and null otherwise. The daemon reads no record of it and starts no chain on it, and a plan of the records place is then the move of its records (`RecordsPlan.migration`). A daemon of an earlier build sends none, and a client reads its absence as null. */
   earlier?: string | null;
+  /** What the root's `config.json` says of the inspector modules the repository accepts, as the working tree holds it, or null where no root stands. A daemon of an earlier build sends none, and a client then shows nothing of the list. */
+  inspectors?: AcceptedInspectors | null;
 }
 
 /** Which chain a repository's Claude Code panes run, as the daemon last read the repository's main checkout. */
@@ -45,8 +50,8 @@ export interface RecordsPlan {
   blocked: string | null;
   /** A command the daemon read from the repository as its likely broad gate, for the window to put in the field before the person types, or null where it read none. It is no part of the stamp. */
   proposedBroadGate: string | null;
-  /** The move of the workflow's pin that the plan's one written file makes, from the version the commit's workflow names to the daemon's, or null where the plan moves nothing. A daemon of an earlier build sends none. */
-  move?: { from: string; to: string } | null;
+  /** The move of the workflow's pin that the plan's one written file makes, from the version the commit's workflow names to the daemon's, or null where the plan moves nothing, with whether the check of the version `from` reads `Accepted inspectors`, which a daemon of an earlier build sends none of, and a client then reads as unknown. A daemon of an earlier build sends no move. */
+  move?: { from: string; to: string; readsList?: boolean } | null;
   /** The move of the records from a root in the earlier form, which the plan's commit makes in place of a setup: the root it moves, each file it moves by its path and the path it moves to, with whether its text is rewritten, and each file it removes. `files` then holds what the commit writes whole, Owlery's workflow for the daemon's version where the commit holds none. Null, or absent from a daemon of an earlier build, where the plan is a setup or a move of the check. */
   migration?: { from: string; moves: { from: string; to: string; rewritten: boolean }[]; removes: string[] } | null;
   /** Where the plan moves the pin: each work item of the repository whose records at its branch's head the daemon's readers refuse, with the reader's sentence; each one whose branch's head the daemon holds no reading of, with the sentence that its records were not read yet; and each one whose worktree's folder is gone or whose records could not be read there for another reason, with the sentence that says why. Empty where each one was read and none is refused, and where the plan moves nothing. It is no part of the stamp. */

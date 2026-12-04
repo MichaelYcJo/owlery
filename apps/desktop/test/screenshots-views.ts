@@ -2,7 +2,7 @@
 // view of ./screenshots.ts's list to the front of the app ./screenshots-app.ts
 // started, as a person does, waits until it is drawn, and closes what it
 // opened over the window.
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { modelText } from "../src/shared/inspection-sheet";
@@ -64,6 +64,17 @@ const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 const OLDER_CHECK = "0.0.4";
 /** The button of the older check on the scene's repository's row. */
 const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-check`;
+/** The scene's records root's `config.json`, and the list of accepted inspectors the views `records` and `check-move` write into it. */
+const CONFIG = "agentory/config.json";
+const ACCEPTED = ["owl-chain", "strict-review"];
+/** The line the dialog "Records and check" shows of that list. */
+const ACCEPTED_LINE = "Accepted inspectors: `owl-chain`, `strict-review`, kept in `agentory/config.json` under `Accepted inspectors`";
+/** Writes that list into the scene's `config.json`, beside the keys it holds, and stages it. */
+const writeAccepted = (): void => {
+  const file = join(made.repo, CONFIG);
+  writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), "Accepted inspectors": ACCEPTED }, null, 2)}\n`);
+  git(made.repo, "add", CONFIG);
+};
 
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
@@ -399,15 +410,27 @@ export const show: Record<View, () => Promise<void>> = {
     await searchSidebar(NARROWED_QUERY);
     await app.until(`document.getElementById("sidebar-empty")?.textContent === ${JSON.stringify(NARROWED_SAYS)} && document.getElementById("show-every")?.textContent === "Show every work item" && document.querySelectorAll("#repositories section").length === 0 && (() => { const control = document.getElementById("sidebar-filter-control"); return control.classList.contains("on") && control.title === ${JSON.stringify(`Showing: Decided without asking, matching "${NARROWED_QUERY}"`)} && getComputedStyle(control).boxShadow !== "none"; })()`, `the inbox with "Decided without asking" chosen in the sidebar's filter and "${NARROWED_QUERY}" typed in its search, the filter's icon inside its edge and the sidebar saying "${NARROWED_SAYS}"`);
   },
+  records: async () => {
+    await show.inbox();
+    // A list of accepted inspectors, committed into the scene's `config.json`, which the daemon reads from the main checkout's working tree. The leave takes the commit back.
+    writeAccepted();
+    git(made.repo, "commit", "--quiet", "-m", "chore: name the inspector modules the repository accepts");
+    await app.click("#sidebar section[data-repository] .repository-menu");
+    await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
+    await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
+    await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).at(-1) === ${JSON.stringify(ACCEPTED_LINE)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command", 20_000);
+  },
   "check-move": async () => {
     await show.inbox();
-    // Owlery's workflow of an older version, committed on the repository's branch, so the daemon reads the repository's check as older than its own and its row holds the button. The leave takes the commit back.
+    // Owlery's workflow of an older version, committed on the repository's branch with a list of accepted inspectors, so the daemon reads the repository's check as older than its own and its row holds the button, and the dialog says that the older check does not read the list. The leave takes the commit back.
     writeFileSync(join(made.repo, WORKFLOW), workflowText(OLDER_CHECK));
     git(made.repo, "add", WORKFLOW);
+    writeAccepted();
     git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
     await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`, 20_000);
     await app.click(CHECK_BUTTON);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.endsWith("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors", 20_000);
   },
 };
 
@@ -503,6 +526,12 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await searchSidebar("");
     await filterSidebar("all");
     await app.until(`!document.getElementById("sidebar-empty") && document.querySelectorAll("#repositories section").length === 1 && document.getElementById("search-field").value === "" && !document.getElementById("sidebar-filter-control").classList.contains("on")`, "the sidebar listing its repository again, the search empty and the filter at All");
+  },
+  records: async () => {
+    // Close commits nothing. The commit of the list is taken back.
+    await app.click("#records-cancel");
+    await dialogClosed("records-dialog");
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
   },
   "check-move": async () => {
     // A cancel commits nothing. The commit of the older workflow is taken back, and the row loses its button before the next view.

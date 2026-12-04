@@ -20,7 +20,7 @@ describe("the records place", () => {
     const repo = repository();
     write(repo, "agentory/README.md", "# The adds of the harbour\n");
     commitAll(repo, "docs: the adds");
-    expect(readRecordsPlace(repo)).toEqual({ root: null, check: null, broadGate: null, olderCheck: null });
+    expect(readRecordsPlace(repo)).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, inspectors: null });
     const before = [head(repo), tree(repo)];
     const plan = await planRecords(repo, "pnpm test", VERSION);
     expect(plan.blocked).toBe(OWN);
