@@ -668,6 +668,21 @@
       #records-unread .why { font-size: var(--size-second); color: var(--ink-muted); }
       #records-unread .says { margin-bottom: 0; }
       #records-gate-says { margin-top: calc(-1 * var(--space-3)); font-size: var(--size-second); }
+      /* The dialog of a repository's shared workflows: each workflow or module an entry of its title, the lines of what it holds in the secondary colour, its sentence and its button, all read whole. A file a plan writes is read whole, in the letters a file is read in, each line it adds in the colour of an added line and each it removes in that of a removed one, struck through, and a long one scrolls inside its own box. Its buttons stay at its foot as the records dialog's do. */
+      #adoptions-dialog { width: min(720px, 92vw); }
+      #adoptions-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
+      #adoptions-dialog .shared { margin-bottom: var(--space-5); }
+      #adoptions-dialog section .shared { margin-bottom: 0; }
+      #adoptions-dialog .shared li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+      #adoptions-dialog .shared .detail { font-size: var(--size-second); color: var(--ink-muted); }
+      #adoptions-dialog .shared .why { font-size: var(--size-second); color: var(--ink); }
+      #adoptions-dialog .shared .offer { margin-top: var(--space-2); }
+      #adoptions-plan h3 { margin-bottom: var(--space-3); }
+      #adoptions-plan-files pre { max-height: 220px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); box-shadow: var(--card-edge); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
+      #adoptions-plan-files .added { color: var(--added); }
+      #adoptions-plan-files .removed { color: var(--removed); text-decoration: line-through; }
+      #adoptions-plan-files .path { display: block; margin-bottom: var(--space-2); }
+      #adoptions-plan-files .says { margin-bottom: var(--space-2); }
       /* A menu, drawn over the window where it was asked for: its items in a column, and a rule where another part of it begins. A submenu is a second one, drawn beside the item that opens it. */
       .menu { position: fixed; z-index: 1; display: flex; flex-direction: column; box-sizing: border-box; min-width: var(--menu-width); max-width: var(--menu-width-most); padding: var(--space-2); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       /* The menu itself draws no ring when a press on no item puts the keyboard on it. */
@@ -1355,6 +1370,47 @@
         <div class="row end">
           <button type="button" id="records-cancel" class="quiet">Not now</button>
           <button type="submit" id="records-submit" class="primary">Set up and commit</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="adoptions-dialog">
+      <form id="adoptions-form">
+        <h2 id="adoptions-head" class="head"></h2>
+        <p id="adoptions-scope" class="says"></p>
+        <div id="adoptions-browse">
+          <div id="adoptions-lists">
+            <section>
+              <h3 id="adoptions-copies-head" class="caption"></h3>
+              <p id="adoptions-copies-says" class="says" hidden></p>
+              <ul id="adoptions-copies-list" class="shared"></ul>
+            </section>
+            <label id="adoptions-address-label">
+              <span id="adoptions-address-name"></span>
+              <span class="row"><input id="adoptions-address" spellcheck="false" autocomplete="off" /><button type="submit" id="adoptions-list">List</button></span>
+            </label>
+            <p id="adoptions-read" class="says" aria-live="polite" hidden></p>
+            <p id="adoptions-refused" class="refusal" role="alert" hidden></p>
+            <ul id="adoptions-listed" class="shared"></ul>
+            <section>
+              <h3 id="adoptions-own-head" class="caption"></h3>
+              <p id="adoptions-own-address" class="says" hidden></p>
+              <p id="adoptions-own-says" class="says" hidden></p>
+              <ul id="adoptions-own-list" class="shared"></ul>
+            </section>
+          </div>
+        </div>
+        <div id="adoptions-plan" hidden>
+          <h3 id="adoptions-plan-head"></h3>
+          <p id="adoptions-plan-source" class="says" hidden></p>
+          <p id="adoptions-plan-commit" class="says" hidden></p>
+          <p id="adoptions-plan-blocked" class="refusal" role="alert" hidden></p>
+          <div id="adoptions-plan-files"></div>
+        </div>
+        <p id="adoptions-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="adoptions-back" class="quiet" hidden>Back</button>
+          <button type="button" id="adoptions-close" class="quiet">Close</button>
+          <button type="button" id="adoptions-submit" class="primary" hidden>Adopt and commit</button>
         </div>
       </form>
     </dialog>
