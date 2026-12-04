@@ -120,6 +120,8 @@ describe("the choice of a work item's workflow", () => {
      * document that the branch takes by a merge, and the branch's own commit
      * then changes the file, adds a document, and adds a file beside the
      * folder whose name opens with `mine` and a file outside the records root.
+     * A later commit names the Owl Chain and adds a file of its name, which
+     * the launch refuses and the prompts do not name.
      */
     const branch = world(() => {
       const made = temporaryRepository();
@@ -144,13 +146,14 @@ describe("the choice of a work item's workflow", () => {
       write(made.repo, "src/a.ts", "export {};\n");
       const changed = commitAll(made.repo, "chore: change the workflow mine");
       write(made.repo, "agentory/config.json", config(OWL_CHAIN));
-      const owlChainRun = commitAll(made.repo, "chore: run the Owl Chain");
+      write(made.repo, "agentory/workflows/owl-chain.json", "{}\n");
+      const owlChainRun = commitAll(made.repo, "chore: run the Owl Chain beside a file of its name");
       write(made.repo, "agentory/config.json", config("Mine"));
       const refused = commitAll(made.repo, "chore: name no workflow");
       return { base: made.base, repo: made.repo, cut, forked, merged, changed, owlChainRun, refused };
     });
 
-    it("names each path of the file and the folder of the workflow the head chooses that differs between the head and the commit it last shared with the base, a file the branch added among them, and none a merge of the base alone brought, none beside the folder, none for the Owl Chain and none where the choice does not read (acceptance row 15 of #347, H8)", async () => {
+    it("names each path of the file and the folder of the workflow the head chooses that differs between the head and the commit it last shared with the base, a file the branch added among them, and none a merge of the base alone brought, none beside the folder, none for the Owl Chain, though the branch added a file of its name, and none where the choice does not read (acceptance row 15 of #347, H8)", async () => {
       const at = await branch.copy(cleanups);
       expect(await workflowChanged(at.repo, null, at.forked, "main")).toBeNull();
       // The merge brought `base.md`, which no commit of the branch's own changed.
