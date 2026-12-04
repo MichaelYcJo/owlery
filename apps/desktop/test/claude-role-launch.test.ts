@@ -307,7 +307,8 @@ describe("the Claude adapter's role launch", () => {
     const names = [sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "b"), sessionRulesFileName({ role: "crafter", stage: "build" }, "a")];
     expect(names[0]).toBe(names[1]);
     expect(new Set(names).size).toBe(3);
-    expect(names[0]).toMatch(/^proofer-round-[0-9a-f]{16}\.md$/u);
+    // The digest is the first sixteen hex digits of the text's SHA-256, so a name is the same on every machine and run.
+    expect(names[0]).toBe("proofer-round-ca978112ca1bbdca.md");
   });
 
   it("launches a role on the model its start gives, over the stage's, with no `--model` where the start gives null, and on the stage's where the start gives none (scenario 5)", async () => {
