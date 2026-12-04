@@ -40,6 +40,11 @@ if (session === null) return { ...entry, model: PANE_MODEL, usage: null };
 The run appends an entry for each stage of that chain to the daemon's ledger. Each agent's entry but the fix pass's holds what the stage used, so it holds a converted cost, and also names the session it ran in, the account the scene keeps beside System default, the model its stage in the bundle's workflow gives and the agent's definition and documents that workflow gave the stage, as a headless session's entry names them. The fix pass's entry is the one of a stage that ran in a pane: it names a model, Sonnet, and no usage, session, account or thing given, as the daemon enters a pane's stage. ... That sheet shows a finding at its file and line with the commit that fixed it, a round that caught nothing, the cost of each headless stage with its sum and "No cost reported" on the fix pass's line, the model of each agent's stage in the column after its name with the gate's cell empty, ...
 ```
 
+```iadd
+verdict: fixed dd92b3a
+answer: The scene's `ranAs` now gives the fix pass the entry `pane-stage-entries.ts#entryOfHeld` writes (a model, usage null), the `finished` wait counts three converted costs and reads "No cost reported" on the fix pass's line, the twelve `finished` and `picked` shots were retaken by `pnpm run screenshots` with `OWLERY_SCREENSHOT_THEMES=all` (the run passed its waits, and `register-light-finished.png` reads "No cost reported" with Sonnet and no tokens), and the window-level case `inspection-sheet-view.test.ts` now appends the fix pass as a pane's entry and reads its line (cost, model, no session sentence), the sum $0.84 and "1 stage reported no cost."; that case was seen red by `agentic mutate` on `renderer/shared.ts` with `cost.append("No cost reported")` made `cost.append("")`, failing at the pane line's assertion. I wrote `docs/design.md:566` and the Korean `docs/design.ko.md:566` in my own words (the paste-ready text kept "each with what the stage used" for every stage, and its Korean twin was to be matched) and the comment at `screenshots.test.ts:157`; the evidence's two `git grep` commands run again print `screenshots-scene.ts:255` (now says no usage), `:249` and `screenshots-views.ts:184` (both true: a pane ran it, and the wait names the pane's line), `docs/design.md:461` (a list row, stays true) and `docs/design.md:566` (now says it), and `docs/architecture.md:283` for the other search, which stands for the settle as the round says. The sentence of `trail/phases/phase-2.md:11`, "keeps its usage, so the converted-cost count of the view `finished` stays at four", was true at phase 2's commit and is false at HEAD: `ranAs` keeps no usage and the count is three. No mutant survived.
+```
+
 ### 2. The contract of `LedgerEntry.model` does not say what H2 has it say of a pane's stage
 
 ```iadd
@@ -54,6 +59,11 @@ Why it matters: H2 ends with "The contract of `LedgerEntry.model` reads 'the mod
 ```ts
   /** The model the stage was launched on, as the order of precedence gave it (`daemon/stage-models.ts#modelFor`), or for a stage a pane's session runs, the model `owed` handed it (`daemon/pane-stage-entries.ts`); null for the CLI's own default, for a broad gate, and for a pane's stage whose chain command told no model. A line written before entries named the model holds none, and the daemon reads it as null. */
   model?: string | null;
+```
+
+```iadd
+verdict: fixed e2f76e4
+answer: `protocol-ledger.ts#LedgerEntry.model`'s sentence now reads as the paste-ready fix gives it, so it names a pane's stage, the model `owed` handed it, and the null of a pane's stage whose chain command told no model; the evidence's `git grep -F "the model the stage was launched on" -- apps docs` run again prints only `docs/architecture.md:283`, which stands because *Rule changes* of the frame gives that sentence to the settle.
 ```
 
 ### 3. The record of cleared work items writes a line its own reader refuses, and writes it again at each read
@@ -80,6 +90,11 @@ H4 states `rounds` as `modelRecord` takes it, which is `Math.max(0, ...)` at `st
 
 // apps/desktop/test/model-outcomes.test.ts, in "holds none where the work item has no round entry":
     expect(outcomeOf(place, "abc", [{ ...ran(3, PROOFER, 1, "opus"), chain: null }], 1)).toBeNull();
+```
+
+```iadd
+verdict: fixed a9f1404
+answer: `model-outcomes.ts#outcomeOf` now reads an entry with no chain as no round and judges the line it would write by `lineOf` after a JSON round trip, which is what the file's reader sees, so no line it gives is one `read` refuses; each field `lineOf` refuses is held by one case, naming `holds none for a line the file's reader would refuse` (no round from chain null, commit "", at NaN, round 1.5, model "" read as none) and `writes no line its reader refuses` (three stores over one folder append nothing, `read()` gives `{ lines: [], unread: 0 }`, and a work item with a round entry appends once and reads clean), both seen red against HEAD's `outcomeOf` at the chain-null `toBeNull`, and the kept items (highest round, one model, two models, a model none) stay held by the existing cases, which passed before and after. `agentic mutate` over `outcomeOf` made five mutants (`Math.max(1,`, no round trip, `lineOf(written)` with no JSON round trip, `model ?? null`, `?? 1`) and all five were red, none survived.
 ```
 
 ## Confirmations
