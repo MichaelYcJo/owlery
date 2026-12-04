@@ -187,8 +187,8 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * names, where the head holds no routing there that declares a work item,
  * and `reviewed` is null where the records at the head do not read
  * (`standingOf` or `stepAt` throws a `ChainStop`), which the inspection says
- * where one stands. The order is read only where the routing answers
- * `Inspection` `none`. It throws what git throws other than through a
+ * where one stands. The workflow is read at each head, and the order only
+ * where the routing answers `Inspection` `none`. It throws what git throws other than through a
  * `ChainStop`.
  */
 export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null }> {
