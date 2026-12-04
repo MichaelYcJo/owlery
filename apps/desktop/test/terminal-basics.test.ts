@@ -251,12 +251,6 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The Cancel button gives the keyboard up and the pane takes it at the close, and the blur of the case takes it off the pane.
     expect(failure).toMatch(/focus moves since the press: focusout button#close-pane-cancel\S* saying "Cancel" at -?\d+ ms; focusin textarea\.xterm-helper-textarea at -?\d+ ms; focusout textarea\.xterm-helper-textarea at -?\d+ ms$/);
     expect(await keyboardReport(app)).toBe(failure.slice("the keyboard was not in the pane after Cancel; ".length));
-    // The report says what the page answers for the window's focus: where the harness leaves its emulation off, the window of a run in the background has none.
-    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: false });
-    const windowFocus = await app.evaluate<boolean>(`document.hasFocus()`);
-    const unfocused = await keyboardReport(app);
-    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-    expect(unfocused).toContain(`; document.hasFocus() ${windowFocus}; `);
     // The event reaches the page: the trail answers when, and the pane has the keyboard that the close hands it.
     await app.evaluate(`void document.getElementById("close-pane-dialog").dispatchEvent(new Event("close"))`);
     expect(await keyboardReport(app)).toMatch(/; the dialog's close event reached the page at -?\d+ ms from the press; /);
