@@ -6,9 +6,8 @@
 // person wrote reaches Claude Code. A stage agent's `tools:` line is the
 // pair's grant as the role launch's `--tools` names it (`claude-roles.ts#toolsOf`),
 // which is code, so a definition a person wrote holds the grant's tools and
-// no other in a pane's subagent as in a role session. It names no model: a
-// stage's launch names its model, which a stage agent shared by no two stages
-// would otherwise state a second time.
+// no other in a pane's subagent as in a role session. It names no model, since
+// a stage's launch names the stage's model, which a workflow file states.
 //
 // The tree's bundle holds none. The build writes them into the built bundle
 // (`build.mjs`), one for each pair `ROLE_STAGES` holds, so a pair a later
