@@ -9,7 +9,7 @@
 
 ## Not done
 
-The shots of the Settings dialog, with the stages' range menus and the sentence under the rows, and of a work item's view, with its fact "Models", in the dark and light appearances of Night watch and of Desk (`trail/phases/phase-1.md`, `trail/phases/phase-2.md`).
+The shots of the Settings dialog, with the stages' range menus and the sentence under the rows, of a work item's view, with its fact "Models", and of the "New work item" form with its sentence of the models, with one issue picked and the hand-over chosen and with two issues picked, in the dark and light appearances of Night watch and of Desk (`trail/phases/phase-1.md`, `trail/phases/phase-2.md`, `trail/phases/phase-3.md`).
 
 - ![desk-dark-app-settings](../blob/d30ef5c73ced0a1f144e5a06bcb33ea448fc6f48/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-dark-app-settings.png?raw=true)
 - ![desk-light-app-settings](../blob/d30ef5c73ced0a1f144e5a06bcb33ea448fc6f48/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-light-app-settings.png?raw=true)
@@ -19,3 +19,11 @@ The shots of the Settings dialog, with the stages' range menus and the sentence 
 - ![desk-light-view](../blob/d30ef5c73ced0a1f144e5a06bcb33ea448fc6f48/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-light-view.png?raw=true)
 - ![night-watch-dark-view](../blob/d30ef5c73ced0a1f144e5a06bcb33ea448fc6f48/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/night-watch-dark-view.png?raw=true)
 - ![night-watch-light-view](../blob/d30ef5c73ced0a1f144e5a06bcb33ea448fc6f48/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/night-watch-light-view.png?raw=true)
+- ![desk-dark-pick-remembered](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-dark-pick-remembered.png?raw=true)
+- ![desk-light-pick-remembered](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-light-pick-remembered.png?raw=true)
+- ![night-watch-dark-pick-remembered](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/night-watch-dark-pick-remembered.png?raw=true)
+- ![night-watch-light-pick-remembered](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/night-watch-light-pick-remembered.png?raw=true)
+- ![desk-dark-issues-picked](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-dark-issues-picked.png?raw=true)
+- ![desk-light-issues-picked](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-light-issues-picked.png?raw=true)
+- ![night-watch-dark-issues-picked](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/night-watch-dark-issues-picked.png?raw=true)
+- ![night-watch-light-issues-picked](../blob/bce6a820b3efda1a348d0d35540e772afb6affbf/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/night-watch-light-issues-picked.png?raw=true)
