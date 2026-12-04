@@ -133,9 +133,9 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     // The ledger's lines of the cleared work item's chain, in the order its stages ended, each after the work item was made.
     const at = Date.now();
     const stages = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
-    // Each agent's stage names its session, its account, its model and what its launch was given, as a headless session's entry does; the gate's names none of them.
+    // Each headless agent's stage names its session, its account, its model and what its launch was given, as a headless session's entry does; the gate's names none of them, and the fix pass's is the entry of a stage a pane ran, as `daemon/pane-stage-entries.ts` writes it: a model and no usage, account, session or thing given.
     const agentOf = { round: "agents/proofer.md", "fix-pass": "agents/crafter.md", inspection: "agents/inspector.md" } as const;
-    const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
+    const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : kind === "fix-pass" ? { model: MODEL, usage: null } : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), stages.map(([kind, round], place) => `${JSON.stringify({ ...chainEntry(cleared, kind, round, at + place * 5 * 60_000), ...ranAs(kind, round) })}\n`).join(""), { mode: 0o600 });
     commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
     lapsedBy = commitFile(lapsed.worktree, "avatars.ts");
@@ -189,7 +189,10 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(back.text).toContain("feature.txt:1");
     expect(back.text).toContain(`Fixed in ${fixedIn.slice(0, 7)}`);
     expect(back.text).toContain("$0.28 converted");
-    expect(back.text).toContain("The chain's stages cost $1.12 converted.");
+    expect(back.text).toContain("The chain's stages cost $0.84 converted.");
+    // A pane's stage reports no cost: its line says so, names its model and no session, and the sheet counts it among the stages that reported none.
+    expect(await app.evaluate(`(() => { const line = [...document.querySelectorAll("#back .stage")].find((each) => each.querySelector(".name").textContent === "Fix pass on round 1"); return [line.querySelector(".cost").textContent, line.querySelector(".model").textContent, line.querySelector(".second .facts")?.textContent.includes("Session") ?? false]; })()`)).toEqual(["No cost reported", MODEL, false]);
+    expect(back.text).toContain("1 stage reported no cost.");
     // The finding's symptom is drawn with its code in the fixed-width face, and no text of the back shows a backtick.
     expect(await app.evaluate<string | undefined>(`document.querySelector("#back .finding .says code")?.textContent`)).toBe("feature.txt");
     expect(back.text).not.toContain("`");

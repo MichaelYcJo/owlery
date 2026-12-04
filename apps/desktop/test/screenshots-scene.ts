@@ -252,10 +252,10 @@ export const FINISHED_SESSIONS = ["3b9d6f2e-41c8-4a7e-9f05-c2d81e6a4b73", null, 
 export const WORKFLOW_OF_THE_BUNDLE = loadWorkflow(ownPath("apps/desktop/role-bundle", __filename));
 /** The model the finished chain's fix pass was handed in the pane that ran it, which the daemon enters as that stage's model and no session (`PANE_MODEL`'s place is the fix pass's in `FINISHED_STAGES`). */
 export const PANE_MODEL = "sonnet";
-/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no session, account or thing given, as the daemon enters a pane's stage. */
+/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account or thing given, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`). */
 export function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
   if (entry.stage === null || entry.stage.role === null) return entry;
-  if (session === null) return { ...entry, model: PANE_MODEL };
+  if (session === null) return { ...entry, model: PANE_MODEL, usage: null };
   const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
   return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
 }
