@@ -176,8 +176,8 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * and where its `Models` row names a stage, `models`
  * (`routing-declaration.ts#routedModelsOf`), `reviewed`, the head itself
  * where the route takes no inspection and the order of the work item's
- * skeleton owes the step `reviewed` there (`stepAt`, its workflow read by
- * `workflowOf`, `NO_BUNDLE` where none is given), and
+ * skeleton owes the step `reviewed` there (`stepUnder`, on the skeleton of the
+ * workflow read by `workflowOf`, `NO_BUNDLE` where none is given), and
  * `roles`, who plans and who builds as its `Planning` and `Implementation`
  * rows answer (`WorkItem.roles`), from the same read of the file, and
  * `skeleton`, the name of the skeleton of the workflow the work item runs at
@@ -202,7 +202,7 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
   const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
   const skeleton = await skeletonAtHead(workflowOf, item.worktree, directory, head);
   if (rows.inspection !== "none") return { route: shown, reviewed: null, roles, skeleton };
-  // A choice or a workflow file that does not read owes no step, as `stepAt` reads it, so `reviewed` is null, as for records that do not read.
+  // A choice or a workflow file that does not read owes no step, as `stepAt` reads a refusal, so `reviewed` is null, as for records that do not read.
   if (skeleton === null) return { route: shown, reviewed: null, roles, skeleton };
   try {
     const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
