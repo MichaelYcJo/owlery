@@ -2,7 +2,9 @@
 // What a terminal pane and the window around it do for a person, read in the
 // built app: the window stays on its own page, the menu leaves the page its
 // keys, the Command key with W closes the pane in front, a pane whose
-// session is working asks before it closes, a file dropped on a pane types
+// session is working asks before it closes and gives the pane the keyboard
+// back at "Cancel" and at Escape, a failed read of the keyboard names where
+// it was (./keyboard-trail.ts), a file dropped on a pane types
 // its path, Shift+Enter sends a line feed, the Settings dialog keeps each
 // stage's default model in the daemon and closes at the answers of a Save
 // that the close event of its last opening came after, the left arrow, the
