@@ -614,7 +614,8 @@ describe("the role bundle", () => {
       ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, and otherwise in the `answer:` of the last close block it appends."],
       // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
       ["agents/crafter.md", "In a fix pass, a finding that corrects a fact, a statement of which things hold something, is corrected at every place that states that fact, and not at its `location:` lines alone."],
-      ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` on the fact's words across the tree, which is a sample and is called one."],
+      ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` across the tree on each name and word the fact carries, as contract rule 19 states, which is a sample and is called one."],
+      ["agents/crafter.md", "removed, by `git grep` on each name and word the rule carries, as contract rule 19 states, and by its `check:` target"],
       // A crafter's fix pass corrects the frame's lines that state the fact, and puts in the close blocks what a hand-back would name, since nobody on the Owl Chain folds a fix pass's hand-back (round-1#2).
       ["agents/crafter.md", "and in a fix pass one close block under each open finding, and each line of the three frame files that states the fact a finding corrects."],
       ["agents/crafter.md", "You rewrite such a line to what HEAD gives, or remove it, and write no new account of what was built into it."],

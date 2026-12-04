@@ -13,7 +13,7 @@
 - `skills/code-review/SKILL.md` *A paste-ready fix reaches every statement of the fact it repairs, or names where it stops*: a rule about a snippet that reaches the fact's other statements, with `git grep -n -F '<the fact's words>'` as a sample. It is the reviewer's side of the same fact, states no part of H2, and holds as it stands.
 - `skills/implement/fix-pass.md`, the sentence that a fix pass edits no phase record and the one that names the search "run on each name and word the fact carries": item 1's own, which already agrees with rule 19's first part. Holds as it stands.
 - `skills/verify/SKILL.md`, the `git grep` of an absence claim: a search for a thing's absence, another rule. Holds as it stands.
-- `agents/crafter.md`, "by `git grep` on its words" (paragraph on statements HEAD contradicts, and the fix pass's "by `git grep` on the fact's words"): item 2's text, which `frame/plan.md` *Overlap with the release* gives to its branch. It disagrees with rule 19's first part until item 2 rewrites it, and this phase does not edit it. The orchestrator reads it when item 2 merges.
+- `agents/crafter.md`, "by `git grep` on its words" (paragraph on statements HEAD contradicts, and the fix pass's "by `git grep` on the fact's words"): the crafter's text. It disagreed with rule 19's first part, and the fix pass of review round 1 rewrote both searches to cite rule 19.
 - The `apps/desktop/src` hits are code that uses the words `count`, `in place` or `branch's name` in their ordinary senses, and none states a part of rule 19.
 
 The part the sample did not reach: a statement of these facts in other words that holds none of the searched words. It is read in the files the range holds: `fix-pass.md` and the records. No other bundle text was read whole for it.
@@ -27,4 +27,4 @@ Output files: `red.txt`, `green.txt`, `app.txt`, `typecheck.txt`, `list.txt`, `r
 
 **Read of the range.** `agentic range agentory/threads/1796341442-the-shared-skills-have-taken-no-agenticseal-change --from beb8a935 --out <scratch>/range.txt` ran at `d93eae5a` and printed 546 lines; the hunks were read to the line `==> apps/desktop/test/role-bundle-shared-skills.test.ts`, and the two records it said were not read because they were uncommitted at the time (`changelog.md`, `gaps.md`) were read as files. No statement HEAD contradicts stands in `gaps.md` or `changelog.md` after their edits. The phase record is written after that read, so the read did not hold it.
 
-**For the orchestrator.** `agents/crafter.md`'s search by `git grep` on its words, and the phrase in design fact 15 that is not in item 1's text, are named above. The first is item 2's to rewrite.
+**For the orchestrator.** `agents/crafter.md`'s search by `git grep` on its words, and the phrase in design fact 15 that is not in item 1's text, are named above. The first was rewritten by the fix pass of review round 1.
