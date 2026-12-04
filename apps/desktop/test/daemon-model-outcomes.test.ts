@@ -42,12 +42,6 @@ describe("the record of the work items that cleared", { timeout: 60_000 }, () =>
     expect(lines(stood.runDir)).toEqual([{ workItemId: item.id, repo: realpathSync(stood.made.repo), branch, commit, at: NOW, rounds: 3, model: "sonnet" }]);
     expect(statSync(join(stood.runDir, "model-outcomes.jsonl")).mode & 0o777).toBe(0o600);
 
-    // A commit after the clear lapses the inspection, and a work item whose inspection lapsed is none that cleared.
-    writeFileSync(join(item.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
-    git(item.worktree, "commit", "--quiet", "-am", "fix: change the greeting");
-    await stood.c.until(() => (stood.c.workItem(item.id)?.inspection?.state === "lapsed" ? true : undefined));
-    expect(lines(stood.runDir)).toHaveLength(1);
-
     // The same commit read again, by a daemon that starts on the run folder, adds no line.
     await stood.d.close();
     const second = await stood.start();
@@ -59,6 +53,12 @@ describe("the record of the work items that cleared", { timeout: 60_000 }, () =>
     // The chain command reads both files of the run folder: the work item's rounds, and the work items that cleared.
     const printed = await models(stood.runDir, stood.made.base, item.worktree);
     expect(printed.record.find(({ stage, model }) => stage === "round" && model === "sonnet")).toMatchObject({ workItems: 1, meanRounds: 3, cleared: { workItems: 1, meanRounds: 3, above: 0 } });
+
+    // A commit after the clear lapses the inspection, and a work item whose inspection lapsed is none that cleared.
+    writeFileSync(join(item.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
+    git(item.worktree, "commit", "--quiet", "-am", "fix: change the greeting");
+    await again.until(() => (again.workItem(item.id)?.inspection?.state === "lapsed" ? true : undefined));
+    expect(lines(stood.runDir)).toHaveLength(1);
   });
 
   it("writes no line for a work item whose ledger holds no round entry, and none for a line of the file that is no whole record, which the reader skips (issue #420)", async () => {
