@@ -134,7 +134,7 @@ export async function inspectThrough(on: Awaited<ReturnType<typeof commandOn>>, 
 }
 
 /** The module `m` a repository writes, on the bundle's inspector and on sonnet, with a guide and a record template of its own. */
-const MODULE_M = { inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", "./guide.md"], provider: "claude", model: "sonnet" }, record: "./record.md" };
+export const MODULE_M = { inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", "./guide.md"], provider: "claude", model: "sonnet" }, record: "./record.md" };
 /** Commits on `main` the module `m`, a workflow `mine` that names it and the key `Workflow` that names `mine`, with `config`'s keys besides, and merges `main` into `BRANCH`, so the branch changed none of the module's files since the commit it last shared with its base. */
 export function moduleOnMain(on: Awaited<ReturnType<typeof commandOn>>, config: object = {}): void {
   git(on.repo, "checkout", "--quiet", "main");
