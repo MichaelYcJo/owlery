@@ -20,7 +20,7 @@
 - `CheckStanding.inputUnread` was added. The daemon's sentence about an unread input names the check's own entry of `Check inputs`, as it names the broad gate's (`docs/architecture.md` *Code runs the order, the orchestrator judges*, the paragraph on `Check inputs`).
 - `checksAt` gives the broad gate's check alone wherever the workflow, the module or its `checks` does not read. Each step under the module reads the module whole and stops with the module's sentence, so the standing does not stop first with another sentence.
 - `gateOwed` reads the commands from the worktree's `config.json` after the existing check that the worktree holds no change outside the work item's directory, so it reads what the head holds.
-- In both launches the turn on the machine is asked before the commands are read. So with no daemon the chain command says "No daemon of Owlery answered, so lint runs now without waiting its turn on the machine." before it refuses a missing command, and no command starts. The broad gate's path did the same before this work. Moving the ask after the read is not taken here; the hand-back names it as a follow-up.
+- In the chain command the turn on the machine is asked before the commands are read; the daemon reads them first and asks after (corrected after the inspection of `010f5e5a`: this line said both launches). So with no daemon the chain command says "No daemon of Owlery answered, so lint runs now without waiting its turn on the machine." before it refuses a missing command, and no command starts. The broad gate's path did the same before this work. Moving the ask after the read is not taken here; the hand-back names it as a follow-up.
 
 **Decisions.**
 
