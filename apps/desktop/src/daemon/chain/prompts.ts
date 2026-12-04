@@ -15,6 +15,7 @@ import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING
 import { listed, listedWords } from "./says";
 import type { MergeAfter } from "../round-commits";
 import type { WorkflowChanged } from "../workflow-choice";
+import type { CheckChange } from "../gate-checks";
 import type { FindingChain } from "./finding-chains";
 import type { Recurrence } from "./recurrences";
 import type { Carried, Reversal, Settlement } from "./step";
@@ -208,6 +209,44 @@ export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place of a verifying round, the commits after the last round being small by the count of `Small change`:";
 
 /**
+ * The lines of the inspection's prompt that name the checks of the work
+ * item's inspector module beyond the broad gate, each by its name with the
+ * commit its newest passed run names where that commit is not the target.
+ * That commit is before the target, or after it where the module orders the
+ * broad gate before the check: the check then ran on a commit the closing
+ * records alone follow the target by, and `after` says so. None where the
+ * module names the broad gate alone, which the lines of the gate's record
+ * name.
+ */
+function checkLines(checks: readonly { name: string; commit: string | null; after?: boolean }[]): string[] {
+  return checks.map(({ name, commit, after }) => {
+    const head = `- The check \`${name}\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: ${name}\``;
+    if (commit === null) return head;
+    return after === true
+      ? `${head}: its newest run passed on \`${commit}\`, a commit after your target that differs from it in the work item's closing records alone`
+      : `${head}: its newest run passed on \`${commit}\`, a commit before your target, and no path of its input differs between that commit and your target`;
+  });
+}
+
+/**
+ * The lines of the inspection's prompt that name each value of `config.json`,
+ * at `config`, a check of the inspector module runs or reads that the branch
+ * changed (`gate-checks.ts#checkChanges`): the check, the key and both
+ * values, `absent` where a commit's file lacks the key. None where nothing
+ * changed, so an inspection under the Owl Chain's module whose branch changed
+ * no such value reads as it always has.
+ */
+function checkChangeLines(changes: readonly CheckChange[], config: string): string[] {
+  if (changes.length === 0) return [];
+  const value = (said: string | null): string => (said === null ? "absent" : `\`${said}\``);
+  return [
+    `The branch changed these values of \`${config}\` that a check of the work item's inspector module runs or reads, since the commit it last shared with its base. A check runs the command the branch's own \`config.json\` holds, so a branch can weaken its own checks with such a change: read each as a claim to check:`,
+    ...changes.map(({ check, key, before, after }) => `- The check \`${check}\`, ${key}: ${value(before)} at that commit, ${value(after)} at your target`),
+    "",
+  ];
+}
+
+/**
  * The inspection's prompt: the inspector's run, the work item's worktree, the work
  * item's directory, the heading its section opens with and the `target:`
  * line its verdict carries, the paths of the routing, of every round record
@@ -238,6 +277,13 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * gate's record, and says that no path of the gate's input differs between
  * it and the target.
  *
+ * `checks` names each check of the work item's inspector module beyond the
+ * broad gate, with the commit its newest run passed on where that is not the
+ * inspected commit and null where it is, `after` true where that commit
+ * follows the inspected one, and `checkChanges` each value of
+ * `config.json` a check runs or reads that the branch changed since the
+ * commit it last shared with its base (`checkLines`, `checkChangeLines`).
+ *
  * `owed` names the findings of the last round record whose close the
  * inspection confirms in place of a verifying round
  * (`step.ts#confirmationsOwed`), as `round-<N>#<n>`. Where it names any, the
@@ -255,7 +301,7 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[] }): StagePrompt {
   const owed = given.owed ?? [];
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -270,6 +316,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     given.rounds.length === 0 ? "- The round records: none, since the work item's route takes no review round" : `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
     `- The broad gate's record: \`${given.directory}/trail/gate.md\``,
     ...(given.gate === null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
+    ...checkLines(given.checks ?? []),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(given.frame ? [`- The frame: \`${given.directory}/frame/\``] : []),
     ...(given.phases ? [`- The phase records: \`${given.directory}/trail/phases/\``] : []),
@@ -287,6 +334,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...given.paths.map((path) => `- \`${path}\``),
     "",
     ...workflowChangedLines(given.changed ?? null),
+    ...checkChangeLines(given.checkChanges ?? [], config),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }

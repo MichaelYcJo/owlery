@@ -226,9 +226,27 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const made = await clearedHistory({ inspection: false });
     mergeMain(made.repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")));
     const head = git(made.repo, "rev-parse", "HEAD").trim();
-    expect(stepOwed(await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), head, "main", "head"))).toEqual({ is: "gate", round: 1, head });
+    expect(stepOwed(await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), head, "main", "head"))).toEqual({ is: "gate", round: 1, head, check: "broad gate" });
     const checked = check(made, "ready", false, false);
     expect(checked.output.split("\n").filter((said) => said.startsWith("agentory/threads/1-x/trail/"))).toEqual([GATE_BEHIND("shared.txt", made.gate)]);
+  });
+
+  it("reads the broad gate's newest run as the newest block with no `check:` line, whichever check ran last, in the check's gate arm and in the daemon's order, and fails a record whose every block names another check (acceptance row 7 of #768)", async () => {
+    const made = await clearedHistory();
+    const gateLines = (): string[] => check(made, "ready", false, false).output.split("\n").filter((said) => said.startsWith(GATE_AT));
+    expect(gateLines()).toEqual([]);
+    // A run of `lint` on the base's commit, the newest block: read as the broad gate's newest run, it would leave the gate behind HEAD.
+    const main = git(made.repo, "rev-parse", "main").trim();
+    write(made.repo, GATE_AT, gateText(git(made.repo, "show", `HEAD:${GATE_AT}`), "1-x", { head: main, base: main, check: "lint" }));
+    commitAll(made.repo, "chore: record lint's run", "1-x");
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    expect(gateLines()).toEqual([]);
+    const standing = await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), head, "main", "head");
+    expect([standing.gateCommit, gateHolds(standing)]).toEqual([made.gate, true]);
+    expect(await workItemInspection(made.item, head)).toEqual({ state: "cleared", commit: made.gate, why: null });
+    write(made.repo, GATE_AT, gateText(null, "1-x", { head, base: main, check: "lint" }));
+    commitAll(made.repo, "chore: keep lint's run alone", "1-x");
+    expect(gateLines()).toEqual([`${GATE_AT}:0  no run block of the broad gate: a passed run of the broad gate stands in an \`iadd\` block holding \`run: <tree> against <base commit>\` and no \`check:\` line, which Owlery's daemon appends below the text already there`]);
   });
 
   it("lapses the inspection, in the check and in the daemon, at a merge of three parents that changes no path after a cleared commit on a route that takes no rounds, though the gate ran at the cleared commit and the trees outside the closing records did not move (S5)", async () => {

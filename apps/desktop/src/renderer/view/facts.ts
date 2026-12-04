@@ -3,13 +3,14 @@
 // column, and the list of the daemon's chain at the view's foot with a gate's
 // output. Like every module of this folder, it draws nothing.
 import { joined } from "../../shared/inspection-sheet";
-import type { ChainStage } from "../../shared/protocol-chain";
+import { BROAD_GATE, type ChainStage } from "../../shared/protocol-chain";
 import type { PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
 import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { type Entry, machineWaits } from "./line";
+import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
 import { issueMark } from "./work-item";
@@ -299,7 +300,7 @@ export function headlessLines(held: readonly HeadlessInfo[], workItem: WorkItem)
     );
 }
 
-/** The words of the button on the broad gate's line that shows what the gate's command printed. */
+/** The words of the button on the gate's line that shows what the check's command printed. */
 export const GATE_OUTPUT_SHOWS = "Show output";
 
 /** What a `readGateOutput` answered, as the window holds it: the work item, the start of the run whose line asked, by the daemon's clock, the text, and whether the daemon kept the end of the output alone. */
@@ -310,10 +311,14 @@ export interface GateOutput {
   cut: boolean;
 }
 
-/** The line of a work item's newest broad gate at its view's foot, drawn in the form of a headless session's line. */
+/** The line of the check a work item's chain ran last, the broad gate or another check of its inspector module, at its view's foot, drawn in the form of a headless session's line. */
 export interface GateLine {
   /** When the run started, by the daemon's clock, which tells one run of a work item's gate from the next. */
   startedAt: number;
+  /** The words before the command: "Broad gate" for the broad gate, and otherwise the check's name as the inspector module spells it, such as "lint". */
+  head: string;
+  /** How the line's buttons name the check: "the broad gate", or "the check" and its name, as in "the check lint". */
+  named: string;
   /** The command the gate ran, as the stage holds it. */
   command: string;
   /** The mark the line is drawn with: the gate's stage's state. */
@@ -331,9 +336,11 @@ export interface GateLine {
 }
 
 /**
- * The line of a work item's newest broad gate, or null where its chain
- * holds none: no chain ran, a daemon of an earlier build sent no chain, or
- * no stage of the chain holds a gate's run. The line's state is the
+ * The line of the check a work item's chain ran last, or null where its
+ * chain holds none: no chain ran, a daemon of an earlier build sent no
+ * chain, or no stage of the chain holds a gate's run. The line names the
+ * check the run is of (`GateRun.check`), and a run that names none, as a
+ * daemon of an earlier build stored or sent it, is the broad gate's. The line's state is the
  * stage's, with the failure as a sentence where it failed. A stage that
  * says it works in a chain that does not run it now is drawn failed, with
  * no "Stop": no command of it runs. `read` is what the window last read of
@@ -347,8 +354,12 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
   if (!stage || !run) return null;
   const state: ChainStage["state"] = stage.state === "working" && runningStage(workItem) !== stage ? "failed" : stage.state;
   const shown = read !== null && read.workItemId === workItem.id && read.startedAt === stage.startedAt;
+  // A run of an earlier daemon names no check, and is the broad gate's.
+  const check = run.check ?? BROAD_GATE;
   return {
     startedAt: stage.startedAt,
+    head: check === BROAD_GATE ? GATE_HEAD : check,
+    named: check === BROAD_GATE ? "the broad gate" : `the check ${check}`,
     command: run.command,
     state,
     words: state,
@@ -361,7 +372,7 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
 
 /**
  * The list at a work item's view's foot, above the inspection's place, which a
- * screen reader names "The daemon's chain": the line of the broad gate the
+ * screen reader names "The daemon's chain": the line of the check the
  * work item's chain ran last (`gateLine`), the lines of the headless
  * sessions the daemon lists for the work item (`headlessLines`), and
  * whether the list is drawn. It is not drawn where it holds no line, and
@@ -373,7 +384,7 @@ export function chainList(held: readonly HeadlessInfo[], workItem: WorkItem, rea
   return { gate, lines, drawn: gate !== null || lines.length > 0 };
 }
 
-/** What tells one drawing of a work item's list of the daemon's chain from the next: it differs where the broad gate's line or a session's line differs, and between two work items. The list is drawn again only where it differs, so a button the keyboard is on stays through every `inbox` that changes nothing the list shows. */
+/** What tells one drawing of a work item's list of the daemon's chain from the next: it differs where the gate's line or a session's line differs, and between two work items. The list is drawn again only where it differs, so a button the keyboard is on stays through every `inbox` that changes nothing the list shows. */
 export function headlessKey(workItemId: number, lines: readonly HeadlessLine[], gate: GateLine | null = null): string {
   return JSON.stringify([workItemId, lines, gate]);
 }

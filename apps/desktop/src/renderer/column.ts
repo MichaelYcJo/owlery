@@ -1,7 +1,7 @@
 // The right column of a work item's view, below its facts and its detail:
 // the questions the work item is parked with, which it answers there, the
 // questions of its batch, the list of the daemon's chain with the line of
-// its broad gate, the inspection's place with the sentence of the work
+// the check its chain ran last, the inspection's place with the sentence of the work
 // item's chain, and its pull request. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
@@ -13,7 +13,6 @@ import { untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
 import { stageAhead } from "./view/machine";
 import { answersFor, askedSection, batchSection } from "./view/questions";
-import { GATE_HEAD } from "./view/stages";
 import { viewed, screenOf, front } from "./screens";
 
 // The key of the section of questions as it is drawn (./view/questions, `askedSection`). The section is drawn again only where the key differs, so what a person chose and typed in it stays through the lists the daemon sends meanwhile.
@@ -24,7 +23,7 @@ let chainDrawn: string | undefined;
 let answersRequest: number | undefined;
 // The address of the pull request the view shows, which a press of its row opens.
 let pullRequestUrl: string | undefined;
-// What the window last read of a broad gate's output (./view/facts, `GateOutput`), which stands under the line of the run it was read of.
+// What the window last read of a gate's output (./view/facts, `GateOutput`), which stands under the line of the run it was read of.
 let gateRead: GateOutput | null = null;
 // The request a press of "Show output" is waiting on, with the work item and the run whose line was pressed.
 let gateRequest: { requestId: number; workItemId: number; startedAt: number } | undefined;
@@ -51,11 +50,11 @@ const inspectionSays = byId("inspection-says");
 const pullRequestSection = byId("view-pull-request");
 const pullRequestList = byId("pull-request-list");
 
-/** The broad gate's line of the list of the daemon's chain, in the form of a headless session's line: the mark and the word of its state, the words "Broad gate" with the command, "Stop" while the command runs, "Show output" where the daemon kept what it printed, the failure of a gate that failed, and what the window last read of this run's output. */
+/** The gate's line of the list of the daemon's chain, in the form of a headless session's line: the mark and the word of its state, the words "Broad gate", or the name of the check the run is of, with the command, "Stop" while the command runs, "Show output" where the daemon kept what it printed, the failure of a gate that failed, and what the window last read of this run's output. */
 function gateItem(workItemId: number, line: GateLine): HTMLLIElement {
   const item = document.createElement("li");
   item.className = "gate";
-  const prompt = part("prompt", `${GATE_HEAD} `);
+  const prompt = part("prompt", `${line.head} `);
   // The command is plain text, never markup.
   prompt.append(part("command", line.command));
   const head = row(headlessIcon(line.state, line.words), prompt, part(`state ${line.state}`, line.words));
@@ -63,7 +62,7 @@ function gateItem(workItemId: number, line: GateLine): HTMLLIElement {
     const stop = document.createElement("button");
     stop.className = "quiet";
     stop.textContent = "Stop";
-    stop.title = "Stop the broad gate's command";
+    stop.title = `Stop the command of ${line.named}`;
     stop.dataset.answer = "gate:stop";
     stop.addEventListener("click", () => send({ type: "stopGate", requestId: request(), workItemId }));
     head.append(stop);
@@ -72,7 +71,7 @@ function gateItem(workItemId: number, line: GateLine): HTMLLIElement {
     const show = document.createElement("button");
     show.className = "quiet";
     show.textContent = GATE_OUTPUT_SHOWS;
-    show.title = "Show what the broad gate's command printed";
+    show.title = `Show what the command of ${line.named} printed`;
     show.dataset.answer = "gate:output";
     show.addEventListener("click", () => {
       gateRequest = { requestId: request(), workItemId, startedAt: line.startedAt };
@@ -104,8 +103,8 @@ export function takeGateOutput(requestId: number, output: { text: string; cut: b
 
 /**
  * Draws the list of the daemon's chain at the view's foot, above the inspection's
- * place (./view/facts, `chainList`): the line of the work item's newest broad
- * gate, first, and the work item's headless sessions, or no list where it
+ * place (./view/facts, `chainList`): the line of the check the work item's
+ * chain ran last, first, and the work item's headless sessions, or no list where it
  * holds no line. The line of a working session offers
  * "Stop", which asks the daemon to stop it; the daemon answers
  * `done`, and the `headless` that follows carries the session as failed.
