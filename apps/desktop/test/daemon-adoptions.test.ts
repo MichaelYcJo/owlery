@@ -1,7 +1,8 @@
 // layer: pty
 // The daemon's handling of a repository's shared workflows and inspector
 // modules (`src/daemon/daemon-adoptions.ts`): the listing of a source by its
-// address, the plan and the commit of an adoption and of an update, the
+// address, with the note of each entry whose module the repository's list of
+// accepted inspectors leaves out, the plan and the commit of an adoption and of an update, the
 // repository's own files with the address they are adopted by, its copies
 // with each one's state, the refusals of a plan that changed and of a commit
 // that failed, and the close during a read of a source. Every daemon runs on
@@ -93,6 +94,35 @@ describe("the shared workflows of a repository", () => {
     expect((await c.message("error", (m) => m.requestId === 4)).message).toMatch(new RegExp(`^\`file://${join(base, "none")}\` could not be read: .*does not appear to be a git repository\\.$`, "u"));
     c.send({ type: "listSource", requestId: 5, id: 9, address: source.address });
     expect(await c.message("error", (m) => m.requestId === 5)).toMatchObject({ message: "no repository 9" });
+  });
+
+  it("notes on each entry of a listing whose module the list of accepted inspectors at the checkout's commit leaves out, a workflow by the module it names, and on each entry where that list does not read, and on none where no list stands or it names the module; the entry still offers its adoption (row 6 of #793)", async () => {
+    const source = sharedSource();
+    const { c, repo } = await kept();
+    const notes = async (requestId: number) => {
+      c.send({ type: "listSource", requestId, id: 1, address: source.address });
+      const { listing } = await c.message("sourceListing", (m) => m.requestId === requestId);
+      return listing.listed.map(({ name, offer, accepted }) => ({ name, offer, accepted }));
+    };
+    expect(await notes(2)).toEqual([
+      { name: "w", offer: "adopt", accepted: null },
+      { name: "m", offer: "adopt", accepted: null },
+    ]);
+    commit(repo, { "agentory/config.json": '{ "Accepted inspectors": ["owl-chain"] }\n' }, "chore: accept the Owl Chain alone");
+    // The list of the working tree is not the commit's, and the note reads the commit.
+    writeFileSync(join(repo, "agentory/config.json"), '{ "Accepted inspectors": ["owl-chain", "m"] }\n');
+    expect(await notes(3)).toEqual([
+      { name: "w", offer: "adopt", accepted: { is: "left-out", module: "m" } },
+      { name: "m", offer: "adopt", accepted: { is: "left-out", module: "m" } },
+    ]);
+    commit(repo, {}, "chore: accept m");
+    expect((await notes(4)).map(({ accepted }) => accepted)).toEqual([null, null]);
+    commit(repo, { "agentory/config.json": '{ "Accepted inspectors": "m" }\n' }, "chore: a list that does not read");
+    const says = "`Accepted inspectors` of `agentory/config.json` holds a JSON string, and its value is an array of module names";
+    expect((await notes(5)).map(({ accepted }) => accepted)).toEqual([
+      { is: "unread", says },
+      { is: "unread", says },
+    ]);
   });
 
   it("plans an adoption and writes nothing, then commits what the person read: the copies with their source, those paths alone, on the checkout's branch, with nothing pushed; a work item whose workflow names the copy runs it (rows 4, 5 and 7)", async () => {

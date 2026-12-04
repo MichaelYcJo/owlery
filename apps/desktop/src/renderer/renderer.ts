@@ -635,6 +635,10 @@ const HANDLERS: Handlers = {
   adoptionPlan(message) {
     takeAdoptionPlan(message.requestId, message.plan);
   },
+  // The answers of the dialog's calls of GitHub, which the dialog does not ask for yet: issue #793's second phase draws them.
+  sharedFound() {},
+  sourceUsers() {},
+  publishMark() {},
 };
 
 function onMessage(message: ServerMessage): void {

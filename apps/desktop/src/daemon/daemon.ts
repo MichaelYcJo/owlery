@@ -28,6 +28,7 @@ import type { WordTries } from "./word-tries";
 import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
+import { SharedGitHubSubject } from "./daemon-shared-github";
 import { WorkItemsSubject } from "./daemon-work-items";
 import { CreationSubject } from "./daemon-creation";
 import { ReadsSubject } from "./daemon-reads";
@@ -175,6 +176,8 @@ export class Daemon {
   private readonly repositories: RepositoriesSubject;
   // The shared workflows and inspector modules of a repository: the listing of a source, the repository's own files and its copies with each one's state, and the plan and the commit of an adoption or an update.
   private readonly adoptions: AdoptionsSubject;
+  // The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for.
+  private readonly sharedGitHub: SharedGitHubSubject;
   // The work items: what a person sets on one, its rename, archive, restore and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
   private readonly workItems: WorkItemsSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
@@ -463,6 +466,7 @@ export class Daemon {
       deleteOne: (id, stamp, force, told) => this.workItems.deleteOne(id, stamp, force, told),
     });
     this.adoptions = new AdoptionsSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), queueChange: (step) => this.queueChange(step) });
+    this.sharedGitHub = new SharedGitHubSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does) });
     this.creation = new CreationSubject(options, {
       store: this.store,
       times: this.times,
@@ -585,7 +589,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -725,6 +729,7 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
     const sourcesRead = this.sources.close();
+    const githubAsked = this.sharedGitHub.close();
     this.machine.releaseHold();
     for (const client of this.clients.keys()) client.terminate();
     // A person's word whose worktree git is still reading is waited for, and then its commit and every other under way, so the close leaves no git at work in a worktree.
@@ -737,7 +742,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.machine.measured();

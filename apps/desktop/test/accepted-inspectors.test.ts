@@ -5,10 +5,13 @@
 // answer as the pull request check's for each input of
 // `./accepted-inspectors-cases.ts`, the sentence a step is refused with, and
 // the read of the list as the base holds it and never at the branch's head.
-// The cases of the reader and the sentence call them with their input, and
-// the case of the read reads a repository's commits with git.
+// The note of a listed entry of a shared workflow's source whose module the
+// list leaves out, and the read of the list at a checkout's commit, are
+// #793's. The cases of the reader, the sentence and the note call them with
+// their input, and the cases of the reads read a repository's commits with
+// git.
 import { afterEach, describe, expect, it } from "vitest";
-import { ACCEPTED_KEY, acceptedInspectors, acceptedRefusal, refusalSays } from "../src/daemon/accepted-inspectors";
+import { ACCEPTED_KEY, acceptedAt, acceptedInspectors, acceptedNote, acceptedRefusal, refusalSays } from "../src/daemon/accepted-inspectors";
 import { LIST_INPUTS, configWith } from "./accepted-inspectors-cases";
 import { commitNamed } from "../src/daemon/commit-reads";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
@@ -50,6 +53,25 @@ describe("the list of accepted inspectors in Owlery's chain", () => {
     expect(refusalSays({ is: "listed", names: [] }, "owl-chain", at)).toContain("as main at 1a2b3c4 holds it, which accepts no module.");
     const unread = acceptedInspectors(configWith({ [ACCEPTED_KEY]: "m" }));
     expect(refusalSays(unread, "owl-chain", at)).toBe("The list of accepted inspectors does not read as main at 1a2b3c4 holds it: `Accepted inspectors` of `agentory/config.json` holds a JSON string, and its value is an array of module names. Owlery starts no stage of this repository's work items until the list on the base reads.");
+  });
+
+  it("notes on a listed entry that the list leaves its module out, `owl-chain` among them, or that the list does not read with its sentence, and notes nothing where no list stands, where it names the module, or where the entry's module does not read (acceptance row 6 of #793)", () => {
+    expect(acceptedNote({ is: "unset" }, "m")).toBeNull();
+    expect(acceptedNote({ is: "listed", names: ["owl-chain", "m"] }, "m")).toBeNull();
+    expect(acceptedNote({ is: "listed", names: ["m"] }, "owl-chain")).toEqual({ is: "left-out", module: "owl-chain" });
+    expect(acceptedNote({ is: "listed", names: [] }, "m")).toEqual({ is: "left-out", module: "m" });
+    expect(acceptedNote({ is: "listed", names: ["owl-chain"] }, null)).toBeNull();
+    const unread = acceptedInspectors(configWith({ [ACCEPTED_KEY]: "m" }));
+    expect(acceptedNote(unread, "m")).toEqual({ is: "unread", says: unread.is === "unread" ? unread.says : "" });
+    expect(acceptedNote(unread, null)).toEqual(acceptedNote(unread, "m"));
+  });
+
+  it("reads the list a commit of a checkout holds, and none for a checkout with no commit (acceptance row 6 of #793)", async () => {
+    const { repo } = await listWorld.copy(cleanups);
+    expect(await acceptedAt(repo, git(repo, "rev-parse", "main").trim())).toEqual({ is: "listed", names: ["owl-chain"] });
+    expect(await acceptedAt(repo, git(repo, "rev-parse", "work").trim())).toEqual({ is: "listed", names: ["owl-chain", "m"] });
+    expect(await acceptedAt(repo, git(repo, "rev-parse", "main~1").trim())).toEqual({ is: "unset" });
+    expect(await acceptedAt(repo, null)).toEqual({ is: "unset" });
   });
 
   it("reads the list as the base holds it and not at the branch's head, names the base by its name and commit, or by its commit where it is named by one, and asks the work item's module only where a list reads (acceptance rows 3 and 7 of #352, H2)", async () => {
