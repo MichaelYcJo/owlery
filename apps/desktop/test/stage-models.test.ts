@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, stageModelsOf } from "../src/daemon/stage-models";
+import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, stageModelsOf, stagesInForce } from "../src/daemon/stage-models";
 import { loadWorkflow } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
@@ -111,6 +111,14 @@ describe("the person's default model of each stage", () => {
     });
     expect(stageModelsOf(store, null, () => null).stages.map(({ workflow }) => workflow)).toEqual([null, null, null, null, null, null]);
   });
+
+  it("lists every stage given a workflow of a skeleton that holds fewer, with no model for a stage that skeleton does not run, and throws for none (acceptance row 7)", () => {
+    const owlChain = loadWorkflow(BUNDLE);
+    const alone = { ...owlChain, skeleton: "inspection-alone" as const, stages: Object.fromEntries(Object.entries(owlChain.stages).filter(([key]) => key !== "proofer at round" && key !== "crafter at fix-pass")) };
+    const listed = stageModelsOf(new StageModelsStore(undefined), alone, () => null).stages;
+    expect(listed.map(({ pair }) => pair.stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
+    expect(listed.map(({ pair, workflow }) => [pair.stage, workflow])).toEqual([["frame", "opus"], ["build", "opus"], ["round", null], ["fix-pass", null], ["inspection", "opus"], ["judgment", "opus"]]);
+  });
 });
 
 describe("the model a stage runs on", () => {
@@ -141,6 +149,21 @@ describe("the model a stage runs on", () => {
   it("runs a stage whose range holds one model on that model, whatever its workflow names (scenario 3 of #699)", () => {
     expect(modelFor({ model: "opus" }, null, null, { lowest: "sonnet", highest: "sonnet" })).toEqual({ model: "sonnet", from: "range" });
     expect(modelFor({ model: "haiku" }, null, null, { lowest: "sonnet", highest: "sonnet" })).toEqual({ model: "sonnet", from: "range" });
+  });
+});
+
+describe("the stages in force", () => {
+  it("are the stages of the work item's skeleton, each with its model and rung, and an entry of the `Models` row for a stage the skeleton does not hold changes none of them (acceptance row 7)", () => {
+    const owlChain = loadWorkflow(BUNDLE);
+    const alone = { ...owlChain, skeleton: "inspection-alone" as const, stages: Object.fromEntries(Object.entries(owlChain.stages).filter(([key]) => key !== "proofer at round" && key !== "crafter at fix-pass")) };
+    const routed = new Map([["round", "sonnet"], ["fix-pass", "haiku"], ["build", "opus"]] as const);
+    const stages = stagesInForce(alone, routed, () => null, () => null);
+    expect(stages.map(({ stage }) => stage)).toEqual(["frame", "build", "inspection", "judgment"]);
+    expect(stages.find(({ stage }) => stage === "build")).toMatchObject({ model: "opus", from: "routing" });
+    expect(stages.filter(({ stage }) => stage !== "build")).toEqual(stagesInForce(alone, new Map(), () => null, () => null).filter(({ stage }) => stage !== "build"));
+    // The Owl Chain's skeleton, and no workflow read, list every stage as before.
+    expect(stagesInForce(owlChain, routed, () => null, () => null).map(({ stage }) => stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
+    expect(stagesInForce(null, new Map(), () => null, () => null).map(({ stage }) => stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
   });
 });
 

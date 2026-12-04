@@ -16,7 +16,7 @@ import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isMo
 import { type StageRange, nearestEnd } from "../shared/stage-ranges";
 import { ROUTING_FILE } from "./decision-record";
 import { chosenModels, routeRows } from "./routing-declaration";
-import { type Stage, type Workflow, stageFor } from "./workflow";
+import { type Stage, type Workflow, holdsStage, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
 import { fileAt } from "./commit-reads";
 import type { OpenStage } from "./judged-models";
@@ -108,12 +108,12 @@ export class StageModelsStore {
   }
 }
 
-/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, the stage's model in `workflow`, or null where no workflow was read, and each end of the person's range from `ranges`, null where that side is open. */
+/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, the stage's model in `workflow`, or null where no workflow was read and where the workflow's skeleton runs no such stage, so a workflow of a skeleton that holds fewer stages than the Owl Chain's lists every stage and throws for none, and each end of the person's range from `ranges`, null where that side is open. */
 export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null, ranges: (stage: StageName) => StageRange | null): StageModels {
   return {
     stages: ROLE_STAGES.map((pair) => {
       const range = ranges(pair.stage);
-      return { pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model, lowest: range?.lowest ?? null, highest: range?.highest ?? null };
+      return { pair, personal: store.get(pair.stage), workflow: workflow === null || !holdsStage(workflow, pair) ? null : stageFor(workflow, pair).model, lowest: range?.lowest ?? null, highest: range?.highest ?? null };
     }),
   };
 }
@@ -126,9 +126,10 @@ export interface StageInForce {
   from: Rung;
 }
 
-/** Each pair of `ROLE_STAGES` in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, the stage's model in `workflow`, which is none where no workflow was read, and the range `ranges` gives. */
+/** Each pair of `ROLE_STAGES` that the skeleton of `workflow` runs, every pair where no workflow was read, in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, the stage's model in `workflow`, which is none where no workflow was read, and the range `ranges` gives. A choice of `routed` for a stage the skeleton does not run is listed nowhere, since no such stage runs. */
 export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null, ranges: (stage: StageName) => StageRange | null): StageInForce[] {
-  return ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage), ranges(pair.stage)) }));
+  const run = workflow === null ? ROLE_STAGES : ROLE_STAGES.filter((pair) => holdsStage(workflow, pair));
+  return run.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage), ranges(pair.stage)) }));
 }
 
 /**

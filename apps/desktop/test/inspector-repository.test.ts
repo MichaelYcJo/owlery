@@ -14,7 +14,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { inspectorFileOf, moduleChanged, moduleChangedPaths, moduleChangedSays, moduleHeldAt, moduleNamedIn, repositoryModuleOf, repositoryModules } from "../src/daemon/inspector-repository";
 import { type Held, owlChainHeldSays, repositoryWorkflowOf, workflowFileOf } from "../src/daemon/workflow-repository";
-import { OWL_CHAIN, SKELETON, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
+import { OWL_CHAIN_SKELETON as SKELETON } from "../src/shared/protocol-skeletons";
+import { OWL_CHAIN, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BUNDLE } from "./chain-command-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
@@ -55,7 +56,7 @@ const refusedAt = (key: string, reason: string): string => `The inspector module
 
 describe("a repository's own inspector module", () => {
   it("reads the module as the Owl Chain's is read: the bundle's definition of the inspector on the file's model, a document of its own folder by its path from the repository's top with the commit's text of it, and the record template, which the inspection's launch carries whole, from its folder or from the bundle (H1, H2, H6)", () => {
-    const read = repositoryModuleOf("m", committed(module()), BUNDLE);
+    const read = repositoryModuleOf("m", committed(module()), BUNDLE, SKELETON);
     expect(read).toEqual({
       inspector: "m",
       checks: [{ name: "broad gate", command: { config: "Broad gate" } }],
@@ -63,16 +64,16 @@ describe("a repository's own inspector module", () => {
       record: RECORD,
     });
     // A record of the bundle's is carried too, and read from the bundle at the launch.
-    const bundled = repositoryModuleOf("m", committed({ ...staged({ documents: [] }), record: "templates/records/sdd-inspection.md" }), BUNDLE);
+    const bundled = repositoryModuleOf("m", committed({ ...staged({ documents: [] }), record: "templates/records/sdd-inspection.md" }), BUNDLE, SKELETON);
     expect(bundled?.stage).toEqual({ pair: INSPECTION, agent: "agents/inspector.md", agentName: "inspector", documents: [], template: "templates/records/sdd-inspection.md", provider: "claude", model: "sonnet" });
-    expect(repositoryModuleOf("m", holding({ "agentory/inspectors/other.json": "{}" }), BUNDLE)).toBeNull();
+    expect(repositoryModuleOf("m", holding({ "agentory/inspectors/other.json": "{}" }), BUNDLE, SKELETON)).toBeNull();
   });
 
   it("is the inspection's stage, checks and record of a repository's workflow that names it, and the Owl Chain's module where the workflow names `owl-chain` (H3)", () => {
     const held = new Map([...committed(module()), ...holding({ [WORKFLOW]: mine("m") })]);
     const workflow = repositoryWorkflowOf("mine", held, BUNDLE, repositoryModules(held));
     expect([workflow?.workflow, workflow?.skeleton, workflow?.inspector, workflow?.record]).toEqual(["mine", SKELETON, "m", RECORD]);
-    expect(workflow === null ? null : stageFor(workflow, INSPECTION)).toEqual(repositoryModuleOf("m", held, BUNDLE)?.stage);
+    expect(workflow === null ? null : stageFor(workflow, INSPECTION)).toEqual(repositoryModuleOf("m", held, BUNDLE, SKELETON)?.stage);
     const owlChain = new Map([...held, ...holding({ [WORKFLOW]: mine(OWL_CHAIN) })]);
     const named = repositoryWorkflowOf("mine", owlChain, BUNDLE, repositoryModules(owlChain));
     expect([named?.inspector, named === null ? null : stageFor(named, INSPECTION), named?.record]).toEqual([OWL_CHAIN, stageFor(loadWorkflow(BUNDLE), INSPECTION), loadWorkflow(BUNDLE).record]);
@@ -115,8 +116,8 @@ describe("a repository's own inspector module", () => {
       ...[null, "gpt", "claude-opus-4-1", 3].map((model): [Map<string, Held>, string] => [committed(staged({ model })), refusedAt("stage.model", `it names ${JSON.stringify(model)}, and a stage of a repository's inspector module runs on fable, opus, sonnet or haiku`)]),
     ];
     for (const [held, says] of cases) {
-      expect(() => repositoryModuleOf("m", held, BUNDLE), says).toThrow(says);
-      expect(() => repositoryModuleOf("m", held, BUNDLE), says).toThrow(WorkflowRefusal);
+      expect(() => repositoryModuleOf("m", held, BUNDLE, SKELETON), says).toThrow(says);
+      expect(() => repositoryModuleOf("m", held, BUNDLE, SKELETON), says).toThrow(WorkflowRefusal);
     }
   });
 
@@ -175,10 +176,10 @@ describe("a repository's own inspector module", () => {
       const read = await moduleHeldAt(repo, commit, "m");
       expect([...read.keys()].sort()).toEqual([FILE, "agentory/inspectors/m/guide.md", "agentory/inspectors/m/link.md", RECORD, "agentory/inspectors/m/unnamed.md"]);
       expect([read.get(GUIDE)?.text, read.get(RECORD)?.text, read.get("agentory/inspectors/m/unnamed.md")?.text, read.get("agentory/inspectors/m/link.md")?.plain]).toEqual(["# The guide of m\n", "# The record of m\n", null, false]);
-      expect(repositoryModuleOf("m", read, BUNDLE)?.stage.own).toEqual(new Map([[GUIDE, "# The guide of m\n"], [RECORD, "# The record of m\n"]]));
+      expect(repositoryModuleOf("m", read, BUNDLE, SKELETON)?.stage.own).toEqual(new Map([[GUIDE, "# The guide of m\n"], [RECORD, "# The record of m\n"]]));
       const linked = await moduleHeldAt(repo, commit, "linked");
       expect(linked.get("agentory/inspectors/linked.json")).toEqual({ plain: false, bytes: 6, text: null });
-      expect(() => repositoryModuleOf("linked", linked, BUNDLE)).toThrow("the commit holds it as no plain file");
+      expect(() => repositoryModuleOf("linked", linked, BUNDLE, SKELETON)).toThrow("the commit holds it as no plain file");
     });
   });
 

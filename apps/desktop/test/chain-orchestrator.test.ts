@@ -9,6 +9,7 @@ import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, fold
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
 import { asksFold, deferBlock, foldBlock, convergenceBlock, givenQuestions, rulingBlock } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
 
@@ -136,6 +137,14 @@ describe("the orchestrator's answer", () => {
     expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides the hero's tone.", LOOK))).toEqual({ route: "direct", grounds: "The person's eye decides the hero's tone.", look: LOOK, models: [] });
   });
 
+  it("is, under the skeleton inspection-alone, its judgment of the route only where the block names the inspection alone or direct, and refuses the whole Owl Chain and the review alone with a sentence that names the routes it holds and the skeleton (acceptance row 5)", () => {
+    expect(routeJudgmentOf(routeBlock("inspection"), "inspection-alone")).toMatchObject({ route: "inspection" });
+    expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides.", LOOK), "inspection-alone")).toMatchObject({ route: "direct", look: LOOK });
+    for (const named of ["whole", "review", "left", "none"]) expect(refused(() => routeJudgmentOf(routeBlock(named), "inspection-alone")), named).toBe(`the orchestrator chooses the inspection alone or direct under the skeleton inspection-alone, and the answer named \`${named}\``);
+    // Named or not, the Owl Chain's skeleton judges among the four.
+    expect(routeJudgmentOf(routeBlock("whole"), "rounds-then-inspection")).toMatchObject({ route: "whole" });
+  });
+
   it("is refused where its block names a route outside the four, where a judgment of direct names no look and another route names one, where it holds no such block or more than one, and where the reader refuses the block", () => {
     for (const named of ["none", "Whole", "Direct", "left to the orchestrator", "inspection alone"]) expect(refused(() => routeJudgmentOf(routeBlock(named))), named).toBe(`the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named \`${named}\``);
     expect(refused(() => routeJudgmentOf(routeBlock("direct")))).toBe("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
@@ -161,7 +170,7 @@ describe("the orchestrator's answer", () => {
   it("holds each choice with the person's range of its stage as its prompt listed the stage, the frame's among them, and none for a stage listed with no range (#699, scenarios 7, 9 and 14)", () => {
     const open = [{ stage: "frame", range: { lowest: "sonnet", highest: "fable" } }, { stage: "round", range: { lowest: "sonnet", highest: "opus" } }, { stage: "inspection", range: null }] as const;
     const answer = `${routeBlock("whole")}${recommendBlock("inspection", "fable")}${recommendBlock("frame", "fable")}${recommendBlock("round", "haiku")}`;
-    expect(routeJudgmentOf(answer, open).models).toEqual([
+    expect(routeJudgmentOf(answer, OWL_CHAIN_SKELETON, open).models).toEqual([
       { stage: "inspection", model: "fable", grounds: "The change is one heading's words.", range: null },
       { stage: "frame", model: "fable", grounds: "The change is one heading's words.", range: { lowest: "sonnet", highest: "fable" } },
       { stage: "round", model: "haiku", grounds: "The change is one heading's words.", range: { lowest: "sonnet", highest: "opus" } },
@@ -175,10 +184,16 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`iadd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
   });
 
+  it("is refused, under a skeleton that runs no review round, where a recommendation names a round or a fix pass, as a stage the batch does not ask about is (acceptance row 7)", () => {
+    for (const stage of ["round", "fix-pass"]) expect(refused(() => routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock(stage, "sonnet")}`, "inspection-alone")), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of build, inspection or judgment`);
+    expect(routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock("build", "haiku")}`, "inspection-alone").models).toEqual([{ stage: "build", model: "haiku", grounds: "The change is one heading's words.", range: null }]);
+    expect(routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock("round", "sonnet")}`, "rounds-then-inspection").models).toEqual([{ stage: "round", model: "sonnet", grounds: "The change is one heading's words.", range: null }]);
+  });
+
   it("is refused where a choice names a stage its prompt did not list, one whose range holds one model or the frame with no range among them, and names the stages it listed, or that it listed none (#699, scenario 11)", () => {
     const open = [{ stage: "build", range: null }, { stage: "fix-pass", range: { lowest: "sonnet", highest: null } }] as const;
-    for (const stage of ["round", "frame"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`, open)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and its prompt lists the stages whose model the orchestrator chooses: build and fix-pass`);
-    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("build", "sonnet")}`, []))).toBe("a `recommend:` block names `build`, and its prompt lists no stage whose model the orchestrator chooses");
+    for (const stage of ["round", "frame"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`, OWL_CHAIN_SKELETON, open)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and its prompt lists the stages whose model the orchestrator chooses: build and fix-pass`);
+    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("build", "sonnet")}`, OWL_CHAIN_SKELETON, []))).toBe("a `recommend:` block names `build`, and its prompt lists no stage whose model the orchestrator chooses");
   });
 });
 
@@ -409,6 +424,16 @@ describe("a judgment's prompt", () => {
     // A routing that stops before the pull request reads `Merge` as the person's (`routeRows`), and the prompt names no merge whatever is given.
     expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "the person" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
     expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "Owlery" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
+  });
+
+  it("gives the judgment of the route, under the skeleton inspection-alone, the routes it holds alone with what each runs, says that an answer naming another stops the chain, and writes the block with those routes", () => {
+    const prompt = routePrompt({ ...built, skeleton: "inspection-alone" }).shown;
+    expect(prompt).toContain("Choose one, by the rule of your definition: `inspection`, the broad gate and the inspection, with no review round; `direct`, no review round, broad gate or inspection, with the person's look left as their step. The work item's workflow runs the skeleton inspection-alone, which holds these routes alone: an answer that names another route stops the chain.\n");
+    expect(prompt).toContain("\nroute: <inspection or direct>\n");
+    for (const gone of ["`whole`, review rounds", "`review`, review rounds", "route: <whole"]) expect(prompt, gone).not.toContain(gone);
+    // The Owl Chain's skeleton, named or not, offers the four and adds no sentence.
+    expect(routePrompt({ ...built, skeleton: "rounds-then-inspection" })).toEqual(routePrompt(built));
+    expect(routePrompt(built).shown).not.toContain("which holds these routes alone");
   });
 
   /** A ledger entry of a chain's stage of a work item of `/repos/owlery`, which ended at `endedAt`, costing `costUsd`. */
