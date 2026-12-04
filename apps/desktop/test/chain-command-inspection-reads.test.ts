@@ -82,6 +82,21 @@ describe("the inspection's prompt, from the chain command's records", { timeout:
     expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);
   });
 
+  it("names the paragraph where the second check of the module wrote the note above its own block and the broad gate's run wrote none (S2)", async () => {
+    const on = await commandOn(cleanups, {});
+    moduleOnMain(on, { "Heavy commands": { lint: 'echo "The lint passed over src/b.ts." > "$OWLERY_GATE_NOTES"' } }, { ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    await on.said(["gate"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "lint" });
+    await on.said(["gate"]);
+    expect(read(join(on.repo, DIRECTORY, "trail/gate.md"))).toContain("The lint passed over src/b.ts.\n\n```iadd\n");
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection" });
+    expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);
+  });
+
   it("names none of the three lines where the gate's record holds no text above a run block and the round record holds no finding, as before (S11)", async () => {
     const on = await commandOn(cleanups, {});
     await on.said(["start"]);
