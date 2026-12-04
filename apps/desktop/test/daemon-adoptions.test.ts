@@ -142,16 +142,20 @@ describe("the shared workflows of a repository", () => {
     commit(source.repo, { "README.md": "changed elsewhere\n" }, "elsewhere");
     expect((await read(5)).copies[0]?.state).toEqual({ state: "current" });
     const newer = commit(source.repo, { [GUIDE]: "# Guide of m, newer\n" }, "a newer guide");
+    commit(repo, { "agentory/inspectors/m/mine.md": "a file of my own\n" }, "chore: a file of my own in the copy");
     expect((await read(6)).copies[0]?.state).toEqual({ state: "newer", commit: newer });
     const update = await planned(c, 7, source.address, "inspector", "m");
     expect(update.subject).toBe(`chore: update the inspector module m from ${source.address}`);
     expect(update.files.map(({ path, action, before, after }) => ({ path, action, before, after }))).toEqual([
       { path: M, action: "change", before: git(repo, "show", `HEAD:${M}`), after: `${JSON.stringify({ ...(JSON.parse(MODULE_M) as object), source: { repository: source.address, commit: newer } }, null, 2)}\n` },
       { path: GUIDE, action: "change", before: "# Guide of m\n", after: "# Guide of m, newer\n" },
+      { path: "agentory/inspectors/m/mine.md", action: "remove", before: "a file of my own\n", after: null },
     ]);
     c.send({ type: "adopt", requestId: 8, id: 1, address: source.address, kind: "inspector", name: "m", stamp: update.stamp });
     await c.message("done", (m) => m.requestId === 8);
     expect(git(repo, "show", `HEAD:${GUIDE}`)).toBe("# Guide of m, newer\n");
+    expect(git(repo, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/inspectors/m").trim().split("\n")).toEqual([GUIDE]);
+    expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toBe("");
     expect((await read(9)).copies[0]?.state).toEqual({ state: "current" });
     // A copy whose commit the source no longer holds is offered the update to the commit its HEAD names, which holds the file.
     const gone = { repository: source.address, commit: "0".repeat(40) };
