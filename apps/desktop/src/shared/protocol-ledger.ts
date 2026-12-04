@@ -54,6 +54,6 @@ export interface LedgerEntry {
   head?: string | null;
   /** The session's own id as its agent named it, or null for a broad gate, for a session whose agent named none before it ended, and in a line written before entries named it. */
   session?: string | null;
-  /** The agent's definition and the documents the stage's launch carried after the ones every role is given, by their paths in the role bundle, as the workflow the daemon loaded gave the stage. Null for a broad gate, for a session begun where no workflow was loaded, and in a line written before entries named it. */
+  /** The agent's definition and the documents the stage's launch carried after the ones every role is given, by their paths in the role bundle, or by their paths from the repository's top where the workflow's own folder holds them, as the workflow the daemon loaded gave the stage. Null for a broad gate, for a session begun where no workflow was loaded, and in a line written before entries named it. */
   given?: { agent: string; documents: string[] } | null;
 }
