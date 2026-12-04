@@ -86,6 +86,7 @@ export interface ChainRunUses {
   runStage: ChainStageSubject["runStage"];
   launchReads: ChainStageSubject["launchReads"];
   skeletonAt: ChainStageSubject["skeletonAt"];
+  inspectorUnchanged: ChainStageSubject["inspectorUnchanged"];
   chainCommit: ChainStageSubject["chainCommit"];
   placeOf: ChainStageSubject["placeOf"];
   turnOf: ChainStageSubject["turnOf"];
@@ -116,6 +117,7 @@ export class ChainRunSubject {
   private readonly runStage: ChainRunUses["runStage"];
   private readonly launchReads: ChainRunUses["launchReads"];
   private readonly skeletonAt: ChainRunUses["skeletonAt"];
+  private readonly inspectorUnchanged: ChainRunUses["inspectorUnchanged"];
   private readonly chainCommit: ChainRunUses["chainCommit"];
   private readonly placeOf: ChainRunUses["placeOf"];
   private readonly turnOf: ChainRunUses["turnOf"];
@@ -144,6 +146,7 @@ export class ChainRunSubject {
     this.runStage = uses.runStage;
     this.launchReads = uses.launchReads;
     this.skeletonAt = uses.skeletonAt;
+    this.inspectorUnchanged = uses.inspectorUnchanged;
     this.chainCommit = uses.chainCommit;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
@@ -343,7 +346,11 @@ export class ChainRunSubject {
           const asks = await this.runBuild(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "build", step.phase, "crafter", asks);
         }
-        else if (step.is === "gate") await this.runGate(held, directory, standing, step.round, base);
+        else if (step.is === "gate") {
+          // No gate runs under an inspector module that does not read or that the branch changed.
+          await this.inspectorUnchanged(worktree, directory, standing.head, base);
+          await this.runGate(held, directory, standing, step.round, base);
+        }
         else if (step.is === "inspection") {
           const stops = await this.runInspection(held, directory, standing, step, base);
           if (stops !== null) return rest("stopped", stops);
@@ -726,7 +733,10 @@ export class ChainRunSubject {
   /**
    * Runs the inspection: a fresh inspector session that resumes no
    * conversation, in
-   * the work item's worktree, whose prompt names its run, the `target:`
+   * the work item's worktree, launched from the inspector module the work
+   * item's workflow names, and started by no step where that module does
+   * not read or the branch changed it (`daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`),
+   * whose prompt names its run, the `target:`
    * line its verdict carries, `<inspected commit> against <base>`
    * (`chain/step.ts#Standing.inspected`), the records
    * to read, and the paths the branch changed with their diff
@@ -784,6 +794,7 @@ export class ChainRunSubject {
       await this.runRuling(held, directory, standing.directory, "inspection", step.round, "inspector", [undecidedAsk(at.run, at.question)], INSPECTION_RULING_SUBJECT, at.defers);
       return null;
     }
+    await this.inspectorUnchanged(item.worktree, directory, standing.head, base);
     const { prompt, target } = await inspectionStage(place, standing, step, base, at.carried);
     const verdict = await this.runStage(item.id, "inspection", step.round, INSPECTOR, item.worktree, prompt, async (answer, refused, named, left) => {
       const version = this.options.version;

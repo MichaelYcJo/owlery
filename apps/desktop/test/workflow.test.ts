@@ -65,7 +65,7 @@ describe("the Owl Chain's workflow", () => {
       [(json) => ({ ...json, stages: { ...(json.stages as object), review: (json.stages as Record<string, unknown>).round } }), (b) => `The workflow file ${file(b)} is refused at \`stages.review\`: the skeleton ${SKELETON} holds no stage review.`],
       ...["frame", "build", "judgment"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => ({ ...json, stages: Object.fromEntries(Object.entries(json.stages as object).filter(([key]) => key !== kind)) }), (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: it is missing, and the skeleton ${SKELETON} holds the stage ${kind}.`]),
       [(json) => ({ ...json, skeleton: "rounds-alone" }), (b) => `The workflow file ${file(b)} is refused at \`skeleton\`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.`],
-      [(json) => ({ ...json, inspector: "another" }), (b) => `The workflow file ${file(b)} is refused at \`inspector\`: it names "another", and the one inspector module this version loads is ${OWL_CHAIN}, in ${MODULE}.`],
+      [(json) => ({ ...json, inspector: "another" }), (b) => `The workflow file ${file(b)} is refused at \`inspector\`: it names "another", and the one inspector module the Owl Chain's workflow names is ${OWL_CHAIN}, in ${MODULE}.`],
       [(json) => ({ ...json, workflow: "another" }), (b) => `The workflow file ${file(b)} is refused at \`workflow\`: it names "another", where the file is the workflow ${OWL_CHAIN}.`],
     ];
     for (const [change, says] of cases) {

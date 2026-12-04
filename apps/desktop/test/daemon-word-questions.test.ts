@@ -352,6 +352,33 @@ describe("the batch of a request", () => {
     expect(routeRows(readFileSync(join(directory, "routing.md"), "utf8"))?.models).toEqual({ reads: true, choice: new Map([["round", "sonnet"]]) });
   });
 
+  it("compares the answer to a question of the inspection's model with the model of the inspector module the work item's workflow names, read at the worktree's head, so an answer of that model writes no row where the Owl Chain's module's model would be written (acceptance row 11 of #348)", async () => {
+    const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+    const [a] = given.workItems as [WorkItem];
+    const bundle = ownPath("apps/desktop/role-bundle", __filename);
+    const owlChain = JSON.parse(readFileSync(join(bundle, "workflows", "owl-chain.json"), "utf8")) as object;
+    const module = { inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: [], provider: "claude", model: "sonnet" }, record: "templates/records/sdd-inspection.md" };
+    mkdirSync(join(a.worktree, "agentory", "workflows"), { recursive: true });
+    mkdirSync(join(a.worktree, "agentory", "inspectors"), { recursive: true });
+    writeFileSync(join(a.worktree, "agentory", "config.json"), JSON.stringify({ Workflow: "mine" }));
+    writeFileSync(join(a.worktree, "agentory", "workflows", "mine.json"), JSON.stringify({ ...owlChain, workflow: "mine", inspector: "m" }));
+    writeFileSync(join(a.worktree, "agentory", "inspectors", "m.json"), JSON.stringify(module));
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: run the work items under the module m");
+    const directory = withDirectory(a, "1-recommended");
+    const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, dayOf(CLOCK), [{ stage: "inspection", model: "sonnet", grounds: "The change is small." }]);
+    writeFileSync(join(directory, "routing.md"), judged);
+    const asked = routeQuestion(judged);
+    if (asked === null) throw new Error("the judged routing asks no route question");
+    writeFileSync(join(directory, RECORD_FILE), [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
+    const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: bundle });
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer: "Sonnet" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    expect(readFileSync(join(directory, "routing.md"), "utf8")).not.toContain("| Models |");
+    expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, { is: "answered", answer: "Sonnet" }]);
+  });
+
   it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {
     const { c, a, b, directories } = await handed(ROUTED, TWICE);
     const said = `Question 1 is asked in the batch, and is answered with the rest of its request on the question screen.`;

@@ -569,6 +569,7 @@ export class Daemon {
       runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
       launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
       skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
+      inspectorUnchanged: (worktree, directory, head, base) => this.chainStage.inspectorUnchanged(worktree, directory, head, base),
       chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),

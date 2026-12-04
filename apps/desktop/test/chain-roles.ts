@@ -133,7 +133,7 @@ export function inspectionRecord(workItem: string, sections: readonly string[]):
 
 /** The inspection's text with one run more, as the daemon writes it (`inspection-records.ts#inspectionText`): the section an inspector answers with, its verdict `cleared` where none is given, a `confirms:` line for each finding given, and the daemon's lines in its block. */
 export function inspectionWith(before: string | null, workItem: string, run: number, target: string, verdict = "cleared", confirms: readonly string[] = []): string {
-  return inspectionText(before, workItem, runSection({ heading: `## Run ${String(run)}`, target }, verdict, confirms), { builtBy: ["the session"], inspectedBy: "s-2", model: "fake", version: VERSION, workflow: "owl-chain" });
+  return inspectionText(before, workItem, runSection({ heading: `## Run ${String(run)}`, target }, verdict, confirms), { builtBy: ["the session"], inspectedBy: "s-2", model: "fake", version: VERSION, workflow: "owl-chain", inspector: "owl-chain" });
 }
 
 /**

@@ -5,23 +5,27 @@
 // workflow the routing's row or the config's key names, read at the
 // worktree's head, the stage that stops where the choice or the file does
 // not read, two work items under different workflows, a change between two
-// stages and a chain the daemon's end cut; and the same under a workflow of
+// stages and a chain the daemon's end cut; the same under a workflow of
 // the skeleton `inspection-alone`, whose order runs no review round and
-// refuses a routing that names one. Every session runs on the fake
-// adapter, on a temporary repository, the gate's command is a stand-in, and
-// no case starts an agent.
+// refuses a routing that names one; and the inspection and the broad
+// gate under the inspector module the workflow names, a repository's own
+// among them (`src/daemon/daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`).
+// Every session runs on the fake adapter, on a temporary repository, the
+// gate's command is a stand-in, and no case starts an agent.
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type FakeAdapter, fakeAdapter } from "../src/daemon/adapters/fake";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { routeRows } from "../src/daemon/routing-declaration";
+import { moduleChangedSays } from "../src/daemon/inspector-repository";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
+import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { SKELETON_NAMES, SKELETONS, type SkeletonName } from "../src/shared/protocol-skeletons";
 import { builds, clean, crafterRouting, fixes, framedForBuild, givenInspection, judges, noted, planOf, roles, runSection } from "./chain-roles";
-import { writeAlone } from "./chain-command-run";
+import { MODULE_M, writeAlone } from "./chain-command-run";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { chainStoppedSays } from "../src/daemon/chain/says";
 import { client, stageWorld, standing, standingWorld } from "./chain-run";
@@ -475,5 +479,215 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
       await c.chain(b.id, "rested");
       expect(adapter.starts.map(({ cwd, role }) => [cwd, role])).toEqual([[b.worktree, PROOFER]]);
     });
+  });
+});
+
+const GUIDE_M = "agentory/inspectors/m/guide.md";
+const RECORD_M = "agentory/inspectors/m/record.md";
+/** The module `n`: the module `m` on haiku. */
+const MODULE_N = { ...MODULE_M, inspector: "n", stage: { ...MODULE_M.stage, model: "haiku" } };
+
+/** The record template of each module these cases write, which asks for another form than Owlery's. */
+const recordOf = (name: string): string => `# The record of ${name}: answer with a heading of your own and the module's name in the block\n`;
+
+/** What the inspection is launched with under the module `name` of these cases, on `model`, with its guide's text as the head commit holds it. */
+const underModule = (name: string, model: string, guide = `# The guide of ${name}\n`) => {
+  const [guideFile, recordFile] = [`agentory/inspectors/${name}/guide.md`, `agentory/inspectors/${name}/record.md`];
+  return { model, documents: ["skills/verify/SKILL.md", guideFile], template: recordFile, own: { [guideFile]: guide, [recordFile]: recordOf(name) } };
+};
+
+/** What each inspection the adapter started was launched with: its model, its stage's documents and template, and the text of each of its own. */
+const inspected = (adapter: FakeAdapter) => adapter.starts.filter(({ role }) => role?.role === "inspector").map(({ model, stage }) => ({ model, documents: stage?.documents, template: stage?.template, own: stage?.own === undefined ? null : Object.fromEntries(stage.own) }));
+
+/** The entries of the run folder's ledger. */
+const ledgerOf = (runDir: string): LedgerEntry[] => readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as LedgerEntry);
+
+/** The verdict block's lines Owlery writes last in its newest run, as the head's inspection of the work item at `directory` holds them, the work item `Cleared work`'s where none is given. */
+const namedLines = (worktree: string, directory = DIRECTORY): string | undefined => /\nworkflow: \S+\ninspector: \S+\n/u.exec(git(worktree, "show", `HEAD:${directory}/inspection.md`).split("## Run").at(-1) ?? "")?.[0];
+
+/**
+ * Commits on the main checkout `repo` each workflow of `workflows`, the Owl
+ * Chain's naming the module given, each module of `modules` with a guide and
+ * the record template of its own folder, and `config`'s keys in
+ * `agentory/config.json`, and merges the main branch into each worktree, so
+ * no branch changed a module's file since the commit it last shared with its
+ * base. It gives the main branch's name.
+ */
+function onMain(repo: string, worktrees: readonly string[], modules: Record<string, object>, workflows: Record<string, string> = { mine: "m" }, config: object = {}): string {
+  for (const [name, inspector] of Object.entries(workflows)) write(repo, `agentory/workflows/${name}.json`, JSON.stringify({ ...owlChain, workflow: name, inspector }));
+  for (const [name, module] of Object.entries(modules)) {
+    write(repo, `agentory/inspectors/${name}.json`, JSON.stringify(module));
+    write(repo, `agentory/inspectors/${name}/guide.md`, `# The guide of ${name}\n`);
+    write(repo, `agentory/inspectors/${name}/record.md`, recordOf(name));
+  }
+  const file = join(repo, "agentory", "config.json");
+  writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), ...config }, null, 2)}\n`);
+  commitAll(repo, "feat: the repository's own inspector modules");
+  const main = git(repo, "symbolic-ref", "--short", "HEAD").trim();
+  for (const worktree of worktrees) git(worktree, "merge", "--quiet", "--no-edit", main);
+  return main;
+}
+
+// Each chain is some tens of git commands and one or more sessions, and some cases run a chain several times.
+describe("a work item's chain under a repository's own inspector module", { timeout: 120_000 }, () => {
+  /** Starts the chain again and gives it once it rests in the state, read from the messages after the start alone. */
+  async function again(c: Awaited<ReturnType<typeof client>>, id: number, state: Chain["state"]): Promise<Chain> {
+    c.messages.length = 0;
+    expect(await c.startChain(id)).toBe("done");
+    return c.chain(id, state);
+  }
+
+  it("launches the inspection of a work item whose workflow names a repository's own module from the module as the head commit holds it, on the module's model with its documents and then its record template, names each in the stage's ledger entry, refuses an answer in the template's form and the verdict of a session that built as under the Owl Chain, names the module on the verdict block's `inspector:` line, and launches a role session the view starts from the module's committed text and not an edit no commit holds (acceptance rows 1, 3, 9 and 10 of #348, H6 and H7)", async () => {
+    let judge = "s-2";
+    let form: "template" | "owlery" = "template";
+    const session = (_prompt: string, role?: RoleStage): { id: string; model: string } => ({ id: role?.role === "crafter" ? "s-1" : role?.role === "inspector" ? judge : "p-1", model: "owl-large" });
+    const adapter = roles({ inspector: (given) => (form === "template" ? "# The inspection under m\n\nVerdict: cleared\n" : runSection(given, "cleared", given.owed)) }, { session }) as FakeAdapter;
+    const { c, d, made, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    onMain(made.repo, [a.worktree], { m: MODULE_M });
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine");
+
+    const failed = async (): Promise<string | null | undefined> => (await again(c, a.id, "stopped")).stages.at(-1)?.failure;
+    expect(await failed()).toBe("its answer holds no section of the inspection: no line of it reads `## Run 1`");
+    form = "owlery";
+    judge = "s-1";
+    expect(await failed()).toBe("the inspecting session, s-1, is one of the sessions that built the work, and a session that built gives no verdict");
+    judge = "s-2";
+    await again(c, a.id, "rested");
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toMatch(/\nbuilt-by: [^\n]*s-1\ninspected-by: s-2\nmodel: owl-large\nrules: owlery \S+\nworkflow: mine\ninspector: m\n```\n/u);
+    expect(inspected(adapter)).toEqual([underModule("m", "sonnet"), underModule("m", "sonnet"), underModule("m", "sonnet")]);
+    const given = { agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", GUIDE_M, RECORD_M] };
+    expect(ledgerOf(runDir).filter(({ stage }) => stage?.role === "inspector").map(({ model, given }) => ({ model, given }))).toEqual([{ model: "sonnet", given }, { model: "sonnet", given }, { model: "sonnet", given }]);
+
+    write(a.worktree, GUIDE_M, "# An edit no commit holds\n");
+    const before = adapter.starts.length;
+    await d.startRoleSession(a.id, "Read the module m.", INSPECTOR);
+    await c.until(() => (adapter.starts.length > before ? true : undefined));
+    expect(inspected(adapter).at(-1)).toEqual(underModule("m", "sonnet"));
+  });
+
+  it("starts while a registered repository's commits hold an inspector module the loader refuses, stops the broad gate's step of a work item whose workflow names it before the gate's command starts, with the refusal's sentence, refuses a role session of it, and runs at once two work items of that repository whose workflows name another module and the Owl Chain's, each inspection from its own (acceptance row 7 of #348)", async () => {
+    // Round 1 of each work item is recorded, so each owes the broad gate, which a merge of the base and a commit of the routing alone do not move.
+    const built = await stageWorld("settled", ["First", "Second", "Third"]);
+    cleanups.push(() => removeFolder(built.base));
+    const items = built.workItems;
+    onMain(built.made.repo, items.map(({ worktree }) => worktree), { m: MODULE_M, bad: { ...MODULE_M, inspector: "bad", stage: { ...MODULE_M.stage, model: "gpt" } } }, { mine: "m", broken: "bad" });
+    const directories = items.map(({ worktree }) => git(worktree, "ls-tree", "-d", "--name-only", "HEAD", "agentory/threads/").trim());
+    for (const [index, name] of (["broken", "mine"] as const).entries()) {
+      const { worktree } = items[index]!;
+      const file = join(worktree, directories[index]!, "routing.md");
+      writeFileSync(file, readFileSync(file, "utf8").replace("| Branch |", `| Workflow | ${name} |\n| Branch |`));
+      commitAll(worktree, "chore: name the work item's workflow");
+    }
+    const adapter = roles() as FakeAdapter;
+    const { c, d, runDir, workItems } = await standing(cleanups, ["First", "Second", "Third"], { world: { copy: () => Promise.resolve(built) }, roleAdapter: adapter, bundleDir: BUNDLE });
+    const [first, second, third] = workItems as [(typeof workItems)[number], (typeof workItems)[number], (typeof workItems)[number]];
+    expect(await Promise.all([c.startChain(first.id), c.startChain(second.id), c.startChain(third.id)])).toEqual(["done", "done", "done"]);
+    const refused = 'The inspector module agentory/inspectors/bad.json is refused at `stage.model`: it names "gpt", and a stage of a repository\'s inspector module runs on fable, opus, sonnet or haiku.';
+    const stopped = await c.chain(first.id, "stopped");
+    expect(stopped.says).toBe(refused);
+    expect(stopped.stages.filter(({ kind }) => kind === "gate")).toEqual([]);
+    await c.chain(second.id, "rested");
+    await c.chain(third.id, "rested");
+    expect(ledgerOf(runDir).filter(({ stage }) => stage?.stage === "gate").map(({ workItemId }) => workItemId).sort()).toEqual([second.id, third.id]);
+    await expect(d.startRoleSession(first.id, "Which module?", PROOFER)).rejects.toThrow(refused);
+    const of = (worktree: string) => inspected({ starts: adapter.starts.filter(({ cwd }) => cwd === worktree) } as FakeAdapter).map(({ model, documents }) => ({ model, documents }));
+    expect([of(first.worktree), of(second.worktree), of(third.worktree)]).toEqual([[], [{ model: "sonnet", documents: ["skills/verify/SKILL.md", GUIDE_M] }], [{ model: owlStage(INSPECTOR).model, documents: [...owlStage(INSPECTOR).documents] }]]);
+    expect([namedLines(second.worktree, directories[1]), namedLines(third.worktree, directories[2])]).toEqual(["\nworkflow: mine\ninspector: m\n", "\nworkflow: owl-chain\ninspector: owl-chain\n"]);
+  });
+
+  it("stops the broad gate's step and the inspection's, naming the path, where the branch changed the module its workflow names since the commit it last shared with its base, and runs the round; follows a commit that takes the change back, a merge of the base that changes the module, which stops nothing, and a commit that names another module the base holds unchanged, each from the next step (acceptance rows 8 and 12 of #348, H4 and H5)", async () => {
+    let answers = 0;
+    // The first inspection's answer is refused, so the chain stops between the gate and the inspection.
+    const adapter = roles({ proofer: clean, inspector: (given) => (++answers === 1 ? "# The inspection under m\n" : runSection(given, "cleared", given.owed)) }) as FakeAdapter;
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    // The gate's input leaves out the records root, so a change of a module's file owes no new run of the gate.
+    const main = onMain(made.repo, [a.worktree], { m: MODULE_M, n: MODULE_N }, { mine: "m" }, { "Check inputs": { "Broad gate": [":(exclude)agentory/"] } });
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine");
+    const guide = (text: string, subject: string): void => {
+      write(a.worktree, GUIDE_M, text);
+      commitAll(a.worktree, subject);
+    };
+    const changed = moduleChangedSays("m", [GUIDE_M]);
+
+    guide("# The guide of m, as the branch would have it\n", "docs: change m's guide on the branch");
+    const atGate = await again(c, a.id, "stopped");
+    expect([atGate.says, atGate.stages.map(({ kind }) => kind)]).toEqual([changed, ["round"]]);
+    expect(adapter.starts.map(({ role }) => role?.role)).toEqual(["proofer"]);
+    guide("# The guide of m\n", "docs: take the change of m's guide back");
+    expect((await again(c, a.id, "stopped")).stages.slice(-2).map(({ kind, state }) => [kind, state])).toEqual([["gate", "finished"], ["inspection", "failed"]]);
+    guide("# The guide of m, changed after the gate\n", "docs: change m's guide after the gate");
+    expect((await again(c, a.id, "stopped")).says).toBe(changed);
+    expect(inspected(adapter)).toEqual([underModule("m", "sonnet")]);
+    guide("# The guide of m\n", "docs: take the second change back");
+    // A merge of the base alone changes the module's guide, which stops nothing, and the inspection owed is launched with it.
+    write(made.repo, GUIDE_M, "# The guide of m, as the base has it now\n");
+    commitAll(made.repo, "docs: change m's guide on the base");
+    git(a.worktree, "merge", "--quiet", "--no-edit", main);
+    await again(c, a.id, "rested");
+    expect([inspected(adapter).at(-1), namedLines(a.worktree)]).toEqual([underModule("m", "sonnet", "# The guide of m, as the base has it now\n"), "\nworkflow: mine\ninspector: m\n"]);
+
+    // The branch names another module, which the base holds unchanged.
+    write(a.worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "n" }));
+    commitAll(a.worktree, "chore: run the work item under the module n");
+    await again(c, a.id, "rested");
+    expect([inspected(adapter).at(-1), namedLines(a.worktree)]).toEqual([underModule("n", "haiku"), "\nworkflow: mine\ninspector: n\n"]);
+  });
+
+  it("keeps what an inspection was launched with while a commit names another module, and reads the module again at the head an inspection the daemon's end cut starts again at (acceptance row 12 of #348)", async () => {
+    // The first daemon's inspection works until the daemon ends.
+    const held = roles({ proofer: clean }, { work: (_cwd, _prompt, role) => (role?.role === "inspector" ? new Promise<void>(() => undefined) : undefined) }) as FakeAdapter;
+    const { c, d, made, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: held, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    onMain(made.repo, [a.worktree], { m: MODULE_M, n: MODULE_N });
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (inspected(held).length === 1 && c.workItem(a.id)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
+    write(a.worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "n" }));
+    commitAll(a.worktree, "chore: run the work item under the module n");
+    expect(inspected(held)).toEqual([underModule("m", "sonnet")]);
+
+    // The store as a daemon left it that the machine's end stopped, with the chain stored running.
+    const store = join(runDir, "repositories.json");
+    const kept = readFileSync(store, "utf8");
+    const ledger = join(runDir, "ledger.jsonl");
+    const ledgerKept = existsSync(ledger) ? readFileSync(ledger, "utf8") : null;
+    await d.close();
+    writeFileSync(store, kept);
+    if (ledgerKept === null) rmSync(ledger, { force: true });
+    else writeFileSync(ledger, ledgerKept);
+
+    const next = roles({ proofer: clean }) as FakeAdapter;
+    const started = await start({ roleAdapter: next });
+    const later = await client(started, cleanups);
+    await later.message("ready");
+    await later.chain(a.id, "rested");
+    expect([inspected(next), namedLines(a.worktree)]).toEqual([[underModule("n", "haiku")], "\nworkflow: mine\ninspector: n\n"]);
+  });
+
+  it("gives the judgment of a route left to the orchestrator the inspection's model in force from the module the work item's workflow names (acceptance row 11 of #348)", async () => {
+    const judgesInspection = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "I read the issue and the diff.\n\n```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n" : judges(prompt));
+    const noting = noted(roles({ orchestrator: judgesInspection }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    // Nothing is built, and the judged route is asked in the work item's batch, so the chain parks once the route is judged.
+    git(a.worktree, "reset", "--quiet", "--hard", "HEAD~1");
+    write(a.worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "m" }));
+    write(a.worktree, "agentory/inspectors/m.json", JSON.stringify(MODULE_M));
+    write(a.worktree, GUIDE_M, "# The guide of m\n");
+    write(a.worktree, RECORD_M, recordOf("m"));
+    keyed(a.worktree, "mine");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+    write(a.worktree, `${DIRECTORY}/issue.md`, "# Issue #7: run under the module m\n");
+    commitAll(a.worktree, "chore: leave the route to the orchestrator under the module m");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "parked");
+    const prompt = noting.started[0]?.prompt ?? "";
+    expect(prompt.startsWith("The judgment of the route")).toBe(true);
+    expect(prompt).toContain("\n- `inspection`, the inspector's: `sonnet`, the workflow's; it has no range, so the batch asks your choice\n");
   });
 });
