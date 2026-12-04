@@ -41,6 +41,11 @@ Restore the case where #699 put it, in `apps/desktop/test/chain-command-stages.t
 
 The fix pass runs the file narrowly after the edit. The case is #699's as it passed at `e41fc2aa`, so it owes no `seen red` of its own.
 
+```iadd
+verdict: fixed 9e7cc7c0
+answer: Restored #699's case in `apps/desktop/test/chain-command-stages.test.ts` after the case ending at line 99, with the text of the round's paste-ready fix, which matches `git show e41fc2aa:apps/desktop/test/chain-command-stages.test.ts`. Read against that source before applying; every name it uses was imported already. It owes no `seen red`, being #699's case as cleared at `e41fc2aa`. Executed `OWLERY_BACKGROUND=1 sh heavy.sh node scripts/test-in-electron.mjs test/chain-command-stages.test.ts test/citations.test.ts test/file-sizes.test.ts` in `apps/desktop`: 3 files and 54 cases passed, the restored case among them, and the file-size case holds the file under its guide. `node scripts/tests-reading.mjs` over the two changed paths named those three files.
+```
+
 ### 2. The `check:` lines of #348's rules name a test file that holds none of #348's cases
 
 ```iadd
@@ -88,6 +93,11 @@ Whether the edit is worth the screenshot run the repository's `CLAUDE.md` attach
 ```ts
   /** The agent's definition and the documents the stage's launch carried after the ones every role is given, as the workflow the daemon loaded gave the stage: a document of the role bundle by its path in the bundle, a document of a repository's own workflow or inspector module by its path from the repository's top, and, last, the record template where the stage carries one (`daemon/workflow.ts#Stage.template`). Null for a broad gate, for a session begun where no workflow was loaded, and in a line written before entries named it. */
   given?: { agent: string; documents: string[] } | null;
+```
+
+```iadd
+verdict: fixed 9e7cc7c0
+answer: Rewrote the comment of `apps/desktop/src/shared/protocol-ledger.ts#LedgerEntry.given` in place: a document of the role bundle by its path in the bundle, a document of a repository's own workflow folder by its path from the repository's top, and the record template last. The round's paste-ready text also names "inspector module" documents; the frame's name for that folder is the repository's own workflow folder, so the comment says that. `git grep -n -F "paths in the role bundle" -- apps docs` now prints none. The path is one the `screenshots` entry of `Check inputs` selects, so the screenshot run was taken once: `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_DIR=<scratch>/shots sh heavy.sh pnpm run screenshots` in `apps/desktop` exited 0 (1 file passed). This work item commits no shot, so no view was compared. The row of `gaps.md` `## Not done` that left this comment is now false and reads "Nothing." in its place. `pnpm run typecheck` exited 0.
 ```
 
 ## Confirmations

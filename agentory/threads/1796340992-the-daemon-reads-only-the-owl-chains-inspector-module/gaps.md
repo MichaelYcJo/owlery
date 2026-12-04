@@ -10,4 +10,4 @@
 
 ## Not done
 
-The comment of `apps/desktop/src/shared/protocol-ledger.ts#LedgerEntry.given` says the documents are named "by their paths in the role bundle". Since #347 a document of a repository's own workflow, and with this work a document and the record template of a repository's own module, are named by their paths from the repository's top. Phase 2 corrected the same sentence in `apps/desktop/src/daemon/daemon-role-sessions.ts#HeadlessSession.given` and left this one: `apps/desktop/src/shared/` is a path the `screenshots` entry of `Check inputs` selects, so editing the comment would owe a screenshot run for a change that draws nothing new. The orchestrator or the proofer weighs whether to edit it.
+Nothing.
