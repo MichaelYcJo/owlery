@@ -662,6 +662,28 @@ describe("a settlement as the standing reads it", { timeout: 60_000 }, () => {
   });
 });
 
+describe("the chains as the standing reads them (#801)", { timeout: 60_000 }, () => {
+  it("counts the chains of the last round's open findings alone, so a finding the record closes stands at no chain's third finding", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "checkout", "--quiet", "-b", "feature");
+    write(made.repo, "feature.txt", "A greeting\n");
+    commitAll(made.repo, "feat: greet");
+    write(made.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "feature", TODAY));
+    const at = head(made.repo);
+    const records = [linedRecord(HEADING(1), `${at} against main`, [1]), linedRecord(HEADING(2), `${at} against main`, [1], { lines: { 1: "reopens: round-1#1" } }), linedRecord(HEADING(3), `${at} against main`, [1, 2], { lines: { 1: "reopens: round-2#1" } })];
+    for (const [index, text] of records.entries()) write(made.repo, `${DIRECTORY}/trail/rounds/round-${String(index + 1)}.md`, text);
+    commitAll(made.repo, "chore: record review rounds 1 to 3");
+    const read = () => standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "worktree");
+    expect((await read()).atThird.map(({ finding, findings }) => [finding, findings])).toEqual([[1, ["round-1#1", "round-2#1", "round-3#1"]]]);
+    closeFinding(made.repo, `${DIRECTORY}/trail/rounds/round-3.md`, 1, "rejected");
+    commitAll(made.repo, "chore: close round 3's finding 1");
+    expect((await read()).atThird).toEqual([]);
+  });
+});
+
 describe("an inspector's verdict as the standing reads whether it is ruled on", { timeout: 60_000 }, () => {
   it("owes the newest `undecided` verdict its ruling where the branch's own newest commit of the two is the verdict's, and owes none where the ruling's commit follows it or the verdict was committed under no verdict subject (#538 scenario 16)", async () => {
     const made = temporaryRepository();

@@ -283,14 +283,15 @@ describe("a stage's prompt", () => {
   });
 
   it("has the fix pass's prompt name each open finding at a chain's second finding with the finding before it, and say that one more return ends the fixing of every finding (#801 scenario 21, H5)", () => {
-    const returning = [{ finding: 1, findings: ["round-1#4", "round-2#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3"], counts: 2 }];
-    const lines = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3], returning, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
+    // Finding 3 is located in the records alone, so its chain names it last and does not count it: the finding before it is the one counted before it.
+    const returning = [{ finding: 1, findings: ["round-1#4", "round-3#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3", "round-3#3"], counts: 2 }];
+    const lines = fixPassPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3], returning, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
     expect(lines.slice(2, 8)).toEqual([
-      `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
+      `- The round record: \`${DIRECTORY}/trail/rounds/round-3.md\``,
       "- Its open findings: 1 and 3",
       "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: from that round on, an open `must` is settled and each open `should` goes to a follow-up issue.",
       "  - finding 1, after `round-1#4`",
-      "  - finding 3, after `round-1#2`",
+      "  - finding 3, after `round-2#3`",
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
     ]);
   });

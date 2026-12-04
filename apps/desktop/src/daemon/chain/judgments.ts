@@ -524,7 +524,7 @@ export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decide
   });
 }
 
-/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. */
+/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. Owlery's own decision at a chain's third finding writes the sentence of a `no` too (`daemon-chain-run.ts#ChainRunSubject.recordUnconverged`). */
 export function convergenceDecided(round: number, converging: boolean): string {
   return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the orchestrator settles its open findings.`;
 }

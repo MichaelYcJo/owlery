@@ -261,6 +261,8 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     // A `should` the record closes already is not open.
     expect(followUpsOf(findings, [1, 3, 4])).toEqual([4]);
     expect(followUpsOf(findings, [1, 3])).toEqual([]);
+    // The lowest first, in whatever order the findings are given.
+    expect(followUpsOf([...findings].reverse(), [1, 2, 3, 4])).toEqual([2, 4]);
     expect(followUpSettled([2, 4]).map(({ finding, settles }) => [finding, settles])).toEqual([
       [2, "follow-up"],
       [4, "follow-up"],

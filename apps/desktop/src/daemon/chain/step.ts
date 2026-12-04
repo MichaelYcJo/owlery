@@ -206,7 +206,7 @@ export interface Standing {
   reframed: number[];
   /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are converging (`judgments.ts#convergedOf`), so a chain started again does not ask it twice. */
   converged: number[];
-  /** The rounds after which the record of decisions holds the orchestrator's judgment that the review rounds are not converging, read as `converged` is, which the settlement of that round follows. */
+  /** The rounds after which the record of decisions holds the decision that the review rounds are not converging, the orchestrator's judgment or Owlery's own at a chain's third finding, which write one sentence, read as `converged` is, which the settlement of that round follows. */
   unconverged: number[];
   /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head is asked again. */
   settlements: Settlement[];

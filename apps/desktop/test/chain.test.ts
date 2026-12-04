@@ -420,6 +420,8 @@ describe("what a chain does before a fix pass", () => {
     expect(gateBefore({ round: 3, open: [1] }, stages, 6, { ...RUN, judged: true }, chained)).toBe("none");
     expect(gateBefore({ round: 6, open: [1] }, [stage("round", 6)], 6, RUN, chained)).toBe("settlement");
     expect(gateBefore({ round: 3, open: [1] }, stages, 6, PANE, chained)).toBe("none");
+    // A run that settles nothing records no decision of Owlery's: it is asked the judgment, whatever the chains.
+    expect(gateBefore({ round: 3, open: [1] }, stages, 6, { ...PANE, judged: false }, chained)).toBe("judgment");
   });
 
   it("asks nothing more once this run's judgment after that round was answered yes, and asks again where the judgment that was answered followed another round", () => {
