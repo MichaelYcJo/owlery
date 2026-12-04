@@ -136,7 +136,7 @@ describe("a role's rules file", () => {
     }
   });
 
-  it("holds, after the documents of a repository's own inspector module, the line that says what its record template stands in place of, then the template whole, named in the head as the template of the answer, from the text the stage holds or from the bundle, in a role session's file and a pane's alike, and no template where the stage carries none (acceptance row 3, H6)", () => {
+  it("holds, after the documents of a repository's own inspector module, the line that says what its record template stands in place of, then the template whole, named in the head as the template of the answer, from the text the stage holds or from the bundle, in a role session's file and a pane's alike, and no template where the stage carries none (acceptance row 3, H6 of #348)", () => {
     const bundle = scratchBundle(temporaryFolder());
     const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
     const guide = "agentory/inspectors/m/guide.md";

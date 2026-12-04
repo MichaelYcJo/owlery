@@ -103,7 +103,7 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.commit, why: null });
   });
 
-  it("hands the inspection of a work item whose workflow names a repository's own module from the module as the head holds it: the bundle's inspector on the module's model, which `models` prints too, with a rules file that holds the module's documents, then the line that says what its record template stands in place of and the template; an answer in another form than Owlery's is refused as under the Owl Chain, and the verdict block names the module (acceptance rows 2, 3, 9, 10 and 11, H6, H7)", async () => {
+  it("hands the inspection of a work item whose workflow names a repository's own module from the module as the head holds it: the bundle's inspector on the module's model, which `models` prints too, with a rules file that holds the module's documents, then the line that says what its record template stands in place of and the template; an answer in another form than Owlery's is refused as under the Owl Chain, and the verdict block names the module (acceptance rows 2, 3, 9, 10 and 11, H6, H7 of #348)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     moduleOnMain(on);
     await on.said(["start"]);
@@ -131,7 +131,7 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.commit, why: null });
   });
 
-  it("refuses `gate`, `owed` at the inspection and `inspect`, naming each path and writing nothing, where the branch changed the module its workflow names since the commit it last shared with its base, and runs the round; a commit that takes the change back is followed from the next step, and a commit that holds the module file of `owl-chain` refuses every stage (acceptance rows 6, 8 and 12, H4, H5)", async () => {
+  it("refuses `gate`, `owed` at the inspection and `inspect`, naming each path and writing nothing, where the branch changed the module its workflow names since the commit it last shared with its base, and runs the round; a commit that takes the change back is followed from the next step, and a commit that holds the module file of `owl-chain` refuses every stage (acceptance rows 6, 8 and 12, H4, H5 of #348)", async () => {
     // A one-line change of the guide is small by the key `Small change`'s defaults, so it owes no new round, and the gate's input leaves out the records root, so it owes no new run of the gate: the step owed after it is the one the module's change stops.
     const on = await commandOn(cleanups, { world: smallGreetWork });
     moduleOnMain(on, { "Check inputs": { "Broad gate": [":(exclude)agentory/"] } });

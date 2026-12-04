@@ -137,7 +137,7 @@ describe("the choice of a work item's workflow", () => {
       return { base: made.base, repo: made.repo, named, changed, owlChainHeld, noName };
     });
 
-    it("reads the module the workflow names, its documents and its template as each commit holds them, so a commit that changes them is followed from the next read, and refuses every work item whose commit holds the module file of `owl-chain`, whichever workflow it runs (acceptance rows 6 and 12, H3, H4)", async () => {
+    it("reads the module the workflow names, its documents and its template as each commit holds them, so a commit that changes them is followed from the next read, and refuses every work item whose commit holds the module file of `owl-chain`, whichever workflow it runs (acceptance rows 6 and 12, H3, H4 of #348)", async () => {
       const at = await commits.copy(cleanups);
       writeFileSync(join(at.repo, "agentory/inspectors/m/guide.md"), "# An edit no commit holds\n");
       const inspection = async (commit: string) => stageFor(await workItemWorkflow(at.repo, null, commit, BUNDLE), { role: "inspector", stage: "inspection" });
@@ -149,7 +149,7 @@ describe("the choice of a work item's workflow", () => {
       await expect(workItemWorkflow(at.repo, null, at.noName, BUNDLE)).rejects.toThrow("The workflow file agentory/workflows/mine.json is refused at `inspector`: it names \"M\"");
     });
 
-    it("gives the names a verdict block holds: the workflow the commit chooses and the module it names there, the Owl Chain's under the Owl Chain, and refuses a module by no name, a workflow file that holds no JSON object and a name whose file the commit does not hold (acceptance row 10, H7)", async () => {
+    it("gives the names a verdict block holds: the workflow the commit chooses and the module it names there, the Owl Chain's under the Owl Chain, and refuses a module by no name, a workflow file that holds no JSON object and a name whose file the commit does not hold (acceptance row 10, H7 of #348)", async () => {
       const at = await commits.copy(cleanups);
       expect(await inspectorChoiceAt(at.repo, null, at.named)).toEqual({ workflow: "mine", inspector: "m" });
       expect(await inspectorChoiceAt(at.repo, null, at.owlChainHeld)).toEqual({ workflow: OWL_CHAIN, inspector: OWL_CHAIN });
