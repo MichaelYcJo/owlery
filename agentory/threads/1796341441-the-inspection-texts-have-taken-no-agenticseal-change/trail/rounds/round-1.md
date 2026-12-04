@@ -62,6 +62,11 @@ The fix, a fold of H3 (c) to the words the code and the rule change use:
 (c) Where commits of the branch's own after the last round record's target, as `commit-reads.ts#pathsOfCommits` walks them (the base's commits and every merge left out), change a path outside the work item's directory: the line names each such commit by its id.
 ```
 
+```iadd
+verdict: fixed a856beac
+answer: H3 (c) now states what the build walks: the commits the branch holds and its base does not, on every line merged into it, a side line's included, with no merge commit among them. The rule change already said "the branch's own" and stands.
+```
+
 ### 3. The docstring of `NOTE_RULE_LEAD` names the wrong test file as the one that ties it to the definition
 
 ```iadd
