@@ -106,7 +106,7 @@ function built() {
   // A path a text stood at until its removal comes back.
   write(repo, "docs/forms/gone.md", body("a form of the old name"));
   const split = commitOn(repo, 8, "a rule splits out");
-  // The parallel branch changes the renamed path and the removed one, dated after each, and merges with the removed one's conflict resolved as a removal.
+  // The parallel branch changes the path the rename left and the two the removal left, dated after each, and merges with the conflict of skills/dropped.md resolved as a removal.
   git(repo, "checkout", "--quiet", "parallel");
   write(repo, "agents/side.md", `${body("agents/side.md")}a rule fixed beside the rename\n`);
   const beside = commitOn(repo, 5, "side changes beside its rename");
