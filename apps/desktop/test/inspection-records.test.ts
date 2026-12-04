@@ -18,7 +18,7 @@ const TARGET = `${HEAD} against main`;
 /** A run's section as an inspector answers it: the heading, a table, one verdict block of the lines given, and a line of prose below it. */
 const answered = (run: number, ...lines: string[]): string => [`## Run ${String(run)}`, "", "| Claim | Source | Result |", "|---|---|---|", "| The guard stands | `src/a.ts:3` | holds |", "", `${F}iadd`, ...lines, F, "", "Nothing else was read.", ""].join("\n");
 const SECTION = answered(1, `target: ${TARGET}`, "Verdict: cleared");
-const PARTIES: Parties = { builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2" };
+const PARTIES: Parties = { builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2", workflow: "owl-chain" };
 
 describe("the files of the two records", () => {
   it("names each from the work item's directory", () => {
@@ -212,6 +212,10 @@ describe("the text of an inspection", () => {
     expect(inspectionText(null, "1-x", alone, PARTIES)).toBe(`# Inspection: 1-x\n\n## Run 1\r\r${F}iadd\rtarget: ${TARGET}\rVerdict: cleared\r${DAEMONS}${F}\r`);
   });
 
+  it("names on the `workflow:` line the workflow it is given, a repository's own among them, and the Owl Chain's module on the `inspector:` line whatever the workflow (acceptance row 11 of #347, H6)", () => {
+    expect(inspectionText(null, "1-x", SECTION, { ...PARTIES, workflow: "mine" })).toBe(`# Inspection: 1-x\n\n${written(SECTION, DAEMONS.replace("workflow: owl-chain", "workflow: mine"))}`);
+  });
+
   it("names one builder alone, and each builder in the order given", () => {
     expect(inspectionText(null, "1-x", SECTION, { ...PARTIES, builtBy: ["the session"] })).toContain("\nbuilt-by: the session\ninspected-by: s-2\n");
     expect(inspectionText(null, "1-x", SECTION, { ...PARTIES, builtBy: ["s-9", "the session", "s-1"] })).toContain("\nbuilt-by: s-9, the session, s-1\n");
@@ -236,7 +240,7 @@ describe("the text of an inspection", () => {
     expect(() => inspectionText(null, "1-x", SECTION, { ...PARTIES, version: "0.0.2 beta" })).toThrow("`rules: owlery 0.0.2 beta` does not read whole as `rules: <value>`");
     // A value that ends with a carriage return reads back without it, as another value, and the reader refuses no line of it.
     expect(() => inspectionText(null, "1-x", SECTION, { ...PARTIES, builtBy: ["s-1\r"] })).toThrow("the building sessions do not read back as they were given");
-    for (const parties of [{ inspectedBy: "s-2\r" }, { model: "owl-large\r" }, { version: "0.0.2\r" }]) {
+    for (const parties of [{ inspectedBy: "s-2\r" }, { model: "owl-large\r" }, { version: "0.0.2\r" }, { workflow: "mine\r" }]) {
       expect(() => inspectionText(null, "1-x", SECTION, { ...PARTIES, ...parties }), JSON.stringify(parties)).toThrow("the inspecting session, its model, the rules, the workflow or the inspector module do not read back as they were given");
     }
   });

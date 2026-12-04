@@ -11,7 +11,7 @@ import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { ChainStop, reviewedSays } from "../src/daemon/chain/says";
 import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
-import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withAnswer, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
 import { recordRouteJudgment, routeStage } from "../src/daemon/stages-before-build";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -178,8 +178,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       }
     });
 
-    const RECOMMENDED = { ...SMALL, models: [{ stage: "round" as const, model: "sonnet" as const, grounds: "One heading's words change, and the rounds of 2 work items ran on Sonnet." }] };
-    const IN_FORCE = { stages: [{ role: "proofer" as const, stage: "round" as const, model: "opus", from: "workflow" as const }], record: [], unnamed: 0 };
+    const RECOMMENDED = { ...SMALL, models: [{ stage: "round" as const, model: "sonnet" as const, grounds: "One heading's words change, and the rounds of 2 work items ran on Sonnet.", range: null }] };
+    const IN_FORCE = { stages: [{ role: "proofer" as const, stage: "round" as const, model: "opus", from: "workflow" as const }], open: [{ stage: "round" as const, range: null }], record: [], unnamed: 0 };
     /** A work item made from an issue, its routing naming the planning given, with the issue's record committed. */
     const fromIssue = (planning = "the session") => {
       const made = routed();
@@ -192,7 +192,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     it("asks the judgment for the models, and keeps each recommendation in the judged block with a question of a model after the route question in its one commit, for a work item made from an issue whose record holds no batch; a framer's work item keeps the line for its frame's batch, and the judgment of a work item that names no issue writes none (scenarios 12 and 15)", async () => {
       const { repo, place, read } = fromIssue();
       const base = { named: "main", commit: null, reads: "main", branch: null };
-      expect((await routeStage(place, await read(), base, null, IN_FORCE)).shown).toContain("\n- `round`, the proofer's: `opus`, the workflow's\n");
+      const listed = await routeStage(place, await read(), base, null, IN_FORCE);
+      expect(listed.shown).toContain("\n- `round`, the proofer's: `opus`, the workflow's; it has no range, so the batch asks your choice\n");
+      // The stages the prompt listed travel with it to the reading of the answer, and a prompt that lists none gives none (#699, scenario 14).
+      expect(listed.open).toEqual(IN_FORCE.open);
       expect(await recordRouteJudgment(place, await read(), RECOMMENDED, NOW)).toBe(true);
       expect(git(repo, "show", `HEAD:${ROUTING}`)).toContain(`\nrecommends: round sonnet: ${RECOMMENDED.models[0]?.grounds ?? ""}\n`);
       const record = readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
@@ -202,7 +205,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         { id: 2, asks: 'Which model does "Review rounds" run on?', grounds: RECOMMENDED.models[0]?.grounds, sets: "model round", labels: ["Fable", "Opus", "Sonnet", "Haiku"], default: "Sonnet" },
       ]);
       // Once the batch stands, the prompt lists no model.
-      expect((await routeStage(place, await read(), base, null, IN_FORCE)).shown).not.toContain("recommend:");
+      const unlisted = await routeStage(place, await read(), base, null, IN_FORCE);
+      expect([unlisted.shown.includes("recommend:"), unlisted.open]).toEqual([false, null]);
 
       const framed = fromIssue("framer");
       await recordRouteJudgment(framed.place, await framed.read(), RECOMMENDED, NOW);
@@ -213,6 +217,31 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect((await routeStage(plain.place, await plain.read(), base, null, IN_FORCE)).shown).not.toContain("recommend:");
       await recordRouteJudgment(plain.place, await plain.read(), RECOMMENDED, NOW);
       expect(git(plain.repo, "show", `HEAD:${ROUTING}`)).not.toContain("recommends:");
+    });
+
+    it("keeps the model a `Models` row already names for a stage, with neither an `applies:` line nor a question for it, and keeps the `applies:` lines and the `Models` row of a judgment made before the build when it is made again on the built diff (scenarios 12 and 13 of #699)", async () => {
+      const RANGED = { ...SMALL, models: [{ stage: "round" as const, model: "fable" as const, grounds: "The rounds weigh a contract.", range: { lowest: "sonnet" as const, highest: "opus" as const } }] };
+      const named = fromIssue();
+      write(named.repo, ROUTING, git(named.repo, "show", `HEAD:${ROUTING}`).replace("| Branch |", "| Models | round: haiku |\n| Branch |"));
+      commitAll(named.repo, "chore: name the round's model");
+      await recordRouteJudgment(named.place, await named.read(), RANGED, NOW);
+      const stands = git(named.repo, "show", `HEAD:${ROUTING}`);
+      expect([stands.includes("\n| Models | round: haiku |\n"), stands.includes("applies:"), git(named.repo, "show", `HEAD:${RECORD}`).includes("sets: model round")]).toEqual([true, false, false]);
+
+      const { repo, place, read } = fromIssue();
+      await recordRouteJudgment(place, await read(), RANGED, NOW);
+      const before = git(repo, "show", `HEAD:${ROUTING}`);
+      expect(before).toContain("\n| Models | round: opus |\n");
+      expect(before).toContain("\napplies: round opus in place of fable: The rounds weigh a contract.\n");
+      write(repo, RECORD, withAnswer(git(repo, "show", `HEAD:${RECORD}`), 1, "Inspection only"));
+      commitAll(repo, "chore: answer the batch");
+      built(repo);
+      expect(stepOwed(await read())).toEqual({ is: "route", built: true });
+      await recordRouteJudgment(place, await read(), SMALL, NOW);
+      const again = git(repo, "show", `HEAD:${ROUTING}`);
+      expect(again).toContain("\n| Models | round: opus |\n");
+      expect(again).toContain("\napplies: round opus in place of fable: The rounds weigh a contract.\n");
+      expect(judgedAt(repo)?.left?.judged?.read).not.toBeNull();
     });
 
     it("lists in the judgment's prompt the earlier work items that hold a `must` finding, read from the commit the standing names", async () => {
@@ -229,7 +258,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const { repo, place } = routed();
       const standing = await standingOf(repo, place.directory, head(repo), "gone", "worktree");
       expect(standing.built).toBe(true);
-      const prompt = await routeStage(place, standing, { named: "gone", commit: null, reads: "main", branch: null }, null, { stages: [], record: [], unnamed: 0 });
+      const prompt = await routeStage(place, standing, { named: "gone", commit: null, reads: "main", branch: null }, null, { stages: [], open: [], record: [], unnamed: 0 });
       expect(prompt.shown).toContain("\nThe branch holds a build, and Owlery read no path it changed outside the work item's directory against `gone`: read its commits.\n");
     });
 

@@ -3,15 +3,17 @@
 // chosen. It holds the editor the files a pane printed open in, under it
 // what the "New work item" form's Create does with one issue picked, and
 // under that a row for each stage with the person's default model of the
-// stage. The editor and that choice are this client's own: the main process
-// keeps them (src/main/editor.ts, src/main/create-choice.ts). The window
+// stage and the lowest and the highest model it may take. The editor and
+// that choice are this client's own: the main process keeps them
+// (src/main/editor.ts, src/main/create-choice.ts). The window
 // holds what the main process last said of the editor, so a link's card and
 // its click read it at once, and reads the choice at each opening, since the
 // form's pick reads the file as well. The models are the daemon's state and not the
 // window's, so the rows draw what the daemon last said, a Save sends what the
 // person changed, and the daemon's `stageModels` is what the rows then draw.
 import type { EditorState } from "../shared/ipc";
-import { type StageName, type StageRow, chosenOf, settingsRows } from "../shared/stage-models";
+import { type ModelChoice, type StageName, type StageRow, chosenOf, settingsRows } from "../shared/stage-models";
+import { RANGE_OPTIONS, type StageRange, endOf, rangeRefusal } from "../shared/stage-ranges";
 import { byId, held, request, send } from "./shared";
 import { SETTINGS_KEEP_FAILED, settingsChoice, settingsOptions, settingsValue } from "./view/create-choice";
 import { fileOpener, type FileOpener } from "./view/pane";
@@ -30,10 +32,11 @@ let editor: EditorState = { chosen: null, installed: [] };
 let createChanged = false;
 // What a Save that names an editor does next, for the file whose click opened the dialog.
 let thenOpen: (() => void) | undefined;
-// The rows as the dialog last drew them, and what the person did to each menu since the dialog opened: chose in it, or pressed "Use the default" after it.
+// The rows as the dialog last drew them, and what the person did to each menu since the dialog opened: chose in it, or pressed "Use the default" after it, and chose in a menu of its range.
 let drawn: StageRow[] = [];
 const chosen = new Set<StageName>();
 const toDefault = new Set<StageName>();
+const rangeChosen = new Set<StageName>();
 // The requests of the Save under way that the daemon has not answered, and whether one of them was refused.
 const asked = new Set<number>();
 let refused = false;
@@ -53,8 +56,24 @@ function menuOf(stage: StageName): HTMLSelectElement | null {
   return stagesPlace.querySelector<HTMLSelectElement>(`[data-stage="${stage}"] select`);
 }
 
-/** Makes a stage's row, empty: its name, and its menu with "Use the default" beside it. The row's values are `showStageModels`'s to fill. */
-function stagePart(stage: StageName): HTMLElement {
+/** The menu of one end of a stage's range, where the row draws one. */
+function endMenuOf(stage: StageName, end: keyof StageRange): HTMLSelectElement | null {
+  return stagesPlace.querySelector<HTMLSelectElement>(`#app-settings-${stage}-${end}`);
+}
+
+/** Makes the menu of one end of a stage's range with its label, which a choice in it marks as the person's. */
+function endPart(stage: StageName, end: keyof StageRange): HTMLElement[] {
+  const label = document.createElement("label");
+  label.htmlFor = `app-settings-${stage}-${end}`;
+  label.textContent = end === "lowest" ? "Lowest" : "Highest";
+  const menu = document.createElement("select");
+  menu.id = `app-settings-${stage}-${end}`;
+  menu.addEventListener("change", () => rangeChosen.add(stage));
+  return [label, menu];
+}
+
+/** Makes a stage's row, empty: its name, its menu with "Use the default" beside it, and, where the daemon keeps a range, the menus of its lowest and its highest after them. The row's values are `showStageModels`'s to fill. */
+function stagePart(stage: StageName, ranged: boolean): HTMLElement {
   const part = document.createElement("div");
   part.className = "stage";
   part.dataset.stage = stage;
@@ -80,6 +99,7 @@ function stagePart(stage: StageName): HTMLElement {
     use.disabled = false;
   });
   line.append(menu, use);
+  if (ranged) line.append(...endPart(stage, "lowest"), ...endPart(stage, "highest"));
   part.append(label, line);
   return part;
 }
@@ -92,8 +112,10 @@ function stagePart(stage: StageName): HTMLElement {
  * chooses takes no menu from under them: a menu the person chose in keeps
  * their choice, and one they returned to the default shows the workflow's
  * model. "Use the default" is offered where the stage would not follow its
- * workflow's model after a Save. Against a daemon that sends no
- * `stageModels`, neither the rows nor the sentence stand.
+ * workflow's model after a Save. The menus of a range stand on its ends, and
+ * on "No limit" for an open side, and a daemon that keeps no range draws
+ * none. Against a daemon that sends no `stageModels`, neither the rows nor
+ * the sentence stand.
  */
 export function showStageModels(): void {
   const models = held.stageModels;
@@ -107,7 +129,7 @@ export function showStageModels(): void {
   const { rows, says } = settingsRows(models);
   drawn = rows;
   for (const row of rows) {
-    const part = stagesPlace.querySelector<HTMLElement>(`[data-stage="${row.stage}"]`) ?? stagesPlace.appendChild(stagePart(row.stage));
+    const part = stagesPlace.querySelector<HTMLElement>(`[data-stage="${row.stage}"]`) ?? stagesPlace.appendChild(stagePart(row.stage, row.range !== undefined));
     const label = part.querySelector("label");
     if (label) label.textContent = row.label;
     const menu = menuOf(row.stage);
@@ -117,6 +139,12 @@ export function showStageModels(): void {
     }
     const use = part.querySelector("button");
     if (use) use.disabled = toDefault.has(row.stage) || (row.followsDefault && !chosen.has(row.stage));
+    for (const end of ["lowest", "highest"] as const) {
+      const endMenu = endMenuOf(row.stage, end);
+      if (endMenu === null || row.range === undefined || rangeChosen.has(row.stage)) continue;
+      endMenu.replaceChildren(...RANGE_OPTIONS.map(({ value, label: words }) => new Option(words, value)));
+      endMenu.value = row.range[end] ?? "";
+    }
   }
   stagesSays.textContent = says;
 }
@@ -142,6 +170,7 @@ export async function openSettings(then?: () => void): Promise<void> {
   createChanged = false;
   chosen.clear();
   toDefault.clear();
+  rangeChosen.clear();
   asked.clear();
   stagesPlace.replaceChildren();
   showStageModels();
@@ -152,14 +181,33 @@ export async function openSettings(then?: () => void): Promise<void> {
   field.focus();
 }
 
-/** The requests a Save sends the daemon: one for each row whose menu the person chose in or returned to the default, where the stage would then run otherwise than the daemon last said. */
-function stageRequests(): { stage: StageName; model: ReturnType<typeof chosenOf> }[] {
+/** One request of a Save: a stage's default, and its range where the row draws one. */
+interface StageRequest {
+  stage: StageName;
+  model: ModelChoice | null;
+  range?: StageRange;
+}
+
+/** The requests a Save sends the daemon: one for each row whose menus the person chose in or returned to the default, where the stage's default or range would then stand otherwise than the daemon last said, with the default and the range the row then shows. */
+function stageRequests(): StageRequest[] {
   return drawn.flatMap((row) => {
-    if (!chosen.has(row.stage) && !toDefault.has(row.stage)) return [];
-    const model = toDefault.has(row.stage) ? null : chosenOf(menuOf(row.stage)?.value ?? "");
+    if (!chosen.has(row.stage) && !toDefault.has(row.stage) && !rangeChosen.has(row.stage)) return [];
     const now = row.followsDefault ? null : chosenOf(row.value);
-    return model === now ? [] : [{ stage: row.stage, model }];
+    const model = toDefault.has(row.stage) ? null : chosen.has(row.stage) ? chosenOf(menuOf(row.stage)?.value ?? "") : now;
+    const range = row.range === undefined ? undefined : { lowest: endOf(endMenuOf(row.stage, "lowest")?.value ?? ""), highest: endOf(endMenuOf(row.stage, "highest")?.value ?? "") };
+    const same = model === now && (range === undefined || row.range === undefined || (range.lowest === row.range.lowest && range.highest === row.range.highest));
+    return same ? [] : [{ stage: row.stage, model, ...(range === undefined ? {} : { range }) }];
   });
+}
+
+/** The dialog's refusal of the first request whose range cannot hold the stage's model after the Save, its default or else its workflow's, in the daemon's words (`shared/stage-ranges.ts#rangeRefusal`), or null where every one holds. */
+function rangeRefused(requests: readonly StageRequest[]): string | null {
+  for (const { stage, model, range } of requests) {
+    const row = drawn.find((each) => each.stage === stage);
+    const refused = range === undefined || row === undefined ? null : rangeRefusal(stage, model ?? row.workflow, range);
+    if (refused !== null) return refused;
+  }
+  return null;
 }
 
 /** Closes the dialog once every request of the Save is answered and none was refused, and, where the dialog opened at a file's click and the choice names an editor, opens that file. */
@@ -184,7 +232,7 @@ export function takeStageModelAnswer(requestId: number, said: string | null): bo
   return true;
 }
 
-/** Has the dialog's buttons act: Cancel closes it, and Save keeps the editor and, where the person changed it, the choice of "Open, with one issue picked", sends the daemon each stage the person changed, and closes the dialog once every request is answered. */
+/** Has the dialog's buttons act: Cancel closes it, and Save keeps the editor and, where the person changed it, the choice of "Open, with one issue picked", sends the daemon each stage the person changed, and closes the dialog once every request is answered. A range that cannot hold its stage's model is refused before anything is kept or sent, and the dialog stays open on its sentence. */
 export function initSettings(): void {
   byId("app-settings-cancel").addEventListener("click", () => dialog.close());
   createField.addEventListener("change", () => {
@@ -201,6 +249,11 @@ export function initSettings(): void {
     const named = field.value;
     const create = settingsChoice(createChanged, createField.value);
     const requests = stageRequests();
+    const rangeSays = rangeRefused(requests);
+    if (rangeSays !== null) {
+      refusal.textContent = rangeSays;
+      return;
+    }
     submit.disabled = true;
     refusal.textContent = "";
     refused = false;
@@ -216,10 +269,10 @@ export function initSettings(): void {
         return;
       }
       await readEditorState();
-      for (const { stage, model } of requests) {
+      for (const { stage, model, range } of requests) {
         const requestId = request();
         asked.add(requestId);
-        send({ type: "setStageModel", requestId, stage, model });
+        send({ type: "setStageModel", requestId, stage, model, ...(range === undefined ? {} : { lowest: range.lowest, highest: range.highest }) });
       }
       closeOnceAnswered();
     });
