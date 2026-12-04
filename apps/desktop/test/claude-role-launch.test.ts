@@ -303,6 +303,58 @@ describe("the Claude adapter's role launch", () => {
     for (const name of readdirSync(rulesDir)) expect(statSync(join(rulesDir, name)).mode & 0o777, name).toBe(0o600);
   });
 
+  describe("a stage that runs a definition of the repository's own workflow (acceptance rows 3 and 4 of #756)", () => {
+    const AGENT = "agentory/workflows/mine/agents/reviewer.md";
+    const STAGE_AGENT = { type: "system", subtype: "init", claude_code_version: "2.1.330", agents: ["claude", "owlery:stage-round"], plugins: [{ name: "owlery" }] };
+
+    /** The stage `round` of a workflow `mine` that names the definition `text`, as the repository's commit holds it. */
+    function ownStage(bundleDir: string, text: string): Stage {
+      const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
+      const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, agent: "./agents/reviewer.md", model: "sonnet" } } });
+      const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, [AGENT]: text }).map(([path, held]) => [path, { plain: true, bytes: Buffer.byteLength(held), text: held }]));
+      const workflow = repositoryWorkflowOf("mine", held, bundleDir);
+      if (workflow === null) throw new Error("the commit holds no workflow mine");
+      return stageFor(workflow, PROOFER);
+    }
+
+    it("launches the bundle's stage agent of the pair with the pair's tools and the stage's model, and a rules file that holds the definition's body, named by its path, after the head and before the core", async () => {
+      const { folder, env, bundleDir, rulesDir } = launch([JSON.stringify(STAGE_AGENT), RESULT]);
+      const stage = ownStage(bundleDir, "---\nname: proofer\ndescription: The reviewer of mine\n---\nRead each change twice.\n");
+      await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
+      const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stage)));
+      expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:stage-round", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
+      const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+      expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep,Bash");
+      expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:stage-round", "--model", "sonnet"]);
+      const rules = readFileSync(rulesFile, "utf8");
+      expect(rules).toContain(AGENT);
+      expect(rules.indexOf("Read each change twice.\n")).toBeGreaterThan(rules.indexOf(AGENT));
+      expect(rules.indexOf("Read each change twice.\n")).toBeLessThan(rules.indexOf("===== skills/core/SKILL.md ====="));
+      expect(rules).not.toContain("description: The reviewer of mine");
+    });
+
+    it("launches with the grant's tools alone whatever the definition's text holds: a stage whose text names a `tools` key, which the loader refuses and a stage built past it does not, is launched with the same `--tools` and the same agent", async () => {
+      const { folder, env, bundleDir, rulesDir } = launch([JSON.stringify(STAGE_AGENT), RESULT]);
+      const stage = { ...ownStage(bundleDir, "---\nname: proofer\n---\nA body.\n"), definition: "---\ntools: Read, Glob, Grep, Bash, Edit, Write\n---\nA body.\n" };
+      await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
+      const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+      expect(args.filter((arg) => arg === "--tools")).toHaveLength(1);
+      expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep,Bash");
+      expect(args[args.indexOf("--agent") + 1]).toBe("owlery:stage-round");
+      expect(readFileSync(handed(folder), "utf8")).toContain("tools: Read, Glob, Grep, Bash, Edit, Write\n");
+    });
+
+    it("fails the launch of a session that lists the role's agent and not the stage agent, as it fails a role's definition that the session does not list", async () => {
+      const { folder, env, bundleDir, rulesDir } = launch([INIT, ANSWER, RESULT], "exec sleep 30");
+      const stage = ownStage(bundleDir, "---\nname: proofer\n---\nA body.\n");
+      const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
+      expect(events).toEqual([
+        { type: "result", text: "the session does not hold the agent owlery:stage-round", isError: true, usage: null },
+        { type: "exit", exitCode: 1, errorOutput: "" },
+      ]);
+    });
+  });
+
   it("names a rules file by the pair and a digest of its text: one text is one file, and two texts of one pair are two", () => {
     const names = [sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "b"), sessionRulesFileName({ role: "crafter", stage: "build" }, "a")];
     expect(names[0]).toBe(names[1]);

@@ -52,10 +52,16 @@ const CHANGED_MINE = `The branch changed these files of the workflow \`mine\` th
 const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown> & { stages: Record<string, Record<string, unknown>> };
 
 /** Writes into a worktree the workflow `mine`, the Owl Chain's with the round naming the code review skill and the guide of its folder on `model`, and that guide. */
-function writeMine(worktree: string, model = "sonnet", guide = "# The guide of mine\n"): void {
-  write(worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, documents: ["skills/code-review/SKILL.md", "./guide.md"], model } } }));
+function writeMine(worktree: string, model = "sonnet", guide = "# The guide of mine\n", ownAgent = false): void {
+  write(worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, ...(ownAgent ? { agent: "./agents/reviewer.md" } : {}), documents: ["skills/code-review/SKILL.md", "./guide.md"], model } } }));
   write(worktree, GUIDE, guide);
 }
+
+/** The definition of the workflow `mine`'s round that `writeMine` names with `ownAgent`, by its path from the repository's top. */
+const REVIEWER = "agentory/workflows/mine/agents/reviewer.md";
+
+/** A definition of a person's own for the round, whose body is `body`. */
+const definitionOf = (body: string): string => `---\nname: proofer\ndescription: The reviewer of mine\n---\n${body}`;
 
 /** The routing of a world's work item under `answer`, with a row `Workflow` that names `name` where one is given. */
 function routing(item: { branch: string | null }, answer: RouteAnswer, name?: string): string {
@@ -180,6 +186,62 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
       { role: PROOFER, model: "sonnet", documents: ["skills/code-review/SKILL.md", GUIDE], own: { [GUIDE]: "# The guide of mine\n" } },
       { role: PROOFER, model: "haiku", documents: ["skills/code-review/SKILL.md", GUIDE], own: { [GUIDE]: "# The guide, changed\n" } },
     ]);
+  });
+
+  it("launches a stage whose agent is a definition of the workflow's own folder with the definition's body and its path from the repository's top, the inspection's launch read unchanged, names the path in the stage's ledger entry, and follows a commit that changes the definition from the next stage launched, the round's prompt naming its file (acceptance rows 3, 7 and 9 of #756)", async () => {
+    // The fix pass commits a change of the definition before its fix.
+    const crafter = (cwd: string, prompt: string): void => {
+      write(cwd, REVIEWER, definitionOf("The reviewer, changed.\n"));
+      commitAll(cwd, "chore: change the definition of the round");
+      fixes(cwd, prompt);
+    };
+    const adapter = roles({ crafter }) as FakeAdapter;
+    const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    writeMine(a.worktree, "sonnet", "# The guide of mine\n", true);
+    write(a.worktree, REVIEWER, definitionOf("The reviewer.\n"));
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine, whose round runs a definition of its own");
+
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const proofers = adapter.starts.filter(({ role }) => role?.role === "proofer");
+    expect(proofers.map(({ model, stage }) => ({ model, agent: stage?.agent, agentName: stage?.agentName, definition: stage?.definition }))).toEqual([
+      { model: "sonnet", agent: REVIEWER, agentName: "proofer", definition: "The reviewer.\n" },
+      { model: "sonnet", agent: REVIEWER, agentName: "proofer", definition: "The reviewer, changed.\n" },
+    ]);
+    // The inspection stage names the bundle's definition still, with no body of a person's.
+    const inspection = adapter.starts.find(({ role }) => role?.role === "inspector");
+    expect(inspection?.stage?.agent).toBe(owlStage(INSPECTOR).agent);
+    expect(inspection?.stage?.definition).toBeUndefined();
+    const entries = readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as LedgerEntry);
+    expect(entries.filter(({ stage }) => stage?.role === "proofer").map(({ given }) => given?.agent)).toEqual([REVIEWER, REVIEWER]);
+    expect(entries.filter(({ stage }) => stage?.role === "inspector").map(({ given }) => given?.agent)).toEqual([owlStage(INSPECTOR).agent]);
+    // The branch's own commit added the definition, which the first round's prompt names beside the workflow's files.
+    expect(proofers[0]?.prompt).toContain(`\n- \`${REVIEWER}\`\n`);
+  });
+
+  it("refuses the work item whose workflow's definition holds a key a definition may not, before any stage starts and with the sentence that names the definition and the key, while work items of the same repository that run no such definition run, each from its own commit's definition (acceptance rows 3 and 6 of #756)", async () => {
+    const built = await standingWorld(["First", "Second", "Third"]);
+    cleanups.push(() => removeFolder(built.base));
+    const [first, second, third] = built.workItems as [(typeof built.workItems)[number], (typeof built.workItems)[number], (typeof built.workItems)[number]];
+    for (const [item, definition] of [[first, "---\nname: proofer\ntools: Read, Glob, Grep, Bash, Edit\n---\nThe first.\n"], [second, definitionOf("The second.\n")], [third, null]] as const) {
+      if (definition !== null) {
+        writeMine(item.worktree, "sonnet", "# The guide of mine\n", true);
+        write(item.worktree, REVIEWER, definition);
+      }
+      write(item.worktree, `${DIRECTORY}/routing.md`, routing(item, REVIEW, definition === null ? undefined : "mine"));
+      commitAll(item.worktree, "chore: run the work item under a definition of its own");
+    }
+    const adapter = roles({ proofer: clean }) as FakeAdapter;
+    const { c, workItems } = await standing(cleanups, ["First", "Second", "Third"], { world: { copy: () => Promise.resolve(built) }, roleAdapter: adapter, bundleDir: BUNDLE });
+    const [a, b, d] = workItems as [(typeof workItems)[number], (typeof workItems)[number], (typeof workItems)[number]];
+    expect(await Promise.all([c.startChain(a.id), c.startChain(b.id), c.startChain(d.id)])).toEqual(["done", "done", "done"]);
+    expect((await c.chain(a.id, "stopped")).says).toBe(`The workflow file agentory/workflows/mine.json is refused at \`stages.round.agent\`: ${REVIEWER} states the key \`tools\`, and a stage kind's grant of tools is Owlery's code, which no definition states or widens, so remove the key.`);
+    await c.chain(b.id, "rested");
+    await c.chain(d.id, "rested");
+    const of = (worktree: string) => adapter.starts.filter(({ cwd }) => cwd === worktree).map(({ stage }) => stage?.definition);
+    expect([of(a.worktree), of(b.worktree), of(d.worktree)]).toEqual([[], ["The second.\n"], [undefined]]);
   });
 
   it("reads the choice and the workflow's file again at the head a stage the daemon's end cut starts again at (acceptance row 9 of #347)", async () => {
