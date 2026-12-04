@@ -64,6 +64,11 @@ frame/plan.md
 - Operational impact: "the runs of H2 took twenty hosted app jobs", with no S7.
 ```
 
+```iadd
+verdict: fixed 92011cb0
+answer: A framer rewrote the frame in place to the fold of `ec67d8ae`: *Scope* holds the trail, the reads after Cancel and Escape and H2's hosted runs; the cause, cause A's fix and the ten-job count stand in *Out, and why*; S4 to S7 are gone; `## Removes`, *Operational impact* and the #545 row of *Overlap* no longer name a fix; and the two `docs/design.md` rule changes are dropped, with the rejected alternative of keeping them in `frame/plan.md` *Alternatives considered*. `agentic rules --check` printed "all 306 check lines in 15 rule files hold".
+```
+
 ### 2. With no trail in the page, the report leaves out where the keyboard is, which the page can still answer
 
 ```iadd
