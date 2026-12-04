@@ -16,7 +16,7 @@ import { GATE_FILE, INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { Verdict } from "../src/daemon/inspection-records";
 import { grantOf } from "../src/daemon/role-grants";
 import { type RouteRows, routeRows } from "../src/daemon/routing-declaration";
-import { OWL_CHAIN_SKELETON, SKELETONS, SKELETON_NAMES, type SkeletonName, INSPECTION_PAIR } from "../src/shared/protocol-skeletons";
+import { OWL_CHAIN_SKELETON, SKELETONS, SKELETON_NAMES, type SkeletonName, INSPECTION_PAIR, skeletonRuns } from "../src/shared/protocol-skeletons";
 import type { StageName } from "../src/shared/stage-models";
 import { closedRecord, round } from "./chain-roles";
 import { A, B, DIRECTORY } from "./chain-work-item";
@@ -86,6 +86,12 @@ describe("the skeletons Owlery holds", () => {
   it("runs each skeleton's stage kinds, then the inspection", () => {
     expect(stagesRun("rounds-then-inspection")).toEqual(["frame", "build", "round", "fix-pass", "judgment", "inspection"]);
     expect(stagesRun("inspection-alone")).toEqual(["frame", "build", "judgment", "inspection"]);
+  });
+
+  it("runs a role's stage where the skeleton holds a stage kind of that role, and the inspector's in each, so the approval line draws a role's place from the stages the skeleton runs (H5)", () => {
+    const roles = ["framer", "crafter", "proofer", "orchestrator", "inspector"] as const;
+    expect(roles.map((role) => skeletonRuns("rounds-then-inspection", role))).toEqual([true, true, true, true, true]);
+    expect(roles.map((role) => skeletonRuns("inspection-alone", role))).toEqual([true, true, false, true, true]);
   });
 });
 

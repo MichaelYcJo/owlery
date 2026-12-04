@@ -60,6 +60,11 @@ export const SKELETONS: Readonly<Record<SkeletonName, Skeleton>> = {
 /** The pair every skeleton ends in, whose content the inspector module's `stage` holds. */
 export const INSPECTION_PAIR: RoleStage = { role: "inspector", stage: "inspection" };
 
+/** Whether a skeleton runs a stage of a role: the inspector's inspection ends every skeleton, and each other role runs the stage kinds the skeleton holds, so the approval line draws a role's place only where this holds (`renderer/view/approval-line.ts#approvalPlaces`). */
+export function skeletonRuns(skeleton: SkeletonName, role: RoleStage["role"]): boolean {
+  return role === INSPECTION_PAIR.role || SKELETONS[skeleton].stages.some((pair) => pair.role === role);
+}
+
 /** Whether a value is one of `SKELETON_NAMES`. */
 export function isSkeletonName(value: unknown): value is SkeletonName {
   return SKELETON_NAMES.some((name) => name === value);

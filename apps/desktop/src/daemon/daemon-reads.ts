@@ -13,6 +13,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
 import { branchReadChange } from "./branch-read-change";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, headCounts, readBranches } from "./branch-since-base";
@@ -293,9 +294,9 @@ export class ReadsSubject {
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const inspected = this.inspectionOf(item, moved);
-    const [commits, changes, inspection, marks, { route, reviewed, roles }, took, built] = await Promise.all([branchCommits(repo, baseCommit, moved), branchChanges(repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count)]);
+    const [commits, changes, inspection, marks, { route, reviewed, roles, skeleton }, took, built] = await Promise.all([branchCommits(repo, baseCommit, moved), branchChanges(repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count)]);
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, took, buildCommits: built });
+    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, skeleton, took, buildCommits: built });
     this.commitCounts.set(item.id, count);
     if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;
@@ -412,13 +413,13 @@ export class ReadsSubject {
     }
   }
 
-  /** What the routing a head of the work item's branch holds says of its route and of who plans and who builds it (`inspection-state.ts#routeAt`), and none of either where git could not say, which the log then says. */
-  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
+  /** What the routing a head of the work item's branch holds says of its route and of who plans and who builds it, and the skeleton of its workflow there (`inspection-state.ts#routeAt`), and none of them where git could not say, which the log then says. */
+  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null }> {
     try {
       return await routeAt(item, head, this.workflowOf);
     } catch (error) {
       console.error(`the route of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return { route: null, reviewed: null, roles: null };
+      return { route: null, reviewed: null, roles: null, skeleton: null };
     }
   }
 
