@@ -368,6 +368,24 @@ describe("what a chain reads of a worktree", () => {
     await expect(commitsOutside(repo, "a".repeat(40), head, shared, "item")).rejects.toThrow();
   });
 
+  it("lists a commit of a side line whose merge took the tree of the other parent, which the branch's own commits include, as `pathsOfCommits` reads them (S4)", async () => {
+    const { repo } = repository();
+    git(repo, "checkout", "--quiet", "-b", "work");
+    mkdirSync(join(repo, "item"), { recursive: true });
+    commitFile(repo, "item/target.txt");
+    const target = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "side");
+    commitFile(repo, "side.txt");
+    const side = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "work");
+    commitFile(repo, "item/inside.txt");
+    // The merge's tree is the work line's: it leaves `side.txt` out, so git's default history walk follows the work line alone.
+    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "side");
+    git(repo, "rm", "--quiet", "-f", "side.txt");
+    git(repo, "commit", "--quiet", "-m", "merge side, dropping its file");
+    expect(await commitsOutside(repo, target, commitOf(repo, "HEAD"), null, "item")).toEqual([side]);
+  });
+
   it("gives where a merge of the base after a cleared commit lapses its inspection, as the pull request check reads it: each path the head still changes whose content moved since the cleared commit and that a commit of the branch's own or a merge's resolution changed, naming the merge, or whose content on the base moved and the head does not hold, outside the folder given; then each path the base never moved whose change the head took back, and each path the base moved whose inspected change a commit of the branch's own or a merge's resolution took back to the base's content; none whose content git's own merge gave, none the head holds as the base holds it where the base moved it by git's own merge, and none the head holds as the base holds it by a commit of the branch's own where the cleared commit did not change the path; and each path that differs from the cleared commit where git names no fork", async () => {
     const { repo } = repository();
     const nine = (first: string, last: string): string => `${[first, "two", "three", "four", "five", "six", "seven", "eight", last].join("\n")}\n`;
