@@ -15,7 +15,7 @@
 // shows the list the main checkout's working tree holds
 // (`records-place.ts#readRecordsPlace`).
 import { ROOT } from "../shared/protocol-repository";
-import { blobAt, commitNamed } from "./commit-reads";
+import { blobAt } from "./commit-reads";
 import { WORKFLOW_NAME } from "./workflow-repository";
 
 /** The key of the records root's `config.json` that holds the list. */
@@ -116,13 +116,15 @@ export function refusalSays(list: AcceptedList, module: string, at: string): str
 /**
  * Why Owlery's chain refuses a step of a work item, with the list read at
  * `reads`, the name git reads the work item's base at, or null where it
- * refuses none. `inspector` gives the work item's module at the step's
- * commit, and is asked only where a list reads, so a choice of a workflow
- * that does not read throws there alone, with its own sentence. It throws
- * where `reads` names no commit.
+ * refuses none. `commitOf` gives the commit a name names, through the reads
+ * the caller already holds at the step, so the base's commit costs no git
+ * process of its own. `inspector` gives the work item's module at the
+ * step's commit, and is asked only where a list reads, so a choice of a
+ * workflow that does not read throws there alone, with its own sentence.
+ * It throws where `reads` names no commit.
  */
-export async function acceptedRefusal(worktree: string, reads: string, inspector: () => Promise<string>): Promise<string | null> {
-  const commit = await commitNamed(worktree, reads);
+export async function acceptedRefusal(worktree: string, reads: string, commitOf: (name: string) => Promise<string | null>, inspector: () => Promise<string>): Promise<string | null> {
+  const commit = await commitOf(reads);
   if (commit === null) throw new Error(`the base ${reads} names no commit, so the list of accepted inspectors cannot be read`);
   const list = acceptedInspectors(await blobAt(worktree, commit, CONFIG_FILE));
   if (list.is === "unset") return null;

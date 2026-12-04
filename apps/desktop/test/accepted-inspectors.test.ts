@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ACCEPTED_KEY, acceptedInspectors, acceptedRefusal, refusalSays } from "../src/daemon/accepted-inspectors";
 import { LIST_INPUTS, configWith } from "./accepted-inspectors-cases";
+import { commitNamed } from "../src/daemon/commit-reads";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
@@ -52,21 +53,22 @@ describe("the list of accepted inspectors in Owlery's chain", () => {
   it("reads the list as the base holds it and not at the branch's head, names the base by its name and commit, or by its commit where it is named by one, and asks the work item's module only where a list reads (acceptance rows 3 and 7 of #352, H2)", async () => {
     const { repo } = await listWorld.copy(cleanups);
     const onMain = git(repo, "rev-parse", "main").trim();
+    const named = (name: string) => commitNamed(repo, name);
     let asked = 0;
     const module = (name: string) => () => {
       asked += 1;
       return Promise.resolve(name);
     };
-    expect(await acceptedRefusal(repo, "main", module("m"))).toBe(refusalSays({ is: "listed", names: ["owl-chain"] }, "m", `main at ${onMain.slice(0, 7)}`));
-    expect(await acceptedRefusal(repo, "work", module("m"))).toBeNull();
-    expect(await acceptedRefusal(repo, onMain, module("m"))).toContain(`as ${onMain.slice(0, 7)} holds it`);
+    expect(await acceptedRefusal(repo, "main", named, module("m"))).toBe(refusalSays({ is: "listed", names: ["owl-chain"] }, "m", `main at ${onMain.slice(0, 7)}`));
+    expect(await acceptedRefusal(repo, "work", named, module("m"))).toBeNull();
+    expect(await acceptedRefusal(repo, onMain, named, module("m"))).toContain(`as ${onMain.slice(0, 7)} holds it`);
     expect(asked).toBe(3);
-    expect(await acceptedRefusal(repo, "main~1", module("m"))).toBeNull();
+    expect(await acceptedRefusal(repo, "main~1", named, module("m"))).toBeNull();
     write(repo, "agentory/config.json", "{\n");
     commitAll(repo, "chore: break the list on the branch");
     git(repo, "branch", "--quiet", "broken");
-    expect(await acceptedRefusal(repo, "broken", module("m"))).toContain("The list of accepted inspectors does not read as broken at ");
+    expect(await acceptedRefusal(repo, "broken", named, module("m"))).toContain("The list of accepted inspectors does not read as broken at ");
     expect(asked).toBe(3);
-    await expect(acceptedRefusal(repo, "gone", module("m"))).rejects.toThrow("the base gone names no commit, so the list of accepted inspectors cannot be read");
+    await expect(acceptedRefusal(repo, "gone", named, module("m"))).rejects.toThrow("the base gone names no commit, so the list of accepted inspectors cannot be read");
   });
 });

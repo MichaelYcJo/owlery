@@ -261,7 +261,7 @@ async function moduleUnchanged(at: Here, base: ChainBase, inspector: string): Pr
 export async function acceptedHere(at: Here, base: ChainBase): Promise<void> {
   let refused: string | null;
   try {
-    refused = await acceptedRefusal(at.worktree, base.reads, async () => (await inspectorChoiceAt(at.worktree, at.directory, at.head)).inspector);
+    refused = await acceptedRefusal(at.worktree, base.reads, (name) => readsAt(at.worktree).commitNamed(name), async () => (await inspectorChoiceAt(at.worktree, at.directory, at.head)).inspector);
   } catch (error) {
     if (error instanceof WorkflowRefusal) throw new Refusal(error.message);
     throw error;

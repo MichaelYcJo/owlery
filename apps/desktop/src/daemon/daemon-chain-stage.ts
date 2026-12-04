@@ -38,7 +38,7 @@ import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
-import { ignoredEnvFiles, worktreeHead } from "./commit-reads";
+import { type BaseReads, ignoredEnvFiles, worktreeHead } from "./commit-reads";
 
 /** Who a decision of the kind `local` names as having made it: Owlery's own read of the worktree, and no role's. */
 const OWLERY_DECIDES = "owlery";
@@ -307,14 +307,16 @@ export class ChainStageSubject {
    * (`accepted-inspectors.ts#acceptedRefusal`): it reads the list at the
    * name git reads the base at, `base.reads`, and the module the work item's
    * workflow names at `head`, the commit the step was read at
-   * (`workflow-choice.ts#inspectorChoiceAt`), and throws a `StageStopped`
+   * (`workflow-choice.ts#inspectorChoiceAt`), asking git for the base's
+   * commit through `reads`, the step's reads at the head
+   * (`daemon-chain-start.ts#baseReads`), and throws a `StageStopped`
    * with the refusal's sentence, or with the choice's where a list reads
    * and the choice does not.
    */
-  async inspectorAccepted(worktree: string, directory: string | null, head: string, base: ChainBase): Promise<void> {
+  async inspectorAccepted(worktree: string, directory: string | null, head: string, base: ChainBase, reads: BaseReads): Promise<void> {
     let refused: string | null;
     try {
-      refused = await acceptedRefusal(worktree, base.reads, async () => (await inspectorChoiceAt(worktree, directory, head)).inspector);
+      refused = await acceptedRefusal(worktree, base.reads, (name) => reads.commitNamed(name), async () => (await inspectorChoiceAt(worktree, directory, head)).inspector);
     } catch (error) {
       if (error instanceof WorkflowRefusal) throw new StageStopped(error.message);
       throw error;

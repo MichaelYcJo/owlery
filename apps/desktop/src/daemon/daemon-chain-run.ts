@@ -299,7 +299,8 @@ export class ChainRunSubject {
         const directory = await this.chainDirectory(held);
         const head = stands !== null && declared ? stands.head : await worktreeHead(worktree);
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
-        const base = await this.chainBase(held.item, directory, head, baseReads(held.item, stands));
+        const reads = baseReads(held.item, stands);
+        const base = await this.chainBase(held.item, directory, head, reads);
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
         const step = stepOwed(standing);
@@ -307,7 +308,7 @@ export class ChainRunSubject {
         // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
         // No step starts under an inspector module the base's list of accepted inspectors leaves out, or under a list that does not read; a rest starts nothing.
-        if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await this.inspectorAccepted(worktree, directory, standing.head, base);
+        if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await this.inspectorAccepted(worktree, directory, standing.head, base, reads);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request.

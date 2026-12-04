@@ -485,17 +485,26 @@ describe("a work item's chain under a repository's own inspector module", { time
     expect([afterRound.says, afterRound.stages.at(-1)?.kind, afterRound.stages.at(-1)?.state, adapter.starts.map(({ role }) => role?.role)]).toEqual([refused(["owl-chain"]), "round", "finished", ["proofer"]]);
   });
 
-  it("stops the first step of a work item that runs the Owl Chain where the base's list names another module alone, and of a work item of a repository whose list on the base does not read, naming why, with no session started (acceptance rows 4 and 6 of #352, H5)", async () => {
+  it("stops the first step of a work item that runs the Owl Chain where the base's list names another module alone, and of a work item of a repository whose list on the base does not read, naming why, with no session started; and stops a work item whose choice of a workflow does not read with the choice's own sentence where a list reads, as where none stands (acceptance rows 4 and 6 of #352, H5)", async () => {
     const adapter = roles() as FakeAdapter;
     const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
     const a = workItems[0]!;
     const main = onMain(made.repo, [a.worktree], {}, {}, { [ACCEPTED_KEY]: ["m"] });
     const at = (): string => `${main} at ${git(made.repo, "rev-parse", "--short=7", main).trim()}`;
     expect((await again(c, a.id, "stopped")).says).toBe(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", at()));
+    const { [ACCEPTED_KEY]: _listed, ...config } = JSON.parse(readFileSync(join(made.repo, "agentory", "config.json"), "utf8")) as Record<string, unknown>;
     write(made.repo, "agentory/config.json", "{ \"Broad gate\": \"true\",\n");
     commitAll(made.repo, "chore: a config.json that does not parse");
     expect((await again(c, a.id, "stopped")).says).toBe(`The list of accepted inspectors does not read as ${at()} holds it: \`agentory/config.json\` does not parse as JSON, so \`Accepted inspectors\` cannot be read. Owlery starts no stage of this repository's work items until the list on the base reads.`);
-    expect(adapter.starts).toEqual([]);
+    write(made.repo, "agentory/config.json", JSON.stringify({ ...config, [ACCEPTED_KEY]: ["owl-chain"] }));
+    commitAll(made.repo, "chore: a list that accepts the Owl Chain");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE, "Mine"));
+    commitAll(a.worktree, "chore: name the work item's workflow by no workflow's name");
+    const listed = (await again(c, a.id, "stopped")).says;
+    write(made.repo, "agentory/config.json", JSON.stringify(config));
+    commitAll(made.repo, "chore: take the list away");
+    expect([listed, adapter.starts]).toEqual([(await again(c, a.id, "stopped")).says, []]);
+    expect(listed).toContain("`Mine` is no workflow's name");
   });
 
   it("keeps what an inspection was launched with while a commit names another module, and reads the module again at the head an inspection the daemon's end cut starts again at (acceptance row 12 of #348)", async () => {

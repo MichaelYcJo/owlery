@@ -205,8 +205,8 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     expect(existsSync(join(on.repo, DIRECTORY, "inspection.md"))).toBe(false);
   });
 
-  it("refuses `owed` of a work item that runs the Owl Chain where the base's list names another module alone, and of every work item where the base's list does not read, naming why; and hands the stage where the base holds no list (acceptance rows 1, 4 and 6 of #352, H5)", async () => {
-    const on = await commandOn(cleanups, { world: greetWork });
+  it("refuses `owed` at the judgment of the route of a work item that runs the Owl Chain where the base's list names another module alone, and of every work item where the base's list does not read, naming why; and hands the judgment where the base holds no list (acceptance rows 1, 4 and 6 of #352, H5)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
     const onMain = (text: string): string => {
       git(on.repo, "checkout", "--quiet", "main");
       write(on.repo, "agentory/config.json", text);
@@ -216,13 +216,21 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     };
     const config = JSON.parse(read(join(on.repo, "agentory/config.json"))) as object;
     await on.said(["start"]);
-    expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
+    expect(await on.said(["owed"])).toMatchObject({ step: "route", agent: "owlery:orchestrator" });
     let at = onMain(JSON.stringify({ ...config, [ACCEPTED_KEY]: ["m"] }));
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `${String(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", at))}\n` });
     at = onMain(JSON.stringify({ ...config, [ACCEPTED_KEY]: ["m", 1] }));
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The list of accepted inspectors does not read as ${at} holds it: \`Accepted inspectors\` of \`agentory/config.json\` holds a JSON number among its members, and each member is a module's name. Owlery starts no stage of this repository's work items until the list on the base reads.\n` });
     onMain(JSON.stringify(config));
-    expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
+    expect(await on.said(["owed"])).toMatchObject({ step: "route", agent: "owlery:orchestrator" });
+    // A choice of a workflow that does not read is refused with the choice's own sentence where a list reads, as where none stands.
+    onMain(JSON.stringify({ ...config, [ACCEPTED_KEY]: ["owl-chain"] }));
+    write(on.repo, `${DIRECTORY}/routing.md`, read(join(on.repo, DIRECTORY, "routing.md")).replace("| Branch |", "| Workflow | Mine |\n| Branch |"));
+    commitAll(on.repo, "docs: name the work item's workflow by no workflow's name");
+    const listed = await on.run(["owed"]);
+    onMain(JSON.stringify(config));
+    expect(listed).toEqual(await on.run(["owed"]));
+    expect([listed.code, listed.err]).toEqual([1, expect.stringContaining("`Mine` is no workflow's name") as unknown]);
   });
 
   it("writes no verdict, with the sentence of the choice's refusal, where the routing of the inspected commit names a workflow by no name, as a commit of the work item's records after `owed` handed the inspection can make it (acceptance row 5 of #347, H6)", async () => {

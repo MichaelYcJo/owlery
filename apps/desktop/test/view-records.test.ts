@@ -71,7 +71,7 @@ describe("the dialog of the records place", () => {
   it("shows, beside the broad gate command of a repository that holds every part, each inspector module its `config.json` accepts in the list's order, none for an empty list, every module where no key stands, or the sentence of a list that does not read; and no line where the daemon sends none (acceptance rows 6, 11 and 12 of #352)", () => {
     const plan = kept(PLAN, "agentory/README.md", "agentory/config.json", ".github/workflows/owlery-inspection.yml");
     const holding = (inspectors?: Repository["records"]["inspectors"]) => recordsDialog({ ...PROJECT, records: { root: "agentory", check: ".github/workflows/owlery-inspection.yml", broadGate: "make check", ...(inspectors === undefined ? {} : { inspectors }) } }, plan, "", "").holds;
-    expect(holding({ is: "listed", names: ["owl-chain", "strict-1"] })[3]).toBe("Accepted inspectors: `owl-chain`, `strict-1`, kept in `agentory/config.json` under `Accepted inspectors`");
+    expect(holding({ is: "listed", names: ["strict-1", "owl-chain"] })[3]).toBe("Accepted inspectors: `strict-1`, `owl-chain`, kept in `agentory/config.json` under `Accepted inspectors`");
     expect(holding({ is: "listed", names: [] })[3]).toBe("Accepted inspectors: none, as `agentory/config.json` holds an empty list under `Accepted inspectors`, so no inspection clears a pull request.");
     expect(holding({ is: "unset" })[3]).toBe("Accepted inspectors: every inspector module, since `agentory/config.json` holds no `Accepted inspectors` key.");
     const says = "`agentory/config.json` does not parse as JSON, so `Accepted inspectors` cannot be read";
