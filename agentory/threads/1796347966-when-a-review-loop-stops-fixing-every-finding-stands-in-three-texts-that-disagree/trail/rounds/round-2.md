@@ -34,6 +34,11 @@ The fix cites both rules. `CLAUDE.md:33` is the one place that sends the release
 - **From round 3, the session that orchestrates a release under the AgenticSeal plugin counts the chains of findings before each fix pass, as `apps/desktop/role-bundle/agents/orchestrator.md` defines them in the rules opening *The rounds are converging where each round leaves less to do than the round before it* and *A finding located in the work item's records alone counts toward neither signal*, and where an open finding stands at a chain's third finding, each fix pass from that round on takes the open `must` findings alone.** From that round on, the session files a follow-up issue in this repository for each open `should` and closes the finding `deferred #<issue>`. A first reopen and a regression alone are fixed as any finding is. The rule holds wherever the plugin's own signals table says otherwise, since that table is AgenticSeal#1829's to change. The owner set this on 2026-12-04 (#801): "같은것이 3번째 반복되면 3번째부터로하는거어때?"
 ```
 
+```iadd
+verdict: fixed 1d6f534e
+answer: `CLAUDE.md:33` now cites both rules of `apps/desktop/role-bundle/agents/orchestrator.md`, "in the rules opening *The rounds are converging where each round leaves less to do than the round before it* and *A finding located in the work item's records alone counts toward neither signal*", the round's sentence word for word. The bold lead of the second rule stands at `orchestrator.md:316`, so the citation reaches it (`grep -n "records alone" apps/desktop/role-bundle/agents/orchestrator.md`). The round's own probe `git grep -n -F 'passed over' -- CLAUDE.md` still prints no line, because the fix cites the rule by its lead and does not restate its words, which is the one-home reading of round-1#5. `git grep -n -F "records alone counts toward neither" -- CLAUDE.md` prints `CLAUDE.md:33`. `node apps/desktop/scripts/tests-reading.mjs CLAUDE.md` prints no file, so no test reads `CLAUDE.md` and there was none to run through `test-in-electron.mjs`; the same script over `agents/orchestrator.md` names the chain and role-bundle files, which this fix did not touch.
+```
+
 ## Confirmations
 
 ```iadd
