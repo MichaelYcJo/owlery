@@ -224,7 +224,7 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
     await c.chain(a.id, "parked");
     const prompt = noting.started[0]?.prompt ?? "";
     expect(prompt.startsWith("The judgment of the route")).toBe(true);
-    expect(prompt).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's\n");
-    expect(prompt).toContain("\n- `build`, the crafter's: `opus`, the workflow's\n");
+    expect(prompt).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's; it has no range, so the batch asks your choice\n");
+    expect(prompt).toContain("\n- `build`, the crafter's: `opus`, the workflow's; it has no range, so the batch asks your choice\n");
   });
 });

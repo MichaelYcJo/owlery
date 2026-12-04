@@ -28,7 +28,7 @@ import { type Step, closingRecord, confirmationsOwed, stepOwed, unconfirmedBy } 
 import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./commit-reads";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
-import { routeRows } from "./routing-declaration";
+import { routeRows, routedModelsOf } from "./routing-declaration";
 
 /** A commit as a sentence shows it: its first seven characters. */
 function shown(commit: string): string {
@@ -140,7 +140,8 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * inspection alone, the review alone or direct
  * (`chain/routing.ts#routeChoiceOf`), with the destination its rows give
  * and, where its `route` block leaves the route to the orchestrator, `left`,
- * `reviewed`, the head itself where the route takes no inspection and
+ * and where its `Models` row names a stage, `models`
+ * (`routing-declaration.ts#routedModelsOf`), `reviewed`, the head itself where the route takes no inspection and
  * the order owes the step `reviewed` there (`chain/step.ts#stepOwed`), and
  * `roles`, who plans and who builds as its `Planning` and `Implementation`
  * rows answer (`WorkItem.roles`), from the same read of the file. All three
@@ -153,10 +154,12 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  */
 export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
   const directory = workItemDirectory(item.worktree, item.branch);
-  const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
+  const text = directory === null ? "" : ((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
+  const rows = directory === null ? null : routeRows(text);
   if (directory === null || rows === null) return { route: null, reviewed: null, roles: null };
   const { route, destination } = routeChoiceOf(rows);
-  const shown: WorkItemRoute = rows.left === null ? { route, destination } : { route, destination, left: rows.left };
+  const models = routedModelsOf(text);
+  const shown: WorkItemRoute = { route, destination, ...(rows.left === null ? {} : { left: rows.left }), ...(models === null ? {} : { models }) };
   const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
   if (rows.inspection !== "none") return { route: shown, reviewed: null, roles };
   try {

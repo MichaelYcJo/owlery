@@ -53,7 +53,7 @@ describe("headless sessions", () => {
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
     const adapter = fakeAdapter();
     const { daemon: d, url, clients, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir, bundleDir: BUNDLE }, 2);
-    const shipped = { stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: "opus" })) };
+    const shipped = { stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: "opus", lowest: null, highest: null })) };
     expect((await c.message("ready")).stageModels).toEqual(shipped);
     const launched = async (count: number): Promise<unknown> => {
       await c.until(() => (adapter.starts.length >= count ? true : undefined));
@@ -94,10 +94,75 @@ describe("headless sessions", () => {
     expect(models).toEqual([["round", "opus"], ["round", "sonnet"], ["fix-pass", "opus"], ["round", "opus"]]);
   });
 
+  it("keeps a stage's range that `setStageModel` set beside its default in `stage-ranges.json`, sends it to every client, launches the stage on the range's nearest end where its model in force stands outside it, and refuses a range that cannot hold, an end that is no model and a default outside the stored range with a sentence, changing nothing; a message with no end keeps the stored range (scenarios 2 and 5 of #699)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-stage-ranges-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const adapter = fakeAdapter();
+    const { daemon: d, url, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir, bundleDir: BUNDLE });
+    const shipped = { stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: "opus", lowest: null, highest: null })) };
+    expect((await c.message("ready")).stageModels).toEqual(shipped);
+    const launched = async (count: number): Promise<unknown> => {
+      await c.until(() => (adapter.starts.length >= count ? true : undefined));
+      return adapter.starts[count - 1]?.model;
+    };
+
+    // A default and a range in one message, which holds the default.
+    c.send({ type: "setStageModel", requestId: 1, stage: "round", model: "sonnet", lowest: "sonnet", highest: "opus" });
+    await c.message("done", (m) => m.requestId === 1);
+    const set = { stages: shipped.stages.map((each) => (each.pair.stage === "round" ? { ...each, personal: "sonnet", lowest: "sonnet", highest: "opus" } : each)) };
+    expect((await c.message("stageModels")).stageModels).toEqual(set);
+    expect(readFileSync(join(runDir, "stage-ranges.json"), "utf8")).toBe('{"round":{"lowest":"sonnet","highest":"opus"}}');
+    expect(readFileSync(join(runDir, "stage-models.json"), "utf8")).toBe('{"round":"sonnet"}');
+
+    // Each refusal names what refused it and changes nothing.
+    c.send({ type: "setStageModel", requestId: 2, stage: "round", model: "sonnet", lowest: "opus", highest: "sonnet" });
+    c.send({ type: "setStageModel", requestId: 3, stage: "round", model: "sonnet", lowest: "gpt" });
+    c.send({ type: "setStageModel", requestId: 4, stage: "round", model: "haiku" });
+    c.send({ type: "setStageModel", requestId: 5, stage: "build", model: null, lowest: "fable" });
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('The lowest model of "Review rounds", Opus, stands above its highest, Sonnet.');
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
+    expect((await c.message("error", (m) => m.requestId === 4)).message).toBe('"Review rounds" runs on Haiku, outside its range, Sonnet to Opus: choose its model inside the range, or widen the range.');
+    expect((await c.message("error", (m) => m.requestId === 5)).message).toBe('"Builds" runs on Opus, outside its range, Fable and above: choose its model inside the range, or widen the range.');
+    expect(readFileSync(join(runDir, "stage-ranges.json"), "utf8")).toBe('{"round":{"lowest":"sonnet","highest":"opus"}}');
+
+    // A default alone, as a client of an earlier build sends it, keeps the stored range.
+    c.send({ type: "setStageModel", requestId: 6, stage: "round", model: "opus" });
+    await c.message("done", (m) => m.requestId === 6);
+    expect(readFileSync(join(runDir, "stage-ranges.json"), "utf8")).toBe('{"round":{"lowest":"sonnet","highest":"opus"}}');
+    expect((await (await client(url)).message("ready")).stageModels).toEqual({ stages: set.stages.map((each) => (each.pair.stage === "round" ? { ...each, personal: "opus" } : each)) });
+
+    // A range of one model below the workflow's runs the stage on it; the round's default inside its range runs as it is.
+    c.send({ type: "setStageModel", requestId: 7, stage: "fix-pass", model: "haiku", lowest: "haiku", highest: "haiku" });
+    await c.message("done", (m) => m.requestId === 7);
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    expect(await launched(1)).toBe("opus");
+    await d.startRoleSession(workItem.id, "Q", { role: "crafter", stage: "fix-pass" });
+    expect(await launched(2)).toBe("haiku");
+    const ledger = join(runDir, "ledger.jsonl");
+    const models = await c.until(() => {
+      const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").trim().split("\n") : [];
+      return lines.length === 2 ? lines.map((line) => (JSON.parse(line) as { stage: { stage: string }; model: unknown })).map(({ stage, model }) => [stage.stage, model]) : undefined;
+    });
+    expect(models).toEqual([["round", "opus"], ["fix-pass", "haiku"]]);
+  });
+
+  it("launches a stage on the nearest end of a range its stored default stands outside, as a range written beside a default by another build leaves it, and names the end in the ledger (scenario 2 of #699)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-stage-ranges-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    writeFileSync(join(runDir, "stage-models.json"), JSON.stringify({ round: "haiku" }));
+    writeFileSync(join(runDir, "stage-ranges.json"), JSON.stringify({ round: { lowest: "sonnet", highest: "opus" }, inspection: { highest: "sonnet" } }));
+    const adapter = fakeAdapter();
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, runDir, bundleDir: BUNDLE });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    await d.startRoleSession(workItem.id, "Q", { role: "inspector", stage: "inspection" });
+    await c.until(() => (adapter.starts.length === 2 ? true : undefined));
+    expect(adapter.starts.map(({ model }) => model)).toEqual(["sonnet", "sonnet"]);
+  });
+
   it("reads no workflow where it is given no bundle: `ready` names no stage's workflow model, and a stage with no default is launched with no model, so the adapter reads its stage's", async () => {
     const adapter = fakeAdapter();
     const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
-    expect((await c.message("ready")).stageModels).toEqual({ stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: null })) });
+    expect((await c.message("ready")).stageModels).toEqual({ stages: ROLE_STAGES.map((pair) => ({ pair, personal: null, workflow: null, lowest: null, highest: null })) });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.until(() => (adapter.starts.length === 1 ? true : undefined));
     expect("model" in (adapter.starts[0] ?? {})).toBe(false);

@@ -376,7 +376,7 @@ export const show: Record<View, () => Promise<void>> = {
     await show.inbox();
     // The dialog opens from "Settings…" of the application menu, which the main process holds.
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.getElementById("app-settings-create").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)}`, 'the Settings dialog with its editors and Finder, "Open, with one issue picked" on the remembered "Nothing: Owlery builds it", and a row for each stage');
+    await app.until(`document.getElementById("app-settings-dialog").open && document.getElementById("app-settings-editor").options.length > 0 && document.getElementById("app-settings-create").value === ${JSON.stringify(HAND_OVER_OPTION.value)} && document.querySelectorAll("#app-settings-stages .stage").length === ${String(ROLE_STAGES.length)} && document.getElementById("app-settings-round-lowest")?.value === "sonnet" && document.getElementById("app-settings-round-highest")?.value === "opus"`, 'the Settings dialog with its editors and Finder, "Open, with one issue picked" on the remembered "Nothing: Owlery builds it", and a row for each stage, the review rounds\' range on Sonnet to Opus');
   },
   delete: async () => {
     await show.inbox();
