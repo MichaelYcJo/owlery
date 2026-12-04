@@ -2,9 +2,8 @@
 // waits and where it rests, why it stopped or did not start again, and the
 // decision a stage's edit of an ignored `.env` file is recorded as, with the
 // errors that carry a stop and the lists a sentence names.
-import type { ChainStageKind } from "../../shared/protocol-chain";
+import { BROAD_GATE, type ChainStageKind } from "../../shared/protocol-chain";
 import type { RoundRecord } from "../round-record";
-import { BROAD_GATE_CHECK } from "../workflow";
 
 /** What stops a chain: a sentence's second half, which says why, with no capital and no full stop. */
 export class ChainStop extends Error {}
@@ -38,7 +37,7 @@ export function runningSays(kind: ChainStageKind, round: number): string {
 
 /** What the gate's stage is called in a sentence while it runs the check `check` of the inspector module: the broad gate by the name a chain has always given it (`stageName`), and another check by its name. */
 export function gateName(check: string): string {
-  return check === BROAD_GATE_CHECK.name ? stageName("gate", 0) : `The check ${check}`;
+  return check === BROAD_GATE ? stageName("gate", 0) : `The check ${check}`;
 }
 
 /** The sentence of a gate's stage that failed while it ran the check `check`, as `stoppedSays` words a stage's. */
@@ -57,7 +56,7 @@ export function gateWaitsSays(check: string): string {
 }
 
 /** The sentence of a chain whose broad gate waits for its turn on the machine. */
-export const GATE_WAITS_SAYS = gateWaitsSays(BROAD_GATE_CHECK.name);
+export const GATE_WAITS_SAYS = gateWaitsSays(BROAD_GATE);
 
 /** Why a broad gate failed that was stopped before its command started: while it waited for its turn on the machine, or between its turn and the start. */
 export const GATE_STOPPED_BEFORE_START = "it was stopped before its command started";
@@ -68,11 +67,11 @@ export function gateAgainSays(check: string): string {
 }
 
 /** The chain's sentence while the second run of a broad gate that failed while the machine was over its load waits to run alone. */
-export const GATE_AGAIN_SAYS = gateAgainSays(BROAD_GATE_CHECK.name);
+export const GATE_AGAIN_SAYS = gateAgainSays(BROAD_GATE);
 
 /** A sentence of the gate's stage, followed by why the declaration of the input of the check `check` was not read where `unread` gives that (`Standing.gateInputUnread`, `CheckStanding.inputUnread`), so a person reads that the run follows from the wider input. */
-export function withGateInput(says: string, unread: string | null, check: string = BROAD_GATE_CHECK.name): string {
-  return unread === null ? says : `${says} Owlery did not read the ${check === BROAD_GATE_CHECK.name ? "broad gate's" : `check ${check}'s`} input: ${unread.replace(/\.+$/u, "")}, so it is every path outside the work item's directory.`;
+export function withGateInput(says: string, unread: string | null, check: string = BROAD_GATE): string {
+  return unread === null ? says : `${says} Owlery did not read the ${check === BROAD_GATE ? "broad gate's" : `check ${check}'s`} input: ${unread.replace(/\.+$/u, "")}, so it is every path outside the work item's directory.`;
 }
 
 /** How a broad gate's command ended, as the sentence of an earlier run names it, or null where it ended in no way that runs it again: it passed, it did not start, or it was stopped. */
@@ -138,7 +137,7 @@ export function withheldSays(reason: string): string {
 }
 
 /** The sentence of a chain whose broad gate did not start: why, as a sentence's second half. */
-export function gateNotRunSays(why: string, check: string = BROAD_GATE_CHECK.name): string {
+export function gateNotRunSays(why: string, check: string = BROAD_GATE): string {
   return `${gateName(check)} did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
