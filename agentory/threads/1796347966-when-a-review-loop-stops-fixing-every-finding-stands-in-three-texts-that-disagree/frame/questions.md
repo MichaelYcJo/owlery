@@ -10,6 +10,7 @@ The judgments #801 left to the frame, which the tree answered:
 - Who files the follow-up issue in the daemon's chain, and what `deferred <home>` names: `frame/plan.md` *Alternatives considered*, the rows on the step and on the close, and `frame/design.md` H3 and H4.
 - The statements in `docs/architecture.md`, `docs/iadd.md` and their `.ko.md` editions: `frame/design.md` `## Rule changes`.
 - The rule for the session that orchestrates a release under the AgenticSeal plugin: `frame/design.md` *Scope* item 6.
+- Whether a pane reads the daemon's count, and whether a fix pass is told of a chain's second finding: `frame/design.md` *Scope* items 9 and 10, which the orchestrator's reading of the frame proposed.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|
