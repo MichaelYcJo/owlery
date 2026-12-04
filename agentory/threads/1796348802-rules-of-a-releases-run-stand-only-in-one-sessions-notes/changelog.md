@@ -6,7 +6,7 @@ Issue #804. The rules a release's run and a brand name's search had been followi
 - **The orchestrator merges a release's pull request with `gh pr merge --merge`, after it has read every check of the head as passed in a call apart from the wait**, because `agentic pr-merge` refuses the default branch and a merge goes through a failed check where nothing protects the base.
 - **A settle runs the `Broad gate` after the version moves**, and not before.
 - **A release is a git tag and a draft GitHub Release, and the owner publishes the release the owner chooses.** No agent publishes one.
-- **A pull request never merges into `main`.** Today it merges into the numbered release branch, and from #279 on into one integration branch behind a merge queue, with `main` taking one tagged merge commit for each release.
+- **A work item's pull request never merges into `main`; only the release's pull request does.** Today it merges into the numbered release branch, and from #279 on into one integration branch behind a merge queue, with `main` taking one tagged merge commit for each release.
 - **`docs/name.md` holds the criteria of a name search and the order of its steps**, with the owner's criteria of 2026-11-20 except the one on the name's first letter, which the owner removed. A GitHub organization is never deleted, since its name is then unusable for 90 days.
 - **A pushed commit is never amended and its branch is never force-pushed.** A session outside a pane keeps the `Heavy commands` one at a time with a lock it holds around each command in its own scratch folder, and the lock reaches no other session.
 

@@ -29,8 +29,10 @@ An owlery is an abode of owls, or an enclosure where owls are kept ([Wiktionary 
   - Its `.com` is free, and its other domains are looked up under .dev, .app, .ai, .sh, .io and .co, and each look-up states its date.
   - English and Korean speakers read it one way at first sight, and it sounds the same in its source language and in English, read as it is spelt.
   - Its meaning is read from a dictionary's own entry, such as Wiktionary's, and a meaning not read there is marked as one from memory. It belongs to the family the owner named: apex, highest point, light, a guiding star, dawn, clarity.
-  - It rings: its stress falls on the middle syllable, its consonants are plain, and it sounds like a concept or an adjective and not like a person's name. Endings such as -os, -a and -ia sound like a name and are avoided, and endings such as -ic, -al, -on and -um sound like a concept.
+  - It rings: its stress falls on the middle syllable, its consonants are crisp, and it sounds like a concept or an adjective and not like a person's name. Endings such as -os, -a and -ia sound like a name and are avoided, and endings such as -ic, -al, -on and -um sound like a concept.
   - It is a dictionary word, or a compound of dictionary words, and not a coined word grown by adding -ic to a root.
+  - Its root comes from a word the reader has already heard, as anthropo- comes from anthropology.
+  - It is not the word of the meaning sought with another word added to it, such as zenithdev.
   - It is avoided where a Greek a- or an- may read as a negation, where another field reads it badly, where a search splits it into a prefix and a dictionary word, and where it differs by one or two letters from an existing company or word. A name that shares a root with another and sits in another field, and that a search does not rank first, is allowed.
   - The same and similar names are searched on GitHub, npm and the web. A product of the same field with the same or a near spelling rules the name out, and so does a software trademark (class 9 or 42) with a near spelling.
 - **A name search runs in this order.**
