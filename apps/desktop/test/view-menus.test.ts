@@ -207,6 +207,17 @@ describe("repositoryMenu", () => {
     const { records: _, ...earlier } = PROJECT;
     expect(repositoryMenu(earlier as Repository, []).map((item) => item.label)).toEqual(["Settings", "Change icon", "Show archived work items", "New group", "Open in", "Copy path", "Hide from sidebar", "Remove"]);
   });
+
+  it("offers Shared workflows… after Records and check… where the repository holds a records root, and not where it holds none or the daemon sends no records (Scope item 5 of #351)", () => {
+    const rooted: Repository = { ...PROJECT, records: { root: "agentory", check: null, broadGate: null } };
+    expect(plain(repositoryMenu(rooted, [])).slice(2, 4)).toEqual([
+      { label: "Records and check…", action: { do: "records", id: 1 }, divides: false },
+      { label: "Shared workflows…", action: { do: "adoptions", id: 1 }, divides: false },
+    ]);
+    expect(repositoryMenu(rooted, []).find((item) => item.label === "Shared workflows…")?.description).toBe("Adopt a workflow or an inspector module another repository shares, update a copy, and see the address this repository's own are adopted by.");
+    const { records: _, ...earlier } = PROJECT;
+    for (const without of [PROJECT, earlier as Repository]) expect(repositoryMenu(without, []).some((item) => item.label === "Shared workflows…")).toBe(false);
+  });
 });
 
 describe("a description on hover", () => {

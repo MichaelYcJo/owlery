@@ -56,7 +56,7 @@ export type MenuAction =
   | { do: "link"; url: string }
   | { do: "copy"; text: string }
   | { do: "set"; id: number; pinned?: boolean; muted?: boolean; groupId?: number | null }
-  | { do: "settings" | "icon" | "records" | "archived" | "group" | "hide" | "remove"; id: number }
+  | { do: "settings" | "icon" | "records" | "adoptions" | "archived" | "group" | "hide" | "remove"; id: number }
   | { do: "pane"; accountId: number | null }
   | { do: "closePanes"; ids: number[] }
   | { do: "renamePane"; id: number }
@@ -182,7 +182,9 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
 /**
  * A repository's menu, in its order: Settings, Change icon and "Records and
  * check…", which a repository of a daemon of an earlier build, one that
- * sends no `records`, does not have; Show archived work items and New group;
+ * sends no `records`, does not have; "Shared workflows…", which opens the
+ * dialog that adopts and updates a shared workflow or inspector module, where
+ * the repository holds a records root; Show archived work items and New group;
  * "Open in", whose submenu lists Finder and each installed editor and
  * terminal; Copy path; Hide from sidebar and Remove. The folder that is
  * opened and copied is the repository's.
@@ -194,6 +196,7 @@ export function repositoryMenu(repository: Repository, apps: readonly InstalledA
     { label: "Settings", description: "Change the name the sidebar shows and the branch new work items start from.", action: { do: "settings", id }, divides: false },
     { label: "Change icon", description: "Choose one character to show before the repository's name.", action: { do: "icon", id }, divides: false },
     ...records,
+    ...(recordsOf(repository)?.root == null ? [] : [{ label: "Shared workflows…", description: "Adopt a workflow or an inspector module another repository shares, update a copy, and see the address this repository's own are adopted by.", action: { do: "adoptions" as const, id }, divides: false }]),
     { label: "Show archived work items", description: "List the work items of this repository that were archived.", action: { do: "archived", id }, divides: true },
     { label: "New group", description: "Make a heading to gather some of this repository's work items under.", action: { do: "group", id }, divides: false },
     openEntries(folder, "the repository's", apps),
