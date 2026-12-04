@@ -7,7 +7,7 @@
 // `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
 // `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { GATE_FILE, INSPECTION_FILE, gateText, holdsNotes, inspectionText, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
+import { GATE_FILE, INSPECTION_FILE, gateText, holdsNotes, inspectionText, newestRunOf, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
 const F = "```";
 const HEAD = "0123abc0123abc0123abc0123abc0123abc01234";
@@ -106,13 +106,34 @@ describe("the reader of a gate record", () => {
     const text = gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: LATER, base: BASE });
     expect(readGate(text)).toEqual({
       runs: [
-        { commit: HEAD, base: BASE, line: 3, end: 5 },
-        { commit: LATER, base: BASE, line: 7, end: 9 },
+        { commit: HEAD, base: BASE, check: null, line: 3, end: 5 },
+        { commit: LATER, base: BASE, check: null, line: 7, end: 9 },
       ],
       refusals: [],
       notices: [],
     });
     expect(readGate("# Broad gate: 1-x\n")).toEqual({ runs: [], refusals: [], notices: [] });
+  });
+
+  it("gives the check a run block's `check:` line names, and null for a block of the broad gate, which holds none; the newest run of a check is the newest block that names it, and the broad gate's the newest that names none, whichever ran last (H3 and acceptance row 7 of #768)", () => {
+    const broad = gateText(null, "1-x", { head: HEAD, base: BASE });
+    const linted = gateText(broad, "1-x", { head: LATER, base: BASE, check: "lint" });
+    // The writer adds the line for a check beyond the broad gate alone.
+    expect(linted).toBe(`${broad}\n${F}iadd\nrun: ${LATER} against ${BASE}\ncheck: lint\n${F}\n`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE, check: null })).toBe(broad);
+    const { runs } = readGate(linted);
+    expect(runs).toEqual([
+      { commit: HEAD, base: BASE, check: null, line: 3, end: 5 },
+      { commit: LATER, base: BASE, check: "lint", line: 7, end: 10 },
+    ]);
+    expect(newestRunOf(runs, null)?.commit).toBe(HEAD);
+    expect(newestRunOf(runs, "lint")?.commit).toBe(LATER);
+    expect(newestRunOf(runs, "types")).toBeUndefined();
+    const third = "abcdef0abcdef0abcdef0abcdef0abcdef0abcde";
+    const again = readGate(gateText(linted, "1-x", { head: third, base: BASE })).runs;
+    expect(newestRunOf(again, null)?.commit).toBe(third);
+    expect(newestRunOf(again, "lint")?.commit).toBe(LATER);
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE, check: "Lint" })).toThrow("does not read whole as `check: <value>`");
   });
 
   it("gives each line the reader refuses, and each fence it names as not read, and no run of a refused block", () => {

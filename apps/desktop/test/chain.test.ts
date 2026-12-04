@@ -34,7 +34,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -144,7 +144,7 @@ describe("the step a chain owes", () => {
   it("owes no verifying round after a last fix pass small by count: the gate, then the inspection naming each finding closed fixed, then cleared where the newest verdict on that commit confirms each (S1, S7)", () => {
     const fixed = [round(1, closedRecord(1, `${A} against main`, { 1: `fixed ${B}`, 2: `fixed ${B}`, 3: "deferred #9" }))];
     const small = { ...NOTHING, rounds: fixed, count: SMALL, changed: ["feature.txt", `${DIRECTORY}/trail/rounds/round-1.md`] };
-    expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD });
+    expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD, check: "broad gate" });
     const gated = { ...small, gateCommit: HEAD, inspected: HEAD };
     expect(stepOwed(gated)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#1", "round-1#2"] });
     expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#1", "round-1#2"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
@@ -185,11 +185,11 @@ describe("the step a chain owes", () => {
   const lapsedAt = (...paths: string[]): LapsedPath[] => paths.map((path) => ({ path, on: "head" }));
 
   it("is the broad gate, on the branch's head, where the last record holds no finding to answer, every commit after its target changed the work item's directory alone, and the gate does not hold at the head: no run stands, or a path of the gate's input that is no closing record differs between the gate's commit and the head", () => {
-    const gate = { is: "gate", round: 2, head: HEAD };
+    const gate = { is: "gate", round: 2, head: HEAD, check: "broad gate" };
     expect(stepOwed({ ...NOTHING, rounds: SETTLED })).toEqual(gate);
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, changed: [`${DIRECTORY}/trail/rounds/round-2.md`, `${DIRECTORY}/decisions.md`] })).toEqual(gate);
     // A deferred finding owes the next round nothing.
-    expect(stepOwed({ ...NOTHING, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: "deferred #12" }))] })).toEqual({ is: "gate", round: 1, head: HEAD });
+    expect(stepOwed({ ...NOTHING, rounds: [round(1, closedRecord(1, `${A} against main`, { 1: "deferred #12" }))] })).toEqual({ is: "gate", round: 1, head: HEAD, check: "broad gate" });
     // A run on an earlier commit, and a later commit that changed a source file, which a round has read.
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: ["feature.txt"] })).toEqual(gate);
     // A path of the gate's input that is no closing record, where the declaration names the work item's directory: a decision, a round's record and the routing.
@@ -244,11 +244,11 @@ describe("the step a chain owes", () => {
     expect(stepOwed(decided)).toEqual({ is: "inspection", round: 2, commit: B, run: 2, owed: [] });
     expect(stepOwed({ ...decided, verdicts: [verdict("cleared", A), verdict("cleared", B)], clearedCommit: B, sinceCleared: [] })).toEqual({ is: "cleared", round: 2, at: B });
     // S2: the same head where the commit changed a path of the input owes the gate, whatever inspection stands.
-    expect(stepOwed({ ...decided, sinceGate: ["src/a.ts"] })).toEqual({ is: "gate", round: 2, head: HEAD });
+    expect(stepOwed({ ...decided, sinceGate: ["src/a.ts"] })).toEqual({ is: "gate", round: 2, head: HEAD, check: "broad gate" });
     // S7: a declaration that names the records root selects the gate's own record, which the gate holds across.
     expect(stepOwed({ ...decided, sinceGate: [`${DIRECTORY}/trail/gate.md`] })).toEqual({ is: "inspection", round: 2, commit: B, run: 2, owed: [] });
     // An inspection that stands is not read where no run of the gate does.
-    expect(stepOwed({ ...NOTHING, rounds: SETTLED, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "gate", round: 2, head: HEAD });
+    expect(stepOwed({ ...NOTHING, rounds: SETTLED, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ is: "gate", round: 2, head: HEAD, check: "broad gate" });
   });
 
   it("is what the rounds owe before any gate, whether or not the gate holds: an open question parks, a reversed decision owes its fix pass, and a change outside the work item's directory owes a verifying round", () => {
@@ -262,11 +262,11 @@ describe("the step a chain owes", () => {
 
   it("follows the inspection alone under `Review` `straight to the PR`: no round is owed and no round record is read, so the gate comes first, then the inspection, then `cleared`, each after round 0, and an open question still parks", () => {
     const alone = { ...NOTHING, review: "straight to the PR" as const };
-    expect(stepOwed(alone)).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed(alone)).toEqual({ is: "gate", round: 0, head: HEAD, check: "broad gate" });
     // A record that would owe a fix pass or a verifying round, a reversal and a change outside the directory are no step of this route.
     const open = [round(1, closedRecord(1, `${A} against main`, { 1: null }))];
-    for (const more of [{ rounds: open }, { rounds: SETTLED, changed: ["feature.txt"] }, { reversals: [REVERSAL] }]) expect(stepOwed({ ...alone, ...more })).toEqual({ is: "gate", round: 0, head: HEAD });
-    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: ["feature.txt"] })).toEqual({ is: "gate", round: 0, head: HEAD });
+    for (const more of [{ rounds: open }, { rounds: SETTLED, changed: ["feature.txt"] }, { reversals: [REVERSAL] }]) expect(stepOwed({ ...alone, ...more })).toEqual({ is: "gate", round: 0, head: HEAD, check: "broad gate" });
+    expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: ["feature.txt"] })).toEqual({ is: "gate", round: 0, head: HEAD, check: "broad gate" });
     expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING })).toEqual({ is: "inspection", round: 0, commit: A, run: 1, owed: [] });
     expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld")] })).toEqual({ is: "inspection", round: 0, commit: A, run: 2, owed: [] });
     expect(stepOwed({ ...alone, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: [] })).toEqual({ is: "cleared", round: 0, at: A });
@@ -313,11 +313,11 @@ describe("the step a chain owes", () => {
     const alone = { ...NOTHING, review: "straight to the PR" as const };
     expect(stepOwed({ ...alone, left: judgment(null), built: true })).toEqual({ is: "route", built: true });
     expect(stepOwed({ ...alone, left: judgment(null), built: true, openQuestion: true })).toEqual({ is: "parked" });
-    expect(stepOwed({ ...alone, left: judgment(null), built: false })).toEqual({ is: "gate", round: 0, head: HEAD });
-    expect(stepOwed({ ...alone, left: judgment(A), built: true })).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed({ ...alone, left: judgment(null), built: false })).toEqual({ is: "gate", round: 0, head: HEAD, check: "broad gate" });
+    expect(stepOwed({ ...alone, left: judgment(A), built: true })).toEqual({ is: "gate", round: 0, head: HEAD, check: "broad gate" });
     expect(stepOwed({ ...NOTHING, left: judgment(null), built: true })).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
     // A routing with no block is the person's, or one written before the judgment, and owes what its rows owe.
-    expect(stepOwed({ ...alone, built: true })).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed({ ...alone, built: true })).toEqual({ is: "gate", round: 0, head: HEAD, check: "broad gate" });
   });
 
   it("follows each judged route by the rows `JUDGED_ROWS` writes: direct with nothing built is judged again once the branch holds a build, and on the build owes `reviewed` at round 0; the review alone with nothing built is not judged again, and owes round 1, then `reviewed`; a routing the person chose owes no judgment under any rows", () => {
@@ -621,7 +621,7 @@ describe("the order after the person's change of the route in the work item's vi
     expect(routeRows(judged)?.left?.judged).not.toBeNull();
     const inspection = changedInView(judged, { route: "inspection", destination: "pull-request" }, "The person reads the copy.", TODAY);
     expect([routeRows(inspection)?.left, inspection.includes("```iadd\nroute:")]).toEqual([null, false]);
-    expect(stepOwed(standingOf(inspection))).toEqual({ is: "gate", round: 0, head: HEAD });
+    expect(stepOwed(standingOf(inspection))).toEqual({ is: "gate", round: 0, head: HEAD, check: "broad gate" });
   });
 });
 
@@ -633,7 +633,7 @@ describe("a fix pass after a settlement (#538, with S17)", () => {
   it("owes the gate and the inspection, naming the finding left to fix alone and not the one deferred, and no round, where the pass is small by count; and the round where the pass is over the bound or the settlement rejected a finding, whatever the count (S17)", () => {
     const rounds = left(`fixed ${B}`);
     const small = { ...NOTHING, rounds, count: SMALL, changed: ["feature.txt", `${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-1.md`] };
-    expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD });
+    expect(stepOwed(small)).toEqual({ is: "gate", round: 1, head: HEAD, check: "broad gate" });
     const gated = { ...small, gateCommit: HEAD, inspected: HEAD };
     expect(stepOwed(gated)).toEqual({ is: "inspection", round: 1, commit: HEAD, run: 1, owed: ["round-1#2"] });
     expect(stepOwed({ ...gated, verdicts: [verdict("cleared", HEAD, ["round-1#2"])], clearedCommit: HEAD, verdictCommit: HEAD, sinceCleared: [] })).toEqual({ is: "cleared", round: 1, at: HEAD });
@@ -658,9 +658,9 @@ describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3
     for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
       const rounds = settledAt(at);
       // The settlement's own commit changes the work item's directory alone, so the broad gate follows it.
-      expect(stepOwed({ ...NOTHING, rounds, changed: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-${String(at)}.md`] }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      expect(stepOwed({ ...NOTHING, rounds, changed: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/rounds/round-${String(at)}.md`] }), String(at)).toEqual({ is: "gate", round: at, head: HEAD, check: "broad gate" });
       // A merge git made, whose resolution holds nothing of a party's, owes no round.
-      expect(stepOwed({ ...NOTHING, rounds }), String(at)).toEqual({ is: "gate", round: at, head: HEAD });
+      expect(stepOwed({ ...NOTHING, rounds }), String(at)).toEqual({ is: "gate", round: at, head: HEAD, check: "broad gate" });
       for (const resolved of [[EDITED], [UNREAD]]) {
         expect(stepOwed({ ...NOTHING, rounds, resolved }), JSON.stringify(resolved)).toEqual({ is: "round", round: at + 1, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A });
       }

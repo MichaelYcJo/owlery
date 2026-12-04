@@ -67,6 +67,9 @@ describe("a repository's own inspector module", () => {
     const bundled = repositoryModuleOf("m", committed({ ...staged({ documents: [] }), record: "templates/records/sdd-inspection.md" }), BUNDLE, SKELETON);
     expect(bundled?.stage).toEqual({ pair: INSPECTION, agent: "agents/inspector.md", agentName: "inspector", documents: [], template: "templates/records/sdd-inspection.md", provider: "claude", model: "sonnet" });
     expect(repositoryModuleOf("m", holding({ "agentory/inspectors/other.json": "{}" }), BUNDLE, SKELETON)).toBeNull();
+    // A repository's module may name checks beyond the broad gate, which it reads in their order (H1 of #768).
+    const two = [{ name: "lint", command: { config: "lint" } }, { name: "broad gate", command: { config: "Broad gate" } }];
+    expect(repositoryModuleOf("m", committed({ ...module(), checks: two }), BUNDLE, SKELETON)?.checks).toEqual(two);
   });
 
   it("is the inspection's stage, checks and record of a repository's workflow that names it, and the Owl Chain's module where the workflow names `owl-chain` (H3)", () => {
@@ -91,7 +94,8 @@ describe("a repository's own inspector module", () => {
       [committed(without(module(), "checks")), refusedAt("checks", "it is missing")],
       [committed({ ...module(), stage: without(module().stage as Record<string, unknown>, "model") }), refusedAt("stage.model", "it is missing")],
       [committed({ ...module(), inspector: "other" }), refusedAt("inspector", 'it names "other", where the file is the module m')],
-      [committed({ ...module(), checks: [{ name: "lint", command: { config: "Lint" } }] }), refusedAt("checks", 'this version runs one check before the inspection, the command the repository\'s config.json names under "Broad gate", so the list holds that check alone, as { "name": "broad gate", "command": { "config": "Broad gate" } }')],
+      [committed({ ...module(), checks: [{ name: "lint", command: { config: "lint" } }] }), refusedAt("checks", 'it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run the pull request check owes whatever the module names')],
+      [committed({ ...module(), checks: [{ name: "Lint", command: { config: "lint" } }, { name: "broad gate", command: { config: "Broad gate" } }] }), refusedAt("checks.0.name", 'it names "Lint", and a check\'s name is lower-case letters and digits in parts joined by single spaces or single hyphens')],
       [committed(staged({ role: "proofer" })), refusedAt("stage.role", `it names "proofer", and the skeleton ${SKELETON} runs the stage inspection as the inspector`)],
       [committed(staged({ agent: "agents/proofer.md" })), refusedAt("stage.agent", "agents/proofer.md is the definition of the proofer, and the stage inspection runs as the inspector, whose definition names the tools of its grant")],
       // A definition of the module's folder runs no inspection, though a workflow's folder may hold one a stage runs (#756): the agent is read in the bundle alone.

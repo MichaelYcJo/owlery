@@ -305,7 +305,7 @@ describe("the role bundle", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const fixPass = flat("skills/implement/fix-pass.md");
     for (const said of [
-      "A paste-ready fix that writes a count, such as a number of files, rows, callers or places, or a universal, a claim that every one, none or only one of them holds something, into a text a later change can make false without editing the sentence fails that reading too",
+      "A paste-ready fix that writes what contract rule 19 says a change writes none of, a count, a universal or the value of a state outside the work item's branch, fails that reading too, and the fix pass writes it as that rule gives.",
       "Where a finding's `evidence:` line names the command that lists each place stating a fact, as `skills/code-review/SKILL.md` *A paste-ready fix reaches every statement of the fact it repairs, or names where it stops* asks, the fix pass runs it again after its last fix commit, and the close block's `answer:` names each place it still prints with why that place stands, or says that it prints none.",
       "run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact",
       "Where a phase's *Verified by* cell in `frame/plan.md` names a run on the real path for a promise, and that run covers a path the fixes changed, the fix pass takes the run too",

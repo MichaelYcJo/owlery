@@ -28,7 +28,7 @@ import { INSPECTION_CHECK, type MergeMethod, type RepositoryFacts } from "./chai
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
-import { readGate, readInspection } from "./inspection-records";
+import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
@@ -494,7 +494,8 @@ export async function bodyRecords(worktree: string, head: string, directory: str
   const verdict = readInspection(inspection).verdicts.at(-1);
   if (verdict === undefined) throw new Error(`${under(directory, "inspection.md")} holds no verdict block at the head commit`);
   const gateText = (await at("trail/gate.md")) ?? "";
-  const run = readGate(gateText).runs.at(-1);
+  // The body carries the broad gate's newest run, the newest block with no `check:` line, whichever check ran last.
+  const run = newestRunOf(readGate(gateText).runs, null);
   const decisionText = await at("decisions.md");
   const record = decisionText === null ? null : readDecisionRecord(decisionText);
   return {

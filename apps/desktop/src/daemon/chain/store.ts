@@ -17,7 +17,7 @@ function isGateRun(value: unknown): value is GateRun {
   return isRecord(value) && typeof value.command === "string" && isNumberOrNull(value.exitCode) && typeof value.output === "boolean";
 }
 
-/** A stage as a file holds one: one written before a chain ran a broad gate has no `gate`, and one written before the rename to IADD may hold an earlier kind (`storedKind`). */
+/** A stage as a file holds one: one written before a chain ran a broad gate has no `gate`, one written before a run named its check holds a run with no `check`, and one written before the rename to IADD may hold an earlier kind (`storedKind`). */
 type WrittenStage = Omit<ChainStage, "gate" | "kind"> & { kind: string; gate?: GateRun | null };
 
 /** The kinds a build before the rename to IADD stored a stage under, by the kind this build names: `seal` is the stage `inspection`. A map, so a member name of `Object.prototype`, such as `constructor`, names no kind. */
@@ -82,8 +82,9 @@ export function isChain(value: unknown): value is WrittenChain {
 }
 
 /**
- * Only the fields of a chain, each stage a copy, with no run of a broad
- * gate where it was written with none. A chain written with no `since`
+ * Only the fields of a chain, each stage a copy, with no run of a check
+ * where it was written with none, and a run's `check` where it is a text.
+ * A chain written with no `since`
  * takes the end of its newest stage, the start of that stage where it did
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
  * `waits` where it is `request`, and a stage's `pid` where it is a whole
@@ -102,7 +103,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}) })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" ? { waits: "request" } : {}),
