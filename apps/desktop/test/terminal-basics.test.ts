@@ -473,7 +473,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   };
 
   it("shows the menus of each stage's lowest and highest beside its default, refuses at Save a lowest above its highest and a range that leaves the row's default outside it, sending nothing, and keeps a range that holds the default in `stage-ranges.json`, which the menus stand on at the next opening, as it keeps a change of one end alone (scenario 4 of #699)", async () => {
-    // The case before left the inspection on Haiku, and no stage with a range.
+    // The case before left the inspection on Haiku, and no stage with a range: its Saves sent each stage's open range, so the file may hold an empty object.
+    const before = keptRanges();
     await openStageModels();
     expect(await rangeRows()).toEqual(ROLE_STAGES.map(({ stage }) => [stage, "No limit", "No limit"]));
     expect(await app.evaluate<string[]>(`[...document.getElementById("app-settings-round-lowest").options].map((option) => option.textContent)`)).toEqual(["No limit", "Fable", "Opus", "Sonnet", "Haiku"]);
@@ -492,7 +493,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.click("#app-settings-submit");
     expect(await app.evaluate<string>(`document.getElementById("app-settings-error").textContent`)).toBe('"Review rounds" runs on Opus, outside its range, Sonnet alone: choose its model inside the range, or widen the range.');
     expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(true);
-    expect([keptRanges(), keptModels()]).toEqual([null, { inspection: "haiku" }]);
+    expect([keptRanges(), keptModels()]).toEqual([before, { inspection: "haiku" }]);
 
     // A range that holds the default it is saved with is kept, and the dialog closes.
     await chooseModel("round", "sonnet");
