@@ -70,22 +70,19 @@ describe("the role bundle", () => {
     }
   });
 
-  it("keeps AgenticSeal's licence text beside the files, and its notice names the source, the release and the licence", () => {
+  it("keeps AgenticSeal's licence text beside the files, and its notice names the source, the licence and the record of the releases", () => {
     const licence = read("LICENSE");
     expect(licence.startsWith("MIT License\n")).toBe(true);
     expect(licence).toContain("\nCopyright (c) 2026 AgenticSeal contributors\n");
     expect(licence).toContain("Permission is hereby granted, free of charge, to any person obtaining a copy");
     expect(licence).toContain("The above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.");
     const notice = read("README.md");
-    for (const named of ["AgenticSeal", "https://github.com/MichaelYcJo/AgenticSeal", "v0.38.4", "MIT License", "`LICENSE`"]) expect(notice, named).toContain(named);
+    for (const named of ["AgenticSeal", "https://github.com/MichaelYcJo/AgenticSeal", "MIT License", "`LICENSE`", "`taken.json`"]) expect(notice, named).toContain(named);
   });
 
-  it("says in its notice where each file of the framer's stage comes from: the frame's three templates from AgenticSeal 0.41.0, the form of `## Rule changes` from 0.38.4's section, and the framer's definition as Owlery's own with the rules of 0.41.0's framer (scenario 1 of #52)", () => {
+  it("says in its notice how the framer's stage is launched and holds the files it loads (scenario 1 of #52; where each file came from is the case of `role-bundle-taken.test.ts`)", () => {
     const flat = read("README.md").replace(/\s+/gu, " ");
     for (const said of [
-      "The three templates of a frame, `templates/records/sdd-design.md`, `templates/records/sdd-plan.md` and `templates/records/sdd-questions.md`, and the template of a phase's record, `templates/records/sdd-phase.md`, were taken from AgenticSeal 0.41.0 (tag `v0.41.0`, commit `596c79a`).",
-      "The framer's definition, `agents/framer.md`, is Owlery's own, and takes the rules of AgenticSeal 0.41.0's framer that hold in a role session.",
-      "The form the framer writes `## Rule changes` in, `docs/forms/the-rule-changes.md`, was taken from the section *Rule changes* of 0.38.4's `skills/settle/rule-changes.md`, without its sentences that name AgenticSeal's commands and scripts.",
       "the content of the stages `frame`, `build`, `round`, `fix-pass` and `judgment`",
       "the framer at the frame, the crafter at a build, the proofer at a review round, the crafter at a fix pass",
       "the crafter at a fix pass and the inspector with the prompt and the rules file the command hands it, and no framer and no crafter at a build, since the command hands no frame stage and no build stage",
@@ -305,10 +302,8 @@ describe("the role bundle", () => {
       expect(text, file).not.toMatch(/\brung\b/u);
     }
     expect(verify).not.toContain("in one command, the cases the phase's plan row names");
-    // The notice names the phase record's template among the files taken from 0.41.0, and no count of the files that did not start from 0.38.4.
-    const notice = read("README.md").replace(/\s+/gu, " ");
-    expect(notice).toContain("and the template of a phase's record, `templates/records/sdd-phase.md`, were taken from AgenticSeal 0.41.0 (tag `v0.41.0`, commit `596c79a`).");
-    expect(notice).not.toContain("four files of the framer's stage");
+    // The notice names no count of the files of the framer's stage.
+    expect(read("README.md").replace(/\s+/gu, " ")).not.toContain("four files of the framer's stage");
   });
 
   it("sends a build to nothing the bundle lacks: the crafter's definition names no table of process changes, and the verify skill's section on an absence claim states the keep file that the definition's Job cites it for, without the builder's range file (scenario 15 of #54); what the definition cites is the case on every text's citations", () => {
@@ -409,7 +404,7 @@ describe("the role bundle", () => {
     // Every refusal of every text at once, by its file, so a failure names each file and each citation.
     expect(Object.fromEntries(markdown.filter((name) => name !== "README.md").map((file) => [file, refusedIn(file)] as const).filter(([, refused]) => refused.length > 0))).toEqual({});
     // K: the notice names the source of a taken form and Owlery's own document of the method, which the bundle does not hold, and nothing else it lacks.
-    expect(refusedIn("README.md")).toEqual(["A: docs/iadd.md", "A: skills/settle/rule-changes.md"]);
+    expect(refusedIn("README.md")).toEqual(["A: docs/iadd.md"]);
     // The notice says what holds now, and no more that the taken documents name AgenticSeal's commands and scripts.
     const notice = read("README.md").replace(/\s+/gu, " ");
     expect(notice).toContain("Outside this notice, no text of the bundle cites a file, a section, a script or a command the bundle does not hold. The taken documents still name the orchestrator's acts and AgenticSeal's local mode in sentences that cite nothing, and the issue that builds each stage rewrites those.");
@@ -877,10 +872,10 @@ describe("the role bundle", () => {
     expect(crafter).toContain("In a role session of the daemon your scratch directory of rule 17 is the scratch folder your prompt names.");
   });
 
-  it("holds no script, no library and no drawing: every file under the four taken folders is a document, and the files beside them are the manifest, the licence, the notice, the one file of the hook and the Owl Chain's two files", () => {
+  it("holds no script, no library and no drawing: every file under the four taken folders is a document, and the files beside them are the manifest, the licence, the notice, the record of the taken texts, the one file of the hook and the Owl Chain's two files", () => {
     const taken = filesOf(BUNDLE).filter((file) => /^(agents|skills|docs|templates)\//.test(file));
     expect(taken.filter((file) => !file.endsWith(".md"))).toEqual([]);
-    expect(filesOf(BUNDLE).filter((file) => !taken.includes(file))).toEqual([".claude-plugin/plugin.json", "LICENSE", "README.md", "hooks/hooks.json", "inspectors/owl-chain.json", "workflows/owl-chain.json"]);
+    expect(filesOf(BUNDLE).filter((file) => !taken.includes(file))).toEqual([".claude-plugin/plugin.json", "LICENSE", "README.md", "hooks/hooks.json", "inspectors/owl-chain.json", "taken.json", "workflows/owl-chain.json"]);
     expect(filesOf(BUNDLE).filter((file) => /^(lib|bin|scripts)\//.test(file))).toEqual([]);
   });
 });
