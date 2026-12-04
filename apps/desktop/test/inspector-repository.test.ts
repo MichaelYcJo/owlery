@@ -93,6 +93,8 @@ describe("a repository's own inspector module", () => {
       [committed({ ...module(), checks: [{ name: "lint", command: { config: "Lint" } }] }), refusedAt("checks", 'this version runs one check before the inspection, the command the repository\'s config.json names under "Broad gate", so the list holds that check alone, as { "name": "broad gate", "command": { "config": "Broad gate" } }')],
       [committed(staged({ role: "proofer" })), refusedAt("stage.role", `it names "proofer", and the skeleton ${SKELETON} runs the stage inspection as the inspector`)],
       [committed(staged({ agent: "agents/proofer.md" })), refusedAt("stage.agent", "agents/proofer.md is the definition of the proofer, and the stage inspection runs as the inspector, whose definition names the tools of its grant")],
+      // A definition of the module's folder runs no inspection, though a workflow's folder may hold one a stage runs (#756): the agent is read in the bundle alone.
+      [new Map([...committed(staged({ agent: "./agents/inspector.md" })), ...holding({ "agentory/inspectors/m/agents/inspector.md": "---\nname: inspector\n---\nInspect.\n" })]), refusedAt("stage.agent", "./agents/inspector.md is no definition of the bundle's agents/, where Claude Code finds a plugin's agents")],
       [committed(staged({ documents: "./guide.md" })), refusedAt("stage.documents", "it holds no list of the bundle's documents")],
       [committed(staged({ documents: ["/skills/verify/SKILL.md"] })), refusedAt("stage.documents.0", '"/skills/verify/SKILL.md" is no path inside the bundle')],
       [committed(staged({ documents: ["skills/../skills/verify/SKILL.md"] })), refusedAt("stage.documents.0", '"skills/../skills/verify/SKILL.md" is no path inside the bundle')],

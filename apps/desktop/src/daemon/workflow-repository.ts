@@ -1,11 +1,14 @@
 // A repository's own workflow, read as a commit holds it: the file
 // `agentory/workflows/<name>.json` of the records root, which holds the form
-// of the Owl Chain's file (`workflow.ts#workflowForm`), and the documents of
-// the folder `agentory/workflows/<name>/` that it names by a path that opens
-// with `./`. Each other document it names is the role bundle's. A stage's
+// of the Owl Chain's file (`workflow.ts#workflowForm`), and the documents and
+// the agent definitions of the folder `agentory/workflows/<name>/` that it
+// names by a path that opens with `./`. Each other document or definition it
+// names is the role bundle's. A definition of the folder is read as
+// `agent-definition.ts` states, and refuses the whole workflow where it holds
+// to no form, as a key of the file does. A stage's
 // model is one of the aliases a pane's subagent tool takes, and never null,
 // since a launch given no model runs the bundle's definition on the Owl
-// Chain's model. The file and each document of its folder are held to the
+// Chain's model. The file and each document and definition of its folder are held to the
 // bound `repository-file.ts` holds a file of a person's repository to, and to
 // a plain file at the commit. The name `owl-chain` is the app's alone, and a
 // commit that holds `agentory/workflows/owl-chain.json` is refused for every
@@ -23,8 +26,9 @@ import { posix } from "node:path";
 import { isModelChoice, MODEL_CHOICES } from "../shared/stage-models";
 import { ROOT } from "../shared/protocol-repository";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
+import { definitionOf } from "./agent-definition";
 import { listed } from "./stage-models";
-import { OWL_CHAIN, type ModuleReads, type Reading, type StageReads, type Workflow, bundleFile, jsonIn, refuse, workflowForm } from "./workflow";
+import { OWL_CHAIN, type ModuleReads, type Reading, type StageReads, type Workflow, bundleAgent, bundleFile, jsonIn, refuse, workflowForm } from "./workflow";
 import { git } from "./worktree-git";
 
 /** The folder of the records root that holds a repository's workflows, from the repository's top. */
@@ -52,29 +56,39 @@ const PLAIN_MODES = ["100644", "100755"];
 /** The reason a refusal gives for a file past the bound. */
 const pastBoundSays = (bytes: number): string => `it holds ${String(bytes)} bytes, and Owlery reads at most ${String(REPOSITORY_FILE_BYTES)} of a file of a person's repository`;
 
-/** What a file being read is, as a refusal of a document or a model names its source. */
+/** What a file being read is, as a refusal of an agent, a document or a model names its source. */
 const sourceOf = (at: Reading): string => (at.what === "workflow file" ? "workflow" : at.what);
 
 /**
- * The reads of a repository's file that names documents of its own folder
- * `folder`, from the repository's top: a document that opens with `./` is
- * the commit's file under that folder, held to a plain file and to the
- * bound, and named by its path from the repository's top; any other is a
- * file of the bundle (`workflow.ts#bundleFile`). A model is one of
- * `MODEL_CHOICES`.
+ * The reads of a repository's file that names documents and agent
+ * definitions of its own folder `folder`, from the repository's top: a
+ * document or an agent that opens with `./` is the commit's file under that
+ * folder, held to a plain file and to the bound, and named by its path from
+ * the repository's top, an agent read as a definition
+ * (`agent-definition.ts`); any other is a file of the bundle
+ * (`workflow.ts#bundleFile`, `workflow.ts#bundleAgent`). A model is one of
+ * `MODEL_CHOICES`. An inspector module's form reads its stage's agent as the
+ * bundle's alone (`workflow.ts#moduleForm`).
  */
 export function folderReads(folder: string, held: ReadonlyMap<string, Held>): StageReads {
+  const own = (at: Reading, value: string, key: string): { path: string; text: string } => {
+    const rest = value.slice(2);
+    if (rest === "" || rest.split("/").includes("..")) refuse(at, key, `${JSON.stringify(value)} is no path inside the ${sourceOf(at)}'s folder ${folder}`);
+    const path = posix.join(folder, rest);
+    const file = held.get(path);
+    if (file === undefined || !file.plain) refuse(at, key, `the commit holds no plain file ${path}`);
+    if (file.bytes > REPOSITORY_FILE_BYTES) refuse(at, key, pastBoundSays(file.bytes));
+    return { path, text: file.text ?? "" };
+  };
   return {
-    document: (at, value, key) => {
-      if (typeof value !== "string" || !value.startsWith("./")) return { path: bundleFile(at, value, key) };
-      const rest = value.slice(2);
-      if (rest === "" || rest.split("/").includes("..")) refuse(at, key, `${JSON.stringify(value)} is no path inside the ${sourceOf(at)}'s folder ${folder}`);
-      const path = posix.join(folder, rest);
-      const file = held.get(path);
-      if (file === undefined || !file.plain) refuse(at, key, `the commit holds no plain file ${path}`);
-      if (file.bytes > REPOSITORY_FILE_BYTES) refuse(at, key, pastBoundSays(file.bytes));
-      return { path, text: file.text ?? "" };
+    agent: (at, value, key, pair) => {
+      if (typeof value !== "string" || !value.startsWith("./")) return bundleAgent(at, value, key, pair);
+      const { path, text } = own(at, value, key);
+      const read = definitionOf(text, path, pair.role);
+      if ("refusal" in read) refuse(at, key, read.refusal);
+      return { path, name: pair.role, definition: read.body };
     },
+    document: (at, value, key) => (typeof value !== "string" || !value.startsWith("./") ? { path: bundleFile(at, value, key) } : own(at, value, key)),
     model: (at, value, key) => {
       if (!isModelChoice(value)) refuse(at, key, `it names ${JSON.stringify(value)}, and a stage of a repository's ${sourceOf(at)} runs on ${listed(MODEL_CHOICES, "or")}`);
       return value;
@@ -170,20 +184,20 @@ export async function heldWithFolder(worktree: string, commit: string, also: rea
  * What the commit holds at the file of `owl-chain` and at each of `also`,
  * and, where `name` is another, at the file of `name` and under its folder:
  * each by its path from the repository's top, read as `heldWithFolder`
- * reads, with the text of each document of the folder that the file names
- * as a stage's by a path that opens with `./`. It throws git's words where
- * git cannot read the commit.
+ * reads, with the text of each document and each agent definition of the
+ * folder that the file names as a stage's by a path that opens with `./`. It
+ * throws git's words where git cannot read the commit.
  */
 export async function heldAt(worktree: string, commit: string, name: string, also: readonly string[] = []): Promise<Map<string, Held>> {
   return heldWithFolder(worktree, commit, [workflowFileOf(OWL_CHAIN), ...also], name === OWL_CHAIN ? null : { file: workflowFileOf(name), folder: workflowFolderOf(name), named: stagePathsNamed });
 }
 
-/** Each path after `./` that a workflow file's text names as a stage's document, where the text holds that much of the form: the form's reading refuses the rest. */
+/** Each path after `./` that a workflow file's text names as a stage's document or agent, where the text holds that much of the form: the form's reading refuses the rest. */
 function stagePathsNamed(text: string): string[] {
   const stages = (jsonOrNull(text) as { stages?: unknown } | null)?.stages;
   if (typeof stages !== "object" || stages === null) return [];
   return Object.values(stages).flatMap((stage: unknown) => {
-    const documents = (stage as { documents?: unknown } | null)?.documents;
-    return Array.isArray(documents) ? ownPathsAmong(documents) : [];
+    const { agent, documents } = (stage ?? {}) as { agent?: unknown; documents?: unknown };
+    return ownPathsAmong([agent, ...(Array.isArray(documents) ? (documents as unknown[]) : [])]);
   });
 }

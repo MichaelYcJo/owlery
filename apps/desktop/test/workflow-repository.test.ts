@@ -10,6 +10,7 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
+import type { RoleStage } from "../src/shared/protocol-roles";
 import { type Held, heldAt, owlChainHeldSays, repositoryWorkflowOf as workflowOf, workflowFileOf } from "../src/daemon/workflow-repository";
 import { repositoryModules } from "../src/daemon/inspector-repository";
 import { OWL_CHAIN, SKELETON, type Workflow, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
@@ -25,6 +26,8 @@ afterEach(async () => {
 
 const FILE = "agentory/workflows/mine.json";
 const GUIDE = "agentory/workflows/mine/guide.md";
+const REVIEWER = "agentory/workflows/mine/agents/reviewer.md";
+const REVIEWER_TEXT = "---\nname: proofer\ndescription: reads a round\n---\n\n# The reviewer\n\nRead the round.\n";
 
 /** The Owl Chain's file as the repository's workflow `mine`: the round names the code review skill and the guide of the workflow's folder, on sonnet. */
 function mine(): Record<string, unknown> {
@@ -38,8 +41,8 @@ const stage = (json: Record<string, unknown>, kind: string, changed: object): Re
 /** What a commit holds, as `heldAt` reads it: each plain file with its text. */
 const holding = (files: Record<string, string>): Map<string, Held> => new Map(Object.entries(files).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
 
-/** A commit that holds the workflow file as `json` gives it, and the guide. */
-const committed = (json: unknown): Map<string, Held> => holding({ [FILE]: JSON.stringify(json), [GUIDE]: "# The guide\n" });
+/** A commit that holds the workflow file as `json` gives it, the guide and the reviewer's definition. */
+const committed = (json: unknown): Map<string, Held> => holding({ [FILE]: JSON.stringify(json), [GUIDE]: "# The guide\n", [REVIEWER]: REVIEWER_TEXT });
 
 const refusedAt = (key: string, reason: string): string => `The workflow file ${FILE} is refused at ${key === "" ? "its top" : `\`${key}\``}: ${reason}.`;
 
@@ -55,6 +58,68 @@ describe("a repository's own workflow", () => {
     expect(round).toEqual({ pair: { role: "proofer", stage: "round" }, agent: "agents/proofer.md", agentName: "proofer", documents: ["skills/code-review/SKILL.md", GUIDE], own: new Map([[GUIDE, "# The guide\n"]]), provider: "claude", model: "sonnet" });
     expect(stageFor(workflow ?? owlChain, { role: "inspector", stage: "inspection" })).toEqual(stageFor(owlChain, { role: "inspector", stage: "inspection" }));
     expect([workflow?.checks, workflow?.record]).toEqual([owlChain.checks, owlChain.record]);
+  });
+
+  it("reads a stage's `agent` that opens with `./` as the definition of the workflow's own folder: its path from the repository's top, the stage's role as its name and its body whole without its frontmatter, at each stage kind that runs a role (H1 and H2 of #756, acceptance row 1)", () => {
+    const owlChain = loadWorkflow(BUNDLE);
+    const pairs: RoleStage[] = [
+      { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
+      { role: "proofer", stage: "round" },
+      { role: "crafter", stage: "fix-pass" },
+      { role: "orchestrator", stage: "judgment" },
+    ];
+    for (const pair of pairs) {
+      const { role, stage: kind } = pair;
+      const path = `agentory/workflows/mine/agents/${kind}.md`;
+      const held = holding({ [FILE]: JSON.stringify(stage(mine(), kind, { agent: `./agents/${kind}.md` })), [GUIDE]: "# The guide\n", [path]: `---\nname: ${role}\n---\nThe ${kind} of this workflow.\n` });
+      const read = stageFor(repositoryWorkflowOf("mine", held, BUNDLE) ?? owlChain, pair);
+      expect([read.agent, read.agentName, read.definition], kind).toEqual([path, role, `The ${kind} of this workflow.\n`]);
+    }
+    const round = stageFor(repositoryWorkflowOf("mine", committed(stage(mine(), "round", { agent: "./agents/reviewer.md" })), BUNDLE) ?? owlChain, { role: "proofer", stage: "round" });
+    expect(round).toEqual({ pair: { role: "proofer", stage: "round" }, agent: REVIEWER, agentName: "proofer", definition: "# The reviewer\n\nRead the round.\n", documents: ["skills/code-review/SKILL.md", GUIDE], own: new Map([[GUIDE, "# The guide\n"]]), provider: "claude", model: "sonnet" });
+    // The stages that name the bundle's definitions are read as before, with no definition of their own.
+    expect(stageFor(repositoryWorkflowOf("mine", committed(stage(mine(), "round", { agent: "./agents/reviewer.md" })), BUNDLE) ?? owlChain, { role: "framer", stage: "frame" }).definition).toBeUndefined();
+  });
+
+  it("refuses a definition of the workflow's own that does not hold to the form, naming the workflow file and `stages.<kind>.agent` and the definition and its key, and the workflow whole where any one stage's definition is refused (H3, acceptance rows 5 and 6)", () => {
+    const named = (text: string, kind = "round", file = "agents/reviewer.md"): Map<string, Held> => holding({ [FILE]: JSON.stringify(stage(mine(), kind, { agent: `./${file}` })), [GUIDE]: "# The guide\n", [`agentory/workflows/mine/${file}`]: text });
+    const cases: [Map<string, Held>, string, string][] = [
+      [named("---\nname: proofer\ntools: Read, Glob, Grep, Bash\n---\nBody\n"), "stages.round.agent", `${REVIEWER} states the key \`tools\``],
+      [named("---\nname: proofer\ntools: Read, Glob, Grep, Bash, Edit\n---\nBody\n"), "stages.round.agent", `${REVIEWER} states the key \`tools\``],
+      [named("---\nname: proofer\nmodel: opus\n---\nBody\n"), "stages.round.agent", `${REVIEWER} states the key \`model\``],
+      [named("---\nname: crafter\n---\nBody\n"), "stages.round.agent", `the key \`name\` of ${REVIEWER} is "crafter", and the stage runs as the proofer`],
+      [named("---\ndescription: none\n---\nBody\n"), "stages.round.agent", `${REVIEWER} states no key \`name\``],
+      [named("# No frontmatter\n"), "stages.round.agent", `${REVIEWER} opens with no frontmatter`],
+      [named("---\nname: proofer\nBody\n---\n"), "stages.round.agent", `${REVIEWER} holds the frontmatter line "Body"`],
+      [named("---\nname: crafter\n---\n", "judgment"), "stages.judgment.agent", `the key \`name\` of ${REVIEWER} is "crafter", and the stage runs as the orchestrator`],
+      [named("---\nname: proofer\n---\n", "fix-pass"), "stages.fix-pass.agent", `the key \`name\` of ${REVIEWER} is "proofer", and the stage runs as the crafter`],
+    ];
+    for (const [held, key, says] of cases) {
+      expect(() => repositoryWorkflowOf("mine", held, BUNDLE), says).toThrow(WorkflowRefusal);
+      expect(() => repositoryWorkflowOf("mine", held, BUNDLE), says).toThrow(`The workflow file ${FILE} is refused at \`${key}\`: ${says}`);
+    }
+    // The refusal reaches every stage: the build and the frame read through the same file, and the one that fails is the one the file names.
+    const refusedReview = named("---\nname: proofer\ntools: Read\n---\n");
+    expect(() => repositoryWorkflowOf("mine", refusedReview, BUNDLE)).toThrow("stages.round.agent");
+    expect(repositoryWorkflowOf("mine", committed(mine()), BUNDLE)).not.toBeNull();
+  });
+
+  it("refuses a `./` agent that is no path of the workflow's folder, names no plain file at the commit or names one past the bound, as it refuses a document, at `stages.<kind>.agent` (H1, acceptance row 5)", () => {
+    /** A commit whose workflow file gives the round the agent `agent`, with `files` laid over the guide. */
+    const naming = (agent: string, files: Record<string, { plain: boolean; bytes: number; text: string | null }> = {}): Map<string, Held> => new Map([...holding({ [FILE]: JSON.stringify(stage(mine(), "round", { agent })), [GUIDE]: "# The guide\n" }), ...Object.entries(files)]);
+    const cases: [Map<string, Held>, string][] = [
+      [naming("./../mine.json"), '"./../mine.json" is no path inside the workflow\'s folder agentory/workflows/mine'],
+      [naming("./"), '"./" is no path inside the workflow\'s folder agentory/workflows/mine'],
+      [naming("./agents/../../mine.json"), '"./agents/../../mine.json" is no path inside the workflow\'s folder agentory/workflows/mine'],
+      [naming("./agents/gone.md"), "the commit holds no plain file agentory/workflows/mine/agents/gone.md"],
+      [naming("./agents/reviewer.md", { [REVIEWER]: { plain: false, bytes: 8, text: null } }), `the commit holds no plain file ${REVIEWER}`],
+      [naming("./agents/reviewer.md", { [REVIEWER]: { plain: true, bytes: REPOSITORY_FILE_BYTES + 1, text: null } }), `it holds ${String(REPOSITORY_FILE_BYTES + 1)} bytes, and Owlery reads at most ${String(REPOSITORY_FILE_BYTES)} of a file of a person's repository`],
+    ];
+    for (const [held, says] of cases) expect(() => repositoryWorkflowOf("mine", held, BUNDLE), says).toThrow(`The workflow file ${FILE} is refused at \`stages.round.agent\`: ${says}`);
+    // An absolute path, and a path that opens with no `./`, name the bundle, which holds no such file.
+    expect(() => repositoryWorkflowOf("mine", naming("/agents/reviewer.md"), BUNDLE)).toThrow('"/agents/reviewer.md" is no path inside the bundle');
+    expect(() => repositoryWorkflowOf("mine", naming("agents/reviewer.md"), BUNDLE)).toThrow("the bundle holds no file agents/reviewer.md");
   });
 
   it("is none where the commit holds no file of the name", () => {
@@ -113,6 +178,9 @@ describe("a repository's own workflow", () => {
       write(made.repo, GUIDE, "# The guide\n");
       write(made.repo, "agentory/workflows/mine/unnamed.md", "# Named in no stage\n");
       write(made.repo, "agentory/workflows/owl-chain.json", "{}\n");
+      write(made.repo, "agentory/workflows/theirs.json", JSON.stringify({ ...stage(mine(), "round", { agent: "./agents/reviewer.md", documents: [] }), workflow: "theirs" }));
+      write(made.repo, "agentory/workflows/theirs/agents/reviewer.md", REVIEWER_TEXT);
+      write(made.repo, "agentory/workflows/theirs/agents/unnamed.md", REVIEWER_TEXT);
       symlinkSync("guide.md", join(made.repo, "agentory/workflows/mine/link.md"));
       symlinkSync("mine.json", join(made.repo, "agentory/workflows/linked.json"));
       const commit = commitAll(made.repo, "feat: a workflow of the repository's own");
@@ -131,6 +199,16 @@ describe("a repository's own workflow", () => {
       // The file opens with a byte order mark an editor wrote, which the reader passes.
       expect(stageFor(repositoryWorkflowOf("mine", read, BUNDLE) ?? loadWorkflow(BUNDLE), { role: "proofer", stage: "round" }).own).toEqual(new Map([[GUIDE, "# The guide\n"]]));
       expect([...(await heldAt(repo, commit, OWL_CHAIN)).keys()]).toEqual(["agentory/workflows/owl-chain.json"]);
+    });
+
+    it("gives the text of the definition a stage's `agent` names by `./`, as the commit holds it and nothing of an edit no commit holds, and none of another file of the folder (H1, acceptance row 9)", async () => {
+      const { repo, commit } = await held.copy(cleanups);
+      writeFileSync(join(repo, "agentory/workflows/theirs/agents/reviewer.md"), "---\nname: crafter\n---\nAn edit no commit holds\n");
+      const read = await heldAt(repo, commit, "theirs");
+      expect(read.get("agentory/workflows/theirs/agents/reviewer.md")).toEqual({ plain: true, bytes: Buffer.byteLength(REVIEWER_TEXT), text: REVIEWER_TEXT });
+      expect(read.get("agentory/workflows/theirs/agents/unnamed.md")?.text).toBeNull();
+      const round = stageFor(repositoryWorkflowOf("theirs", read, BUNDLE) ?? loadWorkflow(BUNDLE), { role: "proofer", stage: "round" });
+      expect([round.agent, round.definition]).toEqual(["agentory/workflows/theirs/agents/reviewer.md", "# The reviewer\n\nRead the round.\n"]);
     });
 
     it("reads no text of a workflow's file the commit holds as a link, and the form is refused as no plain file", async () => {
