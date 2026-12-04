@@ -159,7 +159,7 @@ describe("the inspection sheet in a work item's view", () => {
   });
 
   /** A stage's line of the sheet: round 1, which the ledger names, but for the fields given. */
-  const line = (fields: Partial<StageLine>): StageLine => ({ name: "Round 1", ended: null, failed: false, time: "4 min", tokens: null, cost: "none", kind: "round", round: 1, read: COMMIT, session: null, given: null, record: [], outside: false, ...fields });
+  const line = (fields: Partial<StageLine>): StageLine => ({ name: "Round 1", model: null, ended: null, failed: false, time: "4 min", tokens: null, cost: "none", kind: "round", round: 1, read: COMMIT, session: null, given: null, record: [], outside: false, ...fields });
 
   it("marks the lines of a picked role's kinds by the place each kind marks, the gate's and the inspection's for the inspector, a build's and a fix pass's for the crafter, and none of the orchestrator's (#425)", () => {
     expect((["frame", "build", "round", "fix-pass", "gate", "inspection"] as const).map((kind) => [kind, markedBy(kind, "framer"), markedBy(kind, "crafter"), markedBy(kind, "proofer"), markedBy(kind, "inspector")])).toEqual([
@@ -174,18 +174,18 @@ describe("the inspection sheet in a work item's view", () => {
     expect(markedBy("round", null)).toBe(false);
   });
 
-  it("says, in a stage line's second row, the commit it read, its session under its account on its model, what it was given and the record it left, each left out where it is null, and no commit read on a round's own line, whose part's title names it (#425)", () => {
-    const session = { id: "s-7f3", account: "Work", model: "claude-opus-4-1" };
+  it("says, in a stage line's second row, the commit it read, its session under its account, what it was given and never its model, which has its own column and the record it left, each left out where it is null, and no commit read on a round's own line, whose part's title names it (#425)", () => {
+    const session = { id: "s-7f3", account: "Work" };
     const given = { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] };
-    expect(stageFacts(line({ session, given, record: ["trail/rounds/round-1.md"] }))).toEqual(["Session `s-7f3` under Work, on `claude-opus-4-1`.", "Given `agents/proofer.md` and `skills/code-review/SKILL.md`.", "Record `trail/rounds/round-1.md`."]);
-    // A frame stage names the commit its session started on, and the frame's files as a sentence joins them; an entry with no model ends the session's sentence after the account, and one with no account leaves " under …" out.
-    expect(stageFacts(line({ name: "Framer", kind: "frame", round: 0, session: { ...session, model: null }, given: { agent: "agents/framer.md", documents: [] }, record: ["frame/design.md", "frame/plan.md", "frame/questions.md"] }))).toEqual([
+    expect(stageFacts(line({ session, given, record: ["trail/rounds/round-1.md"] }))).toEqual(["Session `s-7f3` under Work.", "Given `agents/proofer.md` and `skills/code-review/SKILL.md`.", "Record `trail/rounds/round-1.md`."]);
+    // A frame stage names the commit its session started on, and the frame's files as a sentence joins them; one with no account leaves " under …" out, and a line that names a model says the same sentence, since the model stands in its column.
+    expect(stageFacts(line({ name: "Framer", kind: "frame", round: 0, session, given: { agent: "agents/framer.md", documents: [] }, record: ["frame/design.md", "frame/plan.md", "frame/questions.md"] }))).toEqual([
       "Read `3f2a9c1`.",
       "Session `s-7f3` under Work.",
       "Given `agents/framer.md`.",
       "Records `frame/design.md`, `frame/plan.md` and `frame/questions.md`.",
     ]);
-    expect(stageFacts(line({ kind: "fix-pass", session: { id: "s-1", account: null, model: "claude-sonnet-4-5" } }))).toEqual(["Read `3f2a9c1`.", "Session `s-1`, on `claude-sonnet-4-5`."]);
+    expect(stageFacts(line({ kind: "fix-pass", model: "claude-sonnet-4-5", session: { id: "s-1", account: null } }))).toEqual(["Read `3f2a9c1`.", "Session `s-1`."]);
     expect(stageFacts(line({ kind: "gate", read: null }))).toEqual([]);
     // A stage the records alone name says it ran outside the daemon, after the commit it read and its records.
     expect(stageFacts(line({ kind: "inspection", round: 0, time: null, cost: null, record: ["inspection.md"], outside: true }))).toEqual(["Read `3f2a9c1`.", "Record `inspection.md`.", "Ran outside Owlery's daemon, which read no session and no cost of it."]);

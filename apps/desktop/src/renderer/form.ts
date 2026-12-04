@@ -12,7 +12,7 @@ import { agentKind, asksFetch, BASE_ANSWER_MS, baseKey, baseMenu, baseSays, bran
 import { type PlanAnswered } from "./view/plan";
 import { lacksRecords, registered } from "./view/records";
 import { recordsOf } from "./view/repository";
-import { routeFields, routeOf } from "./view/route";
+import { routeFields, routeModelsSays, routeOf } from "./view/route";
 import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, openAt, openStays, openWords, refusedForQuestion, toKeep, type OpenMode } from "./view/create-choice";
 import { issueField } from "./issue-field";
 import { startSize } from "./stage";
@@ -66,6 +66,7 @@ const rememberBox = byId<HTMLInputElement>("work-item-remember");
 const routeFieldsPlace = byId("work-item-route-fields");
 const routeField = byId<HTMLSelectElement>("work-item-route");
 const routeHint = byId("work-item-route-hint");
+const routeModels = byId("work-item-route-models");
 const destinationFieldPlace = byId("work-item-destination-field");
 const destinationField = byId<HTMLSelectElement>("work-item-destination");
 const destinationHint = byId("work-item-destination-hint");
@@ -275,13 +276,15 @@ function formRoute(): ReturnType<typeof routeFields> {
   return routeFields(formPlan, repoField.value, registerOnly.checked, routeChoice, destinationChoice, baseMenu(formPlan, baseChoice, repoField.value).value);
 }
 
-/** Draws the form's "Route" and "When it is done", with the hint under each for the option it holds. */
+/** Draws the form's "Route" and "When it is done", with the hint under each for the option it holds, and under the route's the sentence of the models where Create hands the work over (./view/route, `routeModelsSays`). */
 function showRoute(): void {
   const fields = formRoute();
   routeFieldsPlace.hidden = !fields.shown;
   if (routeField.options.length === 0) routeField.replaceChildren(...ROUTE_OPTIONS.map(({ value, label }) => new Option(label, value)));
   routeField.value = fields.route;
   routeHint.textContent = fields.routeHint;
+  routeModels.textContent = routeModelsSays(fields.route, formPick().handsOver);
+  routeModels.hidden = routeModels.textContent === "";
   destinationFieldPlace.hidden = !fields.destinationShown;
   destinationField.replaceChildren(...fields.destinations.map(({ value, label }) => new Option(label, value)));
   if (fields.destination !== null) destinationField.value = fields.destination;

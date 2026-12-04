@@ -4,8 +4,8 @@
 // route question a pane puts. Each case calls the function with the answers
 // it is given.
 import { describe, expect, it } from "vitest";
-import { routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
-import { declaredBranch, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
+import { changedInView, rerouted, routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
+import { declaredBranch, routeApplies, routedModelsOf, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol-route";
 import { NAME } from "./chain-work-item";
 
@@ -25,6 +25,85 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
     expect(judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30")).not.toContain("recommends:");
     // The judgment made again writes the block anew, with what it is given.
     expect(judgedRoutingText(judged, { route: "whole", grounds: "Again.", look: null }, null, "2026-12-01")).not.toContain("recommends:");
+  });
+
+  it("records each model applied inside a stage's range as an `applies:` line after the recommendations, naming the model it was brought from where the range moved it, reads each back with its line, and keeps each a judgment made again is given (#699, H4, scenarios 7, 8 and 13)", () => {
+    const applies = [
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
+    ] as const;
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [{ stage: "inspection", model: "fable", grounds: "It reads the protocol." }], applies);
+    expect(judged).toContain(`\ngrounds: It changes the protocol.\nrecommends: inspection fable: It reads the protocol.\napplies: round sonnet: ${GROUNDS}\napplies: judgment opus in place of fable: The rounds weigh a contract.\n\`\`\``);
+    const at = judged.split("\n").findIndex((line) => line.startsWith("applies:")) + 1;
+    expect(routeApplies(judged)).toEqual([
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS, line: at },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract.", line: at + 1 },
+    ]);
+    // The recommendations are asked in the batch, and an applied model is not.
+    expect(modelQuestions(judged).map(({ sets }) => sets)).toEqual(["model inspection"]);
+    // The judgment made again on the built diff is given the lines it keeps, and writes them anew.
+    const again = judgedRoutingText(judged, { route: "inspection", grounds: "Again.", look: null }, HEAD, "2026-12-01", [], routeApplies(judged));
+    expect(routeApplies(again).map(({ line, ...kept }) => kept)).toEqual(applies);
+    expect(again).not.toContain("recommends:");
+    expect(routeApplies(left)).toEqual([]);
+  });
+
+  it("gives a work item's view each stage the `Models` row names, in the order of the stages, with the grounds of the `applies:` line that names the stage and the row's model and the model the range brought it from, with none where the row names another model, and none from a route block written twice; nothing where no row stands (#699, H5, scenario 15)", () => {
+    const applies = [
+      { stage: "build", model: "opus", from: null, grounds: "The person chose another model since." },
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
+    ] as const;
+    const rowed = routingText(NAME, "owlery/cleared-work", "2026-11-29", null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, null, new Map([["judgment", "opus"], ["build", "haiku"], ["round", "sonnet"]]));
+    const judged = judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [], applies);
+    expect(routedModelsOf(judged)).toEqual([
+      { stage: "build", model: "haiku", applied: null },
+      { stage: "round", model: "sonnet", applied: { grounds: GROUNDS, from: null } },
+      { stage: "judgment", model: "opus", applied: { grounds: "The rounds weigh a contract.", from: "fable" } },
+    ]);
+    expect(routedModelsOf(left)).toBeNull();
+    const twice = `${judged}\n${judged.slice(judged.indexOf("```iadd\nroute:"))}`;
+    expect(routeApplies(twice)).toEqual([]);
+  });
+
+  it("takes out of the `Models` row, with the `route` block and its `applies:` lines, each stage whose model a line names, in the batch's route answer and in the view's change of the route, keeps a model no line names or a line names another model for, and takes the row out where none is left, so the view's fact names the person's own models alone (#699, H4, H5, scenarios 18 and 19)", () => {
+    const applies = [
+      { stage: "build", model: "opus", from: null, grounds: "The person chose another model since." },
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
+    ] as const;
+    const judgedWith = (models: [string, string][]): string => {
+      const rowed = routingText(NAME, "owlery/cleared-work", "2026-11-29", null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, null, new Map(models as never));
+      return judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [], applies);
+    };
+    const mixed = judgedWith([["judgment", "opus"], ["build", "haiku"], ["round", "sonnet"]]);
+    const batch = rerouted(mixed, "inspection", "2026-12-01");
+    const viewed = changedInView(mixed, { route: "whole", destination: "stop" }, "Why.", "2026-12-01");
+    for (const after of [batch, viewed]) {
+      expect(after).toContain("\n| Models | build: haiku |\n");
+      expect([after.includes("applies:"), routeApplies(after)]).toEqual([false, []]);
+      expect(routedModelsOf(after)).toEqual([{ stage: "build", model: "haiku", applied: null }]);
+    }
+    const all = judgedWith([["judgment", "opus"], ["round", "sonnet"]]);
+    for (const after of [rerouted(all, "inspection", "2026-12-01"), changedInView(all, { route: "review", destination: "stop" }, "Why.", "2026-12-01")]) {
+      expect([after.includes("| Models |"), routedModelsOf(after)]).toEqual([false, null]);
+    }
+  });
+
+  it("leaves the `Models` row as it stands where a person's route takes out a block that applied no model of it, and where the row does not read (#699, scenarios 18 and 19)", () => {
+    const row = (text: string, value: string): string => text.replace(/^\| Models \| .* \|$/mu, `| Models | ${value} |`);
+    const rowed = routingText(NAME, "owlery/cleared-work", "2026-11-29", null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, null, new Map([["build", "haiku"], ["round", "sonnet"]]));
+    const applies = [{ stage: "round", model: "sonnet", from: null, grounds: GROUNDS }] as const;
+    const judged = judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [], applies);
+    // No line names a stage of the row, and the row is written in an order of the person's own: it is not rewritten.
+    const plain = row(judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30"), "round: sonnet, build: haiku");
+    // The row does not read while a line stands, so the person's route takes the block out and leaves the row.
+    const unread = row(judged, "build: gpt");
+    for (const [text, value] of [[plain, "round: sonnet, build: haiku"], [unread, "build: gpt"]] as const) {
+      for (const after of [rerouted(text, "inspection", "2026-12-01"), changedInView(text, { route: "whole", destination: "stop" }, "Why.", "2026-12-01")]) {
+        expect([after.includes(`\n| Models | ${value} |\n`), after.includes("```iadd")]).toEqual([true, false]);
+      }
+    }
   });
 
   it("asks which model each recommended stage runs on, by its word, with the recommendation's grounds, every choice as an option and the recommended one as the default, and asks none where the block holds no recommendation (scenario 12)", () => {
@@ -116,8 +195,8 @@ describe("the routing a first start writes", () => {
 
   it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
     const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
-    // A routing written with no choice of models holds no `Models` row, so it chooses none.
-    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: null, models: { reads: true, choice: new Map() } };
+    // A routing written with no choice of models holds no `Models` row, so it chooses none, and no `Workflow` row, which no code of Owlery writes.
+    const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: null, models: { reads: true, choice: new Map() }, workflow: [] };
     expect(rows("whole", "pull-request")).toEqual(whole);
     expect(rows("whole", "stop")).toEqual({ ...whole, destination: "stop before the pull request" });
     expect(rows("whole", "merge")).toEqual({ ...whole, merge: "Owlery" });
@@ -215,7 +294,7 @@ describe("the routing a first start writes", () => {
         "```",
         "",
       ]);
-      expect(routeRows(judged), route).toEqual({ review, destination: "open the pull request", inspection, merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: HEAD, by: "orchestrator", grounds: `Judged ${route}.` } }, models: { reads: true, choice: new Map() } });
+      expect(routeRows(judged), route).toEqual({ review, destination: "open the pull request", inspection, merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: HEAD, by: "orchestrator", grounds: `Judged ${route}.` } }, models: { reads: true, choice: new Map() }, workflow: [] });
     }
     // A routing whose `Inspection` row is absent or written twice reads as `the inspector`, so a route that takes no inspection is refused there, and nothing is written.
     const routed = { route: "review" as const, grounds: "Rounds alone.", look: null };
@@ -242,7 +321,7 @@ describe("the routing a first start writes", () => {
       "```",
       "",
     ]);
-    expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } }, models: { reads: true, choice: new Map() } });
+    expect(routeRows(judged)).toEqual({ review: "straight to the PR", destination: "open the pull request", inspection: "the inspector", merge: "Owlery", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: { judged: { day: "2026-11-30", read: null, by: "orchestrator", grounds: "One heading's words change, and nothing a check reads." } }, models: { reads: true, choice: new Map() }, workflow: [] });
     const whole = judgedRoutingText(left.replace("| Inspection | the inspector |", "| Inspection | none |"), { route: "whole", grounds: "It changes the protocol.", look: null }, HEAD, "2026-11-30");
     expect(routeRows(whole)).toMatchObject({ review: "through the review chain", inspection: "the inspector", left: { judged: { read: HEAD, grounds: "It changes the protocol." } } });
     // A row written twice holds no value, which reads as `the inspector`, so the judgment leaves both lines as they stand.

@@ -2,7 +2,7 @@
 // its head and the work item's directory (`here`), which every subcommand
 // but `choose-route`, `migrate`, `ask` and `run` reads, the base the branch
 // is read against (`baseHere`), Owlery's run folder and the daemon's turn
-// socket in it, the bundle's workflow and the work item's choice of models.
+// socket in it, the work item's workflow and its choice of models.
 // It holds too the context a run is given, how a run ends, the usage, the
 // parse of a subcommand's arguments and the refusal a subcommand throws
 // (`Refusal`).
@@ -19,7 +19,8 @@ import { ROUND_BASE } from "./record-blocks";
 import { rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import { routedModels } from "./stage-models";
-import { type Workflow, loadWorkflow } from "./workflow";
+import { type Workflow, WorkflowRefusal } from "./workflow";
+import { workItemWorkflow } from "./workflow-choice";
 import { TURN_SOCKET } from "./turn-socket";
 import { readsAt, worktreeHead } from "./commit-reads";
 import { standsAt, whyNoCommitFrom } from "./worktree-stands";
@@ -189,13 +190,14 @@ export function runFolder(context: CommandContext): string {
   return run;
 }
 
-/** The bundle's workflow (`workflow.ts#loadWorkflow`). It throws a `Refusal` where the command stands beside no bundle, and one with the loader's sentence, which names the file and the key, where the loader refuses the workflow. */
-export function workflowHere(context: CommandContext): Workflow {
+/** The work item's workflow, as the head reads it (`workflow-choice.ts#workItemWorkflow`). It throws a `Refusal` where the command stands beside no bundle, and one with the refusal's sentence, which names the file and the key, or the row, where the choice or the workflow does not read. */
+export async function workflowHere(context: CommandContext, at: Here): Promise<Workflow> {
   if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
   try {
-    return loadWorkflow(context.bundleDir);
+    return await workItemWorkflow(at.worktree, at.directory, at.head, context.bundleDir);
   } catch (error) {
-    throw new Refusal(error instanceof Error ? error.message : String(error));
+    if (error instanceof WorkflowRefusal) throw new Refusal(error.message);
+    throw error;
   }
 }
 
