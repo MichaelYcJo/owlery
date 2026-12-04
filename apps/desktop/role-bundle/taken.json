@@ -3,15 +3,15 @@
     "agents/crafter.md": { "from": ["agents/crafter.md"], "release": "0.38.4" },
     "agents/framer.md": { "from": ["agents/framer.md"], "release": "0.41.0" },
     "agents/inspector.md": { "from": ["agents/sealer.md"], "release": "0.38.4" },
-    "agents/proofer.md": { "from": ["agents/proofer.md"], "release": "0.38.4" },
+    "agents/proofer.md": { "from": ["agents/proofer.md", "skills/code-review/merge-round.md", "skills/code-review/file-length.md"], "release": "0.50.3" },
     "docs/forms/the-inspection.md": { "from": ["docs/forms/the-guarantee.md"], "release": "0.38.4" },
-    "docs/forms/the-round-record.md": { "from": ["docs/forms/the-round-record.md"], "release": "0.38.4" },
+    "docs/forms/the-round-record.md": { "from": ["docs/forms/the-round-record.md"], "release": "0.50.3" },
     "docs/forms/the-rule-changes.md": { "from": ["skills/settle/rule-changes.md"], "release": "0.38.4" },
     "skills/agent-contract/SKILL.md": { "from": ["skills/agent-contract/SKILL.md"], "release": "0.38.4" },
-    "skills/code-review/SKILL.md": { "from": ["skills/code-review/SKILL.md"], "release": "0.38.4" },
+    "skills/code-review/SKILL.md": { "from": ["skills/code-review/SKILL.md"], "release": "0.50.3" },
     "skills/core/SKILL.md": { "from": ["skills/core/SKILL.md"], "release": "0.38.4" },
     "skills/implement/SKILL.md": { "from": ["skills/implement/SKILL.md"], "release": "0.38.4" },
-    "skills/implement/fix-pass.md": { "from": ["skills/implement/fix-pass.md"], "release": "0.38.4" },
+    "skills/implement/fix-pass.md": { "from": ["skills/implement/fix-pass.md"], "release": "0.50.3" },
     "skills/verify/SKILL.md": { "from": ["skills/verify/SKILL.md"], "release": "0.38.4" },
     "skills/writing-style/SKILL.md": { "from": ["skills/writing-style/SKILL.md"], "release": "0.38.4" },
     "templates/records/sdd-design.md": { "from": ["templates/records/sdd-design.md"], "release": "0.41.0" },
@@ -20,7 +20,7 @@
     "templates/records/sdd-phase.md": { "from": ["templates/records/sdd-phase.md"], "release": "0.41.0" },
     "templates/records/sdd-plan.md": { "from": ["templates/records/sdd-plan.md"], "release": "0.41.0" },
     "templates/records/sdd-questions.md": { "from": ["templates/records/sdd-questions.md"], "release": "0.41.0" },
-    "templates/records/sdd-round.md": { "from": ["templates/records/sdd-round.md"], "release": "0.38.4" }
+    "templates/records/sdd-round.md": { "from": ["templates/records/sdd-round.md"], "release": "0.50.3" }
   },
   "own": ["agents/orchestrator.md", "skills/inspection/SKILL.md"]
 }
