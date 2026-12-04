@@ -68,3 +68,46 @@ Each new case was run against the tree with `apps/desktop/src` and `role-bundle`
 - `pnpm run typecheck`: exit 0 on the last source change. *Executed.*
 - `OWLERY_BACKGROUND=1 pnpm run test:app`: 25 files passed and 3 skipped, 277 cases passed, exit 0. *Executed.*
 - The suite whole and the broad gate: not run. The orchestrator takes them.
+
+## The merge of the base at `2991c900`
+
+`2991c900` merges `origin/release/v0.4.0` at `e41fc2aa`, #699's squash, into `3bbfe720`. #699 gives each stage's model a range the person allows, and lets the judgment of a route apply a model inside it. This phase made the same functions read the work item's skeleton, so the two sides changed the same signatures.
+
+### The resolved conflicts
+
+Git stopped in nine files, and each resolution keeps both sides.
+
+- `src/daemon/stage-models.ts`: `stageModelsOf` and `stagesInForce` take #699's `ranges` and keep this phase's `holdsStage` filter, so a stage the skeleton does not run shows no workflow model and is not in force.
+- `src/daemon/daemon-route.ts`: the model a stage falls back to reads both `holdsStage` and the stage's range.
+- `src/daemon/chain/judgments.ts`: `routeJudgmentOf(answer, skeleton, open)` takes both parameters, the skeleton first. Where `open` is null, a choice may name a stage after the batch that the skeleton runs, as this phase wrote it. Where `open` is given, the choice is read against it, as #699 wrote it.
+- `src/daemon/stages-before-build.ts`: `routeStage` takes the skeleton and returns #699's `open`, and `recordRouteJudgment` keeps the skeleton parameter.
+- `src/daemon/daemon-chain-run.ts` and `src/daemon/chain-command-stages.ts`: each passes both the skeleton and the open stages. In the pane's `route` step, #699's second read of the workflow (`workflowHere`) is dropped, because this phase already reads the workflow once before any prompt is written.
+- `src/daemon/inspection-state.ts`: the docstring of `routeAt` holds #699's `models` and this phase's `stepAt`.
+- `test/chain-judgments-route.test.ts`: #699's case keeps its wording, because the merged prompt prints the stage's range after its model. The case also passes the skeleton to `recordRouteJudgment`.
+- `test/chain-orchestrator.test.ts`: both sides' cases stay. This phase's case now expects `range: null` on each choice, because the merged reader gives each choice a range.
+
+### The carries
+
+A carry is a line of one side that the merged tree holds in another form. Each of the following carries #699 into this phase's code, or this phase into #699's.
+
+- #699's calls of `routeJudgmentOf(answer, open)`, in `daemon-chain-run.ts`, `chain-command-stages.ts` and `test/chain-orchestrator.test.ts`, are now `routeJudgmentOf(answer, skeleton, open)`.
+- #699's calls of `recordRouteJudgment` without a skeleton, in three places of `test/chain-judgments-route.test.ts` that git merged without a conflict, now pass `OWL_CHAIN_SKELETON`.
+- This phase's calls of `stageModelsOf` and `stagesInForce` without ranges, in `test/stage-models.test.ts`, which git merged without a conflict, now pass `() => null`.
+- `judged-models.ts#stagesOpen`, which #699 added, takes the work item's workflow and lists only the stages its skeleton runs. Its callers pass it: `daemon-route.ts#RouteSubject.routeModelsOf`, `chain-command-stages.ts#routeModelsHere` and `chain-command-stages.ts#openHere`, which now takes the workflow. #699's cases in `test/judged-models.test.ts` pass `null`, every stage.
+
+### The decision beyond the conflicts: the open stages follow the skeleton
+
+Without the last carry, the merged tree lists `round` and `fix-pass` as open to the orchestrator's choice under `inspection-alone`. `routePrompt`'s `openSays` would then print each of them with an empty role, because `stagesInForce` no longer lists them, and the reader would accept a choice for a stage that never runs. *Scope* item 5 of `frame/design.md` states that the stages' models a work item lists are its skeleton's stages (acceptance row 7), so the open stages follow the skeleton, as `stagesInForce` does.
+
+The new case in `test/judged-models.test.ts` builds each workflow from `SKELETONS` and not from the role bundle, because reaching the bundle needs a row of `PATH_READERS` in `scripts/suite-reads.mjs`. With the `holdsStage` line of `stagesOpen` deleted, it failed on its `inspection-alone` line, and it passes with the line restored. The output is `red-judged-models.txt` in the scratch directory.
+
+### Both sides' hunks in the merged tree
+
+A script in the scratch directory, `check_hunks.py`, takes each added line of a diff and looks for it in the merged tree. `check_removed.py` looks for removed lines still there. Both ran over `git diff e41fc2aa^ e41fc2aa -- apps/`, `2c68cf20..3bbfe720` and `097bf26c..3bbfe720`. No removed line came back. Each added line it did not find is one of the resolutions or carries above. It also found one line I broke while resolving, the missing space in `const again = git(...)`, and I fixed it before the commit.
+
+### The runs
+
+- `pnpm run typecheck`: exit 0 on the merged tree. *Executed.*
+- The 85 files of the layers `logic`, `process` and `pty` that `tests-reading.mjs` names for the seven conflicted source files, with `test/judged-models.test.ts`: 84 passed. `test/judged-models.test.ts` failed at load, because the first form of the new case reached the role bundle. After the case was rewritten, it ran again with `test/file-sizes.test.ts` and `test/citations.test.ts`, and the three passed. *Executed.*
+- The 9 built-app files of that listing: 7 passed and 2 skipped (`test/role-session.test.ts` and `test/screenshots.test.ts`), exit 0. *Executed.*
+- The suite whole and the broad gate: not run. The orchestrator takes them after the merge.
