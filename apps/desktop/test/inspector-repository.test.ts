@@ -215,7 +215,7 @@ describe("a repository's own inspector module", () => {
       return { base: made.base, repo: made.repo, cut, merged, changedN, changedM };
     });
 
-    it("names each path of the module that differs between the head and the commit it last shared with the base, and none a merge of the base alone brought, none of another module, and none of the Owl Chain's", async () => {
+    it("names each path of the module that differs between the head and the commit it last shared with the base, and none a merge of the base alone brought, none of another module, and none of the Owl Chain's, which it reads no commit for", async () => {
       const at = await branch.copy(cleanups);
       expect(await moduleChanged(at.repo, "m", at.merged, "main")).toEqual([]);
       // The branch changed `n`, and a work item whose workflow names `m` runs under `m`, which its base holds unchanged.
@@ -225,6 +225,9 @@ describe("a repository's own inspector module", () => {
       // Read against the commit the branch was cut at, the merge's change differs too.
       expect(await moduleChanged(at.repo, "m", at.changedM, at.cut)).toEqual(["agentory/inspectors/m/added.md", GUIDE]);
       expect(await moduleChanged(at.repo, OWL_CHAIN, at.changedM, at.cut)).toEqual([]);
+      // The Owl Chain's module stands in the bundle, so no commit is read for it: a base git cannot read refuses nothing.
+      expect(await moduleChanged(at.repo, OWL_CHAIN, at.changedM, "no-such-base")).toEqual([]);
+      await expect(moduleChanged(at.repo, "m", at.changedM, "no-such-base")).rejects.toThrow();
     });
   });
 });

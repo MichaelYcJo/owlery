@@ -149,11 +149,17 @@ describe("the choice of a work item's workflow", () => {
       await expect(workItemWorkflow(at.repo, null, at.noName, BUNDLE)).rejects.toThrow("The workflow file agentory/workflows/mine.json is refused at `inspector`: it names \"M\"");
     });
 
-    it("gives the names a verdict block holds: the workflow the commit chooses and the module it names there, the Owl Chain's under the Owl Chain, and refuses a module by no name (acceptance row 10, H7)", async () => {
+    it("gives the names a verdict block holds: the workflow the commit chooses and the module it names there, the Owl Chain's under the Owl Chain, and refuses a module by no name, a workflow file that holds no JSON object and a name whose file the commit does not hold (acceptance row 10, H7)", async () => {
       const at = await commits.copy(cleanups);
       expect(await inspectorChoiceAt(at.repo, null, at.named)).toEqual({ workflow: "mine", inspector: "m" });
       expect(await inspectorChoiceAt(at.repo, null, at.owlChainHeld)).toEqual({ workflow: OWL_CHAIN, inspector: OWL_CHAIN });
       await expect(inspectorChoiceAt(at.repo, null, at.noName)).rejects.toThrow(new WorkflowRefusal("The workflow file agentory/workflows/mine.json is refused at `inspector`: it names \"M\", and a workflow names the Owl Chain's module owl-chain or a repository's own by its name, lower-case letters and digits in parts joined by single hyphens, whose file is agentory/inspectors/<name>.json."));
+      write(at.repo, "agentory/workflows/mine.json", "[]\n");
+      const listed = commitAll(at.repo, "chore: make the workflow file a list");
+      await expect(inspectorChoiceAt(at.repo, null, listed)).rejects.toThrow(new WorkflowRefusal("The workflow file agentory/workflows/mine.json holds no JSON object, so no inspector module is named in it."));
+      git(at.repo, "rm", "--quiet", "agentory/workflows/mine.json");
+      const removed = commitAll(at.repo, "chore: remove the workflow file");
+      await expect(inspectorChoiceAt(at.repo, null, removed)).rejects.toThrow(new WorkflowRefusal("The workflow mine that the key `Workflow` of agentory/config.json names has no file: the work item's commit holds no agentory/workflows/mine.json."));
     });
   });
 
