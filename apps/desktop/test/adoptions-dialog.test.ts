@@ -63,17 +63,20 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
   const offer = (list: string, title: string): Promise<void> => value(`[...document.querySelectorAll("#${list} li")].find((item) => item.querySelector(".name").textContent === ${JSON.stringify(title)}).querySelector("button.offer").click()`);
   /** The forms of docs/design.md in the dialog's lists (acceptance row 15), in Night watch's dark appearance, where a row's rule is `none`: each button of an entry and "List" drawn as the dialog's "Close" is, which is a button that is not the main one, each entry a row with the theme's `--line-edge` and no rule of its own, and each run of its words between backticks in the fixed-width face with no backtick shown. */
   const shapedAsDesigned = async (): Promise<void> => {
-    const shape = await value<{ buttons: [string, string][]; rows: [string, string, string][]; code: string[]; codeFonts: string[]; ink: string; lineEdge: string }>(`(() => {
+    const shape = await value<{ buttons: [string, string][]; rows: [string, string, string][]; lines: string[]; code: string[]; codeFonts: string[]; ink: string; lineEdge: string }>(`(() => {
       const style = (element) => getComputedStyle(element);
       const quiet = style(document.getElementById("adoptions-close"));
       const same = (button) => [style(button).backgroundColor === quiet.backgroundColor && style(button).boxShadow === quiet.boxShadow ? "quiet" : "other", button.textContent];
       const buttons = [document.getElementById("adoptions-list"), ...document.querySelectorAll("#adoptions-listed button.offer")].map(same);
       const rows = [...document.querySelectorAll("#adoptions-listed li")].map((item) => [style(item).boxShadow, style(item).borderBottomWidth, style(item).borderBottomStyle]);
+      const lines = [...document.querySelectorAll("#adoptions-listed .detail")].map((line) => style(line).display);
       const codes = [...document.querySelectorAll("#adoptions-dialog code")];
-      return { buttons, rows, code: codes.map((code) => code.textContent), codeFonts: [...new Set(codes.map((code) => style(code).fontFamily))], ink: style(document.querySelector("#adoptions-listed .detail")).fontFamily, lineEdge: style(document.documentElement).getPropertyValue("--line-edge").trim() };
+      return { buttons, rows, lines, code: codes.map((code) => code.textContent), codeFonts: [...new Set(codes.map((code) => style(code).fontFamily))], ink: style(document.querySelector("#adoptions-listed .detail")).fontFamily, lineEdge: style(document.documentElement).getPropertyValue("--line-edge").trim() };
     })()`);
     expect(shape.buttons).toEqual([["quiet", "List"], ["quiet", "Adopt…"], ["quiet", "Adopt…"]]);
     expect(shape.lineEdge).toBe("none");
+    // A line of what a workflow holds is one line of text with its code inside it, and is not the page's column of a work item's detail.
+    expect(new Set(shape.lines)).toEqual(new Set(["block"]));
     for (const row of shape.rows) expect(row).toEqual(["none", "0px", "none"]);
     expect(shape.code).toEqual(expect.arrayContaining(["w", "m", "agents/proofer.md", "agentory/inspectors/m/guide.md"]));
     expect(shape.code.some((code) => code.includes("`"))).toBe(false);
