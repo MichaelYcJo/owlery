@@ -155,6 +155,15 @@ describe("the role bundle's shared texts", () => {
     for (const number of [1, 3, 4, 5, 7, 10, 15]) expect(rule(number), `rule ${String(number)}`).not.toMatch(/ — /u);
   });
 
+  it("cites contract rule 19 in the fix pass's reading of a paste-ready fix for a count, a universal and a state outside the branch, and states none of rule 19's definitions again", () => {
+    const reading = section("skills/implement/fix-pass.md", "## A paste-ready fix is read before it is applied");
+    expect(reading).toContain("A paste-ready fix that writes what contract rule 19 says a change writes none of, a count, a universal or the value of a state outside the work item's branch, fails that reading too");
+    // The definitions stand in the contract alone: the fix pass names none of the examples a count or a universal is defined by.
+    for (const restated of ["such as a number of files", "a claim that every one, none or only one", "can make false without editing the sentence"]) expect(reading, restated).not.toContain(restated);
+    // Rule 19 is a rule the contract holds.
+    expect(read("skills/agent-contract/SKILL.md")).toMatch(/^## 19 /mu);
+  });
+
   it("cites no rule number the contract does not hold, in any text of the bundle or any file of the daemon's sources, and names the file and the number where one does", () => {
     const held = [...read("skills/agent-contract/SKILL.md").matchAll(/^## (\d+) /gmu)].map(([, number]) => Number(number));
     // The numbers the contract holds now, and the three it retired.

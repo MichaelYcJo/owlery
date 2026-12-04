@@ -47,12 +47,10 @@ its own reader would: in either `agentory/` root (contract rule 11), under
 every condition its file names, and in the release that ships it. In that
 release, a section the step cites holds the text the release ships, not the
 text a design's `## Rule changes` writes at a later settle. A paste-ready
-fix that writes a count, such as a number of files, rows, callers or
-places, or a universal, a claim that every one, none or only one of them
-holds something, into a text a later change can make false without editing
-the sentence fails that reading too, and the fix pass names the members,
-or cites the list, the section or the command that lists them, in its
-place. Where that reading fails, the fix pass writes the fix in its own
+fix that writes what contract rule 19 says a change writes none of, a
+count, a universal or the value of a state outside the work item's
+branch, fails that reading too, and the fix pass writes it as that rule
+gives. Where that reading fails, the fix pass writes the fix in its own
 words and says so in `answer:`.
 
 ## A fix covers the class, not the coordinate
