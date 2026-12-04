@@ -58,7 +58,7 @@ Each of the twelve lines replaces the line of the same file at `gaps.md:18` to `
 
 ```iadd
 verdict: fixed f91e18f
-location: `agentory/threads/1796339494-nobody-sees-which-model-each-stage-ran-on/gaps.md:16`, and the twelve links of the views `finished` and `picked` at `gaps.md:18` to `gaps.md:50`
+location: `agentory/threads/1796339494-nobody-sees-which-model-each-stage-ran-on/gaps.md:16`, `agentory/threads/1796339494-nobody-sees-which-model-each-stage-ran-on/gaps.md:18-50`
 answer: The twelve `finished` and `picked` links of `gaps.md` *Not done* now name `dd92b3a00019ac8dfd287002deacaae181af0117`, the commit that retook those shots, and the sentence at `gaps.md:16` says the `lapsed` shots are phase 2's and the fix pass of round 1 took the other twelve again, as the paste-ready text gives it. The six `lapsed` links stay at phase 2's commit. After the commit, `git rev-parse <commit>:<path>` against `git rev-parse HEAD:<path>` for each of the eighteen links printed the same blob for all eighteen (executed).
 ```
 
