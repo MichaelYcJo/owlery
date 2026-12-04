@@ -128,7 +128,7 @@ describe("the role bundle's shared texts", () => {
     const labels = section("skills/verify/SKILL.md", heading);
     expect(labels).not.toContain("**The hand-back's labels carry the claims");
     expect(labels).not.toContain("A bare");
-    expect(labels).toContain("Neither holds a verdict block: the inspector's `inspection.md` is the one record that holds one.");
+    expect(labels).toContain("Neither holds an inspection's verdict block: the inspector's `inspection.md` is the one record that holds one.");
     expect(labels).toContain("by the rule `skills/writing-style/SKILL.md` *여럿이 가질 수 있는 것은 누구 것인지 밝힌다* states.");
     expect(read("skills/writing-style/SKILL.md").split("\n")).toContain("### 여럿이 가질 수 있는 것은 누구 것인지 밝힌다");
     expect(flat("agents/inspector.md")).toContain("`skills/verify/SKILL.md` *The hand-back's labels carry the claims, and the one inspection is the inspector's*");

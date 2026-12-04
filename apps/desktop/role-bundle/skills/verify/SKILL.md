@@ -167,8 +167,9 @@ Reporting a `read` as passing is the lie this whole skill exists to prevent.
 ## The hand-back's labels carry the claims, and the one inspection is the inspector's
 
 An agent hands its claims back under condition 4's three labels, and a
-proofer's report says what its review looked at. Neither holds a verdict
-block: the inspector's `inspection.md` is the one record that holds one.
+proofer's report says what its review looked at. Neither holds an
+inspection's verdict block: the inspector's `inspection.md` is the one
+record that holds one.
 
 Two properties tell the inspector's inspection apart from every other
 account of a run.
