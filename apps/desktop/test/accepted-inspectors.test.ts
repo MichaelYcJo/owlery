@@ -61,6 +61,7 @@ describe("the list of accepted inspectors in Owlery's chain", () => {
     expect(acceptedNote({ is: "listed", names: ["m"] }, "owl-chain")).toEqual({ is: "left-out", module: "owl-chain" });
     expect(acceptedNote({ is: "listed", names: [] }, "m")).toEqual({ is: "left-out", module: "m" });
     expect(acceptedNote({ is: "listed", names: ["owl-chain"] }, null)).toBeNull();
+    expect(acceptedNote({ is: "listed", names: ["m"] }, null)).toBeNull();
     const unread = acceptedInspectors(configWith({ [ACCEPTED_KEY]: "m" }));
     expect(acceptedNote(unread, "m")).toEqual({ is: "unread", says: unread.is === "unread" ? unread.says : "" });
     expect(acceptedNote(unread, null)).toEqual(acceptedNote(unread, "m"));

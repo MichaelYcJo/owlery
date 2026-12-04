@@ -96,8 +96,9 @@ describe("the shared workflows of a repository", () => {
     expect(await c.message("error", (m) => m.requestId === 5)).toMatchObject({ message: "no repository 9" });
   });
 
-  it("notes on each entry of a listing whose module the list of accepted inspectors at the checkout's commit leaves out, a workflow by the module it names, and on each entry where that list does not read, and on none where no list stands or it names the module; the entry still offers its adoption (row 6 of #793)", async () => {
+  it("notes on each entry of a listing whose module the list of accepted inspectors at the checkout's commit leaves out, a workflow by the module it names, `owl-chain` among them, and on each entry where that list does not read, and on none where no list stands or it names the module; the entry still offers its adoption (row 6 of #793)", async () => {
     const source = sharedSource();
+    commit(source.repo, { "agentory/workflows/plain.json": `${JSON.stringify({ ...(JSON.parse(workflowW()) as object), workflow: "plain", inspector: "owl-chain" }, null, 2)}\n` }, "a workflow on the Owl Chain");
     const { c, repo } = await kept();
     const notes = async (requestId: number) => {
       c.send({ type: "listSource", requestId, id: 1, address: source.address });
@@ -105,6 +106,7 @@ describe("the shared workflows of a repository", () => {
       return listing.listed.map(({ name, offer, accepted }) => ({ name, offer, accepted }));
     };
     expect(await notes(2)).toEqual([
+      { name: "plain", offer: "adopt", accepted: null },
       { name: "w", offer: "adopt", accepted: null },
       { name: "m", offer: "adopt", accepted: null },
     ]);
@@ -112,14 +114,18 @@ describe("the shared workflows of a repository", () => {
     // The list of the working tree is not the commit's, and the note reads the commit.
     writeFileSync(join(repo, "agentory/config.json"), '{ "Accepted inspectors": ["owl-chain", "m"] }\n');
     expect(await notes(3)).toEqual([
+      { name: "plain", offer: "adopt", accepted: null },
       { name: "w", offer: "adopt", accepted: { is: "left-out", module: "m" } },
       { name: "m", offer: "adopt", accepted: { is: "left-out", module: "m" } },
     ]);
     commit(repo, {}, "chore: accept m");
-    expect((await notes(4)).map(({ accepted }) => accepted)).toEqual([null, null]);
+    expect((await notes(4)).map(({ accepted }) => accepted)).toEqual([null, null, null]);
+    commit(repo, { "agentory/config.json": '{ "Accepted inspectors": ["m"] }\n' }, "chore: accept m alone");
+    expect((await notes(5)).map(({ accepted }) => accepted)).toEqual([{ is: "left-out", module: "owl-chain" }, null, null]);
     commit(repo, { "agentory/config.json": '{ "Accepted inspectors": "m" }\n' }, "chore: a list that does not read");
     const says = "`Accepted inspectors` of `agentory/config.json` holds a JSON string, and its value is an array of module names";
-    expect((await notes(5)).map(({ accepted }) => accepted)).toEqual([
+    expect((await notes(6)).map(({ accepted }) => accepted)).toEqual([
+      { is: "unread", says },
       { is: "unread", says },
       { is: "unread", says },
     ]);
