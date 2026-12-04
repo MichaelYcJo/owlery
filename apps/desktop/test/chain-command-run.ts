@@ -159,12 +159,12 @@ export function writeAlone(repo: string, skeleton: SkeletonName = INSPECTION_ALO
 
 /** The module `m` a repository writes, on the bundle's inspector and on sonnet, with a guide and a record template of its own. */
 export const MODULE_M = { inspector: "m", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", "./guide.md"], provider: "claude", model: "sonnet" }, record: "./record.md" };
-/** Commits on `main` the module `m`, a workflow `mine` that names it and the key `Workflow` that names `mine`, with `config`'s keys besides, and merges `main` into `BRANCH`, so the branch changed none of the module's files since the commit it last shared with its base. */
-export function moduleOnMain(on: Awaited<ReturnType<typeof commandOn>>, config: object = {}): void {
+/** Commits on `main` the module `m`, `module` where one is given, a workflow `mine` that names it and the key `Workflow` that names `mine`, with `config`'s keys besides, and merges `main` into `BRANCH`, so the branch changed none of the module's files since the commit it last shared with its base. */
+export function moduleOnMain(on: Awaited<ReturnType<typeof commandOn>>, config: object = {}, module: object = MODULE_M): void {
   git(on.repo, "checkout", "--quiet", "main");
   const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as object;
   write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "m" }));
-  write(on.repo, "agentory/inspectors/m.json", JSON.stringify(MODULE_M));
+  write(on.repo, "agentory/inspectors/m.json", JSON.stringify(module));
   write(on.repo, "agentory/inspectors/m/guide.md", "# The guide of m\n");
   write(on.repo, "agentory/inspectors/m/record.md", "# The record of m: answer with a heading of your own and the module's name in the block\n");
   write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(readFileSync(join(on.repo, "agentory/config.json"), "utf8")) as object), Workflow: "mine", ...config }));

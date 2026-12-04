@@ -183,8 +183,9 @@ export async function backRecords(worktree: string, directory: string, head: str
  * worktree, name at the commit `head`, given the inspection the daemon read
  * at that head, which the work item's commits mark: each round record's
  * `target:` commit, the lowest round first, where its reader gives a target;
- * the commit the newest run block of `trail/gate.md` names, where the reader
- * refuses no line of it (`chain-records.ts#lastRun`); the commit the newest
+ * the commit the broad gate's newest run block of `trail/gate.md` names, the
+ * newest with no `check:` line, where the reader refuses no line of it
+ * (`chain-records.ts#lastRun`); the commit the newest
  * verdict block of `inspection.md` names, with its word, where the reader
  * refuses no line of it (`chain-records.ts#lastVerdict`); and, where the
  * inspection lapsed, the commit that lapsed it, the one the sheet names

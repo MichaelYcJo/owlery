@@ -2,12 +2,12 @@
 // item's chain as a headless session of its role, with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
-// the broad gate's step and the inspection's under an inspector module that
+// the gate's step and the inspection's under an inspector module that
 // does not read or that the branch changed (`inspectorUnchanged`). The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
-// the broad gate (`daemon-gate.ts`) call it.
+// the gate (`daemon-gate.ts`) call it.
 import { join } from "node:path";
 import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
@@ -294,7 +294,7 @@ export class ChainStageSubject {
   }
 
   /**
-   * Stops the broad gate's step and the inspection's before the command or
+   * Stops the gate's step and the inspection's before the command or
    * the session starts, as the chain command's `gate`, `owed` and `inspect`
    * do (`chain-command-here.ts#inspectorHere`): it reads the work item's
    * workflow at `head`, the commit the step was read at, and throws a
@@ -321,7 +321,7 @@ export class ChainStageSubject {
   /**
    * What a crafter's stage runs the command of `Tests reading paths` with
    * (`build-stages.ts#Lists`): the command in the worktree, with the
-   * environment a broad gate's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
+   * environment a check's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
    * no turn on the machine. Nothing starts once the daemon has closed: the
    * stage then fails with the daemon's close. A close during the listing
    * ends it through the close's end of the commands it started

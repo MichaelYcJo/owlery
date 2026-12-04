@@ -17,7 +17,7 @@ import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { clean, givenRound, givenInspection, proofs, runSection } from "./chain-roles";
 import { VERSION, commitAll, head, write } from "./chain-work-item";
-import { BRANCH, BUNDLE, bundleCopy, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
+import { BRANCH, BUNDLE, MODULE_M, bundleCopy, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
@@ -129,6 +129,90 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     expect(await inspect(runSection(given))).toMatchObject({ code: 0 });
     expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(["Verdict: cleared", "built-by: the session", "inspected-by: agent-inspector", "model: owl-large", `rules: owlery ${VERSION}`, "workflow: mine", "inspector: m", "```"].join("\n"));
     expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.commit, why: null });
+  });
+
+  it("runs each check of the module the work item's workflow names, one at each call of `gate`, in the module's order, and hands the inspection once both hold: `owed` names the check, a check whose command config.json does not name is refused before any command starts, naming the check and the key, a failed check commits nothing and is refused with what it printed, a passed one commits a block that names it, and the broad gate's block names none; the inspection's prompt names the check and the commit of its run (acceptance rows 1, 3, 4 and 8 of #768)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const lint = { name: "lint", command: { config: "lint" } };
+    moduleOnMain(on, {}, { ...MODULE_M, checks: [lint, ...MODULE_M.checks] });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const settled = head(on.repo);
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: settled, check: "lint" });
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `The check lint did not run: the worktree's config.json names no command under "lint" of "Heavy commands", which the check lint of the inspector module runs.\n` });
+    // A merge of the base that names the command owes no round, and the check is owed at the merge.
+    git(on.repo, "checkout", "--quiet", "main");
+    write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), "Heavy commands": { lint: 'test -n "$LINT_PASSES" || { echo lint is red; exit 3; }' } }));
+    commitAll(on.repo, "chore: name lint's command");
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    git(on.repo, "merge", "--quiet", "--no-edit", "main");
+    const merged = head(on.repo);
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: merged, check: "lint" });
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The check lint failed: the command exited with code 3.\nlint is red\n" });
+    expect(head(on.repo)).toBe(merged);
+    expect(await on.said(["gate"], { LINT_PASSES: "1" })).toEqual({ recorded: "gate", round: 1, check: "lint", commit: merged });
+    const gateFile = join(on.repo, DIRECTORY, "trail/gate.md");
+    expect(read(gateFile)).toMatch(new RegExp(`\n\`\`\`iadd\nrun: ${merged} against [0-9a-f]{40}\ncheck: lint\n\`\`\`\n$`, "u"));
+    const linted = head(on.repo);
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: linted, check: "broad gate" });
+    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: linted });
+    expect(read(gateFile)).toMatch(new RegExp(`\n\`\`\`iadd\nrun: ${linted} against [0-9a-f]{40}\n\`\`\`\n$`, "u"));
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", run: 1, commit: linted });
+    expect(read(inspection.prompt)).toContain(`\n- The check \`lint\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: lint\`: its newest run passed on \`${merged}\`, a commit before your target, and no path of its input differs between that commit and your target\n`);
+    expect(read(inspection.prompt)).not.toContain("values of `agentory/config.json`");
+    expect(await on.run(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toMatchObject({ code: 0 });
+    expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: linted, why: null });
+  });
+
+  it("tells, in the inspection's prompt, a check the module orders after the broad gate from one it orders before: the check's run is on a commit after the target, which the closing records alone follow it by, and the prompt says so and does not call that commit one before the target (#768 review round 1)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    moduleOnMain(on, { "Heavy commands": { lint: "true" } }, { ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const settled = head(on.repo);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "broad gate" });
+    await on.said(["gate"]);
+    const gated = head(on.repo);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "lint", head: gated });
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", commit: settled });
+    const line = read(inspection.prompt).split("\n").find((said) => said.startsWith("- The check `lint`"));
+    expect(line).toBe(`- The check \`lint\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: lint\`: its newest run passed on \`${gated}\`, a commit after your target that differs from it in the work item's closing records alone`);
+    expect(gated).not.toBe(settled);
+  });
+
+  it("refuses the check owed where another check's command is missing, and names in the inspection's prompt the command the branch gave it, and no commit of a check's run where the check ran on the commit the inspection is owed on: under the inspection alone, a change of `lint`'s input alone owes `lint` alone (acceptance row 4, H5 of #768)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-12-04"}' } });
+    // `lint` reads `src/` alone and the broad gate every path outside it.
+    moduleOnMain(on, { "Heavy commands": { lint: "true" }, "Check inputs": { "Broad gate": [":(exclude)src/"], lint: ["src/"] } }, { ...MODULE_M, checks: [{ name: "lint", command: { config: "lint" } }, ...MODULE_M.checks] });
+    await on.said(["start"]);
+    const config = JSON.parse(read(join(on.repo, "agentory/config.json"))) as Record<string, unknown>;
+    const broadGate = (command: string): string => {
+      write(on.repo, "agentory/config.json", JSON.stringify({ ...config, "Broad gate": command }));
+      return commitAll(on.repo, "chore: change the broad gate's command");
+    };
+    broadGate(" ");
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `The check lint did not run: the worktree's config.json names no command under "Broad gate".\n` });
+    const started = broadGate("echo the broad gate ran");
+    // With no daemon to ask, the check runs at once, and the sentence names the entry its turn is asked under.
+    expect(await on.said(["gate"])).toMatchObject({ check: "lint", commit: started });
+    expect(on.told.at(-1)).toBe("No daemon of Owlery answered, so lint runs now without waiting its turn on the machine.");
+    expect(await on.said(["gate"])).toMatchObject({ check: "broad gate" });
+    const line = "\n- The check `lint` of the work item's inspector module, whose runs are the blocks of the gate's record with the line `check: lint`";
+    const first = read((await on.said(["owed"])).prompt);
+    expect(first).toContain(`${line}: its newest run passed on \`${started}\`, a commit before your target,`);
+    expect(first).toContain(`\n- The check \`broad gate\`, \`Broad gate\`: \`${JSON.stringify(config["Broad gate"])}\` at that commit, \`"echo the broad gate ran"\` at your target\n`);
+    write(on.repo, "src/a.ts", "export const a = 1;\n");
+    const changed = commitAll(on.repo, "feat: a");
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: changed, check: "lint" });
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", commit: changed });
+    expect(read(inspection.prompt)).toContain(`${line}\n`);
   });
 
   it("refuses `gate`, `owed` at the inspection and `inspect`, naming each path and writing nothing, where the branch changed the module its workflow names since the commit it last shared with its base, and runs the round; a commit that takes the change back is followed from the next step, and a commit that holds the module file of `owl-chain` refuses every stage (acceptance rows 6, 8 and 12, H4, H5 of #348)", async () => {

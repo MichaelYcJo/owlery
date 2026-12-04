@@ -110,7 +110,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       await recordRouteJudgment(place, first, OWL_CHAIN_SKELETON, SMALL, NOW);
       expect(commitsAfterMain(repo).slice(1)).toEqual([{ subject: "chore: record the orchestrator's judgment of the work item's route", body: TRAILER, paths: [ROUTING] }]);
       expect(judgedAt(repo)).toMatchObject({ review: "straight to the PR", inspection: "the inspector", left: { judged: { day: TODAY, read: null, by: "orchestrator", grounds: SMALL.grounds } } });
-      expect(stepOwed(await read())).toEqual({ is: "gate", round: 0, head: head(repo) });
+      expect(stepOwed(await read())).toEqual({ is: "gate", round: 0, head: head(repo), check: "broad gate" });
 
       write(repo, "feature.txt", "A greeting\n");
       git(repo, "add", "feature.txt");

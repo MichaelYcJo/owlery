@@ -144,7 +144,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     write(on.repo, "other.txt", "Another work item\n");
     commitAll(on.repo, "feat: another work item");
     git(on.repo, "checkout", "--quiet", BRANCH);
-    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: head(on.repo) });
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: head(on.repo), check: "broad gate" });
     await on.said(["gate"]);
     const inspection = await on.said<Owed>(["owed"]);
     expect(inspection.target).toBe(`${inspection.commit ?? ""} against release/x`);
