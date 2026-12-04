@@ -807,8 +807,9 @@ export class ChainRunSubject {
    * whose prompt names its run, the `target:`
    * line its verdict carries, `<inspected commit> against <base>`
    * (`chain/step.ts#Standing.inspected`), the records
-   * to read, and the paths the branch changed with their diff
-   * (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
+   * to read, what no round read and the gate's notes where each stands
+   * (`stage-records.ts#inspectionStage`), and the paths the branch changed
+   * with their diff (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
    * block clears, where it clears and is an ancestor of the inspected commit,
    * which a later commit lapsed, and otherwise since the branch left its base.
    * Its answer is its run's section of the inspection. The daemon takes the

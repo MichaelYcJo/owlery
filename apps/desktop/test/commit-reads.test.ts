@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { commitNamed, commitsNamed, diffBetween, fileAt, filesAt, holdsCommit, ignoredSent, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
+import { commitNamed, commitsNamed, commitsOutside, diffBetween, fileAt, filesAt, holdsCommit, ignoredSent, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
 import { commitFile, git, traced } from "./repositories";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
@@ -334,6 +334,56 @@ describe("what a chain reads of a worktree", () => {
     const head = commitOf(repo, "HEAD");
     expect((await pathsOfCommits(repo, base, head)).sort()).toEqual(["after.txt", "on-main.txt", "own.txt"]);
     expect((await pathsOfCommits(repo, base, head, commitOf(repo, "main"))).sort()).toEqual(["after.txt", "own.txt"]);
+  });
+
+  it("lists the commits of the branch's own after one commit, the oldest first, that change a path outside a folder, a commit that changes a path of the folder too among them, leaving out a commit of the folder alone, a merge, and each commit the base holds (S4)", async () => {
+    const { repo } = repository();
+    const base = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    mkdirSync(join(repo, "item"), { recursive: true });
+    commitFile(repo, "item/target.txt");
+    const target = commitOf(repo, "HEAD");
+    commitFile(repo, "item/inside.txt");
+    commitFile(repo, "outside.txt");
+    const outside = commitOf(repo, "HEAD");
+    writeFileSync(join(repo, "item/mixed.txt"), "mixed\n");
+    writeFileSync(join(repo, "mixed-out.txt"), "mixed\n");
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "both");
+    const mixed = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "main");
+    commitFile(repo, "on-main.txt");
+    git(repo, "checkout", "--quiet", "work");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "main");
+    commitFile(repo, "item/last.txt");
+    const head = commitOf(repo, "HEAD");
+    const shared = commitOf(repo, "main");
+    expect(await commitsOutside(repo, target, head, shared, "item")).toEqual([outside, mixed]);
+    // Without the base's commit named, the one the merge brought is among them, and the merge itself is not.
+    const all = await commitsOutside(repo, target, head, null, "item");
+    expect(all).toContain(shared);
+    expect(all).toHaveLength(3);
+    expect(await commitsOutside(repo, head, head, shared, "item")).toEqual([]);
+    expect(await commitsOutside(repo, base, target, shared, "item")).toEqual([]);
+    await expect(commitsOutside(repo, "a".repeat(40), head, shared, "item")).rejects.toThrow();
+  });
+
+  it("lists a commit of a side line whose merge took the tree of the other parent, which the branch's own commits include, as `pathsOfCommits` reads them (S4)", async () => {
+    const { repo } = repository();
+    git(repo, "checkout", "--quiet", "-b", "work");
+    mkdirSync(join(repo, "item"), { recursive: true });
+    commitFile(repo, "item/target.txt");
+    const target = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "-b", "side");
+    commitFile(repo, "side.txt");
+    const side = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "work");
+    commitFile(repo, "item/inside.txt");
+    // The merge's tree is the work line's: it leaves `side.txt` out, so git's default history walk follows the work line alone.
+    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "side");
+    git(repo, "rm", "--quiet", "-f", "side.txt");
+    git(repo, "commit", "--quiet", "-m", "merge side, dropping its file");
+    expect(await commitsOutside(repo, target, commitOf(repo, "HEAD"), null, "item")).toEqual([side]);
   });
 
   it("gives where a merge of the base after a cleared commit lapses its inspection, as the pull request check reads it: each path the head still changes whose content moved since the cleared commit and that a commit of the branch's own or a merge's resolution changed, naming the merge, or whose content on the base moved and the head does not hold, outside the folder given; then each path the base never moved whose change the head took back, and each path the base moved whose inspected change a commit of the branch's own or a merge's resolution took back to the base's content; none whose content git's own merge gave, none the head holds as the base holds it where the base moved it by git's own merge, and none the head holds as the base holds it by a commit of the branch's own where the cleared commit did not change the path; and each path that differs from the cleared commit where git names no fork", async () => {
