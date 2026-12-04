@@ -113,7 +113,7 @@ describe("the step under inspection-alone", () => {
   });
 
   it("refuses every step but a park and the judgment of a route left to it where the routing's Review row reads through the review chain, naming the routing, the row, the skeleton and the routes it holds", () => {
-    const says = `the routing ${DIRECTORY}/routing.md answers \`Review\` with \`through the review chain\`, and the work item's workflow runs the skeleton inspection-alone, which holds no route with that answer: it holds "Leave it to the orchestrator" until the orchestrator judges it, "Inspection only" and "Direct, left to your look", so change the route with "Route…"`;
+    const says = `the routing ${DIRECTORY}/routing.md answers \`Review\` with \`through the review chain\`, and the work item's workflow runs the skeleton inspection-alone, which holds no route with that answer: it holds "Leave it to the orchestrator" until the orchestrator judges it, "Inspection only" and "Direct, left to your look", so change the route with "Route…" to "Leave it to the orchestrator" or "Inspection only"`;
     expect(skeletonRefusesSays("inspection-alone", NOTHING)).toBe(says);
     for (const inspection of ["the inspector", "none"] as const) {
       for (const { name, standing } of RECORDS) {

@@ -14,6 +14,7 @@ import { INSPECTION_PAIR, OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } fro
 import type { StageName } from "../../shared/stage-models";
 import { ROUTING_FILE } from "../decision-record";
 import type { RouteRows } from "../routing-declaration";
+import { listed as namesListed } from "../stage-models";
 import type { Workflow } from "../workflow";
 import { JUDGED_ROWS } from "./routing";
 import { ChainStop, listedWords } from "./says";
@@ -41,9 +42,15 @@ function routesSaid(skeleton: SkeletonName): string {
   return listedWords(routes.map((route) => (route === "left" ? `"${left}" until the orchestrator judges it` : `"${JUDGED_LABEL[route]}"`)));
 }
 
-/** Why a skeleton refuses the step a routing's `Review` row owes, as a `ChainStop` says it: the routing by its path from the repository's top, the row and its answer, the skeleton and the routes it holds. */
+/** The routes of a skeleton a person picks in "Route…", by the words of `shared/protocol-route.ts#ROUTE_OPTIONS`, in double quotes: each route it holds but direct, since the direct route of that list is the person's own, with no records, and a judged direct is the orchestrator's alone. */
+function routesPicked(skeleton: SkeletonName): string {
+  const { routes } = SKELETONS[skeleton];
+  return namesListed(ROUTE_OPTIONS.filter(({ value }) => value !== "direct" && routes.includes(value)).map(({ label }) => `"${label}"`), "or");
+}
+
+/** Why a skeleton refuses the step a routing's `Review` row owes, as a `ChainStop` says it: the routing by its path from the repository's top, the row and its answer, the skeleton, the routes it holds and those of them a person picks in "Route…". */
 export function skeletonRefusesSays(skeleton: SkeletonName, standing: Pick<Standing, "directory" | "review">): string {
-  return `the routing ${standing.directory}/${ROUTING_FILE} answers \`Review\` with \`${standing.review}\`, and the work item's workflow runs the skeleton ${skeleton}, which holds no route with that answer: it holds ${routesSaid(skeleton)}, so change the route with "Route…"`;
+  return `the routing ${standing.directory}/${ROUTING_FILE} answers \`Review\` with \`${standing.review}\`, and the work item's workflow runs the skeleton ${skeleton}, which holds no route with that answer: it holds ${routesSaid(skeleton)}, so change the route with "Route…" to ${routesPicked(skeleton)}`;
 }
 
 /**
