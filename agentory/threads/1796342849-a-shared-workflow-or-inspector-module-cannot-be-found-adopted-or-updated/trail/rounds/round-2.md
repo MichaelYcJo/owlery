@@ -1,0 +1,80 @@
+# Review round 2: 1796342849-a-shared-workflow-or-inspector-module-cannot-be-found-adopted-or-updated
+
+```iadd
+target: 8347cc1f, fixes 97d6c65d..8347cc1f
+```
+
+The round's range holds three things. The first is the fix pass of round 1's five findings, `97d6c65d..cbada030`, read as `git diff 97d6c65d cbada030` with each commit its close blocks name. The second is the merge `3fecb41e` of `origin/release/v0.4.0` at `e06ab5cf`, which took #349, #768, #352 and #700 items 1 and 4. The round read its resolution with `git show --remerge-diff 3fecb41e`, as `skills/code-review/merge-round.md` has it, together with `trail/phases/merge-1.md`, and held this work item's diff against the merged tree. The third is the record `b2743a00` and the orchestrator's fold `8347cc1f` of the #349 row of `frame/plan.md` *Overlap with the release*. The round reviewed none of the text the merge brought in from the base.
+
+Carried from round 1, not re-established: where each subject stands (*Scope* items 1 to 5 in the modules the frame placed them in) and the coordinates of round 1's findings. Every verdict below was reached at `8347cc1f`. The round read `routing.md`, `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `gaps.md` and `changelog.md` whole at that commit. It found no sentence of them that the target contradicts where the sentence's reader would then act wrongly. The search behind that is the merge's reading below. The twelve `from` values of `## Rule changes` each stand once in their file at `8347cc1f`, and each section an `add` names stands there.
+
+## Findings
+
+None. The round opened no finding.
+
+## Confirmations
+
+```iadd
+confirms: round-1#1
+```
+What holds: the plan refuses where the checkout's commit holds an entry at the copy's folder or at a folder above it (`adoption.ts:125-137`, the walk up to `.`), or holds a path of the copy's file or folder as no plain file. That check now stands before the check of a copy, so a copy of this source with a link under its folder is refused too. A workflow's module goes through the same `heldAs`. The commit walks each path from the repository's top with `lstatSync` before it reads, writes, removes or changes the mode of it (`daemon-adoptions.ts:259-278`). The cleanup skips each made file, each replaced file and each made folder where a link has come to stand since (`daemon-adoptions.ts:314-321`). The round read the close's list of the class (the plan, the commit and the cleanup, each of read, write, removal and change of mode) against the unit. It found no path into the commit that misses the walk. `replaced` reads the file with `readFileSync` only after the walk at line 277. `mkdirSync` runs only after the walk has refused a link at each part that stands. A link at `agentory` itself is not listed by `ls-tree -r -- agentory/workflows agentory/inspectors`, so the plan cannot see it (`## Probes`). The commit's walk refuses it at its first part. On a filesystem that ignores case, a working-tree link at another case of a folder answers `lstatSync` at the name the commit writes, so the walk refuses it too. The fix adds guards and replaces no mechanism. The window between the walk and the write holds no `await`, and the hook case holds the window between the writes and the cleanup. The round's two probes stand as cases in `daemon-adoptions.test.ts`, and both passed in this round's run (`## Probes`). Read and executed.
+
+```iadd
+confirms: round-1#2
+```
+What holds: `SourceReads#contents` reads every plain file within the bound with one `git cat-file --batch` (`source-reads.ts:206`). The fetch passes its ids on git's input with `--stdin` (`source-reads.ts:186`). `SourceReads#git` closes git's input at once where no input is given (`source-reads.ts:241`). What a read keeps is refused at 64 MiB (`source-reads.ts:209`). The changelog's listing bullet states the bound. `--stdin` of `git fetch` is git 2.29's, older than the git 2.31 that `worktree-repository.ts:14` already states as a precondition of the daemon's reads.
+
+The survivor the close argues equivalent: the mutant that checks a file's end with `<=` where the code has `<` (`source-reads.ts:215`). The close's conclusion holds: the mutant hands on no defect. One of its grounds is not exact. It says that under the bound git's output is whole. But `SourceReads#git` settles `PRINTED_GRACE_MS` after git's `exit` (`source-reads.ts:287-289`). Where the daemon's event loop is held past that grace, the output can end short with code 0 and under 64 MiB. That is the one output where `after` can equal the output's length: the last file's bytes all stand and git's newline after them is missing. There the code refuses the read and the mutant returns that file's bytes whole, which are its bytes. So the mutant differs from the code only where both answers are right, and no case can pin the difference. Every other short output is refused by the code and by the mutant alike: a header cut short fails the pattern, a file cut short gives an `after` past the length, and a missing file finds no newline. The comment at `source-reads.ts:208` states the same inexact ground ("an output cut short never reaches the reading below"). The checks under it refuse every such output, so the comment misleads a later editor at most, and no step acts on it. Read.
+
+```iadd
+confirms: round-1#3
+```
+What holds: the close's widened command, `git grep -n -E '[^`]\$\{(path|name|module|address|text|commit|folder|link|inspectorFileOf\(module\)|fileOf\(kind, name\)|named\(differing\))\}[^`]' HEAD -- apps/desktop/src/daemon/adoption.ts apps/desktop/src/daemon/daemon-adoptions.ts apps/desktop/src/daemon/source-reads.ts apps/desktop/src/daemon/copy-source.ts`, prints only `adoption.ts:230` at `8347cc1f`, in `subjectOf`. That line is a commit's subject, as round 1 judged it. The sentences the fix pass added for findings 1 and 2 carry their backticks. `dialog.ts:65` draws a refusal through `codeNodes` only where the dialog's `Asking` sets `code`. The dialog of the records place sets none, as *Scope* item 18 leaves it. The dialog case that pins the drawn `code` element passed in this round's run. The command is a sample by wording, as round 1 said. Executed.
+
+```iadd
+confirms: round-1#4
+```
+What holds: `copy-source.ts#trimmed` (`copy-source.ts:38`) takes off each `/` and each `.git` at the path's end until neither stands there. Each pass shortens the path or stops, so the loop ends. The case in `copy-source.test.ts` holds `isStatedAddress` on what `addressOf` gives, and it passed in this round's run. Read and executed.
+
+```iadd
+confirms: round-1#5
+```
+What holds: the finding's first command prints "검수자 모듈" in each Korean document at `8347cc1f` (`docs/design.ko.md` once) and "검사 모듈" nowhere. The second prints lines 457, 481 and 541 of `docs/design.ko.md`, each "기록 자리의 대화 상자" or the screenshot section's list, and "Records place 대화" nowhere. `grep -c "공유 워크플로" docs/design.ko.md` prints 0. Executed.
+
+What matched: the merge's resolution of `inspector-repository.ts`. `repositoryModuleOf` reads a copy's `source` through `withoutSource` and then the form for the skeleton its caller names (`inspector-repository.ts:70`). The base's `repositoryModules` passes the workflow's skeleton, so a module a workflow names is read for that workflow's skeleton. Read.
+
+What matched: `adoption.ts#readOf` reads a module listed alone under `OWL_CHAIN_SKELETON` (`adoption.ts:104`). The choice changes nothing a person reads. `moduleForm` passes the skeleton only to `stageAt`, and `stageAt` uses it only in the refusal of `stage.role` (`workflow.ts:232`). Before the merge, that refusal named `rounds-then-inspection` for every module, which was this branch's one skeleton (`git show cbada030:apps/desktop/src/daemon/workflow.ts`, line 242). So a module listed alone is read and refused word for word as before the merge. That sentence is true of every skeleton, since `INSPECTION_PAIR` ends each of them. The listing reads a workflow under its own skeleton through `repositoryWorkflowOf` as before, so a source's workflow on `inspection-alone` lists its stages for that skeleton. A copy that names a skeleton the app lacks is listed with the loaders' sentence, which `adoption.test.ts` now pins in the base's words. The docstring above `readOf` states the choice. No case pins which skeleton a module alone is read under. Since the sentence is the same under each skeleton, the release ships no difference without one. The fold `8347cc1f` states this meeting in the #349 row and matches the code. Read.
+
+What matched: this work's adoption, listing and update against #768's module `checks`. The listing shows each check by `check.name` (`adoption.ts:106`). The fixtures of `adoption.test.ts` hold the broad gate's check as `checksForm` asks. The shot of the listing reads "Checks: broad gate". A module's checks name keys of the adopting repository's `agentory/config.json`, read when the gate runs (`gate-checks.ts:74`). The dialog does not name those keys. *Scope* item 16 of `frame/design.md` gives that to #768, and the fourth *Done when* line of #794 holds the dialog's naming of the keys. Read.
+
+What matched: this work against #352's list of accepted inspectors. A person can adopt a module that the repository's `Accepted inspectors` leaves out. The listing says nothing of the list, and the adoption's commit writes no `agentory/config.json`. After the merge, a work item whose workflow names that copy starts no stage until the base's list names it (`daemon-chain-run.ts:320-321`). The refusal's sentence names the module, the key and the file (`accepted-inspectors.ts#refusalSays`). So the person is told where the work item stops, not when they adopt. The frame decides this. *Scope* item 16 gives the list to #352. *What the daemon could do beyond the issue* names the dialog's line on the list as cheap once #352 merges and outside the scope. The run's judgment of 2026-12-04 in `frame/plan.md` filed it as #794, whose fourth *Done when* line reads "the adoption dialog says ... whether the repository's list of accepted inspectors holds it". The listing should say what #794 asks, and that is #794's work. Acceptance row 4's sentence "A work item whose routing names the copy runs it" is about choosing the workflow, and #352's list is a gate the frame leaves to #352. The #352 row of *Overlap with the release* names #352's check in the verdict block and not the chain's stop. Its order, "#352 or #351, in either order", still holds, so its reader does nothing wrong. Read; `gh issue view 794` executed.
+
+What matched: the list of views in both editions of `docs/design.md` (line 541) against `VIEWS` in `apps/desktop/test/screenshots.ts`. The three views of this work, `adoptions`, `adoptions-plan` and `adoptions-listed`, stand last in both and in the same order. Both editions keep the base's sentence and its records views before them. `screenshot-command.test.ts` counts 43 views in 6 appearances, 258 shots, the last `desk-light-adoptions-listed.png`, and passed in this round's run. The base's view `inspection-alone` stands in `VIEWS` and in neither edition's list. That omission is the merged-in text of #349, which this round does not review, and the resolution took the base's sentence as it stood. The orchestrator may file it for #349's line. Read.
+
+What matched: the merge's crafter's choice to retake no shot. The round opened the pair `night-watch-dark-adoptions-listed.png`, the committed shot and the crafter's new one under its scratch directory. The dialog draws the same parts, words, forms and positions. The differences are the source's folder name, its commit ids, and the window behind the dialog, whose inbox counts 18 in place of 17. The merge brought no change to `adoptions.ts`, `view/adoptions.ts` or `themes.css`. In `index.html` it changed two comments of `#view-chain` and no rule (`git diff cbada030 3fecb41e -- apps/desktop/src/renderer`). So the 15 pairs nobody opened differ in the same things alone. No row of `docs/design.md` is read from the window behind the dialog, so the committed shots still show what this work changed, and none is owed again. Read.
+
+What matched: the fold `8347cc1f` of the #349 row. Its sentence, that the two works meet where #349's `skeleton` argument reaches `inspector-repository.ts` and `adoption.ts#readOf`, is what the merge's resolution shows. The fold also leaves that row's order and grounds as they stood, and both hold. Read.
+
+One subject: `apps/desktop/src/daemon/daemon.ts` grew from 866 lines at the merge base with `origin/release/v0.4.0` to 875 with the adoptions subject's construction, its row in the handler table and the close's wait on `SourceReads`, which is the wiring of one more subject into the daemon's root, the subject the file holds.
+
+One subject: `apps/desktop/src/renderer/index.html` grew from 1,402 lines to 1,459 with the markup and the style of the new dialog, which is the window's page, the subject `scripts/file-sizes.mjs` lists it under among its exceptions.
+
+The suite is `unverified` as a whole in this round. The round ran the files `tests-reading.mjs` names for the paths of the fix pass and of the merge, and no broad gate. What comes due with nothing open: the orchestrator's runs on the real path and then its broad run, in the order `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* gives them, and the inspector's spawn after them.
+
+## Not judged
+
+| What | Location | Who answers |
+|---|---|---|
+| A read of a source on GitHub over `https://`, and the whole flow of adopt, newer version and update on a build of this branch | `frame/questions.md` Q1, `gaps.md` *Not verified* | the owner |
+| The 6 cases of `role-session.test.ts` and the case of `pane-session.test.ts`, which skip for want of a logged-in `claude` | `apps/desktop/test/role-session.test.ts`, `apps/desktop/test/pane-session.test.ts` | the owner |
+| `pnpm run typecheck` at `8347cc1f`. `trail/phases/merge-1.md` says it exited 0 before `3fecb41e` was committed, and the round did not run it, since contract rule 2 counts the typecheck in the broad gate | `apps/desktop` | the orchestrator, in the broad run |
+| The broad gate | the whole tree | the orchestrator |
+
+## Probes
+
+| Command | Result |
+|---|---|
+| `node scripts/file-sizes-notice.mjs --grew origin/release/v0.4.0`, at `8347cc1f` with `origin/release/v0.4.0` at `e06ab5cf` | exit 0; named `apps/desktop/src/daemon/daemon.ts` (875 lines, 866 at the merge base) and `apps/desktop/src/renderer/index.html` (1,459, 1,402 at the merge base) |
+| `node apps/desktop/scripts/tests-reading.mjs` over the 18 paths that `git diff --name-only 97d6c65d cbada030 -- apps docs` and `git show --remerge-diff --format= --name-only 3fecb41e` name | exit 0; named 127 test files |
+| In a repository made under the round's scratch directory with git 2.50.1, a commit holding `agentory` as a link and `a/inspectors` as a link, then `git ls-tree -r HEAD -- agentory/workflows agentory/inspectors` and `git ls-tree -r HEAD -- a/workflows a/inspectors` | The first printed nothing; the second printed the link `a/inspectors` (mode `120000`). So the plan sees a link at the kind's folder, and not one at `agentory` above it. |
+| `OWLERY_BACKGROUND=1 sh heavy.sh node scripts/test-in-electron.mjs` over those 127 files, in `apps/desktop` of the branch's worktree at `8347cc1f` | exit 0: 124 files passed and 3 skipped, 2,128 cases passed and 8 skipped. Among them `adoption.test.ts` 14, `copy-source.test.ts` 12, `inspector-repository.test.ts` 9, `source-reads.test.ts` 8, `daemon-adoptions.test.ts` 8, `adoptions-dialog.test.ts` 3 and `screenshot-command.test.ts` 8 cases passed. `screenshots.test.ts` skips outside the screenshot run, and `role-session.test.ts` and `pane-session.test.ts` skip without a real `claude` login. The run named eight files past their layer's budget, none of them this branch's: `chain-pull-request`, `chain-judgments`, `chain-inspection`, `pr-check-gate`, `chain-command-stages`, `chain-start`, `chain-gate` and `chain-workflow`. |

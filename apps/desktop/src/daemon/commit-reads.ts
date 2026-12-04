@@ -383,6 +383,21 @@ export async function pathsBetween(worktree: string, from: string, to: string, p
 }
 
 /**
+ * The commits of the branch's own after `from` up to `to`, the oldest first,
+ * that change a path outside the folder `folder`, from the worktree's top: a
+ * merge is none of them, and with `outside`, the commit the branch last
+ * shared with its base, the commits it holds are left out, as
+ * `pathsOfCommits` reads the branch's own commits. A commit whose changes lie
+ * in the folder alone is none of them. It throws git's words where a name
+ * names no commit.
+ */
+export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string): Promise<string[]> {
+  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.
+  const printed = await git(worktree, ["log", "--full-history", "--no-merges", "--reverse", "--format=%H", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
+  return printed.split("\n").filter((line) => line !== "");
+}
+
+/**
  * The newest commit on `to`'s own line after `from` that changes a path
  * other than those of `excluded`: the first commit `git log --first-parent`
  * prints for `from..to` with one excluding pathspec for each path, from the

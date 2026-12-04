@@ -26,10 +26,12 @@ import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
+import { workflowReader } from "../src/daemon/workflow-choice";
+import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
 import { until } from "./chain-run";
 import { TODAY, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
-import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
+import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough, writeAlone } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
@@ -63,8 +65,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))])).toMatchObject({ recorded: "round", round: 1, asks: [] });
 
     const gate = await on.said(["owed"]);
-    expect(gate).toEqual({ step: "gate", round: 1, head: head(on.repo) });
-    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, commit: gate.head });
+    expect(gate).toEqual({ step: "gate", round: 1, head: head(on.repo), check: "broad gate" });
+    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: gate.head });
     expect(read(join(on.repo, DIRECTORY, "trail/gate.md"))).toContain(`run: ${gate.head ?? ""} against ${on.main}`);
 
     const inspection = await on.said(["owed"]);
@@ -437,7 +439,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
 
     await refused(["round", on.answer("headed.md", roundRecord("# Review round 2: 1795388700-greet", given.target))], "Review round 1 failed: its record is headed `# Review round 2: 1795388700-greet`, and the round was given `# Review round 1: 1795388700-greet`.");
     await refused(["round", on.answer("none.md", "I found nothing.\n")], "Review round 1 failed: its answer holds no round record: no line of it reads `# Review round 1: 1795388700-greet`.");
-    await refused(["gate"], "The records owe review round 1, and `gate` records the broad gate. Ask `owed` for the step.");
+    await refused(["gate"], "The records owe review round 1, and `gate` records a check of the inspector module. Ask `owed` for the step.");
     await refused(["inspect", on.answer("early.md", runSection({ heading: "## Run 1", target: given.target })), "--inspected-by", "agent-inspector", "--model", "owl-large"], "The records owe review round 1, and `inspect` records the inspection. Ask `owed` for the step.");
     await refused(["fix-pass", "--by", "the session"], "The records owe review round 1, and `fix-pass` records a fix pass. Ask `owed` for the step.");
 
@@ -463,7 +465,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The broad gate failed: the command exited with code 3.\nthe suite is red\n" });
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
-    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: before });
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: before, check: "broad gate" });
   });
 
   it("gives the broad gate's command `OWLERY_GATE_NOTES`, a file that does not stand when it starts, in a folder of its own outside the worktree, refuses a run whose text there holds a line the reader refuses with the reader's sentence, commits the text directly above the run block once the reader takes it, and removes the file and its folder after each run (H3, S8)", async () => {
@@ -479,7 +481,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
 
     writeFileSync(join(on.folder, "note"), "The file `a.test.ts` failed in the whole run and passed alone.\n\n");
-    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, commit: before });
+    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: before });
     expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(`# Broad gate: ${basename(DIRECTORY)}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n\`\`\`iadd\nrun: ${before} against ${on.main}\n\`\`\`\n`);
     const files = read(join(on.folder, "files")).trim().split("\n");
     expect(files).toHaveLength(2);
@@ -670,14 +672,59 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await on.said(["start"]);
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n| Merge | the person |\n");
     const gate = await on.said(["owed"]);
-    expect(gate).toEqual({ step: "gate", round: 0, head: head(on.repo) });
-    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 0, commit: gate.head });
+    expect(gate).toEqual({ step: "gate", round: 0, head: head(on.repo), check: "broad gate" });
+    expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 0, check: "broad gate", commit: gate.head });
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection", round: 0, run: 1, commit: gate.head });
     expect(read(inspection.prompt)).toContain("\n- The round records: none, since the work item's route takes no review round\n");
     await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
+  });
+
+  it("runs a work item whose workflow names the skeleton `inspection-alone` in the order it owes: `models` prints its stages alone, `owed` hands the gate and then the inspection and never a round, `round` and `fix-pass` are refused as steps the records do not owe, the verdict's `workflow:` line names the workflow, and the window's reading of that workflow reads the head as cleared; a routing that names the review chain is then refused at `owed` with the skeleton's sentence and nothing written (acceptance rows 2, 4, 7 and 9); a workflow that does not read lapses it too", async () => {
+    const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' } });
+    writeAlone(on.repo);
+    commitAll(on.repo, "feat: run the workflow alone");
+    await on.said(["start"]);
+    const models = await on.said<{ stages: { stage: string }[] }>(["models"]);
+    expect(models.stages.map(({ stage }) => stage)).toEqual(["frame", "build", "inspection", "judgment"]);
+    const before = head(on.repo);
+    const refused = async (args: string[], says: string): Promise<void> => {
+      expect(await on.run(args), args.join(" ")).toEqual({ code: 1, out: "", err: `${says}\n` });
+      expect(head(on.repo), args.join(" ")).toBe(before);
+    };
+    const gate = await on.said(["owed"]);
+    expect(gate).toEqual({ step: "gate", round: 0, head: before, check: "broad gate" });
+    await refused(["round", on.answer("round-1.md", "# Review round 1: 1795388700-greet\n")], "The records owe the broad gate, and `round` records a review round. Ask `owed` for the step.");
+    await refused(["fix-pass", "--by", "the session"], "The records owe the broad gate, and `fix-pass` records a fix pass. Ask `owed` for the step.");
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", round: 0, run: 1, commit: gate.head, agent: "owlery:inspector" });
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(["Verdict: cleared", "built-by: the session", "inspected-by: agent-inspector", "model: owl-large", `rules: owlery ${VERSION}`, "workflow: alone", "inspector: owl-chain", "```"].join("\n"));
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head });
+    const item = { worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main };
+    expect(await workItemInspection(item, head(on.repo), workflowReader(BUNDLE))).toEqual({ state: "cleared", commit: gate.head, why: null });
+    expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "feat: run the workflow alone", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
+
+    // The person's route names the review chain: every step but a park is refused, and the window reads the cleared inspection as lapsed with the same sentence.
+    const routing = join(on.repo, DIRECTORY, "routing.md");
+    writeFileSync(routing, read(routing).replace("| Review | straight to the PR |", "| Review | through the review chain |"));
+    const routed = commitAll(on.repo, "chore: route the work through the review chain");
+    const says = skeletonRefusesSays("inspection-alone", { directory: DIRECTORY, review: "through the review chain" });
+    expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The chain stopped: ${says}.\n` });
+    expect(head(on.repo)).toBe(routed);
+    expect(status(on.repo)).toEqual([]);
+    expect(await workItemInspection(item, routed, workflowReader(BUNDLE))).toMatchObject({ state: "lapsed" });
+    expect((await workItemInspection(item, routed, workflowReader(BUNDLE)))?.why).toContain(says);
+    // The Owl Chain's reading, given no workflow, owes round 1 on the same records.
+    expect(await workItemInspection(item, routed)).toMatchObject({ state: "lapsed" });
+    // A workflow that does not read lapses the inspection with the choice's sentence.
+    writeFileSync(routing, read(routing).replace("| Review | through the review chain |", "| Review | straight to the PR |"));
+    write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(read(join(on.repo, "agentory/config.json"))) as object), Workflow: "gone" }));
+    const gone = commitAll(on.repo, "chore: name a workflow with no file");
+    expect((await workItemInspection(item, gone, workflowReader(BUNDLE)))?.why).toContain("The workflow gone that the key `Workflow` of agentory/config.json names has no file");
   });
 
   it("hands the judgment of a route left to the orchestrator to the orchestrator's subagent: `start` writes the block, `owed` prints the step `route` with its prompt and rules, `route` commits the judged routing, and `owed` then prints the gate; `route` refuses an answer that names none of the four routes and records that owe another step", async () => {
@@ -708,7 +755,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone." });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the orchestrator's judgment of the work item's route"]);
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain(`| Review | straight to the PR |`);
-    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo) });
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo), check: "broad gate" });
     expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The records owe the broad gate, and `route` records the orchestrator's judgment of the route. Ask `owed` for the step.\n" });
     expect(status(on.repo)).toEqual([]);
   });
@@ -724,6 +771,19 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const owed = await on.said(["owed"]);
     expect(owed).toMatchObject({ step: "route", agent: "owlery:orchestrator", model: "haiku", from: "workflow" });
     expect(read(owed.prompt)).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's; it has no range, so the batch asks your choice\n");
+  });
+
+  it("hands the judgment of a route left to the orchestrator, under the skeleton `inspection-alone`, a prompt that offers the inspection alone and direct, and `route` refuses an answer that names the whole Owl Chain, with nothing committed (acceptance row 5)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeAlone(on.repo);
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }));
+    commitAll(on.repo, "chore: declare the routing under the workflow alone");
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "route" });
+    expect(read(owed.prompt)).toContain("\nroute: <inspection or direct>\n");
+    const before = head(on.repo);
+    expect(await on.run(["route", on.answer("route.md", "```iadd\nroute: whole\ngrounds: One file's greeting changes.\n```\n")])).toMatchObject({ code: 1 });
+    expect(head(on.repo)).toBe(before);
   });
 
   it("writes, with the judgment `route` commits for a work item made from an issue, the route question of its batch, as the daemon's chain does, and `owed` then prints the park (scenario 3)", async () => {

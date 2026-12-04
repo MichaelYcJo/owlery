@@ -2,17 +2,21 @@
 // item's chain as a headless session of its role, with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
 // records are written, the listing a crafter's stage runs, and the stop of
-// the broad gate's step and the inspection's under an inspector module that
-// does not read or that the branch changed (`inspectorUnchanged`). The root
-// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// the gate's step and the inspection's under an inspector module that
+// does not read or that the branch changed (`inspectorUnchanged`), and the
+// stop of every step under a module the base's list of accepted inspectors
+// leaves out (`inspectorAccepted`). The root (`daemon.ts#Daemon`) builds it
+// once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`ChainStageUses`). The loop over the steps (`daemon-chain-run.ts`) and
-// the broad gate (`daemon-gate.ts`) call it.
+// the gate (`daemon-gate.ts`) call it.
 import { join } from "node:path";
 import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { RoleStage } from "../shared/protocol-roles";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
+import { skeletonOf } from "./chain/skeletons";
 import { ChainStop, ENV_HEAVY, StageStopped, envDecided, envEdits, runningSays, stageName, stoppedSays } from "./chain/says";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { type StageRefusals, leftStepsOf } from "./chain/answers";
@@ -30,13 +34,14 @@ import type { Held, RepositoryStore } from "./repositories";
 import { grantOf } from "./role-grants";
 import { routedModels } from "./stage-models";
 import { type Workflow, WorkflowRefusal } from "./workflow";
-import type { WorkflowReader } from "./workflow-choice";
+import { type WorkflowReader, inspectorChoiceAt } from "./workflow-choice";
 import { moduleChanged, moduleChangedSays } from "./inspector-repository";
+import { acceptedRefusal } from "./accepted-inspectors";
 import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
-import { ignoredEnvFiles, worktreeHead } from "./commit-reads";
+import { type BaseReads, ignoredEnvFiles, worktreeHead } from "./commit-reads";
 
 /** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
@@ -273,7 +278,26 @@ export class ChainStageSubject {
   }
 
   /**
-   * Stops the broad gate's step and the inspection's before the command or
+   * The skeleton of the workflow the work item at `directory` of the
+   * worktree runs at the commit `head`, the one its standing was read at
+   * (`chain/skeletons.ts#skeletonOf`), which the chain's run reads the step of
+   * at each step. A `directory` that is null holds no routing yet, and the
+   * key of the records root's `config.json` alone chooses the workflow
+   * (`workflow-choice.ts#workItemWorkflow`). A workflow that does not read throws a `StageStopped` with
+   * the refusal's sentence, as `launchReads` throws it, so no step is owed
+   * under a skeleton nobody chose.
+   */
+  async skeletonAt(worktree: string, directory: string | null, head: string): Promise<SkeletonName> {
+    try {
+      return skeletonOf(await this.workflowOf(worktree, directory, head));
+    } catch (error) {
+      if (error instanceof WorkflowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Stops the gate's step and the inspection's before the command or
    * the session starts, as the chain command's `gate`, `owed` and `inspect`
    * do (`chain-command-here.ts#inspectorHere`): it reads the work item's
    * workflow at `head`, the commit the step was read at, and throws a
@@ -298,9 +322,34 @@ export class ChainStageSubject {
   }
 
   /**
+   * Stops a step of the chain before any session or command starts, as the
+   * chain command's subcommands do (`chain-command-here.ts#acceptedHere`),
+   * where the list of accepted inspectors the base holds leaves out the
+   * work item's inspector module, or does not read
+   * (`accepted-inspectors.ts#acceptedRefusal`): it reads the list at the
+   * name git reads the base at, `base.reads`, and the module the work item's
+   * workflow names at `head`, the commit the step was read at
+   * (`workflow-choice.ts#inspectorChoiceAt`), asking git for the base's
+   * commit through `reads`, the step's reads at the head
+   * (`daemon-chain-start.ts#baseReads`), and throws a `StageStopped`
+   * with the refusal's sentence, or with the choice's where a list reads
+   * and the choice does not.
+   */
+  async inspectorAccepted(worktree: string, directory: string | null, head: string, base: ChainBase, reads: BaseReads): Promise<void> {
+    let refused: string | null;
+    try {
+      refused = await acceptedRefusal(worktree, base.reads, (name) => reads.commitNamed(name), async () => (await inspectorChoiceAt(worktree, directory, head)).inspector);
+    } catch (error) {
+      if (error instanceof WorkflowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+    if (refused !== null) throw new StageStopped(refused);
+  }
+
+  /**
    * What a crafter's stage runs the command of `Tests reading paths` with
    * (`build-stages.ts#Lists`): the command in the worktree, with the
-   * environment a broad gate's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
+   * environment a check's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
    * no turn on the machine. Nothing starts once the daemon has closed: the
    * stage then fails with the daemon's close. A close during the listing
    * ends it through the close's end of the commands it started

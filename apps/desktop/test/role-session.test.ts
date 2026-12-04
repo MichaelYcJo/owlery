@@ -722,8 +722,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     expect([headless.state, headless.error, headless.role]).toEqual(["finished", null, { role: "proofer", stage: "round" }]);
     // Only `agents/proofer.md` states this path.
     expect(headless.answer).toContain("trail/rounds/round-<n>.md");
-    // Only `skills/agent-contract/SKILL.md` states the retired numbers.
-    expect(headless.answer).toMatch(/8, 16,? and 20/);
+    // Only `skills/agent-contract/SKILL.md` holds the heading of rule 19.
+    expect(headless.answer).toContain("A change rewrites the text it amends in place, and writes nothing that goes stale");
     // The first line of `templates/records/sdd-round.md`, which no appended document holds.
     expect(headless.answer).toContain("# Review round <N>");
     expect(after).toEqual(before);

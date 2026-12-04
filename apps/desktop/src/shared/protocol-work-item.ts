@@ -6,6 +6,7 @@ import type { Chain, Inspection, Recorded, TakenWork } from "./protocol-chain";
 import type { Decision, LeftStep, Question, Unread } from "./protocol-decisions";
 import type { PullRequest, WorkItemIssue } from "./protocol-github";
 import type { WorkItemRoute } from "./protocol-route";
+import type { SkeletonName } from "./protocol-skeletons";
 
 /** One commit of a work item's branch. */
 export interface CommitInfo {
@@ -201,6 +202,8 @@ export interface WorkItem {
   reviewed?: string | null;
   /** Who plans and who builds the work item, as the routing at its branch's head says (`WorkItemRoles`), read with the route at each read of the branch and sent also while the person's change of the route waits for its commit and `route` is the stored answer. Null where the daemon read the head and found no routing there that declares the work item, and where git could not say. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent field as null, and a null field or a null row as a row that says nothing. The daemon stores none of it, and it is no change of the work item since a look. */
   roles?: WorkItemRoles | null;
+  /** The name of the skeleton of the workflow the work item runs at its branch's head (`protocol-skeletons.ts#SKELETON_NAMES`), read with the route at each read of the branch (`daemon/inspection-state.ts#routeAt`). Null where the head holds no routing that declares the work item, and where the choice of the workflow or the workflow file does not read. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent or null field as no skeleton, and draws the approval line as it drew it before a work item ran another skeleton. The daemon stores none of it. */
+  skeleton?: SkeletonName | null;
   /** The state its line shows, as the rule of a line's state gives it (`line-state.ts#lineState`). A daemon fills it on every work item of each `ready` and `inbox`, in both lists, and the look keeps it as the lists carried it. A work item another message carries may hold none, and so may one of a daemon of an earlier build and one that a look an earlier build wrote holds: a client reads an absent `state` by running the rule itself. */
   state?: LineState;
 }

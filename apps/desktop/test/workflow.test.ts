@@ -1,16 +1,17 @@
 // layer: logic
 // The Owl Chain as data: the role bundle's workflow file and inspector
 // module, which the daemon and the chain command read each stage's content
-// from, the loader's refusal of a file that does not hold to the skeleton or
-// to the form, and the build's step that names a stage's model in its agent's
-// definition. Each case that changes a file changes a copy of the bundle in a
-// temporary folder.
+// from, the stages of each skeleton a file names, the loader's refusal of a
+// file that does not hold to its skeleton or to the form, and the build's
+// step that names a stage's model in its agent's definition. Each case that
+// changes a file changes a copy of the bundle in a temporary folder.
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
-import { OWL_CHAIN, SKELETON, loadWorkflow, stageFor, withModel, writeDefinitionModels } from "../src/daemon/workflow";
+import { OWL_CHAIN_SKELETON as SKELETON } from "../src/shared/protocol-skeletons";
+import { OWL_CHAIN, checksForm, holdsStage, loadWorkflow, stageFor, withModel, writeDefinitionModels } from "../src/daemon/workflow";
 import { ownPath } from "./own-repository";
 
 const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
@@ -63,7 +64,7 @@ describe("the Owl Chain's workflow", () => {
     const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
       [(json) => ({ ...json, stages: { ...(json.stages as object), review: (json.stages as Record<string, unknown>).round } }), (b) => `The workflow file ${file(b)} is refused at \`stages.review\`: the skeleton ${SKELETON} holds no stage review.`],
       ...["frame", "build", "judgment"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => ({ ...json, stages: Object.fromEntries(Object.entries(json.stages as object).filter(([key]) => key !== kind)) }), (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: it is missing, and the skeleton ${SKELETON} holds the stage ${kind}.`]),
-      [(json) => ({ ...json, skeleton: "rounds-alone" }), (b) => `The workflow file ${file(b)} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is ${SKELETON}.`],
+      [(json) => ({ ...json, skeleton: "rounds-alone" }), (b) => `The workflow file ${file(b)} is refused at \`skeleton\`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.`],
       [(json) => ({ ...json, inspector: "another" }), (b) => `The workflow file ${file(b)} is refused at \`inspector\`: it names "another", and the one inspector module the Owl Chain's workflow names is ${OWL_CHAIN}, in ${MODULE}.`],
       [(json) => ({ ...json, workflow: "another" }), (b) => `The workflow file ${file(b)} is refused at \`workflow\`: it names "another", where the file is the workflow ${OWL_CHAIN}.`],
     ];
@@ -71,6 +72,35 @@ describe("the Owl Chain's workflow", () => {
       const bundle = bundleCopy();
       rewrite(bundle, WORKFLOW, change);
       expect(() => loadWorkflow(bundle)).toThrow(says(bundle));
+    }
+  });
+
+  it("reads a file whose skeleton is `inspection-alone` as the stages frame, build and judgment, run as the framer, the crafter and the orchestrator, and the inspection, with no stage of a round or a fix pass; and refuses under it a stage `round` or `fix-pass`, a missing frame, build or judgment, and a role other than the skeleton's, naming the file and the key (acceptance row 3)", () => {
+    const file = (bundle: string) => join(bundle, WORKFLOW);
+    const alone = (json: Record<string, unknown>): Record<string, unknown> => ({ ...json, skeleton: "inspection-alone", stages: Object.fromEntries(Object.entries(json.stages as object).filter(([kind]) => kind !== "round" && kind !== "fix-pass")) });
+    const bundle = bundleCopy();
+    rewrite(bundle, WORKFLOW, alone);
+    const workflow = loadWorkflow(bundle);
+    const owlChain = loadWorkflow(BUNDLE);
+    expect(workflow.skeleton).toBe("inspection-alone");
+    expect(ROLE_STAGES.filter((pair) => holdsStage(workflow, pair))).toEqual([
+      { role: "framer", stage: "frame" },
+      { role: "crafter", stage: "build" },
+      { role: "inspector", stage: "inspection" },
+      { role: "orchestrator", stage: "judgment" },
+    ]);
+    for (const pair of ROLE_STAGES.filter((each) => holdsStage(workflow, each))) expect(stageFor(workflow, pair), pair.stage).toEqual(stageFor(owlChain, pair));
+    expect(() => stageFor(workflow, { role: "proofer", stage: "round" })).toThrow(`The workflow ${OWL_CHAIN} runs the skeleton inspection-alone, which holds no stage round.`);
+    const owlStages = (JSON.parse(readFileSync(join(BUNDLE, WORKFLOW), "utf8")) as { stages: Record<string, unknown> }).stages;
+    const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
+      ...["round", "fix-pass"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => { const made = alone(json); return { ...made, stages: { ...(made.stages as object), [kind]: owlStages[kind] } }; }, (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: the skeleton inspection-alone holds no stage ${kind}.`]),
+      ...["frame", "build", "judgment"].map((kind): [(json: Record<string, unknown>) => unknown, (bundle: string) => string] => [(json) => { const made = alone(json); return { ...made, stages: Object.fromEntries(Object.entries(made.stages as object).filter(([key]) => key !== kind)) }; }, (b) => `The workflow file ${file(b)} is refused at \`stages.${kind}\`: it is missing, and the skeleton inspection-alone holds the stage ${kind}.`]),
+      [(json) => stage(alone(json), "judgment", { role: "proofer" }), (b) => `The workflow file ${file(b)} is refused at \`stages.judgment.role\`: it names "proofer", and the skeleton inspection-alone runs the stage judgment as the orchestrator.`],
+    ];
+    for (const [change, says] of cases) {
+      const refused = bundleCopy();
+      rewrite(refused, WORKFLOW, change);
+      expect(() => loadWorkflow(refused)).toThrow(says(refused));
     }
   });
 
@@ -104,12 +134,14 @@ describe("the Owl Chain's workflow", () => {
     }
   });
 
-  it("refuses an inspector module that does not hold to the form, naming the file and the key: another name, a check other than the repository's broad gate, a stage of another role, a record the bundle does not hold, and a module that does not stand", () => {
+  it("refuses an inspector module that does not hold to the form, naming the file and the key: another name, checks that do not hold to their form, a second check in the Owl Chain's module, a stage of another role, a record the bundle does not hold, and a module that does not stand (H1 of #768)", () => {
     const file = (bundle: string) => join(bundle, MODULE);
     const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
       [(json) => ({ ...json, inspector: "another" }), (b) => `The inspector module ${file(b)} is refused at \`inspector\`: it names "another", where the file is the module ${OWL_CHAIN}.`],
-      [(json) => ({ ...json, checks: [] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: this version runs one check before the inspection, the command the repository's config.json names under "Broad gate", so the list holds that check alone, as { "name": "broad gate", "command": { "config": "Broad gate" } }.`],
-      [(json) => ({ ...json, checks: [{ name: "lint", command: { config: "Lint" } }] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: this version runs one check before the inspection, the command the repository's config.json names under "Broad gate", so the list holds that check alone, as { "name": "broad gate", "command": { "config": "Broad gate" } }.`],
+      [(json) => ({ ...json, checks: [] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: it holds no list of one check or more, in the order they run.`],
+      [(json) => ({ ...json, checks: [{ name: "lint", command: { config: "lint" } }] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run the pull request check owes whatever the module names.`],
+      // A repository's own module may name more checks, and the Owl Chain's runs the broad gate alone.
+      [(json) => ({ ...json, checks: [{ name: "lint", command: { config: "lint" } }, { name: "broad gate", command: { config: "Broad gate" } }] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: the Owl Chain's module runs the broad gate alone, so the list holds { "name": "broad gate", "command": { "config": "Broad gate" } } and no other check.`],
       [(json) => ({ ...json, stage: { ...(json.stage as object), role: "proofer" } }), (b) => `The inspector module ${file(b)} is refused at \`stage.role\`: it names "proofer", and the skeleton ${SKELETON} runs the stage inspection as the inspector.`],
       [(json) => ({ ...json, stage: { ...(json.stage as object), model: null, extra: true } }), (b) => `The inspector module ${file(b)} is refused at \`stage.extra\`: it is no key of a stage.`],
       [(json) => ({ ...json, record: "templates/records/sdd-guarantee.md" }), (b) => `The inspector module ${file(b)} is refused at \`record\`: the bundle holds no file templates/records/sdd-guarantee.md.`],
@@ -124,6 +156,37 @@ describe("the Owl Chain's workflow", () => {
     const bundle = bundleCopy();
     rmSync(join(bundle, MODULE));
     expect(() => loadWorkflow(bundle)).toThrow(`The workflow file ${join(bundle, WORKFLOW)} is refused at \`inspector\`: it names "${OWL_CHAIN}", and the bundle holds no module ${MODULE}.`);
+  });
+
+  it("reads an inspector module's checks in their order, and refuses each that does not hold to the form at the key of its first defect, naming the file (H1 and acceptance row 5 of #768)", () => {
+    const at = { what: "inspector module", file: "agentory/inspectors/m.json", bundleDir: "" } as const;
+    const broad = { name: "broad gate", command: { config: "Broad gate" } };
+    const lint = { name: "lint", command: { config: "lint" } };
+    expect(checksForm(at, [lint, broad])).toEqual([lint, broad]);
+    expect(checksForm(at, [broad, { name: "type-check 2", command: { config: "types" } }])).toEqual([broad, { name: "type-check 2", command: { config: "types" } }]);
+    expect(checksForm(at, [broad])).toEqual([broad]);
+    const refusedAt = (key: string, reason: string): string => `The inspector module agentory/inspectors/m.json is refused at \`${key}\`: ${reason}.`;
+    const cases: [unknown, string][] = [
+      [{ name: "broad gate" }, refusedAt("checks", "it holds no list of one check or more, in the order they run")],
+      [[], refusedAt("checks", "it holds no list of one check or more, in the order they run")],
+      [["lint", broad], refusedAt("checks.0", "it holds no object")],
+      [[{ command: { config: "lint" } }, broad], refusedAt("checks.0.name", "it is missing")],
+      [[{ name: "lint" }, broad], refusedAt("checks.0.command", "it is missing")],
+      [[{ ...lint, run: "eslint ." }, broad], refusedAt("checks.0.run", "it is no key of a check")],
+      ...["Lint", "lint  fast", "lint-", "-lint", "lint_fast", "lint\nfast", "", 3].map((name): [unknown, string] => [[{ name, command: { config: "lint" } }, broad], refusedAt("checks.0.name", `it names ${JSON.stringify(name)}, and a check's name is lower-case letters and digits in parts joined by single spaces or single hyphens`)]),
+      [[lint, { name: "lint", command: { config: "lint fast" } }, broad], refusedAt("checks.1.name", 'another check of the list is named "lint", and each check\'s name is its own')],
+      [[{ name: "lint", command: "lint" }, broad], refusedAt("checks.0.command", "it holds no object")],
+      [[{ name: "lint", command: { config: "lint", run: "x" } }, broad], refusedAt("checks.0.command.run", "it is no key of a check's command")],
+      [[{ name: "lint", command: { config: 3 } }, broad], refusedAt("checks.0.command.config", "it names no key of config.json, as a text that is not empty")],
+      [[{ name: "lint", command: { config: " " } }, broad], refusedAt("checks.0.command.config", "it names no key of config.json, as a text that is not empty")],
+      [[lint, { name: "lint again", command: { config: "lint" } }, broad], refusedAt("checks.1.command.config", 'another check of the list runs "lint", and each check runs a command of its own')],
+      [[lint], refusedAt("checks", 'it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run the pull request check owes whatever the module names')],
+      [[lint, { name: "broad gate", command: { config: "test" } }], refusedAt("checks.1.command.config", 'it names "test", and the check "broad gate" runs the command config.json names under "Broad gate"')],
+      [[lint, { name: "suite", command: { config: "Broad gate" } }], refusedAt("checks.1.name", 'it names "suite", and the check that runs "Broad gate" is named "broad gate"')],
+      // A second broad gate is refused by the rule of one name, before the rule of one command.
+      [[broad, broad], refusedAt("checks.1.name", 'another check of the list is named "broad gate", and each check\'s name is its own')],
+    ];
+    for (const [value, says] of cases) expect(() => checksForm(at, value), JSON.stringify(value)).toThrow(says);
   });
 
   it("refuses a file it cannot read or that holds no JSON, naming the file", () => {

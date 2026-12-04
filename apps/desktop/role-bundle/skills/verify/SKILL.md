@@ -6,19 +6,15 @@ description: |
   tree state, and label every claim executed, read or unverified.
   Use when: about to say done, fixed, passes, or complete; before a commit;
   before handing work to the review chain.
-  NOT for: deciding whether the work is worth doing, or reviewing someone
-  else's diff (`code-review`).
 ---
 
 # The Inspection Test
 
-This file is the crafter's and the inspector's: the crafter opens it before it hands
-work back, and the inspector opens it for the conditions, the labels and the
-verdicts it audits against. The orchestrator reads it too. The broad gate is
-Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed
-on the audited commit's input* states.
-Each instruction below binds the party making a claim, whichever of the three
-it is.
+The build stage's rules file carries this file whole. Every other party
+opens the section its own text cites. The broad gate is Owlery's to run, as
+`agents/inspector.md` *Owlery holds that the gate passed on the audited
+commit's input* states. Each instruction below that names no actor binds the
+party making the claim.
 
 A completion claim is a mark, and a mark must be *earned*: **a check that
 cannot fail proves nothing, and evidence that outlives its tree state proves
@@ -123,10 +119,11 @@ folds it. The phase record names each line the phase added, changed or
 removed in a keep file, with its kind, and the round reads each against
 the reasons `frame/design.md` gives.
 
-An absence that cannot be demonstrated that way is `unverified` and reads "not
-found", which is a different sentence from "not there". Never promote one to
-a document: a policy or a rule built on a search nobody could repeat is the
-same defect as a `read` reported as passing, with a longer fuse.
+An absence that no search shown to find a known case has demonstrated is
+`unverified` and reads "not found", which is a different sentence from "not
+there". Never promote one to a document: a policy or a rule built on a
+search nobody could repeat is the same defect as a `read` reported as
+passing, and the defect shows later, when a reader acts on the document.
 
 #### A unit: a break by hand
 
@@ -169,13 +166,13 @@ Reporting a `read` as passing is the lie this whole skill exists to prevent.
 
 ## The hand-back's labels carry the claims, and the one inspection is the inspector's
 
-**The hand-back's labels carry the claims, and the one inspection over the whole
-project is the inspector's `inspection.md`.** An agent hands its claims back under
-condition 4's three labels, and a proofer's report says what its review looked
-at; neither is an inspection and neither ends in a block.
+An agent hands its claims back under condition 4's three labels, and a
+proofer's report says what its review looked at. Neither holds an
+inspection's verdict block: the inspector's `inspection.md` is the one
+record that holds one.
 
-Two properties tell the inspector's inspection apart from every other account of a
-run.
+Two properties tell the inspector's inspection apart from every other
+account of a run.
 
 - **Scope.** An agent's hand-back covers what that agent touched. The
   inspector's inspection covers a tree nobody is still editing, which is why the rule
@@ -188,12 +185,9 @@ run.
   its line reads `BROAD GATE PASSED` or `BROAD GATE FAILED` and judges
   nothing. So seeing the drawing means the last inspection was earned.
 
-**A bare "the inspection" is ambiguous the moment more than one exists, so every
-reference to an INSTANCE names whose**: the inspector's inspection, the proofer's
-round record. The concept and its formats stay bare: the Inspection Test, a
-counterfeit seal, AgenticSeal itself. The shape to watch for is a sentence that
-names one party and leaves the inspection anonymous: *the proofer's audit of the
-inspection* names an auditor and not what is audited.
+A text that names an instance of an inspection says whose it is, as "the
+inspector's inspection" does, by the rule `skills/writing-style/SKILL.md`
+*여럿이 가질 수 있는 것은 누구 것인지 밝힌다* states.
 
 ## Scope: cheap and often, broad and once
 
@@ -314,15 +308,13 @@ Scope decides how often the expensive command fires. It does nothing about
 what the command costs, and the narrow run is the one that multiplies: every
 slice, every round.
 
-Measure before accepting it. The suspect is usually wrong, and the fast path
-is often already in the project: a parallel runner installed and unused, its
-recipe written in a comment. A recipe in a comment is not a recipe. Nobody
-runs it, and an agent least of all.
-
-So before paying a check's cost repeatedly, spend a minute on where the time
-goes, and look for the fast path the project already has: a runner in the
-lockfile, a target in the Makefile that is not the default, a line in a README
-or a comment. Repairing one is cheaper than paying its absence once per round.
+So before paying a check's cost at every slice and round, measure where the
+time goes, since the part that looks slow is often not the part that is, and
+look for a faster path the project already has: a parallel runner in the
+lockfile, installed and unused, a target in the Makefile that is not the
+default, or a recipe in a README line or a comment. A recipe in a comment is
+not a recipe: nobody runs it, and an agent least of all. Repairing one is
+cheaper than paying its absence once per round.
 
 **Capture once, filter locally.** A command re-run to see its output a
 different way returns nothing the first run did not already have. Redirect to a file
@@ -334,10 +326,11 @@ uv run pytest <scope> > "$out" 2>&1; tail -8 "$out"
 grep '^FAILED' "$out"                # same run, second question
 ```
 
-The tell is a second invocation whose only difference is after the pipe.
-The file is under the scratchpad and carries the work item id, never a name
-every session on the machine would also pick: agents of one session share
-one scratchpad, so a generic name is overwritten by a sibling work item's run.
+The sign of a repeat is a second call that differs from the first only
+after the pipe. The file is under the scratchpad and carries the work item
+id, never a name every session on the machine would also pick: agents of
+one session share one scratchpad, so a generic name is overwritten by a
+sibling work item's run.
 
 ## Counterfeits (stop on sight)
 

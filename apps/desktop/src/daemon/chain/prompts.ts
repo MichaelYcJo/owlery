@@ -15,6 +15,7 @@ import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, ROUTING
 import { listed, listedWords } from "./says";
 import type { MergeAfter } from "../round-commits";
 import type { WorkflowChanged } from "../workflow-choice";
+import type { CheckChange } from "../gate-checks";
 import type { FindingChain } from "./finding-chains";
 import type { Recurrence } from "./recurrences";
 import type { Carried, Reversal, Settlement } from "./step";
@@ -204,8 +205,58 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
 /** The role and the stage the inspector is launched as. */
 export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 
+/** What opens the inspection prompt's line of the gate's record that holds text the newest run of a check of the inspector module wrote above that run's block, which the line ends by naming the paragraph of the definition that reads it. */
+export const NOTES_ABOVE_LINE = "The gate's record holds text that the newest run of a check of the work item's inspector module wrote above that run's block, the sentence of an earlier run or the notes the run's command left. Read it by the paragraph of your definition that opens";
+
+/** What opens the inspection prompt's line of the findings of the last round record closed `fixed` by a fix of the work item's records alone, which no round read and no confirmation is owed. */
+export const RECORDS_ONLY_LINE = "Findings of the last round record closed `fixed` by a fix that changed the work item's records alone, which no round read:";
+
+/** What opens the inspection prompt's line of the commits no round read: those after the last round record's target that change a path outside the work item's directory. The definition has the inspector read each that no `fixed` close names. */
+export const UNREAD_LINE = "Commits after the last round record's target that change a path outside the work item's directory, which no round read:";
+
 /** What opens the inspection prompt's line of the findings owed a confirmation, which the line then names, each between backticks. */
 export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place of a verifying round, the commits after the last round being small by the count of `Small change`:";
+
+/** The bold lead of the paragraph of the inspector's definition that reads a note above a run block of the gate's record, which the prompt names where the newest run of a check of the inspector module wrote such text. `test/role-bundle-review.test.ts` holds it to the definition in the tree. */
+export const NOTE_RULE_LEAD = "**A note above a run block of `trail/gate.md` is read against the diff.**";
+
+/**
+ * The lines of the inspection's prompt that name the checks of the work
+ * item's inspector module beyond the broad gate, each by its name with the
+ * commit its newest passed run names where that commit is not the target.
+ * That commit is before the target, or after it where the module orders the
+ * broad gate before the check: the check then ran on a commit the closing
+ * records alone follow the target by, and `after` says so. None where the
+ * module names the broad gate alone, which the lines of the gate's record
+ * name.
+ */
+function checkLines(checks: readonly { name: string; commit: string | null; after?: boolean }[]): string[] {
+  return checks.map(({ name, commit, after }) => {
+    const head = `- The check \`${name}\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: ${name}\``;
+    if (commit === null) return head;
+    return after === true
+      ? `${head}: its newest run passed on \`${commit}\`, a commit after your target that differs from it in the work item's closing records alone`
+      : `${head}: its newest run passed on \`${commit}\`, a commit before your target, and no path of its input differs between that commit and your target`;
+  });
+}
+
+/**
+ * The lines of the inspection's prompt that name each value of `config.json`,
+ * at `config`, a check of the inspector module runs or reads that the branch
+ * changed (`gate-checks.ts#checkChanges`): the check, the key and both
+ * values, `absent` where a commit's file lacks the key. None where nothing
+ * changed, so an inspection under the Owl Chain's module whose branch changed
+ * no such value reads as it always has.
+ */
+function checkChangeLines(changes: readonly CheckChange[], config: string): string[] {
+  if (changes.length === 0) return [];
+  const value = (said: string | null): string => (said === null ? "absent" : `\`${said}\``);
+  return [
+    `The branch changed these values of \`${config}\` that a check of the work item's inspector module runs or reads, since the commit it last shared with its base. A check runs the command the branch's own \`config.json\` holds, so a branch can weaken its own checks with such a change: read each as a claim to check:`,
+    ...changes.map(({ check, key, before, after }) => `- The check \`${check}\`, ${key}: ${value(before)} at that commit, ${value(after)} at your target`),
+    "",
+  ];
+}
 
 /**
  * The inspection's prompt: the inspector's run, the work item's worktree, the work
@@ -238,6 +289,13 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * gate's record, and says that no path of the gate's input differs between
  * it and the target.
  *
+ * `checks` names each check of the work item's inspector module beyond the
+ * broad gate, with the commit its newest run passed on where that is not the
+ * inspected commit and null where it is, `after` true where that commit
+ * follows the inspected one, and `checkChanges` each value of
+ * `config.json` a check runs or reads that the branch changed since the
+ * commit it last shared with its base (`checkLines`, `checkChangeLines`).
+ *
  * `owed` names the findings of the last round record whose close the
  * inspection confirms in place of a verifying round
  * (`step.ts#confirmationsOwed`), as `round-<N>#<n>`. Where it names any, the
@@ -247,6 +305,21 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * does not confirm is named in a `withheld` reason. Where it names none,
  * the block holds the target line and the `Verdict:` line alone.
  *
+ * Three lines stand only where their condition holds. `notes` is true where
+ * the gate's record the head holds has text the newest run of a check of
+ * the work item's inspector module wrote above that run's block, its heading
+ * aside (`inspection-records.ts#holdsNotes`): text above an older block of
+ * its check gives no line, and the line names the paragraph
+ * of the inspector's definition that opens `NOTE_RULE_LEAD`. `lastRound` is
+ * given where a round record stands: its target commit, the findings of that
+ * record closed `fixed` by a fix of the work item's records alone
+ * (`standing.ts#recordsOnlyFixes`), as `round-<N>#<n>`, and the commits of
+ * the branch's own after that target that change a path outside the work
+ * item's directory, merges aside
+ * (`stage-records.ts#roundsUnread`), a commit a close names among them. A line names each of the last two
+ * lists where it holds one, with the target. Absent or null, and for a list
+ * that is empty, no such line stands.
+ *
  * `carried` is given where the daemon's chain passed the ceiling of rulings
  * (`step.ts#inspectionBefore`): the prompt then says that the verdict is
  * `Verdict: cleared` or `Verdict: withheld reason: <reason>` alone and that
@@ -255,8 +328,9 @@ export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null }): StagePrompt {
   const owed = given.owed ?? [];
+  const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const since = given.earlier === null ? "since it left its base" : `since the commit run ${String(given.earlier.run)} cleared`;
@@ -270,6 +344,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     given.rounds.length === 0 ? "- The round records: none, since the work item's route takes no review round" : `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
     `- The broad gate's record: \`${given.directory}/trail/gate.md\``,
     ...(given.gate === null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
+    ...checkLines(given.checks ?? []),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(given.frame ? [`- The frame: \`${given.directory}/frame/\``] : []),
     ...(given.phases ? [`- The phase records: \`${given.directory}/trail/phases/\``] : []),
@@ -277,6 +352,9 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     given.issue ? `- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${given.directory}/${ISSUE_FILE}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     ...(given.earlier === null ? [] : [`- The inspection this run follows: run ${String(given.earlier.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${given.earlier.commit}\`, and a commit after it lapsed that inspection`]),
     ...(owed.length === 0 ? [] : [`- ${CONFIRMS_OWED_LINE} ${owed.map((name) => `\`${name}\``).join(", ")}`]),
+    ...(given.notes === true ? [`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`] : []),
+    ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
+    ...(last === null || last.unread.length === 0 ? [] : [`- ${UNREAD_LINE} ${last.unread.map((commit) => `\`${commit}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
     "",
     owed.length === 0
       ? `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`
@@ -287,6 +365,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...given.paths.map((path) => `- \`${path}\``),
     "",
     ...workflowChangedLines(given.changed ?? null),
+    ...checkChangeLines(given.checkChanges ?? [], config),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }

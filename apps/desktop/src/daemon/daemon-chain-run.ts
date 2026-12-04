@@ -21,7 +21,9 @@ import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, StageStopped, chainStopped
 import { followUpSettled, followUpStep, followUpsOf, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { unconvergedGrounds } from "./chain/finding-chains";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
-import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, inspectionBefore, passedBefore, stepOwed } from "./chain/step";
+import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, inspectionBefore, passedBefore } from "./chain/step";
+import { skeletonOf, stepUnder } from "./chain/skeletons";
+import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
@@ -84,7 +86,9 @@ export interface ChainRunUses {
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
   runStage: ChainStageSubject["runStage"];
   launchReads: ChainStageSubject["launchReads"];
+  skeletonAt: ChainStageSubject["skeletonAt"];
   inspectorUnchanged: ChainStageSubject["inspectorUnchanged"];
+  inspectorAccepted: ChainStageSubject["inspectorAccepted"];
   chainCommit: ChainStageSubject["chainCommit"];
   placeOf: ChainStageSubject["placeOf"];
   turnOf: ChainStageSubject["turnOf"];
@@ -114,7 +118,9 @@ export class ChainRunSubject {
   private readonly commitBounds: ChainRunUses["commitBounds"];
   private readonly runStage: ChainRunUses["runStage"];
   private readonly launchReads: ChainRunUses["launchReads"];
+  private readonly skeletonAt: ChainRunUses["skeletonAt"];
   private readonly inspectorUnchanged: ChainRunUses["inspectorUnchanged"];
+  private readonly inspectorAccepted: ChainRunUses["inspectorAccepted"];
   private readonly chainCommit: ChainRunUses["chainCommit"];
   private readonly placeOf: ChainRunUses["placeOf"];
   private readonly turnOf: ChainRunUses["turnOf"];
@@ -142,7 +148,9 @@ export class ChainRunSubject {
     this.commitBounds = uses.commitBounds;
     this.runStage = uses.runStage;
     this.launchReads = uses.launchReads;
+    this.skeletonAt = uses.skeletonAt;
     this.inspectorUnchanged = uses.inspectorUnchanged;
+    this.inspectorAccepted = uses.inspectorAccepted;
     this.chainCommit = uses.chainCommit;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
@@ -176,8 +184,9 @@ export class ChainRunSubject {
    * Runs a work item's chain from where its records stand until it rests:
    * at the top of each turn it commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
-   * then, before each stage, it reads the step the records owe
-   * (`chain/step.ts#stepOwed`) and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`) and the inspection
+   * then, before each stage, it reads the step the records owe under the
+   * skeleton of the work item's workflow at that head
+   * (`chain/skeletons.ts#stepUnder`), whose refusal stops the chain, and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`) and the inspection
    * (`runInspection`) among them. It rests `parked` where the records hold an
    * open question, and `rested` where they owe no stage: the step `cleared`,
    * and the step `reviewed`, where the rounds hold and the route takes no
@@ -299,13 +308,17 @@ export class ChainRunSubject {
         const directory = await this.chainDirectory(held);
         const head = stands !== null && declared ? stands.head : await worktreeHead(worktree);
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
-        const base = await this.chainBase(held.item, directory, head, baseReads(held.item, stands));
+        const reads = baseReads(held.item, stands);
+        const base = await this.chainBase(held.item, directory, head, reads);
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
-        const step = stepOwed(standing);
+        // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
+        const step = stepUnder(await this.skeletonAt(worktree, directory, head), standing);
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
         // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
+        // No step starts under an inspector module the base's list of accepted inspectors leaves out, or under a list that does not read; the rests `reviewed`, `framed` and `unplanned` start nothing, and `cleared` is stopped even where it opens no pull request (acceptance row 10 of #352).
+        if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await this.inspectorAccepted(worktree, directory, standing.head, base, reads);
         if (step.is === "route") {
           const judged = await this.runRoute(held, directory, standing, base);
           // The route question the judgment's commit wrote parks the work item until the person answers it with its request.
@@ -345,7 +358,7 @@ export class ChainRunSubject {
         else if (step.is === "gate") {
           // No gate runs under an inspector module that does not read or that the branch changed.
           await this.inspectorUnchanged(worktree, directory, standing.head, base);
-          await this.runGate(held, directory, standing, step.round, base);
+          await this.runGate(held, directory, standing, step.round, base, step.check);
         }
         else if (step.is === "inspection") {
           const stops = await this.runInspection(held, directory, standing, step, base);
@@ -394,12 +407,14 @@ export class ChainRunSubject {
     }
   }
 
-  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stages-before-build.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form, in a Claude Code pane or in the work item's view where the work item stores one. The direct route never reaches here (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`). */
-  private chainDirectory({ item }: Held): Promise<string> {
+  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stages-before-build.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form, in a Claude Code pane or in the work item's view where the work item stores one, and otherwise the route the work item's skeleton writes where nobody chose one. The direct route never reaches here (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`). */
+  private async chainDirectory({ item }: Held): Promise<string> {
     const { worktree } = item;
     const stored = item.route;
     const answer: RouteAnswer | null = stored === null || stored.route === "direct" || stored.destination === null ? null : { route: stored.route, destination: stored.destination, answered: dayOf(stored.answeredAt), ...(stored.in === "pane" ? { in: stored.in } : {}) };
-    return declaredDirectory(worktree, chainBranch(item), (this.options.now ?? Date.now)(), (act) => this.word.inWorktree(worktree, act), null, this.commitBounds(), answer);
+    // A routing written where nobody chose a route holds the route of the work item's skeleton, read from the key of the records root's `config.json` before any routing stands.
+    const skeleton = answer === null && workItemDirectories(worktree, chainBranch(item)).length === 0 ? await this.skeletonAt(worktree, null, await worktreeHead(worktree)) : OWL_CHAIN_SKELETON;
+    return declaredDirectory(worktree, chainBranch(item), (this.options.now ?? Date.now)(), (act) => this.word.inWorktree(worktree, act), null, this.commitBounds(), answer, new Map(), null, skeleton);
   }
 
   /**
@@ -431,7 +446,8 @@ export class ChainRunSubject {
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
     const prompt = await frameStage(place, standing, await this.framesBeside(item, repository.folder), item.title);
-    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item)));
+    const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
+    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
   }
 
   /**
@@ -559,11 +575,11 @@ export class ChainRunSubject {
     const { item, repository } = held;
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
     const { workflow } = await this.launchReads(item.worktree, directory, ORCHESTRATOR.stage);
-    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow));
+    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow), skeletonOf(workflow));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
       // The stages the prompt listed, with their ranges, decide what each choice comes to, whatever the person changed in Settings since.
-      const judged = routeJudgmentOf(answer, prompt.open);
-      const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
+      const judged = routeJudgmentOf(answer, skeletonOf(workflow), prompt.open);
+      const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, skeletonOf(workflow), judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
       return { route: judged.route, asked };
     });
   }
@@ -728,7 +744,8 @@ export class ChainRunSubject {
   private async runReframe({ item }: Held, directory: string, standing: Standing, fold: Fold): Promise<void> {
     const place = this.placeOf(item, directory);
     const prompt = await reframeStage(place, standing, fold);
-    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), fold.round));
+    const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
+    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), fold.round, skeleton));
   }
 
   /**
@@ -790,8 +807,9 @@ export class ChainRunSubject {
    * whose prompt names its run, the `target:`
    * line its verdict carries, `<inspected commit> against <base>`
    * (`chain/step.ts#Standing.inspected`), the records
-   * to read, and the paths the branch changed with their diff
-   * (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
+   * to read, what no round read and the gate's notes where each stands
+   * (`stage-records.ts#inspectionStage`), and the paths the branch changed
+   * with their diff (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
    * block clears, where it clears and is an ancestor of the inspected commit,
    * which a later commit lapsed, and otherwise since the branch left its base.
    * Its answer is its run's section of the inspection. The daemon takes the

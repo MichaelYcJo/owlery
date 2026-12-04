@@ -305,15 +305,15 @@ gives it: the `file:`, `section:` and `from:` of an operation of
 *Verified by* cell. That set is closed, and reading it whole is rule
 12's second method, so none of it is handed on as a sample. Then find the
 other places across the tree that state each rule your range reworded or
-removed, by `git grep` on its words
-and by its `check:` target, and correct each or say in the hand-back why it
+removed, by `git grep` on each name and word the rule carries, as contract
+rule 19 states, and by its `check:` target, and correct each or say in the hand-back why it
 stands; that list is a sample, and the hand-back calls it one and says
 where the part it did not reach stands. In a fix pass, a finding that
 corrects a fact, a statement of which things hold something, is corrected
 at every place that states that fact, and not at its `location:` lines
 alone. Find those places two ways: by the whole read above, which is a
-closed set, and by `git grep` on the fact's words across the tree, which
-is a sample and is called one. In a fix pass, a place in a line of the
+closed set, and by `git grep` across the tree on each name and word the fact
+carries, as contract rule 19 states, which is a sample and is called one. In a fix pass, a place in a line of the
 frame is corrected too, since your *Job* gives you that line. In a fix
 pass, each item this rule has you write as a departure or name in the
 hand-back goes instead into the `answer:` of the close block of the

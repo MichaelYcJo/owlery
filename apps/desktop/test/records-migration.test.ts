@@ -207,7 +207,7 @@ describe("the move of the records from the earlier form", () => {
     expect(text("agentory/threads/1-x/trail/rounds/round-1.md")).toBe(ROUND.replace(`${F}seal`, `${F}iadd`));
     expect(text(WORKFLOW)).toBe(workflowText(VERSION));
     // Owlery's readers read every record the move wrote.
-    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "make check", olderCheck: null });
+    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "make check", olderCheck: null, inspectors: { is: "unset" } });
     expect(earlierRootOf(repo)).toBeNull();
     const inspection = readInspection(text("agentory/threads/1-x/inspection.md"));
     expect(inspection.refusals).toEqual([]);

@@ -652,3 +652,92 @@ def gate_input(text, item):
             "pathspecs, each a text that is not white space alone"
         )
     return list(listed), None
+
+
+# -- Accepted inspectors ------------------------------------------------------
+#
+# The inspector modules a repository accepts: a list of module names, each
+# matched whole by the grammar of a module's name. The pull request check
+# reads it as the work item's base holds it, and Owlery's chain reads the same
+# list through a reader of its own in the daemon, held to this one by the same
+# inputs in the cases of both (`apps/desktop/test/accepted-inspectors-cases.ts`).
+
+ACCEPTED_KEY = "Accepted inspectors"
+MODULE_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def accepted_inspectors(text):
+    """`(names, unread)` for the inspector modules TEXT, a records root's
+    `config.json`, accepts under `Accepted inspectors`.
+
+      (None, None)    TEXT is None, or the object holds no such key: no list
+                      stands, and every module is accepted
+      (names, None)   the key's array, as a tuple of names in its order, a
+                      name written twice kept once; `()` for an empty array,
+                      which accepts no module
+      (None, unread)  TEXT is no JSON object, the key is written twice, its
+                      value is no array, a member is no string, or a member
+                      is no module's name; UNREAD says which, and names the
+                      key
+
+    **A list that does not read is refused, never read as absent**: one
+    wrong character would otherwise accept every module the repository
+    meant to refuse. Where a list holds more than one defect, UNREAD names
+    the first in the order above, members read in their order. A byte order
+    mark an editor wrote reads, as it does in `config.json`.
+
+    TEXT is read as the daemon's `JSON.parse` reads it: `NaN`, `Infinity`
+    and `-Infinity`, which Python's reader takes and JSON does not, do not
+    parse, and an integer of more digits than Python turns into an `int`
+    parses as a number."""
+    if text is None:
+        return None, None
+    constants = []
+    why = None
+    try:
+        parsed = json.loads(
+            text.removeprefix(BOM),
+            object_pairs_hook=Members,
+            parse_constant=constants.append,
+            parse_int=float,
+        )
+    except ValueError as exc:
+        why = str(exc)
+    else:
+        if constants:
+            why = f"{constants[0]} is no JSON value"
+    if why is not None:
+        return None, f"`{CONFIG}` does not parse as JSON ({why}), so `{ACCEPTED_KEY}` cannot be read"
+    if not isinstance(parsed, Members):
+        return None, (
+            f"`{CONFIG}` holds a JSON {json_type(parsed)} where the config is one "
+            f"object of keys, so `{ACCEPTED_KEY}` cannot be read"
+        )
+    found = [value for key, value in parsed if key == ACCEPTED_KEY]
+    if not found:
+        return None, None
+    if len(found) > 1:
+        return None, doubled_row(ACCEPTED_KEY, len(found))
+    listed = found[0]
+    # `Members` is a list too, and an object is no array of names.
+    if isinstance(listed, Members) or not isinstance(listed, list):
+        return None, (
+            f"`{ACCEPTED_KEY}` holds a JSON {json_type(listed)}, and its value "
+            "is an array of module names"
+        )
+    names = []
+    for member in listed:
+        if not isinstance(member, str):
+            return None, (
+                f"`{ACCEPTED_KEY}` holds a JSON {json_type(member)} among its "
+                "members, and each member is a module's name"
+            )
+        if not MODULE_NAME.fullmatch(member):
+            return None, (
+                f"`{ACCEPTED_KEY}` holds {json.dumps(member)}, which is no "
+                "module's name: a name is lowercase letters and digits, in "
+                "parts joined by `-`"
+            )
+        if member not in names:
+            names.append(member)
+    return tuple(names), None

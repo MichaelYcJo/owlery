@@ -295,7 +295,7 @@ export class RepositoriesSubject {
 
   /** A repository as a client is sent it: without its work items, which name it by its id, and with the name a person reads. */
   repositoryOf({ id, folder, name, icon, defaultBase, hidden, groups, accountId, personMerges }: StoredRepository): Repository {
-    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges] };
+    return { id, folder, name: name ?? basename(folder), customName: name, icon, defaultBase, hidden, groups: groups.map((group) => ({ ...group })), records: this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null }, chain: this.repositoryChains.get(id) ?? { owl: false }, accountId, personMerges: personMerges === null ? null : [...personMerges] };
   }
 
   /** The patterns of the branches the person merges in the repository of a top-level folder: the ones its settings hold, and `PERSON_MERGES_DEFAULT` where the store keeps no such repository or its settings hold none. */
@@ -337,8 +337,9 @@ export class RepositoriesSubject {
   /**
    * Reads what a repository's main checkout holds of the records place, from
    * its working tree, with the root in the earlier form where it holds one
-   * and no records root (`records-migration.ts#earlierRootOf`), and whether
-   * the checkout is on the owl chain. The older check is read against the
+   * and no records root (`records-migration.ts#earlierRootOf`), the list of
+   * accepted inspectors its `config.json` holds, and whether the checkout is
+   * on the owl chain. The older check is read against the
    * daemon's own version. It answers whether any of it is another than was
    * last read.
    */
@@ -346,12 +347,12 @@ export class RepositoriesSubject {
     const { id, folder } = repository;
     const place = readRecordsPlace(folder, this.options.version);
     const read = { ...place, earlier: place.root === null ? earlierRootOf(folder) : null };
-    const known = this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null };
+    const known = this.records.get(id) ?? { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null };
     this.records.set(id, read);
     const chain = { owl: onOwlChain(folder) };
     const chained = this.repositoryChains.get(id) ?? { owl: false };
     this.repositoryChains.set(id, chain);
-    return read.root !== known.root || read.check !== known.check || read.broadGate !== known.broadGate || read.olderCheck !== known.olderCheck || read.earlier !== (known.earlier ?? null) || chain.owl !== chained.owl;
+    return read.root !== known.root || read.check !== known.check || read.broadGate !== known.broadGate || read.olderCheck !== known.olderCheck || read.earlier !== (known.earlier ?? null) || JSON.stringify(read.inspectors) !== JSON.stringify(known.inspectors ?? null) || chain.owl !== chained.owl;
   }
 
   /**

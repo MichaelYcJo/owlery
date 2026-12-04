@@ -13,7 +13,8 @@ import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { type Held, heldAt, owlChainHeldSays, repositoryWorkflowOf as workflowOf, workflowFileOf } from "../src/daemon/workflow-repository";
 import { repositoryModules } from "../src/daemon/inspector-repository";
-import { OWL_CHAIN, SKELETON, type Workflow, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
+import { OWL_CHAIN_SKELETON as SKELETON } from "../src/shared/protocol-skeletons";
+import { OWL_CHAIN, type Workflow, WorkflowRefusal, loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { BUNDLE } from "./chain-command-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { temporaryRepository } from "./repositories";
@@ -137,7 +138,7 @@ describe("a repository's own workflow", () => {
       [committed(stage(mine(), "round", { modle: "opus" })), refusedAt("stages.round.modle", "it is no key of a stage")],
       [committed(without(mine(), "inspector")), refusedAt("inspector", "it is missing")],
       [committed(top({ workflow: "other" })), refusedAt("workflow", 'it names "other", where the file is the workflow mine')],
-      [committed(top({ skeleton: "rounds-alone" })), refusedAt("skeleton", `it names "rounds-alone", and the one skeleton of this version is ${SKELETON}`)],
+      [committed(top({ skeleton: "rounds-alone" })), refusedAt("skeleton", 'it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone')],
       [committed(top({ stages: { ...(mine().stages as object), review: {} } })), refusedAt("stages.review", `the skeleton ${SKELETON} holds no stage review`)],
       [committed(top({ stages: without(mine().stages as Record<string, unknown>, "build") })), refusedAt("stages.build", `it is missing, and the skeleton ${SKELETON} holds the stage build`)],
       [committed(stage(mine(), "round", { role: "crafter" })), refusedAt("stages.round.role", `it names "crafter", and the skeleton ${SKELETON} runs the stage round as the proofer`)],

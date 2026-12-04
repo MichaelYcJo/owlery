@@ -3,7 +3,7 @@
 // for, what the dialog of the records place says, and the buttons of a
 // repository's row that open that dialog. Like every module of this folder,
 // it draws nothing.
-import { type RecordsPlan, type Repository, ROOT } from "../../shared/protocol-repository";
+import { type AcceptedInspectors, type RecordsPlan, type Repository, ROOT } from "../../shared/protocol-repository";
 import { recordsOf } from "./repository";
 
 /** Whether a repository lacks a part of the records place a setup would write: its root or its check's workflow. A registration of such a repository opens the dialog of the records place. */
@@ -45,7 +45,7 @@ export interface RecordsWords {
   files: { path: string; text: string | null; says: string }[];
   /** Of a plan that moves the check: each work item whose records the daemon's readers refuse at its branch's head or did not read, by its title with its entry's sentence, under a head where any is named, and what those readers read, which leaves out the ones named as not read. Null for a plan that moves nothing. */
   unread: { head: string; items: { name: string; why: string }[]; says: string } | null;
-  /** For a repository that holds every part: its root, its workflow and its broad gate command. */
+  /** For a repository that holds every part: its root, its workflow, its broad gate command and, where the daemon sends it, the list of inspector modules it accepts. */
   holds: string[];
   /** The field of the broad gate command: off where `config.json` stands, with the key's value. */
   gate: { shown: boolean; enabled: boolean; label: string; value: string; says: string };
@@ -62,6 +62,17 @@ function requiredCheck(workflow: string | null): string {
   return `The workflow posts its verdict as the check \`inspection\` on each pull request's head commit. To hold a pull request until it is cleared, an administrator of the repository requires \`inspection\` on GitHub, in the repository's rules for the base branch, under the rule that requires status checks to pass. A pull request from a fork gets no \`inspection\` check, so a required one holds it until an administrator lets it through. ${unchanged}`;
 }
 
+/** The key of `config.json` that names the inspector modules a repository accepts. */
+const ACCEPTED_KEY = "Accepted inspectors";
+
+/** What the dialog says of the inspector modules a repository accepts, as `config.json` at `path` holds them: each name in the list's order, none for an empty list, every module where no key stands, or the sentence of a list that does not read. */
+function acceptedLine(inspectors: AcceptedInspectors, path: string): string {
+  if (inspectors.is === "unread") return `Accepted inspectors do not read: ${inspectors.says}. Owlery's chain starts no stage of this repository's work items, and the pull request check clears none of its pull requests, until the list reads.`;
+  if (inspectors.is === "unset") return `Accepted inspectors: every inspector module, since \`${path}\` holds no \`${ACCEPTED_KEY}\` key.`;
+  if (inspectors.names.length === 0) return `Accepted inspectors: none, as \`${path}\` holds an empty list under \`${ACCEPTED_KEY}\`, so no inspection clears a pull request.`;
+  return `Accepted inspectors: ${inspectors.names.map((name) => `\`${name}\``).join(", ")}, kept in \`${path}\` under \`${ACCEPTED_KEY}\``;
+}
+
 /**
  * What the dialog of the records place says of a repository, given the plan
  * the daemon answered with, or null until it answers, the command the field
@@ -71,7 +82,8 @@ function requiredCheck(workflow: string | null): string {
  * where the plan is of the command the field holds, is not blocked, and
  * writes no `config.json` with an empty command. A plan that writes none
  * and is not blocked is a repository that holds every part: the dialog
- * shows what it holds, and no button to commit. One that writes none and is
+ * shows what it holds, the list of inspector modules it accepts among it
+ * where the daemon sends one, and no button to commit. One that writes none and is
  * blocked is shown as a plan that writes a file is, with the refusal: the
  * repository has no folder for a root, git ignores where a work item's
  * records go below its root, something other than a folder stands there,
@@ -79,7 +91,9 @@ function requiredCheck(workflow: string | null): string {
  * Whichever the plan, the dialog says of the workflow it names, written or
  * kept, how an administrator makes the inspection check required on GitHub. A plan that moves
  * the check says the version the workflow fetches the check at and the one
- * the commit moves it to, shows the workflow alone with the text written
+ * the commit moves it to, and that the check at the first does not read the
+ * list of accepted inspectors where the repository declares one and the
+ * daemon reads that check as older than the first that reads it, shows the workflow alone with the text written
  * over the committed file, names each work item whose records the daemon's
  * readers refuse or did not read and what those readers read, hides the
  * field, and offers
@@ -131,7 +145,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
       ...unplanned,
       blocked: "",
       required,
-      holds: [`Records: \`${readme?.path.replace(/README\.md$/, "") ?? ""}\``, `Check: \`${workflow?.path ?? ""}\``, gate],
+      holds: [`Records: \`${readme?.path.replace(/README\.md$/, "") ?? ""}\``, `Check: \`${workflow?.path ?? ""}\``, gate, ...(held?.inspectors == null || config === undefined ? [] : [acceptedLine(held.inspectors, config.path)])],
       submit: { ...off, shown: false },
       cancel: "Close",
     };
@@ -148,7 +162,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
     const readBut = `Owlery read the round records, the broad gate's run and the inspection at its branch's head of each work item of this repository but those named here as not read, ${readers}`;
     return {
       ...unplanned,
-      move: `\`${moved[0]?.path ?? ""}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.`,
+      move: `\`${moved[0]?.path ?? ""}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.${move.readsList === false && held?.inspectors != null && held.inspectors.is !== "unset" ? ` The check of Owlery ${move.from} does not read \`${ACCEPTED_KEY}\`, so every inspector module clears a pull request there until the move.` : ""}`,
       commit,
       blocked: plan.blocked ?? "",
       files: moved.map((file) => ({ ...file, says: `The commit writes this text over the committed \`${file.path}\`, whole.` })),

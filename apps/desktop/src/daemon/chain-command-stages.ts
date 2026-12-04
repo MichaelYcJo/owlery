@@ -1,7 +1,8 @@
 // The chain command's subcommands of the stages: `owed`, which prints the
 // step the records owe and hands the pane's session the stage's prompt and
 // its role's rules; `route`, `round`, `fix-pass` and `inspect`, which commit
-// a role's answer as the stage's record; `gate`, which runs the broad gate
+// a role's answer as the stage's record; `gate`, which runs the check of the
+// work item's inspector module the records owe, the broad gate or another,
 // in its turn on the machine and records a pass; and `body`, which writes
 // the pull request body's sections from the records and counts its
 // screenshots' links. On the daemon's turn
@@ -17,8 +18,9 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, gateNotRunSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
-import { ROUNDS_CEILING, type Standing, type Step, gateBefore, stepOwed } from "./chain/step";
+import { ChainStop, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
+import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, type GateNotes, gateEnvironment, gateNotes, runListing, startGate } from "./gate";
@@ -43,7 +45,7 @@ import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
-import { type CommandContext, type Here, Refusal, USAGE, baseHere, here, inspectedModuleHere, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
+import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
 
 /** The option of `owed` and `fix-pass` that passes the ceiling's stop of one round, once the person has said to go on: its value is the number of the round whose record the stop stands on. */
@@ -104,6 +106,18 @@ async function standingHere(at: Here & { directory: string }, base: ChainBase): 
   return standingOf(at.worktree, at.directory, at.head, base.named, "worktree");
 }
 
+/**
+ * The work item's workflow at the head (`chain-command-here.ts#workflowHere`)
+ * and the step its skeleton owes on `standing` (`chain/skeletons.ts#stepUnder`).
+ * It throws a `Refusal` with the sentence of a choice or a workflow that does
+ * not read, and the skeleton's `ChainStop`, which the command ends with as
+ * the sentence of a chain's stop, with nothing written.
+ */
+async function owedHere(context: CommandContext, at: Here, standing: Standing): Promise<{ workflow: Workflow; step: Step }> {
+  const workflow = await workflowHere(context, at);
+  return { workflow, step: stepUnder(workflow.skeleton, standing) };
+}
+
 /** What the records owe at the two steps of the frame, as a refusal names it. */
 const FRAME_OWED = { frame: "the frame, which the daemon's chain draws", framed: "the build of the frame that stands" } as const;
 
@@ -141,7 +155,7 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
                 : step.is === "unplanned"
                   ? BUILD_OWED.unplanned
                   : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
-  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
+  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "a check of the inspector module" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
 /** The text of the file a subcommand is handed, by its path from the folder the command is run in. */
@@ -200,7 +214,8 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
 }
 
 /**
- * Prints the step the records owe at the head (`chain/step.ts#stepOwed`), and
+ * Prints the step the records owe at the head under the work item's
+ * skeleton (`owedHere`), and
  * for a round, a fix pass and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
  * work item's workflow names it and the model in force with its rung
@@ -221,7 +236,11 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * and hands no stage: the crafter's build runs in the daemon's chain alone.
  * Where the step is the inspection and the branch changed the inspector
  * module the work item's workflow names, it refuses with the paths it
- * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Once the
+ * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Where
+ * the step hands a stage or is `cleared`, and the base's list of accepted
+ * inspectors leaves out the module the work item's workflow names, or does
+ * not read, it refuses with the list's sentence and writes nothing
+ * (`chain-command-here.ts#acceptedHere`). Once the
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
@@ -245,7 +264,8 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const at = declared(found);
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
-  const step = stepOwed(standing);
+  // The workflow is read before any prompt is written, so a choice or a file that does not read, or a routing its skeleton refuses, leaves no prompt behind.
+  const { workflow, step } = await owedHere(context, at, standing);
   const workItem = basename(at.directory);
   if (step.is === "parked") return none({ step: "parked" });
   // The framer runs in the daemon's chain alone, so a pane is handed no stage of it.
@@ -255,21 +275,26 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") {
-    // The work item's workflow is read before the prompt is composed, so a choice or a file that does not read leaves no prompt behind.
-    const workflow = await workflowHere(context, at);
-    const prompt = await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow));
+    // The base's list of accepted inspectors is read before the prompt is composed, so a list that refuses leaves no prompt behind.
+    await acceptedHere(at, base);
+    const prompt = await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow), workflow.skeleton);
     // `route` reads the answer against the stages this prompt listed, so a range changed in Settings meanwhile moves no choice.
     writeWholeFile(join(stageFolder(context, workItem), ROUTE_OPEN_FILE), JSON.stringify(prompt.open));
     return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", prompt, (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   }
-  if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
+  if (step.is === "cleared") {
+    // The opening of the pull request is a step after the inspection, which the base's list refuses as it refuses a stage (acceptance row 10 of #352).
+    await acceptedHere(at, base);
+    return none({ step: "cleared", round: step.round, commit: step.at });
+  }
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
-  if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
+  if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
-  // The work item's choice of models and its workflow are read before a prompt is written, so a row, a key or a file that does not read leaves no prompt behind.
+  // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
+  await acceptedHere(at, base);
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
-  const workflow = step.is === "inspection" ? await inspectorHere(context, at, base) : await workflowHere(context, at);
+  if (step.is === "inspection") await inspectorHere(at, base, workflow);
   if (step.is === "round") {
     const given = handed(context, workflow, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed);
     return { printed: { step: "round", round: step.round, target: step.target, ...given }, stage: { kind: "round", round: step.round, model: given.model } };
@@ -301,7 +326,7 @@ async function routeModelsHere(context: CommandContext, worktree: string, workfl
   const store = new StageModelsStore(runFolder(context));
   const ranges = new StageRangesStore(runFolder(context));
   const repo = await repositoryOf(worktree);
-  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage), (stage) => ranges.get(stage)), open: stagesOpen((stage) => ranges.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
+  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage), (stage) => ranges.get(stage)), open: stagesOpen((stage) => ranges.get(stage), workflow), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
 }
 
 /** The file of a work item's folder of the run folder that holds the stages the last route prompt `owed` wrote listed as open to a choice of a model, or null where it listed no model. */
@@ -312,9 +337,10 @@ const ROUTE_OPEN_FILE = "route.open.json";
  * `owed` wrote them beside the prompt, where the records still owe the
  * judgment's choices (`stages-before-build.ts#modelsAsked`), and null where
  * they owe none. Where no listing that reads stands, as after an `owed` of
- * an earlier build, they are listed again from the run folder's ranges.
+ * an earlier build, they are listed again from the run folder's ranges and
+ * the work item's `workflow`.
  */
-async function openHere(context: CommandContext, at: Here & { directory: string }, standing: Standing): Promise<readonly OpenStage[] | null> {
+async function openHere(context: CommandContext, at: Here & { directory: string }, standing: Standing, workflow: Workflow): Promise<readonly OpenStage[] | null> {
   if (!(await modelsAsked(placeOf(at), standing))) return null;
   let written: unknown = null;
   try {
@@ -323,7 +349,7 @@ async function openHere(context: CommandContext, at: Here & { directory: string 
     // No `owed` of this build wrote the listing.
   }
   const ranges = new StageRangesStore(runFolder(context));
-  return openStagesOf(written) ?? stagesOpen((stage) => ranges.get(stage));
+  return openStagesOf(written) ?? stagesOpen((stage) => ranges.get(stage), workflow);
 }
 
 /**
@@ -348,10 +374,12 @@ export async function route(context: CommandContext, args: readonly string[]): P
   const at = declared(await here(context));
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "route", "route");
+  const owed = await owedHere(context, at, standing);
+  const step = owes(owed.step, "route", "route");
   try {
-    const judged = routeJudgmentOf(answer, await openHere(context, at, standing));
-    const asked = await recordRouteJudgment(placeOf(at), standing, judged, context.now());
+    const { skeleton } = owed.workflow;
+    const judged = routeJudgmentOf(answer, skeleton, await openHere(context, at, standing, owed.workflow));
+    const asked = await recordRouteJudgment(placeOf(at), standing, skeleton, judged, context.now());
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });
     return { recorded: "route", route: judged.route, commit, says: routeJudgedSays(judged.route, step.built, asked) };
@@ -368,7 +396,7 @@ export async function round(context: CommandContext, args: readonly string[]): P
   const at = declared(await here(context));
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "round", "round");
+  const step = owes((await owedHere(context, at, standing)).step, "round", "round");
   try {
     const asks = await recordRound(placeOf(at), standing, step, answer);
     const commit = await worktreeHead(at.worktree);
@@ -397,7 +425,7 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "fix-pass", "fix-pass");
+  const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
   if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
   try {
     const place = placeOf(at);
@@ -413,11 +441,14 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
 }
 
 /**
- * Runs the repository's broad gate at the head, with no terminal, as the
- * daemon's chain starts it (`gate.ts#startGate`), with the pane's
- * environment less what says a terminal stands, and reads its exit. It
- * first takes a turn on the machine in the place of a broad gate
- * (`chain-command-own-ends.ts#inTurn`), and reads the records and the head it runs at once the turn
+ * Runs the check of the work item's inspector module the records owe
+ * (`chain/step.ts#checkOwed`), the repository's broad gate or another, at
+ * the head, with no terminal, as the daemon's chain starts it
+ * (`gate.ts#startGate`), with the pane's environment less what says a
+ * terminal stands, and reads its exit. Its sentences name the check
+ * (`chain/says.ts#gateName`), and its output names it under `check`. It
+ * first takes a turn on the machine in the place of a broad gate under the
+ * check's `config` name (`chain-command-own-ends.ts#inTurn`), and reads the records and the head it runs at once the turn
  * has come, so a wait does not run a gate the records no longer owe; the
  * turn ends when the command does, and the command tells the daemon how it
  * ended. Where the daemon reads the run as over the machine's load and the
@@ -425,14 +456,20 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
  * hands the command, in `OWLERY_GATE_NOTES`, a file made for that run outside
  * the worktree (`gate.ts#gateNotes`), and removes it once the run ends. A pass
- * commits one run block, below the sentence of the earlier run where there
- * was one and below the text the passing run left in its notes file. A pass
+ * commits one run block, with a line `check: <name>` where the check is not
+ * the broad gate, below the sentence of the earlier run where there was one
+ * and below the text the passing run left in its notes file. Before the
+ * command starts it reads the command of every check of the module, and
+ * refuses where one is missing, naming the check and the key
+ * (`stage-records.ts#gateOwed`). A pass
  * whose notes hold a line the record's reader refuses is refused with the
  * reader's sentence. Every other end is refused with what the last run
  * printed after the sentence, which names both runs where there were two,
  * and commits nothing. Before the turn it reads the work item's workflow
  * and its inspector module at the head, and refuses, with nothing run, where
- * either does not read and where the branch changed the module
+ * the base's list of accepted inspectors leaves the module out or does not
+ * read (`chain-command-here.ts#acceptedHere`), where the workflow or the
+ * module does not read and where the branch changed the module
  * (`chain-command-here.ts#inspectorHere`).
  */
 export async function gate(context: CommandContext, args: readonly string[]): Promise<object> {
@@ -440,38 +477,43 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "gate", "gate");
-  await inspectorHere(context, at, base);
+  const owedNow = await owedHere(context, at, standing);
+  const step = owes(owedNow.step, "gate", "gate");
+  await acceptedHere(at, base);
+  await inspectorHere(at, base, owedNow.workflow);
   const place = placeOf(at);
-  const first = await gateRun(context, at.worktree, place, standing, base, false);
+  const { check } = step;
+  const first = await gateRun(context, at.worktree, place, standing, base, check, false);
   let passed = first;
   let earlier: string | null = null;
   if (first.failure !== null) {
-    if (first.again === null) throw new Refusal(`${stoppedSays("gate", step.round, first.failure)}\n${first.output}`);
+    if (first.again === null) throw new Refusal(`${gateStoppedSays(check, first.failure)}\n${first.output}`);
     earlier = first.again;
-    const second = await gateRun(context, at.worktree, place, standing, base, true);
-    if (second.failure !== null) throw new Refusal(`${stoppedSays("gate", step.round, twiceFailedWhy(first.failure, second.failure))}\n${second.output}`);
+    const second = await gateRun(context, at.worktree, place, standing, base, check, true);
+    if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure))}\n${second.output}`);
     passed = second;
   }
   try {
-    await recordGate(place, { head: passed.run.head, base: passed.run.base, earlier, notes: passed.notes });
+    await recordGate(place, { head: passed.run.head, base: passed.run.base, check, earlier, notes: passed.notes });
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
-    throw new Refusal(stoppedSays("gate", step.round, error.message));
+    throw new Refusal(gateStoppedSays(check, error.message));
   }
-  return { recorded: "gate", round: step.round, commit: passed.run.head };
+  return { recorded: "gate", round: step.round, check, commit: passed.run.head };
 }
 
 /**
- * One run of the broad gate in its turn on the machine, alone where it is
+ * One run of the check named `check` in its turn on the machine, alone where it is
  * the second: why it failed, or null where it passed, with what it printed
  * and the text it left in its notes file, and, where a first run's command
  * ended with a code or a signal while the daemon read the machine as over
  * its load, the sentence of that earlier run, so it runs once more. A run
  * with no daemon to ask runs once.
  */
-async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null }> {
-  const turn = await inTurn(context, { folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone });
+async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null }> {
+  // A check takes its turn under its `config` name, which the standing read at the head; `gateOwed` refuses a check the module does not name once the turn has come.
+  const name = standing.checks.find((each) => each.name === check)?.command.config ?? BROAD_GATE_NAME;
+  const turn = await inTurn(context, { folder: worktree, name, place: "gate", alone });
   let run: { command: string; head: string; base: string };
   let end: Awaited<ReturnType<typeof startGate>["ended"]>;
   let late = false;
@@ -481,10 +523,10 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   let noted: string | null;
   try {
     try {
-      run = await gateOwed(place, standing, base);
+      run = await gateOwed(place, standing, base, check);
       notes = gateNotes();
     } catch (error) {
-      throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error)));
+      throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), [GATE_NOTES_VARIABLE]: notes.file } });
     const memory = watchMemory(started.pid);
@@ -505,7 +547,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   return { run, failure, output: end.output, notes: noted, again };
 }
 
-/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. It first reads the name of the inspector module the work item's workflow names at the head, and refuses where the branch changed that module (`chain-command-here.ts#inspectedModuleHere`); a choice that does not read is the stage's stop, with the choice's sentence. A refused call commits and tells nothing. */
+/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
 export async function inspect(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--inspected-by", "--model"]);
   const answer = answerOf(context, positional[0], "inspect");
@@ -516,8 +558,10 @@ export async function inspect(context: CommandContext, args: readonly string[]):
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "inspection", "inspect");
-  await inspectedModuleHere(at, base);
+  const owedNow = await owedHere(context, at, standing);
+  const step = owes(owedNow.step, "inspection", "inspect");
+  await inspectorHere(at, base, owedNow.workflow);
+  await acceptedHere(at, base);
   try {
     const place = placeOf(at);
     const { target } = await inspectionStage(place, standing, step, base);
@@ -541,7 +585,12 @@ export async function inspect(context: CommandContext, args: readonly string[]):
  * so it says that the stages ran outside the daemon. It refuses, naming each
  * file, and writes no file where the text leaves a file under the work
  * item's `screenshots/` at the head without its link
- * (`shot-links.ts#refuseUnlinked`).
+ * (`shot-links.ts#refuseUnlinked`). The body opens the pull request, a step
+ * after the inspection, so it also refuses with the list's sentence, and
+ * writes no file, where the list of accepted inspectors the base holds, read
+ * at the base `owed` reads (`chain-command-here.ts#baseHere`), leaves out the
+ * module the work item's workflow names, or does not read
+ * (`chain-command-here.ts#acceptedHere`).
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -552,6 +601,7 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
   } catch (error) {
     throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}, so the body has no inspection to carry.`);
   }
+  await acceptedHere(at, await baseHere(context, at, undefined));
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
   const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
   try {

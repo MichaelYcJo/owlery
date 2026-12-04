@@ -14,9 +14,11 @@
 // the daemon reads from GitHub in `protocol-github.ts`; a work item's chain
 // in `protocol-chain.ts`; the roles and their stages in `protocol-roles.ts`;
 // what a turn used and the cost ledger in `protocol-ledger.ts`; the records
-// of the inspection sheet in `protocol-back-records.ts`; and the machine in
-// `protocol-machine.ts`.
+// of the inspection sheet in `protocol-back-records.ts`; the machine in
+// `protocol-machine.ts`; and a repository's shared workflows and inspector
+// modules in `protocol-adoption.ts`.
 import type { Account } from "./protocol-accounts";
+import type { AdoptionPlan, Adoptions, SharedKind, SourceListing } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
 import type { ListedIssue } from "./protocol-github";
 import type { LedgerEntry } from "./protocol-ledger";
@@ -80,6 +82,14 @@ export type ClientMessage =
   | { type: "planRecords"; requestId: number; id: number; broadGate: string }
   // Sets up the records place of the repository `id`: the daemon makes the plan again, and refuses where its stamp is not `stamp`, where it is `blocked`, and where it writes a `config.json` and `broadGate` is empty. It creates each file of the plan only where nothing stands at its path, stages those paths alone and commits those paths alone, on the branch the main checkout stands on, with the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails, it unstages those paths, removes the files and the folders this request created, and answers with git's words. A plan that writes no file is answered with no commit. It waits behind the creations, the renames of a branch and the deletes. Where the plan is the move of the records from the earlier form, the daemon makes that commit instead, as the plan names it, after the same stamp and the same refusal where it is blocked. The daemon answers with `done`.
   | { type: "setUpRecords"; requestId: number; id: number; broadGate: string; stamp: string }
+  // Asks what the source repository at `address` holds at the commit its `HEAD` names, for the repository `id`: each workflow and inspector module at the paths a repository keeps its own, with what the loaders read of each as its copy would stand in the repository, or why it offers no adoption. The address is `https://<host>/<path>`, `file://` and an absolute path, or `<owner>/<repo>` for GitHub, and any other is refused before git runs. The daemon reads the source with the person's git, with no terminal prompt and in bounded time, writes nothing in the repository, and answers with a `sourceListing`, or an `error` that names the address where the source could not be read.
+  | { type: "listSource"; requestId: number; id: number; address: string }
+  // Asks for the repository `id`'s own workflows and inspector modules, the address another person adopts them by, and its copies, each with its state against its source, which the daemon reads from each source when asked. It writes nothing, and answers with an `adoptions`.
+  | { type: "readAdoptions"; requestId: number; id: number }
+  // Asks what the commit that adopts the workflow or module `name` of the source at `address` into the repository `id`, or updates its copy there, would write, read at the commit the source's `HEAD` names. It writes nothing, and answers with an `adoptionPlan`.
+  | { type: "planAdoption"; requestId: number; id: number; address: string; kind: SharedKind; name: string }
+  // Makes the commit a `planAdoption` planned: the daemon plans again, and refuses where its stamp is not `stamp` or it is blocked. It writes and removes those paths alone, stages and commits those paths alone on the branch the main checkout stands on, with the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails, it takes those paths out of the index, removes each file and folder it created, writes back each file it changed or removed as it stood, and answers with git's words. It waits behind the creations, the renames of a branch and the deletes. The daemon answers with `done`.
+  | { type: "adopt"; requestId: number; id: number; address: string; kind: SharedKind; name: string; stamp: string }
   // Adds a group to a repository, after the groups it has, under `name` without the white space at its ends. An empty name is refused. The daemon answers with `done`.
   | { type: "addGroup"; requestId: number; repoId: number; name: string }
   // Sets a work item's pin, its mute, its group, or several of them: a field that is absent is left as it is. `groupId` is the id of a group of the work item's repository, or null, which takes the work item out of its group. A group of another repository, or one no repository holds, is refused, and nothing of the message is then set. `accountId` is the id of an account the daemon keeps, `protocol-accounts.ts#SYSTEM_DEFAULT_ID` among them, or null, which leaves the work item's sessions to its repository's account; an id the daemon keeps no account under is refused in the same way. The daemon answers with `done`.
@@ -118,9 +128,9 @@ export type ClientMessage =
   | { type: "setPane"; requestId: number; id: number; name?: string | null; colour?: TabColour | null }
   // Runs the setup of a work item's worktree again, as its repository's two files name it now, in a pane of the size given. The daemon refuses it with an `error`, and changes nothing, for a work item it does not list, an archived one, one being deleted, one whose setup still runs, and one whose repository holds neither file now. Otherwise it takes the earlier setup pane off the lists, copies the included paths that do not stand in the worktree, starts a new setup pane where a command stands and it is `setupCommand`, whole, the command the client showed the person, records the new setup in place of the old, and answers with `started` and the new pane, whose output the client receives, or with `done` where no pane started. Where the file holds another command than `setupCommand`, or one where it is null or absent, or none where it is a command, no command runs, and the setup records the command the file holds and a sentence that says it did not run, so the client shows that command before the next run.
   | { type: "runSetup"; requestId: number; workItemId: number; cols: number; rows: number; setupCommand?: string | null }
-  // Ends the broad gate's command that runs for the work item: the daemon signals the command's process group to end and kills it where it has not exited two seconds later, the gate's stage is `failed`, nothing is committed, and the chain is `stopped`. A gate that waits for its turn on the machine has its ask ended and no command starts, and its stage fails and its chain stops the same way. The daemon answers with `done`, and with an `error` where no broad gate of the work item runs or waits.
+  // Ends the command of the check the work item's gate runs, the broad gate or another check of its inspector module: the daemon signals the command's process group to end and kills it where it has not exited two seconds later, the gate's stage is `failed`, nothing is committed, and the chain is `stopped`. A gate that waits for its turn on the machine has its ask ended and no command starts, and its stage fails and its chain stops the same way. The daemon answers with `done`, and with an `error` where no gate of the work item runs or waits.
   | { type: "stopGate"; requestId: number; workItemId: number }
-  // Asks for what the work item's newest broad gate printed, of a run that ended. The daemon answers with a `gateOutput`, and with an `error` for an id it lists no work item under and for a work item with no kept output: one no broad gate ran for, one whose newest gate still runs or was running when its daemon ended, and one whose newest gate's command printed nothing.
+  // Asks for what the command of the work item's newest gate, the run of one check of its inspector module, printed, of a run that ended. The daemon answers with a `gateOutput`, and with an `error` for an id it lists no work item under and for a work item with no kept output: one no gate ran for, one whose newest gate still runs or was running when its daemon ended, and one whose newest gate's command printed nothing.
   | { type: "readGateOutput"; requestId: number; workItemId: number }
   // Stops a headless session that is working: its run is stopped, and it is `failed`, with `stopped` set to `request`. A session that is not working is left as it is. The daemon answers with `done`, and with an `error` for an id it does not list.
   | { type: "stopHeadless"; requestId: number; id: number }
@@ -175,10 +185,16 @@ export type ServerMessage =
   | { type: "backRecords"; requestId: number; workItemId: number; records: BackRecords }
   // Answers a `readRecordFile`: the record's text from its start, as many characters of it as the gate's output keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`), and whether the record is longer, so the text ends before the record does. The daemon keeps none of it.
   | { type: "recordFile"; requestId: number; workItemId: number; path: string; text: string; cut: boolean }
-  // Answers a `readGateOutput`: the last characters of what the command of the work item's newest broad gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
+  // Answers a `readGateOutput`: the last characters of what the command of the work item's newest gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `planRecords` with what a setup of the repository `id` would do.
   | { type: "recordsPlan"; requestId: number; id: number; plan: RecordsPlan }
+  // Answers a `listSource` with what the source holds at the commit its `HEAD` names.
+  | { type: "sourceListing"; requestId: number; id: number; listing: SourceListing }
+  // Answers a `readAdoptions` with the repository's own shared files and its copies.
+  | { type: "adoptions"; requestId: number; id: number; adoptions: Adoptions }
+  // Answers a `planAdoption` with what the commit would write.
+  | { type: "adoptionPlan"; requestId: number; id: number; plan: AdoptionPlan }
   // One headless session whole, sent to every client whenever it changes.
   | { type: "headless"; headless: HeadlessInfo }
   // A headless session that ended left the daemon's list, which keeps the sessions that ended last and every one still working. Sent to every client.

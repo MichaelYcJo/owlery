@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import { ACCEPTED_KEY, refusalSays } from "../src/daemon/accepted-inspectors";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { rulesText, sessionRulesFileName, stageAgentName } from "../src/daemon/adapters/claude-roles";
 import { stageAgentText } from "../src/daemon/adapters/claude-stage-agents";
@@ -181,7 +182,34 @@ describe("the built app's role bundle", () => {
     expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
-    expect(readFileSync(rulesFile, "utf8")).toContain("the retired numbers are 8, 16 and 20");
+    expect(readFileSync(rulesFile, "utf8")).toContain("## 19 A change rewrites the text it amends in place, and writes nothing that goes stale\n");
+  }, 30_000);
+
+  it("is what the built daemon stops a work item's first step with, before any session starts, where the list of accepted inspectors on the base leaves out the module its workflow names (acceptance row 3 of #352, H5)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    // A repository whose base accepts the module `m` alone, and a work item on the Owl Chain stored parked on one question, whose answer has the daemon resume its chain at round 1.
+    for (const [path, text] of [
+      ["agentory/README.md", `${MARKER}\n`],
+      ["agentory/config.json", `${JSON.stringify({ "Broad gate": "true", [ACCEPTED_KEY]: ["m"] })}\n`],
+    ] as const) {
+      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+      writeFileSync(join(made.repo, path), text);
+    }
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records place, which accepts the module m alone");
+    const { stored, questionId } = await parkedOnAQuestion({ repo: made.repo, root: made.root, id: 1, title: "Refused", workItem: "1795396361-refused", asks: "Which base does the work merge into?", at: Date.now() - 60_000 });
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60_000, groups: [], workItems: [stored] };
+    // Stands for the CLI: it answers the daemon's read of its version, and records any other start, which a session would be.
+    const cli = script(made, "cli", [`if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`, `printf 'started\\n' >> '${made.base}/sessions'`, "exit 1"].join("\n"));
+    const shell = script(made, "shell", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    const { message, send } = await builtDaemon(made, shell, (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] })));
+    send({ type: "answerQuestions", requestId: 1, workItemId: stored.id, answers: [{ questionId, answer: "main" }] });
+    const { workItems } = await message("inbox", (m) => m.workItems.some((item) => item.id === stored.id && item.chain?.state === "stopped"));
+    const base = stored.baseBranch ?? stored.baseCommit ?? "";
+    const commit = git(made.repo, "rev-parse", "--short=7", base).trim();
+    expect(workItems.find((item) => item.id === stored.id)?.chain?.says).toBe(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", stored.baseBranch === null ? commit : `${base} at ${commit}`));
+    expect(existsSync(join(made.base, "sessions"))).toBe(false);
   }, 30_000);
 
   it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {

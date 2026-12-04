@@ -247,7 +247,7 @@ describe("the role bundle", () => {
       "Each command prints nothing and exits 0 when the phase is done, and its exit code is `diff`'s.",
       "**The framer writes each keep file before the build, and the builder keeps it in step with the kinds the design keeps.**",
       "The phase record names each line the phase added, changed or removed in a keep file, with its kind, and the round reads each against the reasons `frame/design.md` gives.",
-      "An absence that cannot be demonstrated that way is `unverified`",
+      "An absence that no search shown to find a known case has demonstrated is `unverified`",
     ])
       expect(section, said).toContain(said);
     expect(section).not.toContain("range file");
@@ -569,7 +569,8 @@ describe("the role bundle", () => {
       ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it appends, and where it appends none, in `gaps.md` `## Not done`."],
       // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
       ["agents/crafter.md", "In a fix pass, a finding that corrects a fact, a statement of which things hold something, is corrected at every place that states that fact, and not at its `location:` lines alone."],
-      ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` on the fact's words across the tree, which is a sample and is called one."],
+      ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` across the tree on each name and word the fact carries, as contract rule 19 states, which is a sample and is called one."],
+      ["agents/crafter.md", "removed, by `git grep` on each name and word the rule carries, as contract rule 19 states, and by its `check:` target"],
       // A crafter's fix pass corrects the frame's lines that state the fact, and puts in the close blocks what a hand-back would name, since nobody on the Owl Chain folds a fix pass's hand-back (round-1#2).
       ["agents/crafter.md", "and in a fix pass one close block under each open finding, and each line of the three frame files that states the fact a finding corrects."],
       ["agents/crafter.md", "You rewrite such a line to what HEAD gives, or remove it, and write no new account of what was built into it."],
@@ -633,15 +634,16 @@ describe("the role bundle", () => {
   it("holds the orchestrator's definition for its five judgments: what decides the route of a work item left to it, the two signals that say the rounds are not converging, a chain's third finding and a round that leaves no less to do, neither held by a finding located in the work item's records alone, that Owlery counts the chains where the daemon runs the Owl Chain and `owed` names them in a pane, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
-    for (const named of ["You write no file and run no command", "Your prompt asks one of five judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
+    for (const named of ["You write no file and run no command", "Your prompt asks one of five judgments", "which route a work item the person left to you takes, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
     // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
-      "which of four routes a work item the person left to it takes",
-      "The route it judges is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
-      "The route you judge is one of four: the whole Owl Chain, the inspection alone, the review alone and direct.",
+      "which route a work item the person left to it takes",
+      "The route it judges is one its prompt offers, among the whole Owl Chain, the inspection alone, the review alone and direct.",
+      "The route you judge is one your prompt offers, among the whole Owl Chain, the inspection alone, the review alone and direct.",
       "**The five forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
-      "The person left you four routes, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
+      "The person left you the routes your prompt offers, among four, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
+      "A work item whose workflow runs no review round is offered the inspection alone and `direct`, and an answer that names a route your prompt does not offer stops the chain: where a ground below points to a route you are not offered, choose the offered route that runs the most.",
       "A route with no inspection, `review` or `direct`, ends at the branch: Owlery opens a pull request only at a cleared head and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check.",
       "This rule names no document of one repository, since it holds for every repository Owlery runs.",
       "Weigh three grounds, in this order:",
@@ -665,7 +667,7 @@ describe("the role bundle", () => {
       "So under a delegated merge, choose no route with no inspection but `direct`.",
       "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
       "Where the person delegated the merge to Owlery, they said they will not look before it lands, and a route with no inspection holds the merge for their look.",
-      "Where you cannot tell, choose the whole Owl Chain",
+      "Where you cannot tell, choose the whole Owl Chain where your prompt offers it, and otherwise the inspection alone:",
       // What makes an earlier work item of the same kind is the files its `must` findings name against the files of the change, and where the files cannot be told the last rule stands (issue #673).
       "No earlier work item of the same kind whose records stand had a round find a `must` finding. An earlier work item is of the same kind where a `must` finding of one of its rounds names, on a `location:` line of the finding or of its close block, a file that the change you judge changes or, where nothing is built, a file that the issue names as its change.",
       "A `must` finding that names no such file is of another kind and does not rule out the inspection alone.",

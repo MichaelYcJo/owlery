@@ -181,6 +181,17 @@ export const inspected = (made: { repo: string }, ...sections: string[]): void =
 export const REFUSED_CALLS = ["# Refused calls: 1-x", "", "| Stage | Role | Tool | What the call does | Rule |", "|---|---|---|---|---|", "| inspection 1 | inspector | Write | writes a file | no-write |", ""].join("\n");
 export const DAEMONS_LINES = ["built-by: the session, s-1", "inspected-by: s-2", "model: owl-large", "rules: owlery 0.0.2", "workflow: owl-chain", "inspector: owl-chain"];
 
+/** The daemon's lines of a verdict block of the workflow `mine` whose inspector module is `module`, or that holds no `inspector:` line where `module` is null. */
+export const moduleLines = (module: string | null): string[] => DAEMONS_LINES.flatMap((line) => (line === "workflow: owl-chain" ? ["workflow: mine"] : line === "inspector: owl-chain" ? (module === null ? [] : [`inspector: ${module}`]) : [line]));
+
+/** Has `main` gain a commit whose `agentory/config.json` is `text`, the base the check reads the list of accepted inspectors at, and checks out `branch` again, which does not merge it. */
+export const configOnMain = (repo: string, text: string, branch = "feature"): void => {
+  git(repo, "checkout", "--quiet", "main");
+  write(repo, "agentory/config.json", text);
+  commitAll(repo, "chore: the base's config");
+  git(repo, "checkout", "--quiet", branch);
+};
+
 /** Builds the branch `reviewedBuild` builds with `files`, gated, and cleared by one verdict block with the daemon's lines; `block` is that block's lines between its fences. */
 export const clearedBuild = (files: Record<string, string> = {}): { base: string; repo: string; gate: string; block: string[] } => {
   const made = reviewedBuild(files);

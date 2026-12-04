@@ -338,7 +338,8 @@ function records(made: { repo: string }, parts: { changelog?: string; decisions?
   if (parts.changelog !== undefined) write(made.repo, `${DIRECTORY}/changelog.md`, parts.changelog);
   write(made.repo, `${DIRECTORY}/trail/rounds/round-1.md`, round(1, `fixed ${OLDER.slice(0, 7)}`));
   write(made.repo, `${DIRECTORY}/trail/rounds/round-2.md`, round(2, null));
-  write(made.repo, `${DIRECTORY}/trail/gate.md`, [`# Broad gate: ${NAME}`, "", "```iadd", `run: ${OLDER} against ${BASE}`, "```", "", "```iadd", `run: ${GATE} against ${BASE}`, "```", ""].join("\n"));
+  // The newest block is a run of another check of the inspector module, which no reader of the broad gate's newest run takes (acceptance row 7 of #768).
+  write(made.repo, `${DIRECTORY}/trail/gate.md`, [`# Broad gate: ${NAME}`, "", "```iadd", `run: ${OLDER} against ${BASE}`, "```", "", "```iadd", `run: ${GATE} against ${BASE}`, "```", "", "```iadd", `run: ${OLDER} against ${BASE}`, "check: lint", "```", ""].join("\n"));
   if (parts.decisions !== undefined) write(made.repo, `${DIRECTORY}/decisions.md`, parts.decisions);
   write(made.repo, `${DIRECTORY}/inspection.md`, parts.inspection ?? [`# Inspection: ${NAME}`, "", "## Run 1", "", "```iadd", `target: ${OLDER} against main`, "Verdict: withheld reason: The suite failed.", "```", "", "## Run 2", "", "Read the records.", "", "```iadd", ...BLOCK, "```", ""].join("\n"));
   return commitAll(made.repo, "chore: record the inspector's verdict");

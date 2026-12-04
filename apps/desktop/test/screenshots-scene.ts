@@ -3,7 +3,12 @@
 // words each view waits for in them. ./screenshots-app.ts makes the scene
 // in the built app, ./screenshots-views.ts brings each view of it to the
 // front, and ./screenshot-command.test.ts reads the order of its work items.
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { chainStoppedSays } from "../src/daemon/chain/says";
+import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
+import { copyText } from "../src/daemon/copy-source";
+import { SKELETONS } from "../src/shared/protocol-skeletons";
 import type { ModelRecommendation } from "../src/shared/stage-models";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -39,6 +44,9 @@ export const UPLOADS_SAYS = "A failed upload now retries with a growing wait bet
  * The ninth and the tenth are the request's two work items
  * (`HANDED_OVER`), which the run stores with no pane, as a creation of
  * several issues opens none, so their kind is never read.
+ * The eleventh is the one whose workflow is the repository's own, of the
+ * skeleton `inspection-alone`, and whose chain stopped on its routing
+ * (`ALONE`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -77,6 +85,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Filter the history by tag", kind: "shell", events: [], setup: null },
   { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
+  { title: "Rename the export's columns", kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -236,8 +245,32 @@ export const TOOK = "Filter the history by tag";
 export const TOOK_RECORDS = "1795396360-filter-the-history-by-tag";
 /** The other work item, whose commit the merge takes before the base holds it. */
 export const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
+/**
+ * The work item whose workflow is the repository's own, named by the row
+ * `Workflow` of its routing, and whose skeleton is `inspection-alone`: the
+ * run commits in its worktree the workflow's file (`aloneWorkflowText`) and
+ * a routing that holds the whole Owl Chain's rows, which the skeleton holds
+ * no route of, and stores its chain stopped on that routing, as the daemon's
+ * chain stops (`chain/skeletons.ts#skeletonRefusesSays`). So its approval
+ * line holds the crafter's and the inspector's places and no proofer's. Its
+ * view is the view "inspection-alone".
+ */
+export const ALONE = "Rename the export's columns";
+export const ALONE_RECORDS = "1795396359-rename-the-exports-columns";
+/** The name of the workflow the work item's routing names, and the file of that name the run commits. */
+export const ALONE_WORKFLOW = "alone";
+/** The workflow's file, from the repository's top. */
+export const ALONE_FILE = `agentory/workflows/${ALONE_WORKFLOW}.json`;
+/** The workflow's file as the run commits it: the Owl Chain's file of the role bundle with the skeleton `inspection-alone` and the stage kinds that skeleton holds, as a person writes one for a repository. */
+export function aloneWorkflowText(): string {
+  const owlChain = JSON.parse(readFileSync(join(APP_DIR, "role-bundle", "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+  const stages = Object.fromEntries(Object.entries(owlChain.stages).filter(([kind]) => SKELETONS["inspection-alone"].stages.some((pair) => pair.stage === kind)));
+  return `${JSON.stringify({ ...owlChain, workflow: ALONE_WORKFLOW, skeleton: "inspection-alone", stages }, null, 2)}\n`;
+}
+/** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
+export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title)];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
@@ -359,3 +392,47 @@ export const QUEUED_SESSIONS = [
 /** The untracked file at a nested path and the ignored file the run writes into that work item's worktree once its stage waits, with what each holds, so its delete dialog lists the untracked files and the ignored files and folders. They are invented examples. */
 export const QUEUED_UNTRACKED = { path: "notes/settings/keys-to-move.md", text: "theme, editor, proxy, channel\n" };
 export const QUEUED_IGNORED = { path: ".env", text: "SETTINGS_FILE=settings.json\n" };
+
+/** The workflow, the module and the refused workflow the scene's source repository shares, which the dialog of the shared workflows lists, invented examples: `careful` names the source's module `pair-review`, and `legacy` holds a key the loaders refuse. */
+export const SHARED_WORKFLOW = "careful";
+export const SHARED_MODULE = "pair-review";
+const SHARED_MODULE_FILE = `agentory/inspectors/${SHARED_MODULE}.json`;
+const SHARED_GUIDE_FILE = `agentory/inspectors/${SHARED_MODULE}/guide.md`;
+/** The module's file at the source's commit, on the model given, and its guide at the first commit and at the newer one. */
+const sharedModule = (model: string): string => `${JSON.stringify({ inspector: SHARED_MODULE, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", "./guide.md"], provider: "claude", model }, record: "templates/records/sdd-inspection.md" }, null, 2)}\n`;
+const SHARED_GUIDES = ["# Pair review\n\nRead the diff with the tests beside it.\nName each file a change touches.\n", "# Pair review\n\nRead the diff with the tests beside it, and run them.\nName each file a change touches.\nSay which case holds each rule.\n"];
+/** The subject of the commit that holds the scene repository's copy of the module, which the views of the dialog make and take back. */
+export const SHARED_COPY_SUBJECT = `chore: adopt the inspector module \`${SHARED_MODULE}\``;
+
+/**
+ * Makes the scene's source repository in `folder`, and gives its `file://`
+ * address, its first commit and its newer one, and the files of the copy of
+ * its module adopted at the first commit. The first commit holds the
+ * workflow `careful` with a guide of its own folder, the module it names and
+ * the refused workflow `legacy`. The newer commit changes the module's model
+ * and its guide, so the copy has a newer version.
+ */
+export function sharedSource(folder: string, run: (cwd: string, ...args: string[]) => string, write: (path: string, text: string) => void): { address: string; first: string; newer: string; copy: Record<string, string> } {
+  const owlChain = JSON.parse(readFileSync(join(ownPath("apps/desktop/role-bundle", __filename), "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
+  const workflow = { ...owlChain, workflow: SHARED_WORKFLOW, stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model: "sonnet", documents: ["skills/code-review/SKILL.md", "./checklist.md"] } }, inspector: SHARED_MODULE };
+  const files = (guide: string, model: string): Record<string, string> => ({
+    [`agentory/workflows/${SHARED_WORKFLOW}.json`]: `${JSON.stringify(workflow, null, 2)}\n`,
+    [`agentory/workflows/${SHARED_WORKFLOW}/checklist.md`]: "# Checklist\n\nEach finding names its file and line.\n",
+    "agentory/workflows/legacy.json": `${JSON.stringify({ ...workflow, workflow: "legacy", notes: "kept from the plugin" }, null, 2)}\n`,
+    [SHARED_MODULE_FILE]: sharedModule(model),
+    [SHARED_GUIDE_FILE]: guide,
+  });
+  mkdirSync(folder, { recursive: true });
+  run(folder, "init", "--quiet", "--initial-branch=main");
+  const commitAll = (written: Record<string, string>, subject: string): string => {
+    for (const [path, text] of Object.entries(written)) write(join(folder, path), text);
+    run(folder, "add", "--all");
+    run(folder, "commit", "--quiet", "-m", subject);
+    return run(folder, "rev-parse", "HEAD").trim();
+  };
+  const first = commitAll(files(SHARED_GUIDES[0] ?? "", "sonnet"), "feat: share the workflow careful and its module");
+  const newer = commitAll(files(SHARED_GUIDES[1] ?? "", "opus"), "feat: run the pair review on opus, and have it run the tests");
+  const address = `file://${folder}`;
+  const copy = { [SHARED_MODULE_FILE]: copyText(sharedModule("sonnet"), { repository: address, commit: first }) ?? "", [SHARED_GUIDE_FILE]: SHARED_GUIDES[0] ?? "" };
+  return { address, first, newer, copy };
+}
