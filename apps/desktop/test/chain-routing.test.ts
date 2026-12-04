@@ -90,6 +90,22 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
     }
   });
 
+  it("leaves the `Models` row as it stands where a person's route takes out a block that applied no model of it, and where the row does not read (#699, scenarios 18 and 19)", () => {
+    const row = (text: string, value: string): string => text.replace(/^\| Models \| .* \|$/mu, `| Models | ${value} |`);
+    const rowed = routingText(NAME, "owlery/cleared-work", "2026-11-29", null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, null, new Map([["build", "haiku"], ["round", "sonnet"]]));
+    const applies = [{ stage: "round", model: "sonnet", from: null, grounds: GROUNDS }] as const;
+    const judged = judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [], applies);
+    // No line names a stage of the row, and the row is written in an order of the person's own: it is not rewritten.
+    const plain = row(judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30"), "round: sonnet, build: haiku");
+    // The row does not read while a line stands, so the person's route takes the block out and leaves the row.
+    const unread = row(judged, "build: gpt");
+    for (const [text, value] of [[plain, "round: sonnet, build: haiku"], [unread, "build: gpt"]] as const) {
+      for (const after of [rerouted(text, "inspection", "2026-12-01"), changedInView(text, { route: "whole", destination: "stop" }, "Why.", "2026-12-01")]) {
+        expect([after.includes(`\n| Models | ${value} |\n`), after.includes("```iadd")]).toEqual([true, false]);
+      }
+    }
+  });
+
   it("asks which model each recommended stage runs on, by its word, with the recommendation's grounds, every choice as an option and the recommended one as the default, and asks none where the block holds no recommendation (scenario 12)", () => {
     const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [{ stage: "round", model: "sonnet", grounds: GROUNDS }]);
     expect(modelQuestions(judged)).toEqual([
