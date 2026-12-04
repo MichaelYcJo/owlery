@@ -5,7 +5,7 @@
 // it is given.
 import { describe, expect, it } from "vitest";
 import { routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
-import { declaredBranch, routeApplies, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
+import { declaredBranch, routeApplies, routedModelsOf, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol-route";
 import { NAME } from "./chain-work-item";
 
@@ -46,6 +46,24 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
     expect(routeApplies(again).map(({ line, ...kept }) => kept)).toEqual(applies);
     expect(again).not.toContain("recommends:");
     expect(routeApplies(left)).toEqual([]);
+  });
+
+  it("gives a work item's view each stage the `Models` row names, in the order of the stages, with the grounds of the `applies:` line that names the stage and the row's model and the model the range brought it from, with none where the row names another model, and none from a route block written twice; nothing where no row stands (#699, H5, scenario 15)", () => {
+    const applies = [
+      { stage: "build", model: "opus", from: null, grounds: "The person chose another model since." },
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
+    ] as const;
+    const rowed = routingText(NAME, "owlery/cleared-work", "2026-11-29", null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, null, new Map([["judgment", "opus"], ["build", "haiku"], ["round", "sonnet"]]));
+    const judged = judgedRoutingText(rowed, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [], applies);
+    expect(routedModelsOf(judged)).toEqual([
+      { stage: "build", model: "haiku", applied: null },
+      { stage: "round", model: "sonnet", applied: { grounds: GROUNDS, from: null } },
+      { stage: "judgment", model: "opus", applied: { grounds: "The rounds weigh a contract.", from: "fable" } },
+    ]);
+    expect(routedModelsOf(left)).toBeNull();
+    const twice = `${judged}\n${judged.slice(judged.indexOf("```iadd\nroute:"))}`;
+    expect(routeApplies(twice)).toEqual([]);
   });
 
   it("asks which model each recommended stage runs on, by its word, with the recommendation's grounds, every choice as an option and the recommended one as the default, and asks none where the block holds no recommendation (scenario 12)", () => {
