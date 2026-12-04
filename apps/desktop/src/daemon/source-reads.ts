@@ -70,10 +70,12 @@ interface Ran {
   ended: string | null;
 }
 
-/** The first line of what git printed that says why it failed, without `fatal: ` or `error: ` before it: the first that opens with either, and the first that is not empty and no warning or hint where none does. */
+/** The first line of what git printed that is not empty and no warning or hint, which says why it failed, without `fatal: ` or `error: ` before it. */
 function firstLine(printed: string): string | null {
-  const lines = printed.split("\n").map((text) => text.trim()).filter((text) => text !== "");
-  const line = lines.find((text) => /^(fatal|error): /u.test(text)) ?? lines.find((text) => !/^(warning|hint): /u.test(text));
+  const line = printed
+    .split("\n")
+    .map((text) => text.trim())
+    .find((text) => text !== "" && !/^(warning|hint): /u.test(text));
   return line === undefined ? null : line.replace(/^(fatal|error): /u, "");
 }
 
@@ -265,7 +267,7 @@ export class SourceReads {
         clearTimeout(kill);
         clearTimeout(grace);
         ended.removeEventListener("abort", onClose);
-        resolve({ code: why === null ? code : null, stdout: Buffer.concat(out), stderr: error ?? err, ended: why });
+        resolve({ code, stdout: Buffer.concat(out), stderr: error ?? err, ended: why });
       };
       child.on("error", (error) => settle(null, error.message));
       // A git is over once it has exited, since a process it started may hold its pipes open after it.

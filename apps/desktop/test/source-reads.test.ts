@@ -120,6 +120,8 @@ describe("a read of a source", () => {
     expect(refused).toBeInstanceOf(SourceUnread);
     expect((refused as SourceUnread).message).toMatch(new RegExp(`^${missing} could not be read: '.*none' does not appear to be a git repository\\.$`, "u"));
     expect((refused as SourceUnread).ended).toBe(false);
+    // A source that serves no part of a commit warns of it first, and the sentence takes git's fatal line after the warning.
+    git(made.repo, "config", "--unset", "uploadpack.allowFilter");
     const gone = await reads.read((store) => store.fetch(made.address, ["0".repeat(40)])).catch((error: unknown) => error);
     expect(gone).toBeInstanceOf(SourceUnread);
     expect((gone as SourceUnread).message).toMatch(new RegExp(`^${made.address} could not be read: .*not our ref 0{40}\\.$`, "u"));
