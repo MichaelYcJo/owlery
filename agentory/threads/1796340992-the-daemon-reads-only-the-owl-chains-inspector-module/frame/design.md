@@ -96,7 +96,7 @@ In each row "the work item's commit" is the commit #347's H4 names, "the work it
 | H5 | A refusal of the module, of the workflow's `inspector` key, of a module named `owl-chain` in the repository, and of a module the branch changed (acceptance row 8) has #347's H5 ends: the sentence names the file and the key, or each changed path; in the daemon's chain it stops the step before any session or command starts; in the chain command the subcommand ends refused with that sentence and writes nothing. | Phases 1 and 2; a person who reads the sentence |
 | H6 | The inspection's launch under a repository's module carries, after the core and the agent contract, the module's documents in the list's order, then the module's record template whole, each read at the commit of H4, and each that stands in the module's folder named by its path from the repository's top. A line before the template says that the answer follows it in place of the template the inspector's definition names. Under `owl-chain` the launch is as before this work. | Phase 2, which builds the role session's launch on phase 1's hand; the inspector's sessions |
 | H7 | A verdict block's `inspector:` line holds the name of the work item's module at the inspected commit: `owl-chain` or an H1 name. | The pull request check, which reads it as one word; a person who reads the block and opens the module's file at the inspected commit; the frame of #352, whose check reads the line against the repository's list |
-| H8 | The cases that hold the rules of `## Rule changes` stand in the test files their `check:` lines name. New with this work, beside the module of *Scope* item 1: `apps/desktop/test/inspector-repository.test.ts`. | Each phase's build; the settle; the pull request check, which refuses a `check:` line that names no file |
+| H8 | The cases that hold the rules of `## Rule changes` stand in the test files their `check:` lines name. New with this work, beside the module of *Scope* item 1: `apps/desktop/test/inspector-repository.test.ts`, and, from phase 1's cut of `apps/desktop/test/chain-command-stages.test.ts`, `apps/desktop/test/chain-command-workflows.test.ts`. | Each phase's build; the settle; the pull request check, which refuses a `check:` line that names no file |
 
 ## Rule changes
 
@@ -124,12 +124,12 @@ In each row "the work item's commit" is the commit #347's H4 names, "the work it
   file: docs/iadd.md
   section: A workflow as data
   to: **A repository's own inspector module holds the form of the Owl Chain's, and changes the inspector's documents, its model and the template of its record.** Its name is lower-case letters and digits in parts joined by single hyphens, and the file's `inspector` key holds it. Its `checks` name the repository's `Broad gate` command as the one check. Its stage runs as the `inspector`, and its `agent` is the role bundle's definition of the inspector, so the inspector holds the tools of its grant under every module. The stage's `documents` and the module's `record` name documents of the role bundle, or, by a path that opens with `./`, documents of the module's own folder `agentory/inspectors/<name>/`. The inspector's launch carries the documents in the list's order after the core and the agent contract, then the record template whole, which the inspector answers with in place of the template its definition names. The run's heading and the verdict block keep Owlery's form whatever the template says. The stage's `provider` is `claude`, and its `model` is one of the aliases a person chooses among. Owlery refuses a module that does not hold to this, naming the file by its path in the repository and the key.
-    check: apps/desktop/test/workflow.test.ts apps/desktop/test/inspector-repository.test.ts apps/desktop/test/chain-command-stages.test.ts
+    check: apps/desktop/test/workflow.test.ts apps/desktop/test/inspector-repository.test.ts apps/desktop/test/chain-command-workflows.test.ts
 - add
   file: docs/iadd.ko.md
   section: 데이터로서의 워크플로
   to: **저장소가 직접 둔 검수자 모듈은 Owl Chain의 모듈과 같은 형식이고, 검수자의 문서와 모델과 기록 템플릿을 바꿉니다.** 이름은 소문자와 숫자로 된 마디를 붙임표 하나씩으로 이은 것이고, 파일의 `inspector` 키가 그 이름을 담습니다. `checks`는 저장소의 `Broad gate` 명령 하나를 검사로 밝힙니다. 단계는 `inspector`로 돌고, 그 `agent`는 역할 묶음에 있는 검수자의 정의입니다. 그래서 어느 모듈에서나 검수자는 자기 허용 범위의 도구를 갖습니다. 단계의 `documents`와 모듈의 `record`는 역할 묶음의 문서를 밝히거나, `./`로 시작하는 경로로 모듈의 자체 폴더 `agentory/inspectors/<이름>/`의 문서를 밝힙니다. 검수자를 띄울 때는 core와 agent contract 다음에 목록의 순서대로 문서를 싣고, 그 뒤에 기록 템플릿을 통째로 싣습니다. 검수자는 자기 정의가 밝힌 템플릿 대신 이 템플릿으로 답합니다. 회차의 제목과 판정 블록은 템플릿이 무엇을 말하든 Owlery의 형식을 지킵니다. 단계의 `provider`는 `claude`이고, `model`은 사람이 고르는 별칭 가운데 하나입니다. Owlery는 이것을 지키지 않는 모듈을 저장소 안의 경로와 키를 밝혀 거절합니다.
-    check: apps/desktop/test/workflow.test.ts apps/desktop/test/inspector-repository.test.ts apps/desktop/test/chain-command-stages.test.ts
+    check: apps/desktop/test/workflow.test.ts apps/desktop/test/inspector-repository.test.ts apps/desktop/test/chain-command-workflows.test.ts
 - change
   file: docs/iadd.md
   section: Where a workflow is stored, and how one is shared
@@ -184,12 +184,12 @@ In each row "the work item's commit" is the commit #347's H4 names, "the work it
   file: docs/architecture.md
   section: What each session loads
   to: Under a repository's own inspector module, the inspector's documents after the two are the module's, read as the work item's commit holds them, and the template of the record it answers with follows them whole, after a line that says it stands in place of the template the inspector's definition names ([A workflow as data](iadd.md#a-workflow-as-data)).
-    check: apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts
+    check: apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-workflows.test.ts
 - add
   file: docs/architecture.ko.md
   section: 세션마다 싣는 것
   to: 저장소가 직접 둔 검수자 모듈에서는 두 문서 뒤에 오는 검수자의 문서가 그 모듈의 것이고, 작업의 커밋이 담은 그대로 읽습니다. 그 뒤에는 검수자가 답할 기록의 템플릿이 통째로 오고, 그 앞의 한 줄이 이 템플릿이 검수자의 정의가 밝힌 템플릿을 대신한다고 말합니다([데이터로서의 워크플로](iadd.ko.md#데이터로서의-워크플로)).
-    check: apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts
+    check: apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-workflows.test.ts
 - change
   file: docs/roadmap.md
   section: Milestones
