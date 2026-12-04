@@ -20,8 +20,12 @@
 // commits that are no merge, oldest first, from the text's paths at its
 // release, and follows each path through the renames git detects. A path a
 // commit removes with no rename is named with each path the same commit added
-// in its folder, and the walk follows it no further. The added files are the
-// files under `agents/`, `skills/`, `docs/` and `templates/` at the release
+// in its folder. A path a rename or a removal left is followed no further on
+// the line that left it: a later commit that changes the path is listed where
+// the file it changes is the text's, which a branch forked before kept or a
+// rename brought back, and not where the commit descends from another file
+// added or renamed there since, whatever the commits' dates. The added files
+// are the files under `agents/`, `skills/`, `docs/` and `templates/` at the release
 // given that the earliest recorded release did not hold, which no `from`
 // names and no walk reached by a rename, each with the oldest commit of the
 // range that added it.
@@ -152,26 +156,35 @@ function filesAt(/** @type {string} */ repo, /** @type {string} */ tag, /** @typ
 
 /**
  * @typedef {{ status: string, path: string, to?: string }} Change
- * @typedef {{ hash: string, date: string, subject: string, changes: Change[] }} Commit
+ * @typedef {{ full: string, hash: string, date: string, subject: string, changes: Change[] }} Commit
  */
 
 /**
  * The commits between the tags `from` and `to` that are no merge, oldest
- * first, each with what it changed against its parent, renames detected.
+ * first, each with what it changed against its parent, renames detected, and
+ * the parents of every commit between the tags, merges among them, by full
+ * hash.
  *
  * @param {string} repo
  * @param {string} from
  * @param {string} to
- * @returns {Commit[]}
+ * @returns {{ commits: Commit[], parents: Map<string, string[]> }}
  */
 function commitsBetween(repo, from, to) {
+  const range = `refs/tags/${from}..refs/tags/${to}`;
   // With -z git writes each path as it stands, unquoted. The date order puts a child after its parent where the child's date is the older.
-  const out = git(repo, ["log", "-z", "--reverse", "--date-order", "--no-merges", "-M", "--name-status", "--format=%x01%h%x00%cs%x00%s", `refs/tags/${from}..refs/tags/${to}`]);
-  return out
+  const out = git(repo, ["log", "-z", "--reverse", "--date-order", "--no-merges", "-M", "--name-status", "--format=%x01%H%x00%h%x00%cs%x00%s", range]);
+  /** @type {Map<string, string[]>} */
+  const parents = new Map();
+  for (const line of git(repo, ["log", "--format=%H %P", range]).split("\n").filter((line) => line !== "")) {
+    const [hash, ...of] = line.split(" ");
+    parents.set(/** @type {string} */ (hash), of);
+  }
+  const commits = out
     .split("\x01")
     .slice(1)
     .map((record) => {
-      const [hash, date, subject, ...rest] = record.split("\0");
+      const [full, hash, date, subject, ...rest] = record.split("\0");
       const fields = rest.map((field) => field.replace(/^\n/u, "")).filter((field) => field !== "");
       /** @type {Change[]} */
       const changes = [];
@@ -186,8 +199,9 @@ function commitsBetween(repo, from, to) {
           at += 2;
         }
       }
-      return { hash: /** @type {string} */ (hash), date: /** @type {string} */ (date), subject: /** @type {string} */ (subject), changes };
+      return { full: /** @type {string} */ (full), hash: /** @type {string} */ (hash), date: /** @type {string} */ (date), subject: /** @type {string} */ (subject), changes };
     });
+  return { commits, parents };
 }
 
 /** A path as the list writes it. */
@@ -205,24 +219,45 @@ function named(/** @type {string[]} */ paths) {
  * path the walk reached.
  *
  * @param {Commit[]} commits
+ * @param {Map<string, string[]>} parents
  * @param {string[]} from
  * @returns {{ lines: string[], reached: Set<string> }}
  */
-function walk(commits, from) {
+function walk(commits, parents, from) {
   const at = new Set(from);
   // A path a rename or a removal left. A commit of a branch made before it can still change the path, dated after it, and the line of commits then holds the change after the rename or the removal.
+  /** @type {Set<string>} */
   const left = new Set();
+  // For each path that was left, each commit read so far that put a file there: the text's file where the commit renamed it there, and another file where the commit added one outright or renamed another there.
+  /** @type {Map<string, { full: string, text: boolean }[]>} */
+  const puts = new Map();
   const reached = new Set(from);
   /** @type {string[]} */
   const lines = [];
   for (const commit of commits) {
+    // The commit and each commit of the range it descends from, read where the commit changes a path that was left: the date order does not say which line a commit stands on, its parents do.
+    /** @type {Set<string>} */
+    const above = new Set();
+    if (commit.changes.some(({ path }) => left.has(path)))
+      for (const stack = [commit.full]; stack.length > 0; ) {
+        const hash = /** @type {string} */ (stack.pop());
+        if (above.has(hash)) continue;
+        above.add(hash);
+        stack.push(...(parents.get(hash) ?? []));
+      }
     /** @type {string[]} */
     const parts = [];
     // A path the text stands at was no path the commit added, and a rename's new path is no path the commit changed beside the rename.
     for (const change of commit.changes) {
-      // A path the commit adds outright under a name that was left is another file.
-      if (change.status === "A") left.delete(change.path);
-      if (!at.has(change.path) && !left.has(change.path)) continue;
+      if (change.status === "A" && left.has(change.path)) puts.set(change.path, [...(puts.get(change.path) ?? []), { full: commit.full, text: false }]);
+      // At a path that was left, the last commit read that put a file there, of those the commit descends from, says whose file the commit changes. Where none stands, the file is the text's, which the commit's line kept, so a commit of a branch forked before the rename or the removal is listed whatever its date.
+      const last = (puts.get(change.path) ?? []).filter(({ full }) => above.has(full)).at(-1);
+      const text = left.has(change.path) ? last === undefined || last.text : at.has(change.path);
+      if (change.status === "R" && left.has(/** @type {string} */ (change.to))) {
+        const to = /** @type {string} */ (change.to);
+        puts.set(to, [...(puts.get(to) ?? []), { full: commit.full, text }]);
+      }
+      if (!text) continue;
       if (change.status === "R") {
         const to = /** @type {string} */ (change.to);
         parts.push(`${code(change.path)} renamed to ${code(to)}`);
@@ -277,7 +312,7 @@ export function changesList(repo, to, record) {
   }
   if (refused.length > 0) throw new Refusal(refused);
 
-  /** @type {Map<string, Commit[]>} */
+  /** @type {Map<string, { commits: Commit[], parents: Map<string, string[]> }>} */
   const logs = new Map();
   // A text recorded at --to or after it has nothing to weigh, and where the earliest release is such a one, the section of added files has no range to read.
   for (const release of releases) if (compare(release, to) < 0) logs.set(release, commitsBetween(repo, `v${release}`, `v${to}`));
@@ -285,8 +320,8 @@ export function changesList(repo, to, record) {
   const out = [`# The AgenticSeal changes up to ${to} that the role bundle's taken texts have not weighed`, ""];
   for (const { text, from, release } of texts) {
     out.push(`## ${text}`, "", `Weighed up to ${release}, from ${named(from)}.`, "");
-    const commits = logs.get(release);
-    const walked = commits === undefined ? { lines: [], reached: new Set() } : walk(commits, from);
+    const log = logs.get(release);
+    const walked = log === undefined ? { lines: [], reached: new Set() } : walk(log.commits, log.parents, from);
     for (const path of walked.reached) reached.add(path);
     out.push(...(walked.lines.length === 0 ? [`Nothing to weigh up to ${to}.`] : walked.lines), "");
   }
@@ -295,7 +330,7 @@ export function changesList(repo, to, record) {
   out.push("## Files AgenticSeal added that no taken text records", "", `Each file under ${named(FOLDERS.map((folder) => `${folder}/`))} at ${to} that ${earliest} did not hold, which no text's \`from\` names and no rename of a text's path reaches, with the oldest commit that added it.`, "");
   /** @type {string[]} */
   const added = [];
-  const commits = logs.get(earliest);
+  const commits = logs.get(earliest)?.commits;
   if (commits !== undefined) {
     const before = /** @type {Set<string>} */ (held.get(earliest));
     for (const path of [...filesAt(repo, `v${to}`, FOLDERS)].sort()) {

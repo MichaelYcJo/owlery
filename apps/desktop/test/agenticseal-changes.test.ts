@@ -11,7 +11,10 @@
 // one text, a file added that no text records, and a merge that changes a
 // text's path and adds a file in the merge alone, and a branch forked before
 // a rename and a removal whose commits, dated after them, change the paths
-// they left. The tags `v1.3.0` and
+// they left, the removed one after the main line put a file there again. The
+// main line also renames another file to a path a rename left, and adds
+// another file at the path the text was renamed from, removes it, and renames
+// the text back there. The tags `v1.3.0` and
 // `v1.10.0` follow, each a commit further on.
 // The stand-in's own configuration turns git's rename detection off, as a
 // person's may, so the command's own detection is what follows a rename.
@@ -69,7 +72,7 @@ const TAKEN = {
 function built() {
   const made = temporaryRepository("agenticseal");
   const { base, repo } = made;
-  for (const path of ["agents/a.md", "agents/old.md", "agents/side.md", "docs/forms/gone.md", "skills/dropped.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md", "lib/rule.md"]) write(repo, path, body(path));
+  for (const path of ["agents/a.md", "agents/old.md", "agents/side.md", "docs/forms/gone.md", "skills/dropped.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md", "lib/rule.md", "lib/other.md"]) write(repo, path, body(path));
   commitOn(repo, 1, "the base");
   git(repo, "tag", "v1.0.0");
   // A branch forked before the rename and the removal below, whose commits change the paths they left.
@@ -90,9 +93,14 @@ function built() {
   git(repo, "rm", "--quiet", "docs/forms/gone.md", "skills/dropped.md");
   write(repo, "docs/forms/came.md", body("the form that came", 9));
   write(repo, "docs/elsewhere/x.md", body("a file in another folder", 9));
+  // Another file at the path the rename above left.
+  write(repo, "agents/old.md", body("another file at agents/old.md"));
   const removed = commitOn(repo, 6, "gone goes");
   write(repo, "skills/two/SKILL.md", body("skills/two/SKILL.md, changed"));
   write(repo, "skills/two/extra.md", body("skills/two/extra.md, changed"));
+  git(repo, "rm", "--quiet", "agents/old.md");
+  // Another file renamed to the path the rename of agents/side.md left.
+  git(repo, "mv", "lib/other.md", "agents/side.md");
   const two = commitOn(repo, 7, "two paths change");
   write(repo, "skills/split/SKILL.md", body("a rule split out"));
   // A path a text stood at until its removal comes back.
@@ -104,6 +112,8 @@ function built() {
   const beside = commitOn(repo, 5, "side changes beside its rename");
   write(repo, "skills/dropped.md", `${body("skills/dropped.md")}a rule fixed beside the removal\n`);
   const besideRemoval = commitOn(repo, 7, "dropped changes beside its removal");
+  write(repo, "docs/forms/gone.md", `${body("docs/forms/gone.md")}a rule fixed after the name came back\n`);
+  const besideReturn = commitOn(repo, 9, "gone changes beside its return");
   git(repo, "checkout", "--quiet", "main");
   try {
     execFileSync("git", ["merge", "--quiet", "--no-ff", "--no-commit", "parallel"], { cwd: repo, stdio: "pipe" });
@@ -111,7 +121,12 @@ function built() {
     // The conflict of a change to a file the main line removed.
   }
   git(repo, "rm", "--quiet", "skills/dropped.md");
+  // The main line's files stand at the paths that came back, and not the branch's.
+  git(repo, "checkout", "--quiet", "--ours", "--", "docs/forms/gone.md", "agents/side.md");
   commitOn(repo, 8, "parallel merges");
+  // The text renamed back to the path it left.
+  git(repo, "mv", "agents/new.md", "agents/old.md");
+  const back = commitOn(repo, 9, "new goes back to old");
   git(repo, "checkout", "--quiet", "-b", "side");
   write(repo, "README.md", "a change on a side branch\n");
   // A file that stood outside the four folders moves into one.
@@ -121,7 +136,9 @@ function built() {
   // A file a text is recorded from, which the earliest release did not hold.
   write(repo, "templates/later.md", body("templates/later.md"));
   write(repo, "docs/forms/gone.md", body("a form of the old name, changed"));
-  commitOn(repo, 10, "a later template");
+  write(repo, "agents/side.md", body("lib/other.md, changed"));
+  write(repo, "agents/old.md", body("agents/old.md, changed back"));
+  const later = commitOn(repo, 10, "a later template");
   execFileSync("git", ["merge", "--quiet", "--no-ff", "--no-commit", "side"], { cwd: repo, stdio: "pipe" });
   write(repo, "agents/a.md", body("agents/a.md, changed in the merge"));
   write(repo, "skills/merged/SKILL.md", body("a file the merge alone adds"));
@@ -138,7 +155,7 @@ function built() {
   mkdirSync(join(top, "scripts"), { recursive: true });
   copyFileSync(COMMAND, join(top, "scripts", "agenticseal-changes.mjs"));
   write(top, RECORD, `${JSON.stringify(TAKEN, null, 2)}\n`);
-  return { base, repo, top, hashes: { changed, moved, after, beside, besideRemoval, removed, two, split, side, tenth } };
+  return { base, repo, top, hashes: { changed, moved, after, beside, besideRemoval, besideReturn, removed, two, split, back, side, later, tenth } };
 }
 
 /** Merges `branch` into the branch checked out with a merge commit of its own, at noon of day `day` of January 2026. */
@@ -196,7 +213,7 @@ function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
     "Weighed up to 1.0.0, from `agents/side.md`.",
     "",
     `- \`${hashes.moved}\` 2026-01-04, \`agents/side.md\` renamed to \`agents/beside.md\`: old becomes new`,
-    // A commit of a branch forked before the rename, changing the path the rename left, follows it.
+    // A commit of a branch forked before the rename, changing the path the rename left, follows it, and the main line's change of the file renamed to that path is not listed.
     `- \`${hashes.beside}\` 2026-01-05, \`agents/side.md\` changed: side changes beside its rename`,
     "",
     "## agents/renamed.md",
@@ -206,13 +223,17 @@ function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
     `- \`${hashes.moved}\` 2026-01-04, \`agents/old.md\` renamed to \`agents/new.md\`: old becomes new`,
     // The rename's child, whose date is older, follows it.
     `- \`${hashes.after}\` 2026-01-03, \`agents/new.md\` changed: new changes`,
+    // The other file added at the path the rename left, and its removal, are not listed, and the text renamed back there is followed again.
+    `- \`${hashes.back}\` 2026-01-09, \`agents/new.md\` renamed to \`agents/old.md\`: new goes back to old`,
+    `- \`${hashes.later}\` 2026-01-10, \`agents/old.md\` changed: a later template`,
     "",
     "## docs/forms/kept.md",
     "",
     "Weighed up to 1.0.0, from `docs/forms/gone.md`.",
     "",
-    // The path comes back and changes after its removal, and the walk follows it no further.
+    // Another file comes back at the path and changes after its removal, and the walk follows it no further. A commit of a branch forked before the removal, changing the removed path, is listed, though its date follows the other file's add.
     `- \`${hashes.removed}\` 2026-01-06, \`docs/forms/gone.md\` removed, with \`docs/forms/came.md\` added in its folder: gone goes`,
+    `- \`${hashes.besideReturn}\` 2026-01-09, \`docs/forms/gone.md\` changed: gone changes beside its return`,
     "",
     "## skills/dropped.md",
     "",
@@ -254,7 +275,7 @@ function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
 }
 
 describe("the list of the changes the taken texts have not weighed", () => {
-  it("lists for each taken text, in the order of the bundle paths, each commit that is no merge and changed its paths, a parent before its child, follows a rename where the clone's configuration detects none, names a removal with what its commit added in the folder and follows that path no further, lists a commit of two paths once, and names the added files no text records (S5, S6, S7, S8, S9 and S15)", async () => {
+  it("lists for each taken text, in the order of the bundle paths, each commit that is no merge and changed its paths, a parent before its child, follows a rename where the clone's configuration detects none, names a removal with what its commit added in the folder, lists a change of a path a rename or a removal left where the commit descends from no other file put there since, lists a commit of two paths once, and names the added files no text records (S5, S6, S7, S8, S9 and S15)", async () => {
     const copy = await stand.copy(cleanups);
     // From a folder other than the tree's top, with --repo given from that folder.
     expect(changes(copy.top, ["--repo", "agenticseal", "--to", "1.2.0"], copy.base)).toEqual({ status: 0, stdout: listUpTo120(copy.hashes), stderr: "" });
@@ -332,7 +353,7 @@ describe("the command's refusals", () => {
     // The removal's commit is read for a rename, which reads the blob of the file it added.
     const blob = git(copy.repo, "rev-parse", "v1.2.0:docs/forms/came.md").trim();
     rmSync(join(copy.repo, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
-    expect(refusal(copy.top, ["--repo", copy.repo, "--to", "1.2.0"], copy.base)).toMatch(/^git log -z --reverse --date-order --no-merges -M --name-status --format=%x01%h%x00%cs%x00%s refs\/tags\/v1\.0\.0\.\.refs\/tags\/v1\.2\.0 exited \d+: [^\n]+\n$/u);
+    expect(refusal(copy.top, ["--repo", copy.repo, "--to", "1.2.0"], copy.base)).toMatch(/^git log -z --reverse --date-order --no-merges -M --name-status --format=%x01%H%x00%h%x00%cs%x00%s refs\/tags\/v1\.0\.0\.\.refs\/tags\/v1\.2\.0 exited \d+: [^\n]+\n$/u);
   });
 
   it("names each missing tag, of --to and of a recorded release, and each recorded path its release's tag does not hold, one line each (S10)", async () => {
