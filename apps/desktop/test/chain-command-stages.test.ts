@@ -181,7 +181,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
       expect(rules).not.toContain("description: of this workflow");
       expect(rules).toContain("of the tools the stage agent that started you names");
       expect(read(round.prompt)).toContain(`\n- \`${REVIEWER}\`\n`);
-      // A commit that changes the definition is followed from the next hand, and the head the pane runs at is the one the hand read.
+      // A commit that changes the definition is followed from the next hand.
       write(on.repo, REVIEWER, definition("proofer", "Open the record with the word Egret."));
       commitAll(on.repo, "docs: change the reviewer");
       const again = read((await on.said(["owed"])).rules);
@@ -201,7 +201,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
       expect(read(owed.rules)).toContain("===== agentory/workflows/mine/agents/judge.md =====\n\nJudge the route briefly.\n\n===== skills/core/SKILL.md =====");
     });
 
-    it("ends refused, with the sentence that names the workflow file, `stages.<kind>.agent`, the definition and its key, and writes no prompt, where any one stage's definition is refused, a stage that names the bundle's definition among those it stops; a work item of a workflow that names no such definition runs (acceptance rows 5 and 6)", async () => {
+    it("ends refused, with the sentence that names the workflow file, `stages.<kind>.agent`, the definition and its key, and writes no prompt, where any one stage's definition is refused, and it stops every stage of the work item, one that names the bundle's definition among them; a work item of a workflow that names no such definition runs (acceptance rows 5 and 6)", async () => {
       const on = await commandOn(cleanups, { world: greetWork });
       mineOn(on);
       await on.said(["start"]);
