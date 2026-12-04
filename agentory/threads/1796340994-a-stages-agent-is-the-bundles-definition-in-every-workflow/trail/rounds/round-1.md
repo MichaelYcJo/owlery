@@ -28,6 +28,11 @@ Why it matters: one stage agent body serves both launches, and H4 asks it to say
       expect(body, pair.stage).toContain("Where Owlery launched your session, the rules file is in your context already");
 ```
 
+```iadd
+verdict: fixed 96959e5c
+answer: Took the paste-ready body sentence as written after reading it against both launches: a role session has the rules file in its system prompt after the body (`claude.ts:118`), a pane's session names the file in its message. `git grep -n -F "The definition of the stage you run" HEAD -- apps` still prints the body (`claude-stage-agents.ts:33`) and the case (`claude-stage-agents.test.ts:40`), both now the new text; no other statement stands. The case pins both new sentences, and was not run against the old body, so no red is shown for it. The narrow run passed.
+```
+
 ### 2. The check lines of the rules name a test file that holds no case of them, and leave out the file that holds the daemon's cases
 
 ```iadd
@@ -45,6 +50,11 @@ frame/design.md, lines 118 and 123 (docs/iadd.md and docs/iadd.ko.md):
 
 frame/design.md, lines 158 and 163 (docs/architecture.md and docs/architecture.ko.md):
     check: apps/desktop/test/claude-stage-agents.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/chain-workflow.test.ts
+```
+
+```iadd
+verdict: fixed 6f834a95
+answer: The orchestrator folded the frame, which the crafter does not write: the `docs/iadd.md` and `docs/iadd.ko.md` check lines gain `apps/desktop/test/chain-workflow.test.ts`, and the `docs/architecture.md` and `docs/architecture.ko.md` check lines name it in place of `apps/desktop/test/daemon-role-sessions.test.ts`, as the round's paste-ready lines give them. `agentic rules --check` printed "all 306 check lines in 15 rule files hold".
 ```
 
 ### 3. The chain command's refusal case claims to stop a stage that names the bundle's definition, and hands none
@@ -70,6 +80,11 @@ Why it matters: acceptance row 6 promises that where any stage's definition is r
       expect([bundleRound.code, bundleRound.out]).toEqual([1, ""]);
       expect(bundleRound.err).toContain("is refused at `stages.fix-pass.agent`");
       expect(read(prompt)).toBe("stale\n");
+```
+
+```iadd
+verdict: fixed 96959e5c
+answer: Took the paste-ready lines. The round of the case now names the bundle's definition (read from `owl-chain.json`) while the fix pass's definition names a tool, and the case expects the refusal at `stages.fix-pass.agent`, exit 1, no output and the stale prompt kept. The case passes against the code, which already keeps the promise. Its red was not shown: a mutant that lets the fix pass's definition through when it names only `Read` was started, and the shared heavy lock stayed held by another work item's gate for over 35 minutes, so I stopped the run and restored the file; `apps/desktop/src/daemon/workflow-repository.ts` is unchanged from HEAD. The red is owed by the orchestrator or a later pass.
 ```
 
 ## Confirmations
