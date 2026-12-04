@@ -182,12 +182,12 @@ Owlery's daemon sees every work item, record, hook event, cost and check result 
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   to: **A fix pass's prompt names the section of the fix pass's document that holds its three rules, and the fold's prompt names each open finding with its kind.** Where a round record holds an open finding, the fix pass's prompt names the section *A fix covers the class, not the coordinate* of the role bundle's `skills/implement/fix-pass.md`: a fix that replaces a mechanism first lists what the replaced code handles and holds each kept case before the change, a case that holds the fix of a race opens the race's window, and a mutant that survives in the pass is closed before the hand-back. Whether a fix does any of these is the crafter's judgment, so the prompt names the rules and decides nothing. The fold's prompt names each open finding with the kind its `kind:` line gives, or says that its block gives none, and says that `handover mismatch`, `decision changed` and `frame gap` ground on the frame, so the orchestrator sorts the findings before it judges the fold without opening each block. In #55's work item of release 0.3.0 a fix pass replaced a mechanism and dropped two cases the old one caught, held a race's fix with a case that did not open the race, and handed a surviving mutant on, and the next round found each.
-    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/role-bundle-review.test.ts
+    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/role-bundle-review.test.ts
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   to: **수정 패스의 프롬프트는 수정 패스 문서에서 세 규칙을 담은 절을 짚고, fold의 프롬프트는 열린 발견마다 그 종류를 짚습니다.** 라운드 기록에 열린 발견이 있으면, 수정 패스의 프롬프트는 역할 묶음의 `skills/implement/fix-pass.md`에 있는 *A fix covers the class, not the coordinate* 절을 짚습니다. 그 절의 세 규칙은 이렇습니다. 메커니즘을 바꾸는 수정은 바뀌는 코드가 다루던 것을 먼저 나열하고, 지킬 경우마다 바꾸기 전에 케이스로 붙듭니다. 경합을 고친 수정을 붙드는 케이스는 그 경합의 틈을 엽니다. 패스에서 살아남은 변이는 넘기기 전에 닫습니다. 수정이 이 가운데 무엇에 해당하는지는 crafter가 판단하므로, 프롬프트는 규칙을 짚을 뿐 아무것도 정하지 않습니다. fold의 프롬프트는 열린 발견마다 그 `kind:` 줄이 밝힌 종류를 짚거나 그 블록에 종류가 없다고 밝히고, `handover mismatch`, `decision changed`, `frame gap`은 프레임에 근거한다고 말합니다. 그래서 orchestrator는 블록을 하나씩 열지 않고도 fold를 판단하기 전에 발견을 가를 수 있습니다. 0.3.0 릴리스의 #55 작업에서 수정 패스는 메커니즘을 바꾸면서 옛 메커니즘이 잡던 두 경우를 놓쳤고, 경합을 고친 수정을 그 경합의 틈을 열지 않는 케이스로 붙들었으며, 살아남은 변이를 다음으로 넘겼습니다. 다음 라운드가 그 하나하나를 찾았습니다.
-    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/role-bundle-review.test.ts
+    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-orchestrator.test.ts apps/desktop/test/role-bundle-review.test.ts
 
 ## Removes
 
