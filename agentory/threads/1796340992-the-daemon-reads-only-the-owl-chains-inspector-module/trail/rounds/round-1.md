@@ -67,6 +67,11 @@ lines 187 and 192:
 
 The search above is a sample by one file's name. It also printed #347's `check:` lines at `agentory/threads/1796339493-a-person-cannot-run-a-workflow-of-their-own/frame/design.md:135`, `:140`, `:175` and `:180`, which name `chain-command-stages.test.ts` for rules whose five cases phase 1 moved out of it. Those lines still pin part of their rules: `chain-command-stages.test.ts:543` holds #347's case of the route's judgment under a repository's workflow named by the key `Workflow`. Whether this branch edits another work item's frame is a row of `## Not judged`, and this finding does not owe it.
 
+```iadd
+verdict: fixed be0bc810
+answer: The orchestrator folded the frame, which the crafter does not write: H8's *Handover* cell names `apps/desktop/test/chain-command-workflows.test.ts` beside `inspector-repository.test.ts`, and the four `check:` lines at 127, 132, 187 and 192 name it in place of `apps/desktop/test/chain-command-stages.test.ts`, as the round's paste-ready text gives them. `agentic rules --check` printed "all 306 check lines in 15 rule files hold". #347's own check lines stand in that work item's frame, which merged at `9abd7d05`; the settle reads them.
+```
+
 ### 3. The ledger entry's `given` comment says the documents are paths in the role bundle
 
 ```iadd
