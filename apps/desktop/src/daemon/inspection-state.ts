@@ -186,8 +186,8 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * null where the worktree holds no directory the routing of the branch
  * names, where the head holds no routing there that declares a work item,
  * and `reviewed` is null where the records at the head do not read
- * (`standingOf` or `stepAt` throws a `ChainStop`), which the inspection says
- * where one stands. The workflow is read at each head, and the order only
+ * (`standingOf` or `stepUnder` throws a `ChainStop`), which the inspection says
+ * where one stands. The workflow is read once at each head, and the order only
  * where the routing answers `Inspection` `none`. It throws what git throws other than through a
  * `ChainStop`.
  */
@@ -202,8 +202,10 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
   const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
   const skeleton = await skeletonAtHead(workflowOf, item.worktree, directory, head);
   if (rows.inspection !== "none") return { route: shown, reviewed: null, roles, skeleton };
+  // A choice or a workflow file that does not read owes no step, as `stepAt` reads it, so `reviewed` is null, as for records that do not read.
+  if (skeleton === null) return { route: shown, reviewed: null, roles, skeleton };
   try {
-    const step = await stepAt(workflowOf, item.worktree, directory, head, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
+    const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
     return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles, skeleton };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
