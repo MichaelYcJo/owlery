@@ -164,6 +164,12 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "sonnet")}${recommendBlock("round", "haiku")}`))).toBe("the answer recommends a model for `round` twice");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`iadd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
   });
+
+  it("is refused, under a skeleton that runs no review round, where a recommendation names a round or a fix pass, as a stage the batch does not ask about is (acceptance row 7)", () => {
+    for (const stage of ["round", "fix-pass"]) expect(refused(() => routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock(stage, "sonnet")}`, "inspection-alone")), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of build, inspection or judgment`);
+    expect(routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock("build", "haiku")}`, "inspection-alone").models).toEqual([{ stage: "build", model: "haiku", grounds: "The change is one heading's words." }]);
+    expect(routeJudgmentOf(`${routeBlock("inspection")}${recommendBlock("round", "sonnet")}`, "rounds-then-inspection").models).toEqual([{ stage: "round", model: "sonnet", grounds: "The change is one heading's words." }]);
+  });
 });
 
 describe("a judgment's prompt", () => {

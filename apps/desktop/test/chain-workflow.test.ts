@@ -5,7 +5,9 @@
 // workflow the routing's row or the config's key names, read at the
 // worktree's head, the stage that stops where the choice or the file does
 // not read, two work items under different workflows, a change between two
-// stages and a chain the daemon's end cut. Every session runs on the fake
+// stages and a chain the daemon's end cut; and the same under a workflow of
+// the skeleton `inspection-alone`, whose order runs no review round and
+// refuses a routing that names one. Every session runs on the fake
 // adapter, on a temporary repository, the gate's command is a stand-in, and
 // no case starts an agent.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +18,10 @@ import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { RoleStage } from "../src/shared/protocol-roles";
-import { clean, fixes, judges, noted, roles } from "./chain-roles";
+import { builds, clean, crafterRouting, fixes, framedForBuild, givenInspection, judges, noted, planOf, roles, runSection } from "./chain-roles";
+import { writeAlone } from "./chain-command-run";
+import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
+import { chainStoppedSays } from "../src/daemon/chain/says";
 import { client, stageWorld, standing, standingWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
 import { BUNDLE } from "./daemon-role-sessions-cases";
@@ -37,6 +42,7 @@ const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 const GUIDE = "agentory/workflows/mine/guide.md";
 const WHOLE: RouteAnswer = { route: "whole", destination: "stop", answered: TODAY };
 const REVIEW: RouteAnswer = { route: "review", destination: "stop", answered: TODAY };
+const INSPECTION: RouteAnswer = { route: "inspection", destination: "stop", answered: TODAY };
 
 /** What a round's and an inspection's prompt say of a branch that added the file of the workflow `mine` and its guide. */
 const CHANGED_MINE = `The branch changed these files of the workflow \`mine\` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:\n- \`agentory/workflows/mine.json\`\n- \`${GUIDE}\`\n`;
@@ -120,7 +126,7 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
     keyed(a.worktree, "mine");
     write(a.worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", skeleton: "rounds-alone" }));
     commitAll(a.worktree, "chore: name a workflow the loader refuses");
-    await stopsWith('The workflow file agentory/workflows/mine.json is refused at `skeleton`: it names "rounds-alone", and the one skeleton of this version is rounds-then-inspection.');
+    await stopsWith('The workflow file agentory/workflows/mine.json is refused at `skeleton`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.');
 
     writeMine(a.worktree);
     write(a.worktree, "agentory/workflows/owl-chain.json", JSON.stringify(owlChain));
@@ -226,5 +232,135 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
     expect(prompt.startsWith("The judgment of the route")).toBe(true);
     expect(prompt).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's\n");
     expect(prompt).toContain("\n- `build`, the crafter's: `opus`, the workflow's\n");
+  });
+
+  describe("under a workflow of the skeleton `inspection-alone`", () => {
+    /** The sentence of a chain the skeleton refuses for a routing that names the review chain. */
+    const refusedSays = skeletonRefusesSays("inspection-alone", { directory: DIRECTORY, review: "through the review chain" });
+    /** The routing of a world's work item under `answer`, naming a framer and a crafter and the workflow `alone`. */
+    const aloneRouting = (item: { branch: string | null }, answer: RouteAnswer): string => crafterRouting(branchOf(item), answer).replace("| Planning | the session |", "| Planning | framer |").replace("| Branch |", "| Workflow | alone |\n| Branch |");
+    /** A framer that writes a frame of one open phase into the work item's `frame/` folder. */
+    const frames = (cwd: string): void => {
+      write(cwd, `${DIRECTORY}/frame/design.md`, "# Design: cleared work\n\nFramed 2026-12-04 by framer, before the build.\n");
+      write(cwd, `${DIRECTORY}/frame/plan.md`, planOf([""]));
+      write(cwd, `${DIRECTORY}/frame/questions.md`, "# Questions for the planner: cleared work\n");
+    };
+
+    /** The work item at its base again, where the base's `main` holds the workflow `alone` and the key that names it, so the branch holds no build. */
+    const onBase = (a: { worktree: string; repo: string }): void => {
+      writeAlone(a.repo);
+      commitAll(a.repo, "chore: run the repository's work under the workflow alone");
+      git(a.worktree, "reset", "--quiet", "--hard", "main");
+    };
+    /** The roles of a chain under the skeleton: a framer that writes `frames`'s frame, a crafter that builds each phase, the inspector that clears, and a proofer and an orchestrator that fail the case where the skeleton runs them. */
+    const aloneRoles = () =>
+      noted(
+        fakeAdapter({
+          pieces: (prompt, role) => (role?.role === "framer" ? ["The frame is written."] : role?.role === "crafter" ? ["The phase is built."] : role?.role === "inspector" ? [runSection(givenInspection(prompt))] : [`no ${String(role?.role)} runs under inspection-alone`]),
+          work: (cwd, prompt, role) => (role?.role === "framer" ? frames(cwd) : role?.role === "crafter" ? builds(cwd, prompt) : undefined),
+        }),
+      );
+
+    it("runs the frame, the build of each phase, the broad gate and the inspection, and no review round, fix pass or judgment, and the verdict block names a judge none of the builders, the model, the rules, the workflow and the inspector (acceptance rows 1 and 8, invariants 1 and 6)", async () => {
+      const { adapter, started } = aloneRoles();
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+      const a = workItems[0]!;
+      onBase(a);
+      write(a.worktree, `${DIRECTORY}/routing.md`, aloneRouting(a, INSPECTION));
+      commitAll(a.worktree, "chore: declare the work item's routing");
+
+      expect(await c.startChain(a.id)).toBe("done");
+      const chain = await c.chain(a.id, "rested");
+      expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["frame", 0, "finished"], ["build", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"]]);
+      expect(started.map(({ role }) => role)).toEqual([{ role: "framer", stage: "frame" }, { role: "crafter", stage: "build" }, INSPECTOR]);
+      const block = /\nVerdict: cleared\n([\s\S]*?)```/u.exec(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`))?.[1] ?? "";
+      const lines = Object.fromEntries(block.trim().split("\n").filter((line) => line.includes(": ")).map((line) => [line.slice(0, line.indexOf(": ")), line.slice(line.indexOf(": ") + 2)]));
+      expect(Object.keys(lines)).toEqual(expect.arrayContaining(["built-by", "inspected-by", "model", "rules", "workflow", "inspector"]));
+      expect([lines.workflow, lines.inspector]).toEqual(["alone", "owl-chain"]);
+      expect(lines["inspected-by"]).toMatch(/^fake-\d+$/u);
+      expect(lines["built-by"]).toMatch(/fake-\d+/u);
+      expect(lines["built-by"]?.split(", ")).not.toContain(lines["inspected-by"]);
+    });
+
+    it("stops before any session starts, with the skeleton's sentence, where the routing names the review chain, and the view's sentence names the routing, the row, the skeleton and the routes it holds (acceptance row 4)", async () => {
+      const { adapter, started } = aloneRoles();
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+      const a = workItems[0]!;
+      writeAlone(a.worktree);
+      write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE));
+      commitAll(a.worktree, "chore: run the work item under the workflow alone");
+      expect(await c.startChain(a.id)).toBe("done");
+      expect((await c.chain(a.id, "stopped")).says).toBe(chainStoppedSays(refusedSays));
+      expect(started).toEqual([]);
+    });
+
+    it("follows a commit between two stages that changes the workflow's skeleton from the next step read, while the stage that made it ends as it started (acceptance row 10)", async () => {
+      // The fix pass of the Owl Chain's round commits the workflow alone, whose skeleton runs no round, before its fix.
+      const crafter = (cwd: string, prompt: string): void => {
+        writeAlone(cwd);
+        commitAll(cwd, "chore: run the work item under the workflow alone");
+        fixes(cwd, prompt);
+      };
+      const adapter = roles({ crafter }) as FakeAdapter;
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+      const a = workItems[0]!;
+      writeMine(a.worktree);
+      keyed(a.worktree, "mine");
+      write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, WHOLE));
+      commitAll(a.worktree, "chore: run the work item under the workflow mine");
+
+      expect(await c.startChain(a.id)).toBe("done");
+      const chain = await c.chain(a.id, "stopped");
+      expect(chain.says).toBe(chainStoppedSays(refusedSays));
+      expect(chain.stages.filter(({ kind }) => kind !== "judgment").map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"]]);
+      expect(launched(adapter).map(({ role }) => role?.role).filter((role) => role !== "orchestrator")).toEqual(["proofer", "crafter"]);
+    });
+
+    it("starts a chain the daemon's end cut again from the records under the skeleton read at the head it starts at, and runs no round (acceptance row 10)", async () => {
+      // The first daemon's build works until the daemon ends.
+      const held = fakeAdapter({ work: () => new Promise<void>(() => undefined) });
+      const { c, d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: held, bundleDir: BUNDLE });
+      const a = workItems[0]!;
+      onBase(a);
+      framedForBuild({ worktree: a.worktree, branch: a.branch, baseCommit: null }, planOf([""]), INSPECTION);
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.until(() => (held.starts.length === 1 && c.workItem(a.id)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
+      expect(held.starts[0]?.role).toEqual({ role: "crafter", stage: "build" });
+
+      // The store as a daemon left it that the machine's end stopped, with the chain stored running.
+      const store = join(runDir, "repositories.json");
+      const kept = readFileSync(store, "utf8");
+      const ledger = join(runDir, "ledger.jsonl");
+      const ledgerKept = existsSync(ledger) ? readFileSync(ledger, "utf8") : null;
+      await d.close();
+      writeFileSync(store, kept);
+      if (ledgerKept === null) rmSync(ledger, { force: true });
+      else writeFileSync(ledger, ledgerKept);
+
+      const next = aloneRoles();
+      const started = await start({ roleAdapter: next.adapter });
+      const again = await client(started, cleanups);
+      await again.message("ready");
+      await again.chain(a.id, "rested");
+      expect(next.started.map(({ role }) => role)).toEqual([{ role: "crafter", stage: "build" }, INSPECTOR]);
+    });
+
+    it("runs at once two work items of one repository under different skeletons, each step from its own: the one under `inspection-alone` stops at a routing of the review alone, and the Owl Chain's runs its round (acceptance row 11)", async () => {
+      const built = await standingWorld(["First", "Second"]);
+      cleanups.push(() => removeFolder(built.base));
+      const [first, second] = built.workItems as [(typeof built.workItems)[number], (typeof built.workItems)[number]];
+      for (const [item, name] of [[first, undefined], [second, "owl-chain"]] as const) {
+        writeAlone(item.worktree);
+        write(item.worktree, `${DIRECTORY}/routing.md`, routing(item, REVIEW, name));
+        commitAll(item.worktree, "chore: run the repository's work under the workflow alone");
+      }
+      const adapter = roles({ proofer: clean }) as FakeAdapter;
+      const { c, workItems } = await standing(cleanups, ["First", "Second"], { world: { copy: () => Promise.resolve(built) }, roleAdapter: adapter, bundleDir: BUNDLE });
+      const [a, b] = workItems as [(typeof workItems)[number], (typeof workItems)[number]];
+      expect(await Promise.all([c.startChain(a.id), c.startChain(b.id)])).toEqual(["done", "done"]);
+      expect((await c.chain(a.id, "stopped")).says).toBe(chainStoppedSays(refusedSays));
+      await c.chain(b.id, "rested");
+      expect(adapter.starts.map(({ cwd, role }) => [cwd, role])).toEqual([[b.worktree, PROOFER]]);
+    });
   });
 });

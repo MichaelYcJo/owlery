@@ -1,7 +1,8 @@
 // The form of a workflow as data, and the Owl Chain's reading of it from the
-// role bundle: the workflow file `workflows/owl-chain.json`, which names a
-// skeleton, the content of each of the skeleton's session stages and an
-// inspector module, and the module's file `inspectors/owl-chain.json`, which
+// role bundle: the workflow file `workflows/owl-chain.json`, which names one
+// of the skeletons Owlery holds (`shared/protocol-skeletons.ts#SKELETONS`),
+// the content of each of that skeleton's session stages and an inspector
+// module, and the module's file `inspectors/owl-chain.json`, which
 // names the checks Owlery runs before the inspection, the inspector's own
 // stage and the record it answers with. A stage's content is the role it runs
 // as, its agent's definition, the documents its launch carries after the two
@@ -15,9 +16,9 @@
 // from, and which models a stage may name (`StageReads`). Every other rule of
 // the form stands here once, for both.
 //
-// What stays code: the skeleton, which is the order (`chain/step.ts#stepOwed`
-// for `rounds-then-inspection`) and the pairs of the protocol it runs
-// (`shared/protocol-roles.ts#ROLE_STAGES`), and each pair's grant
+// What stays code: each skeleton, which is an order
+// (`chain/skeletons.ts#stepUnder`) and the pairs of the protocol it runs
+// (`shared/protocol-skeletons.ts#SKELETONS`), and each pair's grant
 // (`role-grants.ts`), which no file states or widens: a stage's agent is the
 // bundle's definition of the stage's role in every workflow, so a pane's
 // subagent holds the tools that definition names. The inspector module is
@@ -28,34 +29,21 @@
 // loader refuses stops the start with the file and the key named, and again
 // at each role launch, as it reads the bundle's documents again
 // (`adapters/claude.ts`). The chain command reads the work item's workflow
-// where it hands a stage (`workflow-choice.ts#workItemWorkflow`), and the
-// build loads the built bundle's copy to name each stage's model in its
+// at each step, for the skeleton whose order owes the step and for the
+// stage it hands (`workflow-choice.ts#workItemWorkflow`), and the build loads the built bundle's copy to name each stage's model in its
 // agent's definition (`writeDefinitionModels`).
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { type RoleStage, type PairKey, pairKey } from "../shared/protocol-roles";
+import { INSPECTION_PAIR, SKELETONS, SKELETON_NAMES, type SkeletonName, isSkeletonName } from "../shared/protocol-skeletons";
 import { BROAD_GATE_NAME } from "./machine-turns";
+import { listedWords } from "./chain/says";
 
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `inspector:` line names under every workflow and its `workflow:` line where the work item runs the Owl Chain. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
 export const OWL_CHAIN = "owl-chain";
 
-/** The one skeleton of this version: the frame, where the routing names a framer and nothing is built, then the build of the plan's phases, one stage each, where the routing names a crafter, then review rounds and their fix passes, judged between them, then the broad gate and the inspection, in the order `chain/step.ts#stepOwed` reads from the records. */
-export const SKELETON = "rounds-then-inspection";
-
 /** The providers a stage may name, by their adapter's name: the one adapter that launches a role. */
 const PROVIDERS = ["claude"] as const;
-
-/** The pairs of the skeleton whose content the workflow file's `stages` holds, each under its stage kind, in the order the file states them. */
-const WORKFLOW_PAIRS: readonly RoleStage[] = [
-  { role: "framer", stage: "frame" },
-  { role: "crafter", stage: "build" },
-  { role: "proofer", stage: "round" },
-  { role: "crafter", stage: "fix-pass" },
-  { role: "orchestrator", stage: "judgment" },
-];
-
-/** The skeleton's pair whose content the inspector module's `stage` holds. */
-const INSPECTION_PAIR: RoleStage = { role: "inspector", stage: "inspection" };
 
 /** The keys of a stage, of a workflow file and of an inspector module, each of which the file holds, and no other. */
 const STAGE_KEYS = ["role", "agent", "documents", "provider", "model"] as const;
@@ -80,12 +68,12 @@ export interface Check {
   command: { config: string };
 }
 
-/** The workflow and its inspector module as one reading: their names, the skeleton, a stage for each pair of the skeleton, the module's checks and the template of the record its inspector answers with. */
+/** The workflow and its inspector module as one reading: their names, the skeleton, a stage for each pair the skeleton runs and for the inspection, and none for another pair, the module's checks and the template of the record its inspector answers with. */
 export interface Workflow {
   workflow: string;
-  skeleton: typeof SKELETON;
+  skeleton: SkeletonName;
   inspector: string;
-  stages: Readonly<Record<PairKey, Stage>>;
+  stages: Readonly<Partial<Record<PairKey, Stage>>>;
   checks: readonly Check[];
   record: string;
 }
@@ -195,10 +183,10 @@ const BUNDLE_READS: StageReads = {
   },
 };
 
-/** A stage of the file at a key, which the skeleton runs as `pair`, its documents and its model read by `reads`. */
-function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, reads: StageReads): Stage {
+/** A stage of the file at a key, which the skeleton `skeleton` runs as `pair`, its documents and its model read by `reads`. */
+function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, reads: StageReads, skeleton: SkeletonName): Stage {
   const stage = objectAt(at, value, key, STAGE_KEYS, formOf("a stage"));
-  if (stage.role !== pair.role) refuse(at, `${key}.role`, `it names ${JSON.stringify(stage.role)}, and the skeleton ${SKELETON} runs the stage ${pair.stage} as the ${pair.role}`);
+  if (stage.role !== pair.role) refuse(at, `${key}.role`, `it names ${JSON.stringify(stage.role)}, and the skeleton ${skeleton} runs the stage ${pair.stage} as the ${pair.role}`);
   const agent = bundleFile(at, stage.agent, `${key}.agent`);
   if (!/^agents\/[^/]+\.md$/u.test(agent)) refuse(at, `${key}.agent`, `${agent} is no definition of the bundle's agents/, where Claude Code finds a plugin's agents`);
   const agentName = agentNameOf(readFileSync(join(at.bundleDir, agent), "utf8"));
@@ -214,14 +202,14 @@ function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, read
   return { pair, agent, agentName, documents: read.map(({ path }) => path), ...(own.size === 0 ? {} : { own }), provider, model };
 }
 
-/** The inspector module `inspectors/<OWL_CHAIN>.json` of a bundle: its checks, the inspector's stage and its record. */
-function moduleOf(bundleDir: string): Pick<Workflow, "checks" | "record"> & { stage: Stage } {
+/** The inspector module `inspectors/<OWL_CHAIN>.json` of a bundle, read for a workflow of the skeleton `skeleton`: its checks, the inspector's stage and its record. */
+function moduleOf(bundleDir: string, skeleton: SkeletonName): Pick<Workflow, "checks" | "record"> & { stage: Stage } {
   const at: Reading = { what: "inspector module", file: join(bundleDir, "inspectors", `${OWL_CHAIN}.json`), bundleDir };
   const top = objectAt(at, jsonOf(at), "", MODULE_KEYS, formOf("an inspector module"));
   if (top.inspector !== OWL_CHAIN) refuse(at, "inspector", `it names ${JSON.stringify(top.inspector)}, where the file is the module ${OWL_CHAIN}`);
   // The gate is code: this version runs the broad gate alone before the inspection, so a module that named another check would name one nothing runs.
   if (JSON.stringify(top.checks) !== JSON.stringify([BROAD_GATE_CHECK])) refuse(at, "checks", `this version runs one check before the inspection, the command the repository's config.json names under "${BROAD_GATE_NAME}", so the list holds that check alone, as { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } }`);
-  const stage = stageAt(at, top.stage, "stage", INSPECTION_PAIR, BUNDLE_READS);
+  const stage = stageAt(at, top.stage, "stage", INSPECTION_PAIR, BUNDLE_READS, skeleton);
   const record = bundleFile(at, top.record, "record");
   return { checks: [BROAD_GATE_CHECK], stage, record };
 }
@@ -230,25 +218,28 @@ function moduleOf(bundleDir: string): Pick<Workflow, "checks" | "record"> & { st
  * The workflow `name` from the JSON its file holds, read as `at` names the
  * file, each stage's documents and model by `reads`, and the inspector module
  * of the bundle at `at.bundleDir`. It throws a `WorkflowRefusal`, naming the
- * file and the key, where the file names another workflow, a skeleton this
- * version does not hold, a stage the skeleton does not hold or lacks one it
- * holds, an inspector module other than `owl-chain` or one the bundle does
- * not hold, or a key or a value the form does not hold, and where the
- * module does not hold to its form.
+ * file and the key, where the file names another workflow, a skeleton none
+ * of `SKELETONS`, a stage the skeleton does not hold or lacks one it holds, a
+ * role other than the one the skeleton runs a stage as, an inspector module
+ * other than `owl-chain` or one the bundle does not hold, or a key or a
+ * value the form does not hold, and where the module does not hold to its
+ * form.
  */
 export function workflowForm(at: Reading, json: unknown, name: string, reads: StageReads): Workflow {
   const top = objectAt(at, json, "", WORKFLOW_KEYS, formOf("a workflow file"));
   if (top.workflow !== name) refuse(at, "workflow", `it names ${JSON.stringify(top.workflow)}, where the file is the workflow ${name}`);
-  if (top.skeleton !== SKELETON) refuse(at, "skeleton", `it names ${JSON.stringify(top.skeleton)}, and the one skeleton of this version is ${SKELETON}`);
-  const kinds = WORKFLOW_PAIRS.map(({ stage }) => stage);
-  const stages = objectAt(at, top.stages, "stages", kinds, { missing: (kind) => `it is missing, and the skeleton ${SKELETON} holds the stage ${kind}`, unknown: (kind) => `the skeleton ${SKELETON} holds no stage ${kind}` });
-  const read = WORKFLOW_PAIRS.map((pair) => stageAt(at, stages[pair.stage], `stages.${pair.stage}`, pair, reads));
+  const skeleton = top.skeleton;
+  if (!isSkeletonName(skeleton)) refuse(at, "skeleton", `it names ${JSON.stringify(skeleton)}, and the skeletons of this version are ${listedWords(SKELETON_NAMES)}`);
+  const pairs = SKELETONS[skeleton].stages;
+  const kinds = pairs.map(({ stage }) => stage);
+  const stages = objectAt(at, top.stages, "stages", kinds, { missing: (kind) => `it is missing, and the skeleton ${skeleton} holds the stage ${kind}`, unknown: (kind) => `the skeleton ${skeleton} holds no stage ${kind}` });
+  const read = pairs.map((pair) => stageAt(at, stages[pair.stage], `stages.${pair.stage}`, pair, reads, skeleton));
   const module = join("inspectors", `${OWL_CHAIN}.json`);
   if (top.inspector !== OWL_CHAIN) refuse(at, "inspector", `it names ${JSON.stringify(top.inspector)}, and the one inspector module this version loads is ${OWL_CHAIN}, in ${module}`);
   if (!isFile(join(at.bundleDir, module))) refuse(at, "inspector", `it names "${OWL_CHAIN}", and the bundle holds no module ${module}`);
-  const { checks, stage, record } = moduleOf(at.bundleDir);
-  const byPair = Object.fromEntries([...read, stage].map((each) => [pairKey(each.pair), each])) as Record<PairKey, Stage>;
-  return { workflow: name, skeleton: SKELETON, inspector: OWL_CHAIN, stages: byPair, checks, record };
+  const { checks, stage, record } = moduleOf(at.bundleDir, skeleton);
+  const byPair = Object.fromEntries([...read, stage].map((each) => [pairKey(each.pair), each])) as Partial<Record<PairKey, Stage>>;
+  return { workflow: name, skeleton, inspector: OWL_CHAIN, stages: byPair, checks, record };
 }
 
 /**
@@ -262,9 +253,16 @@ export function loadWorkflow(bundleDir: string): Workflow {
   return workflowForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS);
 }
 
-/** The stage of a workflow that runs as a pair of the protocol. */
+/** Whether a workflow's skeleton runs a pair of the protocol, so the workflow holds a stage for it. */
+export function holdsStage(workflow: Pick<Workflow, "stages">, pair: RoleStage): boolean {
+  return workflow.stages[pairKey(pair)] !== undefined;
+}
+
+/** The stage of a workflow that runs as a pair of the protocol. It throws where the workflow's skeleton runs no such stage (`holdsStage`), which no step a skeleton owes asks for. */
 export function stageFor(workflow: Workflow, pair: RoleStage): Stage {
-  return workflow.stages[pairKey(pair)];
+  const stage = workflow.stages[pairKey(pair)];
+  if (stage === undefined) throw new Error(`The workflow ${workflow.workflow} runs the skeleton ${workflow.skeleton}, which holds no stage ${pair.stage}.`);
+  return stage;
 }
 
 /**
@@ -298,7 +296,7 @@ export function withModel(text: string, model: string, agent: string): string {
 export function writeDefinitionModels(bundleDir: string): string[] {
   const workflow = loadWorkflow(bundleDir);
   const byAgent = new Map<string, Stage>();
-  for (const stage of Object.values(workflow.stages)) {
+  for (const stage of Object.values(workflow.stages).filter((each) => each !== undefined)) {
     const first = byAgent.get(stage.agent);
     if (first === undefined) byAgent.set(stage.agent, stage);
     else if (first.model !== stage.model) throw new Error(`The stages ${first.pair.stage} and ${stage.pair.stage} share the agent definition ${stage.agent} and name ${modelsSaid(first.model, stage.model)}: a pane's subagent runs on the one model its definition names, so stages that share a definition name one model.`);

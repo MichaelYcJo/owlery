@@ -29,6 +29,7 @@ import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
 import type { Held, RepositoryStore } from "./repositories";
+import type { WorkflowReader } from "./workflow-choice";
 import { branchName, headStands, makeBranch } from "./worktrees";
 
 /** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, and what it gave. */
@@ -107,6 +108,8 @@ export interface ReadsUses {
   broadcastInbox: () => void;
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Reads a work item's workflow at a commit, whose skeleton the reading of its inspection and of its route asks the step of (`workflow-choice.ts#workflowReader`). */
+  workflowOf: WorkflowReader;
 }
 
 export class ReadsSubject {
@@ -128,6 +131,7 @@ export class ReadsSubject {
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
+  private readonly workflowOf: ReadsUses["workflowOf"];
 
   constructor(private readonly options: ReadsOptions, uses: ReadsUses) {
     this.store = uses.store;
@@ -144,6 +148,7 @@ export class ReadsSubject {
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
+    this.workflowOf = uses.workflowOf;
   }
 
   /** Whether the daemon closed (`ReadsUses.isClosed`). */
@@ -341,7 +346,7 @@ export class ReadsSubject {
   /** The inspection a head of the work item's branch holds, its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none and where git could not say, which the log then says. */
   async inspectionOf(item: Held["item"], head: string): Promise<Inspection | null> {
     try {
-      const inspection = await workItemInspection(item, head);
+      const inspection = await workItemInspection(item, head, this.workflowOf);
       return inspection?.why ? { ...inspection, why: cutText(inspection.why) } : inspection;
     } catch (error) {
       console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -393,7 +398,7 @@ export class ReadsSubject {
   /** What the routing a head of the work item's branch holds says of its route and of who plans and who builds it (`inspection-state.ts#routeAt`), and none of either where git could not say, which the log then says. */
   private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
     try {
-      return await routeAt(item, head);
+      return await routeAt(item, head, this.workflowOf);
     } catch (error) {
       console.error(`the route of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return { route: null, reviewed: null, roles: null };
@@ -431,7 +436,7 @@ export class ReadsSubject {
         const head = await recordsHead(held);
         const directory = workItemDirectory(item.worktree, item.branch);
         // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
-        const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head));
+        const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head, this.workflowOf));
         this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsOf(records) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });

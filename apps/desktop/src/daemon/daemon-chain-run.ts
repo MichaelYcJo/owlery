@@ -20,7 +20,8 @@ import { dayOf, type RouteAnswer } from "./chain/routing";
 import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, StageStopped, chainStoppedSays, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays, withheldSays } from "./chain/says";
 import { settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
-import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, inspectionBefore, passedBefore, stepOwed } from "./chain/step";
+import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, inspectionBefore, passedBefore } from "./chain/step";
+import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ChainStageSubject } from "./daemon-chain-stage";
@@ -83,6 +84,7 @@ export interface ChainRunUses {
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
   runStage: ChainStageSubject["runStage"];
   launchReads: ChainStageSubject["launchReads"];
+  skeletonAt: ChainStageSubject["skeletonAt"];
   chainCommit: ChainStageSubject["chainCommit"];
   placeOf: ChainStageSubject["placeOf"];
   turnOf: ChainStageSubject["turnOf"];
@@ -112,6 +114,7 @@ export class ChainRunSubject {
   private readonly commitBounds: ChainRunUses["commitBounds"];
   private readonly runStage: ChainRunUses["runStage"];
   private readonly launchReads: ChainRunUses["launchReads"];
+  private readonly skeletonAt: ChainRunUses["skeletonAt"];
   private readonly chainCommit: ChainRunUses["chainCommit"];
   private readonly placeOf: ChainRunUses["placeOf"];
   private readonly turnOf: ChainRunUses["turnOf"];
@@ -139,6 +142,7 @@ export class ChainRunSubject {
     this.commitBounds = uses.commitBounds;
     this.runStage = uses.runStage;
     this.launchReads = uses.launchReads;
+    this.skeletonAt = uses.skeletonAt;
     this.chainCommit = uses.chainCommit;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
@@ -172,8 +176,9 @@ export class ChainRunSubject {
    * Runs a work item's chain from where its records stand until it rests:
    * at the top of each turn it commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
-   * then, before each stage, it reads the step the records owe
-   * (`chain/step.ts#stepOwed`) and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`) and the inspection
+   * then, before each stage, it reads the step the records owe under the
+   * skeleton of the work item's workflow at that head
+   * (`chain/skeletons.ts#stepUnder`), whose refusal stops the chain, and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`) and the inspection
    * (`runInspection`) among them. It rests `parked` where the records hold an
    * open question, and `rested` where they owe no stage: the step `cleared`,
    * and the step `reviewed`, where the rounds hold and the route takes no
@@ -296,7 +301,8 @@ export class ChainRunSubject {
         const base = await this.chainBase(held.item, directory, head, baseReads(held.item, stands));
         const standing = await standingOf(worktree, directory, head, base.named, "worktree");
         if (this.closed) return;
-        const step = stepOwed(standing);
+        // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
+        const step = stepUnder(await this.skeletonAt(worktree, directory, head), standing);
         if (step.is === "parked") return rest("parked", PARKED_SAYS);
         // A run for the judgment of the route alone runs no other stage: a picked branch's own routing, or an edit of it, can leave the records owing another step.
         if (routeOnly && step.is !== "route") return rest("rested", ROUTE_NOT_OWED_SAYS);
@@ -549,8 +555,8 @@ export class ChainRunSubject {
     const { workflow } = await this.launchReads(item.worktree, directory, ORCHESTRATOR.stage);
     const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      const judged = routeJudgmentOf(answer);
-      const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
+      const judged = routeJudgmentOf(answer, skeletonOf(workflow));
+      const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, skeletonOf(workflow), judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
       return { route: judged.route, asked };
     });
   }

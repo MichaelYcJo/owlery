@@ -132,3 +132,20 @@ export async function inspectThrough(on: Awaited<ReturnType<typeof commandOn>>, 
   await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(readFileSync(inspection.prompt ?? "", "utf8")))), "--inspected-by", inspectedBy, "--model", "owl-large"]);
   return inspection.commit ?? "";
 }
+
+/** The skeleton that runs no review round. */
+export const INSPECTION_ALONE = "inspection-alone";
+
+/**
+ * Writes into a repository the workflow `alone`, the Owl Chain's file of the
+ * bundle with the skeleton `inspection-alone` and its stages, those of the
+ * Owl Chain but the round and the fix pass, and has the key `Workflow` of
+ * its `agentory/config.json` name it. The case commits the change.
+ */
+export function writeAlone(repo: string): void {
+  const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+  const stages = Object.fromEntries(Object.entries(owlChain.stages).filter(([kind]) => kind !== "round" && kind !== "fix-pass"));
+  write(repo, "agentory/workflows/alone.json", JSON.stringify({ ...owlChain, workflow: "alone", skeleton: INSPECTION_ALONE, stages }));
+  const config = join(repo, "agentory", "config.json");
+  writeFileSync(config, JSON.stringify({ ...(JSON.parse(readFileSync(config, "utf8")) as object), Workflow: "alone" }));
+}

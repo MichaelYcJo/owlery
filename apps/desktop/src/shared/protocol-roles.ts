@@ -8,7 +8,8 @@
  * (`src/daemon/workflow.ts`), and the options that launch them are its
  * adapter's (docs/architecture.md, "Rules that keep it portable"). A new
  * stage is one pair here, one row of the grants (`src/daemon/role-grants.ts`)
- * and one stage of the workflow's skeleton and of its files.
+ * and one stage of each skeleton that runs it (`protocol-skeletons.ts#SKELETONS`)
+ * and of the workflow files of that skeleton.
  */
 export const ROLE_STAGES = [
   { role: "framer", stage: "frame" },

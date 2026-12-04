@@ -18,7 +18,9 @@ import { basename, join, relative } from "node:path";
 import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, REFUSALS_FILE, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
-import { type Fold, type Standing, inFolder, stepOwed } from "./chain/step";
+import { type Fold, type Standing, inFolder } from "./chain/step";
+import { stepUnder } from "./chain/skeletons";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import { earlierMusts } from "./chain/earlier-musts";
 import { type OrchestratorRoute, lookStep, routePrompt } from "./chain/judgments";
 import { type StagePrompt, framePrompt, issueRecordPath, reframePrompt } from "./chain/prompts";
@@ -321,7 +323,8 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * computes the step before it writes the routing, so a record the step
  * cannot be written into stops the judgment with nothing written. It refuses, with nothing
  * written, where the worktree's head is no longer the one the standing was
- * read at, and where the standing owes another step than `route`, so a
+ * read at, and where the standing owes another step than `route` under
+ * `skeleton`, the work item's (`chain/skeletons.ts#stepUnder`), so a
  * second judgment that raced the first writes nothing, and where the
  * worktree's routing differs from the head's: the person steps in by an
  * edit of the routing (`docs/iadd.md` *A work item's route*), and an edit
@@ -356,12 +359,12 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * reads them from the block. Where it listed none, the recommendations are
  * written nowhere.
  */
-export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
+export async function recordRouteJudgment(place: Place, standing: Standing, skeleton: SkeletonName, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const { worktree, directory } = place;
   const file = join(directory, ROUTING_FILE);
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the judgment of the route, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the judgment read another tree than the one it would be written on`);
-  const owed = stepOwed(standing);
+  const owed = stepUnder(skeleton, standing);
   if (owed.is !== "route") throw new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written");
   // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
   const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";

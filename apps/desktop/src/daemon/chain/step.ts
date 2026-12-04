@@ -68,16 +68,19 @@
 // Every unit of the chain stands in a module of this folder, one subject
 // each: the names a record goes by (`record-names.ts`), the sentences a
 // person reads (`says.ts`), the pull request's stage (`pull-request.ts`),
-// the order from values alone (this module) and the reads of a worktree it
-// stands on (`standing.ts`), the routing a first start writes
-// (`routing.ts`), a stage's prompt (`prompts.ts`), the orchestrator's
+// the Owl Chain's order from values alone (this module), the step each
+// skeleton owes, which every reader of the step asks (`skeletons.ts`), and
+// the reads of a worktree they stand on (`standing.ts`), the routing a
+// first start writes (`routing.ts`), a stage's prompt (`prompts.ts`), the
+// orchestrator's
 // judgments (`judgments.ts`), its settlement of a round's open findings
 // (`settlement.ts`), the questions of an inspector it carries to the person
 // (`carried.ts`), the reading of a stage's answer
 // (`answers.ts`) and the store (`store.ts`).
 //
-// This module holds the step a chain owes, from values alone: the standing
-// its records give, the order that reads it (`stepOwed`), whether the broad
+// This module holds the step the Owl Chain's skeleton,
+// `rounds-then-inspection`, owes, from values alone: the standing its
+// records give, the order that reads it (`stepOwed`), whether the broad
 // gate holds, what a chain does before a fix pass (`gateBefore`) and at the
 // step `inspection` (`inspectionBefore`), and the ceilings that bound its
 // rounds and its rulings. Nothing here reads a

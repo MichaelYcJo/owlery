@@ -328,7 +328,7 @@ describe("the Claude adapter's role launch", () => {
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
     const file = join(bundleDir, "workflows", "owl-chain.json");
     writeFileSync(file, readFileSync(file, "utf8").replace('"rounds-then-inspection"', '"rounds-alone"'));
-    await expect(claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) }, () => {})).rejects.toThrow(`The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the one skeleton of this version is rounds-then-inspection.`);
+    await expect(claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) }, () => {})).rejects.toThrow(`The workflow file ${file} is refused at \`skeleton\`: it names "rounds-alone", and the skeletons of this version are rounds-then-inspection and inspection-alone.`);
     expect(existsSync(join(folder, "args"))).toBe(false);
     expect(existsSync(rulesDir)).toBe(false);
   });

@@ -13,7 +13,7 @@ import { ROLE_STAGES, type RoleStage } from "../shared/protocol-roles";
 import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { ROUTING_FILE } from "./decision-record";
 import { chosenModels, routeRows } from "./routing-declaration";
-import { type Stage, type Workflow, stageFor } from "./workflow";
+import { type Stage, type Workflow, holdsStage, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
 import { fileAt } from "./commit-reads";
 
@@ -113,9 +113,10 @@ export interface StageInForce {
   from: Rung;
 }
 
-/** Each pair of `ROLE_STAGES` in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, and the stage's model in `workflow`, which is none where no workflow was read. */
+/** Each pair of `ROLE_STAGES` that the skeleton of `workflow` runs, every pair where no workflow was read, in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, and the stage's model in `workflow`, which is none where no workflow was read. A choice of `routed` for a stage the skeleton does not run is listed nowhere, since no such stage runs. */
 export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null): StageInForce[] {
-  return ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage)) }));
+  const run = workflow === null ? ROLE_STAGES : ROLE_STAGES.filter((pair) => holdsStage(workflow, pair));
+  return run.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage)) }));
 }
 
 /**

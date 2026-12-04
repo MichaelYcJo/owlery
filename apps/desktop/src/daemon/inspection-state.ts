@@ -12,9 +12,11 @@
 // work item's route and of who plans and who builds it (`routeAt`), which
 // the daemon sends with the work item.
 //
-// Whether an inspection holds is the order's own answer
-// (`chain/step.ts#stepOwed`): it holds where the order owes nothing more at the
-// head. This module holds no rule of its own on what may follow an inspection, and stores nothing; the daemon
+// Whether an inspection holds is the own answer of the order of the
+// skeleton the work item's workflow names at the head
+// (`chain/skeletons.ts#stepUnder`), with the workflow read as the daemon's
+// parts read it (`workflow-choice.ts#WorkflowReader`): it holds where that
+// order owes nothing more at the head. This module holds no rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves and when it starts.
 import { join, relative } from "node:path";
 import type { Inspection } from "../shared/protocol-chain";
@@ -24,11 +26,27 @@ import { lastVerdict } from "./chain-records";
 import { routeChoiceOf } from "./chain/routing";
 import { ChainStop, ROUTE_OWED_SAYS, stageName } from "./chain/says";
 import { roundBase, standingOf } from "./chain/standing";
-import { type Step, closingRecord, confirmationsOwed, stepOwed, unconfirmedBy } from "./chain/step";
+import { type Standing, type Step, closingRecord, confirmationsOwed, unconfirmedBy } from "./chain/step";
+import { skeletonOf, stepUnder } from "./chain/skeletons";
+import { WorkflowRefusal } from "./workflow";
+import { type WorkflowReader, workflowReader } from "./workflow-choice";
 import { type LapsedPath, commitNamed, fileAt, holdsCommit, pathsSinceCleared } from "./commit-reads";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { INSPECTION_FILE } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
+
+/** The reader of a caller that gives none: no workflow for any work item, so each runs the Owl Chain's skeleton, as under a daemon given no role bundle (`workflow-choice.ts#workflowReader`). */
+const NO_BUNDLE: WorkflowReader = workflowReader(undefined);
+
+/** The step the skeleton of the work item's workflow, read at `head` by `workflowOf`, owes on `standing` (`chain/skeletons.ts#stepUnder`). It throws a `ChainStop` with the sentence of a choice or a workflow that does not read, and the skeleton's own, so either reads as records that do not read. */
+async function stepAt(workflowOf: WorkflowReader, worktree: string, directory: string, head: string, standing: Standing): Promise<Step> {
+  try {
+    return stepUnder(skeletonOf(await workflowOf(worktree, directory, head)), standing);
+  } catch (error) {
+    if (error instanceof WorkflowRefusal) throw new ChainStop(error.message);
+    throw error;
+  }
+}
 
 /** A commit as a sentence shows it: its first seven characters. */
 function shown(commit: string): string {
@@ -77,9 +95,11 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
  * - The repository holds no commit of the name the inspection gives, or the head
  *   does not hold it: lapsed, and the sentence says which.
  * - A record the head holds does not read (`standingOf` throws a
- *   `ChainStop`): lapsed, and the sentence says what the reader refuses.
- * - The order owes nothing at the head (`stepOwed` answers `cleared`):
- *   cleared.
+ *   `ChainStop`), the work item's choice of a workflow or its workflow does
+ *   not read, or the workflow's skeleton refuses the routing (`stepAt`):
+ *   lapsed, and the sentence says what the reader refuses.
+ * - The order of the skeleton owes nothing at the head (`stepAt` answers
+ *   `cleared`): cleared.
  * - Otherwise lapsed, and the sentence names the first merge whose
  *   resolution cannot be read or path that is no closing record at which
  *   the inspection lapsed by the head, read against the base the order
@@ -89,10 +109,11 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
  *   no close of a finding a small last fix pass owes a confirmation
  *   (`chain/step.ts#unconfirmedBy`), naming those findings.
  *
- * `base` is what round 1's target names the branch against (`roundBase`).
- * It throws what git throws other than through a `ChainStop`.
+ * `base` is what round 1's target names the branch against (`roundBase`),
+ * and `workflowOf` reads the work item's workflow (`NO_BUNDLE` where none is
+ * given). It throws what git throws other than through a `ChainStop`.
  */
-export async function inspectionAt(worktree: string, directory: string, head: string, base: string): Promise<Inspection | null> {
+export async function inspectionAt(worktree: string, directory: string, head: string, base: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
   const place = relative(worktree, directory);
   const text = await fileAt(worktree, head, join(place, INSPECTION_FILE));
   const verdict = text === null ? null : lastVerdict(text);
@@ -106,7 +127,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
   let unconfirmed: string[] = [];
   try {
     const standing = await standingOf(worktree, directory, head, base, "head");
-    step = stepOwed(standing);
+    step = await stepAt(workflowOf, worktree, directory, head, standing);
     read = standing.directory;
     against = standing.base;
     const last = standing.rounds.at(-1);
@@ -125,12 +146,13 @@ export async function inspectionAt(worktree: string, directory: string, head: st
  * The inspection the commit `head` of a work item's branch holds: `inspectionAt` on the
  * directory of the worktree whose `routing.md` names the branch, and null
  * where the worktree holds no such directory or two, and for a work item
- * with no branch yet, whose directory no routing names.
+ * with no branch yet, whose directory no routing names. `workflowOf` is
+ * `inspectionAt`'s.
  */
-export async function workItemInspection(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<Inspection | null> {
+export async function workItemInspection(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
   const directory = workItemDirectory(item.worktree, item.branch);
   if (directory === null) return null;
-  return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head));
+  return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), workflowOf);
 }
 
 /**
@@ -141,17 +163,20 @@ export async function workItemInspection(item: Pick<WorkItem, "worktree" | "bran
  * (`chain/routing.ts#routeChoiceOf`), with the destination its rows give
  * and, where its `route` block leaves the route to the orchestrator, `left`,
  * `reviewed`, the head itself where the route takes no inspection and
- * the order owes the step `reviewed` there (`chain/step.ts#stepOwed`), and
+ * the order of the work item's skeleton owes the step `reviewed` there
+ * (`stepAt`, its workflow read by `workflowOf`, `NO_BUNDLE` where none is
+ * given), and
  * `roles`, who plans and who builds as its `Planning` and `Implementation`
  * rows answer (`WorkItem.roles`), from the same read of the file. All three
  * are null where the worktree holds no directory the routing of the branch
  * names, where the head holds no routing there that declares a work item,
  * and `reviewed` is null where the records at the head do not read
- * (`standingOf` throws a `ChainStop`), which the inspection says where one
- * stands. The order is read only where the routing answers `Inspection`
- * `none`. It throws what git throws other than through a `ChainStop`.
+ * (`standingOf` or `stepAt` throws a `ChainStop`), which the inspection says
+ * where one stands. The order is read only where the routing answers
+ * `Inspection` `none`. It throws what git throws other than through a
+ * `ChainStop`.
  */
-export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
+export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
   const directory = workItemDirectory(item.worktree, item.branch);
   const rows = directory === null ? null : routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
   if (directory === null || rows === null) return { route: null, reviewed: null, roles: null };
@@ -160,7 +185,7 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
   const roles: WorkItemRoles = { planning: rows.planning, implementation: rows.implementation };
   if (rows.inspection !== "none") return { route: shown, reviewed: null, roles };
   try {
-    const step = stepOwed(await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
+    const step = await stepAt(workflowOf, item.worktree, directory, head, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
     return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;

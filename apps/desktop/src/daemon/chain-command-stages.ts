@@ -18,7 +18,8 @@ import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
 import { ChainStop, gateNotRunSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
-import { ROUNDS_CEILING, type Standing, type Step, gateBefore, stepOwed } from "./chain/step";
+import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
+import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, type GateNotes, gateEnvironment, gateNotes, runListing, startGate } from "./gate";
@@ -95,6 +96,18 @@ function handed(context: CommandContext, workflow: Workflow, workItem: string, s
 /** The order's reading of the work item at the head, as a run of a chain reads it. */
 async function standingHere(at: Here & { directory: string }, base: ChainBase): Promise<Standing> {
   return standingOf(at.worktree, at.directory, at.head, base.named, "worktree");
+}
+
+/**
+ * The work item's workflow at the head (`chain-command-here.ts#workflowHere`)
+ * and the step its skeleton owes on `standing` (`chain/skeletons.ts#stepUnder`).
+ * It throws a `Refusal` with the sentence of a choice or a workflow that does
+ * not read, and the skeleton's `ChainStop`, which the command ends with as
+ * the sentence of a chain's stop, with nothing written.
+ */
+async function owedHere(context: CommandContext, at: Here, standing: Standing): Promise<{ workflow: Workflow; step: Step }> {
+  const workflow = await workflowHere(context, at);
+  return { workflow, step: stepUnder(workflow.skeleton, standing) };
 }
 
 /** What the records owe at the two steps of the frame, as a refusal names it. */
@@ -193,7 +206,8 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
 }
 
 /**
- * Prints the step the records owe at the head (`chain/step.ts#stepOwed`), and
+ * Prints the step the records owe at the head under the work item's
+ * skeleton (`owedHere`), and
  * for a round, a fix pass and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
  * work item's workflow names it and the model in force with its rung
@@ -232,7 +246,8 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const at = declared(found);
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
-  const step = stepOwed(standing);
+  // The workflow is read before any prompt is written, so a choice or a file that does not read, or a routing its skeleton refuses, leaves no prompt behind.
+  const { workflow, step } = await owedHere(context, at, standing);
   const workItem = basename(at.directory);
   if (step.is === "parked") return none({ step: "parked" });
   // The framer runs in the daemon's chain alone, so a pane is handed no stage of it.
@@ -242,8 +257,6 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") {
-    // The work item's workflow is read before the prompt is composed, so a choice or a file that does not read leaves no prompt behind.
-    const workflow = await workflowHere(context, at);
     return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   }
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
@@ -251,9 +264,8 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   const stage = { kind: step.is, round: step.round };
-  // The work item's choice of models and its workflow are read before a prompt is written, so a row, a key or a file that does not read leaves no prompt behind.
+  // The work item's choice of models is read before a prompt is written, so a row that does not read leaves no prompt behind.
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
-  const workflow = await workflowHere(context, at);
   if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workflow, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed) }, stage };
   if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed) }, stage };
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
@@ -299,10 +311,12 @@ export async function route(context: CommandContext, args: readonly string[]): P
   const at = declared(await here(context));
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "route", "route");
+  const owed = await owedHere(context, at, standing);
+  const step = owes(owed.step, "route", "route");
   try {
-    const judged = routeJudgmentOf(answer);
-    const asked = await recordRouteJudgment(placeOf(at), standing, judged, context.now());
+    const { skeleton } = owed.workflow;
+    const judged = routeJudgmentOf(answer, skeleton);
+    const asked = await recordRouteJudgment(placeOf(at), standing, skeleton, judged, context.now());
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });
     return { recorded: "route", route: judged.route, commit, says: routeJudgedSays(judged.route, step.built, asked) };
@@ -319,7 +333,7 @@ export async function round(context: CommandContext, args: readonly string[]): P
   const at = declared(await here(context));
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "round", "round");
+  const step = owes((await owedHere(context, at, standing)).step, "round", "round");
   try {
     const asks = await recordRound(placeOf(at), standing, step, answer);
     const commit = await worktreeHead(at.worktree);
@@ -348,7 +362,7 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "fix-pass", "fix-pass");
+  const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
   if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
   try {
     const place = placeOf(at);
@@ -388,7 +402,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "gate", "gate");
+  const step = owes((await owedHere(context, at, standing)).step, "gate", "gate");
   const place = placeOf(at);
   const first = await gateRun(context, at.worktree, place, standing, base, false);
   let passed = first;
@@ -463,7 +477,7 @@ export async function inspect(context: CommandContext, args: readonly string[]):
   const at = declared(await here(context));
   const base = await baseHere(context, at, undefined);
   const standing = await standingHere(at, base);
-  const step = owes(stepOwed(standing), "inspection", "inspect");
+  const step = owes((await owedHere(context, at, standing)).step, "inspection", "inspect");
   try {
     const place = placeOf(at);
     const { target } = await inspectionStage(place, standing, step, base);

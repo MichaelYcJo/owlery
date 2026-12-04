@@ -486,6 +486,7 @@ export class Daemon {
       send: (socket, message) => this.clientsSubject.send(socket, message),
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
+      workflowOf,
     });
     this.pullRequest = new PullRequestSubject(options, {
       store: this.store,
@@ -553,6 +554,7 @@ export class Daemon {
       commitBounds: () => this.commitBounds(),
       runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
       launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
+      skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
       chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),

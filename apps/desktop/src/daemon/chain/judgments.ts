@@ -10,6 +10,7 @@ import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
 import { DESTINATION_LABELS } from "../../shared/protocol-route";
+import { OWL_CHAIN_SKELETON, type SkeletonName } from "../../shared/protocol-skeletons";
 import { MODEL_CHOICES, type ModelRecommendation, isModelChoice } from "../../shared/stage-models";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
@@ -22,6 +23,7 @@ import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./pro
 import { OPEN_PULL_REQUEST } from "./pull-request";
 import { FRAME_FILES, FRAME_FOLDER, roundFile } from "./record-names";
 import { afterBatch } from "./routing";
+import { stagesRun } from "./skeletons";
 import { ChainStop, listed, listedWords, stageName } from "./says";
 import type { Fold } from "./step";
 
@@ -347,10 +349,10 @@ export interface OrchestratorRoute {
  * where a judgment of `direct` holds no `look:` line, and where a `look:`
  * line stands under any other route; and, for its `recommend:` blocks,
  * where the reader refuses one, where one names a stage none of
- * `AFTER_BATCH` or a model none of `MODEL_CHOICES`, and where two name one
- * stage.
+ * `AFTER_BATCH` that `skeleton`, the work item's, runs (`skeletons.ts#stagesRun`)
+ * or a model none of `MODEL_CHOICES`, and where two name one stage.
  */
-export function routeJudgmentOf(answer: string): OrchestratorRoute {
+export function routeJudgmentOf(answer: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
   const [block] = blocks;
   if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
@@ -361,12 +363,13 @@ export function routeJudgmentOf(answer: string): OrchestratorRoute {
   const look = field(block, "look:")?.value ?? null;
   if (route === "direct" && look === null) throw new ChainStop("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
   if (route !== "direct" && look !== null) throw new ChainStop(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${route}\``);
-  return { route, grounds: field(block, "grounds:")?.value ?? "", look, models: recommendationsOf(answer) };
+  return { route, grounds: field(block, "grounds:")?.value ?? "", look, models: recommendationsOf(answer, skeleton) };
 }
 
-/** The orchestrator's recommendations of a model, from its answer's `recommend:` blocks, in its order. It throws as `routeJudgmentOf` says. */
-function recommendationsOf(answer: string): ModelRecommendation[] {
-  const after = afterBatch();
+/** The orchestrator's recommendations of a model, from its answer's `recommend:` blocks, in its order, each for a stage after the batch that `skeleton` runs. It throws as `routeJudgmentOf` says. */
+function recommendationsOf(answer: string, skeleton: SkeletonName): ModelRecommendation[] {
+  const run = stagesRun(skeleton);
+  const after = afterBatch().filter((stage) => run.includes(stage));
   const models: ModelRecommendation[] = [];
   for (const block of blocksOf(answer, RECOMMEND_ANSWER_BLOCK, "its recommendation of a model")) {
     const stage = field(block, "recommend:")?.value ?? "";

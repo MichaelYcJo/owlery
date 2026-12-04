@@ -6,6 +6,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { workflowText } from "../src/daemon/records-place";
+import { stageFor } from "../src/daemon/workflow";
 import { JUDGED_LABEL } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
@@ -186,7 +187,7 @@ export const show: Record<View, () => Promise<void>> = {
     // The finished work item's view, with its proofer's place pressed: the sheet marks the two rounds and scrolls to the first, each line's second row names the session, the account, the model and what the stage was given, and the view's commits light the rounds' marks.
     await show.finished();
     await app.click(`${place("proofer")} button.press`);
-    const round = WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"];
+    const round = stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" });
     await app.until(`document.querySelector('${place("proofer")}.picked > button.press[aria-current="true"]') && document.querySelectorAll("#back .round.marked").length === 2 && ${ROUND_ONE}?.querySelector(".second .facts")?.textContent.startsWith(${JSON.stringify(`Session ${FINISHED_SESSIONS[0]} under ${HANDED}, on ${String(round.model)}. Given ${round.agent} and `)}) && [...document.querySelectorAll("#view-detail section.commits .commit-mark.lit")].map((mark) => mark.textContent).sort().join() === "Round 1,Round 2"`, "the finished work item's proofer's place picked, its two rounds marked on the sheet, round 1's session under the account on its model with what it was given, and the rounds' marks of its commits lit");
     // "Show the record" on round 1's own line draws the round's record under its second row, once the daemon answers.
     await app.click(`${ROUND_ONE_SELECTOR} .second .show`);
