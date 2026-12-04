@@ -168,7 +168,7 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: "The work item's commit holds agentory/inspectors/owl-chain.json, and the name owl-chain is the Owl Chain's, which Owlery ships, so Owlery starts no stage of the work item while that file stands. Rename the file or remove it, and commit the change.\n" });
   });
 
-  it("refuses `owed` at a stage it hands, `gate` and `inspect`, writing nothing, where the list of accepted inspectors on the base leaves out the module the work item's workflow names, naming the file, the key, the module and the base; a commit of the branch that adds the module does not lift it, and a commit of the base that adds it does, from the next step (acceptance rows 2, 3, 7 and 10 of #352, H2 and H5)", async () => {
+  it("refuses `owed` at a stage it hands and at `cleared`, `gate`, `inspect` and `body`, writing nothing, where the list of accepted inspectors on the base leaves out the module the work item's workflow names, naming the file, the key, the module and the base; a commit of the branch that adds the module does not lift it, and a commit of the base that adds it does, from the next step (acceptance rows 2, 3, 7 and 10 of #352, H2 and H5)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     moduleOnMain(on, { [ACCEPTED_KEY]: ["owl-chain"] });
     /** Writes the list into `config.json` on the branch the repository stands on, and gives the commit. */
@@ -201,8 +201,17 @@ describe("the chain command under the work item's workflow", { timeout: 60_000 }
     const inspection = await on.said(["owed"]);
     onMain([]);
     expect(await on.run(["owed"])).toEqual(refused([]));
-    expect(await on.run(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual(refused([]));
+    const answer = on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt))));
+    expect(await on.run(["inspect", answer, "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual(refused([]));
     expect(existsSync(join(on.repo, DIRECTORY, "inspection.md"))).toBe(false);
+    // The opening of the pull request is a step after the inspection: once the base leaves the module out, `owed` refuses at `cleared` and `body` writes no body.
+    onMain(["m"]);
+    await on.said(["inspect", answer, "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared" });
+    onMain(["owl-chain"]);
+    expect(await on.run(["owed"])).toEqual(refused(["owl-chain"]));
+    expect(await on.run(["body"])).toEqual(refused(["owl-chain"]));
+    expect(existsSync(join(stages, "pull-request-body.md"))).toBe(false);
   });
 
   it("refuses `owed` at the judgment of the route of a work item that runs the Owl Chain where the base's list names another module alone, and of every work item where the base's list does not read, naming why; and hands the judgment where the base holds no list (acceptance rows 1, 4 and 6 of #352, H5)", async () => {

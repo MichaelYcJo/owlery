@@ -5,7 +5,8 @@
 // socket in it, the work item's workflow with its inspector module, which
 // the steps of the broad gate and the inspection read unchanged by the
 // branch (`inspectorHere`), the list of accepted inspectors the base holds,
-// which the steps that hand a stage or run the gate read (`acceptedHere`),
+// which the steps that hand a stage, run the gate or open the pull request
+// read (`acceptedHere`),
 // and its choice of models.
 // It holds too the context a run is given, how a run ends, the usage, the
 // parse of a subcommand's arguments and the refusal a subcommand throws
@@ -230,8 +231,9 @@ export async function inspectorHere(at: Here, base: ChainBase, workflow: Pick<Wo
  * does not read, and with the choice's sentence where a list reads and the
  * choice does not, as the daemon's chain stops each step
  * (`daemon-chain-stage.ts#ChainStageSubject.inspectorAccepted`). `owed`
- * reads it before it writes a prompt, `gate` before its turn, and `inspect`
- * before it commits a verdict.
+ * reads it before it writes a prompt and at `cleared`, `gate` before its
+ * turn, `inspect` before it commits a verdict, and `body` before it writes
+ * the pull request's body.
  */
 export async function acceptedHere(at: Here, base: ChainBase): Promise<void> {
   let refused: string | null;

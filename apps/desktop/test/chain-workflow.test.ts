@@ -676,6 +676,37 @@ describe("a work item's chain under a repository's own inspector module", { time
     expect((await again(c, a.id, "rested")).says).toBe(reviewedSays(1));
   });
 
+  it("stops the step `cleared` before the pull request opens where a commit of the base made while the inspection runs leaves the work item's module out, with the sentence that names the file, the key, the module and the base (acceptance row 10 of #352, H5)", async () => {
+    let duringInspection: (() => void) | null = null;
+    const adapter = roles({
+      proofer: clean,
+      inspector: (given) => {
+        duringInspection?.();
+        duringInspection = null;
+        return runSection(given, "cleared", given.owed);
+      },
+    }) as FakeAdapter;
+    const { c, made, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    const main = onMain(made.repo, [a.worktree], { m: MODULE_M }, { mine: "m" }, { [ACCEPTED_KEY]: ["owl-chain", "m"] });
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, { route: "whole", destination: "pull-request", answered: TODAY }, "mine"));
+    commitAll(a.worktree, "chore: run the work item under the workflow mine to a pull request");
+    duringInspection = () => {
+      const file = join(made.repo, "agentory", "config.json");
+      writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), [ACCEPTED_KEY]: ["owl-chain"] }, null, 2)}\n`);
+      commitAll(made.repo, "chore: leave m out on the base while the inspection runs");
+    };
+    c.messages.length = 0;
+    expect(await c.startChain(a.id)).toBe("done");
+    const ended = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
+    });
+    const at = `${main} at ${git(made.repo, "rev-parse", "--short=7", main).trim()}`;
+    expect([ended.state, ended.says, ended.stages.at(-1)?.kind, ended.stages.at(-1)?.state]).toEqual(["stopped", refusalSays({ is: "listed", names: ["owl-chain"] }, "m", at), "inspection", "finished"]);
+    expect(gh.calls().filter(([, call]) => call === "create")).toEqual([]);
+  });
+
   it("stops the first step of a work item that runs the Owl Chain where the base's list names another module alone, and of a work item of a repository whose list on the base does not read, naming why, with no session started; and stops a work item whose choice of a workflow does not read with the choice's own sentence where a list reads, as where none stands (acceptance rows 4 and 6 of #352, H5)", async () => {
     const adapter = roles() as FakeAdapter;
     const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });

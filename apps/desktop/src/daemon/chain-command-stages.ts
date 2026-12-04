@@ -236,9 +236,9 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * Where the step is the inspection and the branch changed the inspector
  * module the work item's workflow names, it refuses with the paths it
  * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Where
- * the step hands a stage and the base's list of accepted inspectors leaves
- * out the module the work item's workflow names, or does not read, it
- * refuses with the list's sentence and writes nothing
+ * the step hands a stage or is `cleared`, and the base's list of accepted
+ * inspectors leaves out the module the work item's workflow names, or does
+ * not read, it refuses with the list's sentence and writes nothing
  * (`chain-command-here.ts#acceptedHere`). Once the
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
@@ -281,7 +281,11 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     writeWholeFile(join(stageFolder(context, workItem), ROUTE_OPEN_FILE), JSON.stringify(prompt.open));
     return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", prompt, (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   }
-  if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
+  if (step.is === "cleared") {
+    // The opening of the pull request is a step after the inspection, which the base's list refuses as it refuses a stage (acceptance row 10 of #352).
+    await acceptedHere(at, base);
+    return none({ step: "cleared", round: step.round, commit: step.at });
+  }
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
@@ -570,7 +574,12 @@ export async function inspect(context: CommandContext, args: readonly string[]):
  * so it says that the stages ran outside the daemon. It refuses, naming each
  * file, and writes no file where the text leaves a file under the work
  * item's `screenshots/` at the head without its link
- * (`shot-links.ts#refuseUnlinked`).
+ * (`shot-links.ts#refuseUnlinked`). The body opens the pull request, a step
+ * after the inspection, so it also refuses with the list's sentence, and
+ * writes no file, where the list of accepted inspectors the base holds, read
+ * at the base `owed` reads (`chain-command-here.ts#baseHere`), leaves out the
+ * module the work item's workflow names, or does not read
+ * (`chain-command-here.ts#acceptedHere`).
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -581,6 +590,7 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
   } catch (error) {
     throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}, so the body has no inspection to carry.`);
   }
+  await acceptedHere(at, await baseHere(context, at, undefined));
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
   const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
   try {
