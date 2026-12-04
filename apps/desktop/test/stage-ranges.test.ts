@@ -40,11 +40,11 @@ describe("the rules of a range", () => {
     for (const value of [null, undefined, "sonnet", ["sonnet"], {}, { lowest: "gpt" }, { lowest: "sonnet", highest: "gpt" }, { lowest: "opus", highest: "sonnet" }, { lowest: null, highest: null }]) expect(rangeOf(value), JSON.stringify(value)).toBeNull();
   });
 
-  it("brings a model below the lowest to the lowest and one above the highest to the highest, a model with no place in the order and the CLI's own default to the highest, or to Fable where the highest is open, and leaves a model inside the range or with no range where it stands (scenarios 2 and 3)", () => {
+  it("brings a model below the lowest to the lowest and one above the highest to the highest, a model with no place in the order and the CLI's own default to the highest, or to the lowest where the highest is open, and leaves a model inside the range or with no range where it stands (scenarios 2 and 3)", () => {
     const range = { lowest: "sonnet", highest: "opus" } as const;
     expect([nearestEnd("haiku", range), nearestEnd("sonnet", range), nearestEnd("opus", range), nearestEnd("fable", range)]).toEqual(["sonnet", null, null, "opus"]);
     expect([nearestEnd("claude-opus-5-5", range), nearestEnd(null, range)]).toEqual(["opus", "opus"]);
-    expect([nearestEnd("haiku", { lowest: "sonnet", highest: null }), nearestEnd("fable", { lowest: "sonnet", highest: null }), nearestEnd(null, { lowest: "sonnet", highest: null })]).toEqual(["sonnet", null, "fable"]);
+    expect([nearestEnd("haiku", { lowest: "sonnet", highest: null }), nearestEnd("fable", { lowest: "sonnet", highest: null }), nearestEnd(null, { lowest: "sonnet", highest: null }), nearestEnd("claude-opus-5-5", { lowest: "sonnet", highest: null })]).toEqual(["sonnet", null, "sonnet", "sonnet"]);
     expect([nearestEnd("fable", { lowest: null, highest: "sonnet" }), nearestEnd("haiku", { lowest: null, highest: "sonnet" })]).toEqual(["sonnet", null]);
     expect([nearestEnd("opus", { lowest: "sonnet", highest: "sonnet" }), nearestEnd("haiku", { lowest: "sonnet", highest: "sonnet" })]).toEqual(["sonnet", "sonnet"]);
     expect([nearestEnd("haiku", null), nearestEnd(null, null), nearestEnd("haiku", { lowest: null, highest: null }), nearestEnd(null, { lowest: null, highest: null }), nearestEnd("claude-opus-5-5", { lowest: null, highest: null })]).toEqual([null, null, null, null, null]);

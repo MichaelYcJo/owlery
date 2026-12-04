@@ -38,15 +38,14 @@ export function rangeOf(value: unknown): StageRange | null {
  * inside or there is no range. A model below the lowest goes to the lowest
  * and one above the highest to the highest. A model with no place in the
  * order, a full model's name or null for the CLI's own default, goes to the
- * highest, and where the highest is open, to Fable, the most an open side
- * allows.
+ * highest, and where the highest is open, to the lowest: the person stated a
+ * floor alone, and no stage they never pointed at Fable runs on it.
  */
 export function nearestEnd(model: string | null, range: StageRange | null): ModelChoice | null {
   if (range === null || (range.lowest === null && range.highest === null)) return null;
-  const highest = range.highest ?? "fable";
-  if (!isModelChoice(model)) return highest;
+  if (!isModelChoice(model)) return range.highest ?? range.lowest;
   if (range.lowest !== null && rankOf(model) < rankOf(range.lowest)) return range.lowest;
-  return rankOf(model) > rankOf(highest) ? highest : null;
+  return range.highest !== null && rankOf(model) > rankOf(range.highest) ? range.highest : null;
 }
 
 /** A range as a sentence names it: "Sonnet to Opus", "Sonnet alone" where both ends are one model, "Sonnet and above", "Opus and below", or "any model" where neither end is set. */
