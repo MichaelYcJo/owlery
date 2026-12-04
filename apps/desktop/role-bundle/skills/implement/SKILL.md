@@ -12,7 +12,7 @@ description: |
   chain work" is not.
 ---
 
-# implement — spec-driven implementation
+# implement, spec-driven implementation
 
 Methodology for implementing against a written design, leaving a case behind
 each rule, and closing the loop with review. Opened by the `crafter` agent at
