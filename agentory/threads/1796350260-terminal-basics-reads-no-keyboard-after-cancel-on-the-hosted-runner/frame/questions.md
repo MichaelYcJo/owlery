@@ -1,0 +1,13 @@
+# Questions for the planner: terminal-basics reads no keyboard after Cancel on the hosted runner
+
+The judgments the issue and the spawn left open, which the tree answered:
+
+- How the cause is named with a hosted run: `frame/plan.md` *Alternatives considered*, the row of the trail printed in the failure's message, and H1 of `frame/design.md` *Data & interfaces*.
+- How the hosted runs are read before the inspection: `frame/plan.md` *Alternatives considered*, the row of the draft pull request, and H2.
+- What a fix is held to: `frame/plan.md` *Alternatives considered*, the row of both lines of the issue's *Done when*, with the rates of `frame/design.md` *Grounding* fact 9.
+- Whether `app.until` in place of the one read is a fix: `frame/plan.md` *Alternatives considered*, the row on `app.until`.
+- Whether #803's diff caused the failure: `frame/design.md` *Grounding* fact 9, which shows the case failing on branches that change no terminal code.
+
+| # | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|
+| Q1 | The runs on the real path of S3 and S7 need GitHub's hosted macOS runner, which neither the build's machine nor this framer's has, and which no probe of an agent can reach: contract rule 6 withholds the push and the pull request that start `check.yml`. Does the orchestrator take them through a draft pull request into the release branch, before the inspection? | a person | Yes: the cause is named and the fix counted before the inspection, as H2 states. No: the hosted runs wait for the pull request after the inspection, and a failure there sends the work item back to a fix pass, a round, the broad gate and the inspector | Yes: the orchestrator opens the draft pull request and takes the runs as H2 and *Alternatives considered* state | open |
