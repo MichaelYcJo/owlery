@@ -233,29 +233,40 @@ describe("the shared workflows of a repository", () => {
     expect(readFileSync(join(outside, "target.txt"), "utf8")).toBe("outside original\n");
     expect(git(repo, "rev-parse", "HEAD").trim()).toBe(head);
     expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toBe("?? agentory/inspectors/m\n");
+    // A plain file the working tree alone holds where the commit writes into a folder is refused the same way.
+    rmSync(join(repo, "agentory/inspectors/m"));
+    writeFileSync(join(repo, "agentory/inspectors/m"), "a file of my own\n");
+    const file = await planned(c, 10, source.address, "inspector", "m");
+    expect(file).toMatchObject({ blocked: null });
+    c.send({ type: "adopt", requestId: 11, id: 1, address: source.address, kind: "inspector", name: "m", stamp: file.stamp });
+    expect((await c.message("error", (m) => m.requestId === 11)).message).toBe("This checkout holds `agentory/inspectors/m` as a link, or as no folder where the commit writes under it, so the commit would write through it to wherever it leads. Remove it, or put it back as the commit has it, and read the plan again.");
+    expect(git(repo, "rev-parse", "HEAD").trim()).toBe(head);
+    expect(readFileSync(join(repo, "agentory/inspectors/m"), "utf8")).toBe("a file of my own\n");
   });
 
-  it("writes back and removes nothing through a link that came to stand during a commit that fails: a hook replaces a file the update changed, and a folder it created, with links outside, and fails", async () => {
+  it("writes back and removes nothing through a link that came to stand during a commit that fails: a hook replaces a file the update changed, and a folder it created with a folder in it, with links outside, and fails", async () => {
     const elsewhere = temporaryRepository("elsewhere");
     cleanups.push(elsewhere.remove);
     const outside = join(elsewhere.base, "outside");
     mkdirSync(outside);
     writeFileSync(join(outside, "target.txt"), "outside original\n");
     writeFileSync(join(outside, "added.md"), "outside added\n");
+    mkdirSync(join(outside, "deeper"));
     const source = sharedSource();
     const { c, repo } = await kept();
     const first = await planned(c, 2, source.address, "inspector", "m");
     c.send({ type: "adopt", requestId: 3, id: 1, address: source.address, kind: "inspector", name: "m", stamp: first.stamp });
     await c.message("done", (m) => m.requestId === 3);
-    commit(source.repo, { [GUIDE]: "# Guide of m, newer\n", "agentory/inspectors/m/sub/added.md": "added\n" }, "a newer guide and a folder");
+    commit(source.repo, { [GUIDE]: "# Guide of m, newer\n", "agentory/inspectors/m/sub/added.md": "added\n", "agentory/inspectors/m/sub/deeper/more.md": "more\n" }, "a newer guide and two folders");
     // The hook runs while the commit waits on git: it holds the commit between its writes and its cleanup.
     standIn(join(repo, ".git", "hooks", "pre-commit"), `rm -f ${GUIDE} && ln -s '${join(outside, "target.txt")}' ${GUIDE} && rm -rf agentory/inspectors/m/sub && ln -s '${outside}' agentory/inspectors/m/sub\necho "the hook refused the commit" >&2\nexit 1`);
     const update = await planned(c, 4, source.address, "inspector", "m");
-    expect(update.files.map(({ path, action }) => `${action} ${path}`)).toEqual([`change ${M}`, `change ${GUIDE}`, "add agentory/inspectors/m/sub/added.md"]);
+    expect(update.files.map(({ path, action }) => `${action} ${path}`)).toEqual([`change ${M}`, `change ${GUIDE}`, "add agentory/inspectors/m/sub/added.md", "add agentory/inspectors/m/sub/deeper/more.md"]);
     c.send({ type: "adopt", requestId: 5, id: 1, address: source.address, kind: "inspector", name: "m", stamp: update.stamp });
     expect((await c.message("error", (m) => m.requestId === 5)).message).toContain("the hook refused the commit");
     expect(readFileSync(join(outside, "target.txt"), "utf8")).toBe("outside original\n");
     expect(readFileSync(join(outside, "added.md"), "utf8")).toBe("outside added\n");
+    expect(readdirSync(join(outside, "deeper"))).toEqual([]);
     expect(readFileSync(join(repo, M), "utf8")).toBe(git(repo, "show", `HEAD:${M}`));
   });
 
