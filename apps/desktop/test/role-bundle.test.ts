@@ -323,7 +323,7 @@ describe("the role bundle", () => {
       "Each command prints nothing and exits 0 when the phase is done, and its exit code is `diff`'s.",
       "**The framer writes each keep file before the build, and the builder keeps it in step with the kinds the design keeps.**",
       "The phase record names each line the phase added, changed or removed in a keep file, with its kind, and the round reads each against the reasons `frame/design.md` gives.",
-      "An absence that cannot be demonstrated that way is `unverified`",
+      "An absence that no search shown to find a known case has demonstrated is `unverified`",
     ])
       expect(section, said).toContain(said);
     expect(section).not.toContain("range file");

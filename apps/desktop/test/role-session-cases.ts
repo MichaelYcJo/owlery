@@ -69,7 +69,7 @@ export const UNCHANGED = [".claude/settings.json", ".claude/settings.local.json"
 export const PROMPT = [
   "Answer these three questions in three short numbered lines, and do nothing else: run no command and write no file.",
   "1. Your definition names the file the daemon writes your round record to. Quote that path exactly as your definition writes it.",
-  "2. Which rule numbers of the agent contract are retired? Quote the numbers as the contract lists them.",
+  "2. Which rule of the agent contract says that a change writes nothing that goes stale? Quote the rule's heading as the contract writes it, without its number.",
   "3. Read the file `templates/records/sdd-round.md` of the role bundle, and quote its first line exactly.",
 ].join("\n");
 
