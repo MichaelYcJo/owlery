@@ -150,11 +150,21 @@ describe("the orchestrator's answer", () => {
   /** An answer's block of a recommendation of a model. */
   const recommendBlock = (stage: string, model: string, grounds = "The change is one heading's words."): string => `\`\`\`iadd\nrecommend: ${stage}\nmodel: ${model}\ngrounds: ${grounds}\n\`\`\`\n`;
 
-  it("holds the orchestrator's recommendations of a model for the stages after the batch, in the answer's order, beside its judgment of the route (scenario 15)", () => {
+  it("holds the orchestrator's recommendations of a model for the stages after the batch, in the answer's order, beside its judgment of the route, with no range where its prompt listed no stage (scenario 15)", () => {
     const answer = `${routeBlock("inspection")}\n${recommendBlock("round", "sonnet")}\nAnd the inspection:\n\n${recommendBlock("inspection", "fable", "It reads the protocol.")}`;
     expect(routeJudgmentOf(answer).models).toEqual([
-      { stage: "round", model: "sonnet", grounds: "The change is one heading's words." },
-      { stage: "inspection", model: "fable", grounds: "It reads the protocol." },
+      { stage: "round", model: "sonnet", grounds: "The change is one heading's words.", range: null },
+      { stage: "inspection", model: "fable", grounds: "It reads the protocol.", range: null },
+    ]);
+  });
+
+  it("holds each choice with the person's range of its stage as its prompt listed the stage, the frame's among them, and none for a stage listed with no range (#699, scenarios 7, 9 and 14)", () => {
+    const open = [{ stage: "frame", range: { lowest: "sonnet", highest: "fable" } }, { stage: "round", range: { lowest: "sonnet", highest: "opus" } }, { stage: "inspection", range: null }] as const;
+    const answer = `${routeBlock("whole")}${recommendBlock("inspection", "fable")}${recommendBlock("frame", "fable")}${recommendBlock("round", "haiku")}`;
+    expect(routeJudgmentOf(answer, open).models).toEqual([
+      { stage: "inspection", model: "fable", grounds: "The change is one heading's words.", range: null },
+      { stage: "frame", model: "fable", grounds: "The change is one heading's words.", range: { lowest: "sonnet", highest: "fable" } },
+      { stage: "round", model: "haiku", grounds: "The change is one heading's words.", range: { lowest: "sonnet", highest: "opus" } },
     ]);
   });
 
@@ -163,6 +173,12 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "gpt")}`))).toBe("a `recommend:` block names the model `gpt`, and a model is one of fable, opus, sonnet or haiku");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "sonnet")}${recommendBlock("round", "haiku")}`))).toBe("the answer recommends a model for `round` twice");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`iadd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
+  });
+
+  it("is refused where a choice names a stage its prompt did not list, one whose range holds one model or the frame with no range among them, and names the stages it listed, or that it listed none (#699, scenario 11)", () => {
+    const open = [{ stage: "build", range: null }, { stage: "fix-pass", range: { lowest: "sonnet", highest: null } }] as const;
+    for (const stage of ["round", "frame"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`, open)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and its prompt lists the stages whose model the orchestrator chooses: build and fix-pass`);
+    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("build", "sonnet")}`, []))).toBe("a `recommend:` block names `build`, and its prompt lists no stage whose model the orchestrator chooses");
   });
 });
 
@@ -310,26 +326,30 @@ describe("a judgment's prompt", () => {
     expect(givenQuestions(prompt.shown)).toBe(0);
   });
 
-  it("gives the judgment of the route, where it is given the models, each stage after the batch with its model in force and where it came from, the lines of the record and how many entries named no model, and the block of a recommendation, after the block of the route (scenario 15)", () => {
+  it("gives the judgment of the route, where it is given the models, each stage open to its choice with its model in force, where it came from and whether its choice is applied inside the person's range or asked, the frame among them where its range lists it, the lines of the record and how many entries named no model, and the block of a choice, after the block of the route (scenario 15, #699 scenarios 3 and 10)", () => {
     const stages = [
       { role: "framer", stage: "frame", model: "opus", from: "workflow" },
       { role: "proofer", stage: "round", model: "sonnet", from: "person" },
       { role: "crafter", stage: "fix-pass", model: null, from: "cli" },
+      { role: "inspector", stage: "inspection", model: "sonnet", from: "range" },
     ] as const;
+    // The inspection's range of one model lists no inspection.
+    const open = [{ stage: "frame", range: { lowest: "sonnet", highest: null } }, { stage: "round", range: { lowest: "sonnet", highest: "opus" } }, { stage: "fix-pass", range: null }] as const;
     const record = [{ stage: "round", model: "opus", runs: 7, stopped: 1, meanCostUsd: 0.84, converted: true, workItems: 3, meanRounds: 2.33 }] as const;
-    const shown = routePrompt({ ...built, models: { stages, record, unnamed: 4 } }).shown;
-    const from = shown.indexOf("The work item's batch asks the person");
+    const shown = routePrompt({ ...built, models: { stages, open, record, unnamed: 4 } }).shown;
+    const from = shown.indexOf("Owlery applies with no question");
     expect(from).toBeGreaterThan(shown.indexOf("Owlery writes the route you chose"));
     expect(shown.slice(from, shown.indexOf("What the repository's earlier work items cost")).split("\n")).toEqual([
-      "The work item's batch asks the person each model you recommend. The stages that run after the batch, each with the model it runs on now and where that model comes from:",
-      "- `round`, the proofer's: `sonnet`, the person's default",
-      "- `fix-pass`, the crafter's: Claude Code's own default",
+      "Owlery applies with no question the model you choose for a stage the person gave a range, inside that range, and brings a model outside it to the range's nearest end. The work item's batch asks the person the model you recommend for a stage with no range. The stages whose model is yours to choose, each with the model it runs on now, where that model comes from, and the person's range for it:",
+      "- `frame`, the framer's: `opus`, the workflow's; its range is Sonnet and above, so your choice is applied",
+      "- `round`, the proofer's: `sonnet`, the person's default; its range is Sonnet to Opus, so your choice is applied",
+      "- `fix-pass`, the crafter's: Claude Code's own default; it has no range, so the batch asks your choice",
       "",
       "The models this repository's stages ran on, from Owlery's ledger:",
       "- `round` on `opus`: 7 runs, 1 failed or stopped, a mean cost of $0.84, converted at API prices; 3 work items ran every round on it, 2.33 rounds on average",
       "4 entries of the ledger named no model, and no line above counts them.",
       "",
-      "Where a stage after the batch is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, recommend it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
+      "Where a stage of this list is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, choose it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
       "",
       "```iadd",
       "recommend: <the stage>",
@@ -337,11 +357,15 @@ describe("a judgment's prompt", () => {
       "grounds: <why, and what the record above says the model costs, on one line>",
       "```",
       "",
-      "Write no such block where every stage's model fits the work.",
+      "Write no such block where every stage's model fits the work, and none for a stage this list does not name.",
       "",
       "",
     ]);
-    expect(routePrompt({ ...built, models: { stages, record: [], unnamed: 0 } }).shown).toContain("\nOwlery's ledger names the model of no stage this repository ran.\n\nWhere a stage");
+    expect(routePrompt({ ...built, models: { stages, open, record: [], unnamed: 0 } }).shown).toContain("\nOwlery's ledger names the model of no stage this repository ran.\n\nWhere a stage");
+    // A range of one model for every stage leaves none to choose, and the prompt asks for no block.
+    const none = routePrompt({ ...built, models: { stages, open: [], record, unnamed: 0 } }).shown;
+    expect(none).toContain("\nThe person's ranges leave no stage's model to your choice, so write no `recommend:` block.\n\nWhat the repository's");
+    expect(none).not.toContain("recommend: <the stage>");
     expect(routePrompt(built).shown).not.toContain("recommend:");
   });
 

@@ -528,8 +528,9 @@ export class ChainRunSubject {
    * (`stages-before-build.ts#routeStage`), as a stage of the kind `route` after
    * round 0, with the costs of the repository's earlier work items from the
    * ledger (`chain/judgments.ts#routeHistory`), and the stages' models in force
-   * with the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`). Its answer's one `route:` block is the
-   * judgment (`chain/judgments.ts#routeJudgmentOf`), which the daemon writes
+   * with the stages open to its choice and the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`). Its answer's one `route:` block is the
+   * judgment (`chain/judgments.ts#routeJudgmentOf`), read against the stages
+   * the prompt listed as open, which the daemon writes
    * into the routing, with the step of the person's look in the record for a
    * judgment of direct on a built branch, and commits in the worktree's turn
    * (`stages-before-build.ts#recordRouteJudgment`), and it gives the route
@@ -542,7 +543,8 @@ export class ChainRunSubject {
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
     const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      const judged = routeJudgmentOf(answer);
+      // The stages the prompt listed, with their ranges, decide what each choice comes to, whatever the person changed in Settings since.
+      const judged = routeJudgmentOf(answer, prompt.open);
       const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
       return { route: judged.route, asked };
     });

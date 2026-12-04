@@ -31,10 +31,11 @@ import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
+import { type OpenStage, openStagesOf, stagesOpen } from "./judged-models";
 import { stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
-import { recordRouteJudgment, routeStage } from "./stages-before-build";
+import { modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
@@ -242,7 +243,12 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "build") return none({ step: "build", phase: step.phase, of: step.of, says: BUILD_IN_A_PANE.build });
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
-  if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
+  if (step.is === "route") {
+    const prompt = await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree));
+    // `route` reads the answer against the stages this prompt listed, so a range changed in Settings meanwhile moves no choice.
+    writeWholeFile(join(stageFolder(context, workItem), ROUTE_OPEN_FILE), JSON.stringify(prompt.open));
+    return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", prompt, (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
+  }
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
@@ -273,12 +279,34 @@ function listsHere(context: CommandContext): Lists {
 async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));
   const ranges = new StageRangesStore(runFolder(context));
-  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage), (stage) => ranges.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
+  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage), (stage) => ranges.get(stage)), open: stagesOpen((stage) => ranges.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
+}
+
+/** The file of a work item's folder of the run folder that holds the stages the last route prompt `owed` wrote listed as open to a choice of a model, or null where it listed no model. */
+const ROUTE_OPEN_FILE = "route.open.json";
+
+/**
+ * The stages the judgment's prompt listed as open to a choice of a model, as
+ * `owed` wrote them beside the prompt, where the records still owe the
+ * judgment's choices (`stages-before-build.ts#modelsAsked`), and null where
+ * they owe none. Where no listing that reads stands, as after an `owed` of
+ * an earlier build, they are listed again from the run folder's ranges.
+ */
+async function openHere(context: CommandContext, at: Here & { directory: string }, standing: Standing): Promise<readonly OpenStage[] | null> {
+  if (!(await modelsAsked(placeOf(at), standing))) return null;
+  let written: unknown = null;
+  try {
+    written = JSON.parse(readFileSync(join(stageFolder(context, basename(at.directory)), ROUTE_OPEN_FILE), "utf8"));
+  } catch {
+    // No `owed` of this build wrote the listing.
+  }
+  return openStagesOf(written) ?? (await routeModelsHere(context, at.worktree)).open;
 }
 
 /**
  * Commits the orchestrator's judgment of a route left to it, read from its
- * subagent's answer (`chain/judgments.ts#routeJudgmentOf`), into the work
+ * subagent's answer (`chain/judgments.ts#routeJudgmentOf`) against the
+ * stages the prompt `owed` wrote listed as open to its choice (`openHere`), into the work
  * item's routing, with the step of the person's look in its record for a
  * judgment of direct on a built branch, and with the route question of the
  * batch in the same commit where the work item was handed over from an issue,
@@ -299,7 +327,7 @@ export async function route(context: CommandContext, args: readonly string[]): P
   const standing = await standingHere(at, base);
   const step = owes(stepOwed(standing), "route", "route");
   try {
-    const judged = routeJudgmentOf(answer);
+    const judged = routeJudgmentOf(answer, await openHere(context, at, standing));
     const asked = await recordRouteJudgment(placeOf(at), standing, judged, context.now());
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });

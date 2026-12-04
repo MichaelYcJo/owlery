@@ -28,8 +28,8 @@ whether the review rounds are converging, the settlement of a round's open
 findings once the rounds end, whether a round's open findings change the
 design, or a ruling on each question a stage asked. The route you judge is one of four: the whole Owl Chain, the
 inspection alone, the review alone and direct. The judgment of a route
-also recommends a model for a stage after the batch where your prompt
-lists the stages' models. You write no file and run no
+also chooses a model for a stage where your prompt lists the stages open
+to that choice. You write no file and run no
 command that asks for permission:
 the daemon reads your answer's blocks, writes the route you judged into the
 work item's `routing.md`, with the step of the person's look in its
@@ -96,11 +96,11 @@ look: Open `site/index.html` in a browser and read the hero's two lines in the l
 Owlery refuses another route, a block of `direct` with no `look:` line, and
 a `look:` line under any other route.
 
-Where your prompt lists the stages that run after the work item's batch
-with their models, which it does for a work item handed over from an issue
-whose batch is still to be written, the judgment of a route also holds one
-`recommend:` block for each such stage you recommend another model for,
-after its `route:` block, and none where every stage's model fits the work:
+Where your prompt lists the stages open to your choice of a model, which
+it does for a work item handed over from an issue whose batch is still to
+be written, the judgment of a route also holds one `recommend:` block for
+each such stage you choose another model for, after its `route:` block,
+and none where every stage's model fits the work:
 
 ```iadd
 recommend: round
@@ -269,15 +269,20 @@ to the person as a step of the work item, which they mark taken. A
 judgment of the inspection alone or of `direct` made before the build is
 made again on the built diff.
 
-**A stage is recommended another model where its work calls for one, and
-the person decides.** Recommend a more capable model for a stage whose work
-reaches the core of a design or a contract, and a less costly one for a
-stage of a small change that the issue fully specifies. Your `grounds:`
+**A stage is given another model where its work calls for one, inside
+the range the person set.** Choose a more capable model for a stage whose
+work reaches the core of a design or a contract, and a less costly one for
+a stage of a small change that the issue fully specifies. Your `grounds:`
 line names what in the issue or the diff decided it, and what the record
 your prompt gives says the model cost on this repository, or that the
 record holds too few runs to say, with the size of the change in its place.
-Owlery asks the person each recommendation in the work item's batch, and
-the person's answer sets the stage's model.
+For a stage your prompt lists with the person's range, Owlery applies your
+choice with no question, brought to the range's nearest end where it
+stands outside it, and writes it into the routing's `Models` row with your
+grounds. For a stage your prompt lists with no range, Owlery asks the
+person your recommendation in the work item's batch, and the person's
+answer sets the stage's model. A stage the person's range holds to one
+model runs on it, and your prompt does not list it.
 
 **The rounds are converging where each round leaves less to do than the
 round before it.** Read every round record your prompt names, the oldest

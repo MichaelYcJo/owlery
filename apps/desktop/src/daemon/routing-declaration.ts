@@ -10,7 +10,7 @@
 // the new text: it changes what its function names and leaves every other
 // line as it is, and it writes through the lines of the record's writes.
 import { ROLE_STAGES } from "../shared/protocol-roles";
-import type { RouteJudgment } from "../shared/protocol-route";
+import type { RouteJudgment, RoutedModel } from "../shared/protocol-route";
 import { MODEL_CHOICES, type ModelChoice, type ModelRecommendation, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
 import { LINES_WITH_ENDS, LINE_END, oneLine, rewritten } from "./decision-record-text";
 import { gfmLines, stripped, walk } from "./markdown-walk";
@@ -189,6 +189,44 @@ export function routeRecommends(text: string): RecommendsLine[] {
   return (block.fields.get("recommends:") ?? []).map(({ groups, line }) => ({ stage: groups.stage ?? "", model: groups.model ?? "", grounds: groups.grounds ?? "", line }));
 }
 
+/** One `applies:` line of a routing's judged `route` block, as it is written: the stage's and the model's names, the name of the model the range brought it from or null, the grounds, and the line's 1-based line. */
+export interface AppliesLine {
+  stage: string;
+  model: string;
+  from: string | null;
+  grounds: string;
+  line: number;
+}
+
+/** The `applies:` lines of the routing's one `route` block, in the file's order, where `RouteRows.left` reads that block, and none otherwise. A reader of them reads a name that is no stage or no choice as no model applied. */
+export function routeApplies(text: string): AppliesLine[] {
+  const { blocks, refused } = routeBlocks(text);
+  const [block] = blocks;
+  if (block === undefined || blocks.length > 1 || refused.length > 0) return [];
+  return (block.fields.get("applies:") ?? []).map(({ groups, line }) => ({ stage: groups.stage ?? "", model: groups.model ?? "", from: groups.from ?? null, grounds: groups.grounds ?? "", line }));
+}
+
+/**
+ * The stages the routing's `Models` row names, as a work item's view shows
+ * them (`shared/protocol-route.ts#RoutedModel`): each in the order of
+ * `ROLE_STAGES`, with its model and, where an `applies:` line of the judged
+ * `route` block names the stage and the row's model (`routeApplies`), its
+ * grounds and the model it was brought from where that is a choice. Null
+ * where no `Models` row stands, where it does not read, and where the text
+ * declares no route.
+ */
+export function routedModelsOf(text: string): RoutedModel[] | null {
+  const models = routeRows(text)?.models;
+  if (models === undefined || !models.reads || models.choice.size === 0) return null;
+  const applies = routeApplies(text);
+  return ROLE_STAGES.flatMap(({ stage }) => {
+    const model = models.choice.get(stage);
+    if (model === undefined) return [];
+    const line = applies.find((each) => each.stage === stage && each.model === model);
+    return [{ stage, model, applied: line === undefined ? null : { grounds: line.grounds, from: isModelChoice(line.from) ? line.from : null } }];
+  });
+}
+
 /**
  * The route a `routing.md` declares, or null where the text is no
  * declaration, as `pr-check/lib/routing.py#parse` reads it: the rows of two
@@ -275,8 +313,10 @@ function withRow(text: string, label: string, value: string): string {
  * holds the lines `judged:`, `read:`, `by:` and `grounds:` after its first,
  * `read:` naming the commit or `nothing built` where `read` is null, and a
  * line `recommends: <stage> <model>: <grounds>` for each recommendation
- * given, in its order, in place of the judgment and the recommendations it
- * held where it held one. Whether a judgment is
+ * given, in its order, and after them a line `applies: <stage> <model>:
+ * <grounds>`, or `applies: <stage> <model> in place of <from>: <grounds>`,
+ * for each model applied given, in its order, in place of the judgment and
+ * the lines it held where it held one. Whether a judgment is
  * owed is the order's (`chain/step.ts#stepOwed`). Every other line stays as it
  * is, and so do the block's opener and closer. It throws where the text
  * declares no route, where it holds no `route` block that reads
@@ -286,7 +326,7 @@ function withRow(text: string, label: string, value: string): string {
  * block reader's refusal for a value the block does not take, such as a
  * commit of another length than 40 hex digits.
  */
-export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" | "inspection">, judgment: RouteJudgment, recommends: readonly ModelRecommendation[] = []): string {
+export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" | "inspection">, judgment: RouteJudgment, recommends: readonly ModelRecommendation[] = [], applies: readonly Omit<AppliesLine, "line">[] = []): string {
   if (!routeRows(text)?.left) throw new Error("the routing holds no `route` block that leaves the route to the orchestrator");
   const rowed = withRow(withRow(text, "Review", rows.review), "Inspection", rows.inspection);
   const read = routeRows(rowed);
@@ -303,6 +343,7 @@ export function withRouteJudgment(text: string, rows: Pick<RouteRows, "review" |
       ["by:", judgment.by],
       ["grounds:", oneLine(judgment.grounds)],
       ...recommends.map(({ stage, model, grounds }): [string, string] => ["recommends:", `${stage} ${model}: ${oneLine(grounds)}`]),
+      ...applies.map(({ stage, model, from, grounds }): [string, string] => ["applies:", `${stage} ${model}${from === null ? "" : ` in place of ${from}`}: ${oneLine(grounds)}`]),
     ],
     [ROUTE_BLOCK],
   );

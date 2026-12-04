@@ -393,7 +393,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(record).toContain("\ndefault: `Whole Owl Chain`\nstate: open\n");
       expect(asked).toContain("\n- `round`, the proofer's: ");
       // The person's range reaches the stages' models the daemon gives the judgment (#699).
-      expect(asked).toContain("\n- `judgment`, the orchestrator's: `sonnet`, the nearest end of the person's range for the stage, which the default stood outside\n");
+      expect(asked).toContain("\n- `judgment`, the orchestrator's: `sonnet`, the nearest end of the person's range for the stage, which the default stood outside; its range is Sonnet and below, so your choice is applied\n");
       expect(record).toContain('\nasks: Which model does "Review rounds" run on?\ngrounds: The rounds read one heading.\nby: orchestrator\nasked: batch\nsets: model round\n');
     });
 

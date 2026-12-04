@@ -31,6 +31,8 @@ import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type RouteModels, type StageModelsStore, modelFor, modelRecord, routedModels, stageModelsOf, stagesInForce } from "./stage-models";
 import { type StageRangesStore, stageChangeOf } from "./stage-ranges";
+import { stagesOpen } from "./judged-models";
+import type { StageRange } from "../shared/stage-ranges";
 import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
 import { type Workflow, stageFor } from "./workflow";
@@ -553,7 +555,8 @@ export class RouteSubject {
 
   /** The stages' models in force without a work item's `Models` row, from the person's defaults and ranges and the bundle's workflow, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
   routeModelsOf(repo: string): RouteModels {
-    return { stages: stagesInForce(this.workflowNow(), new Map(), (stage) => this.stageModels.get(stage), (stage) => this.stageRanges.get(stage)), ...modelRecord(this.ledger.ofRepository(repo)) };
+    const ranges = (stage: StageName): StageRange | null => this.stageRanges.get(stage);
+    return { stages: stagesInForce(this.workflowNow(), new Map(), (stage) => this.stageModels.get(stage), ranges), open: stagesOpen(ranges), ...modelRecord(this.ledger.ofRepository(repo)) };
   }
 
   /**

@@ -19,6 +19,7 @@ import { chosenModels, routeRows } from "./routing-declaration";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
 import { fileAt } from "./commit-reads";
+import type { OpenStage } from "./judged-models";
 
 /** The items of a list as a sentence names them: joined by commas, the last by `last`. */
 export function listed(items: readonly string[], last: "and" | "or"): string {
@@ -201,9 +202,10 @@ export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLin
   return { record, unnamed };
 }
 
-/** What the orchestrator's judgment of a route is given to recommend a model from: each pair of `ROLE_STAGES` with its model in force, and the record of the models the stages ran on (`modelRecord`). */
+/** What the orchestrator's judgment of a route is given to choose a model from: each pair of `ROLE_STAGES` with its model in force, the stages open to its choice with the person's range of each (`judged-models.ts#stagesOpen`), and the record of the models the stages ran on (`modelRecord`). */
 export interface RouteModels {
   stages: readonly StageInForce[];
+  open: readonly OpenStage[];
   record: readonly ModelLine[];
   unnamed: number;
 }

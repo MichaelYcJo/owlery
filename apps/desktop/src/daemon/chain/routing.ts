@@ -8,7 +8,7 @@ import { type DestinationChoice, type RouteName, DESTINATION_LABELS, JUDGED_LABE
 import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../../shared/stage-models";
 import type { NewBatchQuestion } from "../decision-record-text";
 import { ROUTE_BLOCK, assemble } from "../record-blocks";
-import { type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../routing-declaration";
+import { type AppliesLine, type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../routing-declaration";
 import { listed as namesListed } from "../stage-models";
 import type { OrchestratorRoute } from "./judgments";
 import { OPEN_PULL_REQUEST } from "./pull-request";
@@ -199,15 +199,17 @@ const LEFT_SAYS = "The orchestrator judges the route, and the block below holds 
  * (`routing-declaration.ts#withRouteJudgment`): the `Review` and `Inspection`
  * rows of the route judged, as `JUDGED_ROWS` holds them, and the block's four
  * lines, the day, the commit `read` or `nothing built` where it is null,
- * `orchestrator` and the grounds, and a line `recommends: <stage> <model>:
+ * `orchestrator` and the grounds, a line `recommends: <stage> <model>:
  * <grounds>` for each recommendation of `recommends`, which its caller gives
- * where the judgment's prompt listed the models
+ * where the judgment's prompt listed the models, and a line `applies:` for
+ * each model of `applies`, which its caller gives where the judgment applied
+ * a model inside a stage's range, or kept the lines of the judgment before it
  * (`stages-before-build.ts#recordRouteJudgment`). Every other row stays as it
  * stood, `Destination` and `Merge` among them. It throws what that writer
  * throws.
  */
-export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = []): string {
-  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends);
+export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = [], applies: readonly Omit<AppliesLine, "line">[] = []): string {
+  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends, applies);
 }
 
 /** The routes a person's answer in the batch rewrites a routing to: the four the orchestrator judges among, the whole Owl Chain, the inspection alone, the review alone and direct. */

@@ -592,7 +592,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
-  it("gives the judgment of the route of a work item made from an issue the stages' models in force from the run folder, the person's ranges among them, and `route` writes its recommendation into the judged block and its question of a model after the route question, as the daemon's chain does (scenario 15)", async () => {
+  it("gives the judgment of the route of a work item made from an issue the stages' models in force from the run folder, the person's ranges among them, and `route` writes its recommendation for a stage with no range into the judged block and its question of a model after the route question, and applies its choice for a stage with a range in the `Models` row with an `applies:` line, by the ranges the prompt listed and not those the run folder holds at the answer, as the daemon's chain does (scenario 15, and scenarios 7 and 14 of #699)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet" }));
     writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({ judgment: { highest: "sonnet" } }));
@@ -601,13 +601,18 @@ describe("the chain command", { timeout: 60_000 }, () => {
     commitAll(on.repo, "chore: declare the routing of the work item made from issue #7, and record the issue");
     const owed = await on.said<{ prompt: string }>(["owed"]);
     const prompt = read(owed.prompt);
-    expect(prompt).toContain("\n- `round`, the proofer's: `opus`, the workflow's\n- `fix-pass`, the crafter's: `sonnet`, the person's default\n");
-    expect(prompt).toContain("\n- `judgment`, the orchestrator's: `sonnet`, the nearest end of the person's range for the stage, which the default stood outside\n");
+    expect(prompt).toContain("\n- `round`, the proofer's: `opus`, the workflow's; it has no range, so the batch asks your choice\n- `fix-pass`, the crafter's: `sonnet`, the person's default; it has no range, so the batch asks your choice\n");
+    expect(prompt).toContain("\n- `judgment`, the orchestrator's: `sonnet`, the nearest end of the person's range for the stage, which the default stood outside; its range is Sonnet and below, so your choice is applied\n");
     expect(prompt).toContain("\nOwlery's ledger names the model of no stage this repository ran.\n");
-    await on.said(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n\n```iadd\nrecommend: inspection\nmodel: haiku\ngrounds: One file's greeting changes, and the record holds no run.\n```\n")]);
-    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("\nrecommends: inspection haiku: One file's greeting changes, and the record holds no run.\n");
+    // The person drops the range while the orchestrator answers: the answer is read by the range its prompt listed.
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({}));
+    await on.said(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n\n```iadd\nrecommend: inspection\nmodel: haiku\ngrounds: One file's greeting changes, and the record holds no run.\n```\n\n```iadd\nrecommend: judgment\nmodel: haiku\ngrounds: The judgments weigh one file.\n```\n")]);
+    const routing = git(on.repo, "show", `HEAD:${DIRECTORY}/routing.md`);
+    expect(routing).toContain("\nrecommends: inspection haiku: One file's greeting changes, and the record holds no run.\napplies: judgment haiku: The judgments weigh one file.\n");
+    expect(routing).toContain("\n| Models | judgment: haiku |\n");
     const record = git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
     expect(record).toContain('\nquestion: 2\nasks: Which model does "Inspection" run on?\ngrounds: One file\'s greeting changes, and the record holds no run.\nby: orchestrator\nasked: batch\nsets: model inspection\noption: `Fable`\noption: `Opus`\noption: `Sonnet`\noption: `Haiku` The orchestrator\'s recommendation for this work item.\ndefault: `Haiku`\nstate: open\n');
+    expect(record).not.toContain("sets: model judgment");
   });
 
   it("commits a judgment of direct on a built branch with the step of the person's look in the same commit, and `owed` then prints `reviewed` with no round; a judgment of the review alone commits its two rows and no record, and `owed` then prints round 1", async () => {

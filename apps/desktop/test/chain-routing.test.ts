@@ -5,7 +5,7 @@
 // it is given.
 import { describe, expect, it } from "vitest";
 import { routingText, judgedRoutingText, modelQuestions, JUDGED_ROWS, type RouteAnswer, routeAnswerOf, routeQuestions } from "../src/daemon/chain/routing";
-import { declaredBranch, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
+import { declaredBranch, routeApplies, routeRows, routingAnswer } from "../src/daemon/routing-declaration";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, type RouteName } from "../src/shared/protocol-route";
 import { NAME } from "./chain-work-item";
 
@@ -25,6 +25,27 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
     expect(judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30")).not.toContain("recommends:");
     // The judgment made again writes the block anew, with what it is given.
     expect(judgedRoutingText(judged, { route: "whole", grounds: "Again.", look: null }, null, "2026-12-01")).not.toContain("recommends:");
+  });
+
+  it("records each model applied inside a stage's range as an `applies:` line after the recommendations, naming the model it was brought from where the range moved it, reads each back with its line, and keeps each a judgment made again is given (#699, H4, scenarios 7, 8 and 13)", () => {
+    const applies = [
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract." },
+    ] as const;
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, "2026-11-30", [{ stage: "inspection", model: "fable", grounds: "It reads the protocol." }], applies);
+    expect(judged).toContain(`\ngrounds: It changes the protocol.\nrecommends: inspection fable: It reads the protocol.\napplies: round sonnet: ${GROUNDS}\napplies: judgment opus in place of fable: The rounds weigh a contract.\n\`\`\``);
+    const at = judged.split("\n").findIndex((line) => line.startsWith("applies:")) + 1;
+    expect(routeApplies(judged)).toEqual([
+      { stage: "round", model: "sonnet", from: null, grounds: GROUNDS, line: at },
+      { stage: "judgment", model: "opus", from: "fable", grounds: "The rounds weigh a contract.", line: at + 1 },
+    ]);
+    // The recommendations are asked in the batch, and an applied model is not.
+    expect(modelQuestions(judged).map(({ sets }) => sets)).toEqual(["model inspection"]);
+    // The judgment made again on the built diff is given the lines it keeps, and writes them anew.
+    const again = judgedRoutingText(judged, { route: "inspection", grounds: "Again.", look: null }, HEAD, "2026-12-01", [], routeApplies(judged));
+    expect(routeApplies(again).map(({ line, ...kept }) => kept)).toEqual(applies);
+    expect(again).not.toContain("recommends:");
+    expect(routeApplies(left)).toEqual([]);
   });
 
   it("asks which model each recommended stage runs on, by its word, with the recommendation's grounds, every choice as an option and the recommended one as the default, and asks none where the block holds no recommendation (scenario 12)", () => {

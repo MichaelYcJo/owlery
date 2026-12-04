@@ -48,6 +48,13 @@ export function nearestEnd(model: string | null, range: StageRange | null): Mode
   return range.highest !== null && rankOf(model) > rankOf(range.highest) ? range.highest : null;
 }
 
+/** The models a range holds, in `MODEL_ORDER`: each from its lowest, or from Haiku where that side is open, up to its highest, or to Fable. */
+export function modelsIn(range: StageRange): ModelChoice[] {
+  const from = range.lowest === null ? 0 : rankOf(range.lowest);
+  const to = range.highest === null ? MODEL_ORDER.length - 1 : rankOf(range.highest);
+  return MODEL_ORDER.slice(from, to + 1);
+}
+
 /** A range as a sentence names it: "Sonnet to Opus", "Sonnet alone" where both ends are one model, "Sonnet and above", "Opus and below", or "any model" where neither end is set. */
 export function rangeWords(range: StageRange): string {
   if (range.lowest !== null && range.highest !== null) return range.lowest === range.highest ? `${MODEL_WORDS[range.lowest]} alone` : `${MODEL_WORDS[range.lowest]} to ${MODEL_WORDS[range.highest]}`;

@@ -22,14 +22,27 @@ export type StageName = RoleStage["stage"];
 /** The window's name of each stage, which the Settings dialog's rows and the batch's question of a model read. */
 export const STAGE_WORDS: Readonly<Record<StageName, string>> = { frame: "Frames", build: "Builds", round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds" };
 
-/** The pairs of `ROLE_STAGES` that run after a work item's batch, in that order: every pair but the frame's, which runs before the batch is written. The orchestrator recommends a model for these alone. */
+/** The pairs of `ROLE_STAGES` that run after a work item's batch, in that order: every pair but the frame's, which runs before the batch is written. The batch asks the orchestrator's model for one of these that has no range, and the frame's model is the orchestrator's to choose only where the person's range of it holds more than one model (daemon/judged-models.ts#stagesOpen). */
 export const AFTER_BATCH: readonly RoleStage[] = ROLE_STAGES.filter(({ stage }) => stage !== "frame");
 
-/** The orchestrator's recommendation of a model for a stage after the batch, in its judgment of a route left to it, which the batch asks the person. */
+/** The orchestrator's choice of a model for a stage, in its judgment of a route left to it: applied inside the stage's range, or asked in the batch for a stage with no range. */
 export interface ModelRecommendation {
   stage: StageName;
   model: ModelChoice;
   /** The grounds as the orchestrator wrote them, what the record says it costs among them. */
+  grounds: string;
+}
+
+/** A choice of the judgment's answer with the person's range of its stage as the judgment's prompt listed it, or null where the prompt listed the stage with no range and the batch asks the choice. */
+export interface JudgedModel extends ModelRecommendation {
+  range: StageRange | null;
+}
+
+/** A model the judgment applied inside its stage's range with no question, as an `applies:` line of the routing's judged `route` block records it: the model, and the model the orchestrator chose where the range brought it to its nearest end, or null where it stood inside. */
+export interface AppliedModel {
+  stage: StageName;
+  model: ModelChoice;
+  from: ModelChoice | null;
   grounds: string;
 }
 
@@ -99,7 +112,7 @@ export function settingsRows(models: StageModels): { rows: StageRow[]; says: str
   const [one] = [...workflows];
   const own = workflows.size === 1 && isModelChoice(one) ? `the Owl Chain's own, ${MODEL_WORDS[one]},` : "the Owl Chain's own";
   const ranged = rows.some(({ range }) => range !== undefined);
-  const bound = ranged ? " A lowest and a highest keep a stage between them, and a work item's routing can still choose any model for any of its stages." : " A work item's routing can choose another model for any of its stages.";
+  const bound = ranged ? " A lowest and a highest keep a stage between them, and the orchestrator chooses inside them with no question. A work item's routing can still choose any model for any of its stages." : " A work item's routing can choose another model for any of its stages.";
   return { rows, says: `Each stage runs on the model set here, and on ${own} where none is set.${bound}` };
 }
 

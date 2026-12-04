@@ -550,7 +550,7 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
-  it("tells a pane's session to recommend at routing which model each stage still to run is worth, from what `models` prints, as one question added to the call that asks the route where no route stands and as a sentence where one stands, and to pass the person's answer to `start` as `--models`, after which nothing moves a stage to another model; tells the orchestrator to recommend in a `recommend:` block where its prompt lists the models; and the README names both recommendations (scenarios 11 and 16)", () => {
+  it("tells a pane's session to recommend at routing which model each stage still to run is worth, from what `models` prints, as one question added to the call that asks the route where no route stands and as a sentence where one stands, and to pass the person's answer to `start` as `--models`, after which nothing moves a stage to another model; tells the orchestrator to choose in a `recommend:` block where its prompt lists the stages open to its choice, applied inside the person's range and asked where the stage has none (#699); and the README names both recommendations (scenarios 11 and 16)", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const skill = read("skills/inspection/SKILL.md");
     expect(skill).toContain("\n## The models of the stages\n");
@@ -569,11 +569,14 @@ describe("the role bundle", () => {
     expect(flat("README.md")).toContain("At routing it recommends which model each stage still to run is worth, in the call that asks the route (`skills/inspection/SKILL.md` *The models of the stages*).");
     const orchestrator = flat("agents/orchestrator.md");
     for (const said of [
-      "Where your prompt lists the stages that run after the work item's batch with their models, which it does for a work item handed over from an issue whose batch is still to be written, the judgment of a route also holds one `recommend:` block for each such stage you recommend another model for, after its `route:` block, and none where every stage's model fits the work:",
+      "The judgment of a route also chooses a model for a stage where your prompt lists the stages open to that choice.",
+      "Where your prompt lists the stages open to your choice of a model, which it does for a work item handed over from an issue whose batch is still to be written, the judgment of a route also holds one `recommend:` block for each such stage you choose another model for, after its `route:` block, and none where every stage's model fits the work:",
       "```iadd recommend: round model: sonnet grounds: ",
-      "**A stage is recommended another model where its work calls for one, and the person decides.**",
-      "Recommend a more capable model for a stage whose work reaches the core of a design or a contract, and a less costly one for a stage of a small change that the issue fully specifies.",
-      "Owlery asks the person each recommendation in the work item's batch, and the person's answer sets the stage's model.",
+      "**A stage is given another model where its work calls for one, inside the range the person set.**",
+      "Choose a more capable model for a stage whose work reaches the core of a design or a contract, and a less costly one for a stage of a small change that the issue fully specifies.",
+      "For a stage your prompt lists with the person's range, Owlery applies your choice with no question, brought to the range's nearest end where it stands outside it, and writes it into the routing's `Models` row with your grounds.",
+      "For a stage your prompt lists with no range, Owlery asks the person your recommendation in the work item's batch, and the person's answer sets the stage's model.",
+      "A stage the person's range holds to one model runs on it, and your prompt does not list it.",
     ])
       expect(orchestrator, said).toContain(said);
   });

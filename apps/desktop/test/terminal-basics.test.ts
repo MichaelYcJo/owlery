@@ -401,7 +401,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       ["Inspection", "Opus", choices, false],
       ["Judgments between rounds", "Opus", choices, false],
     ]);
-    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and a work item's routing can still choose any model for any of its stages.");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and the orchestrator chooses inside them with no question. A work item's routing can still choose any model for any of its stages.");
     // A choice enables "Use the default" beside it at once, and a Save keeps it in the daemon and closes the dialog.
     await chooseModel("round", "sonnet");
     expect((await stageRows())[2]).toEqual(["Review rounds", "Sonnet", choices, true]);
@@ -478,7 +478,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await openStageModels();
     expect(await rangeRows()).toEqual(ROLE_STAGES.map(({ stage }) => [stage, "No limit", "No limit"]));
     expect(await app.evaluate<string[]>(`[...document.getElementById("app-settings-round-lowest").options].map((option) => option.textContent)`)).toEqual(["No limit", "Fable", "Opus", "Sonnet", "Haiku"]);
-    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and a work item's routing can still choose any model for any of its stages.");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and the orchestrator chooses inside them with no question. A work item's routing can still choose any model for any of its stages.");
 
     // A lowest above the highest is refused in the dialog, which stays open and sends nothing.
     await chooseEnd("round", "lowest", "opus");
