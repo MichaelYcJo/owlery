@@ -71,6 +71,11 @@ The fix rewrites both sentences:
 | 16. An older build | Given a record of decisions that holds a settlement with a `follow-up` finding, read by an Owlery built before this work, then that build reads no settlement there. Where the round leaves a finding open, it owes the round's settlement again and asks the orchestrator to settle the open findings alone, the `follow-up` findings being closed. Where none is open, it owes none. Nothing is rewritten | Read by the round in `apps/desktop/src/daemon/chain/settlement.ts` and `apps/desktop/src/daemon/chain/step.ts#stepOwed` at `6c743aa4` (fact 5) |
 ```
 
+```iadd
+verdict: fixed 52b096f8
+answer: The orchestrator folded both sentences with the round's text: `frame/plan.md` *Operational impact* and acceptance row 16 of `frame/design.md` now say that an older build reads no settlement, settles an open `must` again with a second settlement, and goes on where none is open.
+```
+
 ### 3. The fix pass's prompt tells a pane that a third return is settled and sent to a follow-up issue, which a pane does not do
 
 ```iadd
@@ -110,6 +115,11 @@ Why it matters: `## Rule changes` is what the settle writes into the policy docu
   file: docs/iadd.ko.md
   section: Owl Chain에만 있는 것
   to: Owl Chain의 회차는 `reopens:`나 `recurs:` 줄로 이어진 지적의 사슬이 세 번째 지적에 이를 때, orchestrator가 회차가 수렴하지 않는다고 판단할 때, 그리고 회차의 상한에서 모든 지적을 고치기를 멈춥니다. Owlery의 데몬이 체인을 돌리면 그 회차부터 열린 `must`는 orchestrator가 정리하고, 열린 `should`는 저마다 후속 이슈로 갑니다. 칸에서는 체인이 거기서 멈추고 사람의 말을 기다립니다([순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)).
+```
+
+```iadd
+verdict: fixed 52b096f8
+answer: The orchestrator folded the `to` lines of the `docs/iadd.md` and `docs/iadd.ko.md` operations with the round's text, which gives the settlement to the daemon's chain and the person's word to a pane. `agentic rules --check` printed "all 306 check lines in 15 rule files hold".
 ```
 
 ### 5. After the settle, `docs/architecture.md` and `CLAUDE.md` each state what a chain of findings is
