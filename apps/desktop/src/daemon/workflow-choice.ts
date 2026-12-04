@@ -4,28 +4,32 @@
 // root's `config.json` names, otherwise the Owl Chain. A name is a
 // repository's workflow's (`workflow-repository.ts#WORKFLOW_NAME`) or
 // `owl-chain`, which names the Owl Chain in either place. The row and the key
-// are read as the work item's commit holds them, and so is the workflow's
-// file, at the commit the step owed is read at (`workItemWorkflow`).
+// are read as the work item's commit holds them, and so are the workflow's
+// file and the inspector module it names, at the commit the step owed is read
+// at (`workItemWorkflow`).
 //
 // A row or a key that does not read, a name whose file the commit does not
-// hold, a file the loader refuses, and a commit that holds the file of the
-// name `owl-chain` are each refused with a sentence that names the file and
-// the key, or the row, and no workflow is read in their place, as no stage
-// runs on a model nobody chose under a `Models` row that does not read. No
-// code of Owlery writes the row or the key. The chain command reads the
-// workflow through `workItemWorkflow`, and the daemon's parts through the
-// reader the daemon gives them (`workflowReader`). The verdict block names
-// the workflow the inspected commit chooses (`workflowChoiceAt`), and the
-// prompts of a round and of the inspection name the files of it the branch
+// hold, a file the loader refuses, a module the workflow names that the
+// commit does not hold or the loader refuses, and a commit that holds a file
+// of the name `owl-chain` in either folder are each refused with a sentence
+// that names the file and the key, or the row, and no workflow is read in
+// their place, as no stage runs on a model nobody chose under a `Models` row
+// that does not read. No code of Owlery writes the row or the key. The chain
+// command reads the workflow through `workItemWorkflow`, and the daemon's
+// parts through the reader the daemon gives them (`workflowReader`). The
+// verdict block names the workflow the inspected commit chooses and the
+// module that workflow names (`inspectorChoiceAt`), and the prompts of a
+// round and of the inspection name the files of the workflow the branch
 // changed (`workflowChanged`).
 import { relative, sep } from "node:path";
 import { ROOT } from "../shared/protocol-repository";
 import { fileAt, pathsSinceFork } from "./commit-reads";
 import { ROUTING_FILE } from "./decision-record";
+import { inspectorFileOf, inspectorNamed, moduleHeldAt, moduleNamedIn, repositoryModules } from "./inspector-repository";
 import { configFrom } from "./records-place";
 import { WORKFLOW_LABEL, routeRows } from "./routing-declaration";
 import { OWL_CHAIN, type Workflow, WorkflowRefusal, loadWorkflow } from "./workflow";
-import { WORKFLOW_NAME, heldAt, owlChainHeldSays, repositoryWorkflowOf, workflowFileOf, workflowFolderOf } from "./workflow-repository";
+import { WORKFLOW_NAME, heldAt, jsonOrNull, owlChainHeldSays, repositoryWorkflowOf, workflowFileOf, workflowFolderOf } from "./workflow-repository";
 
 /** The records root's `config.json`, from the repository's top. */
 const CONFIG_FILE = `${ROOT}/config.json`;
@@ -86,23 +90,54 @@ export async function workflowChoiceAt(worktree: string, directory: string | nul
  * The workflow the work item at `directory` of the worktree runs, with its
  * row, its key and its files read as the commit `head` holds them, and the
  * bundle at `bundleDir`: the Owl Chain's, read from the bundle, for the name
- * `owl-chain`, and the repository's file otherwise. A `directory` that is
- * null holds no routing, and the key alone chooses. It throws a
- * `workflow.ts#WorkflowRefusal` with the sentence of a choice that does not
- * read (`workflowChoiceAt`), of a commit that holds the file of `owl-chain`
- * (`workflow-repository.ts#owlChainHeldSays`), of a name whose file the commit
- * does not hold, and of the loader's refusal of a file, and git's words where
+ * `owl-chain`, and the repository's file otherwise, with the inspector
+ * module it names: the Owl Chain's from the bundle, or the repository's file
+ * of the name, read at the same commit (`inspector-repository.ts`). A
+ * `directory` that is null holds no routing, and the key alone chooses. It
+ * throws a `workflow.ts#WorkflowRefusal` with the sentence of a choice that
+ * does not read (`workflowChoiceAt`), of a commit that holds the file of
+ * `owl-chain` in the workflows' folder or the inspectors'
+ * (`workflow-repository.ts#owlChainHeldSays`), whichever workflow the work
+ * item runs, of a name whose file the commit does not hold, and of the
+ * loader's refusal of a file, the module's among them, and git's words where
  * git cannot read the commit.
  */
 export async function workItemWorkflow(worktree: string, directory: string | null, head: string, bundleDir: string): Promise<Workflow> {
   const choice = await workflowChoiceAt(worktree, directory, head);
-  const held = await heldAt(worktree, head, choice.name);
-  const owlChainHeld = owlChainHeldSays(held);
+  const held = await heldAt(worktree, head, choice.name, [inspectorFileOf(OWL_CHAIN)]);
+  const owlChainHeld = owlChainHeldSays(held, [workflowFileOf(OWL_CHAIN), inspectorFileOf(OWL_CHAIN)]);
   if (owlChainHeld !== null) throw new WorkflowRefusal(owlChainHeld);
   if (choice.name === OWL_CHAIN) return loadWorkflow(bundleDir);
-  const workflow = repositoryWorkflowOf(choice.name, held, bundleDir);
+  const module = moduleNamedIn(held.get(workflowFileOf(choice.name))?.text ?? null);
+  const all = module === null ? held : new Map([...held, ...(await moduleHeldAt(worktree, head, module))]);
+  const workflow = repositoryWorkflowOf(choice.name, all, bundleDir, repositoryModules(all));
   if (workflow === null) throw new WorkflowRefusal(`The workflow ${choice.name} that ${choice.namedBy ?? "the work item"} names has no file: the work item's commit holds no ${workflowFileOf(choice.name)}.`);
   return workflow;
+}
+
+/**
+ * The workflow the work item at `directory` of the worktree chooses at the
+ * commit `commit` (`workflowChoiceAt`), and the inspector module that
+ * workflow names there: `owl-chain` under the Owl Chain, and the `inspector`
+ * of the repository's workflow file as the commit holds it otherwise, which a
+ * verdict block's `workflow:` and `inspector:` lines name. It reads no more of
+ * the module than its name, since the inspection it names was handed from
+ * the module the full reading gave. It throws a `workflow.ts#WorkflowRefusal`
+ * with the sentence of a choice that does not read, of a name whose file the
+ * commit does not hold, and of a file that holds no JSON object or whose
+ * `inspector` is no module's name (`inspector-repository.ts#inspectorNamed`),
+ * and git's words where git cannot read the commit.
+ */
+export async function inspectorChoiceAt(worktree: string, directory: string | null, commit: string): Promise<{ workflow: string; inspector: string }> {
+  const choice = await workflowChoiceAt(worktree, directory, commit);
+  if (choice.name === OWL_CHAIN) return { workflow: OWL_CHAIN, inspector: OWL_CHAIN };
+  const file = workflowFileOf(choice.name);
+  const text = await fileAt(worktree, commit, file);
+  if (text === null) throw new WorkflowRefusal(`The workflow ${choice.name} that ${choice.namedBy ?? "the work item"} names has no file: the work item's commit holds no ${file}.`);
+  const json = jsonOrNull(text);
+  const at = { what: "workflow file", file, bundleDir: "" } as const;
+  if (typeof json !== "object" || json === null || Array.isArray(json)) throw new WorkflowRefusal(`The workflow file ${file} holds no JSON object, so no inspector module is named in it.`);
+  return { workflow: choice.name, inspector: inspectorNamed(at, (json as { inspector?: unknown }).inspector) };
 }
 
 /** The files of a work item's workflow that its branch changed: the workflow's name, and each path from the repository's top, in git's order. */

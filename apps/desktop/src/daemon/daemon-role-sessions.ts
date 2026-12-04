@@ -137,7 +137,7 @@ export interface HeadlessSession {
   head: string | null;
   /** The stage of the work item's workflow the session is launched from, as the worktree's head held the workflow when the session began, which the adapter is given, or null where the daemon read no workflow and the adapter reads its own. */
   stage: Stage | null;
-  /** The agent's definition and the documents that stage gave the launch, a definition or a document of the repository's own workflow by its path from the repository's top, or null where the daemon read no workflow, which the session's entry of the ledger names. */
+  /** The agent's definition and the documents that stage gave the launch, a definition of the repository's own workflow or a document of its own workflow or inspector module by its path from the repository's top, with the record template last where the stage carries one (`workflow.ts#Stage.template`), or null where the daemon read no workflow, which the session's entry of the ledger names. */
   given: LedgerEntry["given"];
   /** The wait for the session's time limit. Its end and the daemon's close each cancel it. */
   limit: NodeJS.Timeout | undefined;
@@ -517,7 +517,7 @@ export class RoleSessionsSubject {
       named: null,
       head: null,
       stage,
-      given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents] },
+      given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents, ...(stage.template === undefined ? [] : [stage.template])] },
       limit: undefined,
       repo: repository.folder,
       branch: item.branch,
