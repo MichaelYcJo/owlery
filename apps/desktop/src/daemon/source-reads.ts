@@ -41,7 +41,7 @@ export const SOURCE_FOLDERS = [`${ROOT}/workflows`, `${ROOT}/inspectors`] as con
 /** The modes git gives a plain file: one it cannot run, and one it can. A link and a submodule have other modes. */
 export const PLAIN_MODES = ["100644", "100755"];
 
-/** What a commit holds at one path: its mode and object as git lists them, its size in bytes where it is a file or a link, and its bytes where it is a plain file within `REPOSITORY_FILE_BYTES` and the read asked for them. */
+/** What a commit holds at one path: its mode and object as git lists them, its size in bytes where the read listed sizes, which a read of a commit's files does and a read of its tree alone does not, and 0 otherwise, and its bytes where it is a plain file within `REPOSITORY_FILE_BYTES` and the read asked for them. */
 export interface TreeFile {
   mode: string;
   object: string;
@@ -62,7 +62,7 @@ export class SourceUnread extends Error {
   }
 }
 
-/** How one git ended: its exit code, null where it was ended, what it printed on each stream, and why it was ended. */
+/** How one git ended: its exit code, null where a signal ended it or it could not start, what it printed on each stream, and why the read ended it, at the limit or at the close, or null where it did not. */
 interface Ran {
   code: number | null;
   stdout: Buffer;

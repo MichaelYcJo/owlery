@@ -45,8 +45,10 @@ function trimmed(path: string): string {
  * `https://<host>/<path>` address with no user, password, query or fragment,
  * whose path ends in neither `/` nor `.git`, or `file://` and an absolute
  * path that ends in no `/`. `<owner>/<repo>` is read as the GitHub
- * repository's https address, and an https or file address that ends in `/`
- * or `.git` is read without it. Anything else is refused with a sentence,
+ * repository's https address, an https address that ends in `/` or `.git`
+ * is read without them, and a file address that ends in `/` is read without
+ * it: a folder's name may end in `.git`, as a bare repository's often does,
+ * and is kept as it is. Anything else is refused with a sentence,
  * before any git runs: an empty address, an `http://` one, an https one with
  * a user, a password, a query or a fragment, one over ssh, and a path that
  * is no `file://` address.
@@ -75,7 +77,7 @@ export function addressOf(given: string): { address: string } | { refusal: strin
   if (/^file:\/\//iu.test(text)) {
     const path = text.slice("file://".length);
     if (!path.startsWith("/")) return { refusal: `${text} names no absolute path. ${READ_AT}` };
-    const bare = trimmed(path);
+    const bare = path.replace(/\/+$/u, "");
     if (bare === "") return { refusal: `${text} names the top of the disk and no repository. ${READ_AT}` };
     return { address: `file://${bare}` };
   }

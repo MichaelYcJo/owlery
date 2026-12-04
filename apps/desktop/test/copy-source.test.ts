@@ -44,7 +44,7 @@ const workflowRefused = (key: string, reason: string): string => `The workflow f
 const readWorkflow = (text: string) => repositoryWorkflowOf("mine", holding({ [WORKFLOW]: text }), BUNDLE, repositoryModules(holding({ [WORKFLOW]: text })));
 
 describe("the address of a source", () => {
-  it("states <owner>/<repo> as GitHub's https address, and an https or file address without the / or .git at its end (row 2)", () => {
+  it("states <owner>/<repo> as GitHub's https address, an https address without the / or .git at its end, and a file address without the / at its end, keeping a folder named .git (row 2)", () => {
     expect(addressOf("someone/flows")).toEqual({ address: "https://github.com/someone/flows" });
     expect(addressOf("  some.one/fl_ows-2  ")).toEqual({ address: "https://github.com/some.one/fl_ows-2" });
     expect(addressOf("someone/flows.git")).toEqual({ address: "https://github.com/someone/flows" });
@@ -55,6 +55,7 @@ describe("the address of a source", () => {
     expect(addressOf("https://git.example.com:8443/team/shared/flows")).toEqual({ address: "https://git.example.com:8443/team/shared/flows" });
     expect(addressOf("file:///Users/someone/flows")).toEqual({ address: "file:///Users/someone/flows" });
     expect(addressOf("file:///Users/someone/flows/")).toEqual({ address: "file:///Users/someone/flows" });
+    expect(addressOf("file:///srv/flows.git/")).toEqual({ address: "file:///srv/flows.git" });
   });
 
   it("refuses, with a sentence and before any git runs, an empty address, http, a user or a password, a query or a fragment, ssh, a path and another scheme (row 2)", () => {
@@ -78,6 +79,7 @@ describe("the address of a source", () => {
   it("holds an address in the stated form alone as one a copy names, and reads the owner of a GitHub address", () => {
     expect(isStatedAddress("https://github.com/someone/flows")).toBe(true);
     expect(isStatedAddress("file:///Users/someone/flows")).toBe(true);
+    expect(isStatedAddress("file:///srv/flows.git")).toBe(true);
     for (const spelled of ["someone/flows", "https://github.com/someone/flows.git", "https://github.com/someone/flows/", "file:///Users/someone/flows/", "", 7, null]) expect(isStatedAddress(spelled)).toBe(false);
     expect(ownerOf("https://github.com/someone/flows")).toBe("someone");
     expect(ownerOf("https://git.example.com/someone/flows")).toBeNull();
