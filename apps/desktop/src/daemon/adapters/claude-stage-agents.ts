@@ -30,7 +30,7 @@ export function stageAgentText(pair: RoleStage): string {
     "",
     `# The stage \`${pair.stage}\``,
     "",
-    "This agent states no rule of a role. The definition of the stage you run is in the rules file that your prompt names, after the file's head, and the stage's documents follow it. Read the rules file whole, then the prompt, and do what they say.",
+    "This agent states no rule of a role. The definition of the stage you run is in your rules file, after the file's head, and the stage's documents follow it. Where Owlery launched your session, the rules file is in your context already, after this text. Where a session started you as its subagent, its message names the rules file: read it whole first. Then do what your prompt says.",
     "",
   ].join("\n");
 }

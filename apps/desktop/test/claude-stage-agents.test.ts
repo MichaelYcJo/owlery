@@ -37,7 +37,8 @@ describe("the bundle's stage agents", () => {
       expect(roles.has(head.get("name") ?? ""), pair.stage).toBe(false);
       expect(head.get("tools"), pair.stage).toBe(toolsOf(pair).join(", "));
       expect(head.get("description")?.length, pair.stage).toBeGreaterThan(0);
-      expect(body, pair.stage).toContain("The definition of the stage you run is in the rules file");
+      expect(body, pair.stage).toContain("The definition of the stage you run is in your rules file, after the file's head");
+      expect(body, pair.stage).toContain("Where Owlery launched your session, the rules file is in your context already");
       expect(body, pair.stage).toContain(`stage \`${pair.stage}\``);
       for (const role of roles) expect(body.includes(` ${role} `), `${pair.stage} names ${role}`).toBe(false);
     }

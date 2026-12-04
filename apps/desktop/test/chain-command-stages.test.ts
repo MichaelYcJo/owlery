@@ -219,6 +219,16 @@ describe("the chain command", { timeout: 60_000 }, () => {
       commitAll(on.repo, "docs: give the reviewer another role");
       expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: `The workflow file agentory/workflows/mine.json is refused at \`stages.round.agent\`: the key \`name\` of ${REVIEWER} is "crafter", and the stage runs as the proofer.\n` });
       expect(read(prompt)).toBe("stale\n");
+      // The round names the bundle's definition again, and the fix pass's definition is refused: the round is refused with it.
+      const owlRound = (JSON.parse(read(join(BUNDLE, "workflows", "owl-chain.json"))) as { stages: { round: { agent: string } } }).stages.round.agent;
+      const mineFile = JSON.parse(read(join(on.repo, "agentory/workflows/mine.json"))) as { stages: Record<string, object> };
+      write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...mineFile, stages: { ...mineFile.stages, round: { ...mineFile.stages.round, agent: owlRound } } }));
+      write(on.repo, FIXER, `---\nname: crafter\ntools: Read\n---\nFix.\n`);
+      commitAll(on.repo, "docs: run the bundle's reviewer, and let the fixer name a tool");
+      const bundleRound = await on.run(["owed"]);
+      expect([bundleRound.code, bundleRound.out]).toEqual([1, ""]);
+      expect(bundleRound.err).toContain("is refused at `stages.fix-pass.agent`");
+      expect(read(prompt)).toBe("stale\n");
       // Another work item of the same repository, whose commit holds a workflow that names no definition of its own, runs.
       const other = await commandOn(cleanups, { world: greetWork });
       await other.said(["start"]);
