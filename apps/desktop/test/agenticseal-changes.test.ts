@@ -9,7 +9,9 @@
 // dated before it, a removal with no rename and one with a file added in its
 // folder, a path removed that comes back, a commit that changes two paths of
 // one text, a file added that no text records, and a merge that changes a
-// text's path and adds a file in the merge alone. The tags `v1.3.0` and
+// text's path and adds a file in the merge alone, and a branch forked before
+// a rename and a removal whose commits, dated after them, change the paths
+// they left. The tags `v1.3.0` and
 // `v1.10.0` follow, each a commit further on.
 // The stand-in's own configuration turns git's rename detection off, as a
 // person's may, so the command's own detection is what follows a rename.
@@ -54,6 +56,7 @@ const TAKEN = {
   taken: {
     "templates/t.md": { from: ["templates/t.md"], release: "1.2.0" },
     "agents/a.md": { from: ["agents/a.md"], release: "1.0.0" },
+    "agents/beside.md": { from: ["agents/side.md"], release: "1.0.0" },
     "agents/renamed.md": { from: ["agents/old.md"], release: "1.0.0" },
     "docs/forms/kept.md": { from: ["docs/forms/gone.md"], release: "1.0.0" },
     "skills/dropped.md": { from: ["skills/dropped.md"], release: "1.0.0" },
@@ -66,14 +69,17 @@ const TAKEN = {
 function built() {
   const made = temporaryRepository("agenticseal");
   const { base, repo } = made;
-  for (const path of ["agents/a.md", "agents/old.md", "docs/forms/gone.md", "skills/dropped.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md", "lib/rule.md"]) write(repo, path, body(path));
+  for (const path of ["agents/a.md", "agents/old.md", "agents/side.md", "docs/forms/gone.md", "skills/dropped.md", "skills/two/SKILL.md", "skills/two/extra.md", "templates/t.md", "lib/rule.md"]) write(repo, path, body(path));
   commitOn(repo, 1, "the base");
   git(repo, "tag", "v1.0.0");
+  // A branch forked before the rename and the removal below, whose commits change the paths they left.
+  git(repo, "branch", "parallel");
   write(repo, "agents/a.md", body("agents/a.md, changed"));
   const changed = commitOn(repo, 2, "a changes");
   write(repo, "README.md", "a change no text records\n");
   commitOn(repo, 3, "the readme changes");
   git(repo, "mv", "agents/old.md", "agents/new.md");
+  git(repo, "mv", "agents/side.md", "agents/beside.md");
   const moved = commitOn(repo, 4, "old becomes new");
   // A child of the rename whose date is older than the rename's, on a branch the main line merges.
   git(repo, "checkout", "--quiet", "-b", "skewed");
@@ -92,6 +98,20 @@ function built() {
   // A path a text stood at until its removal comes back.
   write(repo, "docs/forms/gone.md", body("a form of the old name"));
   const split = commitOn(repo, 8, "a rule splits out");
+  // The parallel branch changes the renamed path and the removed one, dated after each, and merges with the removed one's conflict resolved as a removal.
+  git(repo, "checkout", "--quiet", "parallel");
+  write(repo, "agents/side.md", `${body("agents/side.md")}a rule fixed beside the rename\n`);
+  const beside = commitOn(repo, 5, "side changes beside its rename");
+  write(repo, "skills/dropped.md", `${body("skills/dropped.md")}a rule fixed beside the removal\n`);
+  const besideRemoval = commitOn(repo, 7, "dropped changes beside its removal");
+  git(repo, "checkout", "--quiet", "main");
+  try {
+    execFileSync("git", ["merge", "--quiet", "--no-ff", "--no-commit", "parallel"], { cwd: repo, stdio: "pipe" });
+  } catch {
+    // The conflict of a change to a file the main line removed.
+  }
+  git(repo, "rm", "--quiet", "skills/dropped.md");
+  commitOn(repo, 8, "parallel merges");
   git(repo, "checkout", "--quiet", "-b", "side");
   write(repo, "README.md", "a change on a side branch\n");
   // A file that stood outside the four folders moves into one.
@@ -118,7 +138,7 @@ function built() {
   mkdirSync(join(top, "scripts"), { recursive: true });
   copyFileSync(COMMAND, join(top, "scripts", "agenticseal-changes.mjs"));
   write(top, RECORD, `${JSON.stringify(TAKEN, null, 2)}\n`);
-  return { base, repo, top, hashes: { changed, moved, after, removed, two, split, side, tenth } };
+  return { base, repo, top, hashes: { changed, moved, after, beside, besideRemoval, removed, two, split, side, tenth } };
 }
 
 /** Merges `branch` into the branch checked out with a merge commit of its own, at noon of day `day` of January 2026. */
@@ -171,6 +191,14 @@ function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
     "",
     `- \`${hashes.changed}\` 2026-01-02, \`agents/a.md\` changed: a changes`,
     "",
+    "## agents/beside.md",
+    "",
+    "Weighed up to 1.0.0, from `agents/side.md`.",
+    "",
+    `- \`${hashes.moved}\` 2026-01-04, \`agents/side.md\` renamed to \`agents/beside.md\`: old becomes new`,
+    // A commit of a branch forked before the rename, changing the path the rename left, follows it.
+    `- \`${hashes.beside}\` 2026-01-05, \`agents/side.md\` changed: side changes beside its rename`,
+    "",
     "## agents/renamed.md",
     "",
     "Weighed up to 1.0.0, from `agents/old.md`.",
@@ -191,6 +219,8 @@ function listUpTo120(hashes: ReturnType<typeof built>["hashes"]): string {
     "Weighed up to 1.0.0, from `skills/dropped.md`.",
     "",
     `- \`${hashes.removed}\` 2026-01-06, \`skills/dropped.md\` removed, with no file added in its folder: gone goes`,
+    // A commit of a branch forked before the removal, changing the removed path, follows it.
+    `- \`${hashes.besideRemoval}\` 2026-01-07, \`skills/dropped.md\` changed: dropped changes beside its removal`,
     "",
     "## skills/two/SKILL.md",
     "",
@@ -235,10 +265,10 @@ describe("the list of the changes the taken texts have not weighed", () => {
     const ran = changes(copy.top, ["--repo", copy.repo, "--to", "1.0.0"], copy.top);
     expect([ran.status, ran.stderr]).toEqual([0, ""]);
     const sections = ran.stdout.split("\n## ").slice(1);
-    expect(sections).toHaveLength(8);
+    expect(sections).toHaveLength(9);
     // A split at each heading's line end leaves each section ending at its last line's.
-    for (const section of sections.slice(0, 7)) expect(section, section).toMatch(/\n\nNothing to weigh up to 1\.0\.0\.\n$/u);
-    expect(sections[7]).toMatch(/^Files AgenticSeal added that no taken text records\n\n[^\n]+\n\nNone stands\.\n$/u);
+    for (const section of sections.slice(0, 8)) expect(section, section).toMatch(/\n\nNothing to weigh up to 1\.0\.0\.\n$/u);
+    expect(sections[8]).toMatch(/^Files AgenticSeal added that no taken text records\n\n[^\n]+\n\nNone stands\.\n$/u);
     // A --to before the earliest recorded release names no file that release lacks and --to holds.
     write(copy.top, RECORD, JSON.stringify({ taken: { "agents/a.md": { from: ["agents/a.md"], release: "1.2.0" } }, own: [] }));
     const before = changes(copy.top, ["--repo", copy.repo, "--to", "1.0.0"], copy.top);
@@ -251,11 +281,13 @@ describe("the list of the changes the taken texts have not weighed", () => {
     expect(changes(copy.top, ["--to", "v1.2.0", "--repo", copy.repo], copy.base)).toEqual({ status: 0, stdout: listUpTo120(copy.hashes), stderr: "" });
   });
 
-  it("reads each number of a release as a number, so 1.3.0 comes before 1.10.0 (S5 and S8)", async () => {
+  it("reads each number of a release as a number, so 1.3.0 comes before 1.10.0, and says a text whose range changed none of its paths has nothing to weigh (S5 and S8)", async () => {
     const copy = await stand.copy(cleanups);
     const ran = changes(copy.top, ["--repo", copy.repo, "--to", "1.10.0"], copy.base);
     expect([ran.status, ran.stderr]).toEqual([0, ""]);
     expect(ran.stdout).toContain(`## templates/later.md\n\nWeighed up to 1.3.0, from \`templates/later.md\`.\n\n- \`${copy.hashes.tenth}\` 2026-01-13, \`templates/later.md\` changed: the later template changes again\n\n`);
+    // templates/t.md stands at 1.2.0, before 1.10.0, and no commit after v1.2.0 changes it.
+    expect(ran.stdout).toContain("## templates/t.md\n\nWeighed up to 1.2.0, from `templates/t.md`.\n\nNothing to weigh up to 1.10.0.\n");
   });
 
   it("writes nothing in the clone or the tree, so two runs at once print the same list and leave both as they stood (S12)", async () => {

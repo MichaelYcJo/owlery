@@ -201,8 +201,8 @@ function named(/** @type {string[]} */ paths) {
 
 /**
  * The walk of one text through `commits`, from its paths `from`: one line
- * for each commit that changed a path the text stood at, and every path the
- * walk reached.
+ * for each commit that changed a path the text stood at or left, and every
+ * path the walk reached.
  *
  * @param {Commit[]} commits
  * @param {string[]} from
@@ -210,6 +210,8 @@ function named(/** @type {string[]} */ paths) {
  */
 function walk(commits, from) {
   const at = new Set(from);
+  // A path a rename or a removal left. A commit of a branch made before it can still change the path, dated after it, and the line of commits then holds the change after the rename or the removal.
+  const left = new Set();
   const reached = new Set(from);
   /** @type {string[]} */
   const lines = [];
@@ -218,11 +220,14 @@ function walk(commits, from) {
     const parts = [];
     // A path the text stands at was no path the commit added, and a rename's new path is no path the commit changed beside the rename.
     for (const change of commit.changes) {
-      if (!at.has(change.path)) continue;
+      // A path the commit adds outright under a name that was left is another file.
+      if (change.status === "A") left.delete(change.path);
+      if (!at.has(change.path) && !left.has(change.path)) continue;
       if (change.status === "R") {
         const to = /** @type {string} */ (change.to);
         parts.push(`${code(change.path)} renamed to ${code(to)}`);
         at.delete(change.path);
+        left.add(change.path);
         at.add(to);
         reached.add(to);
       } else if (change.status === "D") {
@@ -230,6 +235,7 @@ function walk(commits, from) {
         const added = commit.changes.filter(({ status, path }) => status === "A" && posix.dirname(path) === folder).map(({ path }) => path);
         parts.push(`${code(change.path)} removed, ${added.length === 0 ? "with no file added in its folder" : `with ${named(added)} added in its folder`}`);
         at.delete(change.path);
+        left.add(change.path);
       } else parts.push(`${code(change.path)} changed`);
     }
     if (parts.length > 0) lines.push(`- ${code(commit.hash)} ${commit.date}, ${parts.join(", ")}: ${commit.subject}`);
