@@ -25,6 +25,7 @@ import { ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision
 import type { DecisionRecord } from "./decision-record-text";
 import { type RouteRows, chosenModels, routeRows, withModels } from "./routing-declaration";
 import type { Ledger } from "./ledger";
+import type { ModelOutcomes } from "./model-outcomes";
 import { onOwlChain } from "./records-place";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
@@ -72,6 +73,8 @@ export interface RouteUses {
   stageModels: StageModelsStore;
   /** The cost ledger, which says what models a repository's stages ran on. */
   ledger: Pick<Ledger, "ofRepository">;
+  /** The record of the work items that cleared, which says what a model's cleared work items took. */
+  outcomes: Pick<ModelOutcomes, "ofRepository">;
   /** The failed tries to commit each work item's change of the route in its view, by its id. */
   routeTries: Map<number, WordTries>;
   /** The work items whose change of the route waited for a session, a pane's stage, a gate or the chain at its last try, by their ids. */
@@ -123,6 +126,7 @@ export class RouteSubject {
   private readonly store: RepositoryStore;
   private readonly stageModels: StageModelsStore;
   private readonly ledger: Pick<Ledger, "ofRepository">;
+  private readonly outcomes: Pick<ModelOutcomes, "ofRepository">;
   private readonly routeTries: Map<number, WordTries>;
   private readonly routeHeld: Set<number>;
   private readonly routeRunning: Set<number>;
@@ -151,6 +155,7 @@ export class RouteSubject {
     this.store = uses.store;
     this.stageModels = uses.stageModels;
     this.ledger = uses.ledger;
+    this.outcomes = uses.outcomes;
     this.routeTries = uses.routeTries;
     this.routeHeld = uses.routeHeld;
     this.routeRunning = uses.routeRunning;
@@ -549,7 +554,7 @@ export class RouteSubject {
 
   /** The stages' models in force without a work item's `Models` row, from the person's defaults and the work item's `workflow`, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
   routeModelsOf(repo: string, workflow: Workflow | null): RouteModels {
-    return { stages: stagesInForce(workflow, new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo)) };
+    return { stages: stagesInForce(workflow, new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo), this.outcomes.ofRepository(repo)) };
   }
 
   /**

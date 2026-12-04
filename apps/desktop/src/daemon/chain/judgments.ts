@@ -387,9 +387,13 @@ export const ROUTE_HISTORY_ITEMS = 20;
 const REVIEW_COSTS: readonly ChainStageKind[] = ["route", "round", "fix-pass", "judgment", "ruling"];
 const CLOSING_COSTS: readonly ChainStageKind[] = ["gate", "inspection"];
 
-/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices. */
+/** The words of a set of entries of agents' stages none of which reported a cost, as a pane's stages are: a sum of $0.00 would read as free. */
+export const NO_COST_REPORTED = "no cost reported";
+
+/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices, or `NO_COST_REPORTED` where the set holds an entry of an agent's stage and none reported a cost. A broad gate runs no agent, so its entry is no stage that failed to report, and a set with none stays a sum. */
 function costLine(entries: readonly LedgerEntry[]): string {
   const reported = entries.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
+  if (reported.length === 0 && entries.some(({ stage }) => stage?.role !== null)) return NO_COST_REPORTED;
   const sum = reported.reduce((total, usage) => total + (usage.costUsd ?? 0), 0);
   return `$${sum.toFixed(2)}${reported.some((usage) => usage.converted) ? ", converted at API prices" : ""}`;
 }
@@ -402,7 +406,8 @@ function costLine(entries: readonly LedgerEntry[]): string {
  * route, rounds, fix passes, judgments and rulings, and the cost of its broad
  * gate and inspection, each marked where a usage in it was converted. The
  * work item `workItemId` names has no line, nor has one with no entry that
- * names a chain's stage. A cost no entry reported counts as none.
+ * names a chain's stage. A set of agents' stages none of which reported a
+ * cost says `NO_COST_REPORTED` in place of a sum.
  */
 export function routeHistory(entries: readonly LedgerEntry[], repo: string, workItemId: number): string[] {
   const items = new Map<number, LedgerEntry[]>();
@@ -427,7 +432,9 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
  * rounds, counted as the highest round of a `round` entry, the cost of its
  * judgments of the route, rounds, fix passes, judgments and rulings, and the
  * cost of its broad gate and inspection, each marked where a usage in it was
- * converted. An entry that names no chain's stage counts toward neither cost.
+ * converted, or marked `NO_COST_REPORTED` where the set holds an agent's stage
+ * and none reported a cost. An entry that names no chain's stage counts toward
+ * neither cost.
  */
 export function costsOf(held: readonly LedgerEntry[]): string {
   const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));

@@ -472,8 +472,8 @@
       #back .back-record dt { color: var(--ink-muted); }
       #back .back-record dd { margin: 0; overflow-wrap: anywhere; }
       #back .back-says { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-7); font-size: var(--size-text); color: var(--ink-strong); }
-      /* Every list of stages sets its cells in the chain's six columns, so a column stands at one place down the whole back. */
-      #back .back-chain { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, max-content); column-gap: var(--space-6); margin-top: var(--space-6); }
+      /* Every list of stages sets its cells in the chain's seven columns, so a column stands at one place down the whole back. */
+      #back .back-chain { display: grid; grid-template-columns: minmax(0, 1fr) repeat(6, max-content); column-gap: var(--space-6); margin-top: var(--space-6); }
       #back .before, #back .round, #back .after, #back .stages, #back .stages li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
       #back .before, #back .round, #back .after { padding-top: var(--space-6); }
       #back .round > :not(.stages) { grid-column: 1 / -1; }
@@ -482,7 +482,7 @@
       #back .stages { margin: var(--space-3) 0 0; padding: 0; list-style: none; }
       #back .stages li { align-items: center; min-height: var(--detail-line); box-shadow: var(--line-edge); }
       #back .stages .columns { min-height: 0; padding-bottom: var(--space-2); box-shadow: none; }
-      #back .stages .caption:nth-child(n + 3), #back .stage > :nth-child(n + 3) { text-align: end; }
+      #back .stages .caption:nth-child(n + 4), #back .stage > :nth-child(n + 4) { text-align: end; }
       /* A stage's second row spans the columns under its cells: its facts as sentences in the muted ink, wrapped, "Show the record" where it names a record, and each record's text the person asked for, whole and wrapped in the fixed-width face, which the person can select, under its path where the line names more than one. A refusal is in the colour of a failure. */
       #back .stage > .second { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) 0 var(--space-3); font-size: var(--size-second); color: var(--ink-muted); text-align: start; overflow-wrap: anywhere; }
       #back .second .record-text { display: block; align-self: stretch; min-width: 0; font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -490,6 +490,7 @@
       /* The stages of the picked role, and where the proofer is picked each round's title and findings, take the selected line's ground and edge. The ground reaches into the sheet's margin by the padding it gains, so the edge stands left of the text and the text stays where an unmarked line holds it. Where the role has no stage on the sheet, its sentence stands first. */
       #back .stage.marked, #back .round.marked > .caption, #back .round.marked .finding { margin-left: calc(-1 * var(--space-3)); padding-left: var(--space-3); background: var(--selected); box-shadow: var(--selected-edge); }
       #back .no-stage { margin-bottom: var(--space-7); color: var(--ink); }
+      #back .stage .model { white-space: nowrap; }
       #back .stage .ended { color: var(--ink-muted); }
       #back .stage .ended.failed { color: var(--state-failed); }
       #back .stage :is(.time, .tokens, .cache, .cost) { font-family: var(--font-fact); font-variant-numeric: tabular-nums; white-space: nowrap; }

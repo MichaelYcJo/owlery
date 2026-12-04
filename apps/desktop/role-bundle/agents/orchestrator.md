@@ -108,6 +108,13 @@ model: sonnet
 grounds: The change is one sentence of a document. On this repository the rounds of 4 work items ran on Sonnet and took 1.2 rounds on average.
 ```
 
+A line of the round in your prompt that carries `cleared` counts the work
+items that cleared Owlery's inspection with every round on that model and
+the rounds they took on average, and `above` of them took more rounds than
+that mean. Weigh it where you recommend a less costly model: a model whose
+cleared work items often sit above their mean costs more rounds than its
+price shows.
+
 Owlery refuses a block that names a stage your prompt does not list, a
 model other than `fable`, `opus`, `sonnet` and `haiku`, and a stage two
 blocks name. Where your prompt lists no models, write no such block.

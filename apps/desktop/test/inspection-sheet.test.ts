@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { BackFinding, BackRound, InspectionRecord, BackRecords } from "../src/shared/protocol-back-records";
 import type { ChainStageKind } from "../src/shared/protocol-chain";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
-import { type StageLine, composeBack, costText, costWords, spanWords, tokenWords } from "../src/shared/inspection-sheet";
+import { type StageLine, composeBack, costText, costWords, modelText, spanWords, tokenWords } from "../src/shared/inspection-sheet";
 
 const A = "3f2a9c1".padEnd(40, "a");
 const B = "86cb04d".padEnd(40, "b");
@@ -66,7 +66,7 @@ const OUTSIDE_DAEMON = "The stages of this chain ran outside Owlery's daemon, in
 
 describe("the inspection sheet, composed", () => {
   it("says that rounds that caught nothing caught nothing, in the head and in the round's part, with the round's stage and the sum of its cost", () => {
-    const back = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 })], 0);
+    const back = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { model: "opus" })], 0);
     expect(back.head).toEqual(["The review rounds caught nothing."]);
     expect(back.rounds).toEqual([
       {
@@ -75,7 +75,7 @@ describe("the inspection sheet, composed", () => {
         findings: [],
         says: "No finding.",
         unread: null,
-        stages: [{ name: "Round 1", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true }, kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false }],
+        stages: [{ name: "Round 1", model: "opus", ended: null, failed: false, time: "4 min", tokens: { input: "100", output: "20", cacheRead: "300", cacheWritten: "40" }, cost: { amount: "$0.28", converted: true }, kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false }],
       },
     ]);
     expect(back.after).toEqual([]);
@@ -140,6 +140,32 @@ describe("the inspection sheet, composed", () => {
     const counts = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: { ...usage(0.1), models: [] } }), entry({ kind: "round", round: 1 }, { usage: usage(0.1, true, [null, 5, null, null]) })], 0);
     expect(counts.rounds[0]?.stages.map(({ tokens }) => tokens)).toEqual([null, { input: "none", output: "5", cacheRead: "none", cacheWritten: "none" }]);
     expect(composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { usage: usage(0.2, false) })], 0)).toMatchObject({ sums: ["The chain's stages cost $0.20 charged."], converted: null });
+  });
+
+  it("names the entry's model on each stage's line as the entry holds it, null where the entry names none and on a line the records alone name, and words it in the model column's cell as the window's word of an alias, the model's own text for any other, and nothing for null (#419)", () => {
+    const entries = [
+      entry({ kind: "round", round: 1 }, { model: "sonnet" }),
+      entry({ kind: "fix-pass", round: 1 }, { model: "claude-opus-4-1" }),
+      entry({ kind: "judgment", round: 1 }, { model: null }),
+      entry({ kind: "gate", round: 1 }),
+      entry({ kind: "inspection", round: 1 }),
+    ];
+    const left: BackRecords["left"] = [{ kind: "build", round: 1, paths: ["trail/phases/phase-1.md"], read: null }];
+    const back = composeBack(records([round(1)], { left }), entries, 0);
+    const lines = [...back.before, ...(back.rounds[0]?.stages ?? []), ...back.after];
+    expect(lines.map(({ name, model }) => [name, model, modelText(model)])).toEqual([
+      ["Build of phase 1", null, ""],
+      ["Round 1", "sonnet", "Sonnet"],
+      ["Fix pass on round 1", "claude-opus-4-1", "claude-opus-4-1"],
+      ["Judgment after round 1", null, ""],
+      ["Broad gate", null, ""],
+      ["Inspector", null, ""],
+    ]);
+    // A pane's entry names a model and no session, and the model stands on its line all the same.
+    const pane = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { model: "sonnet", usage: null })], 0).rounds[0]?.stages[0];
+    expect([pane?.model, pane?.session]).toEqual(["sonnet", null]);
+    const named = composeBack(records([round(1)]), [entry({ kind: "round", round: 1 }, { model: "haiku", session: "s-1", account: { id: 1, name: "Work" } })], 0).rounds[0]?.stages[0];
+    expect([named?.model, named?.session]).toEqual(["haiku", { id: "s-1", account: "Work" }]);
   });
 
   it("says how a stage ended where it did not finish by itself and that it reported no cost, and counts the stages that reported none, the gate apart", () => {
@@ -233,16 +259,16 @@ describe("the inspection sheet, composed", () => {
     ];
     const ran = (kind: ChainStageKind, number: number, more: Partial<LedgerEntry> = {}) => entry({ kind, round: number }, { account: { id: 1, name: "Work" }, model: "opus", head: C, session: `s-${kind}-${String(number)}`, given: GIVEN, ...more });
 
-    it("names on a stage the ledger and the records both name the commit its round's record says it read, or else the entry's head, the entry's session under its account on its model, what it was given and the records it left, and for the gate and the inspection the entry's head before the commit the record's newest run names", () => {
+    it("names on a stage the ledger and the records both name the commit its round's record says it read, or else the entry's head, the entry's session under its account, what it was given and the records it left, and for the gate and the inspection the entry's head before the commit the record's newest run names", () => {
       const back = composeBack(records([round(1, [finding(1)])], { left: LEFT }), [ran("frame", 0), ran("build", 1), ran("round", 1), ran("fix-pass", 1, { model: null }), ran("gate", 1, { session: null, given: null, account: null, model: null }), ran("inspection", 1, { head: null })], 0);
-      const facts = ({ kind, round: number, read, session, given, record, outside }: StageLine) => ({ kind, round: number, read, session, given, record, outside });
+      const facts = ({ kind, round: number, model, read, session, given, record, outside }: StageLine) => ({ kind, round: number, model, read, session, given, record, outside });
       expect([...back.before, ...(back.rounds[0]?.stages ?? []), ...back.after].map(facts)).toEqual([
-        { kind: "frame", round: 0, read: C, session: { id: "s-frame-0", account: "Work", model: "opus" }, given: GIVEN, record: LEFT[0]?.paths, outside: false },
-        { kind: "build", round: 1, read: C, session: { id: "s-build-1", account: "Work", model: "opus" }, given: GIVEN, record: ["trail/phases/phase-1.md"], outside: false },
-        { kind: "round", round: 1, read: A, session: { id: "s-round-1", account: "Work", model: "opus" }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
-        { kind: "fix-pass", round: 1, read: C, session: { id: "s-fix-pass-1", account: "Work", model: null }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
-        { kind: "gate", round: 1, read: C, session: null, given: null, record: ["trail/gate.md"], outside: false },
-        { kind: "inspection", round: 1, read: B, session: { id: "s-inspection-1", account: "Work", model: "opus" }, given: GIVEN, record: ["inspection.md"], outside: false },
+        { kind: "frame", round: 0, model: "opus", read: C, session: { id: "s-frame-0", account: "Work" }, given: GIVEN, record: LEFT[0]?.paths, outside: false },
+        { kind: "build", round: 1, model: "opus", read: C, session: { id: "s-build-1", account: "Work" }, given: GIVEN, record: ["trail/phases/phase-1.md"], outside: false },
+        { kind: "round", round: 1, model: "opus", read: A, session: { id: "s-round-1", account: "Work" }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
+        { kind: "fix-pass", round: 1, model: null, read: C, session: { id: "s-fix-pass-1", account: "Work" }, given: GIVEN, record: ["trail/rounds/round-1.md"], outside: false },
+        { kind: "gate", round: 1, model: null, read: C, session: null, given: null, record: ["trail/gate.md"], outside: false },
+        { kind: "inspection", round: 1, model: "opus", read: B, session: { id: "s-inspection-1", account: "Work" }, given: GIVEN, record: ["inspection.md"], outside: false },
       ]);
       // The gate's one record holds every run and names the newest run's commit, so a gate that ran at A and again at B says A on its first line and B on its second.
       const twice = composeBack(records([round(1)], { left: LEFT }), [ran("gate", 1, { head: A, session: null, given: null }), ran("gate", 1, { head: B, session: null, given: null })], 0);
@@ -250,8 +276,8 @@ describe("the inspection sheet, composed", () => {
       // A session under no account names none, and a line written before entries named a session, a head or what was given names none of them.
       const bare = composeBack(records([round(1)]), [ran("round", 1, { account: null }), entry({ kind: "round", round: 1 })], 0);
       expect(bare.rounds[0]?.stages.map(facts)).toEqual([
-        { kind: "round", round: 1, read: C, session: { id: "s-round-1", account: null, model: "opus" }, given: GIVEN, record: [], outside: false },
-        { kind: "round", round: 1, read: null, session: null, given: null, record: [], outside: false },
+        { kind: "round", round: 1, model: "opus", read: C, session: { id: "s-round-1", account: null }, given: GIVEN, record: [], outside: false },
+        { kind: "round", round: 1, model: null, read: null, session: null, given: null, record: [], outside: false },
       ]);
     });
 
@@ -260,8 +286,8 @@ describe("the inspection sheet, composed", () => {
       const left: BackRecords["left"] = [...LEFT.slice(0, 4), { kind: "round", round: 2, paths: ["trail/rounds/round-2.md"], read: B }, ...LEFT.slice(4)];
       const entries = [ran("build", 2), ran("round", 2), ran("judgment", 2), ran("gate", 2, { session: null, given: null, account: null, model: null })];
       const back = composeBack(records(rounds, { left }), entries, 0);
-      const placed = (lines: readonly StageLine[]) => lines.map(({ name, outside, kind, round: number, time, tokens, cost, ended, failed, session, given, read, record }) => [name, outside, outside ? { kind, round: number, time, tokens, cost, ended, failed, session, given, read, record } : null]);
-      const none = { time: null, tokens: null, cost: null, ended: null, failed: false, session: null, given: null };
+      const placed = (lines: readonly StageLine[]) => lines.map(({ name, outside, kind, round: number, model, time, tokens, cost, ended, failed, session, given, read, record }) => [name, outside, outside ? { kind, round: number, model, time, tokens, cost, ended, failed, session, given, read, record } : null]);
+      const none = { model: null, time: null, tokens: null, cost: null, ended: null, failed: false, session: null, given: null };
       // A stage whose one file holds every run of its kind stands at round 0.
       expect(placed(back.before)).toEqual([
         ["Framer", true, { ...none, kind: "frame", round: 0, read: null, record: LEFT[0]?.paths }],
