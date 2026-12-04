@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_AGAIN_SAYS, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
@@ -689,17 +689,24 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
       const { c, made } = stood;
       const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
       const waits = `echo lint ran; if [ -e "$OUT/$(basename "$PWD").lint" ]; then exit 0; fi; ${SLEEPS}`;
-      lintOnMain(made.repo, [a.worktree, b.worktree], { "Heavy commands": { lint: waits } });
+      // `lint`'s entry of `Check inputs` does not read, and its sentence says so.
+      lintOnMain(made.repo, [a.worktree, b.worktree], { "Heavy commands": { lint: waits }, "Check inputs": { lint: "src/" } });
+      const unread = " Owlery did not read the check lint's input: `lint` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone, so it is every path outside the work item's directory.";
       writeFileSync(join(out, `${basename(b.worktree)}.lint`), "");
       expect(await c.startChain(a.id)).toBe("done");
       expect(await gateRuns(c, a.id)).toMatchObject({ kind: "gate", state: "working" });
-      expect(c.workItem(a.id)?.chain?.says).toBe("The check lint is running.");
+      expect(c.workItem(a.id)?.chain?.says).toBe(`The check lint is running.${unread}`);
       await pidsIn(out);
       // The other work item's `lint` asks a turn of its own, under the entry's name, and waits for the first's to end.
       expect(await c.startChain(b.id)).toBe("done");
-      expect(await c.until(() => (c.workItem(b.id)?.chain?.says === "The check lint waits for the machine." ? c.workItem(b.id)?.machineWait?.name : undefined))).toBe("lint");
-      expect((await c.asked({ type: "stopGate", requestId: 3, workItemId: a.id })).type).toBe("done");
-      expect(kinds(await c.chain(b.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+      expect(await c.until(() => (c.workItem(b.id)?.chain?.says === `The check lint waits for the machine.${unread}` ? c.workItem(b.id)?.machineWait?.name : undefined))).toBe("lint");
+      // A stop before its command starts names the check too, and the chain started again asks the turn again.
+      expect((await c.asked({ type: "stopGate", requestId: 3, workItemId: b.id })).type).toBe("done");
+      expect((await c.chain(b.id, "stopped")).says).toBe(`The check lint failed: ${GATE_STOPPED_BEFORE_START}.`);
+      expect(await c.startChain(b.id)).toBe("done");
+      expect(await c.until(() => (c.workItem(b.id)?.chain?.says === `The check lint waits for the machine.${unread}` ? true : undefined))).toBe(true);
+      expect((await c.asked({ type: "stopGate", requestId: 4, workItemId: a.id })).type).toBe("done");
+      expect(kinds(await c.chain(b.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
       const stopped = await c.chain(a.id, "stopped");
       expect(stopped.says).toBe("The check lint failed: the command was stopped at a request before it ended.");
       expect(kinds(stopped)).toEqual([["round", "finished"], ["gate", "failed"]]);

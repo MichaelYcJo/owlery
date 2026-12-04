@@ -142,6 +142,9 @@ describe("the checks of the module a work item runs at a commit", { timeout: 30_
     expect(await checksAt(repo, directory, built)).toEqual([LINT, BROAD]);
     write(repo, "agentory/config.json", configOf({ Workflow: "owl-chain" }));
     expect(await checksAt(repo, directory, commitAll(repo, "chore: run the Owl Chain"))).toEqual([BROAD]);
+    // The Owl Chain's module is the bundle's, so a file of the repository at its path names no check.
+    write(repo, "agentory/inspectors/owl-chain.json", JSON.stringify({ ...moduleOf([LINT, BROAD]), inspector: "owl-chain" }));
+    expect(await checksAt(repo, directory, commitAll(repo, "chore: a file at the Owl Chain's module's path"))).toEqual([BROAD]);
     write(repo, "agentory/config.json", configOf());
     write(repo, "agentory/inspectors/m.json", JSON.stringify(moduleOf([LINT])));
     expect(await checksAt(repo, directory, commitAll(repo, "chore: drop the broad gate from m"))).toEqual([BROAD]);
@@ -181,6 +184,14 @@ describe("whether each check's newest run holds at the head", { timeout: 60_000 
     commitAll(repo, "chore: a closing record");
     expect((await checksStanding(repo, directory)).owed).toBeNull();
 
+    // A change of `lint`'s input that a later commit takes back still owes `lint`, as the pull request check walks the branch's own commits.
+    write(repo, "src/a.ts", "export const a = 4;\n");
+    commitAll(repo, "fix: change a");
+    write(repo, "src/a.ts", "export const a = 3;\n");
+    commitAll(repo, "fix: take the change of a back");
+    expect(await checksStanding(repo, directory)).toMatchObject({ beyond: [{ holds: false }], owed: "lint" });
+    recordRun(repo, "lint", main);
+
     // config.json holds every check's command and input, so a change of it owes each check.
     write(repo, "agentory/config.json", configOf({ "Heavy commands": { lint: "eslint ." } }));
     commitAll(repo, "chore: change lint's command");
@@ -200,10 +211,22 @@ describe("whether each check's newest run holds at the head", { timeout: 60_000 
     expect(await checksStanding(repo, directory)).toMatchObject({ beyond: [{ holds: false }], owed: "lint" });
   });
 
+  it("holds a check whose input selects the work item's directory where only a closing record changed after its run, the gate's record its run wrote among them", async () => {
+    const { repo, directory, main } = twoChecks();
+    write(repo, "agentory/config.json", configOf({ "Check inputs": { "Broad gate": ["feature.txt"], lint: ["."] } }));
+    commitAll(repo, "chore: lint reads every path");
+    recordRun(repo, "lint", main);
+    expect(await checksStanding(repo, directory)).toMatchObject({ beyond: [{ holds: true }], owed: "broad gate" });
+    write(repo, `${DIRECTORY}/routing.md`, "# Routing, again\n");
+    commitAll(repo, "chore: change the routing");
+    expect(await checksStanding(repo, directory)).toMatchObject({ beyond: [{ holds: false }], owed: "lint" });
+  });
+
   it("names why it did not read a check's input, and reads every path outside the work item's directory as its input", async () => {
     const { repo, directory, main } = twoChecks();
     write(repo, "agentory/config.json", configOf({ "Check inputs": { "Broad gate": ["feature.txt"], lint: ":(bad)src/" } }));
     commitAll(repo, "chore: a declaration that does not read");
+    expect(await checksStanding(repo, directory)).toMatchObject({ beyond: [{ commit: null, holds: false, inputUnread: "`lint` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone" }], owed: "lint" });
     recordRun(repo, "lint", main);
     write(repo, "README.md", "a repository, read again\n");
     commitAll(repo, "docs: a path outside src/");
@@ -231,5 +254,9 @@ describe("what the branch changed of its checks' commands and inputs", { timeout
     git(repo, "checkout", "--quiet", "main");
     git(repo, "merge", "--quiet", "--no-edit", "feat/two");
     expect(await checkChanges(repo, "agentory/config.json", head(repo), "main", [LINT, BROAD])).toEqual([]);
+    // A target that shares no commit with the base has no commit to compare with.
+    git(repo, "checkout", "--quiet", "--orphan", "lone");
+    write(repo, "agentory/config.json", configOf({ "Broad gate": "false" }));
+    expect(await checkChanges(repo, "agentory/config.json", commitAll(repo, "chore: a history of its own"), "main", [LINT, BROAD])).toEqual([]);
   });
 });
