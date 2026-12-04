@@ -2,6 +2,7 @@
 // convergence, the fold, a ruling and the route, the readings of its
 // answers, the earlier work items' costs the route's prompt is given
 // (`routeHistory`, by `costsOf`, which the settlement's prompt reads too),
+// what it is told of a build's count of `Small change` (`countShown`),
 // and what is said and recorded of what it judged, the sentences of
 // convergence and of the fold among them, which `convergedOf` and `foldsOf`
 // read back for the standing. The settlement stands in `settlement.ts`.
