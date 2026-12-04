@@ -44,9 +44,25 @@ export function toolsOf(role: RoleStage): string[] {
   return ["Read", "Glob", "Grep", "Bash", ...(grantOf(role).writes === "nowhere" ? [] : ["Edit", "Write"])];
 }
 
-/** The name Claude Code gives the stage's agent of the bundle: the plugin's name and the name the agent's definition states. */
+/**
+ * The name of the bundle's stage agent of a pair, the definition the build
+ * writes into the built bundle for each pair of the protocol
+ * (`claude-stage-agents.ts`). It names the stage and no role, so no stage's
+ * `agent` can name a stage agent as the definition of its role.
+ */
+export function stageAgentName(role: RoleStage): string {
+  return `stage-${role.stage}`;
+}
+
+/**
+ * The name Claude Code gives the agent a stage is launched as: the plugin's
+ * name and the name the stage's agent definition states, or, where the stage
+ * runs a definition of the repository's own workflow, the name of the stage
+ * agent of its pair, whose tools are the pair's grant and which reads the
+ * definition from the rules file.
+ */
 export function agentOf(stage: Stage): string {
-  return `${PLUGIN_NAME}:${stage.agentName}`;
+  return `${PLUGIN_NAME}:${stage.definition === undefined ? stage.agentName : stageAgentName(stage.pair)}`;
 }
 
 /** The name of a pair's rules file in a folder of one work item's own, which the chain command writes for a pane's subagent. */
@@ -95,6 +111,7 @@ const FILES_WRITE: Record<RoleGrant["writes"], string> = {
 
 /**
  * The head of a rules file: who the session is, where the bundle stands, the
+ * definition the stage runs where it is the repository's own and the
  * documents that follow, the tools the session holds with what to do where a
  * call is refused, and what to do at a step that names something the bundle
  * does not hold. The taken documents still name AgenticSeal's commands and
@@ -105,24 +122,31 @@ const FILES_WRITE: Record<RoleGrant["writes"], string> = {
  * system's sandbox, which lets them write where the role's grant names. A
  * subagent of a pane's session reads the file, holds those of the tools its
  * definition names that the session offers, and is answered by the person's
- * own permission settings.
+ * own permission settings. Where the stage runs a definition of the
+ * repository's own workflow, its launch starts the bundle's stage agent of
+ * the pair, so the definition the head names is the first document of the
+ * file and the tools are the ones the stage agent names.
  */
 export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "session"): string {
   const role = stage.pair;
+  const own = stage.definition !== undefined;
   return [
     `# Owlery role session: ${role.role}, ${role.stage}`,
     "",
-    `You are the ${role.role} of the Owlery role bundle, at the stage \`${role.stage}\`. Your definition is \`${stage.agent}\` of the bundle.`,
+    own
+      ? `You are the ${role.role} of the Owlery role bundle, at the stage \`${role.stage}\`. Your definition is \`${stage.agent}\`, a file of the repository's own workflow as the work item's commit holds it, and it is the first of the documents below.`
+      : `You are the ${role.role} of the Owlery role bundle, at the stage \`${role.stage}\`. Your definition is \`${stage.agent}\` of the bundle.`,
     "",
     `The bundle's root is \`${bundleDir}\`. Every \`agents/\`, \`skills/\`, \`docs/\` and \`templates/\` path that your definition and the rules below cite is a path under that root, and you read it there.`,
     "",
     launch === "pane" ? "The documents below follow this head whole, in this order, so do not open them again in the bundle:" : "The documents below follow this head whole, in this order. Each is in your context already, so do not open it again:",
     "",
     // A document of the repository's own workflow is named by its path from the worktree's top, which the bundle's root does not hold.
+    ...(own ? [`- \`${stage.agent}\`, your definition, the repository's own, as the work item's commit holds it`] : []),
     ...roleDocuments(stage).map((document) => (stage.own?.has(document) === true ? `- \`${document}\`, the repository's own, as the work item's commit holds it` : `- \`${document}\``)),
     "",
     launch === "pane"
-      ? "You hold, of the tools your definition names, those the session that started you offers, and that session's tools where your definition names none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call."
+      ? `You hold, of the tools ${own ? "the stage agent that started you names" : "your definition names"}, those the session that started you offers, and that session's tools where ${own ? "it names" : "your definition names"} none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call.`
       : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
     "",
     "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
@@ -136,14 +160,18 @@ function withoutFrontmatter(text: string): string {
 }
 
 /**
- * The text of a stage's rules file: the head of the launch, then each of the
- * stage's documents whole, without its frontmatter, after a line that names
- * it. A document of a repository's own workflow is the text the stage holds
- * of it, as the commit the workflow was read at holds it (`Stage.own`), and
- * every other is read from the bundle. It throws, naming the document, where
- * the bundle lacks one.
+ * The text of a stage's rules file: the head of the launch, then the
+ * definition of the repository's own workflow that the stage runs, where it
+ * runs one, and each of the stage's documents, whole, without its
+ * frontmatter, after a line that names it. The definition's body is the
+ * stage's prompt, so it follows the head before the core
+ * (`Stage.definition`). A document of a repository's own workflow is the text
+ * the stage holds of it, as the commit the workflow was read at holds it
+ * (`Stage.own`), and every other is read from the bundle. It throws, naming
+ * the document, where the bundle lacks one.
  */
 export function rulesText(bundleDir: string, stage: Stage, launch: Launch = "session"): string {
+  const definition = stage.definition === undefined ? [] : [`===== ${stage.agent} =====\n\n${stage.definition}`];
   const documents = roleDocuments(stage).map((document) => {
     let text: string | undefined = stage.own?.get(document);
     if (text === undefined) {
@@ -155,5 +183,5 @@ export function rulesText(bundleDir: string, stage: Stage, launch: Launch = "ses
     }
     return `===== ${document} =====\n\n${withoutFrontmatter(text)}`;
   });
-  return [rulesHead(bundleDir, stage, launch), ...documents].join("\n");
+  return [rulesHead(bundleDir, stage, launch), ...definition, ...documents].join("\n");
 }

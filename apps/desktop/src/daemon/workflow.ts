@@ -19,10 +19,13 @@
 // for `rounds-then-inspection`) and the pairs of the protocol it runs
 // (`shared/protocol-roles.ts#ROLE_STAGES`), and each pair's grant
 // (`role-grants.ts`), which no file states or widens: a stage's agent is the
-// bundle's definition of the stage's role in every workflow, so a pane's
-// subagent holds the tools that definition names. The inspector module is
-// the Owl Chain's in every workflow, and `owl-chain` is the name of the
-// workflow and of the module the bundle holds.
+// bundle's definition of the stage's role, so a pane's subagent holds the
+// tools that definition names, or a definition of the repository's own
+// workflow (`agent-definition.ts`), which states no tool, and whose stage
+// is launched as the bundle's stage agent of its pair with the grant's tools
+// (`adapters/claude-stage-agents.ts`). The inspector module is the Owl
+// Chain's in every workflow, and `owl-chain` is the name of the workflow and
+// of the module the bundle holds.
 //
 // The daemon loads the Owl Chain's workflow at its start, so a file the
 // loader refuses stops the start with the file and the key named, and again
@@ -62,11 +65,13 @@ const STAGE_KEYS = ["role", "agent", "documents", "provider", "model"] as const;
 const WORKFLOW_KEYS = ["workflow", "skeleton", "stages", "inspector"] as const;
 const MODULE_KEYS = ["inspector", "checks", "stage", "record"] as const;
 
-/** One stage as a launch reads it: the pair of the protocol it runs as, its agent's definition by its path in the bundle and the agent's name that definition states, the documents its launch carries after the two of every role, each by its path in the bundle or, for a document of a repository's own workflow, by its path from the repository's top, its provider, and its model, null for the CLI's default. */
+/** One stage as a launch reads it: the pair of the protocol it runs as, its agent's definition by its path in the bundle, or, for a definition of a repository's own workflow, by its path from the repository's top, and the agent's name that definition states, the documents its launch carries after the two of every role, each by its path in the bundle or, for a document of a repository's own workflow, by its path from the repository's top, its provider, and its model, null for the CLI's default. */
 export interface Stage {
   pair: RoleStage;
   agent: string;
   agentName: string;
+  /** The body of the definition of a repository's own workflow that `agent` names, as the commit the workflow was read at holds it, without its frontmatter. Absent where the agent is the bundle's. */
+  definition?: string;
   documents: readonly string[];
   /** The text of each document of a repository's own workflow, by the path `documents` names it by, as the commit the workflow was read at holds it. Absent where every document is the bundle's. */
   own?: ReadonlyMap<string, string>;
@@ -173,20 +178,46 @@ function agentNameOf(text: string): string | null {
   return /^name: *(\S+) *$/mu.exec(head)?.[1] ?? null;
 }
 
+/** The agent of a stage as a launch reads it: the path of its definition, the name the definition states, and the body of a definition of a repository's own workflow. */
+export interface AgentRead {
+  path: string;
+  name: string;
+  definition?: string;
+}
+
 /**
- * How a source of a workflow reads a stage's document and its model, the two
- * rules where the Owl Chain's file and a repository's differ. `document`
+ * How a source of a workflow reads a stage's agent, its document and its
+ * model, the three rules where the Owl Chain's file and a repository's
+ * differ. `agent` gives the definition a stage runs as `pair`; `document`
  * gives the path a launch names the document by, with its text where the
  * document is no file of the bundle; `model` gives the model a stage names.
  * Each throws the refusal at the key it is given.
  */
 export interface StageReads {
+  agent(at: Reading, value: unknown, key: string, pair: RoleStage): AgentRead;
   document(at: Reading, value: unknown, key: string): { path: string; text?: string };
   model(at: Reading, value: unknown, key: string): string | null;
 }
 
-/** The Owl Chain's reads: a document is a file of the bundle, and a model is a name with no white space, or null for the CLI's default. */
+/**
+ * The bundle's definition a stage's `agent` names, at `key`, for a stage that
+ * runs as `pair`: a definition of the bundle's `agents/` whose frontmatter
+ * names the stage's role, since the definition names the tools a pane's
+ * subagent holds, so a stage runs as its role's alone and no file widens the
+ * stage's grant.
+ */
+export function bundleAgent(at: Reading, value: unknown, key: string, pair: RoleStage): AgentRead {
+  const agent = bundleFile(at, value, key);
+  if (!/^agents\/[^/]+\.md$/u.test(agent)) refuse(at, key, `${agent} is no definition of the bundle's agents/, where Claude Code finds a plugin's agents`);
+  const name = agentNameOf(readFileSync(join(at.bundleDir, agent), "utf8"));
+  if (name === null) refuse(at, key, `${agent} is no agent's definition, since its frontmatter names no agent on a line \`name:\``);
+  if (name !== pair.role) refuse(at, key, `${agent} is the definition of the ${name}, and the stage ${pair.stage} runs as the ${pair.role}, whose definition names the tools of its grant`);
+  return { path: agent, name };
+}
+
+/** The Owl Chain's reads: an agent and a document are files of the bundle, and a model is a name with no white space, or null for the CLI's default. */
 const BUNDLE_READS: StageReads = {
+  agent: bundleAgent,
   document: (at, value, key) => ({ path: bundleFile(at, value, key) }),
   model: (at, value, key) => {
     // A model reaches a role session as one argument and a definition's frontmatter as one line, so it holds no white space.
@@ -199,19 +230,14 @@ const BUNDLE_READS: StageReads = {
 function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, reads: StageReads): Stage {
   const stage = objectAt(at, value, key, STAGE_KEYS, formOf("a stage"));
   if (stage.role !== pair.role) refuse(at, `${key}.role`, `it names ${JSON.stringify(stage.role)}, and the skeleton ${SKELETON} runs the stage ${pair.stage} as the ${pair.role}`);
-  const agent = bundleFile(at, stage.agent, `${key}.agent`);
-  if (!/^agents\/[^/]+\.md$/u.test(agent)) refuse(at, `${key}.agent`, `${agent} is no definition of the bundle's agents/, where Claude Code finds a plugin's agents`);
-  const agentName = agentNameOf(readFileSync(join(at.bundleDir, agent), "utf8"));
-  if (agentName === null) refuse(at, `${key}.agent`, `${agent} is no agent's definition, since its frontmatter names no agent on a line \`name:\``);
-  // The definition names the tools a pane's subagent holds, so a stage runs as its role's alone, and no file widens the stage's grant.
-  if (agentName !== pair.role) refuse(at, `${key}.agent`, `${agent} is the definition of the ${agentName}, and the stage ${pair.stage} runs as the ${pair.role}, whose definition names the tools of its grant`);
+  const { path: agent, name: agentName, definition } = reads.agent(at, stage.agent, `${key}.agent`, pair);
   if (!Array.isArray(stage.documents)) refuse(at, `${key}.documents`, "it holds no list of the bundle's documents");
   const read = (stage.documents as unknown[]).map((document, index) => reads.document(at, document, `${key}.documents.${String(index)}`));
   const provider = PROVIDERS.find((name) => name === stage.provider);
   if (provider === undefined) refuse(at, `${key}.provider`, `it names ${JSON.stringify(stage.provider)}, and the one provider of this version is ${PROVIDERS.join(", ")}`);
   const model = reads.model(at, stage.model, `${key}.model`);
   const own = new Map(read.flatMap(({ path, text }) => (text === undefined ? [] : [[path, text] as const])));
-  return { pair, agent, agentName, documents: read.map(({ path }) => path), ...(own.size === 0 ? {} : { own }), provider, model };
+  return { pair, agent, agentName, ...(definition === undefined ? {} : { definition }), documents: read.map(({ path }) => path), ...(own.size === 0 ? {} : { own }), provider, model };
 }
 
 /** The inspector module `inspectors/<OWL_CHAIN>.json` of a bundle: its checks, the inspector's stage and its record. */

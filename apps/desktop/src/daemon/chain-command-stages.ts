@@ -72,7 +72,10 @@ function stageFolder(context: CommandContext, workItem: string): string {
 /**
  * Writes a stage's prompt and its role's rules file, with the head of a
  * pane's subagent (`claude-roles.ts#rulesHead`), into the run folder, and
- * gives what the session starts the role with: the bundle agent's name, the
+ * gives what the session starts the role with: the agent's name, which is the
+ * bundle's definition of the role or, where the stage runs a definition of the
+ * workflow's own folder, the bundle's stage agent of the stage's pair, with
+ * the definition in the rules file (`claude-roles.ts#agentOf`), the
  * model the order of precedence gives the stage (`stage-models.ts#modelFor`),
  * with the work item's choice `routed`, and the person's default and range
  * read from `stage-models.json` and `stage-ranges.json` of the run folder, as
