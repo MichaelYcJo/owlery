@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { chainCommand } from "../src/daemon/chain-command";
-import { branchOf } from "./repositories";
+import { branchOf, git } from "./repositories";
 import { client, standing } from "./chain-run";
 import { NOW, VERSION } from "./chain-work-item";
 import { BUNDLE } from "./chain-command-run";
@@ -41,6 +41,12 @@ describe("the record of the work items that cleared", { timeout: 60_000 }, () =>
     await stood.c.until(() => (lines(stood.runDir).length === 1 ? true : undefined));
     expect(lines(stood.runDir)).toEqual([{ workItemId: item.id, repo: realpathSync(stood.made.repo), branch, commit, at: NOW, rounds: 3, model: "sonnet" }]);
     expect(statSync(join(stood.runDir, "model-outcomes.jsonl")).mode & 0o777).toBe(0o600);
+
+    // A commit after the clear lapses the inspection, and a work item whose inspection lapsed is none that cleared.
+    writeFileSync(join(item.worktree, "feature.txt"), "A greeting, changed after the inspection\n");
+    git(item.worktree, "commit", "--quiet", "-am", "fix: change the greeting");
+    await stood.c.until(() => (stood.c.workItem(item.id)?.inspection?.state === "lapsed" ? true : undefined));
+    expect(lines(stood.runDir)).toHaveLength(1);
 
     // The same commit read again, by a daemon that starts on the run folder, adds no line.
     await stood.d.close();
