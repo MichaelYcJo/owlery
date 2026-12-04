@@ -30,10 +30,11 @@ import { onOwlChain } from "./records-place";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { type RouteModels, type StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, routedModels, stageModelsOf, stagesInForce } from "./stage-models";
+import { type RouteModels, type StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, stageModelsOf, stagesInForce } from "./stage-models";
 import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
 import { type Workflow, stageFor } from "./workflow";
+import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
 import { type WordTries, owedWaits, triedAgain, tryHeld } from "./word-tries";
@@ -112,8 +113,10 @@ export interface RouteUses {
   mergeBase: (repo: string, asked: string | null | undefined, naming: { title: string; name?: string } | null) => Promise<void>;
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
-  /** The bundle's workflow as it stands now, or null where the daemon loads none. */
+  /** The bundle's workflow as it stands now, the Owl Chain's, or null where the daemon loads none, which the Settings dialog shows beside each stage's default, since it knows no work item. */
   workflowNow: () => Workflow | null;
+  /** Reads a work item's workflow at a commit (`workflow-choice.ts#workflowReader`). */
+  workflowOf: WorkflowReader;
   /** The acts of the person's word the route calls. */
   armWordPass: WordSubject["armWordPass"];
   inWorktree: WordSubject["inWorktree"];
@@ -144,6 +147,7 @@ export class RouteSubject {
   private readonly mergeBase: RouteUses["mergeBase"];
   private readonly commitBounds: () => CommitBounds;
   private readonly workflowNow: () => Workflow | null;
+  private readonly workflowOf: WorkflowReader;
   private readonly armWordPass: RouteUses["armWordPass"];
   private readonly inWorktree: RouteUses["inWorktree"];
 
@@ -172,6 +176,7 @@ export class RouteSubject {
     this.mergeBase = uses.mergeBase;
     this.commitBounds = uses.commitBounds;
     this.workflowNow = uses.workflowNow;
+    this.workflowOf = uses.workflowOf;
     this.armWordPass = uses.armWordPass;
     this.inWorktree = uses.inWorktree;
   }
@@ -513,16 +518,18 @@ export class RouteSubject {
    * an option's label, read back to its model through `MODEL_WORDS`. The
    * routing's choice, as the route's answer leaves it, takes each answered
    * stage on the answer's model where that differs from the model the stage
-   * runs on without a row, the person's default or the workflow's
+   * runs on without a row, the person's default or the model of the stage in
+   * the work item's workflow, read as the worktree's head holds it
    * (`stage-models.ts#modelFor`), and leaves the stage out where it is that
    * model, so the row holds only what the person moved
    * (`routing-declaration.ts#withModels`). It reads the routing of the
    * directory as its worktree holds it and rewrites it once here, so a
    * routing whose `Models` row does not read throws its sentence before
-   * anything is written, and so does one that declares no route.
+   * anything is written, and so does one that declares no route, and a
+   * workflow that does not read throws its refusal's sentence.
    */
-  modelsAnsweredOf(directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): (text: string) => string {
-    const workflow = this.workflowNow();
+  async modelsAnsweredOf(worktree: string, directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): Promise<(text: string) => string> {
+    const workflow = await this.workflowOf(worktree, directory, await worktreeHead(worktree));
     const chosen = answered.map(({ stage, label }) => {
       const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
       const pair = ROLE_STAGES.find((each) => each.stage === stage);
@@ -545,9 +552,9 @@ export class RouteSubject {
     return (now) => apply(before === undefined ? now : before(now));
   }
 
-  /** The stages' models in force without a work item's `Models` row, from the person's defaults and the bundle's workflow, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
-  routeModelsOf(repo: string): RouteModels {
-    return { stages: stagesInForce(this.workflowNow(), new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo), this.outcomes.ofRepository(repo)) };
+  /** The stages' models in force without a work item's `Models` row, from the person's defaults and the work item's `workflow`, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
+  routeModelsOf(repo: string, workflow: Workflow | null): RouteModels {
+    return { stages: stagesInForce(workflow, new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo), this.outcomes.ofRepository(repo)) };
   }
 
   /**
@@ -578,13 +585,8 @@ export class RouteSubject {
     return (now) => rerouted(now, chosen, day);
   }
 
-  /** The stages with the person's default of each and its workflow's model, as a client is sent them. */
+  /** The stages with the person's default of each and its model in the Owl Chain's workflow, as a client is sent them. */
   stageModelsNow(): StageModels {
     return stageModelsOf(this.stageModels, this.workflowNow());
-  }
-
-  /** The work item's choice of a model for the stage, from the `Models` row of the routing in `directory` as the worktree's head holds it (`stage-models.ts#routedModels`), or null where it names none. It throws a `ModelsRowRefusal` with the row's sentence where the row does not read. */
-  async routedModel(worktree: string, directory: string, stage: StageName): Promise<ModelChoice | null> {
-    return (await routedModels(worktree, directory, await worktreeHead(worktree))).get(stage) ?? null;
   }
 }

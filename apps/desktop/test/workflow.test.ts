@@ -74,7 +74,7 @@ describe("the Owl Chain's workflow", () => {
     }
   });
 
-  it("refuses a stage that does not hold to the form, naming the file and the key: a key it does not know or lacks, a role other than the one the skeleton runs the stage as, a path outside the bundle or of a file it does not hold, an agent whose definition names no agent, another provider, and a model that is neither a name nor null", () => {
+  it("refuses a stage that does not hold to the form, naming the file and the key: a key it does not know or lacks, a role other than the one the skeleton runs the stage as, a path outside the bundle, with a `..` part or of a file it does not hold, an agent whose definition names no agent or another role's, another provider, and a model that is neither a name nor null", () => {
     const file = (bundle: string) => join(bundle, WORKFLOW);
     const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
       [(json) => stage(json, "round", { modle: "opus" }), (b) => `The workflow file ${file(b)} is refused at \`stages.round.modle\`: it is no key of a stage.`],
@@ -82,6 +82,10 @@ describe("the Owl Chain's workflow", () => {
       [(json) => stage(json, "round", { role: "crafter" }), (b) => `The workflow file ${file(b)} is refused at \`stages.round.role\`: it names "crafter", and the skeleton ${SKELETON} runs the stage round as the proofer.`],
       [(json) => stage(json, "round", { agent: "../agents/proofer.md" }), (b) => `The workflow file ${file(b)} is refused at \`stages.round.agent\`: "../agents/proofer.md" is no path inside the bundle.`],
       [(json) => stage(json, "round", { agent: "/agents/proofer.md" }), (b) => `The workflow file ${file(b)} is refused at \`stages.round.agent\`: "/agents/proofer.md" is no path inside the bundle.`],
+      // A `..` part is refused where the path it makes stays inside the bundle too, as in a repository's workflow file (H2 of #347).
+      [(json) => stage(json, "round", { documents: ["skills/../skills/code-review/SKILL.md"] }), (b) => `The workflow file ${file(b)} is refused at \`stages.round.documents.0\`: "skills/../skills/code-review/SKILL.md" is no path inside the bundle.`],
+      // The definition names the tools a pane's subagent holds, so a stage's agent is its role's definition (acceptance row 6 of #347).
+      [(json) => stage(json, "round", { agent: "agents/crafter.md" }), (b) => `The workflow file ${file(b)} is refused at \`stages.round.agent\`: agents/crafter.md is the definition of the crafter, and the stage round runs as the proofer, whose definition names the tools of its grant.`],
       [(json) => stage(json, "fix-pass", { documents: ["skills/implement/SKILL.md", "skills/implement/gone.md"] }), (b) => `The workflow file ${file(b)} is refused at \`stages.fix-pass.documents.1\`: the bundle holds no file skills/implement/gone.md.`],
       [(json) => stage(json, "fix-pass", { documents: "skills/implement/SKILL.md" }), (b) => `The workflow file ${file(b)} is refused at \`stages.fix-pass.documents\`: it holds no list of the bundle's documents.`],
       [(json) => stage(json, "judgment", { agent: "skills/core/SKILL.md" }), (b) => `The workflow file ${file(b)} is refused at \`stages.judgment.agent\`: skills/core/SKILL.md is no definition of the bundle's agents/, where Claude Code finds a plugin's agents.`],

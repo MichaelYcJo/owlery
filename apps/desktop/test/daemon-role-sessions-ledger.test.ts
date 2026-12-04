@@ -78,7 +78,7 @@ describe("headless sessions", () => {
       for (const entry of (answer as Extract<ServerMessage, { type: "ledger" }>).entries) expect(Object.keys(entry).sort()).toEqual(ENTRY_FIELDS);
     });
 
-    it("names in each entry the agent's definition and the documents its stage of the bundle's workflow gave the launch, the session's own id as its agent named it, and the head of a worktree that moved on between two sessions (scenario 1)", async () => {
+    it("names in each entry the agent's definition and the documents its stage of the work item's workflow, the Owl Chain the bundle holds, gave the launch, the session's own id as its agent named it, and the head of a worktree that moved on between two sessions (scenario 1)", async () => {
       const { daemon: d, c, workItem } = await withWorkItem({ bundleDir: BUNDLE, roleAdapter: fakeAdapter({ session: (prompt) => ({ id: prompt.startsWith("Which owl?\n") ? "s-owl-1" : "s-owl-2", model: "owl-9" }) }) });
       const workflow = loadWorkflow(BUNDLE);
       const first = git(workItem.worktree, "rev-parse", "HEAD").trim();

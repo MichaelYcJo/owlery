@@ -40,10 +40,15 @@ export interface RouteRows {
   /** The route the person left to the orchestrator, from the routing's one `route` block, with the judgment, or null for none yet. Null where no such block stands, where two stand, and where the one that stands does not read. */
   left: { judged: RouteJudgment | null } | null;
   models: ModelsRow;
+  /** The value of each `Workflow` row, in the file's order: none where no row stands, and two or more where the row is written more than once. Which workflow they name is `workflow-choice.ts#workflowChosen`'s to judge. */
+  workflow: readonly string[];
 }
 
 /** The label of the row a work item's choice of models stands in. */
 const MODELS_LABEL = "Models";
+
+/** The label of the row a work item's workflow stands in, which is the label of the key of `config.json` that names the repository's too. */
+export const WORKFLOW_LABEL = "Workflow";
 
 /**
  * A work item's choice of models as its `Models` row reads: each stage the
@@ -204,8 +209,9 @@ export function routeRecommends(text: string): RecommendsLine[] {
  * (`record-blocks.ts#ROUTE_BLOCK`), which the check does not read. The
  * `Models` row is read by `modelsOf`, and the check reads no answer of it: a
  * row that does not read, or is written twice, gives `models` as refused and
- * declares the route and the branch as before. The daemon and the chain
- * command read a route through it alone.
+ * declares the route and the branch as before. The `Workflow` row is read as
+ * the value of each row of that label, which the check does not read either.
+ * The daemon and the chain command read a route through it alone.
  */
 export function routeRows(text: string): RouteRows | null {
   const rows = routingRows(text);
@@ -230,6 +236,7 @@ export function routeRows(text: string): RouteRows | null {
     left: leftOf(text),
     // A row written twice is refused, as a row that does not read is, so no stage runs on a model nobody chose.
     models: models.length > 1 ? { reads: false, says: modelsRowSays("it is written twice") } : modelsOf(models[0]?.value ?? null),
+    workflow: (rows.get(WORKFLOW_LABEL) ?? []).map(({ value }) => value),
   };
 }
 
