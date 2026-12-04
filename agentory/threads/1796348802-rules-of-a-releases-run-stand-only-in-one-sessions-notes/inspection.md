@@ -37,3 +37,34 @@ Audited at `c7a426c3`, against the base `origin/release/v0.4.0`, resolved after 
 target: c7a426c3 against 6cfd2936
 Verdict: withheld reason: the orchestrator's row 1 of `frame/plan.md` *Judgments of the run* says the candidates of *What the daemon could do beyond the issue* are #809, #810 and #811, while `frame/design.md` *What the daemon could do beyond the issue*, fourth bullet, names a fourth (a name search's first step as a command of the window, cheap and outside the scope) that the run neither took nor filed, though `CLAUDE.md` *Framing and research*, first bullet, has the orchestrator file an issue for each such part; no issue holds it (`gh issue list --state all`), so the frame's two files disagree and the plan's row is the one the tree contradicts
 ```
+
+## Run 2, at `1cea54c4`
+
+The one commit since the first block's `c7a426c3` is `1cea54c4`, touching `frame/plan.md`, `gaps.md` and this file, all under the work item's directory. `git diff --stat 0b3c91ea..HEAD` names only records, so the broad run at `0b3c91ea` still covers HEAD (executed). Nothing of `docs/`, `CLAUDE.md` or the build moved, so the claims of run 1 that stand on them are not re-run; the claims below are those whose coordinates `1cea54c4` touched, and the parties are read again.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run still covers HEAD: only the work item's records follow `0b3c91ea` | `trail/gate.md` | `git log --ignore-submodules=none --no-merges --name-only 0b3c91ea..HEAD ^6cfd2936`; `git merge-base --is-ancestor 0b3c91ea HEAD` | holds: `c7a426c3` (`trail/gate.md`) and `1cea54c4` (`frame/plan.md`, `gaps.md`, `inspection.md`); ancestor, exit 0 (executed) |
+| The body file is what `agentic pr-body` composes at HEAD | the body file the orchestrator rewrote at `1cea54c4` | `agentic pr-body <item> --body <the body file> --base 6cfd2936 --check` | holds: exit 0, "matches" (executed) |
+| The fourth daemon candidate is filed as owlery#819 | `frame/plan.md` *Judgments of the run* row 1 | `gh issue view 819` | holds: open, milestone 5, its title and *Done when* are the design's fourth candidate (the lookups of `.com` and GitHub name for every candidate as a command), and it names #804's frame as its source (executed) |
+| Every statement of the filed candidates in the records the rounds read agrees with HEAD | `frame/plan.md:55`; `frame/design.md:89-92` | `git grep -n -F '#811'` and `git grep -n -F '#819'` over the work item's directory, this file left out | holds for `frame/plan.md:55` and `frame/design.md` (the fourth bullet names no issue and states none). `gaps.md:11` *Not done* still lists "owlery#809, owlery#810 and owlery#811" for what the daemon could do: an older, shorter list, in a section no round reads and that the release's settle removes with the directory; it names no defect a reader acts on, and is noted, not a reason (executed, and read) |
+| The broad gate's row of `gaps.md` *Not verified* is closed in the form the closing memo gives, naming the command and the commit | `gaps.md:7` | read against `trail/gate.md` and the plugin's `skills/implement/SKILL.md` *4. The closing memo*, the paragraph on closing an item | holds: the Item cell opens with `closed`, the answer names `agentic gate --base origin/release/v0.4.0 --record`, `0b3c91ea` against `6cfd2936`, and `trail/gate.md` at `c7a426c3`, which holds `run: 0b3c91ea against 6cfd2936` (read) |
+| No close is owed to the inspector | the chain | `python3 skills/code-review/scripts/chain_check.py --baseline 6cfd2936 --root <the clone> --inspecting` | holds: exit 0; it names the inspection behind HEAD and run 1's `withheld`, and no confirmation owed (executed) |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | as in run 1; its four candidates beyond the issue | `frame/plan.md` row 1, which now names #809, #810, #811 and #819; the tree, where each of the four is an open issue; `CLAUDE.md` *Framing and research*, first bullet | none |
+| the build | unchanged since run 1 | as in run 1 | none |
+| the last round | round 2, unchanged | as in run 1; `1cea54c4` touches no path it read outside the records, and no finding's fix | none |
+| the changelog | unchanged since run 1 | as in run 1 | none |
+| the orchestrator's part of the pull request body | `pr.md`, unchanged since `0b3c91ea` | as in run 1; `agentic pr-body --check` exit 0 at HEAD | none |
+| the routing | unchanged | as in run 1; the diff is still policy text and records | none |
+
+```iadd
+target: 1cea54c4 against 6cfd2936
+Verdict: cleared
+```
