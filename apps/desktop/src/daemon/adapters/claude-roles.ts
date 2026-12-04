@@ -9,6 +9,7 @@
 // repository's own workflow among them with its text as a commit holds it,
 // and this module is where that stage turns into Claude Code's names. The
 // tools come from the pair's grant, which is code.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RoleStage } from "../../shared/protocol-roles";
@@ -48,9 +49,20 @@ export function agentOf(stage: Stage): string {
   return `${PLUGIN_NAME}:${stage.agentName}`;
 }
 
-/** The name of a pair's rules file in the folder the adapter writes them to. */
+/** The name of a pair's rules file in a folder of one work item's own, which the chain command writes for a pane's subagent. */
 export function rulesFileName(role: RoleStage): string {
   return `${role.role}-${role.stage}.md`;
+}
+
+/**
+ * The name of a role session's rules file in the daemon's folder of them: the
+ * pair's name and a digest of the text the file holds. Two launches of one
+ * pair whose stages differ, as two work items under two workflows start them
+ * at once, write two files, so no session reads a text another launch wrote.
+ * One text is one file.
+ */
+export function sessionRulesFileName(role: RoleStage, text: string): string {
+  return `${role.role}-${role.stage}-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.md`;
 }
 
 /** How a role is launched: as a role session of the daemon, or as a subagent of a pane's session, which the chain command hands its rules. */

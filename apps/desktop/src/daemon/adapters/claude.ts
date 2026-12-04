@@ -15,7 +15,7 @@ import type { Usage } from "../../shared/protocol-ledger";
 import type { PermissionAction, RoleAdapter, RoleEvent, RoleRun, RoleStart } from "./adapter";
 import { CONFIG_DIR_VARIABLE, claudeLogins, conversationsIn } from "./claude-accounts";
 import { stateFileOf } from "./claude-first-start";
-import { agentOf, rulesFileName, rulesText, toolsOf } from "./claude-roles";
+import { agentOf, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { loadWorkflow, stageFor } from "../workflow";
 
 /** How much of the end of what the CLI printed on its error stream a run keeps, in a string's characters. A crash prints its cause last. */
@@ -544,7 +544,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     const stage = given ?? stageFor(loadWorkflow(bundleDir), role);
     const text = rulesText(bundleDir, stage);
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
-    const rulesFile = join(rulesDir, rulesFileName(role));
+    const rulesFile = join(rulesDir, sessionRulesFileName(role, text));
     writeWholeFile(rulesFile, text);
     return { bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null };
   };

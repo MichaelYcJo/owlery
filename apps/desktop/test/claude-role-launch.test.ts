@@ -3,13 +3,13 @@
 // the check of the first line the CLI prints, and a role's run with its
 // rules file, its tools, its places, its model and its stop.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, KILL_AFTER_MS, roleCheck } from "../src/daemon/adapters/claude";
-import { agentOf, rulesText } from "../src/daemon/adapters/claude-roles";
+import { agentOf, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
-import { type Stage, stageFor } from "../src/daemon/workflow";
+import { loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
 
@@ -93,6 +93,12 @@ describe("the Claude adapter's role launch", () => {
     return { folder, env: { SHELL: shell, HOME: folder, USER: "person" }, bundleDir, rulesDir };
   }
 
+  /** The rules file the last launch of a folder's script CLI was handed, by the argument after `--append-system-prompt-file`. */
+  const handed = (folder: string): string => {
+    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+    return args[args.indexOf("--append-system-prompt-file") + 1] ?? "";
+  };
+
   /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, and nothing refused or unread. */
   const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
 
@@ -119,13 +125,13 @@ describe("the Claude adapter's role launch", () => {
       { type: "result", text: "owl", isError: false, usage: { costUsd: 0.5, converted: true, models: [] } },
       { type: "exit", exitCode: 0, errorOutput: "" },
     ]);
-    const rulesFile = join(rulesDir, "proofer-round.md");
+    const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stageOf(PROOFER))));
     expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageOf(PROOFER)));
     expect(statSync(rulesFile).mode & 0o777).toBe(0o600);
     expect(statSync(rulesDir).mode & 0o777).toBe(0o700);
     // The file was written whole: no partial file is left beside it.
-    expect(readdirSync(rulesDir)).toEqual(["proofer-round.md"]);
+    expect(readdirSync(rulesDir)).toEqual([basename(rulesFile)]);
   });
 
   it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a framer and a crafter with Edit and Write", async () => {
@@ -141,7 +147,7 @@ describe("the Claude adapter's role launch", () => {
       expect(args[args.indexOf("--tools") + 2], pair.role).toBe("--plugin-dir");
       // Each role is launched as its own agent of the bundle, with the rules file of its pair.
       expect(args[args.indexOf("--agent") + 1], pair.role).toBe(`owlery:${pair.role}`);
-      expect(args[args.indexOf("--append-system-prompt-file") + 1], pair.role).toBe(join(rulesDir, `${pair.role}-${pair.stage}.md`));
+      expect(args[args.indexOf("--append-system-prompt-file") + 1], pair.role).toBe(join(rulesDir, sessionRulesFileName(pair, rulesText(bundleDir, stageOf(pair)))));
       launched.push([pair.role, args[args.indexOf("--tools") + 1]]);
     }
     expect(launched).toEqual([
@@ -216,7 +222,7 @@ describe("the Claude adapter's role launch", () => {
     await run(adapter, folder, PROOFER);
     writeFileSync(join(bundleDir, "skills/core/SKILL.md"), "# The core, changed\n");
     await run(adapter, folder, PROOFER);
-    expect(readFileSync(join(rulesDir, "proofer-round.md"), "utf8")).toContain("===== skills/core/SKILL.md =====\n\n# The core, changed\n");
+    expect(readFileSync(handed(folder), "utf8")).toContain("===== skills/core/SKILL.md =====\n\n# The core, changed\n");
   });
 
   it("launches each role on the model its stage names in the bundle's workflow file or inspector module, and with the documents it names, read at each launch: every stage with `--model opus`, the shipped default, and a stage whose model is null with no `--model`", async () => {
@@ -247,7 +253,7 @@ describe("the Claude adapter's role launch", () => {
     await run(adapter, folder, PROOFER);
     const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
     expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:proofer", "--model", "sonnet"]);
-    const rules = readFileSync(join(rulesDir, "proofer-round.md"), "utf8");
+    const rules = readFileSync(handed(folder), "utf8");
     expect(rules).toContain("- `skills/implement/fix-pass.md`\n");
     expect(rules).toContain("===== skills/implement/fix-pass.md =====");
     expect(rules).not.toContain("skills/code-review/SKILL.md");
@@ -262,7 +268,7 @@ describe("the Claude adapter's role launch", () => {
     if (workflow === null) throw new Error("the commit holds no workflow mine");
     const stage = stageFor(workflow, PROOFER);
     await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
-    const rulesFile = join(rulesDir, "proofer-round.md");
+    const rulesFile = join(rulesDir, sessionRulesFileName(PROOFER, rulesText(bundleDir, stage)));
     expect(readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1)).toEqual(claudeArgs(folder, { bundleDir, agent: "owlery:proofer", model: "sonnet", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [folder], denyWrite: [bundleDir], denyRead: [], allowRead: [] }, scratch: null }));
     const rules = readFileSync(rulesFile, "utf8");
     expect(rules).toBe(rulesText(bundleDir, stage));
@@ -272,6 +278,36 @@ describe("the Claude adapter's role launch", () => {
     await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage, model: "haiku" });
     const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
     expect(args.slice(args.indexOf("--agent"), args.indexOf("--append-system-prompt-file"))).toEqual(["--agent", "owlery:proofer", "--model", "haiku"]);
+  });
+
+  it("gives two launches of one pair at once, under two stages, two rules files, so each session reads the documents of its own stage and a launch of one text rewrites no file another holds (acceptance row 8 of #347)", async () => {
+    // Each CLI waits a second after it starts, so the other launch has written its file before this one copies the file it was handed, and copies it to the script's own folder.
+    const copying = ['while [ "$1" != --append-system-prompt-file ]; do shift; done', "sleep 1", 'cp "$2" "$(dirname "$0")/copy"'];
+    const own = launch([INIT, RESULT], "exit 0", copying);
+    const bundled = launch([INIT, RESULT], "exit 0", copying);
+    const { bundleDir, rulesDir } = own;
+    const json = JSON.parse(readFileSync(join(bundleDir, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
+    const file = JSON.stringify({ ...json, workflow: "mine", stages: { ...json.stages, round: { ...json.stages.round, documents: ["./guide.md"] } } });
+    const held = new Map(Object.entries({ "agentory/workflows/mine.json": file, "agentory/workflows/mine/guide.md": "# The guide of mine\n" }).map(([path, text]) => [path, { plain: true, bytes: Buffer.byteLength(text), text }]));
+    const workflow = repositoryWorkflowOf("mine", held, bundleDir);
+    if (workflow === null) throw new Error("the commit holds no workflow mine");
+    const stage = stageFor(workflow, PROOFER);
+    await Promise.all([run(claudeAdapter(own.env, { bundleDir, rulesDir }), own.folder, PROOFER, { stage }), run(claudeAdapter(bundled.env, { bundleDir, rulesDir }), bundled.folder, PROOFER)]);
+    expect(handed(own.folder)).not.toBe(handed(bundled.folder));
+    expect(readFileSync(join(own.folder, "copy"), "utf8")).toBe(rulesText(bundleDir, stage));
+    expect(readFileSync(join(own.folder, "copy"), "utf8")).toContain("# The guide of mine\n");
+    expect(readFileSync(join(bundled.folder, "copy"), "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), PROOFER)));
+    expect(readFileSync(join(bundled.folder, "copy"), "utf8")).toContain("skills/code-review/SKILL.md");
+    // The folder holds one file of each text, and the files keep the user-only mode.
+    expect(readdirSync(rulesDir).length).toBe(2);
+    for (const name of readdirSync(rulesDir)) expect(statSync(join(rulesDir, name)).mode & 0o777, name).toBe(0o600);
+  });
+
+  it("names a rules file by the pair and a digest of its text: one text is one file, and two texts of one pair are two", () => {
+    const names = [sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "a"), sessionRulesFileName(PROOFER, "b"), sessionRulesFileName({ role: "crafter", stage: "build" }, "a")];
+    expect(names[0]).toBe(names[1]);
+    expect(new Set(names).size).toBe(3);
+    expect(names[0]).toMatch(/^proofer-round-[0-9a-f]{16}\.md$/u);
   });
 
   it("launches a role on the model its start gives, over the stage's, with no `--model` where the start gives null, and on the stage's where the start gives none (scenario 5)", async () => {
