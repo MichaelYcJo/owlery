@@ -37,6 +37,11 @@ line 181:
 
 The frame is the orchestrator's to fold, as it folded `650f4a6e`. `frame/plan.md` *Judgments of the run* row 3 records that fold, and the fold with these lines still matches what the row says.
 
+```iadd
+verdict: fixed e2918e43
+answer: The orchestrator folded the frame with the round's paste-ready `from` lines at `frame/design.md:176` and `:181`, which quote the paragraph as #756's rule change leaves it. `agentic rules --check` printed "all 306 check lines in 15 rule files hold".
+```
+
 ### 2. The *Overlap with the release* row of #756 keeps a module's stage held "unless" a condition #756's merged frame now meets, while the code holds it without the condition
 
 ```iadd
@@ -55,6 +60,11 @@ The round does not judge that the hold is wrong: H2 is a fixed handover, and the
 ```text
 line 65, the row of #756, its *Grounds* cell:
 Each extends the form in `apps/desktop/src/daemon/workflow.ts` by a rule of its own, and the later takes the earlier by a merge of the base. #756 merged first, and its *Scope* item 7 leaves a module's stage to this work. A module's stage runs the bundle's definition of the inspector, as H2 and acceptance row 4 hold, so no definition of a module's folder runs an inspection (`workflow.ts#moduleForm`). A module that names a definition of its own is an issue of its own.
+```
+
+```iadd
+verdict: fixed e2918e43
+answer: The orchestrator folded the *Grounds* cell of the #756 row of *Overlap with the release* with the round's paste-ready text, which states the decision outright, and filed the module's own definition as #828.
 ```
 
 ### 3. The merge moved #756's chain command cases out of the file that #756's `check:` lines name
