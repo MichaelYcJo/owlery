@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { dayOf, routingText } from "../src/daemon/chain/routing";
+import { dayOf, type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -431,13 +431,13 @@ describe("who plans and who builds a work item", () => {
 
 describe("the skeleton a work item runs", () => {
   it("sends with each work item the name of the skeleton of the workflow its branch's head runs, read with the route: `inspection-alone` under a repository's workflow of that skeleton, the Owl Chain's under the bundle's, null where the head holds no routing, and null where the key that names the workflow names a file the head does not hold, which a later commit of the file reads again (H5)", async () => {
-    const { c, workItems } = await withWorkItems(["Alone", "Chain", "Unrouted", "Missing"], { commitPollMs: 30, bundleDir: BUNDLE });
-    const [alone, chain, unrouted, missing] = workItems as [WorkItem, WorkItem, WorkItem, WorkItem];
-    const route = (item: WorkItem, name: string): void => {
+    const { c, workItems } = await withWorkItems(["Alone", "Chain", "Unrouted", "Missing", "Reviewed", "Reviewed alone"], { commitPollMs: 30, bundleDir: BUNDLE });
+    const [alone, chain, unrouted, missing, reviewed, reviewedAlone] = workItems as [WorkItem, WorkItem, WorkItem, WorkItem, WorkItem, WorkItem];
+    const route = (item: WorkItem, name: string, answer: RouteAnswer | null = null): void => {
       mkdirSync(join(item.worktree, "agentory", "threads", name), { recursive: true });
       writeFileSync(join(item.worktree, "agentory", "README.md"), `${MARKER}\n`);
       writeFileSync(join(item.worktree, "agentory", "config.json"), "{}");
-      writeFileSync(join(item.worktree, "agentory", "threads", name, "routing.md"), routingText(name, branchOf(item), TODAY));
+      writeFileSync(join(item.worktree, "agentory", "threads", name, "routing.md"), routingText(name, branchOf(item), TODAY, null, answer));
     };
     const commit = (item: WorkItem): void => {
       git(item.worktree, "add", "--all");
@@ -451,12 +451,19 @@ describe("the skeleton a work item runs", () => {
     writeFileSync(join(unrouted.worktree, "README.md"), "a change\n");
     git(unrouted.worktree, "add", "--all");
     git(unrouted.worktree, "commit", "--quiet", "-m", "docs: a change");
+    // The routes that take no inspection read the order at the head, which the skeleton of the workflow refuses where it holds no such route: the skeleton is sent whichever way that read ends.
+    const review: RouteAnswer = { route: "review", destination: "stop", answered: TODAY };
+    route(reviewed, "4-reviewed", review);
+    commit(reviewed);
+    route(reviewedAlone, "5-reviewed-alone", review);
+    writeAlone(reviewedAlone.worktree);
+    commit(reviewedAlone);
     route(missing, "3-missing");
     writeFileSync(join(missing.worktree, "agentory", "config.json"), JSON.stringify({ Workflow: "alone" }));
     commit(missing);
     const last = (item: WorkItem): WorkItem | undefined => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === item.id) : [])).at(-1);
-    await c.until(() => (last(alone)?.roles && last(chain)?.roles && last(missing)?.roles && last(unrouted)?.newCommits === 1 ? true : undefined));
-    expect([last(alone)?.skeleton, last(chain)?.skeleton, last(unrouted)?.skeleton, last(missing)?.skeleton]).toEqual(["inspection-alone", "rounds-then-inspection", null, null]);
+    await c.until(() => (last(alone)?.roles && last(chain)?.roles && last(missing)?.roles && last(reviewed)?.roles && last(reviewedAlone)?.roles && last(unrouted)?.newCommits === 1 ? true : undefined));
+    expect([last(alone)?.skeleton, last(chain)?.skeleton, last(unrouted)?.skeleton, last(missing)?.skeleton, last(reviewed)?.skeleton, last(reviewedAlone)?.skeleton]).toEqual(["inspection-alone", "rounds-then-inspection", null, null, "rounds-then-inspection", "inspection-alone"]);
     // The file the key names, committed after, is read at the next head.
     writeAlone(missing.worktree);
     commit(missing);
