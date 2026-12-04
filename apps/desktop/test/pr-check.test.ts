@@ -16,9 +16,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { planRecords, setUpRecords } from "../src/daemon/records-place";
 import { recordFrame } from "../src/daemon/stages-before-build";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
-import { roles, runSection } from "./chain-roles";
+import { givenInspection, roles, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
-import { commandOn, inspectThrough, moduleOnMain } from "./chain-command-run";
+import { commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-command-run";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -467,6 +467,23 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(composed.output).not.toContain("inspection.md:");
     expect(composed.exit, composed.output).toBe(0);
     expect((await run(made, { body: null })).exit).toBe(0);
+    // The same branch with its verdict taken off is refused, so the pass above read the command's records.
+    git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
+    expect((await run(made, { body: null })).exit).toBe(1);
+  });
+
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command under a workflow of the skeleton `inspection-alone`, whose routing reads `straight to the PR`, and reads no workflow (acceptance row 14)", async () => {
+    const on = await commandOn(cleanups, { env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' } });
+    writeAlone(on.repo);
+    commitAll(on.repo, "feat: run the workflow alone");
+    await on.said(["start"]);
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(readFileSync(inspection.prompt ?? "", "utf8")))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared", round: 0 });
+    const made = { base: on.folder, repo: on.repo };
+    const passed = await run(made, { body: null });
+    expect(passed.exit, passed.output).toBe(0);
     // The same branch with its verdict taken off is refused, so the pass above read the command's records.
     git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
     expect((await run(made, { body: null })).exit).toBe(1);

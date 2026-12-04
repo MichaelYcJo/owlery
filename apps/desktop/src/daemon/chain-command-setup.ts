@@ -7,6 +7,7 @@
 // where it runs is `chain-command-here.ts`'s.
 import { join, relative } from "node:path";
 import { DESTINATION_LABELS, type DestinationChoice, JUDGED_LABEL, ROUTE_OPTIONS, type RouteChoice, type RouteName } from "../shared/protocol-route";
+import { OWL_CHAIN_SKELETON, type SkeletonName } from "../shared/protocol-skeletons";
 import { APART_LABEL, type RouteAnswer, routeAnswerOf, routeChoiceOf, routeQuestions } from "./chain/routing";
 import { inFolder } from "./chain/step";
 import { ROUTING_FILE, workItemDirectories } from "./decision-record";
@@ -44,7 +45,7 @@ interface Stands {
 type RouteStanding = { is: "stands"; answer: RouteAnswer | "direct"; from: "form" | "pane" } | { is: "none" } | { is: "unread"; named: string } | { is: "no daemon" } | { is: "refused"; why: string };
 
 /** What `choose-route` is refused with where no daemon answers on the turn socket. */
-export const NO_DAEMON_ROUTE_SAYS = "No daemon of Owlery answers on this pane's socket, so a route answered here would be kept nowhere. Ask the person nothing of the route: `start` then writes the whole Owl Chain, as for a work item made before routes were offered.";
+export const NO_DAEMON_ROUTE_SAYS = "No daemon of Owlery answers on this pane's socket, so a route answered here would be kept nowhere. Ask the person nothing of the route: `start` then writes the route the work item's workflow writes where nobody chose one, the whole Owl Chain or, under a workflow that runs no review round, the inspection alone, as for a work item made before routes were offered.";
 
 /** A stored route as the routing is written from it: the direct route, or the answer with its day and `in` `pane` where a pane gave it. */
 function answerOfStored(stands: StoredAnswer): RouteAnswer | "direct" {
@@ -91,6 +92,20 @@ async function routingStands(worktree: string): Promise<{ stands: Stands; judged
   return { stands: { route: rows.left !== null && !judged ? "left" : route, destination, from: "routing" }, judged };
 }
 
+/**
+ * The skeleton of the workflow the worktree's work item runs at HEAD
+ * (`chain-command-here.ts#workflowHere`): the one whose `routing.md` names
+ * the branch, and the key of the records root's `config.json` alone where no
+ * directory, or more than one, names it. It throws a `Refusal` where the
+ * choice or the workflow does not read.
+ */
+async function skeletonHere(context: CommandContext, worktree: string): Promise<SkeletonName> {
+  const branch = await gitSays(worktree, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const directories = branch === null || branch === "" ? [] : workItemDirectories(worktree, branch);
+  const [directory] = directories;
+  return (await workflowHere(context, { worktree, directory: directories.length === 1 ? (directory ?? null) : null, head: await worktreeHead(worktree) })).skeleton;
+}
+
 /** The words of a route, as the form and `choose-route` print them. */
 const routeLabel = (route: RouteName): string => ROUTE_OPTIONS.find(({ value }) => value === route)?.label ?? route;
 
@@ -108,23 +123,26 @@ function standsSays({ route, destination }: Stands, judged: boolean): string {
  * label of the two routes outside IADD is read as no label where a label
  * of `apart` stands beside it, since the person who chose it then chose
  * one of `apart`'s. It throws a `chain-command-here.ts#Refusal` for that label given without a
- * label of `apart`, for a label `choose-route` did not print, and for labels that
- * name no route, two routes or two destinations.
+ * label of `apart`, for a label `choose-route` did not print, which is a
+ * route's label the work item's `skeleton` does not offer
+ * (`chain/routing.ts#routeQuestions`) as much as a word of no route, and for
+ * labels that name no route, two routes or two destinations.
  */
-function choiceOf(labels: readonly string[]): RouteChoice {
+function choiceOf(labels: readonly string[], skeleton: SkeletonName): RouteChoice {
   const destinations = Object.entries(DESTINATION_LABELS) as [Exclude<DestinationChoice, "merge">, string][];
-  const { ask, apart } = routeQuestions();
-  const printed = [...ask.questions, ...apart.questions].flatMap(({ options }) => options.map(({ label }) => label));
-  const apartLabels = apart.questions.flatMap(({ options }) => options.map(({ label }) => label));
+  const { ask, apart } = routeQuestions(skeleton);
+  const calls = [...ask.questions, ...(apart?.questions ?? [])];
+  const printed = calls.flatMap(({ options }) => options.map(({ label }) => label));
+  const apartLabels = (apart?.questions ?? []).flatMap(({ options }) => options.map(({ label }) => label));
   const withApart = labels.some((label) => apartLabels.includes(label));
   const routes: RouteName[] = [];
   const ends: DestinationChoice[] = [];
   for (const label of labels) {
     if (label === APART_LABEL && withApart) continue;
-    if (label === APART_LABEL) throw new Refusal(`"${APART_LABEL}" names two routes. Put the call \`apart\` names, and pass the label the person chose there.`);
+    if (label === APART_LABEL && apart !== undefined) throw new Refusal(`"${APART_LABEL}" names two routes. Put the call \`apart\` names, and pass the label the person chose there.`);
     const route = ROUTE_OPTIONS.find((option) => option.label === label)?.value;
     const end = destinations.find(([, words]) => words === label)?.[0];
-    if (route === undefined && end === undefined) throw new Refusal(`"${label}" is none of the labels \`choose-route\` printed: ${printed.map((words) => `"${words}"`).join(", ")}. Pass the label the person chose, as it was printed.`);
+    if ((route === undefined && end === undefined) || !printed.includes(label)) throw new Refusal(`"${label}" is none of the labels \`choose-route\` printed: ${printed.map((words) => `"${words}"`).join(", ")}. Pass the label the person chose, as it was printed.`);
     if (route !== undefined) routes.push(route);
     if (end !== undefined) ends.push(end);
   }
@@ -139,14 +157,17 @@ function choiceOf(labels: readonly string[]): RouteChoice {
  * writes no record. With no option it prints the route that stands, from
  * a `routing.md` that names the branch, then from `OWLERY_ROUTE`, then
  * from the daemon's store (`routeStanding`), or, where none stands, the
- * pane's question as the input of `AskUserQuestion` calls
- * (`chain/routing.ts#routeQuestions`). With `--answer <label>`, given once for
+ * pane's question as the input of `AskUserQuestion` calls, which offers the
+ * routes of the skeleton of the work item's workflow
+ * (`chain/routing.ts#routeQuestions`, `skeletonHere`). With `--answer <label>`, given once for
  * each label the person chose, it reads them (`choiceOf`), has the daemon
  * keep that route as the work item's (`Daemon#routeKept`), and prints the
  * route kept, with the direct head's sentence where the route is direct.
  * It refuses where no daemon answers, before it prints any question, and
  * passes on the daemon's refusals unchanged. It refuses an answer where a
- * route stands, and a value of `OWLERY_ROUTE` that does not read.
+ * route stands, a value of `OWLERY_ROUTE` that does not read, a label of a
+ * route the skeleton does not offer, and a choice or a workflow that does not
+ * read.
  */
 export async function chooseRoute(context: CommandContext, args: readonly string[]): Promise<object> {
   const labels: string[] = [];
@@ -159,9 +180,10 @@ export async function chooseRoute(context: CommandContext, args: readonly string
     index += 1;
   }
   const answering = labels.length > 0;
-  const choice = answering ? choiceOf(labels) : null;
   const worktree = await gitSays(context.cwd, ["rev-parse", "--show-toplevel"]);
   if (worktree === null || worktree === "") throw new Refusal(`${context.cwd} is in no worktree of a repository, and the chain command runs in a work item's worktree.`);
+  const skeleton = await skeletonHere(context, worktree);
+  const choice = answering ? choiceOf(labels, skeleton) : null;
   const routing = await routingStands(worktree);
   const standing: RouteStanding = routing === null ? await routeStanding(context, worktree) : { is: "none" };
   if (standing.is === "unread") throw new Refusal(`OWLERY_ROUTE holds ${standing.named}, which names no route of a work item. A pane Owlery opens for a work item names the route the person chose there.`);
@@ -170,7 +192,7 @@ export async function chooseRoute(context: CommandContext, args: readonly string
     if (stands !== null) return { step: "choose-route", stands };
     if (standing.is === "no daemon") throw new Refusal(NO_DAEMON_ROUTE_SAYS);
     if (standing.is === "refused") throw new Refusal(standing.why);
-    return { step: "choose-route", stands: null, ...routeQuestions() };
+    return { step: "choose-route", stands: null, ...routeQuestions(skeleton) };
   }
   if (stands !== null) throw new Refusal(standsSays(stands, routing?.judged === true));
   const reply = await askRoute(turnSocket(context), { is: "keep-route", folder: worktree, route: choice.route, destination: choice.destination });
@@ -213,6 +235,8 @@ export async function start(context: CommandContext, args: readonly string[]): P
   if (!choice.reads) throw new Refusal(`${choice.says}\n${USAGE}`);
   const at = await here(context);
   const { worktree, branch, head } = at;
+  // Where no routing stands, the one written holds the route the work item's skeleton writes where nobody chose one.
+  const skeleton = at.directory === null ? (await workflowHere(context, at)).skeleton : OWL_CHAIN_SKELETON;
   const standing = await routeStanding(context, worktree);
   if (standing.is === "unread") throw new Refusal(`OWLERY_ROUTE holds ${standing.named}, which names no route of a work item, so \`start\` writes no routing. A pane Owlery opens for a work item names the route the person chose there.`);
   const route = standing.is === "stands" ? standing.answer : null;
@@ -234,7 +258,7 @@ export async function start(context: CommandContext, args: readonly string[]): P
   if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`);
   const base = await baseHere(context, at, options.get("--base"));
   if (base.commit !== null && (await newCommits(worktree, branch, base.commit)) === 0) throw new Refusal("The branch holds no commit after its base, so a round has nothing to read.");
-  const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route, choice.choice);
+  const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route, choice.choice, null, skeleton);
   return { step: "start", directory: relative(worktree, directory), declared: at.directory === null, head: at.directory === null ? await worktreeHead(worktree) : head };
 }
 

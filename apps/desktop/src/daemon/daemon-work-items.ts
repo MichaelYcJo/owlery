@@ -11,6 +11,7 @@ import { basename, join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
 import { type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, losesWork } from "../shared/protocol-work-item";
 import { ROUTING_TRAILER } from "./chain/record-names";
@@ -54,6 +55,8 @@ export interface BranchReading {
   route: WorkItemRoute | null;
   reviewed: string | null;
   roles: WorkItemRoles | null;
+  /** The skeleton of the workflow the work item runs at `head`, as `WorkItem.skeleton` carries it. */
+  skeleton: SkeletonName | null;
   took: TakenWork | null;
   /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
@@ -539,7 +542,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles` and no `buildCommits`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles`, no `skeleton` and no `buildCommits`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -557,7 +560,7 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, buildCommits: read.buildCommits }),
+      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, skeleton: read.skeleton, buildCommits: read.buildCommits }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),

@@ -6,6 +6,8 @@
 // calls the function with the values it is given.
 import { describe, expect, it } from "vitest";
 import { judgedModelsOf, openStagesOf, stagesOpen } from "../src/daemon/judged-models";
+import { pairKey } from "../src/shared/protocol-roles";
+import { INSPECTION_PAIR, OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } from "../src/shared/protocol-skeletons";
 import type { StageName } from "../src/shared/stage-models";
 import { type StageRange, modelsIn } from "../src/shared/stage-ranges";
 
@@ -25,15 +27,23 @@ describe("the models a range holds", () => {
 
 describe("the stages open to the judgment's choice", () => {
   it("lists each stage after the batch with no range or a range of more than one model, and the frame where its range holds more than one model, in the order of the stages, each with its range (scenarios 3 and 10)", () => {
-    expect(stagesOpen(rangesOf({}))).toEqual(["build", "round", "fix-pass", "inspection", "judgment"].map((stage) => ({ stage, range: null })));
-    expect(stagesOpen(rangesOf({ frame: { lowest: "sonnet", highest: "fable" }, round: { lowest: "sonnet", highest: "sonnet" }, inspection: { lowest: "fable", highest: null }, judgment: { lowest: null, highest: "opus" } }))).toEqual([
+    expect(stagesOpen(rangesOf({}), null)).toEqual(["build", "round", "fix-pass", "inspection", "judgment"].map((stage) => ({ stage, range: null })));
+    expect(stagesOpen(rangesOf({ frame: { lowest: "sonnet", highest: "fable" }, round: { lowest: "sonnet", highest: "sonnet" }, inspection: { lowest: "fable", highest: null }, judgment: { lowest: null, highest: "opus" } }), null)).toEqual([
       { stage: "frame", range: { lowest: "sonnet", highest: "fable" } },
       { stage: "build", range: null },
       { stage: "fix-pass", range: null },
       { stage: "judgment", range: { lowest: null, highest: "opus" } },
     ]);
     // A frame's range of one model leaves the frame out, as no range does.
-    expect(stagesOpen(rangesOf({ frame: { lowest: null, highest: "haiku" } })).map(({ stage }) => stage)).not.toContain("frame");
+    expect(stagesOpen(rangesOf({ frame: { lowest: null, highest: "haiku" } }), null).map(({ stage }) => stage)).not.toContain("frame");
+  });
+
+  it("lists only the stages the skeleton of the work item's workflow runs, every stage where no workflow was read (acceptance row 7, after #699)", () => {
+    // A workflow's stages as a skeleton holds them, each with no model, which is all `stagesOpen` reads of a workflow.
+    const stagesOf = (skeleton: SkeletonName) => ({ stages: Object.fromEntries([...SKELETONS[skeleton].stages, INSPECTION_PAIR].map((pair) => [pairKey(pair), { pair, agent: "", agentName: "", documents: [], provider: "claude" as const, model: null }])) });
+    const ranges = rangesOf({ round: { lowest: "sonnet", highest: "opus" } });
+    expect(stagesOpen(ranges, stagesOf("inspection-alone")).map(({ stage }) => stage)).toEqual(["build", "inspection", "judgment"]);
+    expect(stagesOpen(ranges, stagesOf(OWL_CHAIN_SKELETON))).toEqual(stagesOpen(ranges, null));
   });
 
   it("reads the stages a prompt listed back from what was written of them, and reads anything else as no listing", () => {

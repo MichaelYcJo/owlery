@@ -12,7 +12,9 @@ import { join } from "node:path";
 import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { RoleStage } from "../shared/protocol-roles";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
+import { skeletonOf } from "./chain/skeletons";
 import { ChainStop, ENV_HEAVY, StageStopped, envDecided, envEdits, runningSays, stageName, stoppedSays } from "./chain/says";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { type StageRefusals, leftStepsOf } from "./chain/answers";
@@ -268,6 +270,25 @@ export class ChainStageSubject {
       return { routed, workflow: await this.workflowOf(worktree, directory, head) };
     } catch (error) {
       if (error instanceof ModelsRowRefusal || error instanceof WorkflowRefusal) throw new StageStopped(error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * The skeleton of the workflow the work item at `directory` of the
+   * worktree runs at the commit `head`, the one its standing was read at
+   * (`chain/skeletons.ts#skeletonOf`), which the chain's run reads the step of
+   * at each step. A `directory` that is null holds no routing yet, and the
+   * key of the records root's `config.json` alone chooses the workflow
+   * (`workflow-choice.ts#workItemWorkflow`). A workflow that does not read throws a `StageStopped` with
+   * the refusal's sentence, as `launchReads` throws it, so no step is owed
+   * under a skeleton nobody chose.
+   */
+  async skeletonAt(worktree: string, directory: string | null, head: string): Promise<SkeletonName> {
+    try {
+      return skeletonOf(await this.workflowOf(worktree, directory, head));
+    } catch (error) {
+      if (error instanceof WorkflowRefusal) throw new StageStopped(error.message);
       throw error;
     }
   }
