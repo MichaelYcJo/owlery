@@ -25,6 +25,9 @@ const HEAD = "c".repeat(40);
 
 const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
 
+/** A check of the module beyond the broad gate. */
+const LINT = { name: "lint", command: { config: "lint" } };
+
 /** A verdict block as the order reads one. */
 function verdict(is: Verdict["is"], commit: string): Verdict {
   return { target: `${commit} against main`, commit, base: "main", confirms: [], is, says: is === "cleared" ? null : "The changelog names a file the tree does not hold.", builtBy: ["s-1"], inspectedBy: "s-2", model: "fake", rules: "owlery 0.0.2", workflow: "mine", inspector: "owl-chain", line: 12, end: 19 };
@@ -160,13 +163,18 @@ describe("what holds under every skeleton", () => {
         for (const pair of judging) expect(grantOf(pair).writes, `${pair.role} at ${pair.stage}`).toBe("nowhere");
       });
 
-      it("owes no inspection and no cleared step where the broad gate does not hold at the head (invariant 5)", () => {
+      it("owes no inspection and no cleared step where a check of the module does not hold at the head (invariant 5)", () => {
         for (const { name, standing } of standingsHeld(skeleton)) {
           const step = stepUnder(skeleton, standing);
           if (step.is === "inspection" || step.is === "cleared") expect(gateHolds(standing), name).toBe(true);
         }
         const unheld = { ...NOTHING, ...rowsHeld(skeleton)[0]!, rounds: REVIEWED, inspection: "the inspector" as const, gateCommit: A, sinceGate: ["src/a.ts"], inspected: B, verdicts: [verdict("cleared", A)], verdictCommit: A, clearedCommit: A };
         expect(stepUnder(skeleton, unheld)).toMatchObject({ is: "gate", head: HEAD });
+        // A check of the module beyond the broad gate holds by its own newest run and input (H4 of #768): where the broad gate holds and `lint` does not, the skeleton owes the gate's step for `lint`, and neither the inspection nor the cleared step.
+        const [inspected] = rowsHeld(skeleton).filter(({ inspection }) => inspection === "the inspector");
+        const gated = { ...NOTHING, ...inspected!, rounds: REVIEWED, checks: [LINT, ...NOTHING.checks], gateCommit: A, inspected: A, verdicts: [verdict("cleared", A)], verdictCommit: A, clearedCommit: A, sinceCleared: [] };
+        expect(stepUnder(skeleton, { ...gated, beyond: [{ name: "lint", commit: B, holds: false, inputUnread: null }] })).toMatchObject({ is: "gate", head: HEAD, check: "lint" });
+        expect(stepUnder(skeleton, { ...gated, beyond: [{ name: "lint", commit: A, holds: true, inputUnread: null }] })).toMatchObject({ is: "cleared", at: A });
       });
 
       it("clears one commit, and owes the inspection again where a commit after it changed more than the closing records (invariant 2)", () => {
@@ -186,6 +194,10 @@ describe("what holds under every skeleton", () => {
           expect(gateHolds(standing), name).toBe(true);
         }
         expect(standingsHeld(skeleton).some(({ standing }) => stepUnder(skeleton, standing).is === "cleared")).toBe(true);
+        // The same where the module holds a second check: a verdict that clears is not the cleared step while `lint` does not hold.
+        const [inspected] = rowsHeld(skeleton).filter(({ inspection }) => inspection === "the inspector");
+        const lapsed = { ...NOTHING, ...inspected!, rounds: REVIEWED, checks: [LINT, ...NOTHING.checks], gateCommit: A, inspected: A, verdicts: [verdict("cleared", A)], verdictCommit: A, clearedCommit: A, sinceCleared: [] };
+        expect(stepUnder(skeleton, { ...lapsed, beyond: [{ name: "lint", commit: B, holds: false, inputUnread: null }] }).is).not.toBe("cleared");
       });
     });
   }
