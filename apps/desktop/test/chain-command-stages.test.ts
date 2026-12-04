@@ -23,6 +23,7 @@ import { routeRows } from "../src/daemon/routing-declaration";
 import { rulesText } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
+import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, proofs, roundRecord, runSection } from "./chain-roles";
@@ -282,6 +283,19 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "person" });
     writeFileSync(join(on.runDir, STAGE_MODELS_FILE), "[]");
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "opus", from: "workflow" });
+  });
+
+  it("hands a stage on the nearest end of the person's range from `stage-ranges.json` of the run folder where its model in force stands outside it, with the rung `range`, and on the person's default again once the file holds no range (scenario 2 of #699)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "haiku" }));
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({ round: { highest: "sonnet" }, "fix-pass": { lowest: "sonnet", highest: "opus" } }));
+    await on.said(["start"]);
+    const first = await on.said(["owed"]);
+    expect(first).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet", from: "range" });
+    await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "range" });
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), "[]");
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "haiku", from: "person" });
   });
 
   it("names in a stage's prompt the worktree it is run in, by the top git gives, whatever folder the pane stands in: run below the top of a linked worktree while `PWD` and `OLDPWD` name the repository's other worktree, the round's prompt opens with the linked worktree's top and names no path of the other", async () => {
@@ -712,6 +726,11 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const refused = on.answer("route-none.md", "```iadd\nroute: none\ngrounds: The rounds alone.\n```\n");
     expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named `none`.\n" });
     expect(head(on.repo)).toBe(at);
+    // A work item made from no issue lists no stage's model to the orchestrator's choice, whatever the person's ranges.
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({ frame: { lowest: "sonnet", highest: "fable" } }));
+    const framed = on.answer("route-frame.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n\n```iadd\nrecommend: frame\nmodel: opus\ngrounds: The frame is short.\n```\n");
+    expect(await on.run(["route", framed])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: a `recommend:` block names `frame`, and the orchestrator recommends a model for a stage of build, round, fix-pass, inspection or judgment.\n" });
+    expect(head(on.repo)).toBe(at);
     const judged = await on.said<{ recorded: string; route: string; commit: string; says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
     expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone." });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the orchestrator's judgment of the work item's route"]);
@@ -731,7 +750,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     commitAll(on.repo, "chore: run the repository's own workflow, declare the routing of the work item made from issue #7, and record the issue");
     const owed = await on.said(["owed"]);
     expect(owed).toMatchObject({ step: "route", agent: "owlery:orchestrator", model: "haiku", from: "workflow" });
-    expect(read(owed.prompt)).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's\n");
+    expect(read(owed.prompt)).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's; it has no range, so the batch asks your choice\n");
   });
 
   it("writes, with the judgment `route` commits for a work item made from an issue, the route question of its batch, as the daemon's chain does, and `owed` then prints the park (scenario 3)", async () => {
@@ -751,20 +770,27 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
-  it("gives the judgment of the route of a work item made from an issue the stages' models in force from the run folder, and `route` writes its recommendation into the judged block and its question of a model after the route question, as the daemon's chain does (scenario 15)", async () => {
+  it("gives the judgment of the route of a work item made from an issue the stages' models in force from the run folder, the person's ranges among them, and `route` writes its recommendation for a stage with no range into the judged block and its question of a model after the route question, and applies its choice for a stage with a range in the `Models` row with an `applies:` line, by the ranges the prompt listed and not those the run folder holds at the answer, as the daemon's chain does (scenario 15, and scenarios 7 and 14 of #699)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "sonnet" }));
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({ judgment: { highest: "sonnet" } }));
     write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));
     write(on.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
     commitAll(on.repo, "chore: declare the routing of the work item made from issue #7, and record the issue");
     const owed = await on.said<{ prompt: string }>(["owed"]);
     const prompt = read(owed.prompt);
-    expect(prompt).toContain("\n- `round`, the proofer's: `opus`, the workflow's\n- `fix-pass`, the crafter's: `sonnet`, the person's default\n");
+    expect(prompt).toContain("\n- `round`, the proofer's: `opus`, the workflow's; it has no range, so the batch asks your choice\n- `fix-pass`, the crafter's: `sonnet`, the person's default; it has no range, so the batch asks your choice\n");
+    expect(prompt).toContain("\n- `judgment`, the orchestrator's: `sonnet`, the nearest end of the person's range for the stage, which the default stood outside; its range is Sonnet and below, so your choice is applied\n");
     expect(prompt).toContain("\nOwlery's ledger names the model of no stage this repository ran.\n");
-    await on.said(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n\n```iadd\nrecommend: inspection\nmodel: haiku\ngrounds: One file's greeting changes, and the record holds no run.\n```\n")]);
-    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("\nrecommends: inspection haiku: One file's greeting changes, and the record holds no run.\n");
+    // The person drops the range while the orchestrator answers: the answer is read by the range its prompt listed.
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({}));
+    await on.said(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n\n```iadd\nrecommend: inspection\nmodel: haiku\ngrounds: One file's greeting changes, and the record holds no run.\n```\n\n```iadd\nrecommend: judgment\nmodel: haiku\ngrounds: The judgments weigh one file.\n```\n")]);
+    const routing = git(on.repo, "show", `HEAD:${DIRECTORY}/routing.md`);
+    expect(routing).toContain("\nrecommends: inspection haiku: One file's greeting changes, and the record holds no run.\napplies: judgment haiku: The judgments weigh one file.\n");
+    expect(routing).toContain("\n| Models | judgment: haiku |\n");
     const record = git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
     expect(record).toContain('\nquestion: 2\nasks: Which model does "Inspection" run on?\ngrounds: One file\'s greeting changes, and the record holds no run.\nby: orchestrator\nasked: batch\nsets: model inspection\noption: `Fable`\noption: `Opus`\noption: `Sonnet`\noption: `Haiku` The orchestrator\'s recommendation for this work item.\ndefault: `Haiku`\nstate: open\n');
+    expect(record).not.toContain("sets: model judgment");
   });
 
   it("gives the judgment of the route the record of the models with what the repository's cleared work items took, from the run folder's ledger and its record of the work items that cleared (issue #420)", async () => {

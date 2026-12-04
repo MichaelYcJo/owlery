@@ -31,10 +31,12 @@ import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
+import { StageRangesStore } from "./stage-ranges";
+import { type OpenStage, openStagesOf, stagesOpen } from "./judged-models";
 import { type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
-import { recordRouteJudgment, routeStage } from "./stages-before-build";
+import { modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
@@ -75,9 +77,10 @@ function stageFolder(context: CommandContext, workItem: string): string {
  * workflow's own folder, the bundle's stage agent of the stage's pair, with
  * the definition in the rules file (`claude-roles.ts#agentOf`), the
  * model the order of precedence gives the stage (`stage-models.ts#modelFor`),
- * with the work item's choice `routed` and the person's default read from
- * `stage-models.json` of the run folder, as the daemon keeps it, or null for
- * the CLI's default, the rung it came from, and the two paths.
+ * with the work item's choice `routed`, and the person's default and range
+ * read from `stage-models.json` and `stage-ranges.json` of the run folder, as
+ * the daemon keeps them, or null for the CLI's default, the rung it came
+ * from, and the two paths.
  * The stage is read from the work item's `workflow`, which the caller reads
  * at the head before it composes the prompt (`chain-command-here.ts#workflowHere`),
  * so a choice or a workflow that does not read is refused with its sentence,
@@ -92,7 +95,7 @@ function handed(context: CommandContext, workflow: Workflow, workItem: string, s
   const rulesFile = join(folder, rulesFileName(role));
   writeWholeFile(promptFile, promptText(prompt));
   writeWholeFile(rulesFile, rulesText(context.bundleDir, stage, "pane"));
-  const { model, from } = modelFor(stage, routed, new StageModelsStore(runFolder(context)).get(role.stage));
+  const { model, from } = modelFor(stage, routed, new StageModelsStore(runFolder(context)).get(role.stage), new StageRangesStore(runFolder(context)).get(role.stage));
   return { agent: agentOf(stage), model, from, prompt: promptFile, rules: rulesFile };
 }
 
@@ -248,7 +251,10 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "route") {
     // The work item's workflow is read before the prompt is composed, so a choice or a file that does not read leaves no prompt behind.
     const workflow = await workflowHere(context, at);
-    return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
+    const prompt = await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow));
+    // `route` reads the answer against the stages this prompt listed, so a range changed in Settings meanwhile moves no choice.
+    writeWholeFile(join(stageFolder(context, workItem), ROUTE_OPEN_FILE), JSON.stringify(prompt.open));
+    return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", prompt, (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   }
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
@@ -277,7 +283,8 @@ function listsHere(context: CommandContext): Lists {
 
 /**
  * The stages' models in force without a work item's `Models` row, from
- * `stage-models.json` of the run folder and the work item's `workflow`, and the
+ * `stage-models.json` and `stage-ranges.json` of the run folder and the
+ * work item's `workflow`, and the
  * record of the models the stages of the repository whose main checkout
  * holds the worktree ran on, from `ledger.jsonl` of the run folder, as the
  * judgment of a route is given them (`stages-before-build.ts#routeStage`) and as
@@ -285,13 +292,37 @@ function listsHere(context: CommandContext): Lists {
  */
 async function routeModelsHere(context: CommandContext, worktree: string, workflow: Workflow): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));
+  const ranges = new StageRangesStore(runFolder(context));
   const repo = await repositoryOf(worktree);
-  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
+  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage), (stage) => ranges.get(stage)), open: stagesOpen((stage) => ranges.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
+}
+
+/** The file of a work item's folder of the run folder that holds the stages the last route prompt `owed` wrote listed as open to a choice of a model, or null where it listed no model. */
+const ROUTE_OPEN_FILE = "route.open.json";
+
+/**
+ * The stages the judgment's prompt listed as open to a choice of a model, as
+ * `owed` wrote them beside the prompt, where the records still owe the
+ * judgment's choices (`stages-before-build.ts#modelsAsked`), and null where
+ * they owe none. Where no listing that reads stands, as after an `owed` of
+ * an earlier build, they are listed again from the run folder's ranges.
+ */
+async function openHere(context: CommandContext, at: Here & { directory: string }, standing: Standing): Promise<readonly OpenStage[] | null> {
+  if (!(await modelsAsked(placeOf(at), standing))) return null;
+  let written: unknown = null;
+  try {
+    written = JSON.parse(readFileSync(join(stageFolder(context, basename(at.directory)), ROUTE_OPEN_FILE), "utf8"));
+  } catch {
+    // No `owed` of this build wrote the listing.
+  }
+  const ranges = new StageRangesStore(runFolder(context));
+  return openStagesOf(written) ?? stagesOpen((stage) => ranges.get(stage));
 }
 
 /**
  * Commits the orchestrator's judgment of a route left to it, read from its
- * subagent's answer (`chain/judgments.ts#routeJudgmentOf`), into the work
+ * subagent's answer (`chain/judgments.ts#routeJudgmentOf`) against the
+ * stages the prompt `owed` wrote listed as open to its choice (`openHere`), into the work
  * item's routing, with the step of the person's look in its record for a
  * judgment of direct on a built branch, and with the route question of the
  * batch in the same commit where the work item was handed over from an issue,
@@ -312,7 +343,7 @@ export async function route(context: CommandContext, args: readonly string[]): P
   const standing = await standingHere(at, base);
   const step = owes(stepOwed(standing), "route", "route");
   try {
-    const judged = routeJudgmentOf(answer);
+    const judged = routeJudgmentOf(answer, await openHere(context, at, standing));
     const asked = await recordRouteJudgment(placeOf(at), standing, judged, context.now());
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });

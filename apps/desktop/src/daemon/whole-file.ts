@@ -1,6 +1,6 @@
 // The one way the app writes a file a reader must never find half-written:
 // the daemon's discovery file, its repositories, its last look, its choice of
-// when to keep the Mac awake, the person's default model of each stage, the
+// when to keep the Mac awake, the person's default model and range of each stage, the
 // times it first read each block of a work item's record at and each file of
 // a work item's directory
 // (`record-writer.ts`), and the main process's theme file, its file of the

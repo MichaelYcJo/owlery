@@ -532,10 +532,11 @@ export class ChainRunSubject {
    * round 0, with the costs of the repository's earlier work items from the
    * ledger (`chain/judgments.ts#routeHistory`), and the stages' models in force,
    * each stage's in the work item's workflow as the worktree's head holds it,
-   * with the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`).
+   * with the stages open to its choice and the record of the models they ran on (`daemon-route.ts#RouteSubject.routeModelsOf`).
    * A workflow that does not read stops the stage before its prompt is
    * written, as the stage's launch would (`daemon-chain-stage.ts#ChainStageSubject.launchReads`). Its answer's one `route:` block is the
-   * judgment (`chain/judgments.ts#routeJudgmentOf`), which the daemon writes
+   * judgment (`chain/judgments.ts#routeJudgmentOf`), read against the stages
+   * the prompt listed as open, which the daemon writes
    * into the routing, with the step of the person's look in the record for a
    * judgment of direct on a built branch, and commits in the worktree's turn
    * (`stages-before-build.ts#recordRouteJudgment`), and it gives the route
@@ -549,7 +550,8 @@ export class ChainRunSubject {
     const { workflow } = await this.launchReads(item.worktree, directory, ORCHESTRATOR.stage);
     const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      const judged = routeJudgmentOf(answer);
+      // The stages the prompt listed, with their ranges, decide what each choice comes to, whatever the person changed in Settings since.
+      const judged = routeJudgmentOf(answer, prompt.open);
       const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
       return { route: judged.route, asked };
     });

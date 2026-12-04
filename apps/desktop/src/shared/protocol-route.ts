@@ -1,6 +1,8 @@
 // A work item's route and where its run ends, with the words the form and
-// a pane offer them in, and whether Owlery may merge into a base, read
-// from the patterns of the branches the person merges.
+// a pane offer them in, the models its routing names for its stages, and
+// whether Owlery may merge into a base, read from the patterns of the
+// branches the person merges.
+import type { ModelChoice, StageName } from "./stage-models";
 
 /** A work item's route as the person names it (`docs/iadd.md` *A work item's route*): the whole Owl Chain, a route left to the orchestrator, the inspection alone, the review alone, and the direct route, which makes no records. */
 export type RouteName = "whole" | "left" | "inspection" | "review" | "direct";
@@ -37,9 +39,17 @@ export interface RouteJudgment {
   grounds: string;
 }
 
-/** The route the window shows for a work item: the person's answer, or the route the routing names, with `left` where the routing leaves the route to the orchestrator, holding its judgment or null for none yet. A routing with no `route` block, and a daemon of an earlier build, send no `left`, and a client reads its absence as null. */
+/** A stage the `Models` row of a work item's routing names, as its view shows it: the stage, its model, and where the orchestrator's judgment applied the model inside the person's range, the grounds of its `applies:` line and the model the range brought it from, or null where it stood inside; `applied` is null where no such line stands for the stage. */
+export interface RoutedModel {
+  stage: StageName;
+  model: ModelChoice;
+  applied: { grounds: string; from: ModelChoice | null } | null;
+}
+
+/** The route the window shows for a work item: the person's answer, or the route the routing names, with `left` where the routing leaves the route to the orchestrator, holding its judgment or null for none yet, and `models`, each stage the routing's `Models` row names in the order of the stages. A routing with no `route` block, and a daemon of an earlier build, send no `left`, and a client reads its absence as null. A routing with no `Models` row, or one that does not read, and a daemon of an earlier build, send no `models`, and a client reads its absence as no models. */
 export interface WorkItemRoute extends RouteChoice {
   left?: { judged: RouteJudgment | null } | null;
+  models?: readonly RoutedModel[];
 }
 
 const ROUTE_NAMES: readonly RouteName[] = ["whole", "left", "inspection", "review", "direct"];
