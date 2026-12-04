@@ -97,4 +97,4 @@ The branch of #700's third work item changes the role bundle's texts and their c
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | The orchestrator read the frame at `68af0426` against issue #793: 0 proposals. The split is not taken: the daemon's new subjects are small modules and `daemon.ts` takes their wiring only (*Alternatives considered*). Of *What the daemon could do beyond the issue*, the two cheap candidates inside the scope are taken: the framer's fold `48bccd68` makes them *Scope* items 18, the repositories that hold the copies under the count, and 19, GitHub's answers kept for a minute in the daemon's memory, successful answers only, with the time shown. The other four are filed as #849, #850, #851 and #852. Q2, the topic's spelling, stays open for the owner, with `owlery-workflow` as its default. The build waits for #351's squash merge into the release branch. | CLAUDE.md *Framing and research*, on the part of the frame headed *What the daemon could do beyond the issue*; the owner's batch of 2026-12-04 quoted in `routing.md` | `skills/implement/orchestration.md` *Under agentic* |
