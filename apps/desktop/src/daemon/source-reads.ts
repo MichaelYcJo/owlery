@@ -32,7 +32,7 @@ const END_GRACE_MS = 2_000;
 /** How long, in milliseconds, a git that exited is given for its pipes to deliver what it printed, where a process it left holds them open. */
 const PRINTED_GRACE_MS = 300;
 
-/** The most of what one git prints that a read keeps: a listing of the two folders, or one file within the bound. */
+/** The most of what one git prints that a read keeps: a listing of the two folders, or the bytes of every plain file within the bound that one commit holds there, which one git prints. A commit whose files there pass it is not read. */
 const PRINTED_BYTES = 64 * 1024 * 1024;
 
 /** The folders of a commit a read lists, from the repository's top: where a repository keeps its workflows and its inspector modules. */
@@ -182,7 +182,8 @@ export class SourceReads {
 
   private async fetch(folder: string, address: string, objects: readonly string[]): Promise<void> {
     if (objects.length === 0) return;
-    const ran = await this.git(folder, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance", "--depth=1", "--filter=blob:none", address, ...objects]);
+    // The ids go on git's input, one a line, so the command line stays the same length however many files a commit holds.
+    const ran = await this.git(folder, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance", "--depth=1", "--filter=blob:none", "--stdin", address], `${objects.join("\n")}\n`);
     if (ran.code !== 0 || ran.ended !== null) throw this.unread(address, ran);
   }
 
@@ -200,24 +201,34 @@ export class SourceReads {
     if (sized.code !== 0 || sized.ended !== null) throw new Error(firstLine(sized.stderr) ?? sized.ended ?? `git could not list the commit ${commit}`);
     const tree = treeOf(sized.stdout.toString("utf8"));
     const readable = [...tree.entries()].filter(([, file]) => PLAIN_MODES.includes(file.mode) && file.bytes <= REPOSITORY_FILE_BYTES);
-    const read = await Promise.all(readable.map(([, file]) => this.git(folder, ["cat-file", "blob", file.object])));
-    readable.forEach(([path, file], index) => {
-      const ran = read[index];
-      if (ran === undefined || ran.code !== 0 || ran.ended !== null) throw new Error(firstLine(ran?.stderr ?? "") ?? ran?.ended ?? `git could not read ${path}`);
-      tree.set(path, { ...file, content: ran.stdout });
-    });
+    if (readable.length === 0) return tree;
+    // One git prints every file, as "<id> blob <size>\n<bytes>\n" for each id on its input in their order, and "<id> missing\n" for one the store lacks; what it prints past PRINTED_BYTES is not kept.
+    const ran = await this.git(folder, ["cat-file", "--batch"], `${readable.map(([, file]) => file.object).join("\n")}\n`);
+    if (ran.code !== 0 || ran.ended !== null) throw new Error(firstLine(ran.stderr) ?? ran.ended ?? `git could not read the files of the commit \`${commit}\``);
+    let at = 0;
+    for (const [path, file] of readable) {
+      const end = ran.stdout.indexOf(10, at);
+      const size = end === -1 ? undefined : new RegExp(`^${file.object} blob (\\d+)$`, "u").exec(ran.stdout.subarray(at, end).toString("utf8"))?.[1];
+      const after = end + 1 + Number(size ?? Number.NaN);
+      if (!(after < ran.stdout.length)) {
+        if (ran.stdout.length >= PRINTED_BYTES) throw new Error(`The files under \`${SOURCE_FOLDERS[0]}/\` and \`${SOURCE_FOLDERS[1]}/\` at the commit \`${commit}\` hold more than ${String(PRINTED_BYTES / 1024 / 1024)} MiB, which is more than Owlery reads of one commit.`);
+        throw new Error(`git could not read \`${path}\` at the commit \`${commit}\``);
+      }
+      tree.set(path, { ...file, content: ran.stdout.subarray(end + 1, after) });
+      at = after + 1;
+    }
     return tree;
   }
 
   /**
-   * Runs git in `cwd` with `args`, with no input and no terminal prompt, and
-   * with no lazy fetch of an object the store lacks, as the leader of a
-   * process group of its own. It ends the group at the limit and at the
-   * close: SIGTERM, then SIGKILL `END_GRACE_MS` later where git has not
-   * exited. It never rejects: a git that could not start ends with code null
-   * and its error's words.
+   * Runs git in `cwd` with `args`, with `input` on its input where it is
+   * given and no input otherwise, with no terminal prompt, and with no lazy
+   * fetch of an object the store lacks, as the leader of a process group of
+   * its own. It ends the group at the limit and at the close: SIGTERM, then
+   * SIGKILL `END_GRACE_MS` later where git has not exited. It never rejects:
+   * a git that could not start ends with code null and its error's words.
    */
-  private git(cwd: string, args: string[]): Promise<Ran> {
+  private git(cwd: string, args: string[], input?: string): Promise<Ran> {
     const limitMs = this.options.limitMs ?? SOURCE_READ_MS;
     const ended = this.closing.signal;
     return new Promise((resolve) => {
@@ -225,7 +236,10 @@ export class SourceReads {
         resolve({ code: null, stdout: Buffer.alloc(0), stderr: "", ended: "Owlery closed before the read" });
         return;
       }
-      const child = spawn("git", args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } });
+      const child = spawn("git", args, { cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } });
+      // Git's input is closed at once where no input is given, so it reads an end there as it reads one from no input at all. A git that exits before it has read all of its input leaves the rest unwritten, which is no failure of the read: its exit says how it ended.
+      child.stdin.on("error", () => undefined);
+      child.stdin.end(input);
       const out: Buffer[] = [];
       let outBytes = 0;
       let err = "";

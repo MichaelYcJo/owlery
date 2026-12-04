@@ -4,10 +4,12 @@
 // holds under the two folders with the bytes of each plain file within the
 // bound, a commit no branch's tip names fetched by its id, a source that
 // cannot be read, one that never answers, which the limit and the close each
-// end, and the checkout's commit. Every source is a repository the case
+// end, the one git that reads a commit's files and the bound on what it
+// keeps, and the checkout's commit. Every source is a repository the case
 // makes, read at its `file://` address, and the one that never answers is a
 // socket of the case's own process on the loopback.
-import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { type Server, type Socket, createServer } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -157,6 +159,60 @@ describe("a read of a source", () => {
     const after = await reads.read((store) => store.head(address)).catch((error: unknown) => error);
     expect((after as SourceUnread).message).toBe("Owlery is closing, so no source is read.");
     expect(sockets).toHaveLength(1);
+  });
+
+  it("reads every file of a commit with one git however many it holds, and passes the ids it fetches on git's input, so neither the processes nor the command line grow with the files", async () => {
+    const made = temporaryRepository("source");
+    cleanups.push(made.remove);
+    mkdirSync(join(made.repo, "agentory/workflows/w"), { recursive: true });
+    for (let each = 0; each < 40; each++) writeFileSync(join(made.repo, `agentory/workflows/w/doc-${String(each)}.md`), `doc ${String(each)}\n`);
+    writeFileSync(join(made.repo, "agentory/workflows/w.json"), '{ "workflow": "w" }\n');
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "many files");
+    git(made.repo, "config", "uploadpack.allowFilter", "true");
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    const address = `file://${made.repo}`;
+    // A git of the case's own stands first on the PATH, writes each command it is given to a log, and runs the git it stands in for.
+    const shim = join(made.base, "shim");
+    const log = join(made.base, "git.log");
+    mkdirSync(shim);
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    writeFileSync(join(shim, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${shim}:${path ?? ""}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    const reads = new SourceReads();
+    const tree = await reads.read(async (store) => {
+      await store.fetch(address, [head]);
+      return store.tree(address, head, true);
+    });
+    expect(tree.get("agentory/workflows/w/doc-39.md")?.content?.toString("utf8")).toBe("doc 39\n");
+    expect([...tree.values()].filter((file) => file.content !== null)).toHaveLength(41);
+    const ran = readFileSync(log, "utf8").trim().split("\n");
+    expect(ran.filter((line) => line.startsWith("cat-file"))).toEqual(["cat-file --batch"]);
+    const fetches = ran.filter((line) => line.startsWith("fetch "));
+    expect(fetches).toHaveLength(2);
+    for (const line of fetches) expect(line.endsWith(` --stdin ${address}`), line).toBe(true);
+    expect((await reads.checkoutTree(made.repo, head)).get("agentory/workflows/w/doc-0.md")?.content?.toString("utf8")).toBe("doc 0\n");
+    expect(readFileSync(log, "utf8").trim().split("\n").filter((line) => line.startsWith("cat-file"))).toEqual(["cat-file --batch", "cat-file --batch"]);
+  });
+
+  it("refuses a commit whose plain files under the two folders pass 64 MiB, the most of them a read keeps, with the sentence that says so", async () => {
+    const made = temporaryRepository("source");
+    cleanups.push(made.remove);
+    mkdirSync(join(made.repo, "agentory/inspectors/m"), { recursive: true });
+    for (let each = 0; each < 65; each++) {
+      const bytes = Buffer.alloc(REPOSITORY_FILE_BYTES, 97);
+      bytes.write(`file ${String(each)}\n`);
+      writeFileSync(join(made.repo, `agentory/inspectors/m/part-${String(each)}.md`), bytes);
+    }
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "65 MiB of files");
+    const head = git(made.repo, "rev-parse", "HEAD").trim();
+    const refused = await new SourceReads().checkoutTree(made.repo, head).catch((error: unknown) => error);
+    expect((refused as Error).message).toBe(`The files under \`agentory/workflows/\` and \`agentory/inspectors/\` at the commit \`${head}\` hold more than 64 MiB, which is more than Owlery reads of one commit.`);
   });
 
   it("reads the checkout's commit with the bytes of each file within the bound, and nothing for a checkout with no commit", async () => {
