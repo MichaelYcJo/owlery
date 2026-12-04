@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| closed The whole suite, the repository-wide checks and the typecheck of the broad gate, at the head the inspection reads | The orchestrator's broad gate ran at `e76608df` against `78a73c7a`, after the merge of #653, #801, #700 item 1 and #349, and passed: suite exit 0, chain exit 0 (`trail/gate.md`). |
+| closed The whole suite, the repository-wide checks and the typecheck of the broad gate, at the head the inspection reads | The orchestrator's broad gate ran at `a34725b8` against `7040a039`, after the merge of #768 and round 3, and passed: suite exit 0, chain exit 0 (`trail/gate.md`). |
 | closed The screenshots in the themes Register and Desk. Phase 2's screenshot run took Night watch alone, as `docs/design.md` *A pull request that changes the window carries its screenshots* asks for a changed view. The two dialogs draw the list's line as one more line of the same list and the move's sentence as part of the same paragraph, so no other theme draws the changed part differently, which is a reading of the shots and not a run | Round 1's proofer judged the two other themes owe no run: the new line is one item of `namedLines` and the move's sentence part of the same paragraph, and `themes.css` holds no rule for those two elements alone (`trail/rounds/round-1.md`). Round 2 ran the screenshot run after the merge and found the dialogs' text unchanged (`trail/rounds/round-2.md`). |
 
 ## Not done
