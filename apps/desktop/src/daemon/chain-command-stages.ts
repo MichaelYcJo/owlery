@@ -1,7 +1,8 @@
 // The chain command's subcommands of the stages: `owed`, which prints the
 // step the records owe and hands the pane's session the stage's prompt and
 // its role's rules; `route`, `round`, `fix-pass` and `inspect`, which commit
-// a role's answer as the stage's record; `gate`, which runs the broad gate
+// a role's answer as the stage's record; `gate`, which runs the check of the
+// work item's inspector module the records owe, the broad gate or another,
 // in its turn on the machine and records a pass; and `body`, which writes
 // the pull request body's sections from the records and counts its
 // screenshots' links. On the daemon's turn
@@ -17,7 +18,7 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, gateNotRunSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ChainStop, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -154,7 +155,7 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
                 : step.is === "unplanned"
                   ? BUILD_OWED.unplanned
                   : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
-  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "the broad gate" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
+  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "a check of the inspector module" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
 /** The text of the file a subcommand is handed, by its path from the folder the command is run in. */
@@ -287,7 +288,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return none({ step: "cleared", round: step.round, commit: step.at });
   }
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
-  if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
+  if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
   await acceptedHere(at, base);
@@ -440,11 +441,14 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
 }
 
 /**
- * Runs the repository's broad gate at the head, with no terminal, as the
- * daemon's chain starts it (`gate.ts#startGate`), with the pane's
- * environment less what says a terminal stands, and reads its exit. It
- * first takes a turn on the machine in the place of a broad gate
- * (`chain-command-own-ends.ts#inTurn`), and reads the records and the head it runs at once the turn
+ * Runs the check of the work item's inspector module the records owe
+ * (`chain/step.ts#checkOwed`), the repository's broad gate or another, at
+ * the head, with no terminal, as the daemon's chain starts it
+ * (`gate.ts#startGate`), with the pane's environment less what says a
+ * terminal stands, and reads its exit. Its sentences name the check
+ * (`chain/says.ts#gateName`), and its output names it under `check`. It
+ * first takes a turn on the machine in the place of a broad gate under the
+ * check's `config` name (`chain-command-own-ends.ts#inTurn`), and reads the records and the head it runs at once the turn
  * has come, so a wait does not run a gate the records no longer owe; the
  * turn ends when the command does, and the command tells the daemon how it
  * ended. Where the daemon reads the run as over the machine's load and the
@@ -452,8 +456,12 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
  * hands the command, in `OWLERY_GATE_NOTES`, a file made for that run outside
  * the worktree (`gate.ts#gateNotes`), and removes it once the run ends. A pass
- * commits one run block, below the sentence of the earlier run where there
- * was one and below the text the passing run left in its notes file. A pass
+ * commits one run block, with a line `check: <name>` where the check is not
+ * the broad gate, below the sentence of the earlier run where there was one
+ * and below the text the passing run left in its notes file. Before the
+ * command starts it reads the command of every check of the module, and
+ * refuses where one is missing, naming the check and the key
+ * (`stage-records.ts#gateOwed`). A pass
  * whose notes hold a line the record's reader refuses is refused with the
  * reader's sentence. Every other end is refused with what the last run
  * printed after the sentence, which names both runs where there were two,
@@ -474,35 +482,38 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   await acceptedHere(at, base);
   await inspectorHere(at, base, owedNow.workflow);
   const place = placeOf(at);
-  const first = await gateRun(context, at.worktree, place, standing, base, false);
+  const { check } = step;
+  const first = await gateRun(context, at.worktree, place, standing, base, check, false);
   let passed = first;
   let earlier: string | null = null;
   if (first.failure !== null) {
-    if (first.again === null) throw new Refusal(`${stoppedSays("gate", step.round, first.failure)}\n${first.output}`);
+    if (first.again === null) throw new Refusal(`${gateStoppedSays(check, first.failure)}\n${first.output}`);
     earlier = first.again;
-    const second = await gateRun(context, at.worktree, place, standing, base, true);
-    if (second.failure !== null) throw new Refusal(`${stoppedSays("gate", step.round, twiceFailedWhy(first.failure, second.failure))}\n${second.output}`);
+    const second = await gateRun(context, at.worktree, place, standing, base, check, true);
+    if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure))}\n${second.output}`);
     passed = second;
   }
   try {
-    await recordGate(place, { head: passed.run.head, base: passed.run.base, earlier, notes: passed.notes });
+    await recordGate(place, { head: passed.run.head, base: passed.run.base, check, earlier, notes: passed.notes });
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
-    throw new Refusal(stoppedSays("gate", step.round, error.message));
+    throw new Refusal(gateStoppedSays(check, error.message));
   }
-  return { recorded: "gate", round: step.round, commit: passed.run.head };
+  return { recorded: "gate", round: step.round, check, commit: passed.run.head };
 }
 
 /**
- * One run of the broad gate in its turn on the machine, alone where it is
+ * One run of the check named `check` in its turn on the machine, alone where it is
  * the second: why it failed, or null where it passed, with what it printed
  * and the text it left in its notes file, and, where a first run's command
  * ended with a code or a signal while the daemon read the machine as over
  * its load, the sentence of that earlier run, so it runs once more. A run
  * with no daemon to ask runs once.
  */
-async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null }> {
-  const turn = await inTurn(context, { folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone });
+async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null }> {
+  // A check takes its turn under its `config` name, which the standing read at the head; `gateOwed` refuses a check the module does not name once the turn has come.
+  const name = standing.checks.find((each) => each.name === check)?.command.config ?? BROAD_GATE_NAME;
+  const turn = await inTurn(context, { folder: worktree, name, place: "gate", alone });
   let run: { command: string; head: string; base: string };
   let end: Awaited<ReturnType<typeof startGate>["ended"]>;
   let late = false;
@@ -512,10 +523,10 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   let noted: string | null;
   try {
     try {
-      run = await gateOwed(place, standing, base);
+      run = await gateOwed(place, standing, base, check);
       notes = gateNotes();
     } catch (error) {
-      throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error)));
+      throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), [GATE_NOTES_VARIABLE]: notes.file } });
     const memory = watchMemory(started.pid);

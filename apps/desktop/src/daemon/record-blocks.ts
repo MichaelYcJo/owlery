@@ -21,8 +21,8 @@
 // other keys of any number of this module have neither rule. This module adds
 // one thing the Python reader has not: a kind's own check, a rule that spans
 // two keys of the kind, run after the block's lines parse. The six kinds the
-// two share use none: the inspector's verdict, the broad gate's run, and the
-// four kinds of a round record.
+// two share use none: the inspector's verdict, a check's run, and the four
+// kinds of a round record.
 //
 // It imports the walk's module alone and reads no file, so a test and the
 // daemon read alike.
@@ -238,10 +238,14 @@ export function builders(block: Block): string[] {
 const RELEASE_NUMBER = "(?:0|[1-9][0-9]*)";
 const RELEASE = `${RELEASE_NUMBER}\\.${RELEASE_NUMBER}\\.${RELEASE_NUMBER}`;
 
-/** The broad gate's run, as `pr-check/lib/fields.py#RUN_BLOCK` spells it: its tree against its base, and at most one `plugin:` line that AgenticSeal 0.50.0's gate writes. */
+/** The grammar of the name of a check an inspector module names, matched whole: lower-case letters and digits in parts joined by single spaces or single hyphens (`workflow.ts#checksForm`). */
+export const CHECK_NAME = "[a-z0-9]+(?:[ -][a-z0-9]+)*";
+
+/** A passed run of a check of the work item's inspector module, as `pr-check/lib/fields.py#RUN_BLOCK` spells it: its tree against its base, at most one `plugin:` line that AgenticSeal 0.50.0's gate writes, and at most one `check:` line, which names the check where it is not the broad gate. A block with no `check:` line is a run of the broad gate. */
 export const RUN_BLOCK = kind("run", [
   ["run:", spec(`(?<commit>${COMMIT}) against (?<base>${COMMIT})`, "one", "a run is `<tree> against <base commit>`, each a commit's SHA")],
   ["plugin:", spec(`(?<version>${RELEASE})`, "at most one", "it is a release's version, three whole numbers in digits joined by `.`, each `0` or a run of digits that does not open with `0`, such as `1.2.3`: no `v`, no suffix")],
+  ["check:", spec(`(?<name>${CHECK_NAME})`, "at most one", "it names the check of the inspector module that ran, lower-case letters and digits in parts joined by single spaces or single hyphens")],
 ]);
 
 /** A decision made for a work item without asking the person, with at most one `heavy:` line, why the decision is costly to undo. */

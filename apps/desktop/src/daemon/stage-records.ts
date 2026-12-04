@@ -1,6 +1,7 @@
-// The broad gate's and the inspection's stages of a work item: what each is
-// handed before it runs (`gateOwed`, `inspectionStage`), and what turns the
-// gate's run and the inspector's answer into a committed record
+// The gate's and the inspection's stages of a work item: what each is handed
+// before it runs (`gateOwed`, `inspectionStage`), and what turns the run of a
+// check of the inspector module and the inspector's answer into a committed
+// record
 // (`recordGate`, `recordVerdict`). The daemon's chain
 // (`daemon-chain-run.ts#ChainRunSubject.runChain`), whose stages are headless
 // sessions, and the chain command (`chain-command.ts`), which a pane's session
@@ -37,45 +38,53 @@ import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
-import { readRecordsPlace } from "./records-place";
+import { configTextOf } from "./records-place";
+import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, inspectionText, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
 import { diffBetween, fileAt, holdsCommit, trailerValues, worktreeHead } from "./commit-reads";
-import { WorkflowRefusal } from "./workflow";
+import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 
 // ---------------------------------------------------------------------------
-// The broad gate.
+// The gate: the checks of the inspector module.
 
 /**
- * The broad gate's command for a run at the head the order was read at: the
- * `Broad gate` key of the records root's `config.json` in the worktree, with
- * that head and the commit the run's record names as its base. It throws an
- * `Error` whose message is the second half of a sentence, with nothing
- * started, where the worktree's head is no longer that head, where the
- * worktree holds a change outside the work item's directory, where the key
- * holds no command, and where the chain has no base commit. So the command
- * the caller then runs is the one the head commit holds, and the tree it
- * runs on is that commit's.
+ * The command of the check of the inspector module named `check`, which the
+ * gate's step owes (`chain/step.ts#checkOwed`), for a run at the head the
+ * order was read at: its key of the records root's `config.json` in the
+ * worktree (`gate-checks.ts#checkCommandOf`), with the check, that head and
+ * the commit the run's record names as its base. It reads the command of
+ * every check the standing names before it gives the one owed
+ * (`gate-checks.ts#commandsOf`). It throws an `Error` whose message is the
+ * second half of a sentence, with nothing started, where the worktree's
+ * head is no longer that head, where the worktree holds a change outside the
+ * work item's directory, where the module names no such check, where the key
+ * of any check holds no command, naming the check and the key, and where the
+ * chain has no base commit. So the command the caller then runs is the one
+ * the head commit holds, and the tree it runs on is that commit's.
  */
-export async function gateOwed(place: Place, standing: Standing, base: ChainBase): Promise<{ command: string; head: string; base: string }> {
+export async function gateOwed(place: Place, standing: Standing, base: ChainBase, check: string): Promise<{ command: string; head: string; base: string; check: Check }> {
   const { worktree, directory } = place;
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
   const loose = await looseOutside(worktree, directory);
   if (loose !== null) throw new Error(loose);
-  const command = readRecordsPlace(worktree).broadGate ?? "";
-  if (command.trim() === "") throw new Error(`the worktree's config.json names no command under "Broad gate"`);
+  const owed = standing.checks.find(({ name }) => name === check);
+  if (owed === undefined) throw new Error(`the work item's inspector module names no check ${check}`);
+  // The worktree holds no change outside the work item's directory, so its config.json is the head's.
+  const command = commandsOf(configTextOf(worktree), standing.checks).get(check) ?? "";
   if (base.commit === null) throw new Error("the work item records no commit its branch was cut at, so the run's record has no base to name");
-  return { command, head, base: base.commit };
+  return { command, head, base: base.commit, check: owed };
 }
 
 /**
- * Records a run of the broad gate that exited with 0: where the head and the
- * tree stand as they stood before the run, it appends one run block,
- * `run: <head> against <base commit>`, to `trail/gate.md` as the head holds
- * the file (`inspection-records.ts#gateText`), below the sentence of an earlier
+ * Records a run of the check `run.check` of the inspector module that exited
+ * with 0: where the head and the tree stand as they stood before the run, it
+ * appends one run block, `run: <head> against <base commit>`, with a line
+ * `check: <name>` where the check is not the broad gate, to `trail/gate.md`
+ * as the head holds the file (`inspection-records.ts#gateText`), below the sentence of an earlier
  * run that failed while the machine was over its load where `earlier` gives
  * one, and below the notes the run's command left where `notes` gives them
  * (`gate.ts#gateNotes`), and commits it. It throws a
@@ -83,7 +92,7 @@ export async function gateOwed(place: Place, standing: Standing, base: ChainBase
  * where the command left a change outside the work item's directory, and
  * where the reader refuses a line of the notes, with the reader's sentence.
  */
-export async function recordGate(place: Place, run: { head: string; base: string; earlier?: string | null; notes?: string | null }, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordGate(place: Place, run: { head: string; base: string; check: string; earlier?: string | null; notes?: string | null }, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, directory } = place;
   const file = join(directory, GATE_FILE);
   const after = await worktreeHead(worktree);
@@ -92,7 +101,7 @@ export async function recordGate(place: Place, run: { head: string; base: string
   if (left !== null) throw new ChainStop(`after the run ${left}`);
   // The record's text is built on the file as the head holds it, so no line the worktree alone holds is committed with the run.
   const stood = await fileAt(worktree, run.head, relative(worktree, file));
-  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), run, run.earlier ?? null, run.notes ?? null)) }, inTurn);
+  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), { head: run.head, base: run.base, check: run.check === BROAD_GATE_CHECK.name ? null : run.check }, run.earlier ?? null, run.notes ?? null)) }, inTurn);
 }
 
 // ---------------------------------------------------------------------------
@@ -108,7 +117,12 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * later commit lapsed, and otherwise since the branch left its base, as round 1 reads it.
  * The prompt names the findings the step owes a confirmation (`Step.owed`),
  * and each file of the work item's workflow that the head changed since the
- * commit it last shared with the base (`workflow-choice.ts#workflowChanged`).
+ * commit it last shared with the base (`workflow-choice.ts#workflowChanged`),
+ * each check of the inspector module beyond the broad gate with the commit
+ * its newest run names, told as before the target or after it, and each
+ * value of `config.json` a check runs or reads that the inspected commit
+ * holds differently from the commit it last shared with the base
+ * (`gate-checks.ts#checkChanges`).
  * `carried` is the questions the orchestrator carried to the person, given
  * where the daemon's chain offers `cleared` and `withheld` alone
  * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
@@ -121,8 +135,12 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const earlier = cleared !== null && (await holdsCommit(worktree, step.commit, cleared)) ? { run: step.run - 1, commit: cleared } : null;
   const { paths, text: diff } = earlier === null ? await diffBetween(worktree, base.reads, step.commit, true) : await diffBetween(worktree, earlier.commit, step.commit, false);
   const changed = await workflowChanged(worktree, directory, standing.head, base.reads);
+  // A check runs the command the branch's own config.json holds, so the prompt names each value of it a check runs or reads that the branch changed.
+  const changes = await checkChanges(worktree, configPathOf(standing.directory), step.commit, base.reads, standing.checks);
+  // A check the module orders after the broad gate ran on a commit after the target, which the closing records alone follow it by, so the prompt tells the two orders apart.
+  const checks = await Promise.all(standing.beyond.map(async ({ name, commit }) => ({ name, commit: commit === step.commit ? null : commit, after: commit !== null && commit !== step.commit && (await holdsCommit(worktree, commit, step.commit)) })));
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed });
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes });
   return { prompt, target };
 }
 

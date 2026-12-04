@@ -358,7 +358,7 @@ export class ChainRunSubject {
         else if (step.is === "gate") {
           // No gate runs under an inspector module that does not read or that the branch changed.
           await this.inspectorUnchanged(worktree, directory, standing.head, base);
-          await this.runGate(held, directory, standing, step.round, base);
+          await this.runGate(held, directory, standing, step.round, base, step.check);
         }
         else if (step.is === "inspection") {
           const stops = await this.runInspection(held, directory, standing, step, base);

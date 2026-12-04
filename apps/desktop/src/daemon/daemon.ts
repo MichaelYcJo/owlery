@@ -53,13 +53,13 @@ export interface DaemonOptions {
   setupCommandFor?: (command: string, id: number) => PaneCommand;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first ten are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first ten are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
   runDir?: string;
-  /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no broad gate's run as over the machine's load by its load. */
+  /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
   /** The machine's cores, which a load is compared with. A daemon given none reads no run as over the machine's load by its load, and a second run waits for no load. */
   cores?: number;
-  /** How long a second run of a broad gate waits, at most, for the load to come to the cores or under, and how often it reads the load meanwhile; `CALM_WAIT_MS` and `LOAD_EVERY_MS` of `machine-turns.ts` when absent. */
+  /** How long a second run of a check waits, at most, for the load to come to the cores or under, and how often it reads the load meanwhile; `CALM_WAIT_MS` and `LOAD_EVERY_MS` of `machine-turns.ts` when absent. */
   calm?: { waitMs: number; pollMs: number };
   /** How often the daemon reads the load while a heavy command holds or waits for a turn; `LOAD_EVERY_MS` when absent. */
   loadEveryMs?: number;
@@ -183,7 +183,7 @@ export class Daemon {
   private readonly chainStart: ChainStartSubject;
   // The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, where they are written, and the listing a crafter's stage runs.
   private readonly chainStage: ChainStageSubject;
-  // The gate: the broad gate's stage, its turn on the machine, its stop, and what its command printed.
+  // The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed.
   private readonly gate: GateSubject;
   // The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs.
   private readonly chainRun: ChainRunSubject;
@@ -199,7 +199,7 @@ export class Daemon {
   private readonly idleWaits = new Set<() => void>();
   // When the daemon first read each block of each work item's record in its state. The record holds no clock.
   private readonly times: RecordTimes;
-  // The cost ledger: one entry for each headless session that ended and for each run of a broad gate that ended. Between two reads it holds in memory only the entries whose append failed.
+  // The cost ledger: one entry for each headless session that ended and for each run of a check that ended. Between two reads it holds in memory only the entries whose append failed.
   private readonly ledger: Ledger;
   // The work items that cleared, one line for each commit an inspection cleared at, in the run folder beside the ledger, which the routing's recommendation of a model reads.
   private readonly outcomes: ModelOutcomes;
@@ -575,7 +575,7 @@ export class Daemon {
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
       listing: () => this.chainStage.listing(),
-      runGate: (held, directory, standing, round, base) => this.gate.runGate(held, directory, standing, round, base),
+      runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
     this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });

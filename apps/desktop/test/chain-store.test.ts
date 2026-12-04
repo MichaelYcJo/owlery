@@ -116,6 +116,17 @@ describe("a chain as the store reads it", () => {
     }
   });
 
+  it("keeps the name of the check a gate's run is of, reads a run stored with none, as an earlier daemon stored it, with none, and reads a name that is no text as none, so the file that holds it is read whole (H6 and acceptance row 11 of #768)", () => {
+    const lint = stage({ kind: "gate", headlessId: null, gate: { command: "pnpm lint", exitCode: 1, output: true, check: "lint" } });
+    expect(chainRead(chain({ stages: [lint, GATE] }), 9)?.stages).toEqual([lint, GATE]);
+    expect(chainRead(chain({ stages: [GATE] }), 9)?.stages[0]?.gate).toEqual({ command: "pnpm -r run check", exitCode: 0, output: true });
+    for (const check of [1, null, ["lint"], { name: "lint" }]) {
+      const written = { ...chain(), stages: [{ ...lint, gate: { ...lint.gate, check } }] };
+      expect(isChain(written), JSON.stringify(check)).toBe(true);
+      expect(chainRead(written as unknown as Chain, 9)?.stages[0]?.gate, JSON.stringify(check)).toEqual({ command: "pnpm lint", exitCode: 1, output: true });
+    }
+  });
+
   it("names the broad gate in a chain's sentences, whatever round it follows", () => {
     expect(runningSays("gate", 2)).toBe("The broad gate is running.");
     expect(stoppedSays("gate", 2, "the command exited with code 3")).toBe("The broad gate failed: the command exited with code 3.");

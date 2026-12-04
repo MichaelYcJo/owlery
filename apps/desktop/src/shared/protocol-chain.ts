@@ -1,5 +1,5 @@
 // A work item's chain as its clients read it: the kinds of stage it runs,
-// each stage with the run of a broad gate, the chain's state, and what the
+// each stage with the run of a check, the chain's state, and what the
 // work item's records, the work its branch took and its inspection say.
 
 /**
@@ -12,8 +12,9 @@
  * questions a stage asked, and the
  * inspection, an inspector's session that gives its verdict on the
  * newest commit that only the closing records follow, at whose input the
- * broad gate's newest run holds. Two are no session: the broad gate, where
- * the daemon runs the repository's broad gate command, and the pull request
+ * newest run of each check of the work item's inspector module holds. Two
+ * are no session: the gate, where the daemon runs one check of that module,
+ * the repository's broad gate or another, and the pull request
  * stage, where the daemon pushes the cleared branch and opens or updates its pull
  * request through the person's `gh`.
  */
@@ -22,10 +23,15 @@ export const CHAIN_STAGE_KINDS = ["route", "frame", "build", "round", "fix-pass"
 /** One of `CHAIN_STAGE_KINDS`. */
 export type ChainStageKind = (typeof CHAIN_STAGE_KINDS)[number];
 
-/** One run of a repository's broad gate command, as a chain's stage of the kind `gate` holds it. */
+/** The name of the broad gate's check in an inspector module's `checks`, and in a gate's run (`GateRun.check`). */
+export const BROAD_GATE = "broad gate";
+
+/** One run of a check of the work item's inspector module, the broad gate or another, as a chain's stage of the kind `gate` holds it. */
 export interface GateRun {
-  /** The command, as the `Broad gate` key of the worktree's `config.json` held it when the run started: 2,000 characters of it at most. */
+  /** The command, as the key of the worktree's `config.json` the check names, `Broad gate` or an entry of `Heavy commands`, held it when the run started: 2,000 characters of it at most. */
   command: string;
+  /** The name of the check the run is of, as the inspector module spells it, `BROAD_GATE` for the broad gate. A stage a daemon of an earlier build stored or sent holds none, and is read as the broad gate's. */
+  check?: string;
   /** The code the command exited with, and null while it runs, where a signal ended it and where no process started. */
   exitCode: number | null;
   /** Whether a `readGateOutput` of the work item has text to answer with: the run has ended and the command printed something the daemon kept. */
@@ -37,22 +43,22 @@ export interface GateRun {
 /** One stage a chain ran or is running. */
 export interface ChainStage {
   kind: ChainStageKind;
-  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a broad gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. A build stage's is the number of the phase it builds, which runs before any round too. */
+  /** The round a round is, the round a fix pass answers, the round a judgment or a ruling follows, or the last round recorded before a gate, an inspection or a pull request stage. A frame stage's is 0: the frame is owed before any round. A build stage's is the number of the phase it builds, which runs before any round too. */
   round: number;
-  /** `working` until the stage ends, then `finished` where the daemon took and committed what it left, and `failed` where its session failed or was stopped, or the daemon refused what it left. A broad gate is `finished` where its command exited with 0 on a tree that stood still and the run's record was committed, and `failed` at every other end. An inspection is `finished` where the daemon wrote and committed the inspector's verdict, whichever of the three it reads. A pull request stage is `finished` where the branch was pushed and its pull request opened or updated and read again, and `failed` at every other end. */
+  /** `working` until the stage ends, then `finished` where the daemon took and committed what it left, and `failed` where its session failed or was stopped, or the daemon refused what it left. A gate is `finished` where its check's command exited with 0 on a tree that stood still and the run's record was committed, and `failed` at every other end. An inspection is `finished` where the daemon wrote and committed the inspector's verdict, whichever of the three it reads. A pull request stage is `finished` where the branch was pushed and its pull request opened or updated and read again, and `failed` at every other end. */
   state: "working" | "finished" | "failed";
   /** Why the stage `failed`, and null in the other two states: a clause with no capital and no full stop where the daemon words it, and a session's own error as the session gave it. The daemon's sentence of the chain wraps it, and the approval line says it as a sentence. */
   failure: string | null;
   startedAt: number;
   /** When the stage ended, or null while it works and where the daemon ended before it did. */
   endedAt: number | null;
-  /** The stage's headless session, by its id of this daemon's run, or null once the daemon that ran it has ended, since the next daemon gives the id to another session, for a stage whose session did not start, and for a broad gate and a pull request stage, which are no session. */
+  /** The stage's headless session, by its id of this daemon's run, or null once the daemon that ran it has ended, since the next daemon gives the id to another session, for a stage whose session did not start, and for a gate and a pull request stage, which are no session. */
   headlessId: number | null;
-  /** How many calls of the stage's session its role's rule refused, and 0 for a broad gate and a pull request stage. */
+  /** How many calls of the stage's session its role's rule refused, and 0 for a gate and a pull request stage. */
   refusals: number;
-  /** The run of a broad gate, and null for every other kind of stage. */
+  /** The run of a gate's check, and null for every other kind of stage. */
   gate: GateRun | null;
-  /** The id of the stage's process while the stage works: its session's agent, or its broad gate's shell, each the leader of its own process group. Set once the process has started, kept where the daemon ended while the stage worked, so the next daemon ends that process before it starts the chain again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`), and absent at every other time, for a pull request stage, for a session whose adapter runs no process of its own, and in a stage an earlier build stored. */
+  /** The id of the stage's process while the stage works: its session's agent, or its gate's shell, each the leader of its own process group. Set once the process has started, kept where the daemon ended while the stage worked, so the next daemon ends that process before it starts the chain again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`), and absent at every other time, for a pull request stage, for a session whose adapter runs no process of its own, and in a stage an earlier build stored. */
   pid?: number;
 }
 
@@ -60,13 +66,14 @@ export interface ChainStage {
  * What the daemon runs for one work item once its chain is started
  * (`Daemon#startChain`, which no client message reaches): its review
  * rounds, its fix passes, the orchestrator's judgments, settlements and rulings, and,
- * once the rounds settle, the repository's broad gate and the inspection,
+ * once the rounds settle, the gate of each check of the work item's
+ * inspector module and the inspection,
  * and after an inspection the pull request stage, one stage at a time. Which stage is next is read
  * from the work item's committed records at each step, and this is what a
  * window shows of the run.
  */
 export interface Chain {
-  /** `running` from the start until the chain rests, and while it waits before a stage for a session of its work item that works. `parked` where the work item's record holds an open question. `stopped` where a stage failed, was stopped or left what the daemon refused, where the broad gate's command did not exit with 0 or the tree moved under it, where an inspector's verdict reads `withheld`, with its reason as the sentence, where a parked chain, or one that rested on its request's hold, could not start again after its answers, and where the daemon ended while a stage ran. `rested` where the orchestrator judged a route left to it with nothing built yet, which the next start goes on from once the work is built, where the judgment run right after a creation from an issue ended, and where that run found no judgment owed, where its request's batch holds it (`waits`), and where the run ended and owes no stage: the last round left nothing open, no commit after it is unread, the broad gate passed on a commit that differs from the branch's head in the closing records alone, `trail/gate.md`, `inspection.md` and `trail/refusals.md` of the work item's directory, and the newest verdict block of `inspection.md` reads `cleared` and names that commit; where the work item's `routing.md` sends the work to a pull request, the chain is `running` while the pull request stage runs on such a commit, `rested` once it ended well, and `stopped` where it failed. No state says whether an inspection holds, since a commit after the run can lapse it while the chain rests: `protocol-work-item.ts#WorkItem.inspection` says that, read from the branch's head. */
+  /** `running` from the start until the chain rests, and while it waits before a stage for a session of its work item that works. `parked` where the work item's record holds an open question. `stopped` where a stage failed, was stopped or left what the daemon refused, where a gate's command did not exit with 0 or the tree moved under it, where an inspector's verdict reads `withheld`, with its reason as the sentence, where a parked chain, or one that rested on its request's hold, could not start again after its answers, and where the daemon ended while a stage ran. `rested` where the orchestrator judged a route left to it with nothing built yet, which the next start goes on from once the work is built, where the judgment run right after a creation from an issue ended, and where that run found no judgment owed, where its request's batch holds it (`waits`), and where the run ended and owes no stage: the last round left nothing open, no commit after it is unread, the broad gate passed on a commit that differs from the branch's head in the closing records alone, `trail/gate.md`, `inspection.md` and `trail/refusals.md` of the work item's directory, and the newest verdict block of `inspection.md` reads `cleared` and names that commit; where the work item's `routing.md` sends the work to a pull request, the chain is `running` while the pull request stage runs on such a commit, `rested` once it ended well, and `stopped` where it failed. No state says whether an inspection holds, since a commit after the run can lapse it while the chain rests: `protocol-work-item.ts#WorkItem.inspection` says that, read from the branch's head. */
   state: "running" | "parked" | "stopped" | "rested";
   /** Where the chain stands, as a sentence the window shows as it is. */
   says: string;

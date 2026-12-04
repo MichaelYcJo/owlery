@@ -225,6 +225,12 @@ function shownInspectors(configText: string | null): AcceptedInspectors {
   return list.is === "unread" ? { is: "unread", says: list.says } : list;
 }
 
+/** The text of the records root's `config.json` in a working tree, committed or not, or null where the folder holds no records root or the root no such file. */
+export function configTextOf(folder: string): string | null {
+  const root = rootOf(folder);
+  return root === null ? null : textOf(join(folder, root, "config.json"));
+}
+
 /**
  * The heavy commands a working tree's records root names in its
  * `config.json` under `Heavy commands`, each by its name with its command
@@ -284,11 +290,13 @@ function jsonType(value: unknown): string {
 }
 
 /**
- * The broad gate's input that the text of a records root's `config.json`
+ * The input of a check that the text of a records root's `config.json`
  * names for the work item whose directory is `directory`, from the
- * repository's top: the list of git pathspecs that the entry `Broad gate` of
- * `Check inputs` holds, as written. Where the text is null, the key is
- * absent or its object holds no `Broad gate` entry, the input is
+ * repository's top: the list of git pathspecs that the entry `entry` of
+ * `Check inputs` holds, as written, the entry `Broad gate` for the broad
+ * gate and the name of its `Heavy commands` entry for another check of the
+ * inspector module (`gate-checks.ts#checkInputOf`). Where the text is null,
+ * the key is absent or its object holds no such entry, the input is
  * `defaultGateInput`'s, with nothing unread. Where the text is no JSON
  * object, `Check inputs` holds no object, or the entry holds no list of
  * pathspecs each a text that is not white space alone, it is
@@ -297,7 +305,7 @@ function jsonType(value: unknown): string {
  * matches no path itself: the caller hands the pathspecs to git, and takes
  * `defaultGateInput`'s where git refuses one.
  */
-export function gateInputOf(configText: string | null, directory: string): GateInput {
+export function gateInputOf(configText: string | null, directory: string, entry: string = GATE_INPUT_KEY): GateInput {
   const fallback = (unread: string | null): GateInput => ({ pathspecs: defaultGateInput(directory), unread });
   if (configText === null) return fallback(null);
   const config = configFrom(configText);
@@ -305,9 +313,9 @@ export function gateInputOf(configText: string | null, directory: string): GateI
   if (!(CHECK_INPUTS_KEY in config)) return fallback(null);
   const inputs = config[CHECK_INPUTS_KEY];
   if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) return fallback(`\`${CHECK_INPUTS_KEY}\` holds a JSON ${jsonType(inputs)}, and its value is an object`);
-  if (!(GATE_INPUT_KEY in inputs)) return fallback(null);
-  const listed = (inputs as Record<string, unknown>)[GATE_INPUT_KEY];
-  if (!pathspecList(listed)) return fallback(`\`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
+  if (!Object.hasOwn(inputs, entry)) return fallback(null);
+  const listed = (inputs as Record<string, unknown>)[entry];
+  if (!pathspecList(listed)) return fallback(`\`${entry}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
   return { pathspecs: [...listed], unread: null };
 }
 
