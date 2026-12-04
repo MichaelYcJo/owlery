@@ -289,7 +289,7 @@ describe("a stage's prompt", () => {
     expect(lines.slice(2, 8)).toEqual([
       `- The round record: \`${DIRECTORY}/trail/rounds/round-3.md\``,
       "- Its open findings: 1 and 3",
-      "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: from that round on, an open `must` is settled and each open `should` goes to a follow-up issue.",
+      "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.",
       "  - finding 1, after `round-1#4`",
       "  - finding 3, after `round-2#3`",
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,

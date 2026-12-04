@@ -371,7 +371,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
       { step: "fix-pass", round: 3, open: [1], chains: [["round-1#1", "round-2#1", "round-3#1"]] },
     ]);
     expect(read(passes[0]?.prompt)).not.toContain("second finding");
-    expect(read(passes[1]?.prompt)).toContain("\n- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: from that round on, an open `must` is settled and each open `should` goes to a follow-up issue.\n  - finding 1, after `round-1#1`\n");
+    expect(read(passes[1]?.prompt)).toContain("\n- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.\n  - finding 1, after `round-1#1`\n");
     expect(read(passes[2]?.prompt)).not.toContain("second finding");
   });
 

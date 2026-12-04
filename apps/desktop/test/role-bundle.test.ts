@@ -762,7 +762,7 @@ describe("the role bundle", () => {
       "the repository's policy documents in its policy root, the folder that file's `Policy root` names, or `docs/` where it names none;",
     ]) expect(flat, said).toContain(said);
     expect(flat).not.toContain("the repository's policy documents under `docs/`");
-    for (const gone of ["a `no` stops the chain for the person", "So a `no` argues for its stop", "one of four judgments", "first four signals", "Two rounds in a row each raise", "raises it again", "raised again", "A reopen or a regression located", "is enough for `no`:\n- A finding carries a `reopens:` line"]) expect(flat, gone).not.toContain(gone);
+    for (const gone of ["a `no` stops the chain for the person", "So a `no` argues for its stop", "one of four judgments", "first four signals", "Two rounds in a row each raise", "raises it again", "raised again", "A reopen or a regression located", "A finding carries a `reopens:` line: a fix that was closed did not hold.", "A finding carries a `regression:` line: a fix broke what an earlier round had read as holding."]) expect(flat, gone).not.toContain(gone);
     for (const ruling of ["answered", "default", "scope", "chosen", "step"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
     // The words of a ruling are the ones the daemon's reader takes, and each example of a ruling reads as it takes it (#55, scenario 13).
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step|defer)");
