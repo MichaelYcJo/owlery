@@ -5,6 +5,7 @@
 
 import type { Usage } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
+import type { Stage } from "../workflow";
 
 /** What a call does, as its adapter reads it: it reads or writes the file at a path, runs a command, or does something else. */
 export type PermissionAction = "read" | "write" | "run" | "other";
@@ -50,6 +51,7 @@ export interface RoleStart {
   commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[] };
   scratch?: string;
   model?: string | null;
+  stage?: Stage;
 }
 
 export interface RoleAdapter {
@@ -83,7 +85,15 @@ export interface RoleAdapter {
    * `model`, which the daemon gives with a role where the order of
    * precedence names one (`stage-models.ts#modelFor`), is the model the
    * session is launched on, and null the agent's own default; absent, the
-   * adapter launches the role on the model its stage names. The promise
+   * adapter launches the role on the model its stage names. `stage`, which
+   * the daemon gives with a role where it read the work item's workflow
+   * (`workflow-choice.ts#workItemWorkflow`), is the role's stage in that
+   * workflow: the adapter launches the role as that stage's agent, with its
+   * documents, a document of the repository's own as the stage holds its
+   * text, and where `model` is absent on its model. Absent, an adapter that
+   * launches a role reads the role's stage from its own bundle's workflow,
+   * the Owl Chain's. The stage names no tool and no place: the tools and the
+   * places are the role's grant's whatever the stage holds. The promise
    * rejects, with a message a person can read, where no session started.
    */
   start(options: RoleStart, listener: (event: RoleEvent) => void): Promise<RoleRun>;

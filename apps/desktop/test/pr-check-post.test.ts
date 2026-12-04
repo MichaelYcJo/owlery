@@ -3,8 +3,12 @@
 // run with `--post` posts on the payload's head commit, to a server on the
 // loopback address in GitHub's place, with its conclusion and its title for
 // a cleared, a lapsed and a missing inspection and for a route that takes
-// none, and the run's exit where GitHub refuses the post.
+// none, a cleared inspection of a repository's own workflow among them, and
+// the run's exit where GitHub refuses the post.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { BUNDLE, commandOn, inspectThrough } from "./chain-command-run";
 import { git } from "./repositories";
 import { world } from "./worlds";
 import { bodySection, cleanups, clearedBuild, commitAll, DAEMONS_LINES, gated, inspected, mergeMain, posting, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, type Sent, server, write } from "./pr-check-cases";
@@ -100,6 +104,20 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       expect((await run(made, { body: null, args: ["--post", flag], env: posting(quiet.url) })).output).toContain(`\`inspection\` was not posted: ${why}\n`);
     }
     expect(quiet.sent).toEqual([]);
+  }, 60_000);
+
+  it("posts as a success titled with no workflow a branch a pane's session cleared through the chain command under a repository's own workflow, whose verdict block names it on the `workflow:` line (acceptance row 11 of #347)", async () => {
+    const { url, sent } = await server();
+    const on = await commandOn(cleanups);
+    const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+    write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model: "sonnet" } } }));
+    write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(readFileSync(join(on.repo, "agentory/config.json"), "utf8")) as object), Workflow: "mine" }));
+    commitAll(on.repo, "feat: run the repository's own workflow");
+    const clearedAt = await inspectThrough(on);
+    expect(readFileSync(join(on.repo, "agentory/threads/1795388700-greet/inspection.md"), "utf8")).toContain("\nworkflow: mine\ninspector: owl-chain\n");
+    const cleared = await run({ base: on.folder, repo: on.repo }, { body: null, args: ["--post"], env: posting(url) });
+    expect(cleared.exit, cleared.output).toBe(0);
+    expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${clearedAt.slice(0, 7)}` } }]);
   }, 60_000);
 
   it("posts a ready pull request whose inspection a later commit lapsed as a failure titled with the lapsed inspection and its cleared commit, naming the Owl Chain where each lapsed verdict block holds `workflow: owl-chain` and no workflow where one holds none, though it holds a `rules:` line, also where the commit after the inspection was taken back and the inspection arm refuses nothing, posts the same head as a draft as neutral, keeps the title of no inspection for a head with no inspection and for one whose newest verdict is withheld, which no later commit lapses, and titles as lapsed an inspection whose commit HEAD does not descend from or the repository cannot resolve", async () => {

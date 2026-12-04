@@ -30,7 +30,7 @@ import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
-import { stageFor } from "./workflow";
+import { type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
 import { recordRouteJudgment, routeStage } from "./stages-before-build";
@@ -74,14 +74,15 @@ function stageFolder(context: CommandContext, workItem: string): string {
  * with the work item's choice `routed` and the person's default read from
  * `stage-models.json` of the run folder, as the daemon keeps it, or null for
  * the CLI's default, the rung it came from, and the two paths.
- * The stage is read from the bundle's workflow first (`chain-command-here.ts#workflowHere`), and a
- * workflow the loader refuses is refused with its sentence, which names the
- * file and the key, before anything is written.
+ * The stage is read from the work item's `workflow`, which the caller reads
+ * at the head before it composes the prompt (`chain-command-here.ts#workflowHere`),
+ * so a choice or a workflow that does not read is refused with its sentence,
+ * which names the file and the key, or the row, before anything is written.
  */
-function handed(context: CommandContext, workItem: string, step: "route" | "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt, routed: ModelChoice | null): { agent: string; model: string | null; from: Rung; prompt: string; rules: string } {
+function handed(context: CommandContext, workflow: Workflow, workItem: string, step: "route" | "round" | "fix-pass" | "inspection", name: string, prompt: StagePrompt, routed: ModelChoice | null): { agent: string; model: string | null; from: Rung; prompt: string; rules: string } {
   if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
   const role = ROLE_OF[step];
-  const stage = stageFor(workflowHere(context), role);
+  const stage = stageFor(workflow, role);
   const folder = stageFolder(context, workItem);
   const promptFile = join(folder, `${name}.prompt.md`);
   const rulesFile = join(folder, rulesFileName(role));
@@ -195,7 +196,7 @@ function tell(context: CommandContext, line: StageLine): Promise<void> {
  * Prints the step the records owe at the head (`chain/step.ts#stepOwed`), and
  * for a round, a fix pass and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
- * bundle's workflow names it and the model in force with its rung
+ * work item's workflow names it and the model in force with its rung
  * (`handed`). Where the step is a fix pass the ceiling of rounds stops (`ceilingStops`), it prints the step `ceiling` with the round,
  * the ceiling and the open findings, and writes and commits nothing; the
  * same call with `--persons-word` naming that round hands the pass. Where the
@@ -240,18 +241,23 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "build") return none({ step: "build", phase: step.phase, of: step.of, says: BUILD_IN_A_PANE.build });
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
-  if (step.is === "route") return none({ step: "route", built: step.built, ...handed(context, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
+  if (step.is === "route") {
+    // The work item's workflow is read before the prompt is composed, so a choice or a file that does not read leaves no prompt behind.
+    const workflow = await workflowHere(context, at);
+    return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
+  }
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   const stage = { kind: step.is, round: step.round };
-  // The work item's choice is read before a prompt is written, so a row that does not read leaves no prompt behind.
+  // The work item's choice of models and its workflow are read before a prompt is written, so a row, a key or a file that does not read leaves no prompt behind.
   const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
-  if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed) }, stage };
-  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed) }, stage };
+  const workflow = await workflowHere(context, at);
+  if (step.is === "round") return { printed: { step: "round", round: step.round, target: step.target, ...handed(context, workflow, workItem, "round", `round-${String(step.round)}`, await roundStage(placeOf(at), standing, step, base), routed) }, stage };
+  if (step.is === "fix-pass") return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), ...handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed) }, stage };
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
-  return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed) }, stage };
+  return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...handed(context, workflow, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed) }, stage };
 }
 
 /** What `owed` runs the command of `Tests reading paths` with for a fix pass's prompt: the command in the worktree with the pane's environment less what says a terminal stands, as the broad gate's command runs, and no turn on the machine (`gate.ts#runListing`). */
@@ -261,15 +267,15 @@ function listsHere(context: CommandContext): Lists {
 
 /**
  * The stages' models in force without a work item's `Models` row, from
- * `stage-models.json` of the run folder and the bundle's workflow, and the
+ * `stage-models.json` of the run folder and the work item's `workflow`, and the
  * record of the models the stages of the repository whose main checkout
  * holds the worktree ran on, from `ledger.jsonl` of the run folder, as the
  * judgment of a route is given them (`stages-before-build.ts#routeStage`) and as
  * the daemon's chain gives them (`daemon-route.ts#RouteSubject.routeModelsOf`).
  */
-async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
+async function routeModelsHere(context: CommandContext, worktree: string, workflow: Workflow): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));
-  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
+  return { stages: stagesInForce(workflow, new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
 }
 
 /**
