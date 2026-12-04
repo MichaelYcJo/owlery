@@ -197,25 +197,30 @@ export function gateText(before: string | null, workItem: string, run: { head: s
 }
 
 /**
- * Whether the newest run of a gate record wrote text above its block other
- * than blank lines: the sentence of an earlier run that failed under load
- * and the notes the run's command left. That text stands between the newest
- * run block and the block before it, or between the record's start and the
- * newest block where it is the first run, whose heading
+ * Whether the newest run of a check of `checks`, the checks of the work
+ * item's inspector module, each named as a run's `check` is (null for the
+ * broad gate), wrote text above its block in a gate record other than blank
+ * lines: the sentence of an earlier run that failed under load and the notes
+ * the run's command left. A check's newest run is the one `newestRunOf`
+ * picks, and its text stands between that run's block and the run block just
+ * above it in the file, whichever check wrote that one, or between the
+ * record's start and the block where none stands above it, whose heading
  * `# Broad gate: <work item>` on the first line (`gateText`) is no note. A
- * note above an older block belongs to that older run and is not counted, so
- * a later run that wrote none lifts the reason an earlier note gave. A record
- * with no run block holds none.
+ * note above an older block of its check belongs to that older run and is
+ * not counted, so a later run of the same check that wrote none lifts the
+ * reason an earlier note gave, and a block of another check below the note
+ * lifts nothing. A check that has no block, and a check `checks` does not
+ * name, wrote none.
  */
-export function holdsNotes(text: string): boolean {
+export function holdsNotes(text: string, checks: readonly (string | null)[]): boolean {
   const { runs } = readGate(text);
-  const newest = runs.at(-1);
-  if (newest === undefined) return false;
-  const from = runs.at(-2)?.end ?? 0;
-  return text
-    .split("\n")
-    .slice(from, newest.line - 1)
-    .some((line, index) => line.trim() !== "" && !(from === 0 && index === 0 && line.startsWith("# Broad gate:")));
+  const lines = text.split("\n");
+  return checks.some((check) => {
+    const newest = newestRunOf(runs, check);
+    if (newest === undefined) return false;
+    const from = runs[runs.indexOf(newest) - 1]?.end ?? 0;
+    return lines.slice(from, newest.line - 1).some((line, index) => line.trim() !== "" && !(from === 0 && index === 0 && line.startsWith("# Broad gate:")));
+  });
 }
 
 /** The heading a run's section of an inspection opens with. */

@@ -124,7 +124,8 @@ export async function recordGate(place: Place, run: { head: string; base: string
  * holds differently from the commit it last shared with the base
  * (`gate-checks.ts#checkChanges`).
  * It also names, where each holds, that the gate's record at the head holds
- * text its newest run wrote above that run's block
+ * text the newest run of a check of the inspector module
+ * (`Standing.checks`) wrote above that run's block
  * (`inspection-records.ts#holdsNotes`), the last round
  * record's findings fixed in the records alone and the commits after its
  * target that change a path outside the work item's directory
@@ -147,7 +148,8 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   // A check the module orders after the broad gate ran on a commit after the target, which the closing records alone follow it by, so the prompt tells the two orders apart.
   const checks = await Promise.all(standing.beyond.map(async ({ name, commit }) => ({ name, commit: commit === step.commit ? null : commit, after: commit !== null && commit !== step.commit && (await holdsCommit(worktree, commit, step.commit)) })));
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "");
+  // Each check of the module writes its own blocks and notes, so the notes are read per check, a block of the broad gate naming no check.
+  const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "", standing.checks.map(({ name }) => (name === BROAD_GATE_CHECK.name ? null : name)));
   const lastRound = await roundsUnread(worktree, standing, step.commit);
   const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound });
   return { prompt, target };

@@ -393,10 +393,12 @@ describe("the inspection's prompt", () => {
     for (const none of [inspectionPrompt(given), inspectionPrompt({ ...given, owed: [] })]) expect(none.shown).not.toContain("confirm");
   });
 
-  it("names the paragraph of the definition that reads a note above a run block, by the bold lead the definition holds, where the gate's record holds text above a run block, and no line of it where it holds none or the prompt is given none (S2)", () => {
+  it("names the paragraph of the definition that reads a note above a run block, by the bold lead the definition holds, where the newest run of a check of the inspector module wrote text above its block, and no line of it where none did or the prompt is given none (S2)", () => {
     const line = `- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`;
     expect(inspectionPrompt({ ...given, notes: true }).shown.split("\n")).toContain(line);
-    for (const none of [given, { ...given, notes: false }]) expect(inspectionPrompt(none).shown).not.toContain("text above a run block");
+    // The line says whose run wrote the text, so an inspector under a module of several checks reads each check's newest run.
+    expect(line).toContain("the newest run of a check of the work item's inspector module wrote above that run's block");
+    for (const none of [given, { ...given, notes: false }]) expect(inspectionPrompt(none).shown).not.toContain(NOTES_ABOVE_LINE);
     // The prompt hands no path of the bundle: the lead's spelling is held to the definition by `role-bundle-review.test.ts`.
     expect(line).not.toContain("role-bundle");
   });

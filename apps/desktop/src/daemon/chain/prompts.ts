@@ -205,8 +205,8 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
 /** The role and the stage the inspector is launched as. */
 export const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
 
-/** What opens the inspection prompt's line of the gate's record that holds text above a run block that its newest run wrote, which the line ends by naming the paragraph of the definition that reads it. */
-export const NOTES_ABOVE_LINE = "The broad gate's record holds text above a run block that its newest run wrote, the sentence of an earlier run or the notes the run's command left. Read it by the paragraph of your definition that opens";
+/** What opens the inspection prompt's line of the gate's record that holds text the newest run of a check of the inspector module wrote above that run's block, which the line ends by naming the paragraph of the definition that reads it. */
+export const NOTES_ABOVE_LINE = "The gate's record holds text that the newest run of a check of the work item's inspector module wrote above that run's block, the sentence of an earlier run or the notes the run's command left. Read it by the paragraph of your definition that opens";
 
 /** What opens the inspection prompt's line of the findings of the last round record closed `fixed` by a fix of the work item's records alone, which no round read and no confirmation is owed. */
 export const RECORDS_ONLY_LINE = "Findings of the last round record closed `fixed` by a fix that changed the work item's records alone, which no round read:";
@@ -217,7 +217,7 @@ export const UNREAD_LINE = "Commits after the last round record's target that ch
 /** What opens the inspection prompt's line of the findings owed a confirmation, which the line then names, each between backticks. */
 export const CONFIRMS_OWED_LINE = "The findings whose close you confirm in place of a verifying round, the commits after the last round being small by the count of `Small change`:";
 
-/** The bold lead of the paragraph of the inspector's definition that reads a note above a run block of the gate's record, which the prompt names where the newest run wrote such text. `test/role-bundle-review.test.ts` holds it to the definition in the tree. */
+/** The bold lead of the paragraph of the inspector's definition that reads a note above a run block of the gate's record, which the prompt names where the newest run of a check of the inspector module wrote such text. `test/role-bundle-review.test.ts` holds it to the definition in the tree. */
 export const NOTE_RULE_LEAD = "**A note above a run block of `trail/gate.md` is read against the diff.**";
 
 /**
@@ -306,9 +306,10 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * the block holds the target line and the `Verdict:` line alone.
  *
  * Three lines stand only where their condition holds. `notes` is true where
- * the gate's record the head holds has text its newest run wrote above that
- * run's block, its heading aside (`inspection-records.ts#holdsNotes`): text
- * above an older block gives no line, and the line names the paragraph
+ * the gate's record the head holds has text the newest run of a check of
+ * the work item's inspector module wrote above that run's block, its heading
+ * aside (`inspection-records.ts#holdsNotes`): text above an older block of
+ * its check gives no line, and the line names the paragraph
  * of the inspector's definition that opens `NOTE_RULE_LEAD`. `lastRound` is
  * given where a round record stands: its target commit, the findings of that
  * record closed `fixed` by a fix of the work item's records alone

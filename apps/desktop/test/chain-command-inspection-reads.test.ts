@@ -6,11 +6,12 @@
 // commits after that record's target that change a path outside the work
 // item's directory. Each case calls the subcommands in a temporary repository
 // and reads the prompt file `owed` names. No case starts an agent.
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD, RECORDS_ONLY_LINE, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { closeFinding, commitFix, givenFix, givenRound, roundRecord } from "./chain-roles";
+import { clean, closeFinding, commitFix, givenFix, givenRound, roundRecord } from "./chain-roles";
 import { commitAll, head, write } from "./chain-work-item";
-import { commandOn, commandWorld } from "./chain-command-run";
+import { MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
@@ -63,6 +64,24 @@ describe("the inspection's prompt, from the chain command's records", { timeout:
     expect(lines.find((line) => line.startsWith("- The findings whose close you confirm"))).toContain("`round-1#2`");
   });
 
+  it("names the paragraph that reads the note under a module of the broad gate and a second check, where the broad gate's newest run left the note and the second check's block stands below it (S2)", async () => {
+    const on = await commandOn(cleanups, { world: noting });
+    moduleOnMain(on, { "Heavy commands": { lint: "true" } }, { ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "broad gate" });
+    await on.said(["gate"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "lint" });
+    await on.said(["gate"]);
+    const gate = read(join(on.repo, DIRECTORY, "trail/gate.md"));
+    // The note stands above the broad gate's block, and the second check's block, which wrote none, is the file's last.
+    expect(gate.indexOf(NOTE)).toBeLessThan(gate.lastIndexOf("check: lint"));
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection" });
+    expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);
+  });
+
   it("names none of the three lines where the gate's record holds no text above a run block and the round record holds no finding, as before (S11)", async () => {
     const on = await commandOn(cleanups, {});
     await on.said(["start"]);
@@ -73,6 +92,6 @@ describe("the inspection's prompt, from the chain command's records", { timeout:
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection", round: 1 });
     const prompt = read(inspection.prompt);
-    for (const absent of ["text above a run block", "Findings of the last round record", "Commits after the last round record's target"]) expect(prompt, absent).not.toContain(absent);
+    for (const absent of [NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, UNREAD_LINE]) expect(prompt, absent).not.toContain(absent);
   });
 });
