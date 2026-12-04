@@ -319,6 +319,7 @@ describe("a judgment's prompt", () => {
     const record = [
       { stage: "round", model: "opus", runs: 7, stopped: 1, meanCostUsd: 0.84, converted: true, workItems: 3, meanRounds: 2.33, cleared: { workItems: 1, meanRounds: 5, above: 0 } },
       { stage: "round", model: "sonnet", runs: 4, stopped: 0, meanCostUsd: null, converted: false, workItems: 0, meanRounds: null, cleared: { workItems: 3, meanRounds: 2.33, above: 1 } },
+      { stage: "round", model: "haiku", runs: 1, stopped: 0, meanCostUsd: null, converted: false, workItems: 1, meanRounds: 2 },
     ] as const;
     const shown = routePrompt({ ...built, models: { stages, record, unnamed: 4 } }).shown;
     const from = shown.indexOf("The work item's batch asks the person");
@@ -331,6 +332,7 @@ describe("a judgment's prompt", () => {
       "The models this repository's stages ran on, from Owlery's ledger:",
       "- `round` on `opus`: 7 runs, 1 failed or stopped, a mean cost of $0.84, converted at API prices; 3 work items ran every round on it, 2.33 rounds on average; 1 work item cleared with every round on it, 5 rounds on average, 0 of them above that mean",
       "- `round` on `sonnet`: 4 runs, 0 failed or stopped, no cost reported; no work item ran every round on it; 3 work items cleared with every round on it, 2.33 rounds on average, 1 of them above that mean",
+      "- `round` on `haiku`: 1 run, 0 failed or stopped, no cost reported; 1 work item ran every round on it, 2 rounds on average",
       "4 entries of the ledger named no model, and no line above counts them.",
       "",
       "Where a stage after the batch is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, recommend it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
