@@ -4,7 +4,7 @@
 // adoption or an update, and the commit it sends with the stamp of the plan
 // it shows. What it says is ./view/adoptions's `adoptionsDialog`.
 import type { AdoptionPlan, Adoptions, SourceListing } from "../shared/protocol-adoption";
-import { byId, request, send } from "./shared";
+import { byId, codeNodes, request, send, withCode } from "./shared";
 import { adoptionsDialog, type AdoptionsState, type Answered, type MarkedLine, type Offer, type SharedEntry } from "./view/adoptions";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { drawWhereChanged } from "./dialog-lists";
@@ -28,11 +28,11 @@ let listsDrawnFrom: readonly unknown[] | undefined;
 /** An entry's part: its title, each line of what it holds, its sentence, and the button of its offer, which names the offer's index. */
 function entryPart(entry: SharedEntry): HTMLLIElement {
   const item = document.createElement("li");
-  item.append(Object.assign(document.createElement("span"), { className: "name", textContent: entry.title }));
-  for (const line of entry.lines) item.append(Object.assign(document.createElement("span"), { className: "detail", textContent: line }));
-  if (entry.says !== "") item.append(Object.assign(document.createElement("span"), { className: "why", textContent: entry.says }));
+  item.append(withCode("name", entry.title));
+  for (const line of entry.lines) item.append(withCode("detail", line));
+  if (entry.says !== "") item.append(withCode("why", entry.says));
   if (entry.offer !== null) {
-    const button = Object.assign(document.createElement("button"), { type: "button", className: "offer", textContent: entry.offer.label });
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet offer", textContent: entry.offer.label });
     button.dataset.offer = String(offers.length);
     offers.push(entry.offer);
     item.append(button);
@@ -68,8 +68,9 @@ export function showAdoptions(): void {
     return;
   }
   const words = adoptionsDialog(repository, state);
+  // A sentence's runs between backticks are drawn as code, as the inspection sheet draws them.
   const say = (id: string, text: string): void => {
-    byId(id).textContent = text;
+    byId(id).replaceChildren(...codeNodes(text));
     byId(id).hidden = text === "";
   };
   byId("adoptions-head").textContent = words.head;
@@ -100,7 +101,7 @@ export function showAdoptions(): void {
   list.disabled = !words.source.list.enabled;
   const plan = words.plan;
   if (plan !== null) {
-    byId("adoptions-plan-head").textContent = plan.head;
+    byId("adoptions-plan-head").replaceChildren(...codeNodes(plan.head));
     say("adoptions-plan-source", plan.source);
     say("adoptions-plan-commit", plan.commit);
     say("adoptions-plan-blocked", plan.blocked);

@@ -74,7 +74,8 @@ const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-che
  */
 let shared: ReturnType<typeof sharedSource> | undefined;
 /** The title of the copy's entry in that dialog, and the expression that reads the entry of a title in one of its lists. */
-const SHARED_COPY_TITLE = `Inspector module \`${SHARED_MODULE}\``;
+/** An entry's title as the window shows it, the name drawn as code with no backtick shown. */
+const SHARED_COPY_TITLE = `Inspector module ${SHARED_MODULE}`;
 const sharedEntry = (list: string, title: string): string => `[...document.querySelectorAll("#${list} li")].find((item) => item.querySelector(".name").textContent === ${JSON.stringify(title)})`;
 
 /**
@@ -102,7 +103,7 @@ const openShared = async (): Promise<void> => {
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at \`${shared.newer}\`.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version", 20_000);
+  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version", 20_000);
 };
 /** The folder of the scene's source repository, once it is made. */
 let sharedAt: string | undefined;
@@ -471,7 +472,7 @@ export const show: Record<View, () => Promise<void>> = {
     await openShared();
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(shared?.address ?? "")}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await app.click("#adoptions-list");
-    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow \`${SHARED_WORKFLOW}\``)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing", 20_000);
+    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing", 20_000);
     // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },

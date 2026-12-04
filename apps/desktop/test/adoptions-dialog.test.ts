@@ -30,6 +30,9 @@ const W_GUIDE = "agentory/workflows/w/guide.md";
 const M = "agentory/inspectors/m.json";
 const M_GUIDE = "agentory/inspectors/m/guide.md";
 
+/** The words of the view as the window shows them: each run between backticks is drawn as code, with no backtick shown (docs/design.md, *A row of a list of records*). */
+const said = (words: string): string => words.replaceAll("`", "");
+
 /** Writes each file under the folder and commits them all, and gives the commit. */
 function commit(folder: string, files: Record<string, string>, subject: string): string {
   for (const [path, text] of Object.entries(files)) {
@@ -58,6 +61,35 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     value(`[...document.querySelectorAll("#${list} li")].map((item) => ({ title: item.querySelector(".name").textContent, lines: [...item.querySelectorAll(".detail")].map((line) => line.textContent), says: item.querySelector(".why")?.textContent ?? null, offer: item.querySelector("button.offer")?.textContent ?? null }))`);
   /** Presses the button of the entry of that title in a list of the dialog. */
   const offer = (list: string, title: string): Promise<void> => value(`[...document.querySelectorAll("#${list} li")].find((item) => item.querySelector(".name").textContent === ${JSON.stringify(title)}).querySelector("button.offer").click()`);
+  /** The forms of docs/design.md in the dialog's lists (acceptance row 15), in Night watch's dark appearance, where a row's rule is `none`: each button of an entry and "List" drawn as the dialog's "Close" is, which is a button that is not the main one, each entry a row with the theme's `--line-edge` and no rule of its own, and each run of its words between backticks in the fixed-width face with no backtick shown. */
+  const shapedAsDesigned = async (): Promise<void> => {
+    const shape = await value<{ buttons: [string, string][]; rows: [string, string, string][]; code: string[]; codeFonts: string[]; ink: string; lineEdge: string }>(`(() => {
+      const style = (element) => getComputedStyle(element);
+      const quiet = style(document.getElementById("adoptions-close"));
+      const same = (button) => [style(button).backgroundColor === quiet.backgroundColor && style(button).boxShadow === quiet.boxShadow ? "quiet" : "other", button.textContent];
+      const buttons = [document.getElementById("adoptions-list"), ...document.querySelectorAll("#adoptions-listed button.offer")].map(same);
+      const rows = [...document.querySelectorAll("#adoptions-listed li")].map((item) => [style(item).boxShadow, style(item).borderBottomWidth, style(item).borderBottomStyle]);
+      const codes = [...document.querySelectorAll("#adoptions-dialog code")];
+      return { buttons, rows, code: codes.map((code) => code.textContent), codeFonts: [...new Set(codes.map((code) => style(code).fontFamily))], ink: style(document.querySelector("#adoptions-listed .detail")).fontFamily, lineEdge: style(document.documentElement).getPropertyValue("--line-edge").trim() };
+    })()`);
+    expect(shape.buttons).toEqual([["quiet", "List"], ["quiet", "Adopt…"], ["quiet", "Adopt…"]]);
+    expect(shape.lineEdge).toBe("none");
+    for (const row of shape.rows) expect(row).toEqual(["none", "0px", "none"]);
+    expect(shape.code).toEqual(expect.arrayContaining(["w", "m", "agents/proofer.md", "agentory/inspectors/m/guide.md"]));
+    expect(shape.code.some((code) => code.includes("`"))).toBe(false);
+    expect(shape.codeFonts.length).toBe(1);
+    expect(shape.codeFonts[0]).not.toBe(shape.ink);
+  };
+  /** The same in the plan: its words between backticks and each path in the face its lines are in. */
+  const planShapedAsDesigned = async (): Promise<void> => {
+    const fonts = await value<{ pre: string; code: string[]; path: string[]; headCode: string[] }>(`(() => {
+      const font = (element) => getComputedStyle(element).fontFamily;
+      return { pre: font(document.querySelector("#adoptions-plan-files pre")), code: [...document.querySelectorAll("#adoptions-plan code")].map(font), path: [...document.querySelectorAll("#adoptions-plan-files .path")].map(font), headCode: [...document.querySelectorAll("#adoptions-plan-head code")].map((code) => code.textContent) };
+    })()`);
+    expect(fonts.headCode).toEqual(["w"]);
+    expect(fonts.code.length).toBeGreaterThan(1);
+    for (const font of [...fonts.code, ...fonts.path]) expect(font).toBe(fonts.pre);
+  };
   /** Opens the dialog from the repository's menu, and waits until it has read each copy's source. */
   const openDialog = async (): Promise<void> => {
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
@@ -113,24 +145,26 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     await value(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(address)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await app.click("#adoptions-list");
     await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing", 40_000);
-    expect(await text("adoptions-read")).toBe(`Read \`${address}\` at \`${first}\`.`);
+    expect(await text("adoptions-read")).toBe(said(`Read \`${address}\` at \`${first}\`.`));
     const listed = await entries("adoptions-listed");
     expect(listed.map(({ title, says, offer: button }) => [title, says, button])).toEqual([
-      ["Workflow `w`", null, "Adopt…"],
-      ["Inspector module `m`", null, "Adopt…"],
+      ["Workflow w", null, "Adopt…"],
+      ["Inspector module m", null, "Adopt…"],
     ]);
-    expect(listed[0]?.lines).toContain("Inspector module: `m`");
-    expect(listed[0]?.lines.find((line) => line.startsWith("round: proofer,"))).toBe("round: proofer, agent `agents/proofer.md`, on sonnet, documents `skills/code-review/SKILL.md`, `agentory/workflows/w/guide.md`");
-    expect(listed[0]?.lines.at(-1)).toBe("Adopted with its inspector module `m`, from the same commit.");
-    expect(listed[1]?.lines).toEqual(["Checks: broad gate", "Stage: on sonnet, documents `agentory/inspectors/m/guide.md`", "Record template: `templates/records/sdd-inspection.md`"]);
+    expect(listed[0]?.lines).toContain("Inspector module: m");
+    expect(listed[0]?.lines.find((line) => line.startsWith("round: proofer,"))).toBe("round: proofer, agent agents/proofer.md, on sonnet, documents skills/code-review/SKILL.md, agentory/workflows/w/guide.md");
+    expect(listed[0]?.lines.at(-1)).toBe("Adopted with its inspector module m, from the same commit.");
+    expect(listed[1]?.lines).toEqual(["Checks: broad gate", "Stage: on sonnet, documents agentory/inspectors/m/guide.md", "Record template: templates/records/sdd-inspection.md"]);
+    await shapedAsDesigned();
 
     const before = git(made.repo, "rev-parse", "HEAD").trim();
-    await offer("adoptions-listed", "Workflow `w`");
+    await offer("adoptions-listed", "Workflow w");
     await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the adoption", 40_000);
     const subject = subjectOf("adopt", "workflow", "w", "m", address);
-    expect(await text("adoptions-plan-head")).toBe("Adopt the workflow `w`");
-    expect(await text("adoptions-plan-source")).toBe(`From \`${address}\` at \`${first}\`.`);
-    expect(await text("adoptions-plan-commit")).toBe(`This makes one commit on \`main\`: \`${subject}\`. It runs the repository's hooks, and nothing is pushed.`);
+    expect(await text("adoptions-plan-head")).toBe("Adopt the workflow w");
+    expect(await text("adoptions-plan-source")).toBe(said(`From \`${address}\` at \`${first}\`.`));
+    expect(await text("adoptions-plan-commit")).toBe(said(`This makes one commit on \`main\`: \`${subject}\`. It runs the repository's hooks, and nothing is pushed.`));
+    await planShapedAsDesigned();
     expect(await value<string[]>(`[...document.querySelectorAll("#adoptions-plan-files .path")].map((path) => path.textContent)`)).toEqual([M, M_GUIDE, W, W_GUIDE]);
     expect(await value<string[]>(`[...document.querySelectorAll("#adoptions-plan-files .says")].map((says) => says.textContent)`)).toEqual(Array(4).fill("The commit adds this file."));
     expect(await value<string>(`document.querySelectorAll("#adoptions-plan-files pre")[1].textContent`)).toBe("+ # The guide of m\n");
@@ -165,15 +199,15 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     await openDialog();
     const copies = await entries("adoptions-copies-list");
     expect(copies.map(({ title, lines, says, offer: button }) => [title, lines, says, button]).sort()).toEqual([
-      ["Inspector module `m`", [`From \`${address}\` at \`${first}\``], `A newer version at \`${newer}\`.`, "Update…"],
-      ["Workflow `w`", [`From \`${address}\` at \`${first}\``], "No newer version.", null],
+      ["Inspector module m", [said(`From \`${address}\` at \`${first}\``)], said(`A newer version at \`${newer}\`.`), "Update…"],
+      ["Workflow w", [said(`From \`${address}\` at \`${first}\``)], "No newer version.", null],
     ]);
 
     const before = git(made.repo, "rev-parse", "HEAD").trim();
-    await offer("adoptions-copies-list", "Inspector module `m`");
+    await offer("adoptions-copies-list", "Inspector module m");
     await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the update", 40_000);
-    expect(await text("adoptions-plan-head")).toBe("Update the inspector module `m`");
-    expect(await text("adoptions-plan-commit")).toBe(`This makes one commit on \`main\`: \`${subjectOf("update", "inspector", "m", null, address)}\`. It runs the repository's hooks, and nothing is pushed.`);
+    expect(await text("adoptions-plan-head")).toBe("Update the inspector module m");
+    expect(await text("adoptions-plan-commit")).toBe(said(`This makes one commit on \`main\`: \`${subjectOf("update", "inspector", "m", null, address)}\`. It runs the repository's hooks, and nothing is pushed.`));
     expect(await value<string[]>(`[...document.querySelectorAll("#adoptions-plan-files .path")].map((path) => path.textContent)`)).toEqual([M, M_GUIDE]);
     expect(await value<string>(`document.querySelectorAll("#adoptions-plan-files pre")[1].textContent`)).toBe("  # The guide of m\n+ Read every line.\n");
     // The module's file changes at its source's commit alone.
@@ -184,7 +218,7 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     // A commit to the source after the plan was read refuses the commit with its sentence, writes nothing, and the dialog plans again at the source's new head.
     const moved = commit(source.repo, { "README.md": "Shared flows, moved on.\n" }, "docs: the README moves on");
     await app.click("#adoptions-submit");
-    await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(CHANGED_SAYS)} && document.getElementById("adoptions-plan-source").textContent === ${JSON.stringify(`From \`${address}\` at \`${moved}\`.`)} && !document.getElementById("adoptions-submit").disabled`, "the refusal, and the plan read again", 40_000);
+    await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(CHANGED_SAYS)} && document.getElementById("adoptions-plan-source").textContent === ${JSON.stringify(said(`From \`${address}\` at \`${moved}\`.`))} && !document.getElementById("adoptions-submit").disabled`, "the refusal, and the plan read again", 40_000);
     expect([git(made.repo, "rev-parse", "HEAD").trim(), status()]).toEqual([before, ""]);
 
     await app.click("#adoptions-submit");
@@ -207,7 +241,7 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     git(made.repo, "remote", "add", "origin", "git@github.com:octo-team/project.git");
     try {
       await openDialog();
-      expect(await text("adoptions-own-address")).toBe("Another person adopts these from `https://github.com/octo-team/project`, once this repository is pushed where they can read it. Owlery pushes nothing.");
+      expect(await text("adoptions-own-address")).toBe("Another person adopts these from https://github.com/octo-team/project, once this repository is pushed where they can read it. Owlery pushes nothing.");
       await app.click("#adoptions-close");
       await dialogClosed("adoptions-dialog");
     } finally {

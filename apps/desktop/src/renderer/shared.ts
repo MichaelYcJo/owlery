@@ -151,16 +151,18 @@ export function row(...parts: HTMLElement[]): HTMLElement {
 export function withCode(className: string, text: string, tag = "span"): HTMLElement {
   const element = document.createElement(tag);
   element.className = className;
-  for (const { text: said, code } of codeParts(text)) {
-    if (!code) {
-      element.append(said);
-      continue;
-    }
+  element.append(...codeNodes(text));
+  return element;
+}
+
+/** The nodes of a text of the inspection sheet's form: its words as text, and each run between backticks in a `code` element with no backtick shown (./view/inspection, `codeParts`). */
+export function codeNodes(text: string): (string | HTMLElement)[] {
+  return codeParts(text).map(({ text: said, code }) => {
+    if (!code) return said;
     const shown = document.createElement("code");
     shown.textContent = said;
-    element.append(shown);
-  }
-  return element;
+    return shown;
+  });
 }
 
 /** A text with the places given marked: the letters that match what is typed in the search field. */

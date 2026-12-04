@@ -673,7 +673,8 @@
       #adoptions-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
       #adoptions-dialog .shared { margin-bottom: var(--space-5); }
       #adoptions-dialog section .shared { margin-bottom: 0; }
-      #adoptions-dialog .shared li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+      #adoptions-dialog .shared li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); overflow-wrap: anywhere; }
+      #adoptions-dialog code { font-family: var(--font-mono); font-size: var(--size-caption); overflow-wrap: anywhere; }
       #adoptions-dialog .shared .detail { font-size: var(--size-second); color: var(--ink-muted); }
       #adoptions-dialog .shared .why { font-size: var(--size-second); color: var(--ink); }
       #adoptions-dialog .shared .offer { margin-top: var(--space-2); }
@@ -681,7 +682,7 @@
       #adoptions-plan-files pre { max-height: 220px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); box-shadow: var(--card-edge); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
       #adoptions-plan-files .added { color: var(--added); }
       #adoptions-plan-files .removed { color: var(--removed); text-decoration: line-through; }
-      #adoptions-plan-files .path { display: block; margin-bottom: var(--space-2); }
+      #adoptions-plan-files .path { display: block; margin-bottom: var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); overflow-wrap: anywhere; }
       #adoptions-plan-files .says { margin-bottom: var(--space-2); }
       /* A menu, drawn over the window where it was asked for: its items in a column, and a rule where another part of it begins. A submenu is a second one, drawn beside the item that opens it. */
       .menu { position: fixed; z-index: 1; display: flex; flex-direction: column; box-sizing: border-box; min-width: var(--menu-width); max-width: var(--menu-width-most); padding: var(--space-2); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
@@ -1386,7 +1387,7 @@
             </section>
             <label id="adoptions-address-label">
               <span id="adoptions-address-name"></span>
-              <span class="row"><input id="adoptions-address" spellcheck="false" autocomplete="off" /><button type="submit" id="adoptions-list">List</button></span>
+              <span class="row"><input id="adoptions-address" spellcheck="false" autocomplete="off" /><button type="submit" id="adoptions-list" class="quiet">List</button></span>
             </label>
             <p id="adoptions-read" class="says" aria-live="polite" hidden></p>
             <p id="adoptions-refused" class="refusal" role="alert" hidden></p>
