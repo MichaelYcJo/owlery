@@ -73,6 +73,7 @@ Nothing of the skeleton is stored.
   - the comment of `inspection-state.ts` that `stepOwed` answers whether an inspection holds.
   
   For the `left to the build` row on further places beyond item 9, `git grep -n "one skeleton"` and `git grep -n "stepOwed"` over `apps` found no other comment, docstring or case name that says the tree holds one skeleton or that the order is `stepOwed`'s alone. Both searches are samples by wording.
+- **Acceptance row 1's pull request stage gained its case after the phase's first close.** The read of the range from `53b471eb` to `667135ec` against `frame/design.md` found that the daemon case of row 1 in `test/chain-workflow.test.ts` routed the work to `stop`, so no case ran the pull request stage after a cleared inspection under `inspection-alone`. The case now routes it to a pull request and expects the stage `pull-request` to finish after the inspection. The code needed no change: `runChain` runs that stage at the step `cleared` whatever the skeleton. Grounds: row 1 says "where the routing sends it to a pull request, the pull request stage follows the cleared inspection", and invariant 7 of `docs/iadd.md` *What holds for every workflow* bounds that stage to `cleared`.
 
 ### Each unit that adds behaviour, broken once
 

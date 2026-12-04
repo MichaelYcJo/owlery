@@ -261,17 +261,17 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
         }),
       );
 
-    it("runs the frame, the build of each phase, the broad gate and the inspection, and no review round, fix pass or judgment, and the verdict block names a judge none of the builders, the model, the rules, the workflow and the inspector (acceptance rows 1 and 8, invariants 1 and 6)", async () => {
+    it("runs the frame, the build of each phase, the broad gate, the inspection and, where the routing sends the work to a pull request, the pull request stage, and no review round, fix pass or judgment, and the verdict block names a judge none of the builders, the model, the rules, the workflow and the inspector (acceptance rows 1 and 8, invariants 1 and 6)", async () => {
       const { adapter, started } = aloneRoles();
       const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
       const a = workItems[0]!;
       onBase(a);
-      write(a.worktree, `${DIRECTORY}/routing.md`, aloneRouting(a, INSPECTION));
+      write(a.worktree, `${DIRECTORY}/routing.md`, aloneRouting(a, { ...INSPECTION, destination: "pull-request" }));
       commitAll(a.worktree, "chore: declare the work item's routing");
 
       expect(await c.startChain(a.id)).toBe("done");
       const chain = await c.chain(a.id, "rested");
-      expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["frame", 0, "finished"], ["build", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"]]);
+      expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["frame", 0, "finished"], ["build", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
       expect(started.map(({ role }) => role)).toEqual([{ role: "framer", stage: "frame" }, { role: "crafter", stage: "build" }, INSPECTOR]);
       const block = /\nVerdict: cleared\n([\s\S]*?)```/u.exec(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`))?.[1] ?? "";
       const lines = Object.fromEntries(block.trim().split("\n").filter((line) => line.includes(": ")).map((line) => [line.slice(0, line.indexOf(": ")), line.slice(line.indexOf(": ") + 2)]));
