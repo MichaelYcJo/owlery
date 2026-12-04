@@ -20,6 +20,7 @@ import { type FakeAdapter, fakeAdapter } from "../src/daemon/adapters/fake";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { moduleChangedSays } from "../src/daemon/inspector-repository";
 import { ACCEPTED_KEY, refusalSays } from "../src/daemon/accepted-inspectors";
+import { reviewedSays } from "../src/daemon/chain/says";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -455,7 +456,7 @@ describe("a work item's chain under a repository's own inspector module", { time
     expect([inspected(adapter).at(-1), namedLines(a.worktree)]).toEqual([underModule("n", "haiku"), "\nworkflow: mine\ninspector: n\n"]);
   });
 
-  it("stops each step of a work item whose module the base's list of accepted inspectors leaves out before any session starts, with the sentence that names the file, the key, the module and the base; a commit of the branch that adds the module lifts nothing, a commit of the base that adds it lets the next step run, and a commit of the base made while a step runs leaves that step running and stops the next (acceptance rows 3, 7 and 10 of #352, H2 and H5)", async () => {
+  it("stops each step of a work item whose module the base's list of accepted inspectors leaves out before any session starts, and no rest, with the sentence that names the file, the key, the module and the base; a commit of the branch that adds the module lifts nothing, a commit of the base that adds it lets the next step run, and a commit of the base made while a step runs leaves that step running and stops the next (acceptance rows 3, 7 and 10 of #352, H2 and H5)", async () => {
     let duringRound: (() => void) | null = null;
     const adapter = roles({
       proofer: (given) => {
@@ -483,6 +484,10 @@ describe("a work item's chain under a repository's own inspector module", { time
     duringRound = () => listOn(made.repo, ["owl-chain"], "chore: leave m out on the base while the round runs");
     const afterRound = await again(c, a.id, "stopped");
     expect([afterRound.says, afterRound.stages.at(-1)?.kind, afterRound.stages.at(-1)?.state, adapter.starts.map(({ role }) => role?.role)]).toEqual([refused(["owl-chain"]), "round", "finished", ["proofer"]]);
+    // A rest starts nothing, so the list stops none: the route that takes no inspection rests on the round's review under the same list.
+    write(a.worktree, `${DIRECTORY}/routing.md`, routing(a, { route: "review", destination: "stop", answered: TODAY }, "mine"));
+    commitAll(a.worktree, "chore: take the route that takes no inspection");
+    expect((await again(c, a.id, "rested")).says).toBe(reviewedSays(1));
   });
 
   it("stops the first step of a work item that runs the Owl Chain where the base's list names another module alone, and of a work item of a repository whose list on the base does not read, naming why, with no session started; and stops a work item whose choice of a workflow does not read with the choice's own sentence where a list reads, as where none stands (acceptance rows 4 and 6 of #352, H5)", async () => {

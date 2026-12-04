@@ -37,6 +37,8 @@ describe("the list of accepted inspectors in Owlery's chain", () => {
     expect(read.map((answer) => ({ names: answer.is === "listed" ? answer.names : null, unread: answer.is === "unread" ? answer.unread : null }))).toEqual(LIST_INPUTS.map(({ names, unread }) => ({ names, unread })));
     for (const answer of read) if (answer.is === "unread") expect(answer.says).toMatch(/`(agentory\/config\.json|Accepted inspectors)`.*`(agentory\/config\.json|Accepted inspectors)`/u);
     expect(read.filter((answer) => answer.is === "unset").length).toBe(LIST_INPUTS.filter(({ names, unread }) => names === null && unread === null).length);
+    // A key of the same name inside another key's object is not the list's, and writes it no second time.
+    expect(acceptedInspectors(`{ "Other": { "${ACCEPTED_KEY}": 1 }, "${ACCEPTED_KEY}": ["m"] }`)).toEqual({ is: "listed", names: ["m"] });
   });
 
   it("refuses a module the list leaves out, naming the module, the key, the file, the base it was read at and the names it accepts; refuses every module under a list that does not read, naming why; and refuses none where no list stands or the list names it (acceptance rows 1 to 4 and 6 of #352, H3 and H5)", () => {
