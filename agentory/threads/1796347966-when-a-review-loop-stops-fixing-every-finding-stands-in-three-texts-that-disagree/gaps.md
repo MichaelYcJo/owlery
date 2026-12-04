@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| The daemon's chain on a real `claude` login, where a settlement at a chain's third finding leaves a `must` open: the orchestrator's session reads the rewritten definition and settles the `must` alone (`frame/design.md` acceptance rows 2, 8 and 9). The cases through the fake adapter hold the daemon's order and records, and the run on the real path, with a stand-in CLI and only `should` findings open, held the decision, the settlement, its closes and the step with no session before the broad gate. Neither reads an agent's reading of the definition. `unverified`. | The owner, in the walk of release 0.4.0, as `frame/questions.md` Q1 names |
-| The broad gate, `node scripts/gate.mjs`, at the head the inspection reads. The build ran the phase's narrow set and the built-app suite, and not the broad gate. `unverified`. | The orchestrator, which runs it before the inspection (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
+| The daemon's chain on a real `claude` login, where a settlement at a chain's third finding leaves a `must` open: the orchestrator's session reads the rewritten definition and settles the `must` alone (`frame/design.md` acceptance rows 2, 8 and 9). The cases through the fake adapter hold the daemon's order and records, and the run on the real path, with a stand-in CLI and only `should` findings open, held the decision, the settlement, its closes and the step with no session before the broad gate. Neither reads an agent's reading of the definition. `unverified`. | The owner, under #830 (`owner: by hand`, label `owner runs`), by `frame/questions.md` Q1. |
+| closed The broad gate, `node scripts/gate.mjs`, at the head the inspection reads. The build ran the phase's narrow set and the built-app suite, and not the broad gate. `unverified`. | The orchestrator's broad gate ran at `354f5d83` against `7b71be2b` and passed: suite exit 0, chain exit 0 (`trail/gate.md`). |
 
 ## Not done
 

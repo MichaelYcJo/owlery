@@ -1,0 +1,6 @@
+# 1796347966-when-a-review-loop-stops-fixing-every-finding-stands-in-three-texts-that-disagree — broad gate
+
+```iadd
+run: 354f5d83 against 7b71be2b
+plugin: 0.50.2
+```
