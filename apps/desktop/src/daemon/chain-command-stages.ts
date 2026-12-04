@@ -29,6 +29,7 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
 import { stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
@@ -275,7 +276,8 @@ function listsHere(context: CommandContext): Lists {
  */
 async function routeModelsHere(context: CommandContext, worktree: string): Promise<RouteModels> {
   const store = new StageModelsStore(runFolder(context));
-  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(await repositoryOf(worktree)).entries) };
+  const repo = await repositoryOf(worktree);
+  return { stages: stagesInForce(workflowHere(context), new Map(), (stage) => store.get(stage)), ...modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo)) };
 }
 
 /**
