@@ -68,6 +68,11 @@ expect(flat("skills/code-review/SKILL.md")).toContain("In a pane's session, wher
 expect(form).toContain("In a pane's session, where every `evidence:` line is `read`, its grounds name the command, unrun.");
 ```
 
+```iadd
+verdict: fixed 8ac8a136
+answer: One new case in `apps/desktop/test/role-bundle-review.test.ts` holds both rules, in a case of its own that reads each text with its white space as one space, so the round's two snippets stand there and not beside the cases at lines 208 and 253. It holds the nine items of the list of records in `agents/proofer.md`, and the pane's proviso in `skills/code-review/SKILL.md` and in `docs/forms/the-round-record.md`. Each was seen red by taking the pinned words out of the text, then green with the text restored: `## Removes` out of the `frame/design.md` item, the `decisions.md` item, the proviso sentence of the skill, and the proviso sentence of the form. Each failed on the assertion naming its words, and the run with the texts restored passed. The four sentences the round named as restating a pinned rule owe no case and have none. The class of unpinned sentences of items 2 to 6 is the round's own search, a sample by its words, and this pass added no search of its own.
+```
+
 ## Confirmations
 
 What matched: H2 holds word for word. `apps/desktop/role-bundle/taken.json:6` records `agents/proofer.md` at `0.50.3` from `agents/proofer.md`, `skills/code-review/merge-round.md` and `skills/code-review/file-length.md`, in H2's order. Lines 8, 11, 14 and 23 record the other four texts at `0.50.3`, each from its own path (read). #545's command at the target, `node scripts/agenticseal-changes.mjs --repo <the fold's clone of AgenticSeal> --to 0.50.3`, exited 0. It printed "Weighed up to 0.50.3" for each of the five texts, and neither added file among the files no text records (executed). The phase record says the command printed "Nothing to weigh up to 0.50.3." of each text. Its own kept output, `changes-after.md` in the phase's scratch folder, holds "Weighed up to 0.50.3", which is what `scripts/agenticseal-changes.mjs:322` prints for a text whose release is the one given. The meaning S7 asks for holds, and the phase record's quote is the build's account, which no later step acts on.
