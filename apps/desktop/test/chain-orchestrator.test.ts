@@ -207,17 +207,27 @@ describe("a judgment's prompt", () => {
     expect(givenQuestions(prompt.shown)).toBe(0);
   });
 
-  it("gives the fold before a fix pass its round, the directory, the frame, the round's record with its open findings, the record of decisions where one stands, and the block its answer holds (#55, Scope item 7)", () => {
-    const prompt = foldPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], decisions: true });
+  it("gives the fold before a fix pass its round, the directory, the frame, the round's record with its open findings, each with the kind its `kind:` line gives or that its block gives none, the record of decisions where one stands, which kinds ground on the frame, and the block its answer holds (#55, Scope item 7; S2, S3 and H4 of #700's first work item)", () => {
+    // Finding 4 is closed, so its kind is named nowhere.
+    const findings = [
+      { number: 1, kind: "frame gap" as const },
+      { number: 2, kind: "unforeseen defect" as const },
+      { number: 3, kind: null },
+      { number: 4, kind: "decision changed" as const },
+    ];
+    const prompt = foldPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2, 3], findings, decisions: true });
     expect(prompt.shown.split("\n")).toEqual([
       `The fold after review round 1 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
       "",
       `- The work item's directory: \`${DIRECTORY}\``,
       `- The frame: \`${DIRECTORY}/frame/design.md\`, \`${DIRECTORY}/frame/plan.md\` and \`${DIRECTORY}/frame/questions.md\``,
-      `- The round's record: \`${DIRECTORY}/trail/rounds/round-1.md\`, whose open findings are 1 and 2`,
+      `- The round's record: \`${DIRECTORY}/trail/rounds/round-1.md\`, whose open findings are 1, 2 and 3, each with the kind its \`kind:\` line gives:`,
+      "  - finding 1: `frame gap`",
+      "  - finding 2: `unforeseen defect`",
+      "  - finding 3: its block gives no kind",
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      "Round 1 left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. Your answer holds one `iadd` block, written so:",
+      "Round 1 left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind `handover mismatch`, `decision changed` or `frame gap` grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one `iadd` block, written so:",
       "",
       "```iadd",
       "fold: <yes or no>",
@@ -229,7 +239,10 @@ describe("a judgment's prompt", () => {
       "",
     ]);
     expect(prompt.diff).toBe("");
-    expect(foldPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [3], decisions: false }).shown).not.toContain("decisions.md");
+    const alone = foldPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [3], findings: [], decisions: false }).shown;
+    expect(alone).not.toContain("decisions.md");
+    // A finding the reader gave no kind, or that the findings given do not hold, is named as giving none.
+    expect(alone).toContain("whose open finding is 3, with the kind its `kind:` line gives:\n  - finding 3: its block gives no kind\n\n");
     expect(givenQuestions(prompt.shown)).toBe(0);
     expect(asksFold(prompt.shown)).toBe(true);
   });

@@ -7,6 +7,7 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { roundRecordOf } from "../src/daemon/chain/answers";
+import { FIX_CLASS_SECTION } from "../src/daemon/chain/prompts";
 import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, stoppedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord, withDecision, withQuestion } from "../src/daemon/decision-record-text";
@@ -406,7 +407,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         refusals: [],
       });
       expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "crafter", "orchestrator", "crafter", "proofer", "inspector"]);
-      expect(started[3]?.prompt).toContain(`- The round record: \`${DIRECTORY}/trail/rounds/round-1.md\`\n- Its open findings: 1\n- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
+      expect(started[3]?.prompt).toContain(`- The round record: \`${DIRECTORY}/trail/rounds/round-1.md\`\n- Its open findings: 1\n- For each fix you make, the pass owes, by \`skills/implement/fix-pass.md\` *${FIX_CLASS_SECTION}*,`);
+      expect(started[3]?.prompt).toContain(`fixes a race or leaves a mutant that survives\n- The decisions and the answers to hold to: \`${DECISIONS}\`\n`);
       // The ruling's commit holds the decision and the step, so the second pass read both in a committed record.
       expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(2)).toEqual(["chore: record review round 1", "chore: record the orchestrator's judgment after round 1", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
       expect(commitsAfterMain(a.worktree)[3]).toEqual(JUDGMENT(1));

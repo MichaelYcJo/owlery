@@ -134,6 +134,9 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
 /** The heading of the section of the bundle's `skills/implement/fix-pass.md` that says what a fix pass owes for a finding whose unit recurs, which a fix pass's prompt cites. */
 export const RECURRING_UNIT_SECTION = "A finding whose unit recurs owes the unit's whole class";
 
+/** The heading of the section of the bundle's `skills/implement/fix-pass.md` that holds what a fix pass owes where a fix replaces a mechanism, fixes a race or leaves a mutant that survives, which a fix pass's prompt cites where the round leaves a finding open. */
+export const FIX_CLASS_SECTION = "A fix covers the class, not the coordinate";
+
 /** A fix pass's prompt's line for one open finding whose unit recurs: its number, the unit's earlier findings oldest first, and how many of the unit's findings the records show, with the reference its chain stopped at where one did. */
 function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
   const named = listedWords(earlier.map((name) => `\`${name}\``));
@@ -144,8 +147,11 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
 
 /**
  * A fix pass's prompt: the work item's worktree, the path of the round
- * record, the numbers of its open findings, each open finding whose unit
- * recurs (`recurrences.ts#recurrencesOf`), with the unit's earlier findings
+ * record, the numbers of its open findings, where it has any the section
+ * `FIX_CLASS_SECTION` of the bundle's `skills/implement/fix-pass.md` with
+ * the three lists it has a fix owe, each where the crafter judges that the
+ * fix meets it, so the prompt names the rules and decides nothing, each open
+ * finding whose unit recurs (`recurrences.ts#recurrencesOf`), with the unit's earlier findings
  * oldest first and how many findings the unit holds, under a line that says
  * the pass owes the unit's whole class by the section `RECURRING_UNIT_SECTION`
  * of the bundle's `skills/implement/fix-pass.md`, and no line of them where
@@ -174,6 +180,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     "",
     `- The round record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\``,
     `- Its open findings: ${given.open.length === 0 ? "none" : listed(given.open)}`,
+    ...(given.open.length === 0 ? [] : [`- For each fix you make, the pass owes, by \`skills/implement/fix-pass.md\` *${FIX_CLASS_SECTION}*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives`]),
     ...(recurring.length === 0 ? [] : [`- The open findings whose \`recurs:\` line says they stand in a function or a method an earlier finding of the work item named. For each, the pass owes the unit's whole class, and not the coordinate the finding names, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*:`, ...recurring.map(recurrenceLine)]),
     ...(toFix.length === 0 ? [] : [`- The orchestrator's settlement, decision ${String(given.settled?.id ?? 0)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)]),
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),

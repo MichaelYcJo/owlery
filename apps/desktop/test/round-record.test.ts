@@ -189,7 +189,7 @@ describe("the reader of a round record", () => {
     for (const [index, fixture] of FIXTURES.entries()) expect(compared(readRoundRecord(fixture.text)), fixture.name).toEqual(python[index]);
   });
 
-  it("reads the role bundle's template of a round record, filled in, with no line refused: its target, its one finding with the regression and the recurrence it names and its close, and its one confirmation", () => {
+  it("reads the role bundle's template of a round record, filled in, with no line refused: its target, its one finding with its kind, the regression and the recurrence it names and its close, and its one confirmation", () => {
     const template = readFileSync(TEMPLATE, "utf8");
     const filled = template.replace(/<[^>\n]+>/g, "filled");
     expect(filled).not.toBe(template);
@@ -203,6 +203,7 @@ describe("the reader of a round record", () => {
         heading: "### 1. filled",
         line: 9,
         severity: "must",
+        kind: "unforeseen defect",
         located: ["path"],
         places: [{ path: "path", lines: "12" }],
         regression: { round: 1, finding: 1, line: 16 },
@@ -270,7 +271,7 @@ describe("the reader of a round record", () => {
     ]);
   });
 
-  it("reads a finding that names its kind and the earlier finding whose unit it stands in, as an AgenticSeal 0.45.0 session writes it, with no line refused (#546), and gives it that `recurs:` reference at its line, beside a regression, and a finding with no such line none (Scope item 1 of #543)", () => {
+  it("reads a finding that names its kind and the earlier finding whose unit it stands in, as an AgenticSeal 0.45.0 session writes it, with no line refused (#546), and gives it that `recurs:` reference at its line, beside a regression, and a finding with no such line none (Scope item 1 of #543); and gives it its kind, and a finding whose block holds no `kind:` line none, as a record written before the line reads (S2 of #700's first work item)", () => {
     const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: unforeseen defect", "location: `src/a.ts:12`", "evidence: read `src/a.ts:12`", "recurs: round-1#2"), CLOSE, "### 2. Another", block("severity: should", "location: `a.ts`", "regression: round-1#3", "recurs: round-1#4"), "### 3. A third", FINDING));
     expect(got.refusals).toEqual([]);
     expect(got.findings.map(({ number, severity, located, regression, reopens, close }) => [number, severity, located, regression, reopens, close?.verdict])).toEqual([
@@ -281,6 +282,11 @@ describe("the reader of a round record", () => {
     expect(got.findings.map(({ number, recurs }) => [number, recurs])).toEqual([
       [1, { round: 1, finding: 2, line: 11 }],
       [2, { round: 1, finding: 4, line: 22 }],
+      [3, null],
+    ]);
+    expect(got.findings.map(({ number, kind }) => [number, kind])).toEqual([
+      [1, "unforeseen defect"],
+      [2, null],
       [3, null],
     ]);
   });

@@ -146,6 +146,9 @@ export const ROUND_BLOCK = kind("round", [
 /** The six values of a finding's `kind:` line, as `pr-check/lib/fields.py#FINDING_KINDS` spells them: which of a round's reads found the finding. None holds a character a pattern reads, so each value is its own pattern. */
 const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"] as const;
 
+/** One value of a finding's `kind:` line. */
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
 /**
  * A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. Its
  * `kind:` and `recurs:` may each be left out, since a record written before

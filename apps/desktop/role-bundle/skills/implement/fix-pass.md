@@ -11,7 +11,10 @@ with that unit's earlier findings, and each decision the person reversed,
 and ends with the heavy runs the pass owes, which `agents/crafter.md`
 *Order of work* step 4 states. For each finding it names as recurring, the
 pass owes the unit's whole class, by *A finding whose unit recurs owes the
-unit's whole class* below.
+unit's whole class* below. Where the round record holds an open finding,
+the prompt also names *A fix covers the class, not the coordinate* below,
+which holds each fix the pass makes that replaces a mechanism, fixes a race
+or leaves a mutant that survives.
 Owlery commits the round record after the pass: the
 daemon in a chain it runs, and the chain command in a pane.
 

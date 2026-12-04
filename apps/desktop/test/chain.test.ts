@@ -29,7 +29,7 @@ import type { SmallChange } from "../src/daemon/small-change";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import { closeBlock, closedRecord, round, roundRecord } from "./chain-roles";
 import { recurrencesOf } from "../src/daemon/chain/recurrences";
-import { fixPassPrompt, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
+import { FIX_CLASS_SECTION, fixPassPrompt, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
 import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
@@ -718,8 +718,10 @@ describe("the units a fix pass's open findings recur in (#543)", () => {
   it("has the fix pass's prompt name each such finding, its unit's earlier findings oldest first, how many findings the unit holds, that the pass owes the unit's whole class and the section of fix-pass.md that says how, below the open findings (S1, H2)", () => {
     const recurring = recurrencesOf([ROUND_1, record(2, [3], { 3: "recurs: round-1#4" }), record(3, [1, 2, 5], { 1: "recurs: round-2#3", 5: "recurs: round-1#9" })], 3, [1, 2, 5]);
     const lines = fixPassPrompt({ ...DIRECTORY_GIVEN, round: 3, open: [1, 2, 5], recurring }).shown.split("\n");
-    expect(lines.slice(3, 7)).toEqual([
+    // The line of the section that holds each fix to its class stands between the open findings and the recurring ones (S5 of #700's first work item).
+    expect(lines.slice(3, 8)).toEqual([
       "- Its open findings: 1, 2 and 5",
+      `- For each fix you make, the pass owes, by \`skills/implement/fix-pass.md\` *${FIX_CLASS_SECTION}*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives`,
       `- The open findings whose \`recurs:\` line says they stand in a function or a method an earlier finding of the work item named. For each, the pass owes the unit's whole class, and not the coordinate the finding names, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*:`,
       "  - finding 1: the unit's earlier findings are `round-1#4` and `round-2#3`, so the unit holds 3 findings",
       "  - finding 5: the unit's earlier findings the records hold: none. Its chain stops at `round-1#9`, which no earlier record holds, so the records show 1 of the unit's findings",

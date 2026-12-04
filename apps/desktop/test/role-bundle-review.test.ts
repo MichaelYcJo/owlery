@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { FIX_CLASS_SECTION } from "../src/daemon/chain/prompts";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { FINDING_BLOCK } from "../src/daemon/record-blocks";
 import { ownPath } from "./own-repository";
@@ -222,10 +223,12 @@ describe("the role bundle", () => {
     for (const gone of ["**Every round reads the work item's records that state the present, whole, against its target.**", "Every other sentence the target contradicts is a finding located in the file that holds it."]) expect(proofer, gone).not.toContain(gone);
   });
 
-  it("holds the fix pass to the fix's class: its document's section of three rules under the heading the prompt cites, each opened by its bold lead, beside the section on a recurring unit; and the review skill asks a paste-ready fix that replaces a mechanism to name what the replaced code handles, and a verifying round to confirm a close only where the fix covered its class (S4 of #700's first work item, #542's Done when, lines 1 to 3)", () => {
+  it("holds the fix pass to the fix's class: its document's section of three rules under the heading the prompt cites, which its opening says the prompt names, each opened by its bold lead, beside the section on a recurring unit; and the review skill asks a paste-ready fix that replaces a mechanism to name what the replaced code handles, and a verifying round to confirm a close only where the fix covered its class (S4 of #700's first work item, #542's Done when, lines 1 to 3)", () => {
     const fixPass = read("skills/implement/fix-pass.md");
-    expect(fixPass.split("\n")).toContain("## A fix covers the class, not the coordinate");
+    // The heading the fix pass's prompt cites stands in the file, and the file's opening says the prompt names it (S5 of #700's first work item).
+    expect(fixPass.split("\n")).toContain(`## ${FIX_CLASS_SECTION}`);
     expect(fixPass.split("\n")).toContain("## A finding whose unit recurs owes the unit's whole class");
+    expect(fixPass.slice(0, fixPass.indexOf("\n## ")).replace(/\s+/gu, " ")).toContain(`Where the round record holds an open finding, the prompt also names *${FIX_CLASS_SECTION}* below, which holds each fix the pass makes that replaces a mechanism, fixes a race or leaves a mutant that survives.`);
     // The three paragraphs of the section, each opened by its bold lead, in the section and in this order.
     const section = fixPass.slice(fixPass.indexOf("## A fix covers the class, not the coordinate\n"), fixPass.indexOf("\n## ", fixPass.indexOf("## A fix covers the class, not the coordinate\n") + 1));
     const leads = section.split(/\n\s*\n/u).map((paragraph) => /^\*\*([^*]+)\*\*/u.exec(paragraph.replace(/\s+/gu, " ").trim())?.[1]).filter((lead) => lead !== undefined);
