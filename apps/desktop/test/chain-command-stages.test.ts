@@ -98,6 +98,19 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(commitsAfterMain(on.repo).filter(({ subject }) => subject === "chore: record the broad gate's run")).toHaveLength(1);
   });
 
+  it("hands a stage on the nearest end of the person's range from `stage-ranges.json` of the run folder where its model in force stands outside it, with the rung `range`, and on the person's default again once the file holds no range (scenario 2 of #699)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeFileSync(join(on.runDir, STAGE_MODELS_FILE), JSON.stringify({ "fix-pass": "haiku" }));
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({ round: { highest: "sonnet" }, "fix-pass": { lowest: "sonnet", highest: "opus" } }));
+    await on.said(["start"]);
+    const first = await on.said(["owed"]);
+    expect(first).toMatchObject({ step: "round", round: 1, agent: "owlery:proofer", model: "sonnet", from: "range" });
+    await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "range" });
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), "[]");
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "haiku", from: "person" });
+  });
+
   it("names in a stage's prompt the worktree it is run in, by the top git gives, whatever folder the pane stands in: run below the top of a linked worktree while `PWD` and `OLDPWD` name the repository's other worktree, the round's prompt opens with the linked worktree's top and names no path of the other", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     // The pane stands in the repository's first worktree, and its session made a linked one for the branch.
