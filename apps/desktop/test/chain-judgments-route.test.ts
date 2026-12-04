@@ -192,7 +192,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     it("asks the judgment for the models, and keeps each recommendation in the judged block with a question of a model after the route question in its one commit, for a work item made from an issue whose record holds no batch; a framer's work item keeps the line for its frame's batch, and the judgment of a work item that names no issue writes none (scenarios 12 and 15)", async () => {
       const { repo, place, read } = fromIssue();
       const base = { named: "main", commit: null, reads: "main", branch: null };
-      expect((await routeStage(place, await read(), base, null, IN_FORCE)).shown).toContain("\n- `round`, the proofer's: `opus`, the workflow's; it has no range, so the batch asks your choice\n");
+      const listed = await routeStage(place, await read(), base, null, IN_FORCE);
+      expect(listed.shown).toContain("\n- `round`, the proofer's: `opus`, the workflow's; it has no range, so the batch asks your choice\n");
+      // The stages the prompt listed travel with it to the reading of the answer, and a prompt that lists none gives none (#699, scenario 14).
+      expect(listed.open).toEqual(IN_FORCE.open);
       expect(await recordRouteJudgment(place, await read(), RECOMMENDED, NOW)).toBe(true);
       expect(git(repo, "show", `HEAD:${ROUTING}`)).toContain(`\nrecommends: round sonnet: ${RECOMMENDED.models[0]?.grounds ?? ""}\n`);
       const record = readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
@@ -202,7 +205,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
         { id: 2, asks: 'Which model does "Review rounds" run on?', grounds: RECOMMENDED.models[0]?.grounds, sets: "model round", labels: ["Fable", "Opus", "Sonnet", "Haiku"], default: "Sonnet" },
       ]);
       // Once the batch stands, the prompt lists no model.
-      expect((await routeStage(place, await read(), base, null, IN_FORCE)).shown).not.toContain("recommend:");
+      const unlisted = await routeStage(place, await read(), base, null, IN_FORCE);
+      expect([unlisted.shown.includes("recommend:"), unlisted.open]).toEqual([false, null]);
 
       const framed = fromIssue("framer");
       await recordRouteJudgment(framed.place, await framed.read(), RECOMMENDED, NOW);
