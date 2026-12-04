@@ -3,13 +3,9 @@ name: implement
 description: |
   Spec-driven implementation methodology: document layout (docs/ + agentory/), policy-first
   judgment, the test-first cadence, and review incorporation.
-  Use when: implementing a feature, starting a ticket — including deciding how to
+  Use when: implementing a feature, starting a ticket or deciding how to
   start one, incorporating review feedback, or when a repo needs its document
   layout bootstrapped.
-  NOT for: reviewing someone else's code (use `code-review`), or explaining how
-  something already works. The line is whether the question names a work item to
-  be built: "how should I approach TICKET-4" is this skill, "how does the review
-  chain work" is not.
 ---
 
 # implement, spec-driven implementation
@@ -18,11 +14,12 @@ Methodology for implementing against a written design, leaving a case behind
 each rule, and closing the loop with review. Opened by the `crafter` agent at
 its first step; usable directly.
 
-**`skills/agent-contract/SKILL.md` binds this session too, and only if you
-load it.** A session driving the work directly reads this skill and never
-`agents/*.md`, so the contract every agent it spawns receives at startup
-reaches it by being opened rather than by arriving — `user-invocable: false`
-permits the load and does not oblige it.
+**`skills/agent-contract/SKILL.md` binds a session that drives the work
+directly too, and reaches it only where that session loads it.** Such a
+session reads this skill and never `agents/*.md`, so the contract every
+agent it spawns receives at startup reaches it by being opened rather than
+by arriving, and `user-invocable: false` permits the load and does not
+oblige it.
 
 ## The language the records are written in
 
@@ -110,7 +107,7 @@ context*, so each coordinate and present-tense statement of the tree there
 is a claim about that commit, which the build was bound to move and HEAD
 does not contradict. A sentence there that says what the work does or
 concludes is no claim about that commit: a fold rewrites it with the fact
-it states, and a reader holds it against HEAD.
+of the decision it takes in, and a reader holds it against HEAD.
 
 **Judgment precedence is policy > SDD > code where policy exists, and
 SDD > code where it does not.** Most repositories are the second kind. Do not
@@ -189,10 +186,10 @@ the repository's absolute path written out after `git -C`, in a command of
 its own. Where a `cd` comes first, join it to the commit with `&&` and
 nothing else. A file edit is contract rule 9's.
 
-Your shell starts in the session's directory at every call, so a command
-reaches your worktree through a `cd`, and whatever follows a `;` or a new
-line after that `cd` also runs where a failed `cd` leaves the shell: the
-session's own directory. A commit written with its path out lands where it
+The shell of the party that commits starts in the session's directory at
+every call, so a command reaches that party's worktree through a `cd`, and
+whatever follows a `;` or a new line after that `cd` also runs where a
+failed `cd` leaves the shell: the session's own directory. A commit written with its path out lands where it
 says whichever way the `cd` went, and a person reading the transcript can
 see where that is.
 
@@ -205,12 +202,12 @@ the party that commits runs them. The project's own package
 manager wins; where it names none, Python runs through `uv` and Node.js
 through `pnpm`.
 
-**An edit must be able to fail.** Prefer the `Edit` tool: a pattern that does
-not match is an error you see immediately. When the environment routes edits
-through the shell instead — `sed -i`, a heredoc, a short script — a
-substitution whose pattern misses does nothing, says nothing, and exits zero.
-The miss surfaces at the next check, and the cost is another edit and another
-run of whatever you had already run.
+**An edit must be able to fail.** The party that edits prefers the `Edit`
+tool: a pattern that does not match is an error that party sees at once.
+When the environment routes edits through the shell instead — `sed -i`, a
+heredoc, a short script — a substitution whose pattern misses does nothing,
+says nothing, and exits zero. The miss surfaces at the next check, and the
+cost is another edit and another run of whatever had already been run.
 
 So assert the landing. Every shell substitution states what it expected to
 match and fails loudly when it did not:
@@ -264,11 +261,11 @@ without a registry — take it from `date +%s` when creating the directory.
 | File | Starts from | Written by | Holds | When |
 |---|---|---|---|---|
 | `routing.md` | no template: Owlery writes it | the session that spawns the work, from the batch it asked — never a subagent, which has no way to put the question to anybody | the routing answer | before the first edit, and so before a framer is spawned |
-| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the rule changes the settle writes into the policy root (`## Rule changes`), and the framer's mark at its foot, with a `Reframed … after round <N>.` line under it for each time the review chain sent the work item back | before implementing |
-| `frame/plan.md` | `templates/records/sdd-plan.md` | the framer; the orchestrator adds the rows of `## Judgments of the run` | HOW — phases as vertical slices, alternatives with failure scenarios; this is the Design Gate's artifact, approved by the spawn that builds it. Its last section holds the orchestrator's judgments of the run, each with its grounds and the document it stands on, which the settle reads | before implementing (gated work); a judgment's row when it is made |
+| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the handovers of *Data & interfaces*, each numbered `H<n>`, the rule changes the settle writes into the policy root (`## Rule changes`), what the work removes (`## Removes`), and the framer's mark at its foot, with a `Reframed … after round <N>.` line under it for each time the review chain sent the work item back | before implementing |
+| `frame/plan.md` | `templates/records/sdd-plan.md` | the framer | HOW — the decisions, each a `chosen` row beside the alternatives dropped with their failure scenarios, the choices left to the build, each a `left to the build` row, and the phases as vertical slices, each with the handovers it stands on; this is the Design Gate's artifact, approved by the spawn that builds it. A judgment of the orchestrator stands in no section of it: in a chain the daemon runs, the daemon writes it from the orchestrator agent's answer as a block of the work item's `decisions.md`; in a pane, the chain command writes the route the same way, and the pane's session judges the convergence and a stage's questions itself, tells the person, and under `Automation` `yes` writes a question's default as a row of `frame/questions.md` | before implementing (gated work) |
 | `frame/questions.md` | `templates/records/sdd-questions.md` | the framer opens the rows; each row's `Who can answer` cell names who closes it | decisions only a human can make — extracted so nothing ships on a silent assumption | with the frame, then as they arise |
 | `gaps.md` | `templates/records/sdd-gaps.md` | the builder | the closing memo — what went out unproved and who answers it, and what was within reach and not taken (below) | written from its template when the first phase closes; every later phase and fix pass adds to it |
-| `trail/phases/phase-N.md` | `templates/records/sdd-phase.md` | the builder | what building this phase found, each departure from the frame among it — never what the work removes, which the frame's `## Removes` names once, and never the commit or what the phase was asked, which `plan.md`'s Status and Delivers cells own | written when the phase closes |
+| `trail/phases/phase-N.md` | `templates/records/sdd-phase.md` | the builder | what building this phase found, each departure from the frame and each gap of the frame it filled among it — never what the work removes, which the frame's `## Removes` names once, and never the commit or what the phase was asked, which `plan.md`'s Status and Delivers cells own | written when the phase closes |
 | `pr.md` | no template | nobody: Owlery writes no `pr.md`, and composes the pull request's body from the records the head commit holds, its inspection section first | nothing a work item owes; a `pr.md` a person commits is a record Owlery copies into no body | never, by Owlery |
 
 The `Starts from` column is not decoration. A template that no shipped
@@ -290,8 +287,10 @@ records it: the phase's Status cell is the trace that the build happened.
 what building the phase taught that `plan.md`'s cells do not.** That is a
 decision settled while writing the code, a constraint found only by trying,
 each `seen red` and mutation claim, every departure from the frame, a
-removal the frame's `## Removes` did not name among them, and anything the
-next phase needs. What the phase was asked is the plan's Delivers cell, and
+removal the frame's `## Removes` did not name among them, each gap of the
+frame the build filled, with what it took and who reads the result, each
+choice it took from a `left to the build` row that names a reader, and
+anything the next phase needs. What the phase was asked is the plan's Delivers cell, and
 a scope a spawn gives beyond it is a decision the framer folds into the
 plan before the spawn, so the record copies neither. A discovery reaches
 the next phase only through that section or through the orchestrator
@@ -321,8 +320,8 @@ work item whose mark names anyone else.
 
 `agentory/threads/<work-item>/gaps.md` is not a summary of the work. `git diff --stat`
 already holds the file list and the diff holds the detail; re-deriving them at
-the end costs a re-read of your own change and lands further from the truth
-than the command would.
+the end costs the party that writes the memo a re-read of its own change and
+lands further from the truth than the command would.
 
 Two things go in it, and after the session closes neither is anywhere else.
 The first phase writes it from its template when it closes, and every later
@@ -330,11 +329,14 @@ phase and fix pass adds to it. Write each row **when it happens** — a call
 made at minute ten is invisible by minute ninety, and reconstruction is the
 expensive way to get a worse answer.
 
-1. What was not verified — with **who has to answer it**, at the moment you
-   decide not to run something (`## Not verified`).
+1. What was not verified — with **who has to answer it**, written at the
+   moment the party decides not to run something (`## Not verified`).
 2. What was within reach and deliberately not taken, with its grounds, in
    prose, because those are decisions rather than pending claims
-   (`## Not done`).
+   (`## Not done`). A fix pass that appends no close block also writes
+   here what a close block would have carried, as `agents/crafter.md`
+   *Before you hand back, your range and the work item's records are read
+   whole against HEAD* states.
 
 Where a work item has no `plan.md`, `## Scope confirmation` holds the one
 line that replaces it. Why the work exists is the
@@ -373,8 +375,8 @@ No check judges whether the second cell of a closed row says what closed
 the item. Leaving the original answerer in place beside the word is how a
 closing goes out unproven, and only a reader catches it.
 
-Never record something as passing that you did not run. Findings from reading
-and findings from execution are labeled separately.
+Nothing is recorded as passing that was not run. Findings from reading and
+findings from execution are labeled separately.
 
 ### 5. Incorporate review — read the round records first
 

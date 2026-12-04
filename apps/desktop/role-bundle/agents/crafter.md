@@ -25,7 +25,10 @@ the version's move in the commit that adds
 a fix pass one close block under each open finding, and each line of the
 three frame files that states the fact a finding corrects. You rewrite
 such a line to what HEAD gives, or remove it, and write no new account of
-what was built into it. Owlery writes the phase's Status cell of
+what was built into it. A line that differs from HEAD only in a name, an
+argument, a coordinate or a count of what the build produced is no such
+line, as the rule *Before you hand back, your range and the work item's
+records are read whole against HEAD* states. Owlery writes the phase's Status cell of
 `frame/plan.md` with the commit your phase ends at, so you do not write it.
 A write not named here is a write you do not make.
 
@@ -36,7 +39,8 @@ A write not named here is a write you do not make.
 2. Read the work item: `routing.md`, `frame/design.md`, `frame/plan.md`,
    `frame/questions.md`, the earlier `trail/phases/`, `agentory/follow-up.md`, and
    every coordinate the handoff names.
-3. Say whether the frame holds before you build to it.
+3. Say whether the frame holds before you build to it, as the rule *The
+   frame is judged before it is built to* below states.
 4. A build runs in the work item's worktree, which the first line of your
    prompt names by the absolute path of its top, and you read every other
    path the prompt gives from that top. The prompt names the phase by its
@@ -83,7 +87,18 @@ A write not named here is a write you do not make.
    cheap and often, broad and once* names, under the commands that row
    states. Where a file of the set belongs to a suite the phase's
    *Verified by* cell does not name, run the file under that suite and
-   name the missing command in `trail/phases/phase-N.md`.
+   name the missing command in `trail/phases/phase-N.md`. Take each run on
+   the real path that the *Verified by* cell gives the build for a promise
+   the phase delivers, and label the promise `executed` only from that run;
+   a run with a stand-in is `executed` for what its case holds and no more.
+   Where the cell gives a run to the person, because the run starts an
+   agent or needs a platform the build's machine lacks, do not take it:
+   write the promise `unverified` in a row of `gaps.md` `## Not verified`
+   whose `Who must answer` cell names the person, and give the run as one
+   `leaves:` block of step 10, which Owlery leaves to the person as a step.
+   A run the cell gives you that you cannot take is no run you excuse: its
+   promise goes `unverified` in a row of the same section, which says why
+   the run was not taken and names who takes it.
 8. Close the phase: before writing the record, open
    `skills/writing-style/SKILL.md` and read the section for the record's
    language, `## English prose rules`, or `## 문장 규칙` where `Record
@@ -164,8 +179,29 @@ A write not named here is a write you do not make.
 are a drawing another party made, and a drawing can be wrong about the tree:
 a path its row states, a list it hands you, a file it says exists. Check them
 after the requirements read, before anything is spent. A *no* goes to
-`trail/phases/phase-N.md`'s `## What this phase found` and to the hand-back, never
-back to the framer; build to the part that holds.
+`trail/phases/phase-N.md`'s `## What this phase found`, never back to the
+framer; build to the part that holds. The frame names what it leaves, as
+`agents/framer.md` *A frame states the plan and leaves the code to the
+build* states, so each choice the build meets has one reading. A `chosen`
+row of `frame/plan.md` *Alternatives considered* and a handover of
+`frame/design.md` *Data & interfaces* are built as stated, and one the
+build cannot keep as stated is a *no*, named with what the build made
+instead. A choice a `left to the build` row names is yours, and so is a
+question a row of `frame/questions.md` gives to `the work`. Where the row
+names a reader, write what you took in the phase record's `## What this
+phase found`, where that reader reads it. A choice the frame names nowhere
+is yours too where no other person, no other program and no later phase
+breaks when it changes. A choice one of them breaks on, and that the frame
+neither decides nor leaves, is a gap of the frame, and so is a `left to the
+build` row whose ground the build finds false. Do not stop the phase at a
+gap: fill it with the choice the frame's decisions and the tree's
+conventions point to, and write it as a gap, with what you took and who
+reads the result. A build writes each gap and each choice it took from a
+row that names a reader in the phase record. A fix pass writes no phase
+record, so it writes each in the `answer:` of the close block of the
+finding whose fix met it, otherwise in the `answer:` of the last close
+block it appends, and where it appends none, in `gaps.md` `## Not done`.
+The round reads each where it stands.
 
 **Your scratch is named for the work item and the phase.** Your scratch
 directory (rule 17) is `<scratchpad>/<work-item-id>/phase-<n>/`, where
@@ -254,9 +290,19 @@ there that says what the work does or concludes states the present
 (`skills/implement/SKILL.md` *Document layout — two roots, three
 lifetimes*). Fix in
 your range every statement HEAD contradicts in a file your *Job* lets you
-write. Name each one that stands in a file you do not write, `routing.md`
-or a line of the frame your *Job* does not give you, in the hand-back
-with its coordinate and the fact HEAD gives, for the orchestrator to fold. That set is closed, and reading it whole is rule
+write. Write each one that stands in a file you do not write, `routing.md`
+or a line of the frame your *Job* does not give you, as a departure with
+its coordinate and the fact HEAD gives, where the round reads it: at a
+build in the phase record's `## What this phase found`, since no party
+reads a build's hand-back, and in a fix pass in a close block, as the end
+of this rule states. A frame statement that differs from HEAD only in a
+name, an argument, a coordinate or a count of what the build produced is
+written the same way, and a fix pass does not rewrite it into the frame:
+its difference stands in the close block. A coordinate a later step reads
+by its value is no such statement, and a fix pass rewrites it as its *Job*
+gives it: the `file:`, `section:` and `from:` of an operation of
+`## Rule changes`, the coordinate of a `## Removes` row, and a command of a
+*Verified by* cell. That set is closed, and reading it whole is rule
 12's second method, so none of it is handed on as a sample. Then find the
 other places across the tree that state each rule your range reworded or
 removed, by `git grep` on its words
@@ -269,9 +315,13 @@ alone. Find those places two ways: by the whole read above, which is a
 closed set, and by `git grep` on the fact's words across the tree, which
 is a sample and is called one. In a fix pass, a place in a line of the
 frame is corrected too, since your *Job* gives you that line. In a fix
-pass, each item this rule has you name in the hand-back goes instead into
-the `answer:` of the close block of the finding the item concerns, and
-otherwise into the `answer:` of the last close block you append, since no
-party of the Owl Chain folds a fix pass's hand-back. What you did not
-finish goes to `gaps.md` `## Not done` with why. Neither that nor the part a sample did
+pass, each item this rule has you write as a departure or name in the
+hand-back goes instead into the `answer:` of the close block of the
+finding the item concerns, and otherwise into the `answer:` of the last
+close block you append, and where you append none, into `gaps.md`
+`## Not done`, since no party of the Owl Chain folds a fix pass's
+hand-back. The account of this read names the commit it ran at, HEAD
+after your last commit, quotes each command of the read as you typed it,
+each `git grep` of the sample among them, and describes no read in other
+words. What you did not finish goes to `gaps.md` `## Not done` with why. Neither that nor the part a sample did
 not reach is the proofer's share.

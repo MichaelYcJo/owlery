@@ -33,11 +33,3 @@ The tree as read at `<commit>`.
 ## Operational impact
 
 <migrations, new environment variables, new dependencies and compatibility breaks a deployer must not miss; where this pull request carries the release's version move, that it does, the phase whose commit adding `changelog.md` carries it, and the file or the command that phase reads the version from, with a version number stated only of a named moment, as contract rule 19 states>
-
-## Judgments of the run
-
-<the orchestrator's row for each judgment it makes in the run: a round spawned past the default or the run ended, a regression's route, a leftover's home, a decision folded into the frame, why the pull request title takes its prefix, which `pr.md` quotes; the grounds in one or two sentences, and the document judged against as its backticked path and italic heading>
-
-| Date | Judgment | Grounds | Judged against |
-|---|---|---|---|
-| | | | |

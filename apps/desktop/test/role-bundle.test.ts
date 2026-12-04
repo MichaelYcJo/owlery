@@ -247,6 +247,46 @@ describe("the role bundle", () => {
     expect(section).not.toContain("range file");
   });
 
+  it("has the crafter read the frame one way and write what it took where the round reads it: a chosen row and a handover built as stated, one it cannot keep named with what the build made instead; a choice from a row left to the build that names a reader, and a gap it filled, in the phase record at a build, in a close block's answer at a fix pass, or in gaps.md's Not done where the pass appends none; each run on the real path the Verified by cell gives the build taken, and a run the cell gives the person written as a gaps row naming the person beside one leaves block; a frame statement HEAD contradicts written as a departure and not handed back, and a name, an argument, a coordinate or a count left as it stands in the frame but for a coordinate a later step reads by its value; and the account of the read naming its commit and quoting its commands (H6, scenarios S5, S6 and S7)", () => {
+    const flat = read("agents/crafter.md").replace(/\s+/gu, " ");
+    const opening = "**The frame is judged before it is built to.**";
+    expect(flat).toContain(opening);
+    const rule = flat.slice(flat.indexOf(opening));
+    // The paragraph ends where the next rule's bold opening sentence starts.
+    const paragraph = rule.slice(0, rule.indexOf(" **", opening.length));
+    for (const said of [
+      // S5: a decision the frame fixes is built as stated.
+      "A `chosen` row of `frame/plan.md` *Alternatives considered* and a handover of `frame/design.md` *Data & interfaces* are built as stated, and one the build cannot keep as stated is a *no*, named with what the build made instead.",
+      // S5: a choice the frame leaves, and where a choice whose row names a reader is written.
+      "A choice a `left to the build` row names is yours, and so is a question a row of `frame/questions.md` gives to `the work`. Where the row names a reader, write what you took in the phase record's `## What this phase found`, where that reader reads it.",
+      // S5: the frame's silence has one reading.
+      "A choice the frame names nowhere is yours too where no other person, no other program and no later phase breaks when it changes.",
+      "Do not stop the phase at a gap: fill it with the choice the frame's decisions and the tree's conventions point to, and write it as a gap, with what you took and who reads the result.",
+      "A build writes each gap and each choice it took from a row that names a reader in the phase record.",
+      "A fix pass writes no phase record, so it writes each in the `answer:` of the close block of the finding whose fix met it, otherwise in the `answer:` of the last close block it appends, and where it appends none, in `gaps.md` `## Not done`.",
+    ])
+      expect(paragraph, said).toContain(said);
+    for (const said of [
+      "3. Say whether the frame holds before you build to it, as the rule *The frame is judged before it is built to* below states.",
+      // S6: each run on the real path the cell gives the build, and the run the cell gives the person.
+      "Take each run on the real path that the *Verified by* cell gives the build for a promise the phase delivers, and label the promise `executed` only from that run; a run with a stand-in is `executed` for what its case holds and no more.",
+      "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Who must answer` cell names the person, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
+      "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section, which says why the run was not taken and names who takes it.",
+      // A departure goes where the round reads it, since no party reads a build's hand-back.
+      "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it: at a build in the phase record's `## What this phase found`, since no party reads a build's hand-back, and in a fix pass in a close block, as the end of this rule states.",
+      // S7: a name is not rewritten into the frame.
+      "A frame statement that differs from HEAD only in a name, an argument, a coordinate or a count of what the build produced is written the same way, and a fix pass does not rewrite it into the frame: its difference stands in the close block.",
+      "A coordinate a later step reads by its value is no such statement, and a fix pass rewrites it as its *Job* gives it: the `file:`, `section:` and `from:` of an operation of `## Rule changes`, the coordinate of a `## Removes` row, and a command of a *Verified by* cell.",
+      "A line that differs from HEAD only in a name, an argument, a coordinate or a count of what the build produced is no such line, as the rule *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
+      "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you append, and where you append none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back.",
+      "The account of this read names the commit it ran at, HEAD after your last commit, quotes each command of the read as you typed it, each `git grep` of the sample among them, and describes no read in other words.",
+    ])
+      expect(flat, said).toContain(said);
+    for (const gone of ["and to the hand-back, never back to the framer", "in the hand-back with its coordinate and the fact HEAD gives, for the orchestrator to fold"]) expect(flat, gone).not.toContain(gone);
+    // The template names what a fix pass that appends no close block writes there.
+    expect(read("templates/records/sdd-gaps.md")).toContain('<what was within reach and deliberately not taken, with its grounds; for a fix pass that appends no close block, also the account of its read and each gap of the frame it filled; or "nothing">');
+  });
+
   it("cites in every text only what the bundle holds: each path under its four folders names a file or a folder it holds, a placeholder or a `*` matches one, a cited section stands in its file as a heading or a paragraph's bold lead, and no text names a script, a command of AgenticSeal's CLI, a skill it lacks or a `check:` line; the notice names only the files it lists of those it does not hold; and a path of the repository a role works in, an example coordinate or a bare folder outside the four is not read (scenarios A to M of #489)", () => {
     const files = filesOf(BUNDLE);
     const folders = new Set(files.flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => `${parts.slice(0, at + 1).join("/")}/`)));
@@ -520,16 +560,16 @@ describe("the role bundle", () => {
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
       ["skills/implement/fix-pass.md", "**Then whoever makes the pass makes the reading `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for: the crafter, and a pane's session that makes the pass itself and records it with `--by the session`.**"],
       ["skills/implement/fix-pass.md", "Where a pane's session makes the pass, that rule's *Job* stands for the work item: a pane's session built the work and wrote the work item's records, so it corrects every statement HEAD contradicts in its range and in each file of the work item's directory that the rule names."],
-      ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, and otherwise in the `answer:` of the last close block it appends."],
+      ["skills/implement/fix-pass.md", "That rule's hand-back stands for the close blocks: each item the rule has the crafter write as a departure or name in its hand-back, a pane's session names in the `answer:` of the close block of the finding the item concerns, otherwise in the `answer:` of the last close block it appends, and where it appends none, in `gaps.md` `## Not done`."],
       // A fact a finding corrects is corrected wherever it is stated, and the close block says how the places were found.
       ["agents/crafter.md", "In a fix pass, a finding that corrects a fact, a statement of which things hold something, is corrected at every place that states that fact, and not at its `location:` lines alone."],
       ["agents/crafter.md", "Find those places two ways: by the whole read above, which is a closed set, and by `git grep` on the fact's words across the tree, which is a sample and is called one."],
       // A crafter's fix pass corrects the frame's lines that state the fact, and puts in the close blocks what a hand-back would name, since nobody on the Owl Chain folds a fix pass's hand-back (round-1#2).
       ["agents/crafter.md", "and in a fix pass one close block under each open finding, and each line of the three frame files that states the fact a finding corrects."],
       ["agents/crafter.md", "You rewrite such a line to what HEAD gives, or remove it, and write no new account of what was built into it."],
-      ["agents/crafter.md", "Name each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, in the hand-back with its coordinate and the fact HEAD gives, for the orchestrator to fold."],
+      ["agents/crafter.md", "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it:"],
       ["agents/crafter.md", "In a fix pass, a place in a line of the frame is corrected too, since your *Job* gives you that line."],
-      ["agents/crafter.md", "In a fix pass, each item this rule has you name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you append, since no party of the Owl Chain folds a fix pass's hand-back."],
+      ["agents/crafter.md", "In a fix pass, each item this rule has you write as a departure or name in the hand-back goes instead into the `answer:` of the close block of the finding the item concerns, and otherwise into the `answer:` of the last close block you append, and where you append none, into `gaps.md` `## Not done`, since no party of the Owl Chain folds a fix pass's hand-back."],
       ["skills/implement/fix-pass.md", "Where the finding corrects a fact, the `answer:` also names the search the pass ran for the other places that state the fact, and each place beyond the finding's `location:` lines that the pass corrected, or says that the search found none."],
       ["skills/implement/fix-pass.md", "The search is the `git grep` that `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* asks for, run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact, and the `answer:` calls it a sample."],
     ] as const)

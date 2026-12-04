@@ -44,12 +44,13 @@ another program or a person. What another program or a person stands on is
 stated, as a result, a handover or a decision, and no row leaves it. The
 record is the phase record of the phase that takes the choice,
 `trail/phases/phase-N.md` under `## What this phase found`; a fix pass
-writes no phase record, and `agents/crafter.md` says where the crafter
-writes what a fix pass took. A row with the second ground is called a
+writes no phase record, and `agents/crafter.md` *The frame is judged
+before it is built to* says where the crafter writes what a fix pass took. A row with the second ground is called a
 `left to the build` row that names a reader. What the table's second
 column names is left to every build, and a frame names none of it. The
 frame names what it leaves so that its silence has one reading, and
-`agents/crafter.md` says how the crafter reads a silence. Every rule below,
+`agents/crafter.md` *The frame is judged before it is built to* says how
+the crafter reads a silence. Every rule below,
 and each step of `skills/implement/framing.md` *Order of work*, is written
 to this question.
 

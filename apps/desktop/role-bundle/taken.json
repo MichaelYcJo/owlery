@@ -1,6 +1,6 @@
 {
   "taken": {
-    "agents/crafter.md": { "from": ["agents/crafter.md"], "release": "0.38.4" },
+    "agents/crafter.md": { "from": ["agents/crafter.md", "skills/implement/SKILL.md"], "release": "0.50.3" },
     "agents/framer.md": { "from": ["agents/framer.md", "skills/implement/fold-and-reframe.md"], "release": "0.50.3" },
     "agents/inspector.md": { "from": ["agents/sealer.md"], "release": "0.38.4" },
     "agents/proofer.md": { "from": ["agents/proofer.md", "skills/code-review/merge-round.md", "skills/code-review/file-length.md"], "release": "0.50.3" },
@@ -10,13 +10,13 @@
     "skills/agent-contract/SKILL.md": { "from": ["skills/agent-contract/SKILL.md"], "release": "0.38.4" },
     "skills/code-review/SKILL.md": { "from": ["skills/code-review/SKILL.md"], "release": "0.50.3" },
     "skills/core/SKILL.md": { "from": ["skills/core/SKILL.md"], "release": "0.38.4" },
-    "skills/implement/SKILL.md": { "from": ["skills/implement/SKILL.md"], "release": "0.38.4" },
+    "skills/implement/SKILL.md": { "from": ["skills/implement/SKILL.md"], "release": "0.50.3" },
     "skills/implement/fix-pass.md": { "from": ["skills/implement/fix-pass.md"], "release": "0.50.3" },
     "skills/implement/framing.md": { "from": ["skills/implement/framing.md"], "release": "0.50.3" },
     "skills/verify/SKILL.md": { "from": ["skills/verify/SKILL.md"], "release": "0.38.4" },
     "skills/writing-style/SKILL.md": { "from": ["skills/writing-style/SKILL.md"], "release": "0.38.4" },
     "templates/records/sdd-design.md": { "from": ["templates/records/sdd-design.md"], "release": "0.50.3" },
-    "templates/records/sdd-gaps.md": { "from": ["templates/records/sdd-gaps.md"], "release": "0.38.4" },
+    "templates/records/sdd-gaps.md": { "from": ["templates/records/sdd-gaps.md"], "release": "0.50.3" },
     "templates/records/sdd-inspection.md": { "from": ["templates/records/sdd-guarantee.md"], "release": "0.38.4" },
     "templates/records/sdd-phase.md": { "from": ["templates/records/sdd-phase.md"], "release": "0.50.3" },
     "templates/records/sdd-plan.md": { "from": ["templates/records/sdd-plan.md"], "release": "0.50.3" },

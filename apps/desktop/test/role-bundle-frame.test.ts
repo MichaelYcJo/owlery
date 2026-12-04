@@ -31,6 +31,9 @@ describe("the role bundle", () => {
     ])
       expect(flat, said).toContain(said);
     expect(flat).not.toContain("No `framer`");
+    // The notice calls the framer's definition no more Owlery's own, since `taken.json` records it as taken (Scope item 16).
+    expect(flat).toContain("The framer's definition says what the framer does in a role session of the daemon, the one launch that starts it:");
+    expect(flat).not.toContain("Owlery's own as well");
     for (const file of ["templates/records/sdd-design.md", "templates/records/sdd-plan.md", "templates/records/sdd-questions.md", "docs/forms/the-rule-changes.md", "agents/framer.md"]) expect(existsSync(join(BUNDLE, file)), file).toBe(true);
   });
 
@@ -110,7 +113,7 @@ describe("the role bundle", () => {
     for (const heading of ["## Grounding", "## Scope", "## User scenarios & acceptance *(mandatory)*", "## Data & interfaces", "## Rule changes", "## Removes"]) expect(design, heading).toContain(`\n${heading}\n`);
     expect(design).not.toContain("What the daemon could do beyond the issue");
     expect(read("templates/records/sdd-questions.md")).toContain("| # | Question | Who can answer | Options & what each implies | Default until answered | Status |");
-    for (const heading of ["## Technical context", "## Alternatives considered", "## Phases", "## Overlap with the release", "## Operational impact", "## Judgments of the run"]) expect(read("templates/records/sdd-plan.md"), heading).toContain(`\n${heading}\n`);
+    for (const heading of ["## Technical context", "## Alternatives considered", "## Phases", "## Overlap with the release", "## Operational impact"]) expect(read("templates/records/sdd-plan.md"), heading).toContain(`\n${heading}\n`);
   });
 
   it("gives the frame the form the stages after it read: the framer's guide that a frame states the plan and leaves the code to the build, with its table and the two grounds of a choice left, whose reader is a party that reads a phase record; handovers numbered H<n> in the design's table; each Verdict cell opening with one of three words; the Phases table's Stands on column; and coordinates with no line number (H2, scenarios S1, S3 and S4)", () => {
@@ -126,6 +129,9 @@ describe("the role bundle", () => {
       "| The handovers: each format, field, grammar, default, behaviour on failure or interface that a phase's build leaves for a later phase, another program or a person to read, stated exactly with who reads it |",
       "A fact stands in one place across the three files.",
       "A coordinate names a unit of code in a `## Removes` row alone, as `path#unit`,",
+      // H6: the two sentences on the crafter cite its rule by the lead that rule keeps.
+      "a fix pass writes no phase record, and `agents/crafter.md` *The frame is judged before it is built to* says where the crafter writes what a fix pass took.",
+      "and `agents/crafter.md` *The frame is judged before it is built to* says how the crafter reads a silence.",
     ])
       expect(framer, said).toContain(said);
     const design = read("templates/records/sdd-design.md");
@@ -195,5 +201,29 @@ describe("the role bundle", () => {
     const skill = read("skills/implement/SKILL.md").split("\n");
     expect(skill).toContain("# implement, spec-driven implementation");
     for (const heading of ["## Document layout — two roots, three lifetimes", "### 1. Read the documents that outrank the code first", "### 3. The SDD file set", "### 4. The closing memo — only what the diff cannot show", "### 5. Incorporate review — read the round records first"]) expect(skill, heading).toContain(heading);
+  });
+
+  it("keeps the orchestrator's judgments out of the plan and has the implement skill name who acts: the plan's template holds no Judgments of the run, the skill's row of frame/plan.md names the framer alone as its writer and where a judgment of the orchestrator stands in the daemon's chain and in a pane, the design's and the plan's rows name the handovers and the choices left to the build, a phase record holds each gap filled and each choice taken from a row that names a reader, a fold rewrites a sentence of what the work does with its decision's fact, a fix pass that appends no close block writes in the closing memo, the description holds no NOT for clause, and no sentence of the skill addresses its reader as you (scenario S14, Scope items 8 and 15)", () => {
+    // S14: the section leaves the template, since no program reads it and each judgment has its home outside the plan.
+    expect(read("templates/records/sdd-plan.md")).not.toContain("Judgments of the run");
+    const skill = read("skills/implement/SKILL.md");
+    const flat = skill.replace(/\s+/gu, " ");
+    expect(flat).not.toContain("Judgments of the run");
+    for (const said of [
+      // S14: the framer alone writes the plan, and the homes of the orchestrator's judgments in both launches.
+      "| `frame/plan.md` | `templates/records/sdd-plan.md` | the framer | HOW — the decisions, each a `chosen` row beside the alternatives dropped with their failure scenarios, the choices left to the build, each a `left to the build` row, and the phases as vertical slices, each with the handovers it stands on;",
+      "A judgment of the orchestrator stands in no section of it: in a chain the daemon runs, the daemon writes it from the orchestrator agent's answer as a block of the work item's `decisions.md`; in a pane, the chain command writes the route the same way, and the pane's session judges the convergence and a stage's questions itself, tells the person, and under `Automation` `yes` writes a question's default as a row of `frame/questions.md` | before implementing (gated work) |",
+      "| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the handovers of *Data & interfaces*, each numbered `H<n>`,",
+      // Scope item 8: what a phase record holds of what the build took.
+      "each gap of the frame the build filled, with what it took and who reads the result, each choice it took from a `left to the build` row that names a reader, and anything the next phase needs.",
+      "a fold rewrites it with the fact of the decision it takes in, and a reader holds it against HEAD.",
+      "A fix pass that appends no close block also writes here what a close block would have carried, as `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
+      "**`skills/agent-contract/SKILL.md` binds a session that drives the work directly too, and reaches it only where that session loads it.**",
+    ])
+      expect(flat, said).toContain(said);
+    // Scope item 8: a pane's session pays for each description it loads, and no confusion with the review skill was recorded.
+    expect(frontmatterOf(skill)).not.toContain("NOT for");
+    // Scope item 8: a sentence names who acts, since two parties open the skill. A section of another file, cited in italics after its path, quotes that file's words and is not read.
+    expect(skill.replace(/`[^`]+`\s+\*[^*]+\*/gu, "").match(/\byou(?:r|rs|rself)?\b/giu)).toBeNull();
   });
 });
