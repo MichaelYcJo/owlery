@@ -51,6 +51,12 @@ In `apps/desktop/test/role-bundle.test.ts:617`, the pin of the second sentence, 
       ["agents/crafter.md", "removed, by `git grep` on each name and word the rule carries, as contract rule 19 states, and by its `check:` target"],
 ```
 
+```iadd
+verdict: fixed 04124047
+location: `apps/desktop/role-bundle/agents/crafter.md:260-263`, `apps/desktop/role-bundle/agents/crafter.md:268-270`, `apps/desktop/test/role-bundle.test.ts:617`
+answer: Fixed as the paste-ready fix has it, after reading it against *Scope* item 9 and the contract's rule 19. Both searches now read "on each name and word" and cite contract rule 19, and the edit stays inside the two search sentences. The case at `role-bundle.test.ts` pins both sentences; it was red against the old text (the assertion on the second sentence failed) and green after. The other statements of the fact were found by `git grep -n -e "on its words" -e "fact's words"`, a sample on words, and by reading the work item's records that state the present: `trail/phases/phase-2.md` said item 2 rewrites the searches and `frame/design.md` fact 15 called them item 2's text, and both now say this item rewrites them. `frame/plan.md:61` already held the folded row. The sentences of `docs/forms/the-round-record.md:36` and `skills/code-review/SKILL.md:360-365` stand as the round judged. Not reached: a statement of the search in other words.
+```
+
 ### 2. The plan's row for item 2 predicts two acts that item 2's frame does not plan
 
 ```iadd
@@ -68,6 +74,12 @@ The Grounds cell of `frame/plan.md:61`:
 
 ```markdown
 Item 2's frame, read at `a270db36`, keeps the spelling of the headings of `skills/implement/SKILL.md` (its H4), so this work's citations of them stand as written. Item 2 rewrites the paragraph of `agents/crafter.md` that holds the crafter's two searches (its *Scope* item 7), and this work rewrites those two searches to cite rule 19 (*Scope* item 9), so the item that merges second resolves that paragraph against the other's edit
+```
+
+```iadd
+verdict: fixed 458751cf
+location: `agentory/threads/1796341442-the-shared-skills-have-taken-no-agenticseal-change/frame/plan.md:61`
+answer: Fixed by the orchestrator's fold at `458751cf`, which this pass read and left as it stands. The Grounds cell of item 2's row now says item 2's frame keeps the headings' spelling, so this work's citations stand, and that both items rewrite the paragraph of `agents/crafter.md` holding the two searches, the later merge resolving it. Its two predictions of what item 2 will do are gone. The pass made no edit to the row.
 ```
 
 ### 3. Rule 19's examples of a state outside the branch leave out what another item has merged, which H2 and the plan template name
@@ -98,6 +110,12 @@ In `apps/desktop/test/role-bundle-shared-skills.test.ts`, the guard at `:66` and
 
 ```ts
     for (const said of ["what another work item has branched, framed, merged", "the version a release carries", "A count, a universal or a value stated of a named commit, a published release, a dated measurement"]) expect(rule, said).toContain(said);
+```
+
+```iadd
+verdict: fixed 8f62a7b9
+location: `apps/desktop/role-bundle/skills/agent-contract/SKILL.md:238-239`, `apps/desktop/test/role-bundle-shared-skills.test.ts:66`, `apps/desktop/test/role-bundle-shared-skills.test.ts:75`
+answer: Fixed with the round's wording: the contract's third part now reads "what another work item has branched, framed, merged or been ordered to do", as H2 and `templates/records/sdd-plan.md:23` have it. The guards at `:66` and `:75` hold the word `merged`; both were red against the old contract text and green after. The contract holds the only other statement of these examples, found by `git grep -n "branched, framed"`, a sample on words, and the template and H2 already had the word.
 ```
 
 ## Confirmations
