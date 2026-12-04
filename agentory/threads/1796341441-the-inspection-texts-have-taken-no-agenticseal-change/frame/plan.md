@@ -74,4 +74,4 @@ The branches below were read on 2026-12-04 after `git fetch origin`, each at the
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | The orchestrator read the frame at `faef9c0a` against issue #700 (split item 3, the inspection texts): 0 proposals: 0 agree, 0 agree with a change, 0 reject. No split. The target stays AgenticSeal 0.50.2: `git ls-remote --tags` held no `v0.50.3` at the frame. Of *What the daemon could do beyond the issue*: the first candidate is in scope (*Scope* item 5); the second is issue #783; the third a comment on #763; the fourth and fifth issue #785; the sixth, with the half of `c5f5454f` this frame leaves, issue #784. Phase 1 starts once #545's work item and item 1's have merged into `release/v0.4.0`, by a merge of the base. | The issue's *Done when* lines for the inspection texts, against *Scope* and the commits of the range. | `docs/roadmap.md` *Releases and the tracker*; this repository's `CLAUDE.md` *Framing and research*; the owner's words of 2026-12-04 on porting the 0.50.1 and 0.50.2 refactor, relayed in item 1's frame |
