@@ -190,6 +190,16 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       return made;
     };
 
+    it("writes under the skeleton inspection-alone the route question of the batch with the routes it holds alone, so the judged inspection alone is its one option (acceptance row 5)", async () => {
+      const made = routed();
+      write(made.repo, `${DIRECTORY}/issue.md`, "# Issue #7: start from an issue\n");
+      commitAll(made.repo, "chore: record the issue");
+      const { repo, place, read } = made;
+      expect(await recordRouteJudgment(place, await read(), "inspection-alone", SMALL, NOW)).toBe(true);
+      const record = readDecisionRecord(git(repo, "show", `HEAD:${DIRECTORY}/decisions.md`));
+      expect(record.questions.map(({ options, default: taken }) => ({ labels: options.map(({ label }) => label), default: taken }))).toEqual([{ labels: ["Inspection only"], default: "Inspection only" }]);
+    });
+
     it("asks the judgment for the models, and keeps each recommendation in the judged block with a question of a model after the route question in its one commit, for a work item made from an issue whose record holds no batch; a framer's work item keeps the line for its frame's batch, and the judgment of a work item that names no issue writes none (scenarios 12 and 15)", async () => {
       const { repo, place, read } = fromIssue();
       const base = { named: "main", commit: null, reads: "main", branch: null };

@@ -695,6 +695,19 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(read(owed.prompt)).toContain("\n- `round`, the proofer's: `sonnet`, the workflow's\n");
   });
 
+  it("hands the judgment of a route left to the orchestrator, under the skeleton `inspection-alone`, a prompt that offers the inspection alone and direct, and `route` refuses an answer that names the whole Owl Chain, with nothing committed (acceptance row 5)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    writeAlone(on.repo);
+    write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }));
+    commitAll(on.repo, "chore: declare the routing under the workflow alone");
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "route" });
+    expect(read(owed.prompt)).toContain("\nroute: <inspection or direct>\n");
+    const before = head(on.repo);
+    expect(await on.run(["route", on.answer("route.md", "```iadd\nroute: whole\ngrounds: One file's greeting changes.\n```\n")])).toMatchObject({ code: 1 });
+    expect(head(on.repo)).toBe(before);
+  });
+
   it("writes, with the judgment `route` commits for a work item made from an issue, the route question of its batch, as the daemon's chain does, and `owed` then prints the park (scenario 3)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }, 7));
