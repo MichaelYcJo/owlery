@@ -39,14 +39,19 @@ no such work, and you run nothing of this section for it.
   of one `AskUserQuestion` call, with the one question *The models of the
   stages* below adds after its questions where you recommend a model. Where
   the person chose the option that stands for the two routes of `apart`, put
-  the call `apart` holds the same way. Then run `choose-route` with
+  the call `apart` holds the same way. `choose-route` prints `apart` only where
+  `ask` holds that option, which a workflow that runs no review round does
+  not, since `ask` then offers the inspection alone and direct as options of
+  their own. Then run `choose-route` with
   `--answer <label>` for each label the person chose in the questions the
   command printed, as it was printed, and with no other label. `choose-route` prints the
   route it kept. For the direct route it also prints `direct`, the sentence
   you then work by, and you run nothing more of this file.
 - Where `choose-route` refuses, its sentence says why. Where it says that no daemon
   answers, ask the person nothing of the route: `start` then writes the
-  whole Owl Chain.
+  route the work item's workflow writes where nobody chose one, the whole
+  Owl Chain or, under a workflow that runs no review round, the inspection
+  alone.
 
 Ask nothing else at the start but the one question of the models that
 *The models of the stages* adds to that call: not whether the run stops for

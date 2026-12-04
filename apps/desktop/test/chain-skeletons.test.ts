@@ -8,14 +8,14 @@
 // `chain-workflow.test.ts`. Each case calls the order's functions with the
 // values it is given, and starts no process.
 import { describe, expect, it } from "vitest";
-import { JUDGED_ROWS } from "../src/daemon/chain/routing";
+import { JUDGED_ROWS, routingText } from "../src/daemon/chain/routing";
 import { ChainStop } from "../src/daemon/chain/says";
 import { skeletonOf, skeletonRefusesSays, stagesRun, stepUnder } from "../src/daemon/chain/skeletons";
 import { type Standing, type Step, gateHolds, stepOwed } from "../src/daemon/chain/step";
 import { GATE_FILE, INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { Verdict } from "../src/daemon/inspection-records";
 import { grantOf } from "../src/daemon/role-grants";
-import type { RouteRows } from "../src/daemon/routing-declaration";
+import { type RouteRows, routeRows } from "../src/daemon/routing-declaration";
 import { OWL_CHAIN_SKELETON, SKELETONS, SKELETON_NAMES, type SkeletonName, INSPECTION_PAIR } from "../src/shared/protocol-skeletons";
 import type { StageName } from "../src/shared/stage-models";
 import { closedRecord, round } from "./chain-roles";
@@ -137,6 +137,14 @@ describe("what holds under every skeleton", () => {
           if (stage !== null) expect(runs, name).toContain(stage);
           expect(stepUnder(skeleton, structuredClone(standing)), name).toEqual(step);
         }
+      });
+
+      it("is written, where nobody chose a route, a routing it holds a route of, which its own order does not refuse (acceptance row 5)", () => {
+        expect(SKELETONS[skeleton].routes).toContain(SKELETONS[skeleton].unchosen);
+        const rows = routeRows(routingText("1-work", "feature", "2026-12-04", null, null, null, new Map(), null, false, skeleton));
+        expect(rows).not.toBeNull();
+        expect(() => stepUnder(skeleton, { ...NOTHING, review: rows?.review ?? "through the review chain", inspection: rows?.inspection ?? "the inspector" })).not.toThrow();
+        expect(rows?.review).toBe(JUDGED_ROWS[SKELETONS[skeleton].unchosen].review);
       });
 
       it("gives each pair it runs that reviews, inspects or judges a grant that writes nowhere (invariant 3)", () => {

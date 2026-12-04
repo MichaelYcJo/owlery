@@ -33,7 +33,7 @@ import { repositoryFileText } from "./repository-file";
 import { type RouteModels, type StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, stageModelsOf, stagesInForce } from "./stage-models";
 import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
-import { type Workflow, stageFor } from "./workflow";
+import { type Workflow, holdsStage, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
@@ -534,7 +534,8 @@ export class RouteSubject {
       const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
       const pair = ROLE_STAGES.find((each) => each.stage === stage);
       if (model === undefined || pair === undefined) throw new Error(`The answer ${label} names no model a stage runs on: ${MODEL_CHOICES.map((choice) => MODEL_WORDS[choice]).join(", ")}.`);
-      const fallback = modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage)).model;
+      // A stage the work item's skeleton does not run has no model in its workflow, and a choice of one reads as before and changes no launch (`stage-models.ts#stagesInForce`).
+      const fallback = modelFor(workflow === null || !holdsStage(workflow, pair) ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage)).model;
       return { stage, model, kept: model === fallback };
     });
     const apply = (text: string): string => {

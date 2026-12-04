@@ -16,6 +16,7 @@ import { branchOf, git } from "./repositories";
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { client, withWorkItems, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver } from "./daemon-run";
 import { ownPath } from "./own-repository";
+import { writeAlone } from "./chain-command-run";
 
 describe("the questions an earlier build parked a work item with", () => {
   const BASE = { asks: "Which base does the branch start from?", grounds: "No document names the base of a hotfix.", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release/v0.0.2", implies: "It merges after the release." }], default: "main" };
@@ -321,6 +322,27 @@ describe("the batch of a request", () => {
     expect(routing).not.toContain("| Models |");
     expect(routeRows(routing)?.workflow).toEqual(["mine"]);
     expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, { is: "answered", answer: "Sonnet" }]);
+  });
+
+  it("answers a question of a model for a stage the work item's skeleton does not run, which only a hand writes into a routing under `inspection-alone`, by writing the stage into the `Models` row as an entry that changes no launch, and refuses nothing (acceptance row 7)", async () => {
+    const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+    const [a] = given.workItems as [WorkItem];
+    mkdirSync(join(a.worktree, "agentory"), { recursive: true });
+    writeFileSync(join(a.worktree, "agentory", "config.json"), "{}");
+    writeAlone(a.worktree);
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: run the work items under the workflow alone");
+    const directory = withDirectory(a, "1-recommended");
+    const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
+    const judged = judgedRoutingText(left, { route: "inspection", grounds: "One heading's words change.", look: null }, null, dayOf(CLOCK), [{ stage: "round", model: "sonnet", grounds: "A hand wrote it." }]);
+    writeFileSync(join(directory, "routing.md"), judged);
+    const asked = routeQuestion(judged, "inspection-alone");
+    if (asked === null) throw new Error("the judged routing asks no route question");
+    writeFileSync(join(directory, RECORD_FILE), [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
+    const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: ownPath("apps/desktop/role-bundle", __filename) });
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer: "Sonnet" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    expect(routeRows(readFileSync(join(directory, "routing.md"), "utf8"))?.models).toEqual({ reads: true, choice: new Map([["round", "sonnet"]]) });
   });
 
   it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {

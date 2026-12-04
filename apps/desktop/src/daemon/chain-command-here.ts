@@ -191,7 +191,7 @@ export function runFolder(context: CommandContext): string {
 }
 
 /** The work item's workflow, as the head reads it (`workflow-choice.ts#workItemWorkflow`). It throws a `Refusal` where the command stands beside no bundle, and one with the refusal's sentence, which names the file and the key, or the row, where the choice or the workflow does not read. */
-export async function workflowHere(context: CommandContext, at: Here): Promise<Workflow> {
+export async function workflowHere(context: CommandContext, at: Pick<Here, "worktree" | "directory" | "head">): Promise<Workflow> {
   if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
   try {
     return await workItemWorkflow(at.worktree, at.directory, at.head, context.bundleDir);

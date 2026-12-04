@@ -101,9 +101,9 @@ export class StageModelsStore {
   }
 }
 
-/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, and the stage's model in `workflow`, or null where no workflow was read. */
+/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, and the stage's model in `workflow`, or null where no workflow was read and where the workflow's skeleton runs no such stage, so a workflow of a skeleton that holds fewer stages than the Owl Chain's lists every stage and throws for none. */
 export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null): StageModels {
-  return { stages: ROLE_STAGES.map((pair) => ({ pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model })) };
+  return { stages: ROLE_STAGES.map((pair) => ({ pair, personal: store.get(pair.stage), workflow: workflow === null || !holdsStage(workflow, pair) ? null : stageFor(workflow, pair).model })) };
 }
 
 /** One pair of `ROLE_STAGES` with the model it runs on now and the rung that came from, as `modelFor` gives them, which a pane's `models` prints and the judgment of a route is given. */

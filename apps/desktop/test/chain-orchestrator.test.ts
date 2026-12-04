@@ -136,6 +136,14 @@ describe("the orchestrator's answer", () => {
     expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides the hero's tone.", LOOK))).toEqual({ route: "direct", grounds: "The person's eye decides the hero's tone.", look: LOOK, models: [] });
   });
 
+  it("is, under the skeleton inspection-alone, its judgment of the route only where the block names the inspection alone or direct, and refuses the whole Owl Chain and the review alone with a sentence that names the routes it holds and the skeleton (acceptance row 5)", () => {
+    expect(routeJudgmentOf(routeBlock("inspection"), "inspection-alone")).toMatchObject({ route: "inspection" });
+    expect(routeJudgmentOf(routeBlock("direct", "The person's eye decides.", LOOK), "inspection-alone")).toMatchObject({ route: "direct", look: LOOK });
+    for (const named of ["whole", "review", "left", "none"]) expect(refused(() => routeJudgmentOf(routeBlock(named), "inspection-alone")), named).toBe(`the orchestrator chooses the inspection alone or direct under the skeleton inspection-alone, and the answer named \`${named}\``);
+    // Named or not, the Owl Chain's skeleton judges among the four.
+    expect(routeJudgmentOf(routeBlock("whole"), "rounds-then-inspection")).toMatchObject({ route: "whole" });
+  });
+
   it("is refused where its block names a route outside the four, where a judgment of direct names no look and another route names one, where it holds no such block or more than one, and where the reader refuses the block", () => {
     for (const named of ["none", "Whole", "Direct", "left to the orchestrator", "inspection alone"]) expect(refused(() => routeJudgmentOf(routeBlock(named))), named).toBe(`the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named \`${named}\``);
     expect(refused(() => routeJudgmentOf(routeBlock("direct")))).toBe("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
@@ -378,6 +386,16 @@ describe("a judgment's prompt", () => {
     // A routing that stops before the pull request reads `Merge` as the person's (`routeRows`), and the prompt names no merge whatever is given.
     expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "the person" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
     expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "Owlery" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);
+  });
+
+  it("gives the judgment of the route, under the skeleton inspection-alone, the routes it holds alone with what each runs, says that an answer naming another stops the chain, and writes the block with those routes", () => {
+    const prompt = routePrompt({ ...built, skeleton: "inspection-alone" }).shown;
+    expect(prompt).toContain("Choose one, by the rule of your definition: `inspection`, the broad gate and the inspection, with no review round; `direct`, no review round, broad gate or inspection, with the person's look left as their step. The work item's workflow runs the skeleton inspection-alone, which holds these routes alone: an answer that names another route stops the chain.\n");
+    expect(prompt).toContain("\nroute: <inspection or direct>\n");
+    for (const gone of ["`whole`, review rounds", "`review`, review rounds", "route: <whole"]) expect(prompt, gone).not.toContain(gone);
+    // The Owl Chain's skeleton, named or not, offers the four and adds no sentence.
+    expect(routePrompt({ ...built, skeleton: "rounds-then-inspection" })).toEqual(routePrompt(built));
+    expect(routePrompt(built).shown).not.toContain("which holds these routes alone");
   });
 
   /** A ledger entry of a chain's stage of a work item of `/repos/owlery`, which ended at `endedAt`, costing `costUsd`. */

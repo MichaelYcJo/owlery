@@ -274,11 +274,13 @@ export class ChainStageSubject {
    * The skeleton of the workflow the work item at `directory` of the
    * worktree runs at the commit `head`, the one its standing was read at
    * (`chain/skeletons.ts#skeletonOf`), which the chain's run reads the step of
-   * at each step. A workflow that does not read throws a `StageStopped` with
+   * at each step. A `directory` that is null holds no routing yet, and the
+   * key of the records root's `config.json` alone chooses the workflow
+   * (`workflow-choice.ts#workItemWorkflow`). A workflow that does not read throws a `StageStopped` with
    * the refusal's sentence, as `launchReads` throws it, so no step is owed
    * under a skeleton nobody chose.
    */
-  async skeletonAt(worktree: string, directory: string, head: string): Promise<SkeletonName> {
+  async skeletonAt(worktree: string, directory: string | null, head: string): Promise<SkeletonName> {
     try {
       return skeletonOf(await this.workflowOf(worktree, directory, head));
     } catch (error) {

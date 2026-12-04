@@ -109,6 +109,14 @@ describe("the person's default model of each stage", () => {
     });
     expect(stageModelsOf(store, null).stages.map(({ workflow }) => workflow)).toEqual([null, null, null, null, null, null]);
   });
+
+  it("lists every stage given a workflow of a skeleton that holds fewer, with no model for a stage that skeleton does not run, and throws for none (acceptance row 7)", () => {
+    const owlChain = loadWorkflow(BUNDLE);
+    const alone = { ...owlChain, skeleton: "inspection-alone" as const, stages: Object.fromEntries(Object.entries(owlChain.stages).filter(([key]) => key !== "proofer at round" && key !== "crafter at fix-pass")) };
+    const listed = stageModelsOf(new StageModelsStore(undefined), alone).stages;
+    expect(listed.map(({ pair }) => pair.stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
+    expect(listed.map(({ pair, workflow }) => [pair.stage, workflow])).toEqual([["frame", "opus"], ["build", "opus"], ["round", null], ["fix-pass", null], ["inspection", "opus"], ["judgment", "opus"]]);
+  });
 });
 
 describe("the model a stage runs on", () => {

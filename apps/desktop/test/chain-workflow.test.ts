@@ -10,11 +10,12 @@
 // refuses a routing that names one. Every session runs on the fake
 // adapter, on a temporary repository, the gate's command is a stand-in, and
 // no case starts an agent.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type FakeAdapter, fakeAdapter } from "../src/daemon/adapters/fake";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
+import { routeRows } from "../src/daemon/routing-declaration";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { RoleStage } from "../src/shared/protocol-roles";
@@ -292,6 +293,55 @@ describe("a work item's chain under a repository's own workflow", { timeout: 60_
       expect(await c.startChain(a.id)).toBe("done");
       expect((await c.chain(a.id, "stopped")).says).toBe(chainStoppedSays(refusedSays));
       expect(started).toEqual([]);
+    });
+
+    /** The routing of a work item whose route is left to the orchestrator, which the chain's first stage then judges. */
+    const leftRouting = (item: { branch: string | null }): string => routingText(NAME, branchOf(item), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    /** The work item `Cleared work` under the workflow `alone` with its route left to the orchestrator, whose answers to a judgment of the route name `route`. */
+    const judged = async (route: string) => {
+      const answer = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${route}\ngrounds: One file's greeting changes.\n\`\`\`\n` : judges(prompt));
+      const noting = noted(roles({ orchestrator: answer }));
+      const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, bundleDir: BUNDLE });
+      const a = stood.workItems[0]!;
+      writeAlone(a.worktree);
+      write(a.worktree, `${DIRECTORY}/routing.md`, leftRouting(a));
+      commitAll(a.worktree, "chore: leave the route to the orchestrator under the workflow alone");
+      expect(await stood.c.startChain(a.id)).toBe("done");
+      return { ...stood, a, started: noting.started };
+    };
+
+    it("offers the judgment of a route left to the orchestrator the inspection alone and direct, and stops the stage on an answer that names the whole Owl Chain or the review alone, with the routing as it stood (acceptance row 5)", async () => {
+      for (const route of ["whole", "review"]) {
+        const { c, a, started } = await judged(route);
+        const chain = await c.chain(a.id, "stopped");
+        expect(chain.stages.map(({ kind, state }) => [kind, state]), route).toEqual([["route", "failed"]]);
+        expect(chain.says, route).toContain(`the orchestrator chooses the inspection alone or direct under the skeleton inspection-alone, and the answer named \`${route}\``);
+        const [prompt] = started;
+        expect(prompt?.prompt, route).toContain("Choose one, by the rule of your definition: `inspection`, the broad gate and the inspection, with no review round; `direct`,");
+        expect(prompt?.prompt, route).toContain("\nroute: <inspection or direct>\n");
+        expect(readFileSync(join(a.worktree, DIRECTORY, "routing.md"), "utf8"), route).toBe(leftRouting(a));
+      }
+    });
+
+    it("writes a judgment of the inspection alone into the routing of a work item left to the orchestrator under the skeleton, which then runs the broad gate and the inspection with no round (acceptance row 5)", async () => {
+      const { c, a } = await judged("inspection");
+      const chain = await c.chain(a.id, "rested");
+      expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["route", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+      expect(routeRows(readFileSync(join(a.worktree, DIRECTORY, "routing.md"), "utf8"))).toMatchObject({ review: "straight to the PR", inspection: "the inspector" });
+    });
+
+    it("writes where nobody chose a route, at the chain's first start under the skeleton, a routing of the inspection alone, and the chain runs under it with no refusal of the routing (acceptance row 5)", async () => {
+      const { adapter } = aloneRoles();
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+      const a = workItems[0]!;
+      onBase(a);
+      expect(await c.startChain(a.id)).toBe("done");
+      const chain = await c.chain(a.id, "rested");
+      const [directory] = readdirSync(join(a.worktree, "agentory", "threads"));
+      const written = readFileSync(join(a.worktree, "agentory", "threads", directory ?? "", "routing.md"), "utf8");
+      expect(routeRows(written)).toMatchObject({ review: "straight to the PR", inspection: "the inspector" });
+      expect(written).toContain("which runs no review round, so the routing holds the inspection alone");
+      expect(chain.stages.map(({ kind }) => kind)).not.toContain("round");
     });
 
     it("follows a commit between two stages that changes the workflow's skeleton from the next step read, while the stage that made it ends as it started (acceptance row 10)", async () => {

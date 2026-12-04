@@ -258,7 +258,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "unplanned") return none({ step: "unplanned", says: BUILD_IN_A_PANE.unplanned });
   // The orchestrator holds no place of the approval line, so the daemon is told of no stage while its subagent judges.
   if (step.is === "route") {
-    return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow)), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
+    return none({ step: "route", built: step.built, ...handed(context, workflow, workItem, "route", "route", await routeStage(placeOf(at), standing, base, null, await routeModelsHere(context, at.worktree, workflow), workflow.skeleton), (await routedHere(at)).get(ROLE_OF.route.stage) ?? null) });
   }
   if (step.is === "cleared") return none({ step: "cleared", round: step.round, commit: step.at });
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });

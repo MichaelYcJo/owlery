@@ -22,6 +22,7 @@ import { settlementDecided, settlementGrounds, settlementHeavy, settlementOf, se
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
 import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold, gateBefore, inspectionBefore, passedBefore } from "./chain/step";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
+import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ChainStageSubject } from "./daemon-chain-stage";
@@ -389,12 +390,14 @@ export class ChainRunSubject {
     }
   }
 
-  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stages-before-build.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form, in a Claude Code pane or in the work item's view where the work item stores one. The direct route never reaches here (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`). */
-  private chainDirectory({ item }: Held): Promise<string> {
+  /** The work item's directory in its worktree, for a chain, made and committed with its `routing.md` where none names the branch (`stages-before-build.ts#declaredDirectory`), from the daemon's clock and in the worktree's turn, with the rows of the route the person chose in the "New work item" form, in a Claude Code pane or in the work item's view where the work item stores one, and otherwise the route the work item's skeleton writes where nobody chose one. The direct route never reaches here (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`). */
+  private async chainDirectory({ item }: Held): Promise<string> {
     const { worktree } = item;
     const stored = item.route;
     const answer: RouteAnswer | null = stored === null || stored.route === "direct" || stored.destination === null ? null : { route: stored.route, destination: stored.destination, answered: dayOf(stored.answeredAt), ...(stored.in === "pane" ? { in: stored.in } : {}) };
-    return declaredDirectory(worktree, chainBranch(item), (this.options.now ?? Date.now)(), (act) => this.word.inWorktree(worktree, act), null, this.commitBounds(), answer);
+    // A routing written where nobody chose a route holds the route of the work item's skeleton, read from the key of the records root's `config.json` before any routing stands.
+    const skeleton = answer === null && workItemDirectories(worktree, chainBranch(item)).length === 0 ? await this.skeletonAt(worktree, null, await worktreeHead(worktree)) : OWL_CHAIN_SKELETON;
+    return declaredDirectory(worktree, chainBranch(item), (this.options.now ?? Date.now)(), (act) => this.word.inWorktree(worktree, act), null, this.commitBounds(), answer, new Map(), null, skeleton);
   }
 
   /**
@@ -426,7 +429,8 @@ export class ChainRunSubject {
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
     const prompt = await frameStage(place, standing, await this.framesBeside(item, repository.folder), item.title);
-    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item)));
+    const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
+    await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
   }
 
   /**
@@ -553,7 +557,7 @@ export class ChainRunSubject {
     const { item, repository } = held;
     const history = routeHistory(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
     const { workflow } = await this.launchReads(item.worktree, directory, ORCHESTRATOR.stage);
-    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow));
+    const prompt = await routeStage(this.placeOf(item, directory), standing, base, history, this.route.routeModelsOf(repository.folder, workflow), skeletonOf(workflow));
     return this.runStage(item.id, "route", 0, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
       const judged = routeJudgmentOf(answer, skeletonOf(workflow));
       const asked = await recordRouteJudgment({ ...this.placeOf(item, directory), left }, standing, skeletonOf(workflow), judged, (this.options.now ?? Date.now)(), refused, this.turnOf(item));
@@ -663,7 +667,8 @@ export class ChainRunSubject {
   private async runReframe({ item }: Held, directory: string, standing: Standing, fold: Fold): Promise<void> {
     const place = this.placeOf(item, directory);
     const prompt = await reframeStage(place, standing, fold);
-    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), fold.round));
+    const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
+    await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), fold.round, skeleton));
   }
 
   /**

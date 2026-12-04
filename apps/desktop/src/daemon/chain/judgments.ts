@@ -10,7 +10,7 @@ import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
 import { DESTINATION_LABELS } from "../../shared/protocol-route";
-import { OWL_CHAIN_SKELETON, type SkeletonName } from "../../shared/protocol-skeletons";
+import { OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } from "../../shared/protocol-skeletons";
 import { MODEL_CHOICES, type ModelRecommendation, isModelChoice } from "../../shared/stage-models";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
@@ -156,8 +156,10 @@ const DEFER_SHOWN = [
  * orchestrator: the work item's worktree and directory, its routing, the
  * record of the issue it was picked from where `issue` says one stands, and
  * that it names none otherwise, the folder of the records of the
- * repository's earlier work items, the four routes it may choose with what
- * each runs, the routing's `Destination` in the form's words and, where its
+ * repository's earlier work items, the routes it may choose with what
+ * each runs, which are the routes `skeleton`, the work item's, holds
+ * (`judgedRoutesOf`), and where that is not the four, that an answer naming
+ * another route stops the chain, the routing's `Destination` in the form's words and, where its
  * `Merge` names Owlery, that the person delegated the merge, with the
  * sentence that a route with no inspection ends at the branch whatever the
  * destination, the form of the answer, whose `look:` line stands under
@@ -183,10 +185,11 @@ const DEFER_SHOWN = [
  * null it lists none, and asks for no recommendation. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
-export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null }): StagePrompt {
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null; skeleton?: SkeletonName }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
   const { built } = given;
+  const held = judgedRoutesOf(given.skeleton ?? OWL_CHAIN_SKELETON);
   const chose = DESTINATION_LABELS[given.destination === "stop before the pull request" ? "stop" : "pull-request"];
   const merge = given.destination === OPEN_PULL_REQUEST && given.merge === "Owlery" ? ", and delegated the merge to Owlery" : "";
   const shown = [
@@ -197,14 +200,14 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     given.issue ? `- The issue: \`${issueRecordPath(given.directory)}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     `- The records of the repository's earlier work items: \`${threads}/\``,
     "",
-    "The person left the route to you. Choose one, by the rule of your definition: `whole`, review rounds with their fix passes, the broad gate and the inspection; `inspection`, the broad gate and the inspection, with no review round; `review`, review rounds with their fix passes, with no broad gate and no inspection; `direct`, no review round, broad gate or inspection, with the person's look left as their step.",
+    `The person left the route to you. Choose one, by the rule of your definition: ${held.map((route) => ROUTE_RUNS[route]).join("; ")}.${held.length === JUDGED_ROUTES.length ? "" : ` The work item's workflow runs the skeleton ${given.skeleton ?? OWL_CHAIN_SKELETON}, which holds these routes alone: an answer that names another route stops the chain.`}`,
     "",
     `The person chose "${chose}"${merge}. A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.`,
     "",
     "Your answer holds one `iadd` block, written so:",
     "",
     "```iadd",
-    "route: <whole, inspection, review or direct>",
+    `route: <${namesListed(held, "or")}>`,
     "grounds: <what decided it, on one line>",
     "look: <under direct alone: what the person looks at and how, on one line>",
     "```",
@@ -333,6 +336,22 @@ export function rulingsOf(answer: string, questions: number, defers = false): Ru
 /** The routes the orchestrator may judge a route the person left to it to be, in the order its prompt names them. */
 const JUDGED_ROUTES = ["whole", "inspection", "review", "direct"] as const;
 
+/** The routes of `JUDGED_ROUTES` that `skeleton` holds (`shared/protocol-skeletons.ts#SKELETONS`), in that order: the routes the orchestrator is offered for a work item of that skeleton, and no other. */
+export function judgedRoutesOf(skeleton: SkeletonName): (typeof JUDGED_ROUTES)[number][] {
+  return JUDGED_ROUTES.filter((route) => SKELETONS[skeleton].routes.includes(route));
+}
+
+/** What each route the orchestrator may judge runs, as its prompt words it. */
+const ROUTE_RUNS: Readonly<Record<(typeof JUDGED_ROUTES)[number], string>> = {
+  whole: "`whole`, review rounds with their fix passes, the broad gate and the inspection",
+  inspection: "`inspection`, the broad gate and the inspection, with no review round",
+  review: "`review`, review rounds with their fix passes, with no broad gate and no inspection",
+  direct: "`direct`, no review round, broad gate or inspection, with the person's look left as their step",
+};
+
+/** How a refusal of an answer names each route the orchestrator may judge. */
+const ROUTE_NAMES: Readonly<Record<(typeof JUDGED_ROUTES)[number], string>> = { whole: "the whole Owl Chain", inspection: "the inspection alone", review: "the review alone", direct: "direct" };
+
 /** The orchestrator's judgment of a route the person left to it: the whole Owl Chain, the inspection alone, the review alone or direct, its grounds, under direct alone what the person looks at and how, which is null under every other route, and its recommendations of a model for a stage after the batch, in the answer's order. */
 export interface OrchestratorRoute {
   route: (typeof JUDGED_ROUTES)[number];
@@ -345,7 +364,10 @@ export interface OrchestratorRoute {
  * The orchestrator's judgment of a route left to it, from its answer's one
  * `route:` block. It throws a `ChainStop` where the reader refuses such a
  * block, where the answer holds none or more than one, where the block
- * names a route other than `whole`, `inspection`, `review` and `direct`,
+ * names a route other than those `skeleton`, the work item's, holds among
+ * `whole`, `inspection`, `review` and `direct` (`judgedRoutesOf`), whose
+ * sentence names them and, under another skeleton than the Owl Chain's,
+ * the skeleton,
  * where a judgment of `direct` holds no `look:` line, and where a `look:`
  * line stands under any other route; and, for its `recommend:` blocks,
  * where the reader refuses one, where one names a stage none of
@@ -358,8 +380,9 @@ export function routeJudgmentOf(answer: string, skeleton: SkeletonName = OWL_CHA
   if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`route:\`, and a judgment is one`);
   const named = field(block, "route:")?.value ?? "";
-  const route = JUDGED_ROUTES.find((known) => known === named);
-  if (route === undefined) throw new ChainStop(`the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named \`${named}\``);
+  const held = judgedRoutesOf(skeleton);
+  const route = held.find((known) => known === named);
+  if (route === undefined) throw new ChainStop(`the orchestrator chooses ${namesListed(held.map((known) => ROUTE_NAMES[known]), "or")}${skeleton === OWL_CHAIN_SKELETON ? "" : ` under the skeleton ${skeleton}`}, and the answer named \`${named}\``);
   const look = field(block, "look:")?.value ?? null;
   if (route === "direct" && look === null) throw new ChainStop("a judgment of direct names what the person looks at on a `look:` line, and the answer holds none");
   if (route !== "direct" && look !== null) throw new ChainStop(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${route}\``);
