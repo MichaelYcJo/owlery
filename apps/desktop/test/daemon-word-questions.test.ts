@@ -4,10 +4,11 @@
 // a request. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent. The commit of the person's word
 // stands in `daemon-word.test.ts`.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
+import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { routeRows, withModels } from "../src/daemon/routing-declaration";
 import { withBatchQuestion, withDecision, withQuestion } from "../src/daemon/decision-record-text";
 import type { ModelChoice, StageName } from "../src/shared/stage-models";
@@ -262,8 +263,9 @@ describe("the batch of a request", () => {
   });
 
   it("writes the `Models` row from the answers to the questions of a model, a stage on the answer's model where it differs from its default and none where it is its default, refuses an answer that names none of the options with nothing written, and writes no row where every answer keeps the default (scenario 12)", async () => {
-    const recommended = async (answer: string, own: ReadonlyMap<StageName, ModelChoice>, refuses = false) => {
+    const recommended = async (answer: string, own: ReadonlyMap<StageName, ModelChoice>, refuses = false, ranges: object | null = null) => {
       const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+      if (ranges !== null) writeFileSync(join(given.runDir, STAGE_RANGES_FILE), JSON.stringify(ranges));
       const [a] = given.workItems as [WorkItem];
       const directory = withDirectory(a, "1-recommended");
       const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) });
@@ -290,10 +292,42 @@ describe("the batch of a request", () => {
     // Where every answer keeps the default and the routing holds no row, the routing stands as it was.
     const kept = await recommended("Opus", new Map());
     expect(kept.routing).toBe(kept.judged);
+    // The default a person's range brings the stage to is the one an answer keeps: a highest of Sonnet runs the rounds on Sonnet, so an answer of Sonnet writes no row and one of Opus writes it (#699).
+    const bounded = await recommended("Sonnet", new Map(), false, { round: { highest: "sonnet" } });
+    expect(bounded.routing).toBe(bounded.judged);
+    const moved = await recommended("Opus", new Map(), false, { round: { highest: "sonnet" } });
+    expect(routeRows(moved.routing)?.models).toEqual({ reads: true, choice: new Map([["round", "opus"]]) });
     const refused = await recommended("sonnet", new Map(), true);
     expect(refused.said).toEqual({ type: "error", requestId: 1, message: `Question 2 of work item ${String(refused.id)} takes one of its options: Fable, Opus, Sonnet or Haiku.` });
     expect(refused.routing).toBe(refused.judged);
     expect(refused.record?.questions.map(({ state }) => state.is)).toEqual(["open", "open"]);
+  });
+
+  it("compares the answer to a question of a model with the stage's model in the work item's workflow, read at the worktree's head, so an answer of that model writes no row where the Owl Chain's model would be written, and keeps the routing's `Workflow` row through the orchestrator's judgment and the answers' rewrite (acceptance rows 10 and 12 of #347)", async () => {
+    const given = await withWorkItems(["Recommended"], { now: () => CLOCK });
+    const [a] = given.workItems as [WorkItem];
+    const bundle = ownPath("apps/desktop/role-bundle", __filename);
+    const owlChain = JSON.parse(readFileSync(join(bundle, "workflows", "owl-chain.json"), "utf8")) as Record<string, unknown> & { stages: Record<string, Record<string, unknown>> };
+    mkdirSync(join(a.worktree, "agentory", "workflows"), { recursive: true });
+    writeFileSync(join(a.worktree, "agentory", "config.json"), JSON.stringify({ Workflow: "mine" }));
+    writeFileSync(join(a.worktree, "agentory", "workflows", "mine.json"), JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model: "sonnet" } } }));
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: run the work items under the workflow mine");
+    const directory = withDirectory(a, "1-recommended");
+    const left = routingText("1-recommended", branchOf(a), dayOf(CLOCK), null, { route: "left", destination: "pull-request", answered: dayOf(CLOCK) }).replace("| Branch |", "| Workflow | mine |\n| Branch |");
+    const judged = judgedRoutingText(left, { route: "whole", grounds: "It changes the protocol.", look: null }, null, dayOf(CLOCK), [{ stage: "round", model: "sonnet", grounds: "The change is small." }]);
+    expect(routeRows(judged)?.workflow).toEqual(["mine"]);
+    writeFileSync(join(directory, "routing.md"), judged);
+    const asked = routeQuestion(judged);
+    if (asked === null) throw new Error("the judged routing asks no route question");
+    writeFileSync(join(directory, RECORD_FILE), [asked, ...modelQuestions(judged)].reduce((text, question) => withBatchQuestion(text, question), ""));
+    const { c } = await handedOver(given, [[a.id]], { now: () => CLOCK, bundleDir: bundle });
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: asked.default ?? "" }, { workItemId: a.id, questionId: 2, answer: "Sonnet" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    const routing = readFileSync(join(directory, "routing.md"), "utf8");
+    expect(routing).not.toContain("| Models |");
+    expect(routeRows(routing)?.workflow).toEqual(["mine"]);
+    expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, { is: "answered", answer: "Sonnet" }]);
   });
 
   it("answers the question that parks a work item of a request at an `answerQuestions`, and refuses there a question of the batch, which its request's answer takes", async () => {

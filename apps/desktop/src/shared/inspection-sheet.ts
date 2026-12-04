@@ -27,16 +27,17 @@
 import type { BackFinding, BackRound, BackRecords } from "./protocol-back-records";
 import type { ChainStageKind } from "./protocol-chain";
 import type { LedgerEntry, Usage } from "./protocol-ledger";
+import { MODEL_WORDS, isModelChoice } from "./stage-models";
 
 /** The words over the cells of a stage's line, in the window's back and in the table of the pull request's body alike. */
-export const STAGE_COLUMNS = ["Stage", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost"] as const;
+export const STAGE_COLUMNS = ["Stage", "Model", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost"] as const;
 
 /** A stage's cost: its amount with whether it is converted, `none` where the stage reported no cost, or null for a stage that is no agent's turn and for one that ran outside the daemon. */
 export type StageCost = { amount: string; converted: boolean } | "none" | null;
 
 /**
- * One stage's line: its name, how it ended where it did not finish by
- * itself, whether it failed, the time from its start to its end, the tokens
+ * One stage's line: its name, the model its entry names, how it ended where
+ * it did not finish by itself, whether it failed, the time from its start to its end, the tokens
  * its models used, summed, and its cost; then its kind and round, the
  * commit it read, the session that ran it, what its launch was given, the
  * records it left by their paths from the work item's directory, and
@@ -44,6 +45,8 @@ export type StageCost = { amount: string; converted: boolean } | "none" | null;
  */
 export interface StageLine {
   name: string;
+  /** The model the entry names, as it stands there, or null where the entry names none and for a stage that ran outside the daemon. The cell's words are `modelText`'s. */
+  model: string | null;
   ended: string | null;
   failed: boolean;
   /** Null for a stage that ran outside the daemon, whose times no entry holds. */
@@ -56,8 +59,8 @@ export interface StageLine {
   round: number;
   /** The commit the stage read: for a round, the commit its record's `target:` names, or else the entry's head; for a stage whose one record holds every run of its kind, the gate and the inspection, the entry's head, or else the commit the record's newest run names; for every other stage the entry's head; and null where neither names one. */
   read: string | null;
-  /** The session's own id, the name of the account it ran under and the model it was launched on, as its entry names them, or null where the entry names no session. */
-  session: { id: string; account: string | null; model: string | null } | null;
+  /** The session's own id and the name of the account it ran under, as its entry names them, or null where the entry names no session. */
+  session: { id: string; account: string | null } | null;
   given: LedgerEntry["given"];
   /** The paths of the records the stage left, from the work item's directory, or none where the records name no stage of its kind and round. */
   record: string[];
@@ -176,6 +179,12 @@ export function costText(cost: StageCost): string {
   return cost.converted ? `${cost.amount} converted` : cost.amount;
 }
 
+/** A stage's model as the sheet words it: the window's word of an alias a person can choose, the model's own text for any other, and nothing where the entry names none. */
+export function modelText(model: string | null): string {
+  if (model === null) return "";
+  return isModelChoice(model) ? MODEL_WORDS[model] : model;
+}
+
 /** The sum of the models' counts of one kind, worded, or `none` where no model reported it. */
 function tokensOf(usage: Usage, count: (model: Usage["models"][number]) => number | null): string {
   const reported = usage.models.map(count).filter((value) => value !== null);
@@ -196,6 +205,7 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left
   const noTurn = NO_TURN.includes(kind);
   return {
     name: STAGE_NAMES[kind](round),
+    model: entry.model ?? null,
     ended: entry.stopped !== null ? STOPPED_WORDS[entry.stopped] : entry.state === "failed" ? "Failed" : null,
     failed: entry.state === "failed",
     time: spanWords(entry.endedAt - entry.startedAt),
@@ -213,17 +223,17 @@ function stageLine(entry: LedgerEntry, kind: ChainStageKind, round: number, left
     round,
     // A round's record is that round's own and names the commit it read. A record that holds every run of its kind, the gate's and the inspection's, names the newest run's commit, so the entry's own head comes first there.
     read: (left !== undefined && left.round === null ? (entry.head ?? left.read) : (left?.read ?? entry.head)) ?? null,
-    session: entry.session === undefined || entry.session === null ? null : { id: entry.session, account: entry.account?.name ?? null, model: entry.model ?? null },
+    session: entry.session === undefined || entry.session === null ? null : { id: entry.session, account: entry.account?.name ?? null },
     given: entry.given ?? null,
     record: left === undefined ? [] : [...left.paths],
     outside: false,
   };
 }
 
-/** The line of a stage the records say ran and no entry names: its name, the commit its record says it read and the records it left, with no time, tokens, cost, session or thing given. */
+/** The line of a stage the records say ran and no entry names: its name, the commit its record says it read and the records it left, with no model, time, tokens, cost, session or thing given. */
 function outsideLine(stage: Left): StageLine {
   const round = stage.round ?? 0;
-  return { name: STAGE_NAMES[stage.kind](round), ended: null, failed: false, time: null, tokens: null, cost: null, kind: stage.kind, round, read: stage.read, session: null, given: null, record: [...stage.paths], outside: true };
+  return { name: STAGE_NAMES[stage.kind](round), model: null, ended: null, failed: false, time: null, tokens: null, cost: null, kind: stage.kind, round, read: stage.read, session: null, given: null, record: [...stage.paths], outside: true };
 }
 
 /** Each kind's place among the stages of one group of the sheet, the order the chain runs them in, which an outside line takes beside the ledger's lines. */
