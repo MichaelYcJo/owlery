@@ -392,6 +392,30 @@ describe("the inspection's prompt", () => {
     expect(inspectionPrompt(given).shown).not.toContain("workflow");
   });
 
+  it("names each check of the work item's inspector module beyond the broad gate below the gate's record, with the commit its newest run passed on where that is not the target, and, last, each value of config.json a check runs or reads that the branch changed, the check, the key and both values; and nothing of either where it is given none, as under the Owl Chain's module (acceptance row 8 and H5 of #768)", () => {
+    const lines = inspectionPrompt({ ...given, gate: HEAD, checks: [{ name: "lint", commit: HEAD }, { name: "types", commit: null }] }).shown.split("\n");
+    const at = lines.indexOf(`- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``);
+    expect(lines.slice(at + 2, at + 5)).toEqual([
+      `- The check \`lint\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: lint\`: its newest run passed on \`${HEAD}\`, a commit before your target, and no path of its input differs between that commit and your target`,
+      "- The check `types` of the work item's inspector module, whose runs are the blocks of the gate's record with the line `check: types`",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+    const changes = [
+      { check: "lint", key: "`lint` of `Heavy commands`", before: '"eslint ."', after: null },
+      { check: "broad gate", key: "`Broad gate`", before: '"pnpm test"', after: '"true"' },
+    ];
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/guide.md"] };
+    expect(inspectionPrompt({ ...given, changed, checkChanges: changes }).shown.split("\n").slice(-5 - WORKFLOW_CHANGED_LINES.length)).toEqual([
+      "",
+      ...WORKFLOW_CHANGED_LINES,
+      "The branch changed these values of `agentory/config.json` that a check of the work item's inspector module runs or reads, since the commit it last shared with its base. A check runs the command the branch's own `config.json` holds, so a branch can weaken its own checks with such a change: read each as a claim to check:",
+      '- The check `lint`, `lint` of `Heavy commands`: `"eslint ."` at that commit, absent at your target',
+      '- The check `broad gate`, `Broad gate`: `"pnpm test"` at that commit, `"true"` at your target',
+      "",
+    ]);
+    expect(inspectionPrompt({ ...given, checks: [], checkChanges: [] }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
   it("names the inspection a later commit lapsed, by its run and its cleared commit, and says that the paths and the diff are what changed since that commit, while the target line stays the gate's commit against the base", () => {
     const after = inspectionPrompt({ ...given, run: 3, earlier: { run: 2, commit: B }, paths: ["later.txt"], diff: "diff --git a/later.txt b/later.txt\n" });
     expect(after.shown.split("\n").slice(4, 16)).toEqual([

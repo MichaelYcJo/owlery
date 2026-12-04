@@ -33,6 +33,9 @@ describe("what a work item's records say of its chain", () => {
 
   it("takes the last run block of a gate record, and of an inspection the last verdict block with its word, the commit it names and its reason or question", () => {
     expect(lastRun(`# Gate\n\n${run(A)}\nThe second run.\n\n${run(B)}`)).toBe(B);
+    // A run of another check of the inspector module names it on a `check:` line, and is no run of the broad gate, whichever ran last (acceptance row 7 of #768).
+    expect(lastRun(`${run(A)}\n${run(B).replace(`\n${FENCE}\n`, `\ncheck: lint\n${FENCE}\n`)}`)).toBe(A);
+    expect(lastRun(run(B).replace(`\n${FENCE}\n`, `\ncheck: lint\n${FENCE}\n`))).toBeNull();
     expect(lastVerdict(`# Inspection\n\n${verdict(A, "withheld reason: The suite failed.")}\n${verdict(B, "cleared")}`)).toEqual({ is: "cleared", commit: B, says: null });
     expect(lastVerdict(verdict("abc1234", "withheld reason: The suite failed at `view.test.ts`."))).toEqual({ is: "withheld", commit: "abc1234", says: "The suite failed at `view.test.ts`." });
     expect(lastVerdict(`${verdict(A, "cleared")}\n${verdict(B, "undecided question: May the release wait?")}`)).toEqual({ is: "undecided", commit: B, says: "May the release wait?" });

@@ -571,7 +571,7 @@ export class Daemon {
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
       listing: () => this.chainStage.listing(),
-      runGate: (held, directory, standing, round, base) => this.gate.runGate(held, directory, standing, round, base),
+      runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
     this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });

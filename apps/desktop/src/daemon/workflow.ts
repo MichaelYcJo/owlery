@@ -46,6 +46,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { type RoleStage, type PairKey, pairKey } from "../shared/protocol-roles";
 import { BROAD_GATE_NAME } from "./machine-turns";
+import { CHECK_NAME } from "./record-blocks";
 
 /** The name of the Owl Chain as a workflow and as an inspector module, which a verdict block's `workflow:` line names where the work item runs the Owl Chain and its `inspector:` line where the work item's workflow names the Owl Chain's module. The pull request check titles a block of this workflow by it (`pr-check/skills/code-review/scripts/chain_check.py#OWL_CHAIN`). */
 export const OWL_CHAIN = "owl-chain";
@@ -89,7 +90,7 @@ export interface Stage {
   model: string | null;
 }
 
-/** A check an inspector module names: a command the repository's `config.json` names under the key `config`. */
+/** A check an inspector module names: its name, and a command the repository's `config.json` names under the key `config`, `Broad gate` or an entry of `Heavy commands` (`gate-checks.ts#checkCommandOf`). */
 export interface Check {
   name: string;
   command: { config: string };
@@ -105,8 +106,8 @@ export interface Workflow {
   record: string;
 }
 
-/** The one check this version runs before the inspection, which the Owl Chain's module names: the repository's broad gate (`gate.ts`). */
-const BROAD_GATE_CHECK: Check = { name: "broad gate", command: { config: BROAD_GATE_NAME } };
+/** The check of the repository's broad gate (`gate.ts`), which every inspector module names once and the Owl Chain's names alone. A run of it is a block of `trail/gate.md` with no `check:` line, which the pull request check reads. */
+export const BROAD_GATE_CHECK: Check = { name: "broad gate", command: { config: BROAD_GATE_NAME } };
 
 /** The refusal of a workflow, whose message is the whole sentence that names the file and the key, or the choice, that does not read. */
 export class WorkflowRefusal extends Error {}
@@ -250,6 +251,38 @@ function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, read
   return { pair, agent, agentName, ...(definition === undefined ? {} : { definition }), documents: read.map(({ path }) => path), ...(own.size === 0 ? {} : { own }), provider, model };
 }
 
+/**
+ * The checks an inspector module's `checks` holds, `value`, in the order
+ * they run: a list of one check or more, each an object of the keys `name`
+ * and `command` alone, whose `name` holds to `CHECK_NAME` and whose
+ * `command` holds the key `config` alone, a text that is not empty. No two
+ * checks share a name or a `config`, and the list holds the broad gate's
+ * check (`BROAD_GATE_CHECK`) once: the pull request check owes its run
+ * whatever the module names, and no other check is named `broad gate` or
+ * has the `config` `Broad gate`. It throws the refusal at the key of the
+ * first defect, the checks read in the list's order and each check's keys
+ * in the order above.
+ */
+export function checksForm(at: Reading, value: unknown): Check[] {
+  if (!Array.isArray(value) || value.length === 0) refuse(at, "checks", "it holds no list of one check or more, in the order they run");
+  const checks: Check[] = [];
+  for (const [index, each] of (value as unknown[]).entries()) {
+    const key = `checks.${String(index)}`;
+    const check = objectAt(at, each, key, ["name", "command"], formOf("a check"));
+    const { name } = check;
+    if (typeof name !== "string" || !new RegExp(`^${CHECK_NAME}$`, "u").test(name)) refuse(at, `${key}.name`, `it names ${JSON.stringify(name)}, and a check's name is lower-case letters and digits in parts joined by single spaces or single hyphens`);
+    if (checks.some((earlier) => earlier.name === name)) refuse(at, `${key}.name`, `another check of the list is named "${name}", and each check's name is its own`);
+    const { config } = objectAt(at, check.command, `${key}.command`, ["config"], formOf("a check's command"));
+    if (typeof config !== "string" || config.trim() === "") refuse(at, `${key}.command.config`, "it names no key of config.json, as a text that is not empty");
+    if (checks.some((earlier) => earlier.command.config === config)) refuse(at, `${key}.command.config`, `another check of the list runs "${config}", and each check runs a command of its own`);
+    if (name === BROAD_GATE_CHECK.name && config !== BROAD_GATE_NAME) refuse(at, `${key}.command.config`, `it names "${config}", and the check "${BROAD_GATE_CHECK.name}" runs the command config.json names under "${BROAD_GATE_NAME}"`);
+    if (config === BROAD_GATE_NAME && name !== BROAD_GATE_CHECK.name) refuse(at, `${key}.name`, `it names "${name}", and the check that runs "${BROAD_GATE_NAME}" is named "${BROAD_GATE_CHECK.name}"`);
+    checks.push({ name, command: { config } });
+  }
+  if (!checks.some(({ name }) => name === BROAD_GATE_CHECK.name)) refuse(at, "checks", `it holds no check { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } }, the broad gate, whose run the pull request check owes whatever the module names`);
+  return checks;
+}
+
 /** An inspector module as one reading: its name, its checks, the inspector's stage and the template of the record it answers with, by the path a document is named by. */
 export interface Module {
   inspector: string;
@@ -266,27 +299,29 @@ export interface Module {
  * own module, the inspection's stage carries the record's template whole
  * (`Stage.template`), with its text where `reads` gave one. It throws a
  * `WorkflowRefusal`, naming the file and the key, where the file names
- * another module, a check other than the repository's broad gate, a stage of
- * another role or agent, or a key or a value the form does not hold.
+ * another module, checks that do not hold to their form (`checksForm`), a
+ * stage of another role or agent, or a key or a value the form does not
+ * hold.
  */
 export function moduleForm(at: Reading, json: unknown, name: string, reads: StageReads, carries: boolean): Module {
   const top = objectAt(at, json, "", MODULE_KEYS, formOf("an inspector module"));
   if (top.inspector !== name) refuse(at, "inspector", `it names ${JSON.stringify(top.inspector)}, where the file is the module ${name}`);
-  // The gate is code: this version runs the broad gate alone before the inspection, so a module that named another check would name one nothing runs.
-  if (JSON.stringify(top.checks) !== JSON.stringify([BROAD_GATE_CHECK])) refuse(at, "checks", `this version runs one check before the inspection, the command the repository's config.json names under "${BROAD_GATE_NAME}", so the list holds that check alone, as { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } }`);
+  const checks = checksForm(at, top.checks);
   // The inspection's agent is the bundle's definition of the inspector under every module, so no definition of a module's folder runs the inspection.
   const stage = stageAt(at, top.stage, "stage", INSPECTION_PAIR, { ...reads, agent: bundleAgent });
   const record = reads.document(at, top.record, "record");
-  if (!carries) return { inspector: name, checks: [BROAD_GATE_CHECK], stage, record: record.path };
+  if (!carries) return { inspector: name, checks, stage, record: record.path };
   const own = new Map(stage.own ?? []);
   if (record.text !== undefined) own.set(record.path, record.text);
-  return { inspector: name, checks: [BROAD_GATE_CHECK], stage: { ...stage, ...(own.size === 0 ? {} : { own }), template: record.path }, record: record.path };
+  return { inspector: name, checks, stage: { ...stage, ...(own.size === 0 ? {} : { own }), template: record.path }, record: record.path };
 }
 
-/** The Owl Chain's inspector module, `inspectors/<OWL_CHAIN>.json` of the bundle at `bundleDir`, whose launch carries no template: the inspector's definition names its own. */
+/** The Owl Chain's inspector module, `inspectors/<OWL_CHAIN>.json` of the bundle at `bundleDir`, whose launch carries no template: the inspector's definition names its own. Its checks are the broad gate's alone, so a repository on the Owl Chain runs the one check its `config.json` names under `Broad gate`. */
 function owlChainModule(bundleDir: string): Module {
   const at: Reading = { what: "inspector module", file: join(bundleDir, "inspectors", `${OWL_CHAIN}.json`), bundleDir };
-  return moduleForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS, false);
+  const module = moduleForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS, false);
+  if (module.checks.length !== 1) refuse(at, "checks", `the Owl Chain's module runs the broad gate alone, so the list holds { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } } and no other check`);
+  return module;
 }
 
 /** How a source of a workflow reads the module the workflow file's `inspector` holds, `value`: the module, or the refusal at the key `inspector` of the file `at` names. */

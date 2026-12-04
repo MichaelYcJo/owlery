@@ -192,7 +192,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await count(2)).toEqual([ended, ended]);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(told).toEqual([ended, ended]);
-    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The records owe nothing more: the work item's route takes no inspection, and `gate` records the broad gate. Ask `owed` for the step.\n" });
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The records owe nothing more: the work item's route takes no inspection, and `gate` records a check of the inspector module. Ask `owed` for the step.\n" });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"]);
     expect(status(on.repo)).toEqual([]);
   });

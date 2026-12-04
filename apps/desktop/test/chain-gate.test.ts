@@ -17,6 +17,7 @@ import { client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
+import { BUNDLE, MODULE_M } from "./chain-command-run";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -622,5 +623,90 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
     expect((await failing.c.asked({ type: "deleteWorkItem", requestId: 3, id: b.id, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
     expect(existsSync(file)).toBe(false);
+  });
+
+  describe("under a repository's module that names a check beyond the broad gate", () => {
+    const LINT = { name: "lint", command: { config: "lint" } };
+    /** `lint`'s command: it prints and fails until `$OUT/<worktree's folder>.lint` stands, and passes then. */
+    const LINTS = 'echo lint ran; [ -e "$OUT/$(basename "$PWD").lint" ] || exit 3';
+    /**
+     * Commits on the main checkout `repo` the workflow `mine`, the Owl
+     * Chain's naming the module `m`, the module `m` whose checks are `lint`
+     * and then the broad gate, and the key `Workflow` with `config`'s keys,
+     * and merges the main branch into each worktree.
+     */
+    function lintOnMain(repo: string, worktrees: readonly string[], config: object): void {
+      const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as object;
+      write(repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", inspector: "m" }));
+      write(repo, "agentory/inspectors/m.json", JSON.stringify({ ...MODULE_M, checks: [LINT, ...MODULE_M.checks] }));
+      write(repo, "agentory/inspectors/m/guide.md", "# The guide of m\n");
+      write(repo, "agentory/inspectors/m/record.md", "# The record of m\n");
+      const file = join(repo, "agentory", "config.json");
+      writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), Workflow: "mine", ...config }, null, 2)}\n`);
+      commitAll(repo, "feat: the module m with lint");
+      const main = git(repo, "symbolic-ref", "--short", "HEAD").trim();
+      for (const worktree of worktrees) git(worktree, "merge", "--quiet", "--no-edit", main);
+    }
+    /** The runs of the gate's record at the worktree's head, each as its commit and the check its `check:` line names, null for the broad gate's; the work item's directory is the one the head holds under `agentory/threads/`. */
+    const runsOf = (worktree: string): [string, string | null][] => [...git(worktree, "show", `HEAD:${git(worktree, "ls-tree", "-d", "--name-only", "HEAD", "agentory/threads/").trim()}/trail/gate.md`).matchAll(/run: ([0-9a-f]+) against [0-9a-f]+\n(?:check: (\S[^\n]*)\n)?/gu)].map((run) => [run[1] ?? "", run[2] ?? null]);
+
+    it("runs `lint` and then the broad gate as two stages of the kind gate, commits a block for each pass, `lint`'s naming it, and launches the inspection; stops before any command where config.json names no command for `lint`, naming the check and the key, and with a sentence that names `lint` where it fails, committing nothing (acceptance rows 2, 3 and 4 of #768)", async () => {
+      const out = outside();
+      const stood = await standing(cleanups, ["Cleared work"], { gate: "true", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), bundleDir: BUNDLE });
+      const { c, made } = stood;
+      const a = stood.workItems[0]!;
+      lintOnMain(made.repo, [a.worktree], {});
+      expect(await c.startChain(a.id)).toBe("done");
+      const unnamed = await c.chain(a.id, "stopped");
+      expect(unnamed.says).toBe(`The check lint did not run: the worktree's config.json names no command under "lint" of "Heavy commands", which the check lint of the inspector module runs.`);
+      expect(unnamed.stages.filter(({ kind }) => kind === "gate")).toEqual([]);
+      expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
+
+      lintOnMain(made.repo, [a.worktree], { "Heavy commands": { lint: LINTS } });
+      const merged = head(a.worktree);
+      const failed = await again(c, a.id, "stopped");
+      expect(failed.says).toBe("The check lint failed: the command exited with code 3.");
+      expect(failed.stages.at(-1)).toEqual(gateStage({ round: 1, state: "failed", failure: "the command exited with code 3", gate: { command: LINTS, exitCode: 3, output: true } }));
+      expect(await output(c, a.id, 2)).toEqual({ text: "lint ran\n", cut: false });
+      expect([head(a.worktree), existsSync(join(a.worktree, GATE_PATH))]).toEqual([merged, false]);
+
+      writeFileSync(join(out, `${basename(a.worktree)}.lint`), "");
+      const rested = await again(c, a.id, "rested");
+      expect(kinds(rested)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+      expect(rested.stages.slice(2, 4).map(({ gate }) => gate?.command)).toEqual([LINTS, "true"]);
+      const [linted, gated] = git(a.worktree, "log", "--format=%H", `${merged}..HEAD`, "--", GATE_PATH).trim().split("\n").reverse();
+      expect(runsOf(a.worktree)).toEqual([[merged, "lint"], [linted, null]]);
+      expect(git(a.worktree, "log", "-1", "--format=%s", gated ?? "")).toBe("chore: record the broad gate's run\n");
+      // The inspection is owed on the broad gate's commit, the newest run with no `check:` line, and its prompt names `lint`'s run.
+      expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toContain(`target: ${linted ?? ""} against `);
+      expect(await gateEntries(c, a.id, 3)).toMatchObject([{ state: "failed" }, { state: "finished" }, { state: "finished" }]);
+      expect(readHeavyRuns(stood.runDir).filter(({ name }) => name === "lint" || name === BROAD_GATE_NAME).map(({ name, exitCode }) => [name, exitCode])).toEqual([["lint", 3], ["lint", 0], [BROAD_GATE_NAME, 0]]);
+    });
+
+    it("stops the chain with a sentence that names `lint` where a request stops it, runs it no second time, and runs each work item's `lint` in a turn of its own under the entry's name, neither's run counting for the other (acceptance rows 9 and 12 of #768)", async () => {
+      const out = outside();
+      const stood = await standing(cleanups, ["Cleared work", "Other work"], { gate: "true", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), bundleDir: BUNDLE });
+      const { c, made } = stood;
+      const [a, b] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
+      const waits = `echo lint ran; if [ -e "$OUT/$(basename "$PWD").lint" ]; then exit 0; fi; ${SLEEPS}`;
+      lintOnMain(made.repo, [a.worktree, b.worktree], { "Heavy commands": { lint: waits } });
+      writeFileSync(join(out, `${basename(b.worktree)}.lint`), "");
+      expect(await c.startChain(a.id)).toBe("done");
+      expect(await gateRuns(c, a.id)).toMatchObject({ kind: "gate", state: "working" });
+      expect(c.workItem(a.id)?.chain?.says).toBe("The check lint is running.");
+      await pidsIn(out);
+      // The other work item's `lint` asks a turn of its own, under the entry's name, and waits for the first's to end.
+      expect(await c.startChain(b.id)).toBe("done");
+      expect(await c.until(() => (c.workItem(b.id)?.chain?.says === "The check lint waits for the machine." ? c.workItem(b.id)?.machineWait?.name : undefined))).toBe("lint");
+      expect((await c.asked({ type: "stopGate", requestId: 3, workItemId: a.id })).type).toBe("done");
+      expect(kinds(await c.chain(b.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+      const stopped = await c.chain(a.id, "stopped");
+      expect(stopped.says).toBe("The check lint failed: the command was stopped at a request before it ended.");
+      expect(kinds(stopped)).toEqual([["round", "finished"], ["gate", "failed"]]);
+      expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
+      expect(runsOf(b.worktree).map(([, check]) => check)).toEqual(["lint", null]);
+      // Each work item's run of `lint` has its own line in the runs' file, from its own worktree.
+      expect(readHeavyRuns(stood.runDir).filter(({ name }) => name === "lint").map(({ workItemId, folder }) => [workItemId, folder]).sort()).toEqual([[a.id, a.worktree], [b.id, b.worktree]].sort());
+    });
   });
 });

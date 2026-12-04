@@ -79,8 +79,9 @@ not judged (`carried_by`). The arms are ten:
                 chain`, and in
                 the newest verdict block of `inspection.md` under `Review |
                 straight to the PR` (`originals_of`, `inspection_original`)
-  broad gate    the last run block of `trail/gate.md`, the newest run, read
-                through `lib/fields.py`, is HEAD, or no commit of the
+  broad gate    the last run block of `trail/gate.md` with no `check:`
+                line, the broad gate's newest run, read through
+                `lib/fields.py`, is HEAD, or no commit of the
                 branch's own after it touches a path of the broad gate's
                 input and its tree differs from HEAD's at no such path and
                 not at the records root's `config.json`, so a merge of the
@@ -91,8 +92,11 @@ not judged (`carried_by`). The arms are ten:
                 records, and every path outside the work item's own
                 directory where it names none, where its value does not
                 read or where git refuses a pathspec of it, which is printed
-                (`gate_input_read`); a record with no run block, or with a
-                line the reader refuses, fails
+                (`gate_input_read`); a record with no run block of the
+                broad gate, or with a line the reader refuses, fails; a
+                block whose `check:` line names another check of the
+                inspector module is the daemon's to judge, and this arm
+                reads none
   inspection    the last verdict block of `inspection.md`, the newest run of
                 the inspector, read through `lib/fields.py`, names a commit
                 HEAD descends from after which no path the pull request
@@ -2098,12 +2102,13 @@ def originals_of(reader, routing, root, home, paths, items, direct=()):
     return found
 
 
-# A gate record with no run block: one of the older shape, its run written
-# outside any block, or one nobody wrote a run into.
+# A gate record with no run block of the broad gate: one of the older shape,
+# its run written outside any block, one nobody wrote a run into, or one whose
+# every block names another check of the inspector module on a `check:` line.
 NO_RUN_BLOCK = (
-    "no run block: a passed run of the broad gate stands in an `iadd` block "
-    "holding `run: <tree> against <base commit>`, which Owlery's daemon "
-    "appends below the text already there"
+    "no run block of the broad gate: a passed run of the broad gate stands in "
+    "an `iadd` block holding `run: <tree> against <base commit>` and no "
+    "`check:` line, which Owlery's daemon appends below the text already there"
 )
 
 
@@ -2189,8 +2194,8 @@ def gate_input_read(root, home, item, notices=None):
 
 def broad_gate(reader, root, item, base, home, notices=None, behind=None):
     """[(path, line, problem)] for the work item's `trail/gate.md`: absent,
-    a line `lib/fields.py` refuses, no run block, or a newest run, the
-    last block, behind HEAD: a commit of the branch's own after it touches a
+    a line `lib/fields.py` refuses, no run block of the broad gate, or a
+    newest run, the last block with no `check:` line, behind HEAD: a commit of the branch's own after it touches a
     path of the broad gate's input that is no closing record (`follows`),
     or the tree of its commit differs from HEAD's at such a path or at the
     records root's `config.json` (`since_run`). The input is what `Check
@@ -2212,9 +2217,12 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
                 "branch's head and commits this record where the run passes",
             )
         ]
-    runs, problems = blocks_of(rel, text, FIELDS.GATE, notices)
+    blocks, problems = blocks_of(rel, text, FIELDS.GATE, notices)
     if problems:
         return problems
+    # A block that names a check on a `check:` line is a run of another check
+    # of the inspector module, which reads no module here (issue #768).
+    runs = [block for block in blocks if FIELDS.CHECK not in block.fields]
     if not runs:
         return [(rel, 0, NO_RUN_BLOCK)]
     sha = runs[-1].fields[FIELDS.RUN].match["commit"]

@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { ChainStage, GateRun } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
-import { ChainStop, GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, GATE_WAITS_SAYS, StageStopped, gateNotRunSays, runningSays, stoppedSays, twiceFailedWhy, withGateInput } from "./chain/says";
+import { ChainStop, GATE_STOPPED_BEFORE_START, StageStopped, gateAgainSays, gateNotRunSays, gateRunningSays, gateStoppedSays, gateWaitsSays, twiceFailedWhy, withGateInput } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { Standing } from "./chain/step";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
@@ -25,9 +25,9 @@ import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLD
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
-import { BROAD_GATE_NAME } from "./machine-turns";
 import type { Held, RepositoryStore } from "./repositories";
 import { gateOwed, recordGate } from "./stage-records";
+import { BROAD_GATE_CHECK } from "./workflow";
 import type { GivenTurn } from "./turn-socket";
 import { writeWholeFile } from "./whole-file";
 
@@ -132,22 +132,28 @@ export class GateSubject {
   }
 
   /**
-   * Runs the broad gate of a work item's chain: the command the `Broad
-   * gate` key of the records root's `config.json` holds in the worktree,
-   * handed whole to `/bin/sh -c` there with no terminal (`gate.ts#startGate`),
-   * listed with the chain as its newest stage. It is no session, so it
-   * starts through no adapter and answers no permission request.
+   * Runs the check `check` of the work item's inspector module, which the
+   * gate's step of its chain owes (`chain/step.ts#checkOwed`): the command
+   * its key of the records root's `config.json` holds in the worktree, the
+   * `Broad gate` key for the broad gate and its entry of `Heavy commands`
+   * for another check (`gate-checks.ts#checkCommandOf`), handed whole to
+   * `/bin/sh -c` there with no terminal (`gate.ts#startGate`), listed with
+   * the chain as its newest stage. It is no session, so it starts through no
+   * adapter and answers no permission request. Each sentence of the chain
+   * the run sets names the check (`chain/says.ts#gateName`): the broad gate
+   * by the words a chain has always given it.
    *
    * Before the command starts, the worktree's head is the one the order was
    * read at and the worktree holds no change outside the work item's
    * directory, so the command the daemon then reads is the one the head
    * commit holds and the tree it runs on is that commit's. Where one of
-   * those does not hold, where the key holds no command and where the work
-   * item records no base commit, nothing starts and the chain stops with a
-   * sentence that says so.
+   * those does not hold, where the key of any check of the module holds no
+   * command and where the work item records no base commit, nothing starts
+   * and the chain stops with a sentence that says so.
    *
    * The gate then asks for its turn on the machine (`machine-turns.ts`), in
-   * the place of a broad gate, and its command starts once the turn is
+   * the place of a broad gate under the check's `config` name, and its
+   * command starts once the turn is
    * given. Where the turn does not come at once, the gate is listed with the
    * chain as its newest stage, one that waits (`GateRun.waits`), the chain's
    * sentence says so, and once the turn comes the head and the tree are read
@@ -172,7 +178,8 @@ export class GateSubject {
    *
    * Only the exit of the daemon's own process counts. Where the command
    * exits with 0, and the head and the tree then stand as they stood, the
-   * daemon appends one run block, `run: <head> against <base commit>`, to
+   * daemon appends one run block, `run: <head> against <base commit>`, with
+   * a line `check: <name>` where the check is not the broad gate, to
    * `trail/gate.md` as the head holds the file (`inspection-records.ts#gateText`)
    * and commits it. Each run hands the command, in `OWLERY_GATE_NOTES`, a
    * file made for that run outside the worktree (`gate.ts#gateNotes`), and the
@@ -191,12 +198,12 @@ export class GateSubject {
    * daemon, keeps nothing the command printed and stores nothing of the
    * chain, so the stage stays stored as working with no output.
    */
-  async runGate(held: Held, directory: string, standing: Standing, round: number, base: ChainBase): Promise<void> {
-    const first = await this.gateRun(held, directory, standing, round, base, null);
+  async runGate(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string): Promise<void> {
+    const first = await this.gateRun(held, directory, standing, round, base, check, null);
     if (first === null) return;
-    if (first.again === null) throw new StageStopped(stoppedSays("gate", round, first.failure));
-    const second = await this.gateRun(held, directory, standing, round, base, first.again);
-    if (second !== null) throw new StageStopped(stoppedSays("gate", round, twiceFailedWhy(first.failure, second.failure)));
+    if (first.again === null) throw new StageStopped(gateStoppedSays(check, first.failure));
+    const second = await this.gateRun(held, directory, standing, round, base, check, first.again);
+    if (second !== null) throw new StageStopped(gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure)));
   }
 
   /**
@@ -208,16 +215,18 @@ export class GateSubject {
    * was over its load, so it runs once more. A second run, given that
    * sentence, asks to run alone, and its record carries the sentence.
    */
-  private async gateRun(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, earlier: string | null): Promise<{ failure: string; again: string | null } | null> {
+  private async gateRun(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string, earlier: string | null): Promise<{ failure: string; again: string | null } | null> {
     const { item, repository } = held;
     const { worktree } = item;
     const now = this.options.now ?? Date.now;
     const place = this.placeOf(item, directory);
-    let owed: { command: string; head: string; base: string };
+    // The sentence of why the declaration of the check's input was not read, beside each of the chain's sentences of the run.
+    const unread = check === BROAD_GATE_CHECK.name ? standing.gateInputUnread : (standing.beyond.find(({ name }) => name === check)?.inputUnread ?? null);
+    let owed: Awaited<ReturnType<typeof gateOwed>>;
     try {
-      owed = await gateOwed(place, standing, base);
+      owed = await gateOwed(place, standing, base, check);
     } catch (error) {
-      throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error)));
+      throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     const env = await this.pullRequest.commandEnvironment();
     // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted or lost its folder while the shell was asked.
@@ -235,11 +244,12 @@ export class GateSubject {
       try {
         notes = gateNotes();
       } catch (error) {
-        throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error)));
+        throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
       }
-      const asked = this.machine.turnGiver().ask({ folder: worktree, name: BROAD_GATE_NAME, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
+      // A check takes its turn under its `config` name in the place of a broad gate, so a check of another work item that runs the same command waits for it.
+      const asked = this.machine.turnGiver().ask({ folder: worktree, name: owed.check.command.config, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
       const listed: ChainStage | undefined = asked.waits ? { kind: "gate", round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: { command: cutText(owed.command), exitCode: null, output: false, waits: true } } : undefined;
-      if (listed !== undefined) this.chainStart.chainSet(item.id, { ...before, says: withGateInput(earlier === null ? GATE_WAITS_SAYS : GATE_AGAIN_SAYS, standing.gateInputUnread), stages: [...before.stages, listed].slice(-CHAIN_STAGES_KEPT) });
+      if (listed !== undefined) this.chainStart.chainSet(item.id, { ...before, says: withGateInput(earlier === null ? gateWaitsSays(check) : gateAgainSays(check), unread, check), stages: [...before.stages, listed].slice(-CHAIN_STAGES_KEPT) });
       /** Fails the stage that waited, which no command ran for, with why. */
       const unstarted = (failure: string): void => {
         const chain = this.store.workItem(item.id)?.item.chain;
@@ -250,18 +260,18 @@ export class GateSubject {
       turn = await asked.turn;
       if (listed !== undefined && turn !== null && !stopped()) {
         try {
-          owed = await gateOwed(place, standing, base);
+          owed = await gateOwed(place, standing, base, check);
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
           if (this.closed) throw new ChainStop("the daemon closed");
           unstarted(why.replace(/\.+$/u, ""));
-          throw new StageStopped(gateNotRunSays(why));
+          throw new StageStopped(gateNotRunSays(why, check));
         }
       }
       if (this.closed) throw new ChainStop("the daemon closed");
       if (turn === null || stopped()) {
         unstarted(GATE_STOPPED_BEFORE_START);
-        throw new StageStopped(stoppedSays("gate", round, GATE_STOPPED_BEFORE_START));
+        throw new StageStopped(gateStoppedSays(check, GATE_STOPPED_BEFORE_START));
       }
       const { command } = owed;
       const listing = this.store.workItem(item.id)?.item.chain;
@@ -276,7 +286,7 @@ export class GateSubject {
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.
-      this.chainStart.chainSet(item.id, { ...listing, says: withGateInput(runningSays("gate", round), standing.gateInputUnread), stages: listed === undefined ? [...listing.stages, working].slice(-CHAIN_STAGES_KEPT) : listing.stages.map((stage) => (stage === listed ? working : stage)) });
+      this.chainStart.chainSet(item.id, { ...listing, says: withGateInput(gateRunningSays(check), unread, check), stages: listed === undefined ? [...listing.stages, working].slice(-CHAIN_STAGES_KEPT) : listing.stages.map((stage) => (stage === listed ? working : stage)) });
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
       const ran = this.machine.turnGiver().ran(asked, turn, { exitCode: end.exitCode, peakMemory: memory.stop() });
@@ -295,7 +305,7 @@ export class GateSubject {
       let { failure } = outcome;
       if (failure === null) {
         try {
-          await recordGate(place, { head: owed.head, base: owed.base, earlier, notes: notes.read() }, this.turnOf(item));
+          await recordGate(place, { head: owed.head, base: owed.base, check, earlier, notes: notes.read() }, this.turnOf(item));
         } catch (error) {
           if (this.closed) throw error;
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");

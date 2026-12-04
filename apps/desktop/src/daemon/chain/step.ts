@@ -16,13 +16,15 @@
 // stopped or was cut by the daemon's end starts again from the records
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 //
-// Once the rounds settle the chain owes the repository's broad gate, which
-// is no session: `daemon-gate.ts#GateSubject.runGate` runs the command, and
-// the chain reads whether the gate holds at the branch's head, where no path
-// of the gate's input, as `Check inputs` of the records root's `config.json`
-// names it (`records-place.ts#gateInputOf`), differs since its newest run,
-// and no commit of the branch's own since that run changed one.
-// Where it holds the chain owes the inspection, an inspector's session on
+// Once the rounds settle the chain owes the checks of the work item's
+// inspector module, the repository's broad gate among them, which are no
+// session: `daemon-gate.ts#GateSubject.runGate` runs one check's command at
+// each step, the first of the module's list that does not hold
+// (`checkOwed`), and the chain reads whether each holds at the branch's
+// head, where no path of the check's input, as `Check inputs` of the records
+// root's `config.json` names it (`gate-checks.ts#checkInputOf`), differs since
+// its newest passed run, and no commit of the branch's own since that run
+// changed one. Where every check holds the chain owes the inspection, an inspector's session on
 // the newest commit that only the closing records follow
 // (`Standing.inspected`,
 // `daemon-chain-run.ts#ChainRunSubject.runInspection`), until the newest
@@ -90,6 +92,7 @@ import type { Phase } from "../plan-record";
 import type { LapsedPath } from "../commit-reads";
 import type { MergeAfter } from "../round-commits";
 import type { SmallChange } from "../small-change";
+import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import { CLOSING_RECORDS } from "./record-names";
 
 /** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
@@ -164,7 +167,11 @@ export interface Standing {
   count: SmallChange | null;
   /** The work item's directory, from the worktree's top. */
   directory: string;
-  /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` names, as the branch's head holds the file. Null where the head holds no such file or the file holds no run block, and where the repository holds no commit of that name. */
+  /** The checks of the work item's inspector module as the branch's head reads them, in the module's order, the broad gate's among them (`gate-checks.ts#checksAt`). */
+  checks: readonly Check[];
+  /** Each check of `checks` but the broad gate, in that order, with the commit its newest passed run names and whether that run holds at the head (`CheckStanding`). The broad gate's run is `gateCommit`, and whether it holds `gateHolds`. */
+  beyond: readonly CheckStanding[];
+  /** The gate's commit, whole: the commit the newest run block of `trail/gate.md` with no `check:` line names, the broad gate's newest run, as the branch's head holds the file. Null where the head holds no such file or the file holds no such block, and where the repository holds no commit of that name. */
   gateCommit: string | null;
   /** The paths of the gate's input that differ between the gate's commit and the branch's head, from the worktree's top: those git selects by the pathspecs `records-place.ts#gateInputOf` reads from the records root's `config.json` as the head holds it, and that file itself wherever it differs; then each such path a commit of the branch's own after the gate's commit changed, as `changed` walks them, where the head's tree no longer differs there. None where `gateCommit` is null. */
   sinceGate: string[];
@@ -214,6 +221,15 @@ export interface Standing {
   built: boolean;
 }
 
+/** A check of the work item's inspector module beyond the broad gate, as the branch's head reads it: its name, the commit, whole, its newest passed run names, the newest block of `trail/gate.md` whose `check:` line names it, or null where none stands or the repository holds no commit of that name, and whether that run holds at the head, as `gateHolds` reads the broad gate's with the check's own input, and why that input was not read. */
+export interface CheckStanding {
+  name: string;
+  commit: string | null;
+  holds: boolean;
+  /** Why the declaration of the check's input in `Check inputs` was not read, so the input is every path outside the work item's directory, as `Standing.gateInputUnread` says it for the broad gate; null where it was read or none stands. */
+  inputUnread: string | null;
+}
+
 /** The stage a chain runs next, or the state it rests in. */
 export type Step =
   | { is: "parked" }
@@ -232,8 +248,8 @@ export type Step =
   // `round` is the record the pass answers, `open` the numbers of its findings with no close block.
   | { is: "fix-pass"; round: number; open: number[]; reversals: Reversal[] }
   // In the three steps below and in `reviewed`, `round` is the last round, and 0 where the route takes no review round.
-  // `head` is the branch's head, which the command runs on.
-  | { is: "gate"; round: number; head: string }
+  // `head` is the branch's head, which the command runs on, and `check` the name of the check of the inspector module the step runs (`checkOwed`).
+  | { is: "gate"; round: number; head: string; check: string }
   // `commit` is `Standing.inspected`, which the verdict names, `run` the inspector's run: one more than the verdict blocks that stand, and `owed` the findings the verdict confirms in place of a verifying round, as `round-<N>#<n>` (`confirmationsOwed`), none where the route takes no review round.
   | { is: "inspection"; round: number; commit: string; run: number; owed: string[] }
   // `at` is the commit the newest verdict block clears: `Standing.inspected`, or one before it that the head still holds the inspection of (`Standing.sinceCleared`).
@@ -272,6 +288,25 @@ export function closingRecord(path: string, directory: string): boolean {
  */
 export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | "droppedSinceGate" | "directory">): boolean {
   return standing.gateCommit !== null && standing.sinceGate.every((path) => closingRecord(path, standing.directory)) && standing.droppedSinceGate.length === 0;
+}
+
+/**
+ * The check of the work item's inspector module that the gate's step owes,
+ * by its name, or null where every check holds at the branch's head: the
+ * first of the module's list, in its order, that does not hold, the broad
+ * gate where `gateHolds` does not hold and another check where its
+ * `CheckStanding` does not. The broad gate is owed where it does not hold
+ * whatever the list names, so no inspection is owed where its run does not
+ * hold. A step runs one check, so a check after a failed one in the list
+ * does not run.
+ */
+export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCommit" | "sinceGate" | "droppedSinceGate" | "directory">): string | null {
+  const broad = gateHolds(standing);
+  for (const { name } of standing.checks) {
+    const beyond = standing.beyond.find((check) => check.name === name);
+    if (beyond === undefined ? !broad : !beyond.holds) return name;
+  }
+  return broad ? null : BROAD_GATE_CHECK.name;
 }
 
 /**
@@ -324,8 +359,9 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   finding, a records-only fix among them, or a commit outside the
  *   directory owes the verifying round whatever the count. A merge git made
  *   owes none.
- * - The broad gate does not hold at the branch's head (`gateHolds`): the
- *   gate, on that head.
+ * - A check of the work item's inspector module does not hold at the
+ *   branch's head (`checkOwed`): the gate, on that head, of the first such
+ *   check in the module's list.
  * - The newest verdict block of the inspection does not clear the commit
  *   the inspection is owed on (`Standing.inspected`), the newest that only
  *   the closing records follow, or a commit before it whose inspection
@@ -342,7 +378,7 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  *   merge of the base whose resolution git made owes the gate again where
  *   it brought a path of the gate's input, and no inspection.
  *
- * So no inspection is asked for a commit at which the gate's newest run
+ * So no inspection is asked for a commit at which a check's newest run
  * does not hold, and none while a decision stands `reversed` or a commit is
  * unread. A commit after the gate's commit that changes the work item's
  * records alone, a decision's, an answer's or a routing's, owes the
@@ -389,8 +425,9 @@ export function stepOwed(standing: Standing): Step {
   }
   const round = last?.round ?? 0;
   if (standing.inspection === "none") return { is: "reviewed", round };
-  const inspected = gateHolds(standing) ? standing.inspected : null;
-  if (inspected === null) return { is: "gate", round, head: standing.head };
+  const owing = checkOwed(standing);
+  if (owing !== null || standing.inspected === null) return { is: "gate", round, head: standing.head, check: owing ?? BROAD_GATE_CHECK.name };
+  const { inspected } = standing;
   const cleared = standing.clearedCommit;
   if (cleared === null || !keeps(standing)) return { is: "inspection", round, commit: inspected, run: standing.verdicts.length + 1, owed: last === undefined ? [] : confirmationsOwed(last, standing.recordsOnly) };
   return { is: "cleared", round, at: cleared };
