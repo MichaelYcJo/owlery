@@ -40,8 +40,8 @@ import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
 import { ignoredEnvFiles, worktreeHead } from "./commit-reads";
 
-/** Who a decision of the kind `local` names as having made it: Owlery's own read of the worktree, and no role's. */
-const OWLERY_DECIDES = "owlery";
+/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
+export const OWLERY_DECIDES = "owlery";
 
 /** The grounds of a decision of the kind `local`. */
 const ENV_GROUNDS = "Owlery read the hash of each ignored `.env` file of the worktree before the stage and after it.";

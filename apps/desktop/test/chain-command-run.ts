@@ -41,6 +41,7 @@ export interface Owed {
   commit?: string;
   head?: string;
   open?: number[];
+  chains?: string[][];
   ceiling?: number;
   agent?: string;
   model?: string | null;

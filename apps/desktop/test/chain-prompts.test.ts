@@ -282,6 +282,26 @@ describe("a stage's prompt", () => {
     for (const given of [null, undefined, { ...settled, settled: [{ finding: 1, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "defer" as const, grounds: "No policy settles it." }] }]) expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled: given, reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("settlement");
   });
 
+  it("has the fix pass's prompt name each open finding at a chain's second finding with the finding before it, and say that one more return ends the fixing of every finding (#801 scenario 21, H5)", () => {
+    // Finding 3 is located in the records alone, so its chain names it last and does not count it: the finding before it is the one counted before it.
+    const returning = [{ finding: 1, findings: ["round-1#4", "round-3#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3", "round-3#3"], counts: 2 }];
+    const lines = fixPassPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3], returning, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
+    expect(lines.slice(2, 8)).toEqual([
+      `- The round record: \`${DIRECTORY}/trail/rounds/round-3.md\``,
+      "- Its open findings: 1 and 3",
+      "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.",
+      "  - finding 1, after `round-1#4`",
+      "  - finding 3, after `round-2#3`",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+  });
+
+  it("gives a fix pass whose open findings stand at no chain's second finding no such line (#801 scenario 22)", () => {
+    const before = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], reversals: [], drafts: [], runs: NO_RUNS });
+    expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], returning: [], reversals: [], drafts: [], runs: NO_RUNS })).toEqual(before);
+    expect(before.shown).not.toContain("second finding");
+  });
+
   it("names in a crafter's prompt each heavy command whose input `Check inputs` names, its command line and its input, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, each entry no command takes, and the test files the listing names, each list cut at its bound with how many more there are (scenarios S1 to S6 of #472)", () => {
     const shots = [`${DIRECTORY}/screenshots/night-watch-dark-build.png`, `${DIRECTORY}/screenshots/night-watch-light-build.png`];
     const given: HeavyRuns = {

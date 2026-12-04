@@ -198,7 +198,7 @@ describe("the orchestrator's answer", () => {
 });
 
 describe("a judgment's prompt", () => {
-  it("gives the judgment of convergence its round, the directory, every round record, the record of decisions where one stands, and the block its answer holds", () => {
+  it("gives the judgment of convergence its round, the directory, every round record, the record of decisions where one stands, that Owlery counted the chains and none reaches its third finding, and the block its answer holds (#801 H5)", () => {
     const prompt = convergencePrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, rounds: [1, 2], decisions: true });
     expect(prompt.shown.split("\n")).toEqual([
       `The judgment after review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
@@ -207,14 +207,14 @@ describe("a judgment's prompt", () => {
       `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      "Round 2 left a finding open, and a fix pass on its record is owed. Judge from the records whether the review rounds are converging. Your answer holds one `iadd` block, written so:",
+      "Round 2 left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' `reopens:` and `recurs:` lines make, and no open finding of round 2 stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one `iadd` block, written so:",
       "",
       "```iadd",
       "converging: <yes or no>",
       "grounds: <why, on one line>",
       "```",
       "",
-      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by your settlement of the round's open findings, which fixes, rejects or carries each to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
+      "Owlery records the answer as a decision made without asking. `yes` starts the fix pass, and `no` is followed by the settlement of the round's open findings, where Owlery sends each open `should` to a follow-up issue and you fix, reject or carry each other to the person, and the chain does not stop. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
     expect(prompt.diff).toBe("");
