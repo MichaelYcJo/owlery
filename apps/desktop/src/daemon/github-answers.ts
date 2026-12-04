@@ -31,6 +31,11 @@ export class GitHubAnswers<T> {
 
   constructor(private readonly now: () => number = Date.now) {}
 
+  /** How many answers the keeper holds: none GitHub gave a minute or more before the last answer kept. */
+  get held(): number {
+    return this.answers.size;
+  }
+
   /** The answer kept for `key` where GitHub gave it less than `KEPT_MS` ago, or null. */
   kept(key: string): { answer: T; at: number } | null {
     const held = this.answers.get(key);

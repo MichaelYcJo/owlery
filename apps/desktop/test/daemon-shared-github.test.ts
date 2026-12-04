@@ -91,6 +91,8 @@ describe("the dialog's calls of GitHub", () => {
     c.send({ type: "countUsers", requestId: 5, id: 1, address: "https://gitlab.com/someone/flows" });
     expect((await c.message("error", (m) => m.requestId === 5)).message).toBe("`https://gitlab.com/someone/flows` is no address on GitHub, and who uses a source is counted on GitHub alone");
     expect(gh.calls()).toHaveLength(before);
+    c.send({ type: "countUsers", requestId: 6, id: 1 });
+    expect((await c.message("error", (m) => m.requestId === 6)).message).toBe("a count is asked with the address of a source");
   });
 
   it("reads the mark only where the repository holds a workflow of its own at a GitHub address, and sets it at the request with --add-topic, then reads it again (rows 4 and 7)", async () => {

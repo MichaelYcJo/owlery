@@ -34,6 +34,21 @@ describe("GitHub's answers kept for a minute", () => {
     expect(asked).toEqual(["workflow", "workflow"]);
   });
 
+  it("lets go of each answer a minute old or older when it keeps another, so it holds none past a minute beyond the last answer", async () => {
+    const { answers, ask, move } = keeper();
+    await answers.answer("first", ask("first"));
+    move(KEPT_MS - 1);
+    await answers.answer("second", ask("second"));
+    expect(answers.held).toBe(2);
+    move(1);
+    await answers.answer("third", ask("third"));
+    expect(answers.held).toBe(2);
+    expect(answers.kept("first")).toBeNull();
+    move(KEPT_MS);
+    await answers.answer("fourth", ask("fourth"));
+    expect(answers.held).toBe(1);
+  });
+
   it("keeps the answer of each key apart, the words as the person typed them", async () => {
     const { answers, asked, ask } = keeper();
     await answers.answer("workflow", ask("workflow"));

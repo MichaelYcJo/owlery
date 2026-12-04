@@ -86,7 +86,8 @@ export class SharedGitHubSubject {
     this.answer(socket, message.requestId, async () => {
       const folder = this.folderOf(message.id);
       const { address } = message as { address?: unknown };
-      if (typeof address !== "string" || gitHubNameOf(address) === null) throw new Error(`\`${String(address)}\` is no address on GitHub, and who uses a source is counted on GitHub alone`);
+      if (typeof address !== "string") throw new Error("a count is asked with the address of a source");
+      // An address on another host is refused by the count before `gh` runs, and kept nowhere.
       const given = await this.counts.answer(address, async () => countUsers(await this.cli(folder, "count who uses the source"), address));
       this.uses.send(socket, { type: "sourceUsers", requestId: message.requestId, id: message.id, users: { address, ...given.answer, at: given.at, kept: given.kept } });
     });

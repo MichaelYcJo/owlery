@@ -1,6 +1,8 @@
 // The daemon's handling of a repository's shared workflows and inspector
 // modules (docs/iadd.md, *Where a workflow is stored, and how one is
-// shared*): the listing of a source by its address, the listing of the
+// shared*): the listing of a source by its address, with what the
+// repository's list of accepted inspectors says of each entry's module
+// (`accepted-inspectors.ts#acceptedNote`), the listing of the
 // repository's own files and copies with each copy's state against its
 // source, the plan of an adoption or an update, and its commit, which the
 // person reads before it is made. A source is read with the person's git
