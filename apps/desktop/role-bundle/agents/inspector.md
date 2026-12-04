@@ -179,8 +179,12 @@ hold to each decision and each answer it holds.
 decision of `decisions.md` that holds a `heavy:` line, is already the
 person's to read before the merge: Owlery shows that decision at the top of
 the pull request, and holds a merge the person delegated until they have
-read it. Whether such a finding leaves a promise of the issue unkept, and
-so is a `withheld` reason, stays your judgment.
+read it. So is a finding closed `deferred decision <id>` whose decision
+settles it `follow-up`: a `should` that went to a follow-up issue once the
+rounds stopped fixing every finding, which the person files by the step
+that decision's commit left, and a merge the person delegated waits until
+they mark that step taken. Whether such a finding leaves a promise of the
+issue unkept, and so is a `withheld` reason, stays your judgment.
 
 **A question the orchestrator carried to the person ends your questions.**
 Past the ceiling of rulings, the orchestrator may rule `defer` on a question

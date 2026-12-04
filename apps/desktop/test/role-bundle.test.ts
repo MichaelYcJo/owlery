@@ -675,7 +675,7 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its five judgments: what decides the route of a work item left to it, the signals that say the rounds are not converging, none of the first four held by a finding located in the work item's records alone, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its five judgments: what decides the route of a work item left to it, the two signals that say the rounds are not converging, a chain's third finding and a round that leaves no less to do, neither held by a finding located in the work item's records alone, that Owlery counts the chains where the daemon runs the Owl Chain and `owed` names them in a pane, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
     for (const named of ["You write no file and run no command", "Your prompt asks one of five judgments", "which of four routes a work item the person left to you takes, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
@@ -724,34 +724,40 @@ describe("the role bundle", () => {
     expect(judged.map(({ route }) => route)).toEqual(["inspection", "direct"]);
     expect(judged.map(({ look }) => look === null)).toEqual([true, false]);
     for (const named of [
-      "These signals say the rounds are not\nconverging",
+      "Two signals say the rounds are not\nconverging",
       "`reopens:`",
-      "`regression:`",
+      "`recurs:`",
       "**A question is first decided from the code and the policy.**",
       "**No question stops the work past the batch.**",
       "`decided:`",
       "`grounds:`",
     ]) expect(definition, named).toContain(named);
-    // A finding located in the work item's records alone holds none of the first four signals (issue #236), and a `no` ends the rounds in the settlement and stops nothing (#538).
+    // The two signals of #801: a chain's third finding, whose run back follows `reopens:` and `recurs:` lines, and a round that leaves no less to do; a first reopen and a regression alone are none. A finding located in the work item's records alone holds neither (issue #236), and a `no` ends the rounds in the settlement and stops nothing (#538).
     const flat = definition.replace(/\s+/gu, " ");
     for (const said of [
-      "**A finding located in the work item's records alone counts toward none of the first four signals.**",
+      "- An open finding of the last round stands at a chain's third finding. A chain runs back from an open finding: at each finding it takes the earlier finding that the finding's `reopens:` line or its `recurs:` line names, as `round-<N>#<n>`, and the longest such run back counts.",
+      "So two findings of one round that name one earlier finding make no chain of three.",
+      "- The last round's open findings are no fewer and no lighter than those of the round before it.",
+      "A first reopen and a `regression:` line are no signal by themselves.",
+      "A regression joins a chain through its `recurs:` line or a later `reopens:` line.",
+      "**A finding located in the work item's records alone counts toward neither signal.**",
       "A finding is located in the records where every path its `location:` lines name stands in the work item's directory.",
-      "Such a finding holds no signal by its `reopens:` line or its `regression:` line, is counted neither among the last round's open findings nor among those of the round before it, and is not one of two findings at one location or on one rule of the frame two rounds in a row.",
-      "So the third signal compares the findings of the two rounds that are located outside the records.",
-      "Where the last round has no open finding located outside the records, the third signal does not hold.",
-      "The last signal, a finding closed `rejected` and raised again, holds for every finding, wherever it is located.",
+      "Such a finding is passed over in a chain and not counted, and it is counted neither among the last round's open findings nor among those of the round before it.",
+      "So the second signal compares the findings of the two rounds that are located outside the records.",
+      "Where the last round has no open finding located outside the records, the second signal does not hold.",
       "A finding in the records corrects text of the records, and the fix pass that closes it reads the work item's records whole and corrects the fact at every place that states it (`skills/implement/fix-pass.md` *The narrow set, then the read of the range*).",
       "The Owl Chain's ceiling of rounds bounds such findings as well, where the daemon runs the chain and in a pane.",
+      "**Owlery counts the chains where the daemon runs the Owl Chain, and `owed` names them in a pane.**",
+      "where an open finding of the round stands at a chain's third finding, it records the `no` itself, by `owlery`, with each such chain as its grounds, and asks you no judgment.",
+      "In a pane, `owed` prints with the step `fix-pass` the key `chains`, each chain at its third finding, and the session judges `no` on any it names",
       "**A `yes` starts the fix pass, and a `no` ends the rounds in your settlement.** The daemon records either as a decision made without asking, and neither stops the chain.",
+      "After a `no`, Owlery's or yours, your next prompt asks the settlement of the round's open findings",
       "The `grounds:` line of a `no` names the signal that holds and the findings that hold it.",
-      "A reopen or a regression located in the work item's records alone is no ground for ending the rounds, since the next fix pass corrects the records at every place that states the fact.",
-      "That is why such a finding counts toward none of the first four signals above.",
       // A question is read against the repository's own policy root, which `config.json` may name (issue #463).
       "the repository's policy documents in its policy root, the folder that file's `Policy root` names, or `docs/` where it names none;",
     ]) expect(flat, said).toContain(said);
     expect(flat).not.toContain("the repository's policy documents under `docs/`");
-    for (const gone of ["a `no` stops the chain for the person", "So a `no` argues for its stop", "one of four judgments"]) expect(flat, gone).not.toContain(gone);
+    for (const gone of ["a `no` stops the chain for the person", "So a `no` argues for its stop", "one of four judgments", "first four signals", "Two rounds in a row each raise", "raises it again", "raised again", "A reopen or a regression located", "A finding carries a `reopens:` line: a fix that was closed did not hold.", "A finding carries a `regression:` line: a fix broke what an earlier round had read as holding."]) expect(flat, gone).not.toContain(gone);
     for (const ruling of ["answered", "default", "scope", "chosen", "step"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
     // The words of a ruling are the ones the daemon's reader takes, and each example of a ruling reads as it takes it (#55, scenario 13).
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step|defer)");
@@ -790,9 +796,13 @@ describe("the role bundle", () => {
     for (const said of [
       "how a round's open findings are settled once the rounds end",
       "The settlement is one block for each open finding your prompt names, in any order, whose first line holds the finding's number and one of the values your prompt offers, `fix`, `reject` or `defer`:",
-      "Owlery refuses a finding your prompt does not name as open, a finding named twice, an open finding no block names, another value, and a value your prompt does not offer.",
+      "Owlery refuses a finding your prompt does not name as open, a finding named twice, an open finding no block names, another value, and a value your prompt does not offer. Among them is `follow-up`, which Owlery alone writes, and a `should` your prompt names as settled `follow-up`.",
       "**A round's open findings are settled from the code and the policy, by what each one more fix costs.**",
-      "After a round past the ceiling it offers `defer` alone, since no round after it would read a fix or a rejection.",
+      // Every settlement splits each open `should` from the rest (#801 H3, H4).
+      "From that round on the rounds stop fixing every finding, and each open finding whose `severity:` reads `should` goes to a follow-up issue: Owlery settles it `follow-up` itself, closes it `deferred decision <id>` to the settlement's decision, and leaves the person one step that files the issue.",
+      "Your prompt names those findings apart, and asks you to settle each other open finding, offering `fix`, `reject` and `defer`.",
+      "Where the round leaves no other finding open, Owlery asks you nothing.",
+      "After a round past the ceiling your prompt offers `defer` alone, since no round after it would read a fix or a rejection.",
       "- `fix`: the code or a policy says what holds, and one more fix pass can make it hold.",
       "- `reject`: the finding does not hold, since the code or a policy says otherwise or its evidence does not show what it claims.",
       "- `defer`: neither the code nor a policy settles the finding, so it is the person's to decide.",
@@ -806,6 +816,11 @@ describe("the role bundle", () => {
     const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");
     expect(inspector).toContain("**A finding the orchestrator carried to the person is no ground for `undecided`.** A finding closed `deferred decision <id>`, where `<id>` is a decision of `decisions.md` that holds a `heavy:` line, is already the person's to read before the merge");
     expect(inspector).toContain("Whether such a finding leaves a promise of the issue unkept, and so is a `withheld` reason, stays your judgment.");
+    expect(inspector).toContain("So is a finding closed `deferred decision <id>` whose decision settles it `follow-up`: a `should` that went to a follow-up issue once the rounds stopped fixing every finding, which the person files by the step that decision's commit left, and a merge the person delegated waits until they mark that step taken.");
+    // A pane's session reads `owed`'s `chains` and judges `no` on any it names (#801 Scope item 11, H7).
+    const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
+    expect(pane).toContain("| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does.");
+    expect(pane).toContain("`owed` counted the chains of findings as that rule defines them, and a chain its `chains` names is a `no`, with that chain as your grounds. Where it names none, weigh the rule's other signal.");
   });
 
   it("sends no question to the person past the batch: the orchestrator takes the choice easiest to undo with a heavy line, the crafter's question is decided and an action that leaves the machine is a leaves block, the framer's question belongs to the batch, and the core says a role session takes no action that leaves the machine (#55, Scope items 9 and 11, scenario 13)", () => {
