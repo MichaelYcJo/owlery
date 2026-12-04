@@ -91,4 +91,4 @@ The frames of #418, #419 and #420, of #699 and #487, of #756, and of #700's firs
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | The orchestrator read the frame at `d473e940` against issue #352: 1 proposal: 1 agree with a change, 0 reject. The orchestrator took candidate 3 into scope, as cheap and in the dialog *Scope* item 4 changes; the framer folded it at `fea1ae2d` as acceptance row 15, keyed to the first version whose check reads the list rather than the app's version. No split. The decisions to read the list at the base, to refuse an unreadable list and to accept `owl-chain` only where listed are taken. Of the other candidates: the second and fourth are issue #792, the first a comment on #769, the fifth a comment on #777. No row needs the owner. Phase 1 starts once #348's work item has merged into `release/v0.4.0`. | The issue's *Done when* lines against *Scope* and the acceptance rows. | `docs/roadmap.md` *Releases and the tracker*; this repository's `CLAUDE.md` *Framing and research*; `docs/iadd.md` *What holds for every workflow* 1 |
