@@ -5,10 +5,13 @@
 | Item | Who must answer |
 |---|---|
 | Whether a pane's real `claude` session starts its subagent on the model `owed` printed for the stage, so that the model the entry names is the model that ran (Q2 of `frame/questions.md`). The cases enter the model `owed` printed; a shell pane stands in for the session, and no agent of this release runs a real login. | the owner, by hand on a real login (#493 and #742), as `routing.md` *Why this way* gives the runs on a real login |
+| Whether a real orchestrator's judgment of a route cites the `cleared` part of the record in the grounds of a `recommend:` block, and a real pane's session in its question of the models (Q3 of `frame/questions.md`). The cases deliver the part in `models`' print and in the judgment's prompt, and a fake orchestrator reads the prompt; no agent of this release runs a real login. | the owner, by hand on a real login (#493 and #742), as `routing.md` *Why this way* gives the runs on a real login |
 
 ## Not done
 
-Nothing of phases 1 and 2. Phase 3 of `frame/plan.md` stands open.
+Nothing of phases 1, 2 and 3. The policy documents' *Rule changes* of `frame/design.md` (`docs/architecture.md`, `docs/iadd.md` and their `.ko.md` editions) are the settle's to write, as the frame states.
+
+The record of cleared work items has no reader in the window: the frame leaves it out (*Scope*, *Out*), and the candidate stands in *What the daemon could do beyond the issue*.
 
 The shots of phase 2, the views `finished`, `picked` and `lapsed` in Night watch's, Register's and Desk's dark and light appearances:
 
