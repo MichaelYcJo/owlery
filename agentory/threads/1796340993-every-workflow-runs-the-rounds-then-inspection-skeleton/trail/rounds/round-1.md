@@ -121,6 +121,11 @@ And for `changelog.md:9`:
 The route question of the batch offers the routes the skeleton holds among those it offered before, and a pane's route question offers the inspection alone and direct. Where no daemon answers a pane's route, the chain command writes the inspection alone.
 ```
 
+```iadd
+verdict: fixed 819a9d04
+answer: The orchestrator folded acceptance row 5's clause on the batch's route question at `frame/design.md:82`, and the matching sentence of `changelog.md`, with the round's text: under `inspection-alone` the batch offers the skeleton's routes among those it offered before, so a judged inspection is its one option.
+```
+
 ### 5. Acceptance row 8 asks every invariant's case to be drawn from the skeletons' table, and the cases of invariants 1 and 6 name `inspection-alone` alone
 
 ```iadd
@@ -162,6 +167,11 @@ The `to` for `docs/architecture.ko.md`, at `frame/design.md:203`:
 
 ```markdown
   to: 판단이 고르는 것은 작업의 뼈대가 둔 경로 가운데 하나이고([작업의 경로](iadd.ko.md#작업의-경로)), 데몬이 돌리는 저장소마다 같은 규칙으로 고릅니다.
+```
+
+```iadd
+verdict: fixed 819a9d04
+answer: The orchestrator folded the `to` lines of the `docs/architecture.md` and `docs/architecture.ko.md` changes with the round's text: each names the routes the work item's skeleton holds and links *A work item's route* of `docs/iadd.md` for the list, which no longer stands twice. `agentic rules --check` printed "all 306 check lines in 15 rule files hold".
 ```
 
 ## Confirmations
