@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| Whether a pane's real `claude` session starts its subagent on the model `owed` printed for the stage, so that the model the entry names is the model that ran (Q2 of `frame/questions.md`). The cases enter the model `owed` printed; a shell pane stands in for the session, and no agent of this release runs a real login. | the owner, by hand on a real login (#493 and #742), as `routing.md` *Why this way* gives the runs on a real login |
-| Whether a real orchestrator's judgment of a route cites the `cleared` part of the record in the grounds of a `recommend:` block, and a real pane's session in its question of the models (Q3 of `frame/questions.md`). The cases deliver the part in `models`' print and in the judgment's prompt, and a fake orchestrator reads the prompt; no agent of this release runs a real login. | the owner, by hand on a real login (#493 and #742), as `routing.md` *Why this way* gives the runs on a real login |
+| Whether a pane's real `claude` session starts its subagent on the model `owed` printed for the stage, so that the model the entry names is the model that ran (Q2 of `frame/questions.md`). The cases enter the model `owed` printed; a shell pane stands in for the session, and no agent of this release runs a real login. | the owner, by hand on a real login (#800), as `routing.md` *Why this way* gives the runs on a real login |
+| Whether a real orchestrator's judgment of a route cites the `cleared` part of the record in the grounds of a `recommend:` block, and a real pane's session in its question of the models (Q3 of `frame/questions.md`). The cases deliver the part in `models`' print and in the judgment's prompt, and a fake orchestrator reads the prompt; no agent of this release runs a real login. | the owner, by hand on a real login (#800), as `routing.md` *Why this way* gives the runs on a real login |
 
 ## Not done
 
