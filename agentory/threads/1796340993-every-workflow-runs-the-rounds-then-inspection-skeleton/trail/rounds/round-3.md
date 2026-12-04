@@ -143,6 +143,11 @@ Two operations added beside this design's `add` operations on *A workflow as dat
 
 In `frame/plan.md` *Overlap with the release*, the grounds of the row of #347 at line 69 say instead that the `from` of the operations on *What no code reads yet* quotes #348's `to`, which merged after #347's. The row of #348 at line 74 gives `#348` in *Merges first*, with the grounds that #348 merged first and this work took it by the merge `aeee439c`. The fold is the orchestrator's (`skills/implement/fold-and-reframe.md`), and the probe of *Probes*, run again after it, prints no line for this design.
 
+```iadd
+verdict: fixed 6be8e473
+answer: The framer's fold of the frame. In `frame/design.md` `## Rule changes`, the four operations on *What no code reads yet* take this round's `from` texts, which quote #348's `to`, and the two operations on *A workflow as data* stand before this design's `add` operations there. The Grounding rows of both sections name #348's sentences. A new Grounding fact records the probe run again: the round's `test_tmp_settle_order.py`, extended with #653's design read from `origin/release/v0.4.0`, placed every design's operations over HEAD's policy root in the release branch's first-parent order (#804, #347, #418-#420, #699/#487, #756, #545, #348, #653) with this design last, and printed no refusal; this design placed 30 of 30. The class beyond the round's sample: each sentence of the drafted documents that holds `skeleton` or `뼈대` was listed with `grep -o` and read, and none else says every workflow names `rounds-then-inspection`. In `frame/plan.md` *Overlap with the release*, the rows of #347 and #348 are rewritten as the round asks. The same class held the rows of #418-#420, whose grounds said it merges before #347, of #699/#487, which said the same, and of #756, whose *Merges first* was still open: each now names its squash and the merge of the base that took it, and #545's row names its own. The #348 row no longer says #348 extends invariant 5 to a module's checks, which are #768's.
+```
+
 ## Confirmations
 
 ```iadd
