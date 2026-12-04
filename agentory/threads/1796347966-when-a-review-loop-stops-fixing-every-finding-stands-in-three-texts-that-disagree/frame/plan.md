@@ -92,3 +92,4 @@ The frames of #351, #352 and #700's item 4, read on 2026-12-04, change no file a
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-04 | What did the orchestrator's reading of the frame against #801 propose before the first crafter spawn? 1 proposal: 1 agree, 0 agree with a change, 0 reject. P1 took the two cheap candidates of *What the daemon could do beyond the issue* into scope, the chain command's `owed` naming each chain at its third finding and the fix pass's prompt naming a chain's second finding, so a pane and the daemon count alike; the framer folded them at `44a2f8bc`. The other three candidates are #805, #806 and #807. | `frame/design.md` *What the daemon could do beyond the issue*; the framer's answer | this repository's `CLAUDE.md` *Framing and research*; the plugin's `skills/implement/orchestration.md`, AgenticSeal 0.50.2 |
