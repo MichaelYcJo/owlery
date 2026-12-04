@@ -566,6 +566,11 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const refused = on.answer("route-none.md", "```iadd\nroute: none\ngrounds: The rounds alone.\n```\n");
     expect(await on.run(["route", refused])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named `none`.\n" });
     expect(head(on.repo)).toBe(at);
+    // A work item made from no issue lists no stage's model to the orchestrator's choice, whatever the person's ranges.
+    writeFileSync(join(on.runDir, STAGE_RANGES_FILE), JSON.stringify({ frame: { lowest: "sonnet", highest: "fable" } }));
+    const framed = on.answer("route-frame.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n\n```iadd\nrecommend: frame\nmodel: opus\ngrounds: The frame is short.\n```\n");
+    expect(await on.run(["route", framed])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: a `recommend:` block names `frame`, and the orchestrator recommends a model for a stage of build, round, fix-pass, inspection or judgment.\n" });
+    expect(head(on.repo)).toBe(at);
     const judged = await on.said<{ recorded: string; route: string; commit: string; says: string }>(["route", on.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
     expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone." });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the orchestrator's judgment of the work item's route"]);
