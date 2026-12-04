@@ -3,7 +3,9 @@
 // words each view waits for in them. ./screenshots-app.ts makes the scene
 // in the built app, ./screenshots-views.ts brings each view of it to the
 // front, and ./screenshot-command.test.ts reads the order of its work items.
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { copyText } from "../src/daemon/copy-source";
 import type { ModelRecommendation } from "../src/shared/stage-models";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -359,3 +361,47 @@ export const QUEUED_SESSIONS = [
 /** The untracked file at a nested path and the ignored file the run writes into that work item's worktree once its stage waits, with what each holds, so its delete dialog lists the untracked files and the ignored files and folders. They are invented examples. */
 export const QUEUED_UNTRACKED = { path: "notes/settings/keys-to-move.md", text: "theme, editor, proxy, channel\n" };
 export const QUEUED_IGNORED = { path: ".env", text: "SETTINGS_FILE=settings.json\n" };
+
+/** The workflow, the module and the refused workflow the scene's source repository shares, which the dialog of the shared workflows lists, invented examples: `careful` names the source's module `pair-review`, and `legacy` holds a key the loaders refuse. */
+export const SHARED_WORKFLOW = "careful";
+export const SHARED_MODULE = "pair-review";
+const SHARED_MODULE_FILE = `agentory/inspectors/${SHARED_MODULE}.json`;
+const SHARED_GUIDE_FILE = `agentory/inspectors/${SHARED_MODULE}/guide.md`;
+/** The module's file at the source's commit, on the model given, and its guide at the first commit and at the newer one. */
+const sharedModule = (model: string): string => `${JSON.stringify({ inspector: SHARED_MODULE, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], stage: { role: "inspector", agent: "agents/inspector.md", documents: ["skills/verify/SKILL.md", "./guide.md"], provider: "claude", model }, record: "templates/records/sdd-inspection.md" }, null, 2)}\n`;
+const SHARED_GUIDES = ["# Pair review\n\nRead the diff with the tests beside it.\nName each file a change touches.\n", "# Pair review\n\nRead the diff with the tests beside it, and run them.\nName each file a change touches.\nSay which case holds each rule.\n"];
+/** The subject of the commit that holds the scene repository's copy of the module, which the views of the dialog make and take back. */
+export const SHARED_COPY_SUBJECT = `chore: adopt the inspector module \`${SHARED_MODULE}\``;
+
+/**
+ * Makes the scene's source repository in `folder`, and gives its `file://`
+ * address, its first commit and its newer one, and the files of the copy of
+ * its module adopted at the first commit. The first commit holds the
+ * workflow `careful` with a guide of its own folder, the module it names and
+ * the refused workflow `legacy`. The newer commit changes the module's model
+ * and its guide, so the copy has a newer version.
+ */
+export function sharedSource(folder: string, run: (cwd: string, ...args: string[]) => string, write: (path: string, text: string) => void): { address: string; first: string; newer: string; copy: Record<string, string> } {
+  const owlChain = JSON.parse(readFileSync(join(ownPath("apps/desktop/role-bundle", __filename), "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, Record<string, unknown>> };
+  const workflow = { ...owlChain, workflow: SHARED_WORKFLOW, stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model: "sonnet", documents: ["skills/code-review/SKILL.md", "./checklist.md"] } }, inspector: SHARED_MODULE };
+  const files = (guide: string, model: string): Record<string, string> => ({
+    [`agentory/workflows/${SHARED_WORKFLOW}.json`]: `${JSON.stringify(workflow, null, 2)}\n`,
+    [`agentory/workflows/${SHARED_WORKFLOW}/checklist.md`]: "# Checklist\n\nEach finding names its file and line.\n",
+    "agentory/workflows/legacy.json": `${JSON.stringify({ ...workflow, workflow: "legacy", notes: "kept from the plugin" }, null, 2)}\n`,
+    [SHARED_MODULE_FILE]: sharedModule(model),
+    [SHARED_GUIDE_FILE]: guide,
+  });
+  mkdirSync(folder, { recursive: true });
+  run(folder, "init", "--quiet", "--initial-branch=main");
+  const commitAll = (written: Record<string, string>, subject: string): string => {
+    for (const [path, text] of Object.entries(written)) write(join(folder, path), text);
+    run(folder, "add", "--all");
+    run(folder, "commit", "--quiet", "-m", subject);
+    return run(folder, "rev-parse", "HEAD").trim();
+  };
+  const first = commitAll(files(SHARED_GUIDES[0] ?? "", "sonnet"), "feat: share the workflow careful and its module");
+  const newer = commitAll(files(SHARED_GUIDES[1] ?? "", "opus"), "feat: run the pair review on opus, and have it run the tests");
+  const address = `file://${folder}`;
+  const copy = { [SHARED_MODULE_FILE]: copyText(sharedModule("sonnet"), { repository: address, commit: first }) ?? "", [SHARED_GUIDE_FILE]: SHARED_GUIDES[0] ?? "" };
+  return { address, first, newer, copy };
+}

@@ -2,8 +2,9 @@
 // view of ./screenshots.ts's list to the front of the app ./screenshots-app.ts
 // started, as a person does, waits until it is drawn, and closes what it
 // opened over the window.
-import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterAll } from "vitest";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { modelText } from "../src/shared/inspection-sheet";
 import { workflowText } from "../src/daemon/records-place";
@@ -18,7 +19,7 @@ import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS } from "./screenshots-scene";
+import { UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource } from "./screenshots-scene";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
 const MODEL_CELLS = [["Round 1", modelText(String(WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"].model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(WORKFLOW_OF_THE_BUNDLE.stages["proofer at round"].model))], ["Broad gate", ""], ["Inspector", modelText(String(WORKFLOW_OF_THE_BUNDLE.stages["inspector at inspection"].model))]];
@@ -64,6 +65,57 @@ const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 const OLDER_CHECK = "0.0.4";
 /** The button of the older check on the scene's repository's row. */
 const CHECK_BUTTON = `#repositories section[data-repository="1"] .repository-check`;
+/**
+ * The scene's source repository, made at the first view of the dialog of the
+ * shared workflows, which every later one reads. It stands under `/tmp`, not
+ * under the scene's folder, because the dialog prints its `file://` address,
+ * and the system's temporary folder would put this machine's own folder name
+ * into a committed shot. It is removed after the run's last case.
+ */
+let shared: ReturnType<typeof sharedSource> | undefined;
+/** The title of the copy's entry in that dialog, and the expression that reads the entry of a title in one of its lists. */
+const SHARED_COPY_TITLE = `Inspector module \`${SHARED_MODULE}\``;
+const sharedEntry = (list: string, title: string): string => `[...document.querySelectorAll("#${list} li")].find((item) => item.querySelector(".name").textContent === ${JSON.stringify(title)})`;
+
+/**
+ * Opens the dialog of the scene repository's shared workflows from its
+ * menu, once the scene's source repository stands and the repository's
+ * branch holds a copy of the source's module adopted at its first commit,
+ * which the source has a newer version of. It waits until the dialog has
+ * read the copy's source. The leave of the last view of the dialog takes
+ * the commit of the copy back.
+ */
+const openShared = async (): Promise<void> => {
+  shared ??= sharedSource(sharedFolder(), git, (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  });
+  if (git(made.repo, "log", "-1", "--format=%s").trim() !== SHARED_COPY_SUBJECT) {
+    for (const [path, text] of Object.entries(shared.copy)) {
+      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+      writeFileSync(join(made.repo, path), text);
+    }
+    git(made.repo, "add", ...Object.keys(shared.copy));
+    git(made.repo, "commit", "--quiet", "-m", SHARED_COPY_SUBJECT);
+  }
+  await show.inbox();
+  await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+  await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
+  await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
+  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at \`${shared.newer}\`.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version", 20_000);
+};
+/** The folder of the scene's source repository, once it is made. */
+let sharedAt: string | undefined;
+/** A new folder under `/tmp` for the scene's source repository. */
+const sharedFolder = (): string => (sharedAt = mkdtempSync("/tmp/team-flows-"));
+afterAll(() => {
+  if (sharedAt !== undefined) rmSync(sharedAt, { recursive: true, force: true });
+});
+/** Closes the dialog of the shared workflows, which commits nothing. */
+const closeShared = async (): Promise<void> => {
+  await app.click("#adoptions-close");
+  await dialogClosed("adoptions-dialog");
+};
 
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
@@ -409,6 +461,20 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click(CHECK_BUTTON);
     await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move", 20_000);
   },
+  adoptions: openShared,
+  "adoptions-plan": async () => {
+    await openShared();
+    await app.evaluate(`${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}.querySelector("button.offer").click()`);
+    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds", 20_000);
+  },
+  "adoptions-listed": async () => {
+    await openShared();
+    await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(shared?.address ?? "")}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await app.click("#adoptions-list");
+    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow \`${SHARED_WORKFLOW}\``)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing", 20_000);
+    // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
+    await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
+  },
 };
 
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
@@ -510,5 +576,12 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await dialogClosed("records-dialog");
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
     await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check", 20_000);
+  },
+  adoptions: closeShared,
+  "adoptions-plan": closeShared,
+  "adoptions-listed": async () => {
+    // The commit of the copy is taken back, so the next appearance's first view of the dialog makes it again and every other view draws the branch as before.
+    await closeShared();
+    if (git(made.repo, "log", "-1", "--format=%s").trim() === SHARED_COPY_SUBJECT) git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
   },
 };
