@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { reviewedSays, notRestartedSays } from "../src/daemon/chain/says";
-import { routingText } from "../src/daemon/chain/routing";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -110,6 +110,24 @@ describe("the person's change of the route in the work item's view, as the work 
     const chain = await c.chain(a.id, "rested");
     expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
     expect(subjects(a.worktree)).toEqual(["feat: greet", ROUTING, ROUND_1, CHANGED, GATE, VERDICT]);
+  });
+
+  it("commits a change of the route that takes out of the `Models` row each model the orchestrator applied, with the `route` block and its `applies:` lines, keeps the model the person's own answer wrote, and sends the window the models that are left with no grounds (#699 scenario 19)", async () => {
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "stop", answered: TODAY }, null, new Map([["build", "haiku"], ["round", "sonnet"]]));
+    const applies = [{ stage: "round", model: "sonnet", from: null, grounds: "The rounds read one heading." }] as const;
+    write(a.worktree, `${DIRECTORY}/routing.md`, judgedRoutingText(left, { route: "review", grounds: "It changes a heading.", look: null }, null, TODAY, [], applies));
+    commitAll(a.worktree, ROUTING);
+    onOwlChain(made.repo);
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "rested")).says).toBe(reviewedSays(1));
+    expect(await c.until(() => c.workItem(a.id)?.route?.models ?? undefined)).toEqual([{ stage: "build", model: "haiku", applied: null }, { stage: "round", model: "sonnet", applied: { grounds: "The rounds read one heading.", from: null } }]);
+    await changed(c, 1, a.id, { route: "whole", destination: "pull-request" });
+    await c.until(() => (subjects(a.worktree).includes(CHANGED) ? true : undefined));
+    const routing = git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`);
+    expect([routing.includes("applies:"), routing.includes("```iadd"), routing.includes("\n| Models | build: haiku |\n")]).toEqual([false, false, true]);
+    expect(await c.until(() => (c.workItem(a.id)?.route?.models?.length === 1 ? c.workItem(a.id)?.route?.models : undefined))).toEqual([{ stage: "build", model: "haiku", applied: null }]);
   });
 
   it("commits the change at once where the chain rests at `reviewed` under the review alone, starts the chain again, and the chain runs the broad gate and the inspection the whole Owl Chain adds, and clears; where the start is refused, the chain stops with the refusal's sentence (#393 scenario 12)", async () => {

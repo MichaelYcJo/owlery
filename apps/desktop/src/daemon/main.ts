@@ -38,9 +38,10 @@ async function main(): Promise<void> {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(2);
   }
-  // The role bundle the build put beside this script holds the workflow each role session and a pane's chain read their stages from. It is
-  // loaded once here, before anything is made, so a file the loader refuses stops the start with the file and the key named; each launch
-  // reads it again, as it reads the bundle's documents (./workflow).
+  // The role bundle the build put beside this script holds the Owl Chain, the workflow a work item runs where neither its routing nor its
+  // repository names another, and the definitions and documents a repository's own workflow names (./workflow-choice). It is loaded once
+  // here, before anything is made, so a file the loader refuses stops the start with the file and the key named; each launch reads the
+  // work item's workflow again, as it reads the bundle's documents (./workflow).
   if (process.argv[1] !== undefined) loadWorkflow(join(dirname(process.argv[1]), "bundle"));
   // Owlery's own directory, readable by the user alone, holds the hook socket, the
   // settings file passed to `claude`, the discovery file, the repositories with their work items, the last look, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger, the rules files of role sessions, the head and the chain command's launcher of a pane that carries the owl chain, the runner of heavy commands that a shell, a Claude Code pane and a worktree setup pane name and the turn socket it asks on, and under `chain/` what the chain command hands a pane's session.
@@ -98,7 +99,8 @@ async function main(): Promise<void> {
     // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
     // role bundle the build put beside this script, and its rules file is written into the run folder.
     roleAdapter: claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles") }),
-    // The same bundle's workflow names each stage's model, under the person's default, for the launch and the Settings dialog.
+    // The same bundle gives each launch its work item's workflow, whose stage names the model under the person's default, and the Settings
+    // dialog the Owl Chain's models.
     ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
     onIdle: () => void stop(0, "idle"),
   });

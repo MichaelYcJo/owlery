@@ -10,7 +10,7 @@ import type { Repository } from "../shared/protocol-repository";
 import type { Inspection } from "../shared/protocol-chain";
 import type { LineIs, WorkItem } from "../shared/protocol-work-item";
 import type { StageModels } from "../shared/stage-models";
-import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine } from "../shared/inspection-sheet";
+import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
 import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
@@ -603,7 +603,7 @@ export function stageKey(line: StageLine): string {
 }
 
 /**
- * One stage's line of the back: its name, how it ended, its time, its
+ * One stage's line of the back: its name, its model, how it ended, its time, its
  * tokens, its cache and its cost, each in a cell under `STAGE_COLUMNS`, and
  * under them, spanning them, its second row: the line's facts as sentences
  * (./view/inspection, `stageFacts`), "Show the record" where the line names a record,
@@ -618,6 +618,7 @@ function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
   const element = item(
     acts !== undefined && markedBy(line.kind, acts.picked) ? "stage marked" : "stage",
     part("name", line.name),
+    part("model", modelText(line.model)),
     part(line.failed ? "ended failed" : "ended", line.ended ?? ""),
     part("time", line.time ?? ""),
     part("tokens", line.tokens === null ? "" : `${line.tokens.input} / ${line.tokens.output}`),
