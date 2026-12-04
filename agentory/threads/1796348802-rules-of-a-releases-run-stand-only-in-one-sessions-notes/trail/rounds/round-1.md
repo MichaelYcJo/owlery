@@ -32,6 +32,11 @@ agentory/threads/1796348802-rules-of-a-releases-run-stand-only-in-one-sessions-n
 - **A work item's pull request never merges into `main`; only the release's pull request does.** Today it merges into the numbered release branch, and from #279 on into one integration branch behind a merge queue, with `main` taking one tagged merge commit for each release.
 ```
 
+```iadd
+verdict: fixed d65678e2
+answer: The paste-ready text was read against `frame/design.md` Scope item 5 as the orchestrator folded it and applied word for word to `docs/roadmap.md:106` and `docs/roadmap.ko.md:106`. The work item's `changelog.md:9` takes the round's text too, and its location is the finding's own. The command of `evidence:`, `git grep -n -F "never merges into" -- docs agentory`, prints after the fix `docs/roadmap.md:106` and `changelog.md:9`, both the corrected sentences; `docs/design.md:490` is the daemon's own refusal of the default branch and stands; the lines in `frame/design.md:53` and `frame/plan.md:57` are the frame's records of the rule and the fold and stand as the finding says. `git grep -n -F "에 머지하지 않고" -- docs` was not run again; the Korean twin was edited at the one line the finding names and the twin check passed.
+```
+
 ### 2. The name criteria leave out two of the owner's criteria of 2026-11-20, while the bullet says they are the owner's set
 
 ```iadd
@@ -60,6 +65,11 @@ docs/name.ko.md, after line 33 ("사전에 있는 낱말이거나 ..."):
 
 The same two items are owed to the frame's list at `frame/design.md:71-79`, by the orchestrator's fold. The fix adds bullets and no line that opens with `#` or `|`, so the twins' counts stay equal.
 
+```iadd
+verdict: fixed d65678e2
+answer: Applied the round's two bullets in `docs/name.md` and `docs/name.ko.md`, directly after the bullet of the dictionary word, so the twins keep equal counts of bullets. The orchestrator's fold had already added the two to `frame/design.md`. `node scripts/documents-check.mjs` run through `heavy.sh` exited 0 and printed "The documents' leg passed: 8 documents, each with its Korean twin."
+```
+
 ### 3. The English criterion says the consonants are "plain", where the Korean twin and the owner's criterion say they are crisp
 
 ```iadd
@@ -77,6 +87,11 @@ docs/name.md:32:
 ```
 
 The frame's `frame/design.md:77`, "a plain consonant", is owed "crisp consonants" by the orchestrator's fold.
+
+```iadd
+verdict: fixed d65678e2
+answer: `docs/name.md:32` now reads "its consonants are crisp"; `docs/name.ko.md:32` still reads "자음이 또렷하며" (`grep -c 또렷 docs/name.ko.md` prints 2, the other being the family list's "또렷함").
+```
 
 ## Confirmations
 
