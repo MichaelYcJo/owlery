@@ -2195,8 +2195,9 @@ def gate_input_read(root, home, item, notices=None):
 def broad_gate(reader, root, item, base, home, notices=None, behind=None):
     """[(path, line, problem)] for the work item's `trail/gate.md`: absent,
     a line `lib/fields.py` refuses, no run block of the broad gate, or a
-    newest run, the last block with no `check:` line, behind HEAD: a commit of the branch's own after it touches a
-    path of the broad gate's input that is no closing record (`follows`),
+    newest run, the last block with no `check:` line, behind HEAD: a commit
+    of the branch's own after it touches a path of the broad gate's input
+    that is no closing record (`follows`),
     or the tree of its commit differs from HEAD's at such a path or at the
     records root's `config.json` (`since_run`). The input is what `Check
     inputs` of HOME's `config.json` names (`gate_input_read`), and every

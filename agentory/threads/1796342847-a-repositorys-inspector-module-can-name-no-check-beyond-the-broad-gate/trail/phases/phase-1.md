@@ -7,7 +7,7 @@
 **The units phase 2 calls**, from the `left to the build` row on the names of exported units (`frame/plan.md` *Alternatives considered*):
 
 - `apps/desktop/src/daemon/chain/step.ts`: `Standing.checks`, the module's checks at the head in its order; `Standing.beyond`, one `CheckStanding` per check but the broad gate, which holds `name`, `commit`, `holds` and `inputUnread`; `checkOwed`; and the gate step's `check`, the name of the check the step runs.
-- `apps/desktop/src/daemon/chain/says.ts`: `gateName`, `gateRunningSays`, `gateWaitsSays`, `gateAgainSays`, `gateStoppedSays` and `gateNotRunSays`. Each takes the check's name and says "The broad gate" for the broad gate and "The check `<name>`" for another check.
+- `apps/desktop/src/daemon/chain/says.ts`: `gateName`, `gateRunningSays`, `gateWaitsSays`, `gateAgainSays`, `gateStoppedSays` and `gateNotRunSays`. Each takes the check's name and says "The broad gate" for the broad gate and "The check <name>" for another check, as in "The check lint is running."
 - `apps/desktop/src/daemon/gate-checks.ts`: `checksAt`, `checkCommandOf`, `commandsOf`, `commandKeySays`, `checkInputOf`, `inputSince`, `checkChanges` and `configPathOf`.
 - `apps/desktop/src/daemon/workflow.ts`: `checksForm` and `BROAD_GATE_CHECK`. `apps/desktop/src/daemon/inspection-records.ts`: `newestRunOf`, and `gateText`'s `check`.
 - The chain command's `gate` output holds `check`, and its `owed` output for the gate holds `check` too.
@@ -24,7 +24,7 @@
 
 **Decisions.**
 
-- The chain command's cases of the two-check module stand in `apps/desktop/test/chain-command-workflows.test.ts`. `apps/desktop/test/chain-command-stages.test.ts` stood at 792 lines and does not hold the repository-workflow harness. Judged against `docs/architecture.md` *Overall layout* and `docs/testing.md`.
+- The chain command's cases of the two-check module stand in `apps/desktop/test/chain-command-workflows.test.ts`. That file holds the chain command's cases under a repository's module. `apps/desktop/test/chain-command-stages.test.ts` stood at 792 lines, and these two cases would take it past the guide of 800. Judged against `docs/architecture.md` *Overall layout* and `docs/testing.md`. This departs from the frame. The `check:` lines of the two `add` operations in `frame/design.md` `## Rule changes`, section *A workflow as data*, name `chain-command-stages.test.ts`, and H7 places a rule's cases in the files its `check:` line names. That file holds the broad gate's cases of the gate's step and none of a check beyond it. The frame's intent survives: each rule has its cases, and each file the lines name stands. The frame is not the builder's to edit, so `gaps.md` *Not done* names the line for the orchestrator.
 - A module with several defects is refused at the first defect: the checks are read in the list's order, and each check's keys in the order of H1. This came from the `left to the build` row "Which key a module with more than one defect in its `checks` is refused at".
 - `inspection-state.ts` and every other caller of the standing get `checks` and `beyond` through `standingOf`, so no caller reads the module a second way.
 
@@ -33,6 +33,8 @@
 - `apps/desktop/src/daemon/workflow.ts`, the Owl Chain's module and its refusal. Both hold, since the Owl Chain's module keeps the broad gate alone (acceptance row 10).
 - This phase's own sentences in `chain/prompts.ts`, `chain/step.ts`, `inspection-records.test.ts` and `workflow.test.ts`.
 - The role bundle's `agents/inspector.md`, `skills/core/SKILL.md` and `README.md`, and `role-bundle-review.test.ts`, which pins the inspector's text. *Scope* item 11 leaves these as they stand. The README's sentence names the Owl Chain's module, of which it holds.
+
+The search did not catch the comments of `apps/desktop/src/daemon/daemon-gate.ts`. The read of the phase's range did: they called each run of the gate's stage "the broad gate". They now say "a check" or "the gate", and so do the three `console.error` lines on a run's kept output. Two messages to the client stay as they are: "No broad gate of work item N is running." and "Owlery keeps no output of a broad gate of work item N." The daemon sends each only where no check runs or no output is kept, so neither is false, and cases of `chain-gate.test.ts` and `gate.test.ts` pin both.
 
 **File sizes.** `node scripts/file-sizes-notice.mjs --grew origin/release/v0.4.0` named no file past the guide of 800 lines (`executed`). `apps/desktop/test/chain-gate.test.ts` stands at 719 lines.
 

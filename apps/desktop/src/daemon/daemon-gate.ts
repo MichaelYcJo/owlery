@@ -1,5 +1,6 @@
-// The gate, one subject of the daemon: the broad gate's stage of a work
-// item's chain, its turn on the machine, its stop at a request, at its time
+// The gate, one subject of the daemon: the gate's stage of a work item's
+// chain, which runs one check of its inspector module, the broad gate or
+// another, its turn on the machine, its stop at a request, at its time
 // limit and at the daemon's close, and what its command printed, kept and
 // read. The root (`daemon.ts#Daemon`) builds it once, and passes it by name
 // the state it reads that other subjects share and the acts of other
@@ -31,7 +32,7 @@ import { BROAD_GATE_CHECK } from "./workflow";
 import type { GivenTurn } from "./turn-socket";
 import { writeWholeFile } from "./whole-file";
 
-/** A broad gate that asked for its turn on the machine: its process once the command started, what ends its ask before then, the wait for its time limit, and what stopped it before it ended by itself, once something did, with the second half of the sentence that says so. */
+/** A run of a check that asked for its turn on the machine: its process once the command started, what ends its ask before then, the wait for its time limit, and what stopped it before it ended by itself, once something did, with the second half of the sentence that says so. */
 interface RunningGate {
   process: GateProcess | undefined;
   asking: AbortController;
@@ -52,7 +53,7 @@ export interface GateOptions {
 export interface GateUses {
   /** The repositories and their work items. */
   store: RepositoryStore;
-  /** The cost ledger, which holds an entry for each run of a broad gate that ended. */
+  /** The cost ledger, which holds an entry for each run of a check that ended. */
   ledger: Pick<Ledger, "add">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
@@ -70,9 +71,9 @@ export interface GateUses {
 }
 
 export class GateSubject {
-  // The broad gates that asked for their turn on the machine and have not ended, by their work items' ids: those that wait and those whose command runs. A work item's chain runs one stage at a time, so it holds one at most.
+  // The runs of checks that asked for their turn on the machine and have not ended, by their work items' ids: those that wait and those whose command runs. A work item's chain runs one stage at a time, so it holds one at most.
   readonly gates = new Map<number, RunningGate>();
-  // What each work item's newest broad gate printed, by the work item's id, where the daemon was given no run folder to keep it in.
+  // What each work item's newest run of a check printed, by the work item's id, where the daemon was given no run folder to keep it in.
   private readonly gateOutputs = new Map<number, string>();
 
   private readonly store: GateUses["store"];
@@ -104,7 +105,7 @@ export class GateSubject {
     return this.isClosed();
   }
 
-  /** Stops the broad gate of a work item at a client's request, its `stopGate`, and answers it. */
+  /** Stops the run of a check of a work item at a client's request, its `stopGate`, and answers it. */
   stopAtRequest(socket: WebSocket, message: Extract<ClientMessage, { type: "stopGate" }>): void {
     const { workItemId } = message as { workItemId: unknown };
     if (typeof workItemId !== "number" || !this.gates.has(workItemId)) {
@@ -116,7 +117,7 @@ export class GateSubject {
     void this.stopGate(workItemId, "request", "the command was stopped at a request before it ended");
   }
 
-  /** Sends a client what is kept of a work item's newest broad gate, at its `readGateOutput`. */
+  /** Sends a client what is kept of a work item's newest run of a check, at its `readGateOutput`. */
   readGateOutput(socket: WebSocket, message: Extract<ClientMessage, { type: "readGateOutput" }>): void {
     const held = this.store.workItem(message.workItemId);
     if (!held) {
@@ -207,7 +208,7 @@ export class GateSubject {
   }
 
   /**
-   * One run of the broad gate, as `runGate` states it, listed as a stage of
+   * One run of the check, as `runGate` states it, listed as a stage of
    * its own with an entry of its own in the ledger and a line of its own in
    * the runs' file. It gives null where the run passed and was recorded, and
    * otherwise why it failed, with the sentence of the earlier run where it is
@@ -324,7 +325,7 @@ export class GateSubject {
   }
 
   /**
-   * Ends the command of the broad gate that runs for a work item: it
+   * Ends the command of the check that runs for a work item: it
    * signals the command's process group and kills it where the command has
    * not exited after the wait (`gate.ts#startGate`). The gate's stage then
    * fails with `why`, the first one given where two stops arrive, and its
@@ -345,13 +346,13 @@ export class GateSubject {
     return gate.process.stop();
   }
 
-  /** The file of the run folder that holds what a work item's newest broad gate printed, or nothing for a daemon given no run folder. */
+  /** The file of the run folder that holds what a work item's newest run of a check printed, or nothing for a daemon given no run folder. */
   private gateOutputFile(workItemId: number): string | undefined {
     return this.options.runDir === undefined ? undefined : join(this.options.runDir, GATE_OUTPUT_FOLDER, `${String(workItemId)}.txt`);
   }
 
   /**
-   * Keeps what a work item's broad gate printed, and gives whether a text
+   * Keeps what a work item's run of a check printed, and gives whether a text
    * is kept: in its file of the run folder, readable by the user alone and
    * written whole, so a reader after the daemon's end finds it, and in
    * memory for a daemon given no run folder. A command that printed nothing
@@ -369,12 +370,12 @@ export class GateSubject {
       writeWholeFile(file, text);
       return true;
     } catch (error) {
-      console.error(`the output of the broad gate of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`the output of the gate of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }
   }
 
-  /** Removes what is kept of a work item's broad gate: before its next run starts, and where the work item leaves the lists or its id is given to a new one. */
+  /** Removes what is kept of a work item's run of a check: before its next run starts, and where the work item leaves the lists or its id is given to a new one. */
   dropGateOutput(workItemId: number): void {
     this.gateOutputs.delete(workItemId);
     const file = this.gateOutputFile(workItemId);
@@ -382,18 +383,18 @@ export class GateSubject {
     try {
       rmSync(file, { force: true });
     } catch (error) {
-      console.error(`the output of the broad gate of work item ${String(workItemId)} was not removed: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`the output of the gate of work item ${String(workItemId)} was not removed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
-  /** What is kept of a work item's newest broad gate, or null where nothing is. */
+  /** What is kept of a work item's newest run of a check, or null where nothing is. */
   private gateOutput(workItemId: number): string | null {
     const file = this.gateOutputFile(workItemId);
     if (file === undefined) return this.gateOutputs.get(workItemId) ?? null;
     try {
       return readFileSync(file, "utf8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(`the output of the broad gate of work item ${String(workItemId)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(`the output of the gate of work item ${String(workItemId)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }
