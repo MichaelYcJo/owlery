@@ -85,7 +85,7 @@ The frames of #351, #352 and #700's item 4, read on 2026-12-04, change no file a
 
 - No migration, no new dependency and no new key.
 - A settlement now closes each open `should` `deferred decision <id>` as `follow-up` and leaves one step for the person, who files one follow-up issue for each and marks the step taken; a delegated merge waits for that mark (H3, H4).
-- An Owlery built before this work that reads a record holding a `follow-up` settlement fails that stage and says why (`frame/design.md` acceptance row 16).
+- An Owlery built before this work that reads a record holding a `follow-up` settlement reads no settlement there. Where the round still leaves a `must` open, it asks the orchestrator to settle that finding again and records a second settlement of it. Where the round leaves none open, it goes on. Neither case rewrites the `follow-up` closes or the step (`frame/design.md` acceptance row 16).
 - This pull request carries no version move.
 
 ## Judgments of the run
