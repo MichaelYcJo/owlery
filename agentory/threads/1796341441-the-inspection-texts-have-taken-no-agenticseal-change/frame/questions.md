@@ -5,7 +5,7 @@ The issue and the split left these judgments open, and the tree or a probe answe
 - Which AgenticSeal release the texts are brought up to, and whether a `v0.50.3` stands: `frame/design.md` *Grounding*, fact 1.
 - Where AgenticSeal's `skills/verify/one-run-of-two.md` goes under the orchestrator's judgment of 2026-12-04: `frame/design.md` *Porting the refactor into the inspection*, and `frame/plan.md` *Alternatives considered*, the rows on that file.
 - How the inspection's half of AgenticSeal#1735 reaches the inspector: `frame/design.md` *Porting the refactor into the inspection*, and `frame/plan.md` *Alternatives considered*, the rows on the confirmation of a close.
-- Whether a note the gate left is a `withheld` reason, which notes an inspection reads, and what ends a reason a note gave: `frame/plan.md` *Alternatives considered*, the rows on a note and on the newest run's notes.
+- Whether a note the gate left is a `withheld` reason, which notes an inspection reads, and what ends a reason a note gave: `frame/plan.md` *Alternatives considered*, the rows on a note and on the notes each check's newest run wrote.
 - Whether the inspector reads an open row of `gaps.md` as AgenticSeal's does, and whether the daemon's reads take `--ignore-submodules=none` here: `frame/design.md` *The changes weighed*, rows `c5f5454f` and `c57cd102`.
 - Whether a change is taken, held, filed or left: `frame/design.md` *The changes weighed*, one row per commit.
 
