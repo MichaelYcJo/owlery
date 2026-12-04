@@ -24,6 +24,6 @@
 
 The shots of the view `inspection-alone`, the work item whose routing holds the whole Owl Chain's rows under a workflow of `inspection-alone`, stopped on that routing. Its approval line holds the crafter's and the inspector's places and no proofer's. The crafter's place counts one commit, the one that holds the workflow's file and the routing:
 
-![The work item under inspection-alone, stopped on a routing of the whole Owl Chain, in Night watch, dark](../blob/cbec433ef8984106d342df2bf982e8fd012d81a8/agentory/threads/1796340993-every-workflow-runs-the-rounds-then-inspection-skeleton/screenshots/night-watch-dark-inspection-alone.png?raw=true)
+![The work item under inspection-alone, stopped on a routing of the whole Owl Chain, in Night watch, dark](../blob/952530297888a026f748b85b149e6ba2ef423670/agentory/threads/1796340993-every-workflow-runs-the-rounds-then-inspection-skeleton/screenshots/night-watch-dark-inspection-alone.png?raw=true)
 
-![The work item under inspection-alone, stopped on a routing of the whole Owl Chain, in Night watch, light](../blob/cbec433ef8984106d342df2bf982e8fd012d81a8/agentory/threads/1796340993-every-workflow-runs-the-rounds-then-inspection-skeleton/screenshots/night-watch-light-inspection-alone.png?raw=true)
+![The work item under inspection-alone, stopped on a routing of the whole Owl Chain, in Night watch, light](../blob/952530297888a026f748b85b149e6ba2ef423670/agentory/threads/1796340993-every-workflow-runs-the-rounds-then-inspection-skeleton/screenshots/night-watch-light-inspection-alone.png?raw=true)
