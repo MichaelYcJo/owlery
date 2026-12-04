@@ -28,6 +28,8 @@ import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
+import type { Ledger } from "./ledger";
+import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
 import { readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
@@ -67,6 +69,8 @@ export interface WorkItemsOptions {
 export interface WorkItemsUses {
   /** The repositories and their work items. */
   store: RepositoryStore;
+  /** The cost ledger, which a pane's stage that ended gets one entry of. */
+  ledger: Pick<Ledger, "add">;
   /** The panes, by their ids. */
   sessions: Map<number, Session>;
   /** The headless sessions, by their ids. */
@@ -119,9 +123,10 @@ export interface WorkItemsUses {
 }
 
 export class WorkItemsSubject {
-  // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
-  private readonly paneStages = new Map<number, { paneId: number; kind: Exclude<PaneStage["kind"], "gate">; round: number; since: number }>();
+  // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`), which enters the ledger when the stage ends (`pane-stage-entries.ts`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
+  private readonly paneStages = new Map<number, HeldStage>();
   private readonly store: WorkItemsUses["store"];
+  private readonly ledger: WorkItemsUses["ledger"];
   private readonly sessions: WorkItemsUses["sessions"];
   private readonly headless: WorkItemsUses["headless"];
   private readonly archiving: WorkItemsUses["archiving"];
@@ -152,6 +157,7 @@ export class WorkItemsSubject {
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
+    this.ledger = uses.ledger;
     this.sessions = uses.sessions;
     this.headless = uses.headless;
     this.archiving = uses.archiving;
@@ -586,7 +592,9 @@ export class WorkItemsSubject {
     if (held === undefined) return;
     const { id } = held.item;
     if (line.is === "stage-ended") {
+      const ended = this.paneStages.get(id);
       const dropped = this.paneStages.delete(id);
+      if (ended !== undefined) this.enter(held, ended);
       const read = this.record.readRecord(held);
       this.record.flushTimes();
       if (dropped || read) this.broadcastInbox();
@@ -595,9 +603,15 @@ export class WorkItemsSubject {
     const pane = this.sessions.get(line.pane);
     if (pane === undefined || !pane.info.alive || pane.ended || pane.info.workItemId !== id) return;
     const was = this.paneStages.get(id);
-    const same = was !== undefined && was.kind === line.kind && was.round === line.round;
-    this.paneStages.set(id, { paneId: line.pane, kind: line.kind, round: line.round, since: same ? was.since : (this.options.now ?? Date.now)() });
-    if (!same) this.broadcastInbox();
+    const { held: told, ended } = heldAfter(was, line, (this.options.now ?? Date.now)());
+    this.paneStages.set(id, told);
+    if (ended !== null) this.enter(held, ended);
+    if (ended !== null || was === undefined) this.broadcastInbox();
+  }
+
+  /** Adds the ledger's entry of a pane's stage the daemon was told ended, at the daemon's clock. */
+  private enter(held: Held, stage: HeldStage): void {
+    this.ledger.add(entryOfHeld(stage, { workItemId: held.item.id, repo: held.repository.folder, branch: held.item.branch }, (this.options.now ?? Date.now)()));
   }
 
   /** Drops the stage the pane told, where one stands, and says whether one stood. The caller sends the lists. */

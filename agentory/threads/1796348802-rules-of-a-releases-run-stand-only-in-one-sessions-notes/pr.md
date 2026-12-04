@@ -1,0 +1,10 @@
+Closes #804
+
+- "Which prefix the pull request's title takes, and which issues it closes: `docs:`, closing #804." (`frame/plan.md` *Judgments of the run*, row 4, Judgment)
+- "The work item writes into `docs/roadmap.md`, `docs/name.md`, their Korean twins and `CLAUDE.md` the rules of a release's run that stood only in one session's notes; it changes no code. Both questions of `frame/questions.md` are answered by the owner, and round 2 confirmed round 1's three closes with nothing new." (`frame/plan.md` *Judgments of the run*, row 4, Grounds)
+- "The issue's lesson "a settle runs the broad gate after the version move, not before, and in small batches" has no reading of "small batches" in the tree. The plugin's settle text (`skills/settle/SKILL.md`, step 10) runs one gate after `--apply` and names no batch, and the roadmap's bullet on the settle names none. `git log --all --oneline -i --grep="batch"` prints commits on other batches (a view batch of screenshots, a batch of shots) and none on a settle's, and `git grep -n -i "small batch"` prints nothing. A measurement cannot say it, since the meaning is the owner's note." (`frame/questions.md` row Q1, Question)
+- "answered 2026-12-04 by the owner: "적지 않음". The bullet states the gate after the version move and nothing on batches." (`frame/questions.md` row Q1, Status)
+- "The owner's criterion "the name starts with A" and Owlery's own name, chosen on 2026-11-19 and kept on 2026-11-28, which starts with O. The tree holds the dates and the sentence of the owner's notes that the section is the basis of the next search for a brand or product name. It does not say whether a product name that Owlery already has, or a later product's, falls under the first letter or only the umbrella brand's does." (`frame/questions.md` row Q2, Question)
+- "answered 2026-12-04 by the owner: "기준에서 뺌". The first-letter criterion is removed and written nowhere in `docs/name.md`." (`frame/questions.md` row Q2, Status)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -23,7 +23,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import type { PullRequest, PullRequestCheck } from "../shared/protocol-github";
-import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText } from "../shared/inspection-sheet";
+import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { INSPECTION_CHECK, type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { readDecisionRecord } from "./decision-record-text";
@@ -536,7 +536,7 @@ function tableRow(cells: readonly string[]): string {
 /** One stage's row of the back's table, under `STAGE_COLUMNS`. */
 function stageRow(line: StageLine): string {
   const { tokens } = line;
-  return tableRow([line.name, line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
+  return tableRow([line.name, modelText(line.model), line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
 }
 
 /** How many rounds of the back hold findings, which are the rounds whose list can give way at the limit. */

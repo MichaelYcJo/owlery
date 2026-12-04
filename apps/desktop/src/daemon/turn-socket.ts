@@ -147,22 +147,23 @@ export const STAGE_KINDS = ["round", "fix-pass", "inspection"] as const;
 /**
  * A line the chain command tells the daemon, which the daemon answers with
  * nothing: `stage`, the stage `owed` handed the session of the pane `pane`
- * names in the worktree whose top `folder` is, with its kind and round; or
+ * names in the worktree whose top `folder` is, with its kind and round and
+ * the model `owed` printed for it, null where it printed none; or
  * `stage-ended`, that the stage of that worktree ended.
  */
-export type StageLine = { is: "stage"; folder: string; pane: number; kind: (typeof STAGE_KINDS)[number]; round: number } | { is: "stage-ended"; folder: string };
+export type StageLine = { is: "stage"; folder: string; pane: number; kind: (typeof STAGE_KINDS)[number]; round: number; model: string | null } | { is: "stage-ended"; folder: string };
 
 /** A whole number of zero or more, as a pane's id is. */
 const wholeNumber = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
-/** A line read as a `stage` or a `stage-ended` line, or null where it is neither: no JSON, or a field missing or of another kind. */
+/** A line read as a `stage` or a `stage-ended` line, or null where it is neither: no JSON, or a field missing or of another kind. A `model` that is missing or is no non-empty string reads as null and does not refuse the line, so a line of a chain command of an earlier build is taken. */
 function stageLineOf(line: string): StageLine | null {
-  const { is, folder, pane, kind, round } = fieldsOf(line);
+  const { is, folder, pane, kind, round, model } = fieldsOf(line);
   if (typeof folder !== "string" || folder === "") return null;
   if (is === "stage-ended") return { is, folder };
   const named = STAGE_KINDS.find((stage) => stage === kind);
   if (is !== "stage" || !wholeNumber(pane) || named === undefined || !wholeNumber(round) || round < 1) return null;
-  return { is, folder, pane, kind: named, round };
+  return { is, folder, pane, kind: named, round, model: typeof model === "string" && model !== "" ? model : null };
 }
 
 /**
