@@ -43,6 +43,11 @@ and `inspection-records.ts#holdsNotes`, which decides whether the prompt
 names that paragraph at all.
 ```
 
+```iadd
+verdict: fixed d8d7392a
+answer: `holdsNotes` reads only the text the newest run block's run wrote: from the end of the block before it, or the record's start for the first run, to the line above the newest block's opener, with the heading skipped only on the record's first line. A note above an older block gives no reason, and a later run that wrote none lifts the reason an earlier note gave, as `frame/design.md` S1, S2, H3 (a) and Grounding fact 20 decide. The same sentences are in `inspector.md`'s H1 paragraph, the docstrings of `holdsNotes`, `stage-records.ts#inspectionStage` and `chain/prompts.ts#inspectionPrompt`, `NOTES_ABOVE_LINE` and its docstring, and `changelog.md` (the note bullet and the prompt bullet); `NOTES_ABOVE_LINE` now says the text is what the newest run wrote, and the three cases that pin the substring "text above a run block" still hold it. The case "A note above an older run stays above the newest" flipped to false and gained cases for the newest run's note below an older block and for an older note not joining it. The bundle case pins the two new sentences of H1's paragraph. Red, shown: `test/inspection-records.test.ts` against the old `holdsNotes` failed at line 67, "expected true to be false", the flipped assertion; `test/role-bundle-review.test.ts` against HEAD's `inspector.md` failed at the newest-run sentence. The mutation run over `holdsNotes` (10 mutants) left three alive: the slice end one line short, and the heading skip applied to a later segment's first line or to every line. None is equivalent for a record Owlery or a person can write, so three assertions were added (a heading-like line elsewhere above the block, one directly below an older block, a note directly above the newest block), and those three mutants then went red, so none survives. Mutated paths of `holdsNotes`: no run block (false, held), first run, later run with a note, later run without a note (the lifted case), text below the newest block (not read, held). Phase 2's record (`trail/phases/phase-2.md` lines 9 and 17) describes the first choice, every note above any block counted, and stays as it reads: HEAD holds the newest run's notes only. The statement search `git grep -n -i "above a run block\|above its newest\|above its block\|above any run"` over `apps/desktop/src`, `apps/desktop/role-bundle` and the work item's `changelog.md` and `gaps.md` still prints the bold lead in `inspector.md:243` and `prompts.ts:220` (the lead is unchanged and pinned), `NOTES_ABOVE_LINE` and its docstring (now say the newest run wrote it), the docstring of `holdsNotes`, the two `changelog.md` bullets and its Process-changes row (names the paragraph, says nothing of which notes), and `gaps.md:7` (a real-login row naming Q1, which states no rule of which notes count).
+```
+
 ### 2. H3 (c) says "the branch's own line", and the build lists every commit of the branch's own, side lines included
 
 ```iadd
@@ -82,6 +87,11 @@ The grounds. The docstring says "`test/chain-prompts.test.ts` holds it to the de
 
 ```ts
 /** The bold lead of the paragraph of the inspector's definition that reads a note above a run block of the gate's record, which the prompt names where the record holds such text. `test/role-bundle-review.test.ts` holds it to the definition in the tree. */
+```
+
+```iadd
+verdict: fixed d8d7392a
+answer: The docstring now names `test/role-bundle-review.test.ts`, which holds `NOTE_RULE_LEAD` to the definition (`:164`). The evidence search `git grep -n -F "chain-prompts.test.ts" -- apps/desktop/src` prints none now.
 ```
 
 ## Confirmations
