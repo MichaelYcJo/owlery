@@ -164,7 +164,7 @@ export class Daemon {
   private readonly record: RecordSubject;
   // The person's word: a reversal, an answer, a step marked taken and the batch of a request's answers, and the commit of the person's words with its pass and its retries.
   private readonly word: WordSubject;
-  // The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default of each stage, and what the chain command asks and keeps of a route.
+  // The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default and range of each stage, and what the chain command asks and keeps of a route.
   private readonly route: RouteSubject;
   // The repositories: adding, setting and removing one, its groups, its records place, and a repository as the lists carry it.
   private readonly repositories: RepositoriesSubject;

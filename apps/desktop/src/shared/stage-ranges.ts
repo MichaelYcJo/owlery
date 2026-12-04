@@ -49,7 +49,7 @@ export function nearestEnd(model: string | null, range: StageRange | null): Mode
   return rankOf(model) > rankOf(highest) ? highest : null;
 }
 
-/** A range as a sentence names it: "Sonnet to Opus", "Sonnet and above" or "Opus and below". */
+/** A range as a sentence names it: "Sonnet to Opus", "Sonnet alone" where both ends are one model, "Sonnet and above", "Opus and below", or "any model" where neither end is set. */
 export function rangeWords(range: StageRange): string {
   if (range.lowest !== null && range.highest !== null) return range.lowest === range.highest ? `${MODEL_WORDS[range.lowest]} alone` : `${MODEL_WORDS[range.lowest]} to ${MODEL_WORDS[range.highest]}`;
   if (range.lowest !== null) return `${MODEL_WORDS[range.lowest]} and above`;

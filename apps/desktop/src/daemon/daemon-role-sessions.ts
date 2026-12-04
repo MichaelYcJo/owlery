@@ -474,8 +474,9 @@ export class RoleSessionsSubject {
    * System default's. It is launched on the model the order of precedence
    * gives its stage now (`stage-models.ts#modelFor`): the work item's choice
    * `routed` (`daemon-route.ts#RouteSubject.routedModel`), the person's default of the stage, then the
-   * stage's model in the bundle's workflow, each of the last two brought into
-   * the person's range of the stage, and its entry names that model.
+   * stage's model in the bundle's workflow, then the CLI's own default, each
+   * of the last three brought into the person's range of the stage, and its
+   * entry names that model.
    */
   beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, routed: ModelChoice | null, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};

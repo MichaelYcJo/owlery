@@ -1,7 +1,7 @@
 // The route, one subject of the daemon: the person's change of a work
 // item's route in its view and its commit, the models a routing names and
-// the person's default model of each stage, and what the chain command asks
-// and keeps of a route. The root (`daemon.ts#Daemon`) builds it once, and
+// the person's default model and range of each stage, and what the chain
+// command asks and keeps of a route. The root (`daemon.ts#Daemon`) builds it once, and
 // passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`RouteUses`). It keeps no state of its
 // own: the failed tries of its commits, which the pass over the person's

@@ -187,7 +187,7 @@ export type ServerMessage =
   | { type: "accounts"; accounts: Account[]; defaultAccountId: number; refreshesUsage?: boolean }
   // The choice and whether the hold stands, sent to every client whenever either changes.
   | { type: "keepAwake"; keepAwake: KeepAwake }
-  // The stages and their default models, as `ready` carries them, sent to every client whenever a person's default changes.
+  // The stages with their default models and ranges, as `ready` carries them, sent to every client whenever a person's default or range changes.
   | { type: "stageModels"; stageModels: StageModels }
   // The machine and its caps, as `ready` carries them, sent to every client whenever a cap, the count of agents or the queue of heavy commands changes, and to the client that sent a `readMachine`.
   | { type: "machine"; machine: Machine }
