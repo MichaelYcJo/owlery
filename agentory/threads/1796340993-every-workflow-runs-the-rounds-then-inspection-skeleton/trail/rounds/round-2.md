@@ -32,6 +32,12 @@ The fix replaces the commit in both links with the full id of `95253029`:
 ![The work item under inspection-alone, stopped on a routing of the whole Owl Chain, in Night watch, light](../blob/952530297888a026f748b85b149e6ba2ef423670/agentory/threads/1796340993-every-workflow-runs-the-rounds-then-inspection-skeleton/screenshots/night-watch-light-inspection-alone.png?raw=true)
 ```
 
+
+```iadd
+verdict: fixed 54b93e20
+answer: The orchestrator moved both links of `gaps.md` to `95253029`, the commit of the retaken shots, whose blobs are HEAD's.
+```
+
 ### 2. The close of round 1's second finding names two commits on its `verdict:` line, which the chain check refuses
 
 ```iadd
@@ -56,6 +62,12 @@ answer: `routeAt` calls `stepUnder` on the skeleton it read, and returns before 
 ```
 
 The `<the rest of the answer as it stands>` above marks where the fix pass keeps its own sentences from "The replaced call `stepAt` handled four inputs" to the end; it is no text to paste.
+
+
+```iadd
+verdict: fixed 54b93e20
+answer: The orchestrator wrote round 1's second close as `verdict: fixed f050668b` and moved `8db4360d`, the docstring's correction, into its answer.
+```
 
 ## Confirmations
 
