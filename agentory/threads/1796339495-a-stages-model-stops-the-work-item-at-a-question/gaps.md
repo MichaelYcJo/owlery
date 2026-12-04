@@ -9,6 +9,8 @@
 
 ## Not done
 
+Phase 4 retook none of the shots below: the screenshot run it ran draws the four views as the committed files do, and the files differ in bytes only where a random temporary folder's name and the scene's commit ids stand (`trail/phases/phase-4.md`).
+
 The shots of the Settings dialog, with the stages' range menus and the sentence under the rows, of a work item's view, with its fact "Models", and of the "New work item" form with its sentence of the models, with one issue picked and the hand-over chosen and with two issues picked, in the dark and light appearances of Night watch and of Desk (`trail/phases/phase-1.md`, `trail/phases/phase-2.md`, `trail/phases/phase-3.md`).
 
 - ![desk-dark-app-settings](../blob/d30ef5c73ced0a1f144e5a06bcb33ea448fc6f48/agentory/threads/1796339495-a-stages-model-stops-the-work-item-at-a-question/screenshots/desk-dark-app-settings.png?raw=true)
