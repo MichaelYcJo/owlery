@@ -89,12 +89,18 @@ describe("the role bundle", () => {
       "```iadd fold: yes findings: 2, 3 grounds: ",
       "Owlery refuses a `findings:` line under `no`, none under `yes`, a finding named twice, and a finding your prompt does not name as open.",
       "**An open finding changes the design where the frame must change for its fix to hold.**",
+      // S7: the fold is for a changed promise, never for a name, and a coordinate a later step reads by its value is the exception the crafter's rule names too (#1704, Scope item 10).
+      "A finding changes the design where its fix changes a promise of the frame: a row of *User scenarios & acceptance*, an item of *Scope*, a row of `## Removes`, an operation of `## Rule changes`, a cell of *Phases* or *Operational impact*, a handover of *Data & interfaces* or a `chosen` row of *Alternatives considered*, or where the build left a gap that the frame neither decides nor leaves to the build.",
+      "A fix that differs from the frame only in the name of a unit of code, an argument of one, a coordinate, or a count of what the build produced, such as the lines a file came out at or the cases a test file holds, changes no design, inside one of those parts too: the frame leaves such names to the build, and the fix pass states the difference in its close block.",
+      "The exception is a coordinate a later step reads by its value: the `file:`, `section:` and `from:` of an operation of `## Rule changes`, the coordinate of a `## Removes` row, and a command of a *Verified by* cell. A fix that changes one changes the design, and a fix pass rewrites one the fold leaves, as `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* states, so neither leaves it standing.",
       "A finding whose fix is a change of the code, the tests or the records that the frame already describes changes no design.",
       "**A `yes` starts the framer, and a `no` starts the fix pass.**",
       "The daemon records either as a decision of the kind `fold` made without asking.",
       "Neither stops the chain.",
     ])
       expect(orchestrator, said).toContain(said);
+    // The fold no longer lists what a fix may need of the frame by kind of thing, which a renamed unit would meet.
+    expect(orchestrator).not.toContain("a record, a protocol or an interface of *Data & interfaces*");
     // The words of a fold are the ones the daemon's reader takes.
     expect(FOLD_BLOCK.keys.get("fold:")?.shape.source).toContain("yes|no");
     const framer = read("agents/framer.md").replace(/\s+/gu, " ");
@@ -645,9 +651,18 @@ describe("the role bundle", () => {
       // "That another part or another program reads" binds a behaviour and data as it binds a contract, and what only the repository's tests read is the third ground's (round 1's finding 2).
       "Where a wrong result breaks something that another part or another program reads, whether a behaviour, data or a contract, such as a protocol, a record form, a check, a hook, a permission, a role's grant, a migration or a rule of the policy documents, choose the whole Owl Chain.",
       "Where nothing but the repository's own tests reads the behaviour or the data a wrong result breaks, this ground chooses no route, and the third ground weighs the work.",
-      "grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`, and the cost of the two latest work items, $0.60 and $0.45, shows one pass held a change of this size.",
-      "**How large and how well specified the work is.**",
-      "Choose `direct` only where the first two grounds both point to it.",
+      "grounds: How large and how well specified: the prompt's count reads the commits as small, `src/import.ts` with 6 lines under the bound of 50; the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which a case of `test/import.test.ts` fails without, and no other part, check, record form or protocol reads it; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`.",
+      "**How large and how well specified the work is.** Choose the inspection alone where the work is small and the issue specifies it, and each of these holds:",
+      // The counted clause is the count the prompt hands (H5), and the agent judges the other two (#1704's light routes, Scope item 10).
+      "The change is small by count. Where the branch holds a build, your prompt says whether its commits from the base are small by the count of `Small change` in the `agentory/` root's `config.json`: one path or none changed outside the tests and the work item's directory, and fewer lines than the key's bound.",
+      "This condition holds only where the prompt says the commits are small: where it gives a reason no count stands, the condition does not hold on a guess.",
+      "Where nothing is built, hold the change the issue names to the same clause, against the key's `lines`, 50 where the key does not set it.",
+      "A test holds the changed behaviour: a case that fails with the change taken out.",
+      "The change alters no format another program reads, such as a message between processes, a stored file or a field a check reads, and no other contract the second ground names.",
+      "Read what your prompt names: the issue's record, what the branch changed with the count of its build, or that nothing is built yet,",
+      // S10: a change that touches no source and no text an agent or a check reads takes `direct`.
+      "Choose `direct` only where the first two grounds both point to it, or where the change touches no source and no text an agent or a check reads, such as a typo in a document or a comment: no program and no agent reads what it changes, so a round has no fact to check, and the person's look ends it.",
+      "So under a delegated merge, choose no route with no inspection but `direct`.",
       "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
       "Where the person delegated the merge to Owlery, they said they will not look before it lands, and a route with no inspection holds the merge for their look.",
       "Where you cannot tell, choose the whole Owl Chain",
@@ -665,7 +680,7 @@ describe("the role bundle", () => {
       "The route is judged by you in a pane too: the session starts you on the prompt the chain command writes",
     ]) expect(asks, said).toContain(said);
     // The old rule is gone, and no sentence says that a route is the person's choice alone or that the answer names two routes.
-    for (const gone of ["what the review rounds would catch against what they cost", "The person left you two routes", "the person's choice", "`whole` or `inspection` and nothing else", "a rounding of the total"]) expect(asks, gone).not.toContain(gone);
+    for (const gone of ["what the review rounds would catch against what they cost", "The person left you two routes", "the person's choice", "`whole` or `inspection` and nothing else", "a rounding of the total", "read whole in one pass", "one pass held"]) expect(asks, gone).not.toContain(gone);
     expect(definition).not.toMatch(/\btwo (?:forms|judg)/u);
     expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:", "look:"]);
     // Each example of a route's answer reads as Owlery's reader takes it, and the one of `direct` carries its look.

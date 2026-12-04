@@ -19,6 +19,7 @@ import type { Finding } from "../round-record";
 import type { RouteRows } from "../routing-declaration";
 import type { OpenStage } from "../judged-models";
 import { type RouteModels, type Rung, type StageInForce, listed as namesListed, recordSays } from "../stage-models";
+import { SMALL_CHANGE_KEY, type SmallChange } from "../small-change";
 import { type Ask, blocksOf } from "./answers";
 import type { EarlierMust } from "./earlier-musts";
 import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./prompts";
@@ -183,7 +184,9 @@ const DEFER_SHOWN = [
  * the files those findings name, as `musts` gives them (`mustsShown`; null where
  * Owlery read none), and what the branch changed outside the work item's directory
  * against `base`: each path with the lines it added and removed, and the
- * diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says so.
+ * diff, cut at `PROMPT_DIFF_CHARS` characters with a line that says so,
+ * and, where the branch holds a build, whether its commits are small by the
+ * count of `Small change` that `count` gives (`countShown`).
  * `built` is the order's reading (`Standing.built`), which the judgment's
  * `read:` line records: where it is false the prompt says nothing is built
  * and holds no diff, and where it is true and `paths` is empty the prompt
@@ -200,7 +203,7 @@ const DEFER_SHOWN = [
  * lists none, and asks for no choice. Every path but the worktree's is from the top of the
  * worktree the prompt names (`openingLine`).
  */
-export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null }): StagePrompt {
+export function routePrompt(given: { worktree: string; directory: string; issue: boolean; base: string; built: boolean; paths: readonly { path: string; added: number; removed: number }[]; diff: string; history: readonly string[] | null; musts: readonly EarlierMust[] | null; destination: RouteRows["destination"]; merge: RouteRows["merge"]; models: RouteModels | null; count: SmallChange | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const threads = given.directory.slice(0, given.directory.lastIndexOf("/"));
   const { built } = given;
@@ -236,8 +239,31 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     !built ? `Nothing is built yet: the branch changed no path outside the work item's directory against \`${given.base}\`.` : given.paths.length === 0 ? `The branch holds a build, and Owlery read no path it changed outside the work item's directory against \`${given.base}\`: read its commits.` : `The branch changed these paths outside the work item's directory against \`${given.base}\`, with the lines each added and removed:`,
     ...given.paths.map(({ path, added, removed }) => `- \`${path}\`: ${String(added)} added, ${String(removed)} removed`),
     "",
+    ...(built ? countShown(given.count, given.base) : []),
   ].join("\n");
   return { shown, diff: built ? diffGiven(given.diff) : "" };
+}
+
+/**
+ * What the judgment of a route is told of the count of `Small change` over
+ * the commits from `base` to the head (`small-change.ts#smallChangeAt`),
+ * ending with a blank line, and nothing where `count` is null: whether they
+ * are small by it, with the paths it counted outside the tests and the work
+ * item's directory, their lines in all and the key's bound, or, where the
+ * reading gives one, the reason it holds them not small, as a key that will
+ * not read or a change whose lines git does not count. So the agent judges
+ * the counted clause by the reading the pull request check makes, and counts
+ * nothing itself.
+ */
+export function countShown(count: SmallChange | null, base: string): string[] {
+  if (count === null) return [];
+  const by = `By the count of \`${SMALL_CHANGE_KEY}\`, as the pull request check makes it, the commits from \`${base}\` to the head are`;
+  if (count.why !== null) return [`${by} not small: ${count.why}.`, ""];
+  const outside = "outside the tests and the work item's directory they change";
+  if (count.paths.length === 0) return [`${by} small: ${outside} no path.`, ""];
+  const changed = `${outside} ${listedWords(count.paths.map((path) => `\`${path}\``))}, ${String(count.lines)} ${count.lines === 1 ? "line" : "lines"} in all`;
+  const bound = `the key's bound of ${String(count.bound)}`;
+  return [count.small ? `${by} small: ${changed}, fewer than ${bound}.` : `${by} not small: ${changed}, where a small change holds one such path or none and fewer lines than ${bound}.`, ""];
 }
 
 /** What the judgment of a route is told of the earlier work items' `must` findings (`routePrompt`, `earlier-musts.ts#earlierMusts`), ending with a blank line: each work item that holds one with the files its findings name, or that none does, or that Owlery read none. */

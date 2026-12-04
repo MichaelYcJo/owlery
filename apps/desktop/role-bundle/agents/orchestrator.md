@@ -84,7 +84,7 @@ or `route: direct`. A block of `direct` holds a `look:` line after its
 
 ```iadd
 route: inspection
-grounds: How large and how well specified: the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which `test/import.test.ts` holds and no other part, check, record form or protocol reads; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`, and the cost of the two latest work items, $0.60 and $0.45, shows one pass held a change of this size.
+grounds: How large and how well specified: the prompt's count reads the commits as small, `src/import.ts` with 6 lines under the bound of 50; the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which a case of `test/import.test.ts` fails without, and no other part, check, record form or protocol reads it; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`.
 ```
 
 ```iadd
@@ -202,10 +202,10 @@ the review alone; and `direct`. A route with no inspection, `review` or
 `direct`, ends at the branch: Owlery opens a pull request only at a cleared
 head and merges only an inspected one, and a pull request a person opens
 from the branch fails the inspection's check. Read what your prompt names:
-the issue's record, what the branch changed or that nothing is built yet,
-the policy documents the change touches, the records of earlier work items
-under the records root, the costs your prompt lists, and the destination
-the person chose. This rule names no document of one repository, since it
+the issue's record, what the branch changed with the count of its build,
+or that nothing is built yet, the policy documents the change touches, the
+records of earlier work items under the records root, the costs your
+prompt lists, and the destination the person chose. This rule names no document of one repository, since it
 holds for every repository Owlery runs.
 
 Weigh three grounds, in this order:
@@ -226,12 +226,22 @@ Weigh three grounds, in this order:
   work. Where the person who looks can redo a wrong result in a minute,
   this ground points to `direct`.
 - **How large and how well specified the work is.** Choose the inspection
-  alone where the work is small, the issue specifies it and the
-  repository's tests hold it, and each of these holds:
-  - The change can be read whole in one pass, as the earlier work items
-    show what one pass held.
-  - It changes no contract that another part or another program reads, as
-    the second ground names them.
+  alone where the work is small and the issue specifies it, and each of
+  these holds:
+  - The change is small by count. Where the branch holds a build, your
+    prompt says whether its commits from the base are small by the count
+    of `Small change` in the `agentory/` root's `config.json`: one path or
+    none changed outside the tests and the work item's directory, and
+    fewer lines than the key's bound. This condition holds only where the
+    prompt says the commits are small: where it gives a reason no count
+    stands, the condition does not hold on a guess. Where nothing is
+    built, hold the change the issue names to the same clause, against
+    the key's `lines`, 50 where the key does not set it.
+  - A test holds the changed behaviour: a case that fails with the change
+    taken out.
+  - The change alters no format another program reads, such as a message
+    between processes, a stored file or a field a check reads, and no
+    other contract the second ground names.
   - No earlier work item of the same kind whose records stand had a round
     find a `must` finding. An earlier work item is of the same kind where
     a `must` finding of one of its rounds names, on a `location:` line of
@@ -251,10 +261,13 @@ Weigh three grounds, in this order:
     stands.
   - Where nothing is built, the issue names that change and no more.
 
-Choose `direct` only where the first two grounds both point to it. Where
-the person's eye decides that the work is done and the change also touches
-a contract, choose the whole Owl Chain: the person looks at the pull
-request anyway.
+Choose `direct` only where the first two grounds both point to it, or
+where the change touches no source and no text an agent or a check reads,
+such as a typo in a document or a comment: no program and no agent reads
+what it changes, so a round has no fact to check, and the person's look
+ends it. Where the person's eye decides that the work is done and the
+change also touches a contract, choose the whole Owl Chain: the person
+looks at the pull request anyway.
 
 Choose `review` only where a reviewer's reading decides that the work is
 done, no broad gate or inspection reads anything the rounds do not, and the
@@ -263,9 +276,8 @@ destination opens a pull request, prefer a route with the inspection.
 
 Where the person delegated the merge to Owlery, they said they will not
 look before it lands, and a route with no inspection holds the merge for
-their look. So under a delegated merge, choose a route with no inspection
-only where the person's eye decides that the work is done, which is
-`direct`.
+their look. So under a delegated merge, choose no route with no inspection
+but `direct`.
 
 Where you cannot tell, choose the whole Owl Chain: a round that finds
 nothing costs one round, and a defect the rounds would have caught costs
@@ -392,12 +404,25 @@ deferring it leaves the person a decision the records could have made.
 fix to hold.** Your prompt asks the fold before the fix pass on a round's
 record, on a work item whose routing names a framer. Read the round record
 your prompt names, each open finding, and the frame's three files. A
-finding changes the design where its fix needs what the frame does not hold
-or states otherwise: a scope item, a user scenario or its acceptance, a
-record, a protocol or an interface of *Data & interfaces*, or a phase of the
-plan. A finding whose fix is a change of the code, the tests or the records
-that the frame already describes changes no design. Where none changes it,
-the answer is `no`. Your `grounds:` line names the findings the answer
+finding changes the design where its fix changes a promise of the frame: a
+row of *User scenarios & acceptance*, an item of *Scope*, a row of
+`## Removes`, an operation of `## Rule changes`, a cell of *Phases* or
+*Operational impact*, a handover of *Data & interfaces* or a `chosen` row
+of *Alternatives considered*, or where the build left a gap that the frame
+neither decides nor leaves to the build. A fix that differs from the frame
+only in the name of a unit of code, an argument of one, a coordinate, or a
+count of what the build produced, such as the lines a file came out at or
+the cases a test file holds, changes no design, inside one of those parts
+too: the frame leaves such names to the build, and the fix pass states the
+difference in its close block. The exception is a coordinate a later step
+reads by its value: the `file:`, `section:` and `from:` of an operation of
+`## Rule changes`, the coordinate of a `## Removes` row, and a command of a
+*Verified by* cell. A fix that changes one changes the design, and a fix
+pass rewrites one the fold leaves, as `agents/crafter.md` *Before you hand
+back, your range and the work item's records are read whole against HEAD*
+states, so neither leaves it standing. A finding whose fix is a change of
+the code, the tests or the records that the frame already describes
+changes no design. Where none changes it, the answer is `no`. Your `grounds:` line names the findings the answer
 stands on as `round-<N>#<n>`, and for `yes` the part of the frame each
 changes.
 

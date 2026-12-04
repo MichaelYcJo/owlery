@@ -186,7 +186,9 @@ describe("the role bundle", () => {
   it("has a reframe rewrite only what changes a promise, answer a frame gap with a handover, a chosen row or a row left to the build, search the work item's directory for each name and word a finding's fact carries, and quote that search in its report (scenario S7)", () => {
     const framer = read("agents/framer.md").replace(/\s+/gu, " ");
     for (const said of [
-      "You rewrite only what changes a promise of the frame, as `agents/orchestrator.md` names a promise where it judges the fold, and keep every part that still holds: a name, an argument, a coordinate or a count of what the build produced that differs from the frame is no promise,",
+      // H7: the reframe cites the fold's rule by its lead.
+      "You rewrite only what changes a promise of the frame, as `agents/orchestrator.md` *An open finding changes the design where the frame must change for its fix to hold* names a promise, and keep every part that still holds: a name, an argument, a coordinate or a count of what the build produced that differs from the frame is no promise, and its difference stands in the phase record or the close block that names it.",
+      "A coordinate a later step reads by its value, which that rule lists, is a promise all the same, and you rewrite it to what the finding needs.",
       "A finding of the kind `frame gap` names a gap of the frame that a builder filled, and you answer it with a handover, a `chosen` row or a `left to the build` row,",
       "Where your answer to either differs from what the build took, *Phases* names the phase that rebuilds the choice.",
       "search the work item's directory for them with `grep -rn -i` and one `-e` for each.",

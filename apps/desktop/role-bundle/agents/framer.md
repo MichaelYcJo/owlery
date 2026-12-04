@@ -244,10 +244,13 @@ repeat the reading of steps 2 and 3 of `skills/implement/framing.md`
 *Order of work*. Before you write what a finding says, open each
 coordinate it cites, as rule 5 asks of a fact that reaches you in prose.
 You rewrite only what changes a promise of the frame, as
-`agents/orchestrator.md` names a promise where it judges the fold, and keep
-every part that still holds: a name, an argument, a coordinate or a count
-of what the build produced that differs from the frame is no promise, and
-its difference stands in the phase record or the close block that names it.
+`agents/orchestrator.md` *An open finding changes the design where the
+frame must change for its fix to hold* names a promise, and keep every part
+that still holds: a name, an argument, a coordinate or a count of what the
+build produced that differs from the frame is no promise, and its
+difference stands in the phase record or the close block that names it. A
+coordinate a later step reads by its value, which that rule lists, is a
+promise all the same, and you rewrite it to what the finding needs.
 A finding of the kind `frame gap` names a gap of the frame that a builder
 filled, and you answer it with a handover, a `chosen` row or a
 `left to the build` row, as *A frame states the plan and leaves the code to

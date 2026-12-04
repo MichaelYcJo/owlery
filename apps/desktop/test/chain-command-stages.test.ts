@@ -690,6 +690,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(prompt.split("\n")[0]).toBe(`The judgment of the route of the work item \`${basename(DIRECTORY)}\`, in its worktree \`${on.repo}\`. Every path below is from that worktree's top.`);
     expect(prompt).toContain("\nOwlery read no cost of this repository's earlier work items: the chain runs in a pane.\n");
     expect(prompt).toContain("- `feature.txt`: 1 added, 0 removed\n");
+    // The count of `Small change` is read as the head holds the key, whose bound of 1 line the one line meets (S8 in a pane).
+    expect(prompt).toContain("\nBy the count of `Small change`, as the pull request check makes it, the commits from `main` to the head are not small: outside the tests and the work item's directory they change `feature.txt`, 1 line in all, where a small change holds one such path or none and fewer lines than the key's bound of 1.\n");
     // The destination is read from the routing's rows at the head.
     expect(prompt).toContain('\nThe person chose "Open the pull request". A route with no inspection ends at the branch whatever the destination');
     expect(read(owed.rules).length).toBeGreaterThan(0);
