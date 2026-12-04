@@ -52,6 +52,8 @@ export const PATH_READERS = {
   "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
+  // A case copies the command beside a record of its own, which the command finds from its own place.
+  "scripts/agenticseal-changes.mjs": ["apps/desktop/test/agenticseal-changes.test.ts"],
   "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
@@ -75,6 +77,7 @@ export const PATH_READERS = {
     "apps/desktop/test/role-bundle.test.ts",
     "apps/desktop/test/role-bundle-app.test.ts",
     "apps/desktop/test/role-bundle-review.test.ts",
+    "apps/desktop/test/role-bundle-taken.test.ts",
     "apps/desktop/test/screenshots-scene.ts",
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",

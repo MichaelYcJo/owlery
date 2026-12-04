@@ -133,9 +133,9 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     // The ledger's lines of the cleared work item's chain, in the order its stages ended, each after the work item was made.
     const at = Date.now();
     const stages = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
-    // Each agent's stage names its session, its account, its model and what its launch was given, as a headless session's entry does; the gate's names none of them.
+    // Each headless agent's stage names its session, its account, its model and what its launch was given, as a headless session's entry does; the gate's names none of them, and the fix pass's is the entry of a stage a pane ran, as `daemon/pane-stage-entries.ts` writes it: a model and no usage, account, session or thing given.
     const agentOf = { round: "agents/proofer.md", "fix-pass": "agents/crafter.md", inspection: "agents/inspector.md" } as const;
-    const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
+    const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : kind === "fix-pass" ? { model: MODEL, usage: null } : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), stages.map(([kind, round], place) => `${JSON.stringify({ ...chainEntry(cleared, kind, round, at + place * 5 * 60_000), ...ranAs(kind, round) })}\n`).join(""), { mode: 0o600 });
     commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
     lapsedBy = commitFile(lapsed.worktree, "avatars.ts");
@@ -189,7 +189,10 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(back.text).toContain("feature.txt:1");
     expect(back.text).toContain(`Fixed in ${fixedIn.slice(0, 7)}`);
     expect(back.text).toContain("$0.28 converted");
-    expect(back.text).toContain("The chain's stages cost $1.12 converted.");
+    expect(back.text).toContain("The chain's stages cost $0.84 converted.");
+    // A pane's stage reports no cost: its line says so, names its model and no session, and the sheet counts it among the stages that reported none.
+    expect(await app.evaluate(`(() => { const line = [...document.querySelectorAll("#back .stage")].find((each) => each.querySelector(".name").textContent === "Fix pass on round 1"); return [line.querySelector(".cost").textContent, line.querySelector(".model").textContent, line.querySelector(".second .facts")?.textContent.includes("Session") ?? false]; })()`)).toEqual(["No cost reported", MODEL, false]);
+    expect(back.text).toContain("1 stage reported no cost.");
     // The finding's symptom is drawn with its code in the fixed-width face, and no text of the back shows a backtick.
     expect(await app.evaluate<string | undefined>(`document.querySelector("#back .finding .says code")?.textContent`)).toBe("feature.txt");
     expect(back.text).not.toContain("`");
@@ -247,13 +250,14 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   /** The marked line of round 1 on the sheet, its own and not its fix pass's. */
   const ROUND_LINE = `[...document.querySelectorAll("#back .round .stage.marked")].find((line) => line.querySelector(".name").textContent === "Round 1")`;
 
-  it('draws under each stage line a second row of what it read, its session under its account on its model, what it was given and its record, and on a press of "Show the record" the record\'s text under the row in the fixed-width face, whole, selectable and within the sheet\'s width in every theme and appearance, which a second press hides, and says nowhere the refusal of a record the person hid or whose view the person left while its read waited (#425)', async () => {
+  it('draws under each stage line a second row of what it read, its session under its account, what it was given and its record, and in its own column its model, and on a press of "Show the record" the record\'s text under the row in the fixed-width face, whole, selectable and within the sheet\'s width in every theme and appearance, which a second press hides, and says nowhere the refusal of a record the person hid or whose view the person left while its read waited (#425)', async () => {
     await openView(cleared);
     await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] .note')?.textContent === "2 rounds"`, "the cleared work item's proofer's place as its records give it", 30_000);
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
     await app.until(`${ROUND_LINE}?.querySelector(".second .show")`, "round 1's line marked, with its button");
     // The round's own line names no commit read, which its part's title names; the gate's names no session and nothing given, and the commit its record names is the one it read.
-    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .facts").textContent`)).toBe(`Session s-round-1 under Work, on ${MODEL}. Given agents/proofer.md and skills/code-review/SKILL.md. Record trail/rounds/round-1.md.`);
+    expect(await app.evaluate(`${ROUND_LINE}.querySelector(".second .facts").textContent`)).toBe(`Session s-round-1 under Work. Given agents/proofer.md and skills/code-review/SKILL.md. Record trail/rounds/round-1.md.`);
+    expect(await app.evaluate(`[...document.querySelectorAll("#back .stage")].map((line) => [line.querySelector(".name").textContent, line.querySelector(".model").textContent]).filter(([name]) => name === "Round 1" || name === "Broad gate")`)).toEqual([["Round 1", MODEL], ["Broad gate", ""]]);
     expect(await app.evaluate(`[...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Broad gate").querySelector(".second .facts").textContent`)).toBe(`Read ${git(cleared.worktree, "log", "-1", "--format=%H", "--grep=record review round 2").trim().slice(0, 7)}. Record trail/gate.md.`);
     await app.evaluate(`window.sentOfBack = []`);
     await app.click(`#back .round .stage.marked .second .show`);

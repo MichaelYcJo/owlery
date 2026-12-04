@@ -2,7 +2,9 @@
 // its head and the work item's directory (`here`), which every subcommand
 // but `choose-route`, `migrate`, `ask` and `run` reads, the base the branch
 // is read against (`baseHere`), Owlery's run folder and the daemon's turn
-// socket in it, the bundle's workflow and the work item's choice of models.
+// socket in it, the work item's workflow with its inspector module, which
+// the steps of the broad gate and the inspection read unchanged by the
+// branch (`inspectorHere`), and its choice of models.
 // It holds too the context a run is given, how a run ends, the usage, the
 // parse of a subcommand's arguments and the refusal a subcommand throws
 // (`Refusal`).
@@ -19,7 +21,9 @@ import { ROUND_BASE } from "./record-blocks";
 import { rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import { routedModels } from "./stage-models";
-import { type Workflow, loadWorkflow } from "./workflow";
+import { type Workflow, WorkflowRefusal } from "./workflow";
+import { inspectorChoiceAt, workItemWorkflow } from "./workflow-choice";
+import { moduleChanged, moduleChangedSays } from "./inspector-repository";
 import { TURN_SOCKET } from "./turn-socket";
 import { readsAt, worktreeHead } from "./commit-reads";
 import { standsAt, whyNoCommitFrom } from "./worktree-stands";
@@ -189,14 +193,55 @@ export function runFolder(context: CommandContext): string {
   return run;
 }
 
-/** The bundle's workflow (`workflow.ts#loadWorkflow`). It throws a `Refusal` where the command stands beside no bundle, and one with the loader's sentence, which names the file and the key, where the loader refuses the workflow. */
-export function workflowHere(context: CommandContext): Workflow {
+/** The work item's workflow, as the head reads it (`workflow-choice.ts#workItemWorkflow`). It throws a `Refusal` where the command stands beside no bundle, and one with the refusal's sentence, which names the file and the key, or the row, where the choice or the workflow does not read. */
+export async function workflowHere(context: CommandContext, at: Here): Promise<Workflow> {
   if (context.bundleDir === undefined) throw new Refusal("The chain command stands beside no role bundle, so it has no rules to hand the role.");
   try {
-    return loadWorkflow(context.bundleDir);
+    return await workItemWorkflow(at.worktree, at.directory, at.head, context.bundleDir);
   } catch (error) {
-    throw new Refusal(error instanceof Error ? error.message : String(error));
+    if (error instanceof WorkflowRefusal) throw new Refusal(error.message);
+    throw error;
   }
+}
+
+/**
+ * The work item's workflow at the head (`workflowHere`), at a step that runs
+ * under its inspector module, the broad gate's or the inspection's. It throws
+ * a `Refusal` as `workflowHere` does, and one with
+ * `inspector-repository.ts#moduleChangedSays` where the branch changed the
+ * module's file or a file of its folder since the commit it last shared with
+ * the base the chain reads (`inspector-repository.ts#moduleChanged`).
+ */
+export async function inspectorHere(context: CommandContext, at: Here, base: ChainBase): Promise<Workflow> {
+  const workflow = await workflowHere(context, at);
+  await moduleUnchanged(at, base, workflow.inspector);
+  return workflow;
+}
+
+/**
+ * Throws a `Refusal` with `inspector-repository.ts#moduleChangedSays` where
+ * the branch changed the inspector module the work item's workflow names at
+ * the head since the commit it last shared with the base the chain reads, as
+ * `inspectorHere` does, for `inspect`, which reads the workflow no further
+ * than its module's name (`workflow-choice.ts#inspectorChoiceAt`). Where the
+ * choice at the head does not read, it refuses nothing: the verdict is read
+ * under the choice of the inspected commit, which the stage then refuses
+ * with the choice's sentence (`stage-records.ts#recordVerdict`).
+ */
+export async function inspectedModuleHere(at: Here, base: ChainBase): Promise<void> {
+  let inspector: string;
+  try {
+    ({ inspector } = await inspectorChoiceAt(at.worktree, at.directory, at.head));
+  } catch (error) {
+    if (error instanceof WorkflowRefusal) return;
+    throw error;
+  }
+  await moduleUnchanged(at, base, inspector);
+}
+
+async function moduleUnchanged(at: Here, base: ChainBase, inspector: string): Promise<void> {
+  const changed = await moduleChanged(at.worktree, inspector, at.head, base.reads);
+  if (changed.length > 0) throw new Refusal(moduleChangedSays(inspector, changed));
 }
 
 /** The work item's choice of models, as its `Models` row at the head reads (`stage-models.ts#routedModels`), and none where no row stands. It throws a `Refusal` with the row's sentence where the row does not read. */

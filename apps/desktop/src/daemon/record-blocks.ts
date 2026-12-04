@@ -350,10 +350,14 @@ const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
  * whose diff it read or `nothing built`, who judged and the grounds after
  * it, and after them, any number of them, the orchestrator's recommendations
  * of a model for a stage, each `recommends: <stage> <model>: <grounds>`,
- * which the batch asks the person (`chain/routing.ts#modelQuestions`). The
- * stage and the model are any lower-case names here, and that reader refuses
- * one that is no stage after the batch or no choice. No check reads it, so the
- * pull request check spells none of it.
+ * which the batch asks the person (`chain/routing.ts#modelQuestions`), and
+ * the models applied inside a stage's range with no question, each
+ * `applies: <stage> <model>: <grounds>`, or `applies: <stage> <model> in
+ * place of <recommended>: <grounds>` where the range brought the
+ * orchestrator's model to its nearest end, at most one for a stage. The
+ * stage and the models are any lower-case names here, and that reader
+ * refuses a recommendation that names no stage after the batch or no choice.
+ * No check reads it, so the pull request check spells none of it.
  */
 export const ROUTE_BLOCK = kind(
   "route",
@@ -364,10 +368,15 @@ export const ROUTE_BLOCK = kind(
     ["by:", spec("orchestrator", "at most one", "it reads `orchestrator`")],
     ["grounds:", spec(TEXT, "at most one", TEXT_SAYS)],
     ["recommends:", spec(`(?<stage>[a-z][a-z-]*) (?<model>[a-z]+): (?<grounds>${TEXT})`, "any number", "it is `<stage> <model>: <grounds>`, the orchestrator's recommendation of a model for a stage")],
+    ["applies:", spec(`(?<stage>[a-z][a-z-]*) (?<model>[a-z]+)(?: in place of (?<from>[a-z]+))?: (?<grounds>${TEXT})`, "any number", "it is `<stage> <model>: <grounds>` or `<stage> <model> in place of <recommended>: <grounds>`, a model applied inside a stage's range")],
   ],
   (block) => {
     const held = JUDGED_KEYS.filter((key) => block.fields.has(key));
     if (held.length === 0 && block.fields.has("recommends:")) return "the route block holds a `recommends:` line and no judgment: the orchestrator recommends a model in its judgment of the route";
+    if (held.length === 0 && block.fields.has("applies:")) return "the route block holds an `applies:` line and no judgment: the orchestrator's choice of a model is applied in its judgment of the route";
+    const applied = (block.fields.get("applies:") ?? []).map(({ groups }) => groups.stage ?? "");
+    const twice = applied.find((stage, at) => applied.indexOf(stage) !== at);
+    if (twice !== undefined) return `the route block holds two \`applies:\` lines for \`${twice}\`: a model is applied once for a stage`;
     if (held.length === 0 || held.length === JUDGED_KEYS.length) return null;
     return `the route block holds ${listed([...held])} and not ${listed(JUDGED_KEYS.filter((key) => !block.fields.has(key)), "or")}: a judgment writes the four lines together, and a route not judged yet holds none of them`;
   },

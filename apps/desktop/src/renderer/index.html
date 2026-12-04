@@ -369,8 +369,11 @@
       /* The Machine dialog: what the daemon read, as a fact, and for each cap its name, its field with "Use the default" beside it, and the default's sentence under them. Under the agent row's sentence, where a session waits, the label "Waiting for the machine" and under it each session that waits: its work item's name, and on the line under it, in the secondary colour, what it waits to run. Under the row of heavy commands, in the same form, the label "Running and waiting" with each heavy command that runs or waits, and the label "What ran" with each command of each repository that ran. */
       #machine-dialog { width: min(560px, 92vw); }
       #machine-reading { font-family: var(--font-fact); }
+      /* The Settings dialog: a stage's row holds its default's menu, "Use the default" and the menus of its range's lowest and highest on one line, so the dialog is wider than the others. */
+      #app-settings-dialog { width: min(600px, 92vw); }
       #app-settings-stages .stage { margin-bottom: var(--space-5); }
       #app-settings-stages label { margin-bottom: 0; }
+      #app-settings-stages .row label { flex: none; align-self: center; }
       #machine-caps .cap { margin-bottom: var(--space-5); }
       #machine-caps label { margin-bottom: 0; }
       #machine-caps input { flex: none; width: 8ch; }
@@ -472,8 +475,8 @@
       #back .back-record dt { color: var(--ink-muted); }
       #back .back-record dd { margin: 0; overflow-wrap: anywhere; }
       #back .back-says { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-7); font-size: var(--size-text); color: var(--ink-strong); }
-      /* Every list of stages sets its cells in the chain's six columns, so a column stands at one place down the whole back. */
-      #back .back-chain { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, max-content); column-gap: var(--space-6); margin-top: var(--space-6); }
+      /* Every list of stages sets its cells in the chain's seven columns, so a column stands at one place down the whole back. */
+      #back .back-chain { display: grid; grid-template-columns: minmax(0, 1fr) repeat(6, max-content); column-gap: var(--space-6); margin-top: var(--space-6); }
       #back .before, #back .round, #back .after, #back .stages, #back .stages li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
       #back .before, #back .round, #back .after { padding-top: var(--space-6); }
       #back .round > :not(.stages) { grid-column: 1 / -1; }
@@ -482,7 +485,7 @@
       #back .stages { margin: var(--space-3) 0 0; padding: 0; list-style: none; }
       #back .stages li { align-items: center; min-height: var(--detail-line); box-shadow: var(--line-edge); }
       #back .stages .columns { min-height: 0; padding-bottom: var(--space-2); box-shadow: none; }
-      #back .stages .caption:nth-child(n + 3), #back .stage > :nth-child(n + 3) { text-align: end; }
+      #back .stages .caption:nth-child(n + 4), #back .stage > :nth-child(n + 4) { text-align: end; }
       /* A stage's second row spans the columns under its cells: its facts as sentences in the muted ink, wrapped, "Show the record" where it names a record, and each record's text the person asked for, whole and wrapped in the fixed-width face, which the person can select, under its path where the line names more than one. A refusal is in the colour of a failure. */
       #back .stage > .second { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) 0 var(--space-3); font-size: var(--size-second); color: var(--ink-muted); text-align: start; overflow-wrap: anywhere; }
       #back .second .record-text { display: block; align-self: stretch; min-width: 0; font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -490,6 +493,7 @@
       /* The stages of the picked role, and where the proofer is picked each round's title and findings, take the selected line's ground and edge. The ground reaches into the sheet's margin by the padding it gains, so the edge stands left of the text and the text stays where an unmarked line holds it. Where the role has no stage on the sheet, its sentence stands first. */
       #back .stage.marked, #back .round.marked > .caption, #back .round.marked .finding { margin-left: calc(-1 * var(--space-3)); padding-left: var(--space-3); background: var(--selected); box-shadow: var(--selected-edge); }
       #back .no-stage { margin-bottom: var(--space-7); color: var(--ink); }
+      #back .stage .model { white-space: nowrap; }
       #back .stage .ended { color: var(--ink-muted); }
       #back .stage .ended.failed { color: var(--state-failed); }
       #back .stage :is(.time, .tokens, .cache, .cost) { font-family: var(--font-fact); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1035,6 +1039,8 @@
             </span>
           </label>
           <p id="work-item-route-hint" class="field-hint" aria-live="polite"></p>
+          <!-- Said under the hint of a route the person chose where Create hands the work over (./view/route.ts, routeModelsSays). -->
+          <p id="work-item-route-models" class="field-hint" aria-live="polite" hidden></p>
           <label id="work-item-destination-field">
             When it is done
             <span class="row">
@@ -1220,7 +1226,7 @@
           </span>
         </label>
         <p class="says">What Create does in the "New work item" form with one issue picked. "Ask each time" forgets a remembered choice.</p>
-        <!-- A row for each stage, drawn from the daemon's `stageModels`, and the sentence under them. A daemon that sends none draws neither. -->
+        <!-- A row for each stage, drawn from the daemon's `stageModels`, with the menus of its range where the daemon keeps one, and the sentence under them. A daemon that sends none draws neither. -->
         <div id="app-settings-stages" hidden></div>
         <p id="app-settings-stages-says" class="says" hidden></p>
         <p id="app-settings-error" class="refusal" role="alert"></p>
