@@ -500,6 +500,13 @@ describe("the store of an archive that removes a work item's folder", () => {
     const store = join(made.archives, "7");
     const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
     const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    expect([manifest.intentToAdd, manifest.kept.changed.includes("intended.txt"), manifest.staged.some(({ path }) => path === "intended.txt")]).toEqual([["intended.txt"], true, false]);
+    // A manifest written before the store kept intent-to-add entries reads as one that names none.
+    const older = join(made.base, "older-store");
+    mkdirSync(older);
+    const { intentToAdd: _named, ...written } = JSON.parse(readFileSync(join(store, "manifest.json"), "utf8")) as Manifest;
+    writeFileSync(join(older, "manifest.json"), JSON.stringify(written));
+    expect(readManifest(older)?.intentToAdd).toEqual([]);
     await removeArchived(store, manifest, read.held);
     await restoreFromStore(store, manifest);
     expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
