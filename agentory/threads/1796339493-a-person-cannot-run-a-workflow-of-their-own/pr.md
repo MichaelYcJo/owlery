@@ -1,8 +1,0 @@
-Closes #347
-
-- "Which prefix the pull request's title takes, and which issues it closes: `feat:`, closing #347." (`frame/plan.md` *Judgments of the run*, row 4, Judgment)
-- "A repository can now commit a workflow of its own, chosen by its row and key, and the daemon runs each stage from it with the stage's documents and model, refuses a stage whose file does not read, and names the workflow in the verdict; none of it existed. Q1 of `frame/questions.md`, which only a real login answers, moves to #816 (`owner: by hand`, label `owner runs`); #756 takes the prompt part of the issue's third *Done when* line, so every line left to #347 is this work item's. Round 2 found nothing and confirmed round 1's close; the prune of the rules files that `gaps.md` names is filed as #815." (`frame/plan.md` *Judgments of the run*, row 4, Grounds)
-- "Does a work item whose repository commits a workflow of its own run through the daemon's chain on a real `claude` login, with each role session carrying the documents and the model its stage names in that file, and is the stage refused where the file is? The tree and a probe cannot answer it: the run starts a role session of a real `claude`, and the owner's batch for release 0.4.0 of 2026-12-04 ("15개, real은 내가") keeps every run on a real login out of the agents' hands." (`frame/questions.md` row Q1, Question)
-- "The build goes on. Phase 2 is verified by its suites, and this work changes no option a role session is launched with: the agent, the tools, the rules file and the model reach Claude Code as they do under the Owl Chain." (`frame/questions.md` row Q1, Default until answered)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
