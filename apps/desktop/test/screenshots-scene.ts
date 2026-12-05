@@ -277,6 +277,11 @@ export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
 export const PULL_REQUEST = `Pull request #${String(PULL_REQUEST_NUMBER)}`;
 export const CHECKS = ["records", "inspection"];
 export const FINISHED_RECORDS = "1795396352-add-an-export-of-the-history";
+/** The files the finished work item's first commit adds beside `export.ts`, by path: the greeting its round's finding names at `feature.txt:1`, which the fix ends with a full stop, and a file of Korean lines, which its Changes tab draws as written. */
+export const FINISHED_FILES: Record<string, string> = {
+  "feature.txt": "A greeting\nA second line\nA third line\n",
+  "docs/내보내기.md": "# 기록 내보내기\n\n작업 기록을 한 파일로 내보냅니다.\nCSV와 JSON 두 가지 형식을 고를 수 있습니다.\n",
+};
 /** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
 export const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
 /** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none, and the fix pass ran in a pane's session, which the daemon read no session of. */
@@ -392,6 +397,9 @@ export const QUEUED_SESSIONS = [
 /** The untracked file at a nested path and the ignored file the run writes into that work item's worktree once its stage waits, with what each holds, so its delete dialog lists the untracked files and the ignored files and folders. They are invented examples. */
 export const QUEUED_UNTRACKED = { path: "notes/settings/keys-to-move.md", text: "theme, editor, proxy, channel\n" };
 export const QUEUED_IGNORED = { path: ".env", text: "SETTINGS_FILE=settings.json\n" };
+/** The work item an archive removed the folder of before the views, which the archived screen marks "Folder removed" and whose restore dialog the view `restore` opens, and the untracked file the archive kept of it beside the ignored `.env`. It stands in no list a view before it draws: it is archived before the look. */
+export const ARCHIVED = "Draw the chart of the uploads";
+export const ARCHIVED_UNTRACKED = { path: "chart/uploads-chart.ts", text: "export const uploadsChart = [];\n" };
 
 /** The workflow, the module and the refused workflow the scene's source repository shares, which the dialog of the shared workflows lists, invented examples: `careful` names the source's module `pair-review`, and `legacy` holds a key the loaders refuse. */
 export const SHARED_WORKFLOW = "careful";

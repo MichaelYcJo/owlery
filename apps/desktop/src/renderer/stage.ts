@@ -1,15 +1,16 @@
 // The stage of a work item's view and its screens: a screen made for a pane
 // that comes onto the stage where none of the pool is free, the pane's
 // take of a screen and its giving back, each screen's place among the
-// tiles, what a pane printed written into its screen, the size a pane's
-// process starts at and the size the strip says. What the stage holds and
+// tiles, what a pane printed written into its screen, what a pane whose
+// process ended offers over its screen, the size a pane's process starts at
+// and the size the strip says. What the stage holds and
 // how a screen's turns go are ./view/stage.
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { byId, held, send } from "./shared";
-import { PANE_KEY_BYTES, paneKey, webTarget } from "./view/pane";
+import { byId, held, request, send } from "./shared";
+import { PANE_KEY_BYTES, paneKey, paneOffer, webTarget } from "./view/pane";
 import { paneScrollback, recentKept, replayStep, screenMoves, stageGrid, screenTurns, tellsSize } from "./view/stage";
 import { type Screen, look, terminalColours, mac, front, broughtToFront, setFront, showView, pool, screenOf, recent } from "./screens";
 import { clickAddress, overLink, cardLeaves, findsPaths } from "./links";
@@ -247,6 +248,43 @@ export function write(id: number, kind: "replay" | "output", data: string): void
   const answered = kind === "output" || !replayed.has(id);
   if (kind === "replay") replayed.add(id);
   screen.turns.write(data, answered);
+}
+
+/**
+ * Draws over the screen of each pane on the stage what the pane offers once
+ * its process ended (./view/pane, `paneOffer`): its sentence, and a "Resume"
+ * button where the pane can go on, whose press asks the daemon to resume the
+ * pane; the daemon's refusal is said in the status line, and its `inbox`
+ * lists the pane alive, which takes the offer away. A screen whose pane
+ * offers nothing shows nothing over it. An offer drawn already for the same
+ * pane is left as it stands, so its button keeps the keyboard.
+ */
+export function showOffers(): void {
+  for (const screen of pool) {
+    const pane = screen.turns.pane;
+    const session = pane === undefined ? undefined : held.sessions.find((listed) => listed.id === pane);
+    const offer = session === undefined ? null : paneOffer(session, held.paneKinds);
+    const drawn = screen.element.querySelector<HTMLElement>(":scope > .pane-offer");
+    const key = offer === null || pane === undefined ? null : `${String(pane)} ${JSON.stringify(offer)}`;
+    if ((drawn?.dataset.offer ?? null) === key) continue;
+    drawn?.remove();
+    if (offer === null || pane === undefined || key === null) continue;
+    const bar = document.createElement("div");
+    bar.className = "pane-offer";
+    bar.dataset.offer = key;
+    const says = document.createElement("p");
+    says.textContent = offer.says;
+    bar.append(says);
+    if (offer.resumes) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "primary";
+      button.textContent = "Resume";
+      button.addEventListener("click", () => send({ type: "resume", requestId: request(), id: pane }));
+      bar.append(button);
+    }
+    screen.element.append(bar);
+  }
 }
 
 /** Has every screen on the stage fitted where the stage's size changes. */

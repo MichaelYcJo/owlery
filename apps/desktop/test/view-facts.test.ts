@@ -437,6 +437,20 @@ describe("viewFacts", () => {
     const [none] = workItemEntries([{ ...item, issue: null }], [], KINDS);
     expect(viewFacts(none!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
   });
+
+  it("names the first and the last port of the work item's block after its worktree, and no port where it holds none or a daemon of an earlier build sent no block (S12)", () => {
+    const [held] = workItemEntries([{ ...item, ports: { first: 41000, count: 10 } }], [], KINDS);
+    expect(viewFacts(held!, KINDS, NOW).slice(-2)).toEqual([
+      { label: "Worktree", value: "/w/project/fix-the-login-bug" },
+      { label: "Ports", value: "41000 to 41009" },
+    ]);
+    // The fixture's work item carries no `ports`, as a daemon of an earlier build sends it.
+    expect("ports" in item).toBe(false);
+    for (const none of [{ ...item, ports: null }, item]) {
+      const [entry] = workItemEntries([none], [], KINDS);
+      expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Worktree"]);
+    }
+  });
 });
 
 describe("setupSection", () => {

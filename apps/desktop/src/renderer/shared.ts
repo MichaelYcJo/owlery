@@ -372,6 +372,17 @@ function listOf(lines: readonly HTMLElement[]): HTMLElement {
   return list;
 }
 
+/** A row's parts in one button, of the class `open`, whose press calls `open`: by pointer, and by keyboard as any button. `says` is its tooltip. */
+function opener(says: string, open: () => void, parts: readonly HTMLElement[]): HTMLElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "open";
+  button.title = says;
+  button.append(...parts);
+  button.addEventListener("click", open);
+  return button;
+}
+
 function item(className: string, ...parts: HTMLElement[]): HTMLElement {
   const element = document.createElement("li");
   element.className = className;
@@ -480,9 +491,11 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * run. Where `pick` is given, each place of the approval line that has
  * started is a button whose press hands `pick` its role, and `picked` is
  * the role whose place is drawn picked and whose stages' marks of the
- * commits are lit.
+ * commits are lit. Where `openCommit` is given, each commit's row is a
+ * button whose press hands it the commit, and where `openFile` is given,
+ * each changed file's row is a button whose press hands it the file's path.
  */
-export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked, openCommit, openFile }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
@@ -549,13 +562,17 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup, 
         mark.setAttribute("aria-label", "New since you were last here");
         mark.title = "New since you were last here";
       }
-      return item("commit", mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem, picked ?? null), part("age", line.age));
+      const parts = [mark, part("hash", line.hash), part("subject", line.subject), commitTail(line, entry.workItem, picked ?? null), part("age", line.age)];
+      return item("commit", ...(openCommit ? [opener(`Show commit ${line.hash} in the Changes tab`, () => openCommit(line.hash), parts)] : parts));
     });
     parts.push(section("commits", heading("Commits"), ...(lines.length > 0 ? [listOf(lines)] : []), ...(commits.foot ? [part("hint foot", commits.foot)] : [])));
   }
   const files = fileLines(entry.workItem);
   if (files) {
-    const lines = files.lines.map((line) => item("file", part("path", line.path), counts(line.counts)));
+    const lines = files.lines.map((line) => {
+      const parts = [part("path", line.path), counts(line.counts)];
+      return item("file", ...(openFile ? [opener(`Show ${line.path} in the Changes tab, in the branch's changes`, () => openFile(line.path), parts)] : parts));
+    });
     parts.push(section("files", heading("Changes", part("sum", files.sum)), ...(lines.length > 0 ? [listOf(lines)] : []), ...(files.foot ? [part("hint foot", files.foot)] : [])));
   }
   const setup = setupSection(entry.workItem, Date.now());
@@ -597,6 +614,8 @@ export interface SheetActs {
   noStage: string | null;
   shown: (line: StageLine) => readonly RecordShown[] | undefined;
   show: (line: StageLine) => void;
+  /** Opens the place at `place`, from 0, of the finding of that number of round `round` in the Changes tab. */
+  openPlace: (round: number, finding: number, place: number) => void;
 }
 
 /** A stage line's key in the sheet: its kind and its round, which name the records it left. */
@@ -667,14 +686,14 @@ function stageLines(lines: readonly StageLine[], acts: SheetActs | undefined): H
   return [list];
 }
 
-/** One finding's line of a round: its number, its symptom and its close on the first row, its severity and its places under them, and the earlier finding or round it names. An open finding's close is drawn as one. */
-function findingLine(line: FindingLine): HTMLElement {
+/** One finding's line of a round: its number, its symptom and its close on the first row, its severity and its places under them, and the earlier finding or round it names. An open finding's close is drawn as one. Where `open` is given, as a view gives it, each place is a button whose press hands `open` the place's index. */
+function findingLine(line: FindingLine, open?: (place: number) => void): HTMLElement {
   const places = part("places", "");
-  for (const place of line.places) {
+  line.places.forEach((place, at) => {
     const shown = document.createElement("code");
     shown.textContent = place;
-    places.append(shown, " ");
-  }
+    places.append(open ? opener(`Open ${place} in the Changes tab`, () => open(at), [shown]) : shown, " ");
+  });
   return item("finding", part("number", `${String(line.number)}.`), withCode("says", line.says), withCode(line.open ? "close open" : "close", line.close), row(part("severity", line.severity), places), ...(line.names === null ? [] : [part("names", line.names)]));
 }
 
@@ -686,7 +705,7 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
   if (round.findings.length > 0) {
     const list = document.createElement("ol");
     list.className = "findings";
-    list.append(...round.findings.map(findingLine));
+    list.append(...round.findings.map((finding) => findingLine(finding, acts ? (place) => acts.openPlace(round.round, finding.number, place) : undefined)));
     element.append(list);
   }
   if (round.says !== null) element.append(withCode("round-says", round.says, "p"));
@@ -707,8 +726,9 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
  * a sentence, as before the answers come and where one was refused, the
  * place holds that sentence alone. Every text is plain, never markup. A
  * view's `acts` mark the picked role's stages, put the sentence of a
- * picked role with no stage first, and give each line that names a record
- * its "Show the record".
+ * picked role with no stage first, give each line that names a record its
+ * "Show the record", and make each place of a finding a button that opens
+ * it in the Changes tab.
  */
 export function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null, acts?: SheetActs): HTMLElement[] {
   if (typeof back === "string") return [part("back-waits", back)];

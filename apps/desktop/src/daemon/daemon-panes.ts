@@ -1,7 +1,9 @@
 // The panes, one subject of the daemon: a pane's start and its process, the
 // change of a running pane's account, which ends that process and starts
-// another, the setup of a new worktree in a pane, the session log of a pane's
-// agent, and the events and the state of that agent. The root
+// another, the start of an ended pane's agent again on its conversation, the
+// setup of a new worktree in a pane, the session log of a pane's agent, and
+// the events and the state of that agent, whose turn's start and end it
+// hands the bounds of the turns (`turn-bounds.ts`). The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PanesUses`). What it alone reads and writes stands here.
@@ -11,8 +13,8 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { accountFor } from "../shared/protocol-accounts";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
-import { PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
-import type { WorktreeSetup } from "../shared/protocol-work-item";
+import { type AgentEvent, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
+import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter } from "./agent-state";
@@ -21,13 +23,16 @@ import { dayOf } from "./chain/routing";
 import { roundBase } from "./chain/standing";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
+import type { ResumedFrom, ResumeSubject } from "./daemon-resume";
 import { cutText } from "./daemon-text";
 import { workItemDirectory } from "./decision-record";
 import { setupPaneCommand, withoutPaneVariables } from "./hooks";
+import type { PaneRecord } from "./pane-records";
 import { ISSUE_FILE } from "./issue-record";
 import { TerminalSession } from "./pty";
 import type { RepositoryStore } from "./repositories";
 import { SessionLogWatch } from "./session-log";
+import type { TurnBounds } from "./turn-bounds";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, signalEnded } from "./worktree-setup";
 
 /** The text of a session's state where the person interrupted its turn. */
@@ -68,19 +73,21 @@ export interface PaneStart {
   accountDir: string | null;
   /** The config folder the pane's agent then reads: the account's, or under System default the default login's as the adapter last found it (`daemon-accounts.ts#AccountsSubject`, its `foldersOf`). Present only where it is known, so a start that names none reads as a folder not known yet. */
   configDir?: string;
-  /** The id of the conversation a pane resumes, given only where a pane's account is changed and its hook events carried one. */
+  /** The id of the conversation a pane resumes, given only where a pane's account is changed or an ended pane is resumed, and its hook events carried one. */
   resume?: string;
   /** The person's answer on the work item's route, in the "New work item" form or the work item's view or, with `in` `pane`, in a Claude Code pane, with the day it was given on the person's clock, `YYYY-MM-DD`, or null where the work item stores none (`paneRoute`). Absent where the start names no work item's route at all, which reads as null. */
   route?: (RouteChoice & { answered: string; in?: "pane" }) | null;
   /** The issue the work item was made from and the path of its record, `issue.md`, relative to the worktree the pane opens in (`paneIssue`). Present only where the daemon's last read of the record named an issue, so the start of a work item with no issue holds no such field. */
   issueRecord?: { number: number; path: string };
+  /** The ports the work item holds (`worktree-ports.ts`), or null where it holds none. Absent where the start names no work item's ports, which reads as null. */
+  ports?: WorkItemPorts | null;
 }
 
 /** The options of the daemon the panes read, each as `daemon.ts#DaemonOptions` states it. */
 export interface PanesOptions {
   paneKinds: readonly PaneKindInfo[];
   commandFor: (kind: PaneKind, id: number, start: PaneStart) => PaneCommand;
-  setupCommandFor?: (command: string, id: number) => PaneCommand;
+  setupCommandFor?: (command: string, id: number, ports: WorkItemPorts | null) => PaneCommand;
   now?: () => number;
   silentStartMs?: number;
   sessionLogWaitMs?: number;
@@ -121,11 +128,16 @@ export interface PanesUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Drops the stage a pane told, where it told one, and answers whether it dropped one. */
   dropStageOf: (paneId: number) => boolean;
+  /** The bounds of the panes' turns, which take each turn's start and end. */
+  turns: Pick<TurnBounds, "started" | "ended">;
+  /** The acts of the resume the panes call, at each change of a pane its record follows. */
+  resume: Pick<ResumeSubject, "note" | "forget" | "firstEvent">;
 }
 
 export interface Session {
   info: SessionInfo;
-  terminal: TerminalSession;
+  /** The pane's latest process, or null for a pane listed again from its record at the daemon's start, which has had none under this daemon. */
+  terminal: TerminalSession | null;
   output: OutputBuffer;
   /** The wait for the first event of a pane whose kind reports state. That event, the pane's end and the daemon's close each cancel it. */
   silentStart: NodeJS.Timeout | undefined;
@@ -137,15 +149,21 @@ export interface Session {
   interrupted: boolean;
   /** Settled once the pane's latest process has exited. */
   exited: Promise<void>;
-  /** Whether the daemon ended the pane's process, at a close, an archive, a removal or a delete. */
+  /** Whether the daemon ended the pane's process, at a close, an archive, a removal or a delete. A start of the pane's agent again (`relaunch`) sets it back to false. */
   ended: boolean;
   /** The folder the pane's process runs in, and the size a client last gave it, with which a process that takes its place starts. */
   cwd: string;
   size: { cols: number; rows: number };
-  /** The id of the latest conversation the pane's hook events carried, where it is a UUID, which a change of the pane's account resumes. */
+  /** The id of the latest conversation the pane's own hook events carried, where it is a UUID, which a change of the pane's account and a resume start on. An event that names a subagent (`agent_id`) does not move it. */
   conversation: string | undefined;
   /** Whether the daemon is ending the pane's process for a change of its account, so its end is no end of the pane. */
   replacing: boolean;
+  /** The id of the pane's record (`pane-records.ts`), where it has one (`daemon-resume.ts#ResumeSubject.note`). */
+  record: number | undefined;
+  /** Whether the pane was listed again from its record at the daemon's start and has not been resumed since. */
+  restored: boolean;
+  /** Where a resume of the pane came from and the daemon's clock at its start, until the pane's first hook event, which the daemon's log line reads (`daemon-resume.ts#ResumeSubject.firstEvent`). */
+  resumed: { from: ResumedFrom; at: number } | undefined;
 }
 
 /** The form of a conversation's id, which alone is put on a command line. */
@@ -169,6 +187,8 @@ export class PanesSubject {
   private readonly whyNoRun: (workItemId: number) => string | null;
   private readonly queueChange: (step: () => Promise<void>) => Promise<void>;
   private readonly dropStageOf: (paneId: number) => boolean;
+  private readonly turns: PanesUses["turns"];
+  private readonly resume: PanesUses["resume"];
 
   constructor(private readonly options: PanesOptions, uses: PanesUses) {
     this.store = uses.store;
@@ -187,6 +207,8 @@ export class PanesSubject {
     this.whyNoRun = uses.whyNoRun;
     this.queueChange = uses.queueChange;
     this.dropStageOf = uses.dropStageOf;
+    this.turns = uses.turns;
+    this.resume = uses.resume;
   }
 
   /** Whether the daemon closed (`PanesUses.isClosed`). */
@@ -300,7 +322,10 @@ export class PanesSubject {
       if (colour !== undefined) session.info.colour = colour as TabColour | null;
       // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
       this.send(socket, { type: "done", requestId: message.requestId });
-      if (session.info.name !== before.name || session.info.colour !== before.colour) this.broadcastInbox();
+      if (session.info.name !== before.name || session.info.colour !== before.colour) {
+        this.resume.note(session);
+        this.broadcastInbox();
+      }
     } catch (error) {
       this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
     }
@@ -308,33 +333,46 @@ export class PanesSubject {
 
   /** Writes what a client typed to a pane's process, its `input`. */
   input(message: Extract<ClientMessage, { type: "input" }>): void {
-    this.sessions.get(message.id)?.terminal.write(message.data);
+    this.sessions.get(message.id)?.terminal?.write(message.data);
   }
 
   /** Takes the size a client gives a pane, its `resize`. */
   resize(message: Extract<ClientMessage, { type: "resize" }>): void {
     const session = this.sessions.get(message.id);
     // A window fits the screen it shows an exited pane on. The pseudo-terminal of a process that exited is closed, and a size set on it throws.
-    if (session?.info.alive) session.terminal.resize(message.cols, message.rows);
+    if (session?.info.alive) session.terminal?.resize(message.cols, message.rows);
     if (session && typeof message.cols === "number" && typeof message.rows === "number") session.size = { cols: message.cols, rows: message.rows };
   }
 
-  /** Delivers an agent's event for a pane, and keeps the state it leaves the pane in (`daemon.ts#Daemon.agentEvent`). */
-  agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): void {
+  /** Delivers an agent's event for a pane, keeps the state it leaves the pane in, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot (`daemon.ts#Daemon.agentEvent`). */
+  agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
     const session = this.sessions.get(paneId);
     clearTimeout(session?.silentStart);
-    // The conversation a change of the pane's account resumes, from any event that names one.
-    if (session && typeof payload.session_id === "string" && CONVERSATION_ID.test(payload.session_id)) session.conversation = payload.session_id;
+    if (session) {
+      this.resume.firstEvent(session);
+      // The conversation a change of the pane's account and a resume start on, from an event of the pane's own agent that names one: a subagent's event names its `agent_id`, and never moves the pane to the subagent's conversation.
+      const subagent = typeof payload.agent_id === "string" && payload.agent_id !== "";
+      if (!subagent && typeof payload.session_id === "string" && CONVERSATION_ID.test(payload.session_id)) session.conversation = payload.session_id;
+    }
+    const held = this.deliverEvent(session, paneId, hookName, payload);
+    // The record follows the conversation and the state the event left.
+    if (session && this.sessions.get(paneId) === session) this.resume.note(session);
+    return held;
+  }
+
+  /** Tells every client an agent's event for a pane, keeps the state it leaves the pane in, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot. */
+  private deliverEvent(session: Session | undefined, paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
     const event = agentEventFor(hookName, payload);
-    if (!event) return;
+    if (!event) return undefined;
     const tool = typeof payload.tool_name === "string" ? payload.tool_name : null;
     this.broadcast({ type: "agent", id: paneId, event, tool, at: Date.now() });
-    if (!session || !this.reportsState(session.info.kind)) return;
+    if (!session || !this.reportsState(session.info.kind)) return undefined;
+    const held = this.turnBound(session, event);
     const said = agentSaid(hookName, payload);
     const state = agentStateAfter(event, said.questions !== null, session.interrupted);
     if (state === "working") this.followLog(session, payload.transcript_path);
     else this.endLog(session);
-    if (state === session.info.state) return;
+    if (state === session.info.state) return held;
     session.interrupted = false;
     session.info.state = state;
     session.info.stateSince = state === null ? null : (this.options.now ?? Date.now)();
@@ -342,6 +380,24 @@ export class PanesSubject {
     session.info.stateTool = said.tool;
     session.info.stateQuestions = said.questions && said.questions.map(({ asks, options, multiple }) => ({ asks: cutText(asks), options: options.map(({ label, implies }) => ({ label: cutText(label), implies: cutText(implies) })), multiple }));
     this.broadcastInbox();
+    return held;
+  }
+
+  /** Hands the turns a pane's prompt, in the worktree of its work item, and its turn's end at `Stop` or at the session's own `StopFailure`, and gives the prompt's wait for the start snapshot. */
+  private turnBound(session: Session, event: AgentEvent): Promise<void> | undefined {
+    const { id, workItemId } = session.info;
+    if (event === "turn-end") this.turns.ended(id, "stop");
+    if (event === "turn-failed") this.turns.ended(id, "failure");
+    if (event !== "prompt" || workItemId === null) return undefined;
+    const worktree = this.store.workItem(workItemId)?.item.worktree;
+    return worktree === undefined ? undefined : this.turns.started(id, workItemId, worktree);
+  }
+
+  /** A pane's name as its turns name it: its tab's name, or its kind's label where the tab has none; null where the daemon lists no such pane. */
+  paneName(id: number): string | null {
+    const session = this.sessions.get(id);
+    if (!session) return null;
+    return session.info.name ?? this.options.paneKinds.find((offered) => offered.kind === session.info.kind)?.label ?? session.info.kind;
   }
 
   /**
@@ -372,7 +428,7 @@ export class PanesSubject {
       if (!session) throw new Error(`No pane ${String(id)} is open.`);
       const { info } = session;
       if ((info.signsIn ?? null) !== null) throw new Error("A sign-in pane runs under the account it signs in.");
-      if (this.options.paneKinds.find((offered) => offered.kind === info.kind)?.continues !== true) throw new Error("A shell keeps the environment it started with, so its account is not changed. Open a new pane under the other account.");
+      if (this.options.paneKinds.find((offered) => offered.kind === info.kind)?.resumes !== true) throw new Error("A shell keeps the environment it started with, so its account is not changed. Open a new pane under the other account.");
       const from = info.accountId ?? null;
       const held = info.workItemId === null ? undefined : this.store.workItem(info.workItemId);
       if (from === null || held === undefined) throw new Error("The pane runs under no account.");
@@ -386,7 +442,7 @@ export class PanesSubject {
       const kept = this.accountsSubject.conversationsOf(from);
       if (kept === null || kept !== this.accountsSubject.conversationsOf(to)) throw new Error(`"${this.accountsSubject.accountNamed(from)}" and "${this.accountsSubject.accountNamed(to)}" do not keep the same conversations, so the pane's conversation would not be found under "${this.accountsSubject.accountNamed(to)}".`);
       session.replacing = true;
-      session.terminal.kill();
+      session.terminal?.kill();
       // The wait is bounded as an archive's is, so a process that ignores its hangup leaves no request unanswered.
       let waitTimer: NodeJS.Timeout | undefined;
       const exitedInTime = await Promise.race([session.exited.then(() => true), new Promise<boolean>((resolve) => (waitTimer = setTimeout(() => resolve(false), this.options.endWaitMs ?? END_WAIT_MS)))]);
@@ -401,25 +457,79 @@ export class PanesSubject {
         this.standsEnded(session, `\r\n[the pane could not start: no account ${String(to)} is kept]\r\n`);
         throw new Error(`No account ${String(to)} is kept.`);
       }
-      // Nothing of the old process stays on the pane: its state, its interruption and a log it could not read.
-      Object.assign(info, { accountId: to, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null });
-      session.interrupted = false;
-      session.logUnread = false;
-      try {
-        const launch = this.options.commandFor(info.kind, id, { ...this.paneStart(held.item.id, session.cwd, false, this.accountsSubject.foldersOf(to)), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
-        session.terminal = this.spawnPane(launch, session.cwd, session.size);
-      } catch (error) {
-        this.standsEnded(session, `\r\n[the pane could not start under "${this.accountsSubject.accountNamed(to)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
-        throw error;
-      }
-      info.alive = true;
-      this.watchProcess(session);
+      this.relaunch(session, to, null);
+      this.resume.note(session);
       // The answer first, so the client that asked knows the change was carried out when the inbox names the new account.
       this.send(socket, { type: "done", requestId: message.requestId });
       this.broadcastInbox();
     } catch (error) {
       this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
     }
+  }
+
+  /**
+   * Starts the agent again in a pane whose process has ended, in the same
+   * pane, under the account `to`, on the conversation its own hook events
+   * last named, or anew where they named none, in its folder and at the size
+   * a client last gave it, as a new pane of its work item would be launched
+   * now. `said`, where given, is printed first, before the agent's first
+   * output. Nothing of the old process stays on the pane: its state, its
+   * interruption and a log it could not read. Where the agent cannot start,
+   * the pane stays ended, says why, and the error is thrown. A change of
+   * account and a resume (`daemon-resume.ts#ResumeSubject.resume`) both start
+   * the agent through it.
+   */
+  relaunch(session: Session, to: number | null, said: string | null): void {
+    const { info } = session;
+    if (info.workItemId === null) throw new Error("A pane of no work item does not start again.");
+    Object.assign(info, { accountId: to, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null });
+    session.interrupted = false;
+    session.logUnread = false;
+    if (said !== null) {
+      session.output.append(said);
+      this.sendOutput(info.id, said);
+    }
+    try {
+      const launch = this.options.commandFor(info.kind, info.id, { ...this.paneStart(info.workItemId, session.cwd, false, this.accountsSubject.foldersOf(to)), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+      session.terminal = this.spawnPane(launch, session.cwd, session.size);
+    } catch (error) {
+      this.standsEnded(session, `\r\n[the pane could not start under "${this.accountsSubject.accountNamed(to ?? 0)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
+      throw error;
+    }
+    info.alive = true;
+    session.ended = false;
+    this.watchProcess(session);
+  }
+
+  /**
+   * Lists a pane of a work item again from its record (`pane-records.ts`), as
+   * a pane whose process has ended, with its tab's name and colour, its
+   * account and its conversation, in the work item's worktree. It has no
+   * process and no output, and no client receives it yet. The resume calls
+   * it at the daemon's start (`daemon-resume.ts#ResumeSubject.restore`).
+   */
+  listEnded(record: PaneRecord, cwd: string): Session {
+    const id = this.nextId++;
+    const session: Session = {
+      info: { id, kind: record.kind, alive: false, workItemId: record.workItemId, accountId: record.accountId, signsIn: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null, name: record.name, colour: record.colour },
+      terminal: null,
+      output: new OutputBuffer(this.machine.outputLimit()),
+      silentStart: undefined,
+      log: undefined,
+      logUnread: false,
+      interrupted: false,
+      exited: Promise.resolve(),
+      ended: false,
+      cwd,
+      size: { cols: 80, rows: 24 },
+      conversation: record.conversation,
+      replacing: false,
+      record: record.id,
+      restored: true,
+      resumed: undefined,
+    };
+    this.sessions.set(id, session);
+    return session;
   }
 
   /** Leaves a pane whose process ended for a change of its account ended, with the sentence `said` of why in what it printed, and tells every client. */
@@ -437,7 +547,8 @@ export class PanesSubject {
     clearTimeout(session.silentStart);
     this.endLog(session);
     session.ended = true;
-    if (session.info.alive) session.terminal.kill();
+    if (session.info.alive) session.terminal?.kill();
+    this.resume.forget(session);
     this.dropStageOf(session.info.id);
     this.broadcastInbox();
     this.checkIdle();
@@ -487,9 +598,9 @@ export class PanesSubject {
     return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
   }
 
-  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike, under the folders of the pane's account as the launch reads them (`AccountsSubject.foldersOf`): the account's folder, and the config folder where it is known. */
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike, under the folders of the pane's account as the launch reads them (`AccountsSubject.foldersOf`): the account's folder, and the config folder where it is known; and the ports the work item holds. */
   private paneStart(workItemId: number, folder: string, continueLatest: boolean, folders: { accountDir: string | null; configDir: string | null }): PaneStart {
-    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId) };
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId), ports: this.store.workItem(workItemId)?.item.ports ?? null };
   }
 
   /**
@@ -504,14 +615,16 @@ export class PanesSubject {
    * the command `commandOf` gives under the account it signs in, in no work
    * item, and at its process's end the daemon reads the account's login. A
    * launch under an account whose folder the daemon made gives that folder
-   * the person's names it lacks first.
+   * the person's names it lacks first. A pane given `resume`, a
+   * conversation's id, starts on that conversation, as a bring-in from the
+   * list of a repository's conversations does (`daemon-conversations.ts`).
    */
-  startSession(socket: WebSocket, pane: { kind: PaneKind; cols: number; rows: number }, cwd: string, workItemId: number | null, continueLatest = false, own: number | null = null, commandOf?: (id: number) => PaneCommand, signsIn: number | null = null): SessionInfo {
+  startSession(socket: WebSocket, pane: { kind: PaneKind; cols: number; rows: number }, cwd: string, workItemId: number | null, continueLatest = false, own: number | null = null, commandOf?: (id: number) => PaneCommand, signsIn: number | null = null, resume: string | null = null): SessionInfo {
     const id = this.nextId++;
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.accountsSubject.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId)));
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { ...this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId)), ...(resume === null ? {} : { resume }) });
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
@@ -527,8 +640,11 @@ export class PanesSubject {
       ended: false,
       cwd,
       size,
-      conversation: undefined,
+      conversation: resume ?? undefined,
       replacing: false,
+      record: undefined,
+      restored: false,
+      resumed: resume === null ? undefined : { from: "brought in from the list", at: (this.options.now ?? Date.now)() },
     };
     this.sessions.set(id, session);
     this.watchProcess(session);
@@ -537,7 +653,7 @@ export class PanesSubject {
     return session.info;
   }
 
-  /** Starts a pane's process with its command in its folder at its size, in the daemon's environment without the variables of a pane it was started from (`hooks.ts#PANE_VARIABLES`) and with the command's own over it, or, where it does not `inherit`, in the command's own alone. */
+  /** Starts a pane's process with its command in its folder at its size, in the daemon's environment without the variables and the ports of a pane it was started from (`hooks.ts#withoutPaneVariables`) and with the command's own over it, or, where it does not `inherit`, in the command's own alone. */
   private spawnPane({ command, args, env }: PaneCommand, cwd: string, size: { cols: number; rows: number }, inherit = true): TerminalSession {
     // A sign-in pane runs in the cleared environment its command names, as `auth status` and `auth logout` do; the terminal adds its own names.
     return TerminalSession.spawn({ command, args, cwd, cols: size.cols, rows: size.rows, env: inherit ? { ...withoutPaneVariables(process.env), ...env } : env });
@@ -552,6 +668,7 @@ export class PanesSubject {
    */
   private watchProcess(session: Session): void {
     const { terminal } = session;
+    if (terminal === null) return;
     const { id, workItemId } = session.info;
     const signsIn = session.info.signsIn ?? null;
     let exited = (): void => {};
@@ -566,6 +683,8 @@ export class PanesSubject {
     terminal.onData(print);
     terminal.onExit((exitCode, signal) => {
       session.info.alive = false;
+      // A turn the process ran ends with it, a process a change of the account ended among them.
+      this.turns.ended(id, "pane-ended");
       // The session that told a stage is gone with its process; the lists that follow the exit carry the drop.
       this.dropStageOf(id);
       // A change of the account waits on this exit, unless the pane's close, an archive or a removal ended the pane meanwhile: then the exit is the pane's end.
@@ -592,8 +711,10 @@ export class PanesSubject {
       exited();
       clearTimeout(session.silentStart);
       this.endLog(session);
-      // A closed pane is on no list, and its end is no client's news.
+      session.resumed = undefined;
+      // A closed pane is on no list, and its end is no client's news. Its record takes the end's time, unless the daemon is closing: the next daemon then reads the pane as one whose daemon ended first.
       if (this.sessions.get(id) === session) {
+        if (!this.closed) this.resume.note(session, (this.options.now ?? Date.now)());
         // The exit line is the session's last output, so a replay of an exited session ends with it and no client writes one of its own.
         print(`\r\n[process exited with code ${exitCode}]\r\n`);
         this.broadcast({ type: "exit", id, exitCode });
@@ -606,7 +727,8 @@ export class PanesSubject {
   /**
    * Starts the pane of a setup that runs a command, in the work item's
    * worktree, of the kind `shell` and at the size the request gives, with the
-   * command `setupCommandFor` gives, and records the setup with its pane.
+   * command `setupCommandFor` gives for the ports the work item holds, and
+   * records the setup with its pane.
    * The client that asked receives the pane's output. Where the pane cannot
    * start, the setup has failed and says why. A setup that has ended already,
    * by its copy or because its command was not the one shown, and none at
@@ -616,9 +738,10 @@ export class PanesSubject {
     let recorded = setup;
     const { command } = setup ?? { command: null };
     if (setup?.state === "running" && command !== null) {
-      const commandFor = this.options.setupCommandFor ?? ((text: string, id: number) => setupPaneCommand(process.env, text, id));
+      const commandFor = this.options.setupCommandFor ?? ((text: string, id: number, ports: WorkItemPorts | null) => setupPaneCommand(process.env, text, id, null, ports));
+      const ports = this.store.workItem(workItemId)?.item.ports ?? null;
       try {
-        const info = this.startSession(socket, { kind: "shell", cols: size.cols, rows: size.rows }, cwd, workItemId, false, null, (id) => commandFor(command, id));
+        const info = this.startSession(socket, { kind: "shell", cols: size.cols, rows: size.rows }, cwd, workItemId, false, null, (id) => commandFor(command, id, ports));
         recorded = { ...setup, paneId: info.id };
       } catch (error) {
         recorded = endedSetup(setup, { exitCode: null, failure: `The setup pane could not start: ${error instanceof Error ? error.message : String(error)}` }, (this.options.now ?? Date.now)());
@@ -697,12 +820,14 @@ export class PanesSubject {
 
   /**
    * Lists as waiting a working pane whose session log gained the entry of an
-   * interrupted turn, with the interruption's text and no tool, and tells
-   * every client of the interruption as of an agent's event. The watch ends
+   * interrupted turn, with the interruption's text and no tool, tells every
+   * client of the interruption as of an agent's event, and ends the pane's
+   * turn as interrupted (`turn-bounds.ts#TurnBounds.ended`). The watch ends
    * with the working state, so the pane is working here.
    */
   private interruptedTurn(session: Session): void {
     this.endLog(session);
+    this.turns.ended(session.info.id, "interrupt");
     this.broadcast({ type: "agent", id: session.info.id, event: "interrupted", tool: null, at: Date.now() });
     session.interrupted = true;
     session.info.state = agentStateAfter("interrupted");
@@ -710,6 +835,7 @@ export class PanesSubject {
     session.info.stateText = INTERRUPTED_TEXT;
     session.info.stateTool = null;
     session.info.stateQuestions = null;
+    this.resume.note(session);
     this.broadcastInbox();
   }
 

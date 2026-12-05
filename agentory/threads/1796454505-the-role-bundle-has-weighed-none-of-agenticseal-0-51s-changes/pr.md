@@ -1,0 +1,11 @@
+Closes #863
+Closes #808
+
+- "Which prefix the pull request's title takes, and which issues it closes: `chore:`, closing #863 and #808" (`frame/plan.md` *Judgments of the run*, Judgment)
+- "The work weighs AgenticSeal 0.51.0's changes for the role bundle, the daemon's chain and the bundle's texts, and moves each taken text's release in `taken.json` to 0.51.0, which is #863's one *Done when* item, so #863 closes with it; items 5 to 12 of `frame/design.md` *Scope* make the bundle's texts and the daemon's chain hold that a pushed commit is never rewritten and that a row naming a commit, a pull request or a run's result is checked by command first, which is #808's one *Done when* item, so #808 closes with it; the branch and its commits keep the bundle in step with the plugin and add no capability a person uses, as #853's `chore:` did for 0.50.3. The pull request also carries release 0.5.0's version move (#863's routing)" (`frame/plan.md` *Judgments of the run*, Grounds)
+- "Does a framer and a crafter on a real `claude` login act on the rewritten texts: the framer writes a later act's three things in a *Verified by* cell, the crafter writes that promise's `gaps.md` row with the act and its party and no `leaves:` block, makes each correction a new commit, and names a pull request it was not given as `unverified`? The run spawns role sessions on a real login, which no agent of this release runs (the release's brief of 2026-12-05), and the cases read only the texts" (`frame/questions.md` row Q1, Question)
+- "The run is not taken in this release; the orchestrator files an issue in the milestone `owner: by hand`, as #859 was for #700's second item" (`frame/questions.md` row Q1, Default until answered)
+- "Does the daemon's chain, run on a real login, stop a fix pass whose head no longer holds the head it started from (`frame/design.md` S7)? The run needs a real crafter session in the daemon's chain and a rewrite during its pass, which no agent of this release can start; the case drives the chain with a stand-in crafter" (`frame/questions.md` row Q2, Question)
+- "The run is not taken in this release; the orchestrator files it with Q1's issue in the milestone `owner: by hand`" (`frame/questions.md` row Q2, Default until answered)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

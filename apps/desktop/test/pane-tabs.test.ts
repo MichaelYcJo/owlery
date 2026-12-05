@@ -4,13 +4,18 @@
 // pane, the other panes or the panes to its right and ask once before a
 // close of several where one is working, rename the pane, also where the
 // close event of the rename dialog's last opening came after its next name
-// was sent, and colour its tab.
+// was sent, and colour its tab. Then the pane bar's list of the
+// repository's conversations, from which a bring-in is sent. Last, the strip
+// whose tabs overflow it at the app's window size, which keeps the tab in
+// front in its view.
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
-import { alive, untilGone } from "./built-app";
-import { app, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
+import { alive, FRAMES_PAST, untilGone } from "./built-app";
+import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
   startApp();
@@ -20,9 +25,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   /** The words of each item of the open tab's menu, from its top. */
   const TAB_MENU_ITEMS = `[...${TAB_MENU}.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)`;
 
-  /** Opens the menu of the tab at a place of the strip, from 1, by a press of the right button in the middle of its label, and waits for it. */
+  /** Opens the menu of the tab at a place of the strip, from 1, by a press of the right button in the middle of its label, and waits for it. The strip scrolls where its tabs overflow it, as three panes' tabs beside the Changes tab do in the app's window, so the tab is first scrolled into the strip's view, as a person scrolls to it. */
   async function openTabMenu(place: number): Promise<void> {
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector("#tabs .tab:nth-child(${place}) .label").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const label = document.querySelector("#tabs .tab:nth-child(${place}) .label"); label.scrollIntoView({ block: "nearest", inline: "nearest" }); const box = label.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     await rightPress(at);
     await app.until(`${TAB_MENU} !== null`, `the menu of the tab at place ${place}`);
   }
@@ -257,5 +262,77 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
+  });
+
+  it("lists the conversations the config folder keeps for the repository from the icon's button of the pane bar, filters them by the words typed, sends the bring-in of the one picked, and says in the dialog why the daemon refused it, here that no `claude` stands to read its live listing (#61, S14, S8)", async () => {
+    const conversation = "9b2d4e61-0c3a-4f5b-8e7d-1a2b3c4d5e6f";
+    // The stand-in shell names the daemon no config folder of System default's, so the case adds an account whose folder it names, as a second client of the daemon, and that folder keeps the conversation.
+    const handed = join(repository.base, "handed-config");
+    const folder = join(handed, "projects", "-pane-tabs");
+    mkdirSync(folder, { recursive: true });
+    expect(await asSecondClient({ type: "addAccount", requestId: 1, folder: handed }, "accounts")).toEqual(expect.objectContaining({ type: "accounts" }));
+    writeFileSync(join(folder, `${conversation}.jsonl`), `${JSON.stringify({ type: "user", isSidechain: false, cwd: repository.repo, gitBranch: "main", sessionId: conversation, message: { role: "user", content: "Name the files of this folder" } })}\n`);
+    const ROWS = `[...document.querySelectorAll("#conversations-list li")].map((row) => [row.querySelector(".title").textContent, [...row.querySelectorAll(".facts span")].map((fact) => fact.textContent).slice(0, 2).join(", ")])`;
+    const type = (words: string): Promise<unknown> => app.evaluate(`(() => { const field = document.getElementById("conversations-words"); field.value = ${JSON.stringify(words)}; field.dispatchEvent(new Event("input")); })()`);
+    expect(await app.evaluate<(string | null)[]>(`["aria-label", "title"].map((name) => document.querySelector("#pane-buttons button[data-list]")?.getAttribute(name) ?? null)`)).toEqual(["Conversations…", "Bring a conversation Claude Code keeps for this repository into this work item"]);
+    await app.click("#pane-buttons button[data-list]");
+    await app.until(`document.getElementById("conversations-dialog").open && document.querySelectorAll("#conversations-list li").length === 1`, "the dialog of the conversations with its row");
+    expect(await app.evaluate<string[][]>(ROWS)).toEqual([["Name the files of this folder", "Main checkout, main"]]);
+    expect(await app.evaluate<boolean>(`document.getElementById("conversations-submit").disabled`)).toBe(true);
+    // The main button's words are in sentence case, as every button of the window (docs/design.md, "The voice of the window's words").
+    expect(await app.evaluate<string>(`document.getElementById("conversations-submit").textContent`)).toBe("Bring in");
+    await type("nothing like this");
+    await app.until(`document.querySelectorAll("#conversations-list li").length === 0 && document.getElementById("conversations-empty").textContent === "No conversation holds these words."`, "no row for words no row holds");
+    await type("FILES main");
+    await app.until(`document.querySelectorAll("#conversations-list li").length === 1`, "the row back for words it holds");
+    await app.click("#conversations-list li");
+    await app.until(`document.querySelector('#conversations-list li[aria-selected="true"]') !== null && !document.getElementById("conversations-submit").disabled`, "the row picked");
+    const before = await app.evaluate<string[]>(TABS);
+    await app.click("#conversations-submit");
+    // The app's stand-in shell names the daemon no `claude`, so the daemon cannot read which conversations run, and refuses the bring-in as a resume is refused (S8). A real login's bring-in is the owner's run (`frame/questions.md` Q1).
+    await app.until(`document.getElementById("conversations-error").textContent !== ""`, "the refusal in the dialog");
+    expect(await app.evaluate<string>(`document.getElementById("conversations-error").textContent`)).toMatch(/^Owlery cannot tell whether another process runs the conversation, so it does not start a second on it: /u);
+    expect(await app.evaluate<boolean>(`document.getElementById("conversations-dialog").open && !document.getElementById("conversations-submit").disabled`)).toBe(true);
+    expect(await app.evaluate<string[]>(TABS)).toEqual(before);
+    await app.click("#conversations-cancel");
+    await app.until(`!document.getElementById("conversations-dialog").open`, "the dialog closed at Cancel");
+  });
+
+  it("keeps the tab in front inside the strip where the tabs overflow it at the app's window size: the strip draws no scroll bar, so every tab is as high as the bar, a pane that comes in front has its tab scrolled into view, a list the daemon sends keeps a person's own scroll, and a narrower strip scrolls the tab in front into view again (docs/design.md, \"A pane's tab\")", async () => {
+    const STRIP = `document.getElementById("tab-strip")`;
+    // The strip's scroll width is a whole number of pixels, so at the end of its scroll the last tab's edge can stand a fraction of a pixel past the strip's: a pixel of slack.
+    const FRONT_IN_VIEW = `(() => { const strip = ${STRIP}.getBoundingClientRect(); const tab = document.querySelector("#tab-strip .tab.active").getBoundingClientRect(); return tab.left >= strip.left - 1 && tab.right <= strip.right + 1; })()`;
+    const second = await openPane("Shell");
+    const third = await openPane("Shell");
+    // The window opens at the app's own size (src/main/window-size.ts), where the Changes tab and three panes' tabs are wider than the room the pane bar leaves them.
+    expect(await app.evaluate<number>("outerWidth")).toBe(1440);
+    expect(await app.evaluate<boolean>(`${STRIP}.scrollWidth > ${STRIP}.clientWidth`)).toBe(true);
+    expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 3");
+    await app.until(FRONT_IN_VIEW, "the tab of the pane that came in front inside the strip");
+    expect(await app.evaluate<number[]>(`(() => { const bar = document.getElementById("pane-bar").clientHeight; return [bar, ...[...document.querySelectorAll("#tab-strip .tab")].map((tab) => tab.getBoundingClientRect().height)]; })()`)).toEqual([34, 34, 34, 34, 34]);
+    expect(await app.evaluate<string>(`getComputedStyle(${STRIP}).scrollbarWidth`)).toBe("none");
+
+    // A person scrolls the strip back to its start, and a list the daemon sends, here the first pane's new name, draws the strip again with the same tab in front: the scroll stays.
+    await app.evaluate(FRAMES_PAST);
+    await app.until(`(${STRIP}.scrollLeft = 0, !${FRONT_IN_VIEW})`, "the strip scrolled to its start");
+    expect(await asSecondClient({ type: "setPane", requestId: 1, id: 1, name: "first" }, "done")).toEqual(expect.objectContaining({ type: "done" }));
+    await app.until(`JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(["first", "Shell 2", "Shell 3"]))}`, "the first pane's new name on its tab");
+    await app.evaluate(FRAMES_PAST);
+    expect(await app.evaluate<number>(`${STRIP}.scrollLeft`)).toBe(0);
+    expect(await app.evaluate<boolean>(FRONT_IN_VIEW)).toBe(false);
+
+    // The strip narrows as it does in a narrower window, and the tab in front, past the strip's edge at the person's scroll, comes into its view again.
+    const wide = await app.evaluate<number>(`${STRIP}.clientWidth`);
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1340, height: 900, deviceScaleFactor: 0, mobile: false });
+    try {
+      await app.until(`${STRIP}.clientWidth < ${wide}`, "the strip narrower");
+      await app.until(FRONT_IN_VIEW, "the tab in front inside the narrower strip");
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride");
+    }
+    await app.until(`${STRIP}.clientWidth === ${wide}`, "the strip as wide as the window's own size leaves it");
+    expect(await asSecondClient({ type: "setPane", requestId: 2, id: 1, name: null }, "done")).toEqual(expect.objectContaining({ type: "done" }));
+    await closeFromElsewhere(second, third);
+    await app.until(`${TABS}.length === 1`, "one tab");
   });
 });

@@ -245,6 +245,12 @@
       .file .counts { flex: none; }
       /* A commit, a changed file and a path the setup copied or could not copy are rows of a list of records, and each carries the edge the theme gives a line at rest: a rule under it in Register, and nothing in the others. */
       .commit, .file, .copied, .not-copied { box-shadow: var(--line-edge); }
+      /* In a view a commit's row and a changed file's row are a button, which takes the row's own layout. */
+      .commit:has(> .open), .file:has(> .open) { display: block; }
+      .commit > .open { display: grid; grid-template-columns: var(--dot) auto 1fr auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: 0; text-align: start; }
+      .file > .open { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: 0; text-align: start; }
+      :is(.commit, .file) > .open:hover { background: var(--hover); transition: background-color var(--motion); }
+      :is(.commit, .file) > .open:active { background: var(--pressed); }
       /* The setup's section: how its command ended, the command a run again carries, the paths it copied, and each it could not with why. */
       .detail .setup h3 .quiet { margin-left: auto; }
       .setup-says { padding: var(--space-3) 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
@@ -353,6 +359,8 @@
       /* An account's name on a line and on a tab, where it differs from the one its repository or its work item gives, is a fact: it stands after the line's age and after the tab's label. A selected line draws it as it draws its age. */
       .line .account, #tabs .tab .account { flex: none; max-width: var(--tab-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); }
       #tabs .tab .account { align-self: center; padding-right: var(--space-2); }
+      /* On the archived screen, the line of a work item whose folder an archive removed ends in "Folder removed", a fact. */
+      .line .folder-removed { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
       .line.selected .account { color: var(--ink-muted); }
       /* A row of the Accounts dialog: its record, the name with its folder, its sign-in and its usage under it, takes the row's whole width, so a name breaks only where it is longer than the row. Under the record the default said in words and the row's buttons stand on a line of their own, and wrap where they do not fit. A row being renamed or asked to be removed stands the same way: its field or its question, then its two buttons. */
       #accounts-list li { flex-direction: column; align-items: stretch; gap: var(--space-2); padding: var(--space-3) 0; }
@@ -422,10 +430,14 @@
       #view-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #pane-area { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #pane-bar { flex: none; display: flex; align-items: stretch; justify-content: space-between; gap: var(--space-5); height: var(--tabs-height); padding: 0 10px; border-bottom: 1px solid var(--rule); }
-      #tabs { display: flex; min-width: 0; overflow-x: auto; }
+      /* The strip scrolls sideways where its tabs overflow it: first the tabs of the places that are no pane's, the inspection sheet's and Changes, then the panes' tabs. It draws no scroll bar, so every tab keeps the bar's height, and the tab in front is scrolled into its view (./work-item-view.ts). */
+      #tab-strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+      #place-tabs, #tabs { flex: none; display: flex; }
       #pane-buttons { flex: none; display: flex; align-items: center; gap: var(--space-2); }
       #pane-bar button { color: var(--ink-muted); font-size: var(--size-second); }
       #pane-buttons button, #side-by-side { height: var(--icon-button); padding: 0 var(--space-4); border-radius: var(--radius-control); }
+      /* The icon's button that opens the list of the repository's conversations stands last, at an icon's width, so the tabs keep their room beside the buttons with words. */
+      #pane-buttons .icon-button { padding: 0 var(--space-2); }
       /* "Side by side" stands at the right, before the buttons that open a pane, and stays pressed while the stage shows tiles. */
       #side-by-side { flex: none; align-self: center; margin-left: auto; }
       #pane-bar button:hover { color: var(--ink); transition: color var(--motion); }
@@ -433,25 +445,25 @@
       #pane-buttons button:active, #side-by-side:active, #side-by-side[aria-pressed="true"] { background: var(--pressed); }
       #side-by-side[aria-pressed="true"] { color: var(--ink-strong); }
       /* The tab of each pane on the stage stands on the terminal's ground. The tab in front, whose pane has the keyboard, has its edge and the strong ink as well. */
-      #tabs .tab { position: relative; flex: none; display: flex; align-items: stretch; }
-      #tabs .tab:hover { background: var(--hover); transition: background-color var(--motion); }
+      :is(#tabs, #place-tabs) .tab { position: relative; flex: none; display: flex; align-items: stretch; }
+      :is(#tabs, #place-tabs) .tab:hover { background: var(--hover); transition: background-color var(--motion); }
       #tabs .tab.shown { background: var(--terminal-ground); }
       #tabs .tab.shown .label { color: var(--terminal-ink); }
       #tabs .tab.active { box-shadow: var(--tab-edge); }
-      #tabs .tab .label { max-width: var(--tab-width); padding: 0 var(--space-2) 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      :is(#tabs, #place-tabs) .tab .label { max-width: var(--tab-width); padding: 0 var(--space-2) 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #tabs .tab.active .label { color: var(--terminal-strong); font-weight: 600; }
       #tabs .tab .close { padding: 0 var(--space-4) 0 var(--space-2); color: var(--ink-faint); }
       /* A tab that is not in front answers the press, and a tab's close control the pointer and the press. The tab of a pane on the stage stands on the terminal's ground, which is dark in both appearances, so its close control and the ring of the keyboard's focus take the terminal's inks there. */
-      #tabs .tab:not(.active):active { background: var(--pressed); }
+      :is(#tabs, #place-tabs) .tab:not(.active):active { background: var(--pressed); }
       #tabs .tab .close:hover { color: var(--ink); }
       #tabs .tab .close:active { color: var(--ink-strong); }
       #tabs .tab.shown .close { color: var(--terminal-ink); }
       #tabs .tab.shown .close:hover, #tabs .tab.shown .close:active { color: var(--terminal-strong); }
       #tabs .tab.shown button:focus-visible { outline-color: var(--terminal-strong); }
-      /* The back's tab stands first and has no close mark. The back stands on the window's ground, not the terminal's, so its tab in front takes the selected line's ground and edge and the strong ink, as a selected line does. */
-      #tabs .tab.back .label { padding-right: var(--space-4); }
-      #tabs .tab.back.active { background: var(--selected); box-shadow: var(--selected-edge); }
-      #tabs .tab.back.active .label { color: var(--ink-strong); }
+      /* The sheet's tab and the Changes tab have no close mark. Their places stand on the window's ground, not the terminal's, so the tab in front takes the selected line's ground and edge and the strong ink, as a selected line does. */
+      #place-tabs .tab .label { padding-right: var(--space-4); }
+      #place-tabs .tab.active { background: var(--selected); box-shadow: var(--selected-edge); }
+      #place-tabs .tab.active .label { color: var(--ink-strong); font-weight: 600; }
       /* A colour a person marked a tab with, which the tab's bar and the swatch of the tab's menu are drawn in. */
       [data-colour="green"] { --colour: var(--tab-green); }
       [data-colour="blue"] { --colour: var(--tab-blue); }
@@ -459,6 +471,9 @@
       /* A tab with a colour carries a bar of it 2px high along its bottom edge, across its width, the same shape for every colour, and its tooltip and its name to a screen reader say the colour's word. */
       #tabs .tab[data-colour]::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--colour); pointer-events: none; }
       #no-panes { padding: var(--space-7) 18px; color: var(--ink-muted); }
+      /* What a pane whose process ended offers, over the foot of its screen on the terminal's ground: its sentence in the terminal's ink, and "Resume" where the pane can go on, or the sentence alone where its place is gone. It stands above the terminal's layers. */
+      .pane .pane-offer { position: absolute; right: 0; bottom: 0; left: 0; z-index: 10; display: flex; align-items: center; gap: var(--space-5); padding: var(--space-4) 0; border-top: 1px solid var(--rule); background: var(--terminal-ground); color: var(--terminal-ink); font-size: var(--size-text); }
+      .pane .pane-offer p { flex: 1; min-width: 0; margin: 0; }
       /* The stage keeps its terminals' own levels to itself: a terminal stacks some of its layers above its text, and without this they stand over a menu that opens across the stage and take the press meant for its item. */
       #stage { position: relative; isolation: isolate; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--terminal-ground); }
       .pane { position: absolute; inset: var(--space-5) 18px 10px; }
@@ -510,6 +525,44 @@
       #back .back-foot { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-7); }
       #back .back-foot .converted-says, #back .back-foot .refused { color: var(--ink-muted); }
       #back .unread { color: var(--state-failed); overflow-wrap: anywhere; }
+      #back .places .open { padding: 0; text-align: start; }
+      #back .places .open:hover code { text-decoration: underline; }
+      /* The Changes tab, in the stage's place as the inspection sheet stands: its bar, its sentence and each file under a head with its path, its status and its counts. A removed line takes no red: red stands on the inspection alone. */
+      #changes { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 0 var(--space-9) var(--space-10); font-size: var(--size-second); line-height: 1.4; color: var(--ink); user-select: text; }
+      #changes:has(.finding-split) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: var(--space-6); }
+      #changes code { font-family: var(--font-mono); font-size: var(--size-caption); overflow-wrap: anywhere; }
+      #changes .changes-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); padding: var(--space-5) 0 var(--space-3); background: var(--ground); }
+      #changes .changes-bar select { height: var(--control-height); border-radius: var(--radius-control); background: var(--control); box-shadow: var(--control-edge); border: 0; color: var(--ink); font: inherit; padding: 0 var(--space-3); }
+      #changes .changes-says { flex-basis: 100%; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #changes .changes-sum { display: block; padding: var(--space-2) 0 var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+      #changes .changes-reading, #changes .file-reading, #changes .finding-reading { color: var(--ink-muted); }
+      #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed { color: var(--state-failed); overflow-wrap: anywhere; }
+      #changes .diff-file { margin-bottom: var(--space-6); }
+      #changes .file-head { display: flex; align-items: center; gap: var(--space-4); min-height: var(--detail-line); background: var(--ground-raised); box-shadow: var(--line-edge); padding: 0 var(--space-3); }
+      #changes .file-head .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      #changes .file-head .status, #changes .file-head .counts { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-muted); }
+      #changes .file-body { --rows: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: calc(var(--rows) * var(--size-caption) * 1.5); }
+      #changes .file-body > .cm-editor, #changes .finding-text > .cm-editor, #changes .finding-diff > .cm-editor { align-self: stretch; }
+      #changes .file-not-drawn, #changes .finding-not-drawn, #changes .fix-says { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #changes .cm-editor { background: var(--ground-sunken); color: var(--ink); font-size: var(--size-caption); }
+      #changes .cm-editor.cm-focused { outline: none; }
+      #changes .cm-scroller { font-family: var(--font-mono); line-height: 1.5; }
+      #changes .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+      #changes .cm-content { caret-color: transparent; }
+      #changes .cm-line.diff-hunk { color: var(--ink-muted); background: var(--hover); }
+      #changes .cm-line.diff-added { background: color-mix(in srgb, var(--added) 16%, transparent); }
+      #changes .cm-line.diff-added::before { content: "+"; position: absolute; margin-left: -1ch; color: var(--added); }
+      #changes .cm-line.diff-removed { background: var(--selected); color: var(--ink-muted); }
+      #changes .cm-line.diff-removed::before { content: "\2212"; position: absolute; margin-left: -1ch; color: var(--removed); }
+      /* A line after which git notes that the file ends with no newline says so after its text, so a change of that newline alone reads as one. */
+      #changes .cm-line[data-no-newline]::after { content: "No newline at end of file"; margin-left: var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); }
+      #changes .cm-line.diff-marked { background: var(--mark); }
+      #changes .cm-selectionBackground { background: var(--mark) !important; }
+      /* The finding's file over the fix's diff, each half scrolling on its own. */
+      #changes .finding-split { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); }
+      #changes .finding-file, #changes .finding-fix { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
+      #changes .finding-says { color: var(--ink-strong); overflow-wrap: anywhere; }
+      #changes .finding-text, #changes .finding-diff { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
       /* "Side by side": the stage's panes are tiles in the tabs' order, row by row, in two columns for 2 to 4 tiles, three for 5 to 9 and four for 10 to 16, the last tile spanning what is left of its row (./view/stage.ts, `stageGrid`). Each tile stands where its grid area places it. A rule stands between the tiles: each tile draws the one at its left, and the one above it, in the middle of the margin between it and its neighbour. */
       #stage:is([data-columns="2"], [data-columns="3"], [data-columns="4"]) { display: grid; grid-auto-rows: minmax(0, 1fr); }
       #stage[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -638,6 +691,19 @@
       dialog .says { margin-bottom: var(--space-5); color: var(--ink-muted); }
       /* The delete dialog's first sentence says what the delete does or would lose, so it is the dialog's lead, in the ink of what is read, and not a note. */
       #delete-says { font-size: var(--size-text); color: var(--ink); }
+      /* So are the archive dialog's and the restore dialog's: what the archive does for the choice that holds, and the folder the worktree comes back to, in the fixed-width face, or why the restore cannot run. */
+      #sessions-says, #restore-says { font-size: var(--size-text); color: var(--ink); }
+      #restore-folder { font-family: var(--font-mono); font-size: var(--size-caption); overflow-wrap: anywhere; }
+      /* Under "Remove the folder", what the archive keeps, the ignored folders it leaves out and what it frees stand in from the edge as far as the choice's words. Each folder left out is a row of one height: its path in the fixed-width face, cut to one line, its size in the face of facts, and its box "Keep" at the row's end. Ten rows show at once, and a longer list scrolls. */
+      #archive-removal { padding-left: calc(var(--icon) + var(--space-3)); }
+      #archive-left-out { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-auto-rows: var(--detail-line); column-gap: var(--space-4); max-height: calc(10 * var(--detail-line)); margin-bottom: var(--space-3); overflow-x: hidden; overflow-y: auto; }
+      #archive-left-out:empty { display: none; }
+      #archive-left-out li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+      #archive-left-out .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      #archive-left-out .size { font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+      #archive-left-out label.check { margin: 0; font-size: var(--size-second); }
+      /* The restore dialog's setup command stands last, in the fixed-width face, as the "New work item" form shows it. */
+      #restore-setup { margin-bottom: var(--space-5); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
       dialog section { margin-bottom: var(--space-5); }
       dialog section h3 { margin-bottom: var(--space-2); }
       dialog .named { max-height: var(--said-height); margin-bottom: var(--space-5); overflow: auto; }
@@ -656,6 +722,19 @@
       dialog h3.work-item { margin-bottom: var(--space-3); }
       /* The dialog of the records place: a file the setup would write is read whole, in the letters a file is read in, and a long one scrolls inside its own box. */
       #records-dialog { width: min(720px, 92vw); }
+      /* The list of a repository's conversations: each row its title over its facts, the place, the branch, the age and the accounts, with a gone place and a running pane marked in the ink of what is read and in no state's colour, since neither fails the work item. A row a pane runs takes no pick. */
+      #conversations-dialog { width: min(720px, 92vw); }
+      #conversations-list { max-height: calc(8 * (var(--detail-line) + 18px)); overflow-y: auto; margin-bottom: var(--space-4); }
+      #conversations-list li { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-line); box-shadow: var(--line-edge); }
+      #conversations-list li:hover { background: var(--hover); transition: background-color var(--motion); }
+      #conversations-list li:active { background: var(--pressed); }
+      #conversations-list li[aria-selected="true"] { background: var(--selected); box-shadow: var(--line-edge-selected); }
+      #conversations-list li[aria-disabled="true"]:hover, #conversations-list li[aria-disabled="true"]:active { background: none; }
+      #conversations-list .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink); }
+      #conversations-list .facts { display: flex; flex-wrap: wrap; column-gap: var(--space-4); min-width: 0; font-size: var(--size-caption); color: var(--ink-muted); }
+      #conversations-list .facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* Its own class, not `.mark`, which draws an inspection's round icon at that icon's width. */
+      #conversations-list .flag { flex: none; color: var(--ink); }
       /* Its buttons stay at its foot while a plan longer than the window scrolls above them. The row reaches into the dialog's padding under it, on the dialog's own ground, so what scrolls shows above the row and not under it, and the buttons keep the padding's distance from the dialog's edge. */
       #records-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
       #records-files pre { max-height: 180px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); background: var(--ground-raised); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
@@ -919,7 +998,10 @@
         </header>
         <section id="pane-area" aria-label="Panes">
           <div id="pane-bar">
-            <div id="tabs"></div>
+            <div id="tab-strip">
+              <div id="place-tabs"></div>
+              <div id="tabs"></div>
+            </div>
             <button id="side-by-side" aria-pressed="false" title="Show up to 4 of this work item's panes at once">Side by side</button>
             <div id="pane-buttons"></div>
           </div>
@@ -937,6 +1019,7 @@
             </div>
           </div>
           <section id="back" aria-label="Inspection sheet" hidden></section>
+          <section id="changes" aria-label="Changes" hidden></section>
           <p id="view-strip" class="hint">
             <span id="strip-size"></span>
             <span id="strip-worktree" class="path"></span>
@@ -1279,12 +1362,38 @@
     <dialog id="sessions-dialog">
       <form id="sessions-form">
         <h2 id="sessions-head" class="head"></h2>
-        <p id="sessions-says" class="says">An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.</p>
+        <p id="sessions-says" class="says"></p>
+        <div id="archive-choices" hidden>
+          <label id="archive-remove-label" class="check"><input type="radio" name="archive-choice" id="archive-remove" />Remove the folder</label>
+          <p id="archive-unremovable" class="says" hidden></p>
+          <div id="archive-removal">
+            <p id="archive-keeps" class="says"></p>
+            <ul id="archive-left-out"></ul>
+            <p id="archive-more" class="more" hidden></p>
+            <p id="archive-frees" class="says"></p>
+          </div>
+          <label class="check"><input type="radio" name="archive-choice" id="archive-keep" />Keep the folder</label>
+        </div>
         <div id="sessions-list" hidden></div>
         <p id="sessions-error" class="refusal" role="alert"></p>
         <div class="row end">
           <button type="button" id="sessions-cancel" class="quiet">Cancel</button>
           <button type="submit" id="sessions-submit" class="primary">Archive</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="restore-dialog">
+      <form id="restore-form">
+        <h2 id="restore-head" class="head"></h2>
+        <p id="restore-says" class="says"><span id="restore-lead"></span> <span id="restore-folder"></span></p>
+        <p id="restore-puts" class="says"></p>
+        <p id="restore-moved" class="says" hidden></p>
+        <p id="restore-setup-says" class="says" hidden></p>
+        <p id="restore-setup" hidden></p>
+        <p id="restore-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="restore-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="restore-submit" class="primary">Restore</button>
         </div>
       </form>
     </dialog>
@@ -1429,6 +1538,24 @@
           <button type="button" id="adoptions-back" class="quiet" hidden>Back</button>
           <button type="button" id="adoptions-close" class="quiet">Close</button>
           <button type="button" id="adoptions-submit" class="primary" hidden>Adopt and commit</button>
+        </div>
+      </form>
+    </dialog>
+    <!-- The conversations the agent's CLI keeps for the repository's folders, and the bring-in of one into the work item (./conversations-dialog.ts). -->
+    <dialog id="conversations-dialog">
+      <form id="conversations-form">
+        <h2 id="conversations-head" class="head"></h2>
+        <label id="conversations-words-label">
+          <span>Words of its title, place, branch or account</span>
+          <span class="row"><input id="conversations-words" spellcheck="false" autocomplete="off" /></span>
+        </label>
+        <ul id="conversations-list" role="listbox" aria-label="Conversations"></ul>
+        <p id="conversations-empty" class="says" aria-live="polite" hidden></p>
+        <p id="conversations-unread" class="says" hidden></p>
+        <p id="conversations-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="conversations-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="conversations-submit" class="primary">Bring in</button>
         </div>
       </form>
     </dialog>

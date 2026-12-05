@@ -9,11 +9,15 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
+import type { ArchiveSubject } from "./daemon-archive";
 import type { ClientsSubject } from "./daemon-clients";
+import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
+import type { DiffsSubject } from "./daemon-diffs";
 import type { GateSubject } from "./daemon-gate";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
+import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
@@ -40,6 +44,8 @@ export interface Subjects {
   /** The accounts' handlers, whichever kind of pane the root keeps. */
   accounts: Pick<AccountsSubject, "addAccount" | "setDefaultAccount" | "renameAccount" | "removeAccount" | "signIn" | "refreshUsage" | "readSignIn">;
   panes: PanesSubject;
+  resume: Pick<ResumeSubject, "resume">;
+  conversations: Pick<ConversationsSubject, "conversations" | "bringIn">;
   roleSessions: RoleSessionsSubject;
   word: WordSubject;
   route: RouteSubject;
@@ -47,15 +53,17 @@ export interface Subjects {
   adoptions: AdoptionsSubject;
   sharedGitHub: SharedGitHubSubject;
   workItems: WorkItemsSubject;
+  archive: ArchiveSubject;
   creation: CreationSubject;
   gate: GateSubject;
   reads: ReadsSubject;
+  diffs: DiffsSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
   clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, creation, gate, reads, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, diffs, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -70,6 +78,9 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     readSignIn: (socket, message) => accounts.readSignIn(socket, message),
     start: (socket, message) => panes.start(socket, message),
     changeAccount: (socket, message) => void panes.changeAccount(socket, message),
+    resume: (socket, message) => void resume.resume(socket, message),
+    conversations: (socket, message) => void conversations.conversations(socket, message),
+    bringIn: (socket, message) => void conversations.bringIn(socket, message),
     runSetup: (socket, message) => panes.runSetup(socket, message),
     attach: (socket, message) => panes.attach(socket, message),
     detach: (socket, message) => panes.detach(socket, message),
@@ -109,14 +120,19 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     setWorkItem: (socket, message) => workItems.setWorkItem(socket, message),
     planRename: (socket, message) => workItems.planRename(socket, message),
     renameWorkItem: (socket, message) => workItems.renameWorkItem(socket, message),
-    archiveWorkItem: (socket, message) => workItems.archiveWorkItem(socket, message),
-    restoreWorkItem: (socket, message) => workItems.restoreWorkItem(socket, message),
+    planArchive: (socket, message) => archive.planArchive(socket, message),
+    archiveWorkItem: (socket, message) => archive.archiveWorkItem(socket, message),
+    planRestore: (socket, message) => archive.planRestore(socket, message),
+    restoreWorkItem: (socket, message) => archive.restoreWorkItem(socket, message),
     readLoss: (socket, message) => workItems.readLoss(socket, message),
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
+    readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
+    readDiffFile: (socket, message) => diffs.readDiffFile(socket, message),
+    readFileAt: (socket, message) => diffs.readFileAt(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };

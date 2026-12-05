@@ -2,7 +2,9 @@
 // The dialogs and the screen the menus open, in the built app: the form's
 // choice to register a repository alone, the form opened at a repository's
 // + button, a repository's settings, its icon and hiding it; a work item's
-// archive, the screen of a repository's archived work items and a restore;
+// archive that keeps its folder, the screen of a repository's archived work
+// items and a restore (the archive that removes the folder stands in
+// ./archive-dialogs.test.ts);
 // a work item's delete, and the delete of a work item whose commits are
 // more than its dialog's list shows at once, whose lists the delete dialog
 // and the repository's removal dialog keep in place at a draw that changes
@@ -217,7 +219,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await rowWords(2)).toEqual(["\u{1F989}", "Docs site", "0"]);
   });
 
-  it("archives a work item from its menu after a dialog that names the session the archive ends: its line leaves the sidebar and the inbox and nothing on disk changes; lists it on the screen that Show archived work items opens, under a head that names the repository, where a press of its line opens no view and its menu is an archived work item's; and brings it back at Restore", async () => {
+  it("archives a work item from its menu after a dialog that opens on Remove the folder and names the session the archive ends: at Keep the folder its line leaves the sidebar and the inbox and nothing on disk changes; lists it on the screen that Show archived work items opens, under a head that names the repository, where a press of its line opens no view and its menu is an archived work item's; and brings it back at Restore", async () => {
     const before = held(clone.repo);
     const listed = (): Promise<string[]> => value(`[...document.querySelectorAll("#sessions-list li")].map((item) => item.textContent)`);
     const archive = async (): Promise<void> => {
@@ -230,6 +232,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     await dialogOpen("sessions-dialog");
     expect(await value<string>(`document.getElementById("sessions-head").textContent`)).toBe("Archive Third name");
     expect(await listed()).toEqual(["Shell"]);
+    // Git lists the work item's folder as a linked worktree, so the dialog offers its removal, chosen at the opening.
+    expect(await value<boolean[]>(`[document.getElementById("archive-remove").checked, document.getElementById("archive-keep").checked, document.getElementById("archive-remove-label").hidden]`)).toEqual([true, false, false]);
     // The keyboard starts on the button that ends nothing.
     expect(await value<string>(`document.activeElement.id`)).toBe("sessions-cancel");
     await app.click("#sessions-cancel");
@@ -237,6 +241,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await order(SIDEBAR)).toEqual([1, 2]);
     await archive();
     await dialogOpen("sessions-dialog");
+    await app.click("#archive-keep");
+    await says("sessions-says", "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.");
     await app.click("#sessions-submit");
     await dialogClosed("sessions-dialog");
     await app.until(`!document.querySelector('${line(SIDEBAR, 2)}')`, "the archived work item's line gone from the sidebar");
@@ -244,7 +250,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await order(INBOX)).toEqual([1]);
     expect(await rowWords(1)).toEqual(["project", "1"]);
     expect(await value<string>(`document.getElementById("status").textContent`)).not.toContain("since you looked");
-    // The archive changed nothing on disk: the branch and the worktree's folder stand.
+    // The archive that keeps the folder changed nothing on disk: the branch and the worktree's folder stand.
     expect(held(clone.repo)).toEqual(before);
     expect(existsSync(join(clone.root, "project", "second-item", "README.md"))).toBe(true);
 
@@ -274,14 +280,20 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await value<string>(`document.getElementById("archived-empty").textContent`)).toBe("No work item of this repository is archived.");
   });
 
-  it("archives a work item none of whose sessions runs at the menu's press, with no dialog, opens the menu of an archived line at the key M, and restores the work item from that menu", async () => {
+  it("archives a work item none of whose sessions runs after the dialog that its linked worktree opens, which names no session, opens the menu of an archived line at the key M, and restores the work item from that menu", async () => {
     // The archive before ended the work item's one pane, and the screen of the archived work items is still in front.
     await rightPress(line(SIDEBAR, 2));
     await menuShown();
     await pressItem("Archive");
     await menuGone();
+    await dialogOpen("sessions-dialog");
+    expect(await value<boolean>(`document.getElementById("sessions-list").hidden`)).toBe(true);
+    await app.click("#archive-keep");
+    await app.click("#sessions-submit");
+    await dialogClosed("sessions-dialog");
     await app.until(`document.querySelector('${line(ARCHIVED, 2)}')`, "the archived work item's line on the archived screen");
-    expect(await value<boolean>(`document.getElementById("sessions-dialog").open`)).toBe(false);
+    // The folder stands, so its line carries no mark that it was removed.
+    expect(await value<boolean>(`document.querySelector('${line(ARCHIVED, 2)} .folder-removed') === null`)).toBe(true);
     expect(await order(SIDEBAR)).toEqual([1]);
     await app.evaluate(`document.activeElement?.blur()`);
     await press("KeyM", 77);

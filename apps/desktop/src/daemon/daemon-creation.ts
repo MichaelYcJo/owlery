@@ -9,6 +9,7 @@ import type { WebSocket } from "ws";
 import { basename, isAbsolute } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
+import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { type RouteAnswer, dayOf } from "./chain/routing";
 import type { MachineSubject } from "./daemon-machine";
 import { type PanesSubject, shownCommand } from "./daemon-panes";
@@ -25,6 +26,7 @@ import type { BaseFetches } from "./worktree-bases";
 import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
 import { beginSetup, readSetup } from "./worktree-setup";
+import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
 import type { CommitBounds } from "./worktree-stands";
 import { type Worktree, branchName, createWorktree, makeBranch, planWorktree, worktreesRoot } from "./worktrees";
 
@@ -100,6 +102,7 @@ export interface CreationOptions {
   worktreesRoot?: string;
   random?: () => number;
   now?: () => number;
+  ports?: PortsOptions;
 }
 
 /** The state of the daemon a creation reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -132,12 +135,18 @@ export interface CreationUses {
   readBranch: (held: Held) => Promise<boolean>;
   /** Removes what is kept of a work item's broad gate. */
   dropGateOutput: (workItemId: number) => void;
+  /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
+  dropPaneRecords: (ids: ReadonlySet<number>) => void;
   /** The environment the person's `gh` runs with. */
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, run with the environment given. */
   githubCli: (env: Record<string, string>, worktree: string, does: "list the issues" | "search the issues" | "read the issue") => GitHubCli;
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
+  /** Whether a store keeps the folder's path for the restore of the work item whose folder an archive removed (`daemon-archive.ts#ArchiveSubject.holdsPath`), so no creation takes it. */
+  takenPath: (folder: string) => boolean;
+  /** Whether an archive removed the work item's folder (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`): such a work item holds no block until its restore takes one. */
+  folderRemoved: (workItemId: number) => boolean;
   /** Starts the judgment of the route a creation from an issue left to the orchestrator. */
   judgeRoute: (workItemId: number) => void;
   /** Starts the chain of a work item a hand-over made. */
@@ -167,9 +176,12 @@ export class CreationSubject {
   private readonly queueChange: CreationUses["queueChange"];
   private readonly readBranch: CreationUses["readBranch"];
   private readonly dropGateOutput: CreationUses["dropGateOutput"];
+  private readonly dropPaneRecords: CreationUses["dropPaneRecords"];
   private readonly commandEnvironment: CreationUses["commandEnvironment"];
   private readonly githubCli: CreationUses["githubCli"];
   private readonly commitBounds: CreationUses["commitBounds"];
+  private readonly takenPath: CreationUses["takenPath"];
+  private readonly folderRemoved: CreationUses["folderRemoved"];
   private readonly judgeRoute: CreationUses["judgeRoute"];
   private readonly startHandedOver: CreationUses["startHandedOver"];
   private readonly chosenBase: CreationUses["chosenBase"];
@@ -194,9 +206,12 @@ export class CreationSubject {
     this.queueChange = uses.queueChange;
     this.readBranch = uses.readBranch;
     this.dropGateOutput = uses.dropGateOutput;
+    this.dropPaneRecords = uses.dropPaneRecords;
     this.commandEnvironment = uses.commandEnvironment;
     this.githubCli = uses.githubCli;
     this.commitBounds = uses.commitBounds;
+    this.takenPath = uses.takenPath;
+    this.folderRemoved = uses.folderRemoved;
     this.judgeRoute = uses.judgeRoute;
     this.startHandedOver = uses.startHandedOver;
     this.chosenBase = uses.chosenBase;
@@ -233,18 +248,22 @@ export class CreationSubject {
         const [number] = numbers;
         // The issue is read again, so its record holds it as it stood when the person pressed Create, and nothing is made where gh cannot read it.
         const picked = number === undefined ? null : await this.pickedIssue(message.repo, number);
-        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches });
+        // The block is chosen before anything is made, inside the queue of changes, so no other choice runs meanwhile, and a creation that fails or is undone leaves no work item holding it.
+        const ports = await this.portsFor();
+        const made = await createWorktree({ folder: message.repo, title: message.title, name: message.name, base: message.base, branch: message.branch, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches });
         // The issue's record is committed before the setup copies a path or runs a command, so nothing of the setup stands in the worktree an undo removes.
         const place = picked === null ? made : await this.recordPicked(made, message.title.trim() || basename(made.worktree), picked, route);
         // The included paths are copied before the work item is listed, so no pane of it starts before they stand. The command runs only as the form showed it.
         const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
         // A work item nobody named is called what its folder is, the number it got among it. The store adds the repository first where it does not keep it, and shows it again where it was hidden. A work item made from an issue is handed over, in a request of its own, whose batch the daemon holds it to.
-        const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route, picked === null ? null : this.store.newRequest());
+        const stored = this.store.addWorkItem({ title: message.title.trim() || basename(place.worktree), ...place }, route, picked === null ? null : this.store.newRequest(), ports);
+        if (ports === null) console.error(noBlockSaid(stored.item.id, this.options.ports?.pool));
         // The times of the records are keyed by a work item's id, which `repositories.json` gives. Where that file was lost, or was refused and stated no counts, its ids begin again, so what the store holds under the id given now was an earlier work item's. It is dropped here, as the id is given, and not at the daemon's start. A refused file that states its counts keeps them (`repositories.ts#RepositoryStore`), so no id given after it is one of that file's.
         this.times.drop([stored.item.id]);
         this.record.flushTimes();
-        // What an earlier work item's broad gate printed is kept under its id too, and is none of this one's.
+        // What an earlier work item's broad gate printed, and the records of its panes, are kept under its id too, and are none of this one's: a record left would list another work item's pane in this one at the daemon's next start.
         this.dropGateOutput(stored.item.id);
+        this.dropPaneRecords(new Set([stored.item.id]));
         // A creation is also how a repository is added, so the inbox below says what it holds of the records place.
         this.readRecords(stored.repository);
         // The issue's record was committed a moment ago, so the answer carries the issue.
@@ -326,7 +345,7 @@ export class CreationSubject {
     const plan = async (): Promise<void> => {
       try {
         checkNaming(message);
-        const planned = await planWorktree({ folder: message.repo, title: message.title, name: message.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase });
+        const planned = await planWorktree({ folder: message.repo, title: message.title, name: message.name, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase });
         // The files are read from the main checkout, as a creation reads them. One that cannot be read names nothing here, and a creation says why.
         const repo = await repositoryOf(message.repo).catch(() => null);
         const named = repo === null ? { include: false, command: null } : await readSetup(repo).catch(() => ({ include: false, command: null }));
@@ -356,6 +375,41 @@ export class CreationSubject {
     };
     // A fetch takes no branch and no folder, so it waits behind no creation, and a creation of the same base joins it.
     void fetch();
+  }
+
+  /**
+   * Gives each work item of the store that holds no ports a block
+   * (`worktree-ports.ts#chooseBlock`), in the store's order, as at the
+   * daemon's start, where a work item an earlier build stored holds none and
+   * one made while no block was free holds none. A block a work item holds is
+   * kept and not probed. A work item whose folder an archive removed is given
+   * none: its restore takes one, so the daemon's root calls this once it has
+   * read the archives' stores. Where no block is free, the work item keeps none and
+   * the daemon's log says so for it and for each after it, which are not
+   * probed. A block the store cannot write is held in memory, and the log
+   * says so.
+   */
+  async portsAtStart(): Promise<void> {
+    let free = true;
+    for (const { item } of this.store.workItems()) {
+      if (item.ports !== null || this.folderRemoved(item.id)) continue;
+      const ports = free ? await this.portsFor() : null;
+      if (ports === null) {
+        free = false;
+        console.error(noBlockSaid(item.id, this.options.ports?.pool));
+        continue;
+      }
+      try {
+        this.store.setWorkItem(item.id, { ports });
+      } catch (error) {
+        console.error(`the ports of work item ${String(item.id)} were not written: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  /** A block for a work item about to be made, apart from every block the store's work items hold and from `chosen`, the blocks a creation chose for work items it has not stored yet; null where none is free. A creation calls it inside the queue of changes, so no two choices run at once. */
+  private portsFor(chosen: readonly (WorkItemPorts | null)[] = []): Promise<WorkItemPorts | null> {
+    return chooseBlock([...this.store.workItems().map(({ item }) => item.ports), ...chosen], this.options.ports);
   }
 
   /** The main checkout of the repository a folder of a list, a search or a read of issues is inside, where `gh` resolves the repository. A folder that is not absolute, the empty one among them, would have git answer for the folder the daemon itself runs in. */
@@ -443,12 +497,14 @@ export class CreationSubject {
     };
     const picked: PickedIssue[] = [];
     for (const number of numbers) picked.push(await failedAt(number, () => this.pickedIssue(message.repo, number)));
-    const places: { place: Worktree; title: string; number: number }[] = [];
+    const places: { place: Worktree; title: string; number: number; ports: WorkItemPorts | null }[] = [];
     try {
       for (const issue of picked) {
-        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, chosenBase: this.chosenBase, fetches: this.fetches }));
+        // Each block is chosen before its worktree is made, apart from the blocks this request chose already.
+        const ports = await this.portsFor(places.map((chosen) => chosen.ports));
+        const made = await failedAt(issue.number, () => createWorktree({ folder: message.repo, title: issue.title, base: message.base, root: this.options.worktreesRoot ?? worktreesRoot(process.env), random: this.options.random, taken: this.takenPath, chosenBase: this.chosenBase, fetches: this.fetches }));
         const title = issue.title.trim() || basename(made.worktree);
-        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true)), title, number: issue.number });
+        places.push({ place: await failedAt(issue.number, () => this.recordPicked(made, title, issue, route, true)), title, number: issue.number, ports });
       }
     } catch (error) {
       // The last made goes first, so each undo meets the repository as its creation left it.
@@ -457,12 +513,14 @@ export class CreationSubject {
     }
     const request = this.store.newRequest();
     const stored: Held[] = [];
-    for (const { place, title } of places) {
+    for (const { place, title, ports } of places) {
       // The included paths are copied, and the command runs only as the form showed it, as for one creation.
       const setup = await beginSetup(place.repo, place.worktree, this.options.now ?? Date.now, shownCommand(message));
-      const held = this.store.addWorkItem({ title, ...place }, route, request);
+      const held = this.store.addWorkItem({ title, ...place }, route, request, ports);
+      if (ports === null) console.error(noBlockSaid(held.item.id, this.options.ports?.pool));
       this.times.drop([held.item.id]);
       this.dropGateOutput(held.item.id);
+      this.dropPaneRecords(new Set([held.item.id]));
       stored.push(held);
       this.readRecords(held.repository);
       this.record.readRecord(held);

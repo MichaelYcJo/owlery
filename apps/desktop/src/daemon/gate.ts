@@ -103,8 +103,9 @@ export function loginPath(env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<s
 /**
  * The environment a check's command runs with: a terminal pane's
  * (`pty.ts#terminalEnv`), without the two variables that say a terminal
- * stands, without the variables of the pane the chain command was run in
- * (`hooks.ts#PANE_VARIABLES`), and with `path` as its `PATH`. Where `path` is
+ * stands, without the variables and the ports of the pane the chain command
+ * was run in (`hooks.ts#withoutPaneVariables`), and with `path` as its
+ * `PATH`. Where `path` is
  * null, the `PATH` stays the pane's, which is the daemon's own.
  */
 export function gateEnvironment(base: NodeJS.ProcessEnv, path: string | null): Record<string, string> {

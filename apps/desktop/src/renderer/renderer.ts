@@ -60,14 +60,17 @@ import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
+import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
+import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
-import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
+import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
-import { restore, lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
+import { lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
+import { initRestore, readRestorePlan, restore, restoreDialogElement, showRestore, takeRestorePlan, takeRestorePlanRefused } from "./restore";
 import { openWorkItemForm, workItemDialog, issues, takeLateRegistration, kindField, formRequest, createdSays, takeCreated, takePlan, takeBase, takeHandedOver, takeRegistered, takeRegistrationRefused, takeFormRefusal, initForm } from "./form";
 
 declare global {
@@ -274,9 +277,11 @@ function onMenuKey(event: KeyboardEvent): void {
   openWorkItemMenu(of.workItem, { x: box.left + box.height, y: box.bottom }, within);
 }
 
-/** After a refusal of what a dialog sent: the delete dialog and the removal's dialog each read anew what a delete would lose, since a refusal says the loss the person read may no longer stand. The dialog of the records place and that of the shared workflows ask for their plans anew, for the same reason. */
+/** After a refusal of what a dialog sent: the delete dialog and the removal's dialog each read anew what a delete would lose, since a refusal says the loss the person read may no longer stand. The dialog of the records place, that of the shared workflows, the archive dialog and the restore dialog ask for their plans anew, for the same reason. */
 function readAgain(): void {
   if (recordsPlaceDialog.open) askRecordsPlan();
+  if (sessionsDialog.open) readArchivePlan();
+  if (restoreDialogElement.open) readRestorePlan();
   if (showsAdoptionPlan()) askAdoptionPlan();
   if (deleteDialog.open) readDeleteLoss();
   if (removeDialog.open) {
@@ -338,9 +343,11 @@ function drawLists(): void {
   if (hiddenDialog.open) showHidden();
   if (removeDialog.open) showRemove();
   if (sessionsDialog.open) showArchive();
+  if (restoreDialogElement.open) showRestore();
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
   if (recordsPlaceDialog.open) showRecords();
+  if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
@@ -494,6 +501,8 @@ const HANDLERS: Handlers = {
   },
   started(message) {
     tell("");
+    // A restore whose setup started a pane closes its dialog.
+    answered(message.requestId, null);
     // A sign-in pane is drawn in the Accounts dialog, which keeps receiving its output.
     if (accountsAsked.delete(message.requestId)) {
       takeStarted(message.session);
@@ -502,6 +511,8 @@ const HANDLERS: Handlers = {
     }
     takeStarted(message.session);
     detachUnshown(message.session.id);
+    // A bring-in's answer closes the dialog of the conversations, and the new pane stands in front.
+    answered(message.requestId, null);
   },
   workItemCreated(message) {
     // The view is drawn from the list, and the `inbox` that carries the new work item comes after this answer.
@@ -535,6 +546,13 @@ const HANDLERS: Handlers = {
   workItemLoss(message) {
     if (!takeDeleteLoss(message.requestId, { loss: message.loss })) takeRemoveLoss(message.requestId, { loss: message.loss });
   },
+  // The plan of an archive is the archive dialog's, or the menu's press that opens it, and the plan of a restore the restore dialog's; an answer to a read neither waits on any longer is dropped.
+  archivePlan(message) {
+    takeArchivePlan(message.requestId, message);
+  },
+  restorePlan(message) {
+    takeRestorePlan(message.requestId, message);
+  },
   done(message) {
     // What the request changed arrives in the `inbox` that follows.
     tell("");
@@ -566,6 +584,13 @@ const HANDLERS: Handlers = {
     // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
     takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
   },
+  // The answers to the reads of a work item's Changes tab and of a finding's file there. An answer to a read the tab let go is let go.
+  diffFiles: takeDiffFiles,
+  diffFile: takeDiffFile,
+  fileAt: takeFileAt,
+  conversations(message) {
+    takeConversations(message.requestId, message.conversations, message.unread);
+  },
   ledger(message) {
     // So is the ledger's part of that work item.
     takeLedger(message.requestId, { entries: message.entries, unread: message.unread });
@@ -594,14 +619,19 @@ const HANDLERS: Handlers = {
     if (takeRoutePlan(message.requestId, { error: said })) return;
     // A read of a loss that was refused is its dialog's to show.
     if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
+    // So is a refused read of an archive's plan or of a restore's, or the status line's where a menu's press asked it. A daemon of an earlier build that does not know the read of an archive's plan archives with the folder kept, which the window then asks for.
+    if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
     // The refusal of the answers to a parked work item's questions is its view's section's to show, and the refusal of a pane's new name the rename dialog's.
     if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
     if (takeRecordFile(message.requestId, { refusal: said })) return;
+    // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
+    if (takeChangesRefusal(message.requestId, said)) return;
     // A refused plan of the records place is its dialog's to show, and so is a refused read of the dialog of the shared workflows, where its answer would stand.
     if (takeRecordsPlan(message.requestId, { error: said })) return;
+    if (takeConversationsRefusal(message.requestId, said)) return;
     if (takeAdoptionsRefusal(message.requestId, said)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
@@ -757,7 +787,9 @@ byId("machine-button").addEventListener("click", () => {
 // The daemon's `done` closes the dialog, and the `machine` after it carries the caps as they now stand.
 initMachine((caps) => ask(MACHINE, (requestId) => ({ type: "setCaps", requestId, ...caps })));
 initRemoval();
+initRestore();
 initRecords();
+initConversations();
 initAdoptions();
 
 void connect();

@@ -192,6 +192,19 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(removed.after).toEqual([]);
     });
 
+    it("commits nothing where the crafter amended the commit that holds the round record, and names the head the pass left and the head the chain read before it (S7 of #863)", async () => {
+      let before = "";
+      const amended = await stoppedWith((cwd, prompt) => {
+        before = head(cwd);
+        // The amend keeps the tree and the subject, so the fix and its close below would pass every other check of the record.
+        git(cwd, "commit", "--amend", "--quiet", "-m", "chore: record review round 1", "-m", "Amended by the crafter.");
+        fixes(cwd, prompt);
+      });
+      expect(amended.says).toBe(`The fix pass of round 1 failed: the worktree's head ${head(amended.worktree).slice(0, 7)} does not descend from ${before.slice(0, 7)}, the head the chain read before the pass.`);
+      expect(amended.after).toEqual(["fix: end the greeting"]);
+      expect(status(amended.worktree)).toEqual([` M ${DIRECTORY}/trail/rounds/round-1.md`]);
+    });
+
     it("commits nothing where the crafter left a change no commit holds outside the work item's directory", async () => {
       const left = await stoppedWith((cwd, prompt) => {
         fixes(cwd, prompt);
