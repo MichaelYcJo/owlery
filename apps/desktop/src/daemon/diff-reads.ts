@@ -36,16 +36,18 @@ export interface DiffPlace {
   turn?: { from: string; to: string; running: boolean };
 }
 
-/** The bounds a read keeps, `DIFF_FILES_LISTED` where none is given. */
+/** The bounds a read keeps, `DIFF_FILES_LISTED` and `BRANCH_OUTPUT_BYTES` where none is given. */
 export interface DiffBounds {
   listed?: number;
+  /** How many bytes of git's list of a source's files, or of one file's counts, the daemon reads at most. */
+  output?: number;
 }
 
 /** A hash a client may name a commit by: four hex digits to the 64 of a SHA-256 name. A name is checked against it before git sees it, so no name reaches git as an option or a revision of another kind. */
 const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
-/** What the options common to every diff the reads run say: no colour, no external program, no text conversion, no renames, three lines of context and the prefixes `diff-text.ts` reads. */
-const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "-U3", "--src-prefix=a/", "--dst-prefix=b/"];
+/** What the options common to every diff the reads run say: no colour, no external program, no text conversion and no renames. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them. */
+const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"];
 
 /** A source read to its sides, and the revisions `git diff` is given for it: two commits or trees, the index against a commit, or the worktree against the index, an unmerged path against our side. */
 interface Range {
@@ -239,7 +241,7 @@ const byBytes = (one: DiffFileEntry, other: DiffFileEntry): number => Buffer.com
 export async function sourceFiles(place: DiffPlace, source: DiffSource, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; files: DiffFileEntry[] }> {
   const range = await rangeOf(place, source);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
-  const printed = await gitBounded(place.worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--"], BRANCH_OUTPUT_BYTES);
+  const printed = await gitBounded(place.worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--"], bounds.output ?? BRANCH_OUTPUT_BYTES);
   if (printed === null) throw new Error(`The source changed more files than the ${String(listed)} the Changes tab lists.`);
   const files = rawEntries(printed);
   const untracked = range.untracked ? await untrackedPaths(place.worktree) : [];
@@ -305,12 +307,13 @@ async function untrackedBody(worktree: string, path: string): Promise<DiffFileBo
  * its addition, in git's order. It throws the sentence a source that cannot
  * be read is refused with.
  */
-export async function sourceFile(place: DiffPlace, source: DiffSource, path: string): Promise<DiffFileBody> {
+export async function sourceFile(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<DiffFileBody> {
   const range = await rangeOf(place, source);
   const { worktree } = place;
-  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, ...range.revisions, "--", path], DIFF_FILE_BYTES);
+  // Three lines of context and the prefixes `diff-text.ts` reads, whatever the repository's configuration sets for them.
+  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...range.revisions, "--", path], DIFF_FILE_BYTES);
   if (printed === null) {
-    const counts = rawEntries((await gitBounded(worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], BRANCH_OUTPUT_BYTES)) ?? "").find((entry) => entry.path === path);
+    const counts = rawEntries((await gitBounded(worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], bounds.output ?? BRANCH_OUTPUT_BYTES)) ?? "").find((entry) => entry.path === path);
     return counts === undefined ? { kind: "gone" } : { kind: "too-large", added: counts.added, removed: counts.removed };
   }
   const files = readDiff(printed).filter((file) => file.path === path);

@@ -126,6 +126,15 @@ describe("the list of a source's files", () => {
     await expect(sourceFiles(place, UNSTAGED, { listed: 2 })).rejects.toThrow("The source changed 3 files, more than the 2 the Changes tab lists.");
   });
 
+  it("lists a source whose files' patches pass the bound on what git prints, since the list asks git for no patch", async () => {
+    const { worktree, place } = await workItem("Long patch");
+    // 2,000 lines of 100 bytes make a patch of some 200 KB, where the list of the one file is a few dozen bytes.
+    committed(worktree, "long", { "long.txt": `${"x".repeat(99)}\n`.repeat(2000) });
+    expect((await sourceFiles(place, BRANCH, { output: 64 * 1024 })).files).toEqual([{ path: "long.txt", status: "added", binary: false, added: 2000, removed: 0 }]);
+    // A list past the bound is refused.
+    await expect(sourceFiles(place, BRANCH, { output: 16 })).rejects.toThrow("The source changed more files than the 20000 the Changes tab lists.");
+  });
+
   it("refuses to read the sources of a worktree that is gone", async () => {
     const { worktree, place } = await workItem("Gone");
     rmSync(worktree, { recursive: true, force: true });
@@ -191,9 +200,23 @@ describe("one file's hunks", () => {
     committed(worktree, "large", { "large.txt": lines(22_000), "under.txt": lines(20_000) });
     expect(await sourceFile(place, BRANCH, "large.txt")).toEqual({ kind: "too-large", added: 22_000, removed: 0 });
     expect(await sourceFile(place, BRANCH, "under.txt")).toMatchObject({ kind: "text", hunks: [{ newLines: 20_000 }] });
+    // The counts of a file past the bound come from a list of that one file, which asks git for no patch, so a patch past the bound on what git prints still gives them.
+    expect(await sourceFile(place, BRANCH, "large.txt", { output: 64 * 1024 })).toEqual({ kind: "too-large", added: 22_000, removed: 0 });
+    // And where even that list passes the bound, no counts are read and the file is gone from what the daemon can say of it.
+    expect(await sourceFile(place, BRANCH, "large.txt", { output: 16 })).toEqual({ kind: "gone" });
     written(worktree, { "untracked.txt": lines(22_000), "untracked-under.txt": lines(20_000) });
     expect(await sourceFile(place, UNSTAGED, "untracked.txt")).toEqual({ kind: "too-large", added: 22_000, removed: 0 });
     expect(await sourceFile(place, UNSTAGED, "untracked-under.txt")).toMatchObject({ kind: "text", hunks: [{ newLines: 20_000 }] });
+  });
+
+  it("reads a file's hunks with three lines of context and the prefixes a/ and b/, whatever the repository's configuration sets for them", async () => {
+    const { worktree, place } = await workItem("Configured");
+    const lines = Array.from({ length: 9 }, (_, at) => `line ${String(at + 1)}`);
+    committed(worktree, "before", { "notes.md": `${lines.join("\n")}\n` });
+    written(worktree, { "notes.md": `${lines.map((line, at) => (at === 4 ? "line 5 changed" : line)).join("\n")}\n` });
+    // No context, and the prefixes `i/` and `w/` for the index and the worktree, where the options did not say otherwise.
+    for (const [key, value] of [["diff.context", "0"], ["diff.mnemonicPrefix", "true"]] as const) git(worktree, "config", key, value);
+    expect(await sourceFile(place, UNSTAGED, "notes.md")).toMatchObject({ kind: "text", hunks: [{ header: "@@ -2,7 +2,7 @@ line 1", lines: [{ text: "line 2" }, { text: "line 3" }, { text: "line 4" }, { kind: "removed", text: "line 5" }, { kind: "added", text: "line 5 changed" }, { text: "line 6" }, { text: "line 7" }, { text: "line 8" }] }] });
   });
 
   it("reads an untracked file's list entry and hunks as git prints them once the file is taken into the index with intent to add: a text file, one with no newline at its end, an empty one, a symbolic link and a binary one", async () => {
