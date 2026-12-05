@@ -459,6 +459,9 @@
       /* A tab with a colour carries a bar of it 2px high along its bottom edge, across its width, the same shape for every colour, and its tooltip and its name to a screen reader say the colour's word. */
       #tabs .tab[data-colour]::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--colour); pointer-events: none; }
       #no-panes { padding: var(--space-7) 18px; color: var(--ink-muted); }
+      /* What a pane whose process ended offers, over the foot of its screen on the terminal's ground: its sentence in the terminal's ink, and "Resume" where the pane can go on, or the sentence alone where its place is gone. It stands above the terminal's layers. */
+      .pane .pane-offer { position: absolute; right: 0; bottom: 0; left: 0; z-index: 10; display: flex; align-items: center; gap: var(--space-5); padding: var(--space-4) 0; border-top: 1px solid var(--rule); background: var(--terminal-ground); color: var(--terminal-ink); font-size: var(--size-text); }
+      .pane .pane-offer p { flex: 1; min-width: 0; margin: 0; }
       /* The stage keeps its terminals' own levels to itself: a terminal stacks some of its layers above its text, and without this they stand over a menu that opens across the stage and take the press meant for its item. */
       #stage { position: relative; isolation: isolate; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--terminal-ground); }
       .pane { position: absolute; inset: var(--space-5) 18px 10px; }

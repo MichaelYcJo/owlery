@@ -21,6 +21,8 @@ import { type Handlers, handlerTable } from "./daemon-handlers";
 import { AccountStore } from "./accounts";
 import { AccountsSubject } from "./daemon-accounts";
 import { type PaneCommand, type PaneStart, PanesSubject, type Session } from "./daemon-panes";
+import { ResumeSubject } from "./daemon-resume";
+import { PaneRecords } from "./pane-records";
 import { type HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import { type RecordRead, RecordSubject } from "./daemon-record";
 import { COMMIT_CLOSE_WAIT_MS, WordSubject } from "./daemon-word";
@@ -164,6 +166,8 @@ export class Daemon {
   private readonly machine: MachineSubject;
   // The panes: a pane's start and its process, the change of a running pane's account, the setup of a new worktree in a pane, the session log of a pane's agent, and the events and the state of that agent.
   private readonly panes: PanesSubject;
+  // The resume: the pane records that outlive the daemon, the ended panes listed again from them, and the start of an ended pane's agent again on its conversation.
+  private readonly resume: ResumeSubject;
   // The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue for a place under the cap on agents, and its entry of the ledger.
   private readonly roleSessions: RoleSessionsSubject;
   // The record: the decisions, the questions and the steps of a work item's record, its read for the lists, and the times of its blocks.
@@ -335,6 +339,19 @@ export class Daemon {
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       queueChange: (step) => this.queueChange(step),
       dropStageOf: (paneId) => this.workItems.dropStageOf(paneId),
+      resume: { note: (session, endedAt) => this.resume.note(session, endedAt), forget: (session) => this.resume.forget(session), firstEvent: (session) => this.resume.firstEvent(session) },
+    });
+    this.resume = new ResumeSubject(options, {
+      records: new PaneRecords(options.runDir, options.now),
+      store: this.store,
+      accounts: this.accounts,
+      sessions: this.sessions,
+      accountsSubject: this.accountsSubject,
+      panes: this.panes,
+      isClosed: () => this.closed,
+      whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
     });
     this.roleSessions = new RoleSessionsSubject(options, {
       store: this.store,
@@ -448,6 +465,7 @@ export class Daemon {
       dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
       stopGate: (workItemId, by, why) => this.gate.stopGate(workItemId, by, why),
       commitBounds: () => this.commitBounds(),
+      dropPaneRecords: (ids) => this.resume.dropWorkItems(ids),
     });
     this.repositories = new RepositoriesSubject(options, {
       store: this.store,
@@ -589,7 +607,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -610,8 +628,10 @@ export class Daemon {
       workItems: this.workItems,
       reads: this.reads,
       pullRequest: this.pullRequest,
+      resume: this.resume,
     });
     this.chainStart.resumeCuts();
+    this.resume.restore();
   }
 
   listen(port: number): Promise<number> {
@@ -710,7 +730,7 @@ export class Daemon {
     for (const session of this.sessions.values()) {
       clearTimeout(session.silentStart);
       this.panes.endLog(session);
-      if (session.info.alive) session.terminal.kill();
+      if (session.info.alive) session.terminal?.kill();
     }
     // A run whose adapter is still starting is stopped once it has started, and the close does not wait for it.
     const stops: Promise<void>[] = [];

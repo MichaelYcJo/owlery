@@ -131,6 +131,29 @@ export interface RoleAdapter {
    * for it.
    */
   readonly logins?: AccountLogins;
+  /**
+   * The conversations that run now under the config folder `folder`, as the
+   * agent's own live listing names them: each conversation's id, and the id
+   * of the process that runs it, or null where the listing names none. It
+   * starts no session and writes no file of the folder. It rejects, with a
+   * sentence a person reads, where the agent cannot say. An adapter without
+   * it cannot tell, and the daemon resumes no conversation through it.
+   */
+  runningConversations?(folder: string): Promise<RunningConversation[]>;
+  /**
+   * Whether the config folder `folder` keeps the conversation `conversation`,
+   * named by its id, so a session started under the folder on that id finds
+   * it. It reads whether the conversation stands and nothing of what it
+   * holds, answers at once and does not throw. An adapter without it is read
+   * as keeping every conversation it is asked of.
+   */
+  keepsConversation?(folder: string, conversation: string): boolean;
+}
+
+/** A conversation that runs now under a config folder (`RoleAdapter.runningConversations`): its id, and the id of the process that runs it, or null where the agent names none. */
+export interface RunningConversation {
+  conversation: string;
+  pid: number | null;
 }
 
 /** Whether a login stands in a config folder, the daemon's clock at which it is expected to end, or null where the agent named no end, and the name the agent gives the login, as an email, or null where no login stands or the agent names none. */

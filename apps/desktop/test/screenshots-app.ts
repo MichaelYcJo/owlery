@@ -17,6 +17,7 @@ import { takenWorkSays } from "../src/daemon/chain/standing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
+import { PANES_FILE } from "../src/daemon/pane-records";
 import { MARKER } from "../src/shared/protocol-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
@@ -45,6 +46,8 @@ export const PARKED_LINE = `#repositories button[data-work-item="1"]`;
 /** The folder of the account the run hands over, once the run's temporary folders stand. */
 let handedFolder = "";
 export const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
+/** The conversation of the queued work item's pane record, which the run's config folder keeps. */
+export const RESUMED_CONVERSATION = "a99099b6-accd-47d0-853b-547820b31e6d";
 export const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
 export const FRAMING_ID = WORK_ITEMS.findIndex(({ title }) => title === FRAMING) + 1;
 export const BUILDING_ID = WORK_ITEMS.findIndex(({ title }) => title === BUILDING) + 1;
@@ -151,6 +154,9 @@ export function startApp(): void {
     // The Claude Code config folder the app's daemon and its panes are given, which is the run's own. Nothing of it is run.
     const config = join(made.base, "claude-config");
     mkdirSync(config, { recursive: true });
+    // The config folder keeps the conversation of the queued work item's pane record, as a stand-in transcript with nothing in it, so the pane offers its resume.
+    mkdirSync(join(config, "projects", "-scene"), { recursive: true });
+    writeFileSync(join(config, "projects", "-scene", `${RESUMED_CONVERSATION}.jsonl`), "");
     handedFolder = join(made.base, "claude-work");
     mkdirSync(handedFolder, { recursive: true });
     // The work items the run stores before the app starts (`STORED`), each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The one whose branch took another work item's commit holds its routing and the merge of that commit; it has no chain. The one whose workflow runs the skeleton `inspection-alone` holds that workflow's file and a routing that names it and holds the whole Owl Chain's rows, and its chain stopped on that routing before any stage ran. The request's two hold their records below, and no chain.
@@ -281,6 +287,8 @@ export function startApp(): void {
             { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
             { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
           ];
+          // The record of a Claude Code pane of the queued work item that an earlier daemon ran, whose agent was working when its process ended: the daemon lists it again as an ended pane that offers its resume and says the turn was cut (#61).
+          writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [{ id: 1, workItemId: QUEUED_ID, kind: "claude", conversation: RESUMED_CONVERSATION, accountId: SYSTEM_DEFAULT_ID, name: null, colour: null, working: true, endedAt: null }], nextId: 2 }), { mode: 0o600 });
           writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HANDED_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }], systemLimits: [] }), { mode: 0o600 });
           // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
           const run = { askedAt: 0, startedAt: 0, exitCode: 0, load: 2.4, beside: false, alone: false };

@@ -265,17 +265,17 @@ export function setAsideNotice({ refused, keptAs }: SetAside): string {
     : `Owlery could not read its list of repositories, so it kept the file as ${keptAs} and started with none. Nothing in that file was changed.`;
 }
 
-/** The path in `runDir` a refused file is kept at, for a store started at `time`: `repositories-unread-<YYYYMMDDTHHMMSSZ>.json`, with `-2`, `-3` and on where a file or a folder stands at the name. */
-function keptPath(runDir: string, time: number): string {
+/** The path in `runDir` a refused file named `<stem>.json` is kept at, for a store started at `time`: `<stem>-unread-<YYYYMMDDTHHMMSSZ>.json`, with `-2`, `-3` and on where a file or a folder stands at the name. The pane records (`pane-records.ts`) keep a refused file the same way. */
+export function keptPath(runDir: string, stem: string, time: number): string {
   const stamp = new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
   for (let n = 1; ; n++) {
-    const path = join(runDir, `repositories-unread-${stamp}${n === 1 ? "" : `-${n}`}.json`);
+    const path = join(runDir, `${stem}-unread-${stamp}${n === 1 ? "" : `-${n}`}.json`);
     if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return path;
   }
 }
 
 /** The JSON a file holds, or undefined where no file stands there. A file that cannot be read, and one that is no JSON, gives null. */
-function readJson(file: string): unknown {
+export function readJson(file: string): unknown {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
@@ -405,7 +405,7 @@ export class RepositoryStore {
   private keepAside(runDir: string, file: string): void {
     let keptAs: string | null = null;
     try {
-      const path = keptPath(runDir, this.now());
+      const path = keptPath(runDir, "repositories", this.now());
       renameSync(file, path);
       keptAs = path;
     } catch {

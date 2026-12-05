@@ -31,7 +31,7 @@ import { showQuestions, showBatch, showInspection, showPullRequest, showChainLis
 import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
 import { backTab, tabElement, initTabs } from "./tabs";
-import { startSize, stage, stageShows, showSize, initStage } from "./stage";
+import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 
 // Whether "Side by side" is pressed: the window's own state, one for every view, off at each load.
 let sideBySide = false;
@@ -180,6 +180,7 @@ export function showView(): void {
   if (backFront) showBack(workItem);
   else dropBack();
   stageShows(shown);
+  showOffers();
   if (target !== front) {
     setFront(target);
     if (target !== undefined) {

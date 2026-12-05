@@ -14,6 +14,7 @@ import type { CreationSubject } from "./daemon-creation";
 import type { GateSubject } from "./daemon-gate";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
+import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
@@ -40,6 +41,7 @@ export interface Subjects {
   /** The accounts' handlers, whichever kind of pane the root keeps. */
   accounts: Pick<AccountsSubject, "addAccount" | "setDefaultAccount" | "renameAccount" | "removeAccount" | "signIn" | "refreshUsage" | "readSignIn">;
   panes: PanesSubject;
+  resume: Pick<ResumeSubject, "resume">;
   roleSessions: RoleSessionsSubject;
   word: WordSubject;
   route: RouteSubject;
@@ -55,7 +57,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, creation, gate, reads, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, creation, gate, reads, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -70,6 +72,7 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     readSignIn: (socket, message) => accounts.readSignIn(socket, message),
     start: (socket, message) => panes.start(socket, message),
     changeAccount: (socket, message) => void panes.changeAccount(socket, message),
+    resume: (socket, message) => void resume.resume(socket, message),
     runSetup: (socket, message) => panes.runSetup(socket, message),
     attach: (socket, message) => panes.attach(socket, message),
     detach: (socket, message) => panes.detach(socket, message),
