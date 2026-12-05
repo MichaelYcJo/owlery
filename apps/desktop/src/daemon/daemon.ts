@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { Changes, CommitInfo, CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
+import type { Changes, CommitInfo, CommitMark, WorkItemPorts, WorkItemRoles } from "../shared/protocol-work-item";
 import type { Decision, DecisionKind } from "../shared/protocol-decisions";
 import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-sessions";
 import type { RoleStage } from "../shared/protocol-roles";
@@ -46,14 +46,17 @@ import type { StopCounts } from "./stop-record";
 import { BaseFetches } from "./worktree-bases";
 import { SourceReads } from "./source-reads";
 import type { CommitBounds } from "./worktree-stands";
+import type { PortsOptions } from "./worktree-ports";
 export interface DaemonOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
   /** The command of a new pane of that kind, given the pane's id and what its start holds. */
   commandFor: (kind: PaneKind, id: number, start: PaneStart) => PaneCommand;
-  /** The command of a setup pane, given the command a repository's `.worktreesetup` holds and the pane's id; `setupPaneCommand` of the daemon's environment when absent. */
-  setupCommandFor?: (command: string, id: number) => PaneCommand;
+  /** The command of a setup pane, given the command a repository's `.worktreesetup` holds, the pane's id and the ports its work item holds; `setupPaneCommand` of the daemon's environment when absent. */
+  setupCommandFor?: (command: string, id: number, ports: WorkItemPorts | null) => PaneCommand;
+  /** The pool a work item's ports are chosen from and the probe of one port (`worktree-ports.ts#PortsOptions`); `PORT_POOL` and `portRefused` when absent. */
+  ports?: PortsOptions;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
   /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first ten are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
@@ -614,7 +617,10 @@ export class Daemon {
     this.chainStart.resumeCuts();
   }
 
-  listen(port: number): Promise<number> {
+  async listen(port: number): Promise<number> {
+    // A work item that holds no ports, as one an earlier build stored, takes a block before any client reads the lists or opens a pane of it.
+    await this.creation.portsAtStart();
+    if (this.closed) throw new Error("the daemon closed before it listened");
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
     server.on("connection", (socket) => this.clientsSubject.accept(socket));

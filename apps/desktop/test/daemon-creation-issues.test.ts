@@ -18,7 +18,7 @@ import type { PaneStart } from "../src/daemon/daemon-panes";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { judges, roles } from "./chain-roles";
-import { cleanups, daemon, client } from "./daemon-run";
+import { FIRST_BLOCK, SECOND_BLOCK, cleanups, daemon, client } from "./daemon-run";
 
 describe("a work item made from an issue", () => {
   const NOW = Date.UTC(2026, 10, 29, 10, 0, 0);
@@ -416,6 +416,9 @@ describe("a work item made from an issue", () => {
     expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+    // The block the undone creation chose is held by no work item, so the next creation takes it (S10).
+    c.send({ type: "createWorkItem", requestId: 2, repo, title: "Made after", kind: "shell", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated", (m) => m.requestId === 2)).workItem.ports).toEqual(FIRST_BLOCK);
   });
 
   it("undoes a creation from an issue whose branch's switch a post-checkout hook refuses after git made the branch: it says the hook's words, and the worktree's folder, the branch and the work item are gone", async () => {
@@ -450,6 +453,8 @@ describe("a work item made from an issue", () => {
     const [first, second] = (listed?.type === "inbox" ? listed.workItems : []).map((item) => item.request);
     expect(first).toEqual(expect.any(Number));
     expect(second).toBe(first);
+    // Each work item of the one request holds a block of its own (S2).
+    expect(ready.workItems.map((item) => item.ports)).toEqual([FIRST_BLOCK, SECOND_BLOCK]);
     // No pane of the creation's kind started, and no setup ran.
     expect(ready.sessions).toEqual([]);
     for (const slug of ["start-from-an-issue", "hand-over-a-second-issue"]) {
