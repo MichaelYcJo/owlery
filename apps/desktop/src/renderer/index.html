@@ -534,7 +534,7 @@
       #changes .file-head { display: flex; align-items: center; gap: var(--space-4); min-height: var(--detail-line); background: var(--ground-raised); box-shadow: var(--line-edge); padding: 0 var(--space-3); }
       #changes .file-head .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
       #changes .file-head .status, #changes .file-head .counts { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-muted); }
-      #changes .file-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: calc(var(--rows, 0) * var(--size-caption) * 1.5); }
+      #changes .file-body { --rows: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: calc(var(--rows) * var(--size-caption) * 1.5); }
       #changes .file-body > .cm-editor, #changes .finding-text > .cm-editor, #changes .finding-diff > .cm-editor { align-self: stretch; }
       #changes .file-not-drawn, #changes .finding-not-drawn, #changes .fix-says { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
       #changes .cm-editor { background: var(--ground-sunken); color: var(--ink); font-size: var(--size-caption); }
