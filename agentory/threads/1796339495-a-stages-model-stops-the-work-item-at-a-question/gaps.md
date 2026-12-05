@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| Phase 1: a stage's launch on a real login takes the model the person's range gives it (`frame/design.md` S2 and S3, #699 *Done when*). The cases launch on the fake adapter, and no run spawned `claude` on a real login. | the owner, under #742, as `frame/questions.md` Q1 names |
-| Phase 2: on a real login, the orchestrator's judgment of a handed-over work item's route chooses models inside the stages' ranges, its choices are applied with no question and the stages launch on them (`frame/design.md` S7 to S14, #699 *Done when* 2, 3 and 4). The cases give the orchestrator's answer on the fake adapter, and no run spawned the orchestrator on a real login. | the owner, under #742, as `frame/questions.md` Q1 names |
+| closed Phase 1: a stage's launch on a real login takes the model the person's range gives it (`frame/design.md` S2 and S3, #699 *Done when*). The cases launch on the fake adapter, and no run spawned `claude` on a real login. | the owner, under #742, as `frame/questions.md` Q1 names. Closed by the settle of release 0.4.0, a measurement nobody has taken, re-homed to #742 |
+| closed Phase 2: on a real login, the orchestrator's judgment of a handed-over work item's route chooses models inside the stages' ranges, its choices are applied with no question and the stages launch on them (`frame/design.md` S7 to S14, #699 *Done when* 2, 3 and 4). The cases give the orchestrator's answer on the fake adapter, and no run spawned the orchestrator on a real login. | the owner, under #742, as `frame/questions.md` Q1 names. Closed by the settle of release 0.4.0, a measurement nobody has taken, re-homed to #742 |
 
 ## Not done
 

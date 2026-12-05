@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The inspection of a real `claude` role session after the gate has run `lint` and the broad gate, which the *Verified by* cell of phase 1 leaves to #348's frame. No real `claude` login runs in this release. | The owner, whose batch of 2026-12-04 keeps every real login for themselves: "15개, real은 내가". |
+| closed The inspection of a real `claude` role session after the gate has run `lint` and the broad gate, which the *Verified by* cell of phase 1 leaves to #348's frame. No real `claude` login runs in this release. | The owner, whose batch of 2026-12-04 keeps every real login for themselves: "15개, real은 내가". Closed by the settle of release 0.4.0, a measurement nobody has taken, re-homed to #827, the issue #348's frame's Q1 stands in; a comment of 2026-12-05 on #827 names this row |
 | closed Acceptance row 9's stop at the time limit, and the daemon's end, for a check beyond the broad gate. Both take the broad gate's path with the check's name, and no case of `lint` runs them. A request's stop of `lint` has a case, both while the command runs and before it starts. | Judged by the proofer of round 1: the broad gate's cases of the same path suffice, and no case of each is asked (`trail/rounds/round-1.md`). |
 
 ## Not done
