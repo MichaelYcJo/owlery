@@ -10,9 +10,10 @@
 // (`pr-check/lib/config.py#hotfix_prefix`), since the app ships none of
 // `pr-check/`, and the cases of both readers read the same inputs
 // (`test/hotfix-prefix-cases.ts`).
+import { execFile } from "node:child_process";
 import { ROOT } from "../shared/protocol-repository";
 import { jsonType, topKeyCount } from "./accepted-inspectors";
-import { blobAt, commitNamed } from "./commit-reads";
+import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** The key of the records root's `config.json` that holds the prefix. */
 export const HOTFIX_KEY = "Hotfix prefix";
@@ -81,11 +82,49 @@ export function hotfixBranch(read: HotfixPrefix, branch: string | null): { prefi
  * remote's branch otherwise (`WorkItem.baseBranch`). A work item with no base
  * branch, and one whose base branch git cannot resolve, reads `none`, so its
  * branch is no hotfix branch; a base that holds no `config.json` reads the
- * default.
+ * default. One git process reads it (`fileAtName`), since the daemon reads it
+ * at each move of a branch's head and no other read of that move resolves
+ * the base's name to its commit.
  */
 export async function basePrefix(worktree: string, baseBranch: string | null): Promise<HotfixPrefix> {
   if (baseBranch === null) return { is: "none" };
-  const commit = await commitNamed(worktree, baseBranch);
-  if (commit === null) return { is: "none" };
-  return hotfixPrefix(await blobAt(worktree, commit, CONFIG_FILE));
+  const read = await fileAtName(worktree, baseBranch, CONFIG_FILE);
+  return read === null ? { is: "none" } : hotfixPrefix(read.text);
+}
+
+/**
+ * The text of the file at `path` in the commit the name `name` gives, read
+ * by one `git cat-file --batch` asked `<name>^{commit}` and
+ * `<name>^{commit}:<path>`, each on a line of its input: null where the name
+ * gives no commit, where it holds a line's end, which would be two lines of
+ * that input, and where git fails, as in a worktree that is gone; and a text
+ * of null where the commit holds no file at the path. Git prints for each
+ * line asked either `<object> <type> <size>`, the object's bytes and a line's
+ * end, or the name asked and a word such as `missing` or `ambiguous`.
+ */
+async function fileAtName(worktree: string, name: string, path: string): Promise<{ text: string | null } | null> {
+  if (/[\r\n]/u.test(name)) return null;
+  const printed = await new Promise<Buffer | null>((resolve) => {
+    const child = execFile("git", ["cat-file", "--batch"], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => resolve(error ? null : stdout));
+    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`commit-reads.ts#commitsNamed`).
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(`${name}^{commit}\n${name}^{commit}:${path}\n`);
+  });
+  if (printed === null) return null;
+  const objects: { type: string; bytes: Buffer }[] = [];
+  let at = 0;
+  for (let line = 0; line < 2; line += 1) {
+    const end = printed.indexOf(10, at);
+    if (end < 0) return null;
+    const [, type = "", size = ""] = printed.subarray(at, end).toString("utf8").split(" ");
+    if (!/^\d+$/u.test(size)) {
+      objects.push({ type: "", bytes: Buffer.alloc(0) });
+      at = end + 1;
+      continue;
+    }
+    objects.push({ type, bytes: printed.subarray(end + 1, end + 1 + Number(size)) });
+    at = end + 1 + Number(size) + 1;
+  }
+  if (objects[0]?.type !== "commit") return null;
+  return { text: objects[1]?.type === "blob" ? objects[1].bytes.toString("utf8") : null };
 }
