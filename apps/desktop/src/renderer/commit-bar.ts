@@ -106,6 +106,11 @@ export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElemen
   return bar.element;
 }
 
+/** Gives the keyboard to the work item's message field, where its bar is drawn. */
+export function takeKeyboard(workItemId: number): void {
+  kept.get(workItemId)?.field.focus({ preventScroll: true });
+}
+
 /** Sends the act of a pressed button, its button waiting until it is answered. */
 function pressed(workItemId: number, act: HandAct): void {
   const bar = kept.get(workItemId);

@@ -7,12 +7,14 @@
 // control is never greyed from the window's lists: the daemon's refusal is
 // said in the tab's bar until the next act of the work item is pressed or
 // answered. A pressed control waits with `aria-disabled` until its act is
-// answered, so it keeps the keyboard, and the tab's next drawing gives the
-// keyboard on (./diff-view, `askList`).
+// answered, so it keeps the keyboard; `keyboardPlace` reads where it stands
+// when the tab asks its list again, and `giveListKeyboard` and
+// `giveHunkKeyboard` give the keyboard back once the tab is drawn again.
 // The places are #62's: a file's head in ./diff-view and a hunk's head row
 // in ./diff-editor. The words are ./view/hand-git.
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
 import type { IndexAct } from "../shared/protocol-hand-git";
+import { takeKeyboard } from "./commit-bar";
 import { request, send, withCode } from "./shared";
 import { indexActOf, indexControlSays } from "./view/hand-git";
 
@@ -91,4 +93,35 @@ export function indexSays(workItemId: number): HTMLElement | null {
   said.className = "index-refused";
   said.textContent = refused.said;
   return said;
+}
+
+/** Where the staging control that holds the keyboard stands: its file's path, its place among the file's controls (0 the file's, then each hunk's), and the paths of the files after and before it. */
+export interface KeyboardPlace {
+  path: string;
+  place: number;
+  next: string | null;
+  previous: string | null;
+}
+
+/** The place of the staging control that holds the keyboard, as a pressed one keeps it while its act is on its way, or null where none holds it. */
+export function keyboardPlace(): KeyboardPlace | null {
+  const holding = document.activeElement;
+  if (!(holding instanceof HTMLElement) || holding.dataset.indexAct === undefined) return null;
+  const file = holding.closest<HTMLElement>("#changes .diff-file");
+  if (file === null) return null;
+  const pathOf = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
+  return { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: pathOf(file.nextElementSibling), previous: pathOf(file.previousElementSibling) };
+}
+
+/** Gives the keyboard, once the list is drawn, to the control of the kept file, or of the file after it or before it where that file left the source, or else to the work item's message field (./commit-bar, `takeKeyboard`); a hunk's control takes it once the file's lines are drawn (`giveHunkKeyboard`). `fileOf` finds a file's element in the list drawn. */
+export function giveListKeyboard(kept: KeyboardPlace, workItemId: number, fileOf: (path: string | null) => HTMLElement | undefined): void {
+  const file = fileOf(kept.path) ?? fileOf(kept.next) ?? fileOf(kept.previous);
+  if (file === undefined) takeKeyboard(workItemId);
+  else file.querySelector<HTMLElement>(".file-head button[data-index-act]")?.focus({ preventScroll: true });
+}
+
+/** Gives the keyboard, once the kept file's lines are drawn, to its hunk's control at the kept place, or to its last where the file holds fewer hunks now, as long as the file's own control still holds it. */
+export function giveHunkKeyboard(kept: KeyboardPlace, file: HTMLElement, body: HTMLElement): void {
+  const hunks = body.querySelectorAll<HTMLElement>("button[data-index-act]");
+  if (hunks.length > 0 && document.activeElement === file.querySelector(".file-head button[data-index-act]")) hunks[Math.min(kept.place, hunks.length) - 1]?.focus({ preventScroll: true });
 }

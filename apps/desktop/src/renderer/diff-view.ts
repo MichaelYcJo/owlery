@@ -9,7 +9,8 @@
 // a finding's file where a place of the inspection sheet opened one
 // (./finding-view). What it says is ./view/diff, and a file's lines are drawn
 // by ./diff-editor. The staging controls of a file's head and a hunk's head
-// row, and what the bar says of a refused act, are ./stage-controls'.
+// row, where the keyboard stands among them across a read again, and what the
+// bar says of a refused act, are ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -18,7 +19,7 @@ import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeF
 import { byId, held, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
 import { commitBar } from "./commit-bar";
-import { indexControls, indexSays } from "./stage-controls";
+import { giveHunkKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, type KeyboardPlace } from "./stage-controls";
 import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
@@ -39,7 +40,7 @@ interface FilePlace {
   drawing: Drawing | null;
 }
 
-/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, the staging control to give the keyboard to once the list and the file's lines are drawn, and each file's place. */
+/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, the place of the staging control that held the keyboard when it was asked (./stage-controls, `keyboardPlace`), and each file's place. */
 let asked:
   | {
       workItemId: number;
@@ -51,8 +52,7 @@ let asked:
       refusal: string | null;
       scrollTo: string | null;
       keep: number | null;
-      /** The staging control that held the keyboard when the list was asked again: its file's path, its place among the file's controls (0 the file's, then each hunk's), and the paths of the files after and before it. */
-      focus: { path: string; place: number; next: string | null; previous: string | null } | null;
+      focus: KeyboardPlace | null;
       files: Map<string, FilePlace>;
       observer: IntersectionObserver | null;
     }
@@ -71,18 +71,12 @@ const letGoAsks = new Set<number>();
 /**
  * Asks the daemon for a source's list, as the tab's first ask or a read
  * again, and lets each file's place go. A read again of the same source
- * keeps `keep`, the tab's scroll when it was asked, for the list it draws.
- * Where a staging control of the list holds the keyboard, as a pressed one
- * keeps it while its act is on its way, the ask keeps that control's place.
+ * keeps `keep`, the tab's scroll when it was asked, for the list it draws,
+ * and the ask keeps the place of the staging control that holds the
+ * keyboard (./stage-controls, `keyboardPlace`).
  */
 function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
-  let focus: NonNullable<typeof asked>["focus"] = null;
-  const holding = document.activeElement;
-  const file = holding instanceof HTMLElement && holding.dataset.indexAct !== undefined ? holding.closest<HTMLElement>("#changes .diff-file") : null;
-  if (file !== null && holding !== null) {
-    const sibling = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
-    focus = { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: sibling(file.nextElementSibling), previous: sibling(file.previousElementSibling) };
-  }
+  const focus = keyboardPlace();
   dropFiles();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
   asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, focus, files: new Map(), observer: null };
@@ -216,12 +210,7 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
     current.observer.observe(element);
   }
   changes.append(list);
-  // The keyboard goes back to the file whose control held it, or to the file after it or before it where that file left the source, or to the commit bar's field where none is left; a hunk's control takes it once the file's lines are drawn.
-  const focus = current.focus;
-  if (focus === null) return;
-  const file = current.files.get(focus.path) ?? current.files.get(focus.next ?? "") ?? current.files.get(focus.previous ?? "");
-  const control = file === undefined ? changes.querySelector<HTMLElement>(".commit-bar textarea") : file.element.querySelector<HTMLElement>(".file-head button[data-index-act]");
-  control?.focus({ preventScroll: true });
+  if (current.focus !== null) giveListKeyboard(current.focus, workItem.id, (path) => (path === null ? undefined : current.files.get(path)?.element));
 }
 
 /** Asks the daemon for a file's lines, where its place holds no drawing and no request waits. */
@@ -258,9 +247,7 @@ function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): voi
   if (body.kind === "text") {
     const controls = asked === undefined ? null : indexControls(workItem.id, asked.source, () => readAgain(workItem.id));
     place.drawing = drawHunks(place.body, body.hunks, controls?.hunk(place.entry.path));
-    // The hunk's control at the place of the one that held the keyboard takes it back, or the file's last where the file holds fewer hunks now, as long as the keyboard still stands on the file's own control.
-    const hunks = place.body.querySelectorAll<HTMLElement>("button[data-index-act]");
-    if (focus !== null && hunks.length > 0 && document.activeElement === place.element.querySelector(".file-head button[data-index-act]")) hunks[Math.min(focus.place, hunks.length) - 1]?.focus({ preventScroll: true });
+    if (focus !== null) giveHunkKeyboard(focus, place.element, place.body);
     return;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
