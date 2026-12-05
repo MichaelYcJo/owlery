@@ -13,7 +13,7 @@ Planned by the session on 2026-12-05: the issue states the rule word for word an
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | The rule in `CLAUDE.md`; each name of the list above rewritten by the job a person does there or the surface they touch, both editions alike; the fixture's text without the name, its meaning for the cases that read it kept | the `git grep` above prints no product name outside `agentory/threads/`; the test files that read the fixture pass; `node scripts/docs-check.mjs` or the documents' own checks the broad gate runs, where one reads the changed headings | open |
+| 1 | nothing | The rule in `CLAUDE.md`; each name of the list above rewritten by the job a person does there or the surface they touch, both editions alike; the fixture's text without the name, its meaning for the cases that read it kept | the `git grep` above prints no product name outside `agentory/threads/`; the test files that read the fixture pass; `node scripts/documents-check.mjs` | open |
 
 ## Overlap with the release
 
