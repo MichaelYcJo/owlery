@@ -178,8 +178,8 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     expect(await entries("adoptions-found")).toEqual([{ title: "flows-owner/flows", lines: ["Review workflows for small teams", "4 stars. Last pushed 2026-12-04."], failed: null, offer: "List" }]);
     const searched = (words: string): string => `search repos --topic owlery-workflow --sort updated --order desc --limit 32 --json fullName,description,stargazersCount,pushedAt,isArchived -- ${words}`;
     expect(calls().filter((call) => call.startsWith("search repos"))).toEqual([searched("flows"), searched("review")]);
-    // The Return that ends an input method's composition is the input method's: it searches nothing and is not taken from it.
-    expect(await value<boolean[]>(`(() => { const field = document.getElementById("adoptions-words"); const event = new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }); field.dispatchEvent(event); return [document.getElementById("adoptions-search-says").textContent === "Searching GitHub…", event.defaultPrevented]; })()`)).toEqual([false, false]);
+    // The Return that ends an input method's composition is the input method's, and so is every key but Return: each searches nothing and is not taken from the field.
+    expect(await value<boolean[][]>(`[{ key: "Enter", isComposing: true }, { key: "a", isComposing: false }].map((init) => { const field = document.getElementById("adoptions-words"); const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }); field.dispatchEvent(event); return [document.getElementById("adoptions-search-says").textContent === "Searching GitHub…", event.defaultPrevented]; })`)).toEqual([[false, false], [false, false]]);
 
     // The first search then ends with no answer: the daemon refuses it, and the dialog lets that refusal go and keeps the later answer. The window's status line says it, as it says every refusal no part of the window takes.
     for (const held of gh.held()) process.kill(held, "SIGTERM");
