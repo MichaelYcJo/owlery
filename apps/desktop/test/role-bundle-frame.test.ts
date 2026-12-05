@@ -175,12 +175,25 @@ describe("the role bundle", () => {
   it("leaves a run on the real path that only the person can take to the person as a step: the cell names the run, its cause and that it is the person's, the crafter's gaps row names the person beside one leaves block, and no row of the questions holds it (scenario S6)", () => {
     const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
     for (const said of [
-      "Two causes alone excuse the build from a run: it starts an agent, or it needs a platform the build's machine lacks. Where one holds, the cell names the run, says which cause holds, and says that the run is the person's.",
+      "Two causes give a run to the person and excuse the build from it: it starts an agent, or it needs a platform the build's machine lacks. Where one holds, the cell names the run, says which cause holds, and says that the run is the person's.",
       "The crafter then writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Who must answer` cell names the person, and gives the run as one `leaves:` block, which Owlery leaves to the person as a step.",
       "No row of `frame/questions.md` holds such a run:",
     ])
       expect(method, said).toContain(said);
     expect(read("agents/framer.md").replace(/\s+/gu, " ")).toContain("and neither is a run on the real path that only the person can take,");
+  });
+
+  it("excuses the build from the run of a promise that a later act first applies, an act that runs only after the pull request merges: the method has the cell name the reading before the merge, the act and its party, holds the run in no row of the questions and in no leaves block, and no longer says two causes alone excuse a run; the plan's template names the same three things (scenario S2 of #863)", () => {
+    const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "A promise that a later act first applies excuses the build from its run too. A later act runs only after the pull request merges, such as the settle of the release that carries the work, so no stage of the work item can take it.",
+      "For such a promise the cell names three things: the reading that holds the rule before the merge, which is a case that reads the rule's file in the tree, or, where the rule stands only as an operation of the design's `## Rule changes`, the round that reads that operation; the later act that first applies the promise; and the party that takes that act.",
+      "The frame holds it in no row of `frame/questions.md`, since no answer of the person's and no measurement closes it before the pull request.",
+      "The crafter gives it no `leaves:` block, since the act is no step the person takes for this work item, and writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Item` cell says that the act first applies the promise and whose `Who must answer` cell names the act and its party, as the cell does.",
+    ])
+      expect(method, said).toContain(said);
+    expect(method).not.toContain("Two causes alone excuse");
+    expect(read("templates/records/sdd-plan.md")).toContain("Where a later act first applies the promise, an act that runs only after the pull request merges, the cell names the reading that holds the rule before the merge, that act and the party that takes it, as the same paragraph states.");
   });
 
   it("has a reframe rewrite only what changes a promise, answer a frame gap with a handover, a chosen row or a row left to the build, search the work item's directory for each name and word a finding's fact carries, and quote that search in its report (scenario S7)", () => {
