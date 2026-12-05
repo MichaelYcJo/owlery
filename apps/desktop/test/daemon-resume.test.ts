@@ -6,7 +6,7 @@
 // lifetime (#61, `frame/design.md` S1 to S9 and S15, *Done when* 1 and 7).
 // Every pane starts through a stand-in for the person's shell, and no case
 // starts an agent.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -234,6 +234,10 @@ describe("a Claude Code pane after its daemon", () => {
     await until(c, pane.id, (session) => session.alive);
     expect(c.messages.slice(from).some((m) => m.type === "output" && m.data === CUT_TURN_LINE)).toBe(false);
     expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ endedAt: null })]);
+    // The place is read again at the pane's next end, once the account's folder no longer keeps the conversation.
+    rmSync(join(at.config, "projects", "-a-project", `${CONVERSATION}.jsonl`));
+    process.kill(staying.pidOf(pane.id), "SIGTERM");
+    expect((await until(c, pane.id, (session) => session.resume?.can === false)).resume).toEqual({ can: false, why: "conversation-gone" });
   });
 
   it("names a gone place and offers no resume, and refuses a resume with the sentence: a removed worktree folder, a deleted branch, and a conversation the account's folder no longer keeps (S6; Done when 4)", async () => {
@@ -255,7 +259,16 @@ describe("a Claude Code pane after its daemon", () => {
     rmSync(folderGone.worktree, { recursive: true, force: true });
     // The branch is gone while the worktree still names it, as a branch deleted by hand leaves it.
     git(at.made.repo, "update-ref", "-d", "refs/heads/taken-by-hand");
-    const second = await resuming(at, stayingShell().shell);
+    const asked: string[] = [];
+    const second = await resuming(at, stayingShell().shell, {
+      roleAdapter: fakeAdapter({
+        defaultLoginFolder: at.config,
+        running: (folder) => {
+          asked.push(folder);
+          return [];
+        },
+      }),
+    });
     const ready = second.c.messages.find((m): m is Extract<ServerMessage, { type: "ready" }> => m.type === "ready");
     const idOf = (workItemId: number): number => ready?.sessions.find((session) => session.workItemId === workItemId)?.id ?? -1;
     expect((await until(second.c, idOf(folderGone.workItemId), (session) => session.resume?.can === false)).resume).toEqual({ can: false, why: "folder-gone" });
@@ -268,22 +281,30 @@ describe("a Claude Code pane after its daemon", () => {
     second.c.send({ type: "resume", requestId: 9, id: idOf(conversationGone.workItemId) });
     expect(await answer(second.c, 9)).toEqual({ type: "error", requestId: 9, message: `"System default" no longer keeps the pane's conversation, so it cannot be resumed.` });
     expect(second.c.messages.filter((m) => m.type === "inbox").flatMap((m) => m.sessions).filter((session) => session.alive)).toEqual([]);
+    // A refused place is refused before the live listing is asked.
+    expect(asked).toEqual([]);
   });
 
   it("starts one process on a conversation: it refuses a resume of one a live pane of the daemon runs, or that the live listing names under a folder that keeps the same conversations, naming the pane or the process, and of two resumes of one pane sent at once starts one (S7)", async () => {
     const at = place();
     const staying = stayingShell();
-    let running: readonly RunningConversation[] = [];
+    let listing: (folder: string) => readonly RunningConversation[] = () => [];
     const asked: string[] = [];
     const { d, c } = await resuming(at, staying.shell, {
       roleAdapter: fakeAdapter({
         defaultLoginFolder: at.config,
         running: (folder) => {
           asked.push(folder);
-          return running;
+          return listing(folder);
         },
       }),
     });
+    // A folder handed over as a second account, whose projects link to the default login's, keeps the same conversations.
+    const handed = join(at.made.base, "Handed");
+    mkdirSync(handed);
+    symlinkSync(join(at.config, "projects"), join(handed, "projects"));
+    c.send({ type: "addAccount", requestId: 20, folder: handed });
+    await c.message("accounts", (m) => m.accounts.length === 2);
     const ended = await claudePane(c, at.made, 1);
     const live = await claudePane(c, at.made, 3);
     await staying.launches(ended.pane.id, 1);
@@ -294,11 +315,16 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "resume", requestId: 5, id: ended.pane.id });
     expect(await answer(c, 5)).toEqual({ type: "error", requestId: 5, message: `Pane ${String(live.pane.id)} runs the conversation already, so it is not resumed in a second.` });
     d.agentEvent(live.pane.id, "UserPromptSubmit", { session_id: LATER });
-    running = [{ conversation: CONVERSATION, pid: 4242 }];
+    listing = (folder) => (folder === at.config ? [{ conversation: CONVERSATION, pid: 4242 }] : []);
     c.send({ type: "resume", requestId: 6, id: ended.pane.id });
     expect(await answer(c, 6)).toEqual({ type: "error", requestId: 6, message: `Another process (4242) runs the pane's conversation under ${at.config}, so it is not resumed in a second. End that session first.` });
     expect(asked).toEqual([at.config]);
-    running = [];
+    // The listing of the other account's folder, which keeps the same conversations, is read too, and names the conversation there.
+    listing = (folder) => (folder === handed ? [{ conversation: CONVERSATION, pid: null }] : []);
+    c.send({ type: "resume", requestId: 9, id: ended.pane.id });
+    expect(await answer(c, 9)).toEqual({ type: "error", requestId: 9, message: `Another process runs the pane's conversation under ${handed}, so it is not resumed in a second. End that session first.` });
+    expect(asked).toEqual([at.config, at.config, handed]);
+    listing = () => [];
     c.send({ type: "resume", requestId: 7, id: ended.pane.id });
     c.send({ type: "resume", requestId: 8, id: ended.pane.id });
     expect(await answer(c, 7)).toEqual({ type: "done", requestId: 7 });
@@ -382,6 +408,17 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "removeRepository", requestId: 10, id: 1, workItems: [closed.workItemId, archived.workItemId], running: { panes: [closed.shell], headless: [] } });
     expect(await answer(c, 10)).toEqual({ type: "done", requestId: 10 });
     expect(recordsIn(at.runDir)).toEqual([]);
+  });
+
+  it("lists no pane from a record of a kind the daemon's pane kinds do not declare `resumes` for, and keeps the record in the file (S10, S15)", async () => {
+    const at = place();
+    const first = await resuming(at, stayingShell().shell);
+    const { pane } = await claudePane(first.c, at.made, 1);
+    first.d.agentEvent(pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    await first.d.close();
+    const second = await resuming(at, stayingShell().shell, { paneKinds: PANE_KINDS.map(({ resumes: _resumes, ...kind }) => kind) });
+    expect(second.c.messages.find((m): m is Extract<ServerMessage, { type: "ready" }> => m.type === "ready")?.sessions).toEqual([]);
+    expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ conversation: CONVERSATION })]);
   });
 
   it("refuses a change of a pane's account where its kind declares no resume, though it continues (Scope item 8)", async () => {
