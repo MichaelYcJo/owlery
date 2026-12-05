@@ -188,7 +188,7 @@ describe("archivalOf", () => {
     expect(removalOf(PROJECT, [setting], [], [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup in Fix the login bug", "Shell in Fix the login bug"]);
   });
 
-  it("names none where no session of the work item runs or waits, so its archive asks nothing first", () => {
+  it("names none where no session of the work item runs or waits, so its sessions give its archive no cause to ask first", () => {
     expect(archivalOf(LOGIN, [session(6, { alive: false }), session(8, { workItemId: 2 })], [headless(2, { state: "finished" })], KINDS)).toEqual({ sessions: { running: [], queued: [] }, running: { panes: [], headless: [] } });
   });
 });
