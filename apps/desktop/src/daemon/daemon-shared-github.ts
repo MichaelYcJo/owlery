@@ -77,7 +77,7 @@ export class SharedGitHubSubject {
       if (typeof words !== "string") throw new Error("a search is asked with its words, which may be none");
       const own = await this.publishedAt(folder);
       const given = await this.searches.answer(words, async () => searchShared(await this.cli(folder, "search GitHub"), words));
-      this.uses.send(socket, { type: "sharedFound", requestId: message.requestId, id: message.id, search: { words, ...listedFor(given.answer, own), at: given.at, kept: given.kept } });
+      this.uses.send(socket, { type: "sharedFound", requestId: message.requestId, id: message.id, search: { words, topic: MARK_TOPIC, ...listedFor(given.answer, own), at: given.at, kept: given.kept } });
     });
   }
 

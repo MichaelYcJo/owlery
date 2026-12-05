@@ -1,13 +1,18 @@
 // The dialog of a repository's shared workflows and inspector modules, apart
 // from the page that draws it (docs/iadd.md, *Where a workflow is stored, and
 // how one is shared*): what it says of the repository's copies, each with its
-// state against its source, of a source it lists by its address, of the
-// repository's own files with the address another person adopts them by,
+// state against its source, of the repositories GitHub's search finds by
+// their mark, of a source it lists by its address, with who uses each of its
+// files on GitHub and whether the repository's list of accepted inspectors
+// leaves out its module, of the repository's own files with the address
+// another person adopts them by and whether the repository carries the mark,
 // and of the commit an adoption or an update would make, with each line
 // that commit removes and adds. Like every module of this folder, it draws
 // nothing.
-import type { AdoptionFile, AdoptionPlan, Adoptions, CopyState, ListedCopy, OwnShared, SharedKind, SharedListed, SharedRead, SourceListing } from "../../shared/protocol-adoption";
+import type { AcceptedNote, AdoptionFile, AdoptionPlan, Adoptions, CopyState, FoundSource, GivenAt, ListedCopy, OwnShared, PublishMark, SharedKind, SharedListed, SharedRead, SharedSearch, SourceListing, SourceUsers } from "../../shared/protocol-adoption";
 import type { Repository } from "../../shared/protocol-repository";
+import { NOT_ANSWERED_SAYS, UNKNOWN_REQUEST_SAYS } from "./connection";
+import { counted } from "./words";
 
 /** What the daemon answered a request of the dialog with: the answer, or the sentence it refused the request with, which is also the window's own where a daemon of another build left the request unanswered. */
 export type Answered<T> = T | { error: string };
@@ -20,21 +25,43 @@ export interface Offer {
   name: string;
 }
 
-/** What the dialog holds: the daemon's answer about the repository, the address the field holds, the listing and the address it was asked for, whether a listing is asked and unanswered, and the plan the person asked to read with what they pressed, or null while the dialog lists. */
+/** Where the person stands with the mark: reading what its setting does, which they confirm or cancel, the setting sent and unanswered, or the setting refused with the daemon's sentence. Null where they pressed nothing. */
+export type Marking = "confirm" | "setting" | { error: string } | null;
+
+/** What the dialog holds: the daemon's answer about the repository, the address the field holds, the listing and the address it was asked for, whether a listing is asked and unanswered, and the plan the person asked to read with what they pressed, or null while the dialog lists; the words the search field holds, GitHub's answer to the search last pressed and whether it is asked and unanswered; GitHub's count of who uses the listed source and whether it is asked and unanswered, which a listing at no GitHub address does not ask; the daemon's answer about the repository's mark, null until it answers; and where the person stands with the mark. */
 export interface AdoptionsState {
   adoptions: Answered<Adoptions> | null;
   address: string;
   listing: Answered<SourceListing> | null;
   listingAsked: boolean;
   plan: { offer: Offer; answer: Answered<AdoptionPlan> | null } | null;
+  words: string;
+  search: Answered<SharedSearch> | null;
+  searchAsked: boolean;
+  users: Answered<SourceUsers> | null;
+  usersAsked: boolean;
+  mark: Answered<{ mark: PublishMark | null }> | null;
+  marking: Marking;
 }
 
-/** One workflow or module the dialog names: its title, what the loaders read of it or where it came from, a sentence of its state or of why it offers nothing, and what a press of its button would plan. */
+/** What an entry's button does: plan an adoption or an update, or, under a result of the search, list the source at its address. */
+export type EntryOffer = (Offer & { label: string }) | { label: string; offer: "list"; address: string };
+
+/** One workflow or module the dialog names, or a repository the search found: its title, what the loaders read of it, where it came from, who uses it and the note of the list of accepted inspectors, the sentence of a count that failed where one did, a sentence of its state or of why it offers nothing, and what a press of its button would do. */
 export interface SharedEntry {
   title: string;
   lines: string[];
+  failed?: string;
   says: string;
-  offer: (Offer & { label: string }) | null;
+  offer: EntryOffer | null;
+}
+
+/** What the dialog says of the repository's mark: whether it carries it, the refusal of its read or its setting, the button that offers it, and what its setting does with the buttons that confirm and cancel it, while the person reads that. */
+export interface MarkWords {
+  says: string;
+  refused: string;
+  offer: string | null;
+  confirm: { says: string; submit: { label: string; enabled: boolean }; cancel: string } | null;
 }
 
 /** A line of a file the plan writes, with its mark: `-` for a line the commit removes, `+` for one it adds, and a space for one it keeps. */
@@ -58,8 +85,9 @@ export interface AdoptionsWords {
   head: string;
   scope: string;
   copies: { head: string; says: string; entries: SharedEntry[] };
+  search: { label: string; placeholder: string; button: { label: string; enabled: boolean }; says: string; refused: string; entries: SharedEntry[] };
   source: { label: string; placeholder: string; list: { label: string; enabled: boolean }; read: string; refused: string; entries: SharedEntry[] };
-  own: { head: string; address: string; says: string; entries: SharedEntry[] };
+  own: { head: string; address: string; mark: MarkWords; says: string; entries: SharedEntry[] };
   plan: PlanWords | null;
   back: string;
   close: string;
@@ -120,15 +148,107 @@ function copyEntry(copy: ListedCopy): SharedEntry {
   };
 }
 
-/** A workflow or module of the source as the dialog lists it: what the loaders read of it, the module it takes with it where it offers an adoption or update, why it offers nothing, and its adoption or update. */
-function listedEntry(listed: SharedListed, address: string): SharedEntry {
+/** A time GitHub gave an answer at, in milliseconds, as the machine's clock says it, `HH:MM:SS`: the window and the daemon run on the person's machine, in its time zone. */
+export function clockAt(at: number): string {
+  const time = new Date(at);
+  return [time.getHours(), time.getMinutes(), time.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+/** The sentence after an answer the daemon kept: when GitHub gave it, in the words `gave` opens with, and that Owlery shows `shown` again for a minute without asking GitHub. Nothing for an answer GitHub gave to this request. */
+function keptSays(given: GivenAt, gave: string, shown: string): string {
+  return given.kept ? ` ${gave} ${clockAt(given.at)}, and Owlery shows ${shown} again for a minute without asking GitHub.` : "";
+}
+
+/** Whether a refusal says the daemon is of another build, which knows none of the dialog's calls of GitHub: it refused the request as one it does not know, or the window's wait ended it. */
+function fromOlderBuild(answer: Answered<unknown> | null): answer is { error: string } {
+  return answer !== null && typeof answer === "object" && "error" in answer && (answer.error === UNKNOWN_REQUEST_SAYS || answer.error === NOT_ANSWERED_SAYS);
+}
+
+/**
+ * What an entry of a GitHub source's listing says of who uses its file: the
+ * count of the copies GitHub's search of code finds, that number or more
+ * where the hits filled the count's bound, on the default branches the
+ * person can read, and each repository that holds one; or the sentence of a
+ * count that failed. Nothing while the count is asked, and for a listing
+ * that asks none.
+ */
+export function usersLines(file: string, users: Answered<SourceUsers> | null): { lines: string[]; failed: string | null } {
+  if (users === null) return { lines: [], failed: null };
+  if ("error" in users) return { lines: [], failed: users.error };
+  const repositories = users.users.find((each) => each.file === file)?.repositories ?? [];
+  const many = users.cut ? `${String(repositories.length)} or more copies` : repositories.length === 0 ? "No copy" : counted(repositories.length, "copy", "copies");
+  const count = `${many} on GitHub ${!users.cut && repositories.length <= 1 ? "names" : "name"} this source, as GitHub's search of code finds them on the default branches you can read.`;
+  return { lines: repositories.length === 0 ? [count] : [count, `In ${repositories.map((repository) => `\`${repository}\``).join(", ")}.`], failed: null };
+}
+
+/** What an entry says where the repository's list of accepted inspectors, as its checkout's commit holds it, leaves out the module the entry brings, or does not read. Null where the daemon sends no note. */
+export function acceptedSays(note: AcceptedNote | null | undefined): string | null {
+  if (note == null) return null;
+  if (note.is === "unread") return `This repository's list of accepted inspectors does not read: ${note.says}.`;
+  return `This repository's \`Accepted inspectors\` leaves out the inspector module \`${note.module}\`, so a work item whose workflow names it is refused until the list names it too.`;
+}
+
+/** A workflow or module of the source as the dialog lists it: what the loaders read of it, the module it takes with it where it offers an adoption or update, who uses it on GitHub, the note of the list of accepted inspectors, why it offers nothing, and its adoption or update. */
+function listedEntry(listed: SharedListed, address: string, users: Answered<SourceUsers> | null): SharedEntry {
   const module = listed.module === null || listed.offer === null ? [] : [`Adopted with its inspector module \`${listed.module}\`, from the same commit.`];
+  const used = usersLines(listed.file, users);
+  const note = acceptedSays(listed.accepted);
   return {
     title: titleOf(listed.kind, listed.name),
-    lines: [...(listed.read === null ? [] : readLines(listed.read)), ...module],
+    lines: [...(listed.read === null ? [] : readLines(listed.read)), ...module, ...used.lines, ...(note === null ? [] : [note])],
+    ...(used.failed === null ? {} : { failed: used.failed }),
     says: listed.refused ?? "",
     offer: listed.offer === null ? null : { label: listed.offer === "adopt" ? "Adopt…" : "Update…", offer: listed.offer, address, kind: listed.kind, name: listed.name },
   };
+}
+
+/** A repository the search found, as the dialog lists it: its `<owner>/<repo>`, its description, its stars, the date of its last push and whether it is archived, and its "List", which lists it at its address. */
+function foundEntry(found: FoundSource): SharedEntry {
+  const pushed = found.pushedAt === "" ? "" : ` Last pushed ${found.pushedAt.slice(0, 10)}.`;
+  return {
+    title: `\`${found.repository}\``,
+    lines: [...(found.description === null ? [] : [found.description]), `${counted(found.stars, "star", "stars")}.${pushed}${found.archived ? " Archived on GitHub." : ""}`],
+    says: "",
+    offer: { label: "List", offer: "list", address: found.address },
+  };
+}
+
+/** What the search part says: its field and button, which a daemon of another build turns off with its sentence, that it searches until the daemon answers, and GitHub's answer with each repository, or the refusal. */
+function searchWords(state: AdoptionsState, older: string | null): AdoptionsWords["search"] {
+  const { search } = state;
+  const part = { label: "Find on GitHub", placeholder: "Words to match, or none for every repository that publishes", button: { label: "Search GitHub", enabled: older === null }, says: "", refused: "", entries: [] };
+  if (older !== null) return { ...part, refused: older };
+  if (search === null) return state.searchAsked ? { ...part, says: "Searching GitHub…" } : part;
+  if ("error" in search) return { ...part, refused: search.error };
+  const words = search.words.trim();
+  const kept = keptSays(search, "GitHub gave this answer at", "it");
+  if (search.found.length === 0) return { ...part, says: `GitHub's search finds no repository that carries the topic \`${search.topic}\`${words === "" ? "" : ` and matches "${words}"`}. A repository is found by carrying that topic, which "Mark for search…" sets on a repository of your own.${kept}` };
+  const more = search.cut ? ` GitHub holds more, and Owlery lists the first ${String(search.found.length)}: add words to narrow the search.` : "";
+  const one = search.found.length === 1;
+  return { ...part, says: `GitHub's search finds ${counted(search.found.length, "repository", "repositories")} that ${one ? "carries" : "carry"} the topic \`${search.topic}\`${words === "" ? "" : ` and ${one ? "matches" : "match"} "${words}"`}, the last pushed first.${more}${kept}`, entries: search.found.map(foundEntry) };
+}
+
+/**
+ * What the part "This repository's own" says of the mark: nothing until the
+ * daemon answers and where the repository offers none; that GitHub's search
+ * finds it where it carries the mark; and otherwise that it does not, with
+ * "Mark for search…", whose press shows what the setting does and sets
+ * nothing until the person presses "Add the topic". A refused read, or a
+ * refused setting beside the mark as last read, says the daemon's sentence.
+ */
+export function markWords(mark: Answered<{ mark: PublishMark | null }> | null, marking: Marking): MarkWords {
+  const none: MarkWords = { says: "", refused: "", offer: null, confirm: null };
+  if (mark === null) return none;
+  if ("error" in mark) return { ...none, refused: mark.error };
+  const shown = mark.mark;
+  if (shown === null) return none;
+  if (shown.marked) return { ...none, says: `GitHub's search finds this repository: \`${shown.repository}\` carries the topic \`${shown.topic}\`.` };
+  const says = `\`${shown.repository}\` does not carry the topic \`${shown.topic}\`, so GitHub's search does not find it.`;
+  if (marking === "confirm" || marking === "setting") {
+    const confirm = `Owlery adds the topic \`${shown.topic}\` to \`${shown.repository}\` on GitHub, with your gh. Each person who can read \`${shown.repository}\` then finds it when they press "Search GitHub". Nothing is set until you press "Add the topic".`;
+    return { says, refused: "", offer: null, confirm: { says: confirm, submit: { label: "Add the topic", enabled: marking === "confirm" }, cancel: "Cancel" } };
+  }
+  return { says, refused: marking === null ? "" : marking.error, offer: "Mark for search…", confirm: null };
 }
 
 /** A workflow or module of the repository's own as the dialog lists it: what the loaders read of it, or their refusal. */
@@ -221,6 +341,13 @@ export function planWords(offer: Offer, answer: Answered<AdoptionPlan> | null): 
   return { head, source, commit, blocked, files: answer.files.map(fileWords), submit: { ...off, enabled: answer.blocked === null && answer.branch !== null && !nothing } };
 }
 
+/** What the sentence of a listing adds of who uses the source: that it is counted on GitHub alone, for a source at another address; that Owlery counts its copies, while the count is asked; and when GitHub gave a count the daemon kept. */
+function countSays(listed: SourceListing, asked: boolean, users: Answered<SourceUsers> | null): string {
+  if (listed.owner === null) return " Who uses a source is counted on GitHub alone.";
+  if (users === null) return asked ? " Counting the copies of its files on GitHub…" : "";
+  return "error" in users ? "" : keptSays(users, "GitHub counted these copies at", "that count");
+}
+
 /**
  * What the dialog of a repository's shared workflows says. It lists the
  * repository's copies, each with where it came from and its state against
@@ -240,6 +367,9 @@ export function planWords(offer: Offer, answer: Answered<AdoptionPlan> | null): 
  */
 export function adoptionsDialog(repository: Pick<Repository, "name">, state: AdoptionsState): AdoptionsWords {
   const { adoptions, listing } = state;
+  // A daemon of another build refuses every call of GitHub alike: its sentence stands in the search part, and no count and no mark is shown.
+  const older = [state.mark, state.search, state.users].find(fromOlderBuild)?.error ?? null;
+  const users = older === null ? state.users : null;
   const answered = adoptions !== null && !("error" in adoptions) ? adoptions : null;
   const copies = answered?.copies ?? [];
   const own = answered?.own ?? [];
@@ -250,20 +380,21 @@ export function adoptionsDialog(repository: Pick<Repository, "name">, state: Ado
       ? "Reading the source…"
       : listed === null
         ? ""
-        : `Read \`${listed.address}\` at \`${listed.commit}\`.${listed.owner === null ? "" : ` Its owner on GitHub is \`${listed.owner}\`.`}${listed.listed.length === 0 ? " It holds no workflow in `agentory/workflows/` and no inspector module in `agentory/inspectors/`." : ""}`;
+        : `Read \`${listed.address}\` at \`${listed.commit}\`.${listed.owner === null ? "" : ` Its owner on GitHub is \`${listed.owner}\`.`}${listed.listed.length === 0 ? " It holds no workflow in `agentory/workflows/` and no inspector module in `agentory/inspectors/`." : countSays(listed, state.usersAsked, users)}`;
   return {
     head: `Shared workflows: ${repository.name}`,
     scope: "A shared workflow or inspector module is files in another repository. Owlery reads a source with your git at the commit its HEAD names, and writes nothing here until you read the commit and confirm it.",
     copies: { head: "Copies in this repository", says: copiesSays, entries: copies.map(copyEntry) },
+    search: searchWords(state, older),
     source: {
       label: "Source address",
       placeholder: "owner/repo, https://… or file://…",
       list: { label: "List", enabled: state.address.trim() !== "" && !(state.listingAsked && listing === null) },
       read,
       refused: listing !== null && "error" in listing ? listing.error : "",
-      entries: listed === null ? [] : listed.listed.map((entry) => listedEntry(entry, listed.address)),
+      entries: listed === null ? [] : listed.listed.map((entry) => listedEntry(entry, listed.address, users)),
     },
-    own: { head: "This repository's own", address: answered === null ? "" : publishedSays(answered.address), says: answered !== null && own.length === 0 ? "This repository holds no workflow or inspector module of its own." : "", entries: own.map(ownEntry) },
+    own: { head: "This repository's own", address: answered === null ? "" : publishedSays(answered.address), mark: older === null ? markWords(state.mark, state.marking) : markWords(null, null), says: answered !== null && own.length === 0 ? "This repository holds no workflow or inspector module of its own." : "", entries: own.map(ownEntry) },
     plan: state.plan === null ? null : planWords(state.plan.offer, state.plan.answer),
     back: "Back",
     close: "Close",

@@ -55,7 +55,7 @@ describe("the dialog's calls of GitHub", () => {
     const asked = clock.now;
     c.send({ type: "searchShared", requestId: 2, id: 1, words: "review" });
     const { search } = await c.message("sharedFound", (m) => m.requestId === 2);
-    expect(search).toEqual({ words: "review", found: [{ repository: "someone/flows", address: "https://github.com/someone/flows", description: null, stars: 1, pushedAt: "2026-12-04T10:00:00Z", archived: false }], cut: false, at: asked, kept: false });
+    expect(search).toEqual({ words: "review", topic: MARK_TOPIC, found: [{ repository: "someone/flows", address: "https://github.com/someone/flows", description: null, stars: 1, pushedAt: "2026-12-04T10:00:00Z", archived: false }], cut: false, at: asked, kept: false });
     clock.now += KEPT_MS - 1;
     c.send({ type: "searchShared", requestId: 3, id: 1, words: "review" });
     expect((await c.message("sharedFound", (m) => m.requestId === 3)).search).toEqual({ ...search, kept: true });

@@ -678,6 +678,9 @@
       #adoptions-dialog .shared .detail { display: block; font-size: var(--size-second); color: var(--ink-muted); }
       #adoptions-dialog .shared .why { font-size: var(--size-second); color: var(--ink); }
       #adoptions-dialog .shared .offer { margin-top: var(--space-2); }
+      #adoptions-dialog .shared .failed { font-size: var(--size-second); color: var(--state-failed); }
+      #adoptions-mark-offer { margin-bottom: var(--space-4); }
+      #adoptions-mark-confirm .row { margin: 0 0 var(--space-4); }
       #adoptions-plan h3 { margin-bottom: var(--space-3); }
       #adoptions-plan-files pre { max-height: 220px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); box-shadow: var(--card-edge); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
       #adoptions-plan-files .added { color: var(--added); }
@@ -1385,6 +1388,13 @@
               <p id="adoptions-copies-says" class="says" hidden></p>
               <ul id="adoptions-copies-list" class="shared"></ul>
             </section>
+            <label id="adoptions-words-label">
+              <span id="adoptions-words-name"></span>
+              <span class="row"><input id="adoptions-words" spellcheck="false" autocomplete="off" /><button type="button" id="adoptions-search" class="quiet">Search GitHub</button></span>
+            </label>
+            <p id="adoptions-search-says" class="says" aria-live="polite" hidden></p>
+            <p id="adoptions-search-refused" class="refusal" role="alert" hidden></p>
+            <ul id="adoptions-found" class="shared"></ul>
             <label id="adoptions-address-label">
               <span id="adoptions-address-name"></span>
               <span class="row"><input id="adoptions-address" spellcheck="false" autocomplete="off" /><button type="submit" id="adoptions-list" class="quiet">List</button></span>
@@ -1395,6 +1405,13 @@
             <section>
               <h3 id="adoptions-own-head" class="caption"></h3>
               <p id="adoptions-own-address" class="says" hidden></p>
+              <p id="adoptions-mark-says" class="says" hidden></p>
+              <p id="adoptions-mark-refused" class="refusal" role="alert" hidden></p>
+              <button type="button" id="adoptions-mark-offer" class="quiet" hidden>Mark for search…</button>
+              <div id="adoptions-mark-confirm" hidden>
+                <p id="adoptions-mark-confirm-says" class="says"></p>
+                <span class="row"><button type="button" id="adoptions-mark-cancel" class="quiet">Cancel</button><button type="button" id="adoptions-mark-submit" class="quiet">Add the topic</button></span>
+              </div>
               <p id="adoptions-own-says" class="says" hidden></p>
               <ul id="adoptions-own-list" class="shared"></ul>
             </section>

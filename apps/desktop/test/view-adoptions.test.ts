@@ -6,16 +6,16 @@
 // own files under the address another person adopts them by, and the plan
 // of an adoption or an update with each line it removes and adds.
 import { describe, expect, it } from "vitest";
-import { adoptionsDialog, type AdoptionsState, copyStateSays, LINE_PAIRS, lineChanges, planWords, publishedSays, readLines } from "../src/renderer/view/adoptions";
+import { acceptedSays, adoptionsDialog, type AdoptionsState, clockAt, copyStateSays, LINE_PAIRS, lineChanges, markWords, planWords, publishedSays, readLines, usersLines } from "../src/renderer/view/adoptions";
 import { NOT_ANSWERED_SAYS, UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
-import type { AdoptionPlan, Adoptions, ListedCopy, SharedListed, SharedRead, SourceListing } from "../src/shared/protocol-adoption";
+import type { AdoptionPlan, Adoptions, FoundSource, ListedCopy, PublishMark, SharedListed, SharedRead, SharedSearch, SourceListing, SourceUsers } from "../src/shared/protocol-adoption";
 
 const C1 = "1".repeat(40);
 const C2 = "2".repeat(40);
 const ADDRESS = "https://github.com/octo-team/flows";
 const WORKFLOW_READ: SharedRead = { kind: "workflow", skeleton: "rounds-then-inspection", inspector: "pair", stages: [{ stage: "round", role: "proofer", agent: "owlery:proofer", model: "sonnet", documents: ["skills/code-review/SKILL.md", "./guide.md"] }, { stage: "build", role: "crafter", agent: "./agents/crafter.md", model: null, documents: [] }] };
 const MODULE_READ: SharedRead = { kind: "inspector", checks: ["broad gate", "lint"], stage: { model: "opus", documents: ["./guide.md"] }, record: "./record.md" };
-const STATE: AdoptionsState = { adoptions: null, address: "", listing: null, listingAsked: false, plan: null };
+const STATE: AdoptionsState = { adoptions: null, address: "", listing: null, listingAsked: false, plan: null, words: "", search: null, searchAsked: false, users: null, usersAsked: false, mark: null, marking: null };
 const ADOPTIONS: Adoptions = { address: ADDRESS, own: [], copies: [] };
 const copy = (state: ListedCopy["state"]): ListedCopy => ({ kind: "inspector", name: "pair", file: "agentory/inspectors/pair.json", source: { repository: ADDRESS, commit: C1 }, state });
 const PLAN: AdoptionPlan = { kind: "workflow", name: "careful", source: { repository: ADDRESS, commit: C2 }, branch: "main", subject: "chore: update the workflow `careful` from `https://github.com/octo-team/flows`", files: [], blocked: null, stamp: "s" };
@@ -91,6 +91,7 @@ describe("the dialog of a repository's shared workflows", () => {
     expect(words.own).toEqual({
       head: "This repository's own",
       address: publishedSays(null),
+      mark: { says: "", refused: "", offer: null, confirm: null },
       says: "",
       entries: [
         { title: "Workflow `mine`", lines: readLines(WORKFLOW_READ), says: "", offer: null },
@@ -201,5 +202,117 @@ describe("lineChanges", () => {
     expect(changes[0]).toEqual({ mark: " ", text: "head" });
     expect(changes.at(-1)).toEqual({ mark: " ", text: "tail" });
     expect(changes.slice(1, -1)).toEqual([...was.map((text) => ({ mark: "-", text })), ...is.map((text) => ({ mark: "+", text }))]);
+  });
+});
+
+describe("the dialog's search of GitHub, its count of who uses a source, its note and its mark", () => {
+  // A time of the machine's clock, so the clock the dialog says is the same in every time zone.
+  const AT = new Date(2026, 11, 5, 14, 2, 11).getTime();
+  const FOUND: FoundSource[] = [
+    { repository: "octo-team/flows", address: ADDRESS, description: "Review workflows for small teams", stars: 12, pushedAt: "2026-12-01T09:00:00Z", archived: false },
+    { repository: "old/kit", address: "https://github.com/old/kit", description: null, stars: 1, pushedAt: "2025-03-02T10:00:00Z", archived: true },
+  ];
+  const SEARCH: SharedSearch = { words: "review", topic: "owlery-workflow", found: FOUND, cut: false, at: AT, kept: false };
+  const LISTED: SharedListed[] = [
+    { kind: "workflow", name: "careful", file: "agentory/workflows/careful.json", read: WORKFLOW_READ, refused: null, offer: "adopt", module: "pair", accepted: { is: "left-out", module: "pair" } },
+    { kind: "inspector", name: "pair", file: "agentory/inspectors/pair.json", read: MODULE_READ, refused: null, offer: "adopt", module: null, accepted: null },
+  ];
+  const LISTING: SourceListing = { address: ADDRESS, owner: "octo-team", commit: C2, listed: LISTED };
+  const USERS: SourceUsers = { address: ADDRESS, users: [{ file: "agentory/workflows/careful.json", repositories: ["ada/app", "bo/site"] }], cut: false, at: AT, kept: false };
+  const MARK: PublishMark = { repository: "octo-team/project", topic: "owlery-workflow", marked: false };
+
+  it("says a time GitHub gave an answer at as the machine's clock", () => {
+    expect(clockAt(AT)).toBe("14:02:11");
+    expect(clockAt(new Date(2026, 0, 2, 3, 4, 5).getTime())).toBe("03:04:05");
+  });
+
+  it("offers Search GitHub with words or none, says it searches until the daemon answers, and lists each repository GitHub gives with its description, stars, last push and whether it is archived, each with List at its address (rows 1 and 11)", () => {
+    const before = adoptionsDialog({ name: "p" }, STATE).search;
+    expect(before).toEqual({ label: "Find on GitHub", placeholder: "Words to match, or none for every repository that publishes", button: { label: "Search GitHub", enabled: true }, says: "", refused: "", entries: [] });
+    expect(adoptionsDialog({ name: "p" }, { ...STATE, words: "review", searchAsked: true }).search.says).toBe("Searching GitHub…");
+    const found = adoptionsDialog({ name: "p" }, { ...STATE, words: "review", search: SEARCH, searchAsked: true }).search;
+    expect(found.says).toBe('GitHub\'s search finds 2 repositories that carry the topic `owlery-workflow` and match "review", the last pushed first.');
+    expect(found.refused).toBe("");
+    expect(found.entries).toEqual([
+      { title: "`octo-team/flows`", lines: ["Review workflows for small teams", "12 stars. Last pushed 2026-12-01."], says: "", offer: { label: "List", offer: "list", address: ADDRESS } },
+      { title: "`old/kit`", lines: ["1 star. Last pushed 2025-03-02. Archived on GitHub."], says: "", offer: { label: "List", offer: "list", address: "https://github.com/old/kit" } },
+    ]);
+    // A search with no words names none, and one cut at the bound says GitHub holds more.
+    expect(adoptionsDialog({ name: "p" }, { ...STATE, search: { ...SEARCH, found: FOUND.slice(0, 1) } }).search.says).toBe('GitHub\'s search finds 1 repository that carries the topic `owlery-workflow` and matches "review", the last pushed first.');
+    expect(adoptionsDialog({ name: "p" }, { ...STATE, search: { ...SEARCH, words: "  ", cut: true } }).search.says).toBe("GitHub's search finds 2 repositories that carry the topic `owlery-workflow`, the last pushed first. GitHub holds more, and Owlery lists the first 2: add words to narrow the search.");
+  });
+
+  it("says where GitHub gives none that a repository is found by carrying the topic, and says the time of an answer the daemon kept (rows 1 and 12)", () => {
+    expect(adoptionsDialog({ name: "p" }, { ...STATE, search: { ...SEARCH, found: [] } }).search.says).toBe('GitHub\'s search finds no repository that carries the topic `owlery-workflow` and matches "review". A repository is found by carrying that topic, which "Mark for search…" sets on a repository of your own.');
+    expect(adoptionsDialog({ name: "p" }, { ...STATE, search: { ...SEARCH, kept: true } }).search.says).toBe('GitHub\'s search finds 2 repositories that carry the topic `owlery-workflow` and match "review", the last pushed first. GitHub gave this answer at 14:02:11, and Owlery shows it again for a minute without asking GitHub.');
+  });
+
+  it("shows a refused search as the daemon's sentence, and keeps Search GitHub on, so a press asks again (rows 2, 3 and 9)", () => {
+    const refused = adoptionsDialog({ name: "p" }, { ...STATE, search: { error: "gh is not logged in to GitHub, so Owlery cannot search GitHub: run `gh auth login` in a terminal, then search again" } }).search;
+    expect([refused.refused, refused.says, refused.entries, refused.button.enabled]).toEqual(["gh is not logged in to GitHub, so Owlery cannot search GitHub: run `gh auth login` in a terminal, then search again", "", [], true]);
+  });
+
+  it("names under each entry of a GitHub source the count of its copies and each repository that holds one, says the count is of default branches the person can read, says a bound filled as that number or more, and says a failed count under each entry (rows 5 and 11)", () => {
+    expect(usersLines("agentory/workflows/careful.json", USERS)).toEqual({ lines: ["2 copies on GitHub name this source, as GitHub's search of code finds them on the default branches you can read.", "In `ada/app`, `bo/site`."], failed: null });
+    expect(usersLines("agentory/workflows/careful.json", { ...USERS, users: [{ file: "agentory/workflows/careful.json", repositories: ["ada/app"] }] }).lines).toEqual(["1 copy on GitHub names this source, as GitHub's search of code finds them on the default branches you can read.", "In `ada/app`."]);
+    expect(usersLines("agentory/inspectors/pair.json", USERS)).toEqual({ lines: ["No copy on GitHub names this source, as GitHub's search of code finds them on the default branches you can read."], failed: null });
+    expect(usersLines("agentory/workflows/careful.json", { ...USERS, cut: true }).lines[0]).toBe("2 or more copies on GitHub name this source, as GitHub's search of code finds them on the default branches you can read.");
+    expect(usersLines("agentory/workflows/careful.json", { error: "GitHub allows 10 searches of code a minute, and they are spent until 14:03:07: list the source again after that" })).toEqual({ lines: [], failed: "GitHub allows 10 searches of code a minute, and they are spent until 14:03:07: list the source again after that" });
+    expect(usersLines("agentory/workflows/careful.json", null)).toEqual({ lines: [], failed: null });
+  });
+
+  it("says of an entry whose module the repository's list of accepted inspectors leaves out that a work item is refused until the list names it, and of a list that does not read its sentence (row 6)", () => {
+    expect(acceptedSays({ is: "left-out", module: "owl-chain" })).toBe("This repository's `Accepted inspectors` leaves out the inspector module `owl-chain`, so a work item whose workflow names it is refused until the list names it too.");
+    expect(acceptedSays({ is: "unread", says: "`agentory/config.json` does not parse as JSON, so `Accepted inspectors` cannot be read" })).toBe("This repository's list of accepted inspectors does not read: `agentory/config.json` does not parse as JSON, so `Accepted inspectors` cannot be read.");
+    expect([acceptedSays(null), acceptedSays(undefined)]).toEqual([null, null]);
+  });
+
+  it("lists a GitHub source's entries with their count and note, says while it counts and the time of a kept count, and offers each adoption as before (rows 5, 6 and 12)", () => {
+    const counting = adoptionsDialog({ name: "p" }, { ...STATE, listing: LISTING, listingAsked: true, usersAsked: true });
+    expect(counting.source.read).toBe(`Read \`${ADDRESS}\` at \`${C2}\`. Its owner on GitHub is \`octo-team\`. Counting the copies of its files on GitHub…`);
+    const words = adoptionsDialog({ name: "p" }, { ...STATE, listing: LISTING, listingAsked: true, users: USERS });
+    expect(words.source.read).toBe(`Read \`${ADDRESS}\` at \`${C2}\`. Its owner on GitHub is \`octo-team\`.`);
+    expect(words.source.entries).toEqual([
+      {
+        title: "Workflow `careful`",
+        lines: [...readLines(WORKFLOW_READ), "Adopted with its inspector module `pair`, from the same commit.", ...usersLines("agentory/workflows/careful.json", USERS).lines, acceptedSays({ is: "left-out", module: "pair" })],
+        says: "",
+        offer: { label: "Adopt…", offer: "adopt", address: ADDRESS, kind: "workflow", name: "careful" },
+      },
+      { title: "Inspector module `pair`", lines: [...readLines(MODULE_READ), ...usersLines("agentory/inspectors/pair.json", USERS).lines], says: "", offer: { label: "Adopt…", offer: "adopt", address: ADDRESS, kind: "inspector", name: "pair" } },
+    ]);
+    expect(adoptionsDialog({ name: "p" }, { ...STATE, listing: LISTING, listingAsked: true, users: { ...USERS, kept: true } }).source.read).toBe(`Read \`${ADDRESS}\` at \`${C2}\`. Its owner on GitHub is \`octo-team\`. GitHub counted these copies at 14:02:11, and Owlery shows that count again for a minute without asking GitHub.`);
+    const failed = adoptionsDialog({ name: "p" }, { ...STATE, listing: LISTING, listingAsked: true, users: { error: "gh failed" } }).source.entries;
+    expect(failed.map((entry) => [entry.failed, entry.offer?.label])).toEqual([["gh failed", "Adopt…"], ["gh failed", "Adopt…"]]);
+  });
+
+  it("says of a source at another address that who uses it is counted on GitHub alone, and lists no count (rows 4 and 5)", () => {
+    const words = adoptionsDialog({ name: "p" }, { ...STATE, listing: { ...LISTING, address: "file:///srv/flows", owner: null }, listingAsked: true });
+    expect(words.source.read).toBe(`Read \`file:///srv/flows\` at \`${C2}\`. Who uses a source is counted on GitHub alone.`);
+    expect(words.source.entries[1]?.lines).toEqual(readLines(MODULE_READ));
+  });
+
+  it("says whether the repository carries the mark, offers Mark for search… where it does not, shows what the press sets and sets nothing until the person confirms, and says a refused read or setting (row 7)", () => {
+    expect(markWords(null, null)).toEqual({ says: "", refused: "", offer: null, confirm: null });
+    expect(markWords({ mark: null }, null)).toEqual({ says: "", refused: "", offer: null, confirm: null });
+    expect(markWords({ mark: { ...MARK, marked: true } }, null)).toEqual({ says: "GitHub's search finds this repository: `octo-team/project` carries the topic `owlery-workflow`.", refused: "", offer: null, confirm: null });
+    const unmarked = "`octo-team/project` does not carry the topic `owlery-workflow`, so GitHub's search does not find it.";
+    expect(markWords({ mark: MARK }, null)).toEqual({ says: unmarked, refused: "", offer: "Mark for search…", confirm: null });
+    const confirm = { says: 'Owlery adds the topic `owlery-workflow` to `octo-team/project` on GitHub, with your gh. Each person who can read `octo-team/project` then finds it when they press "Search GitHub". Nothing is set until you press "Add the topic".', submit: { label: "Add the topic", enabled: true }, cancel: "Cancel" };
+    expect(markWords({ mark: MARK }, "confirm")).toEqual({ says: unmarked, refused: "", offer: null, confirm });
+    expect(markWords({ mark: MARK }, "setting")).toEqual({ says: unmarked, refused: "", offer: null, confirm: { ...confirm, submit: { label: "Add the topic", enabled: false } } });
+    expect(markWords({ mark: MARK }, { error: "gh repo edit exited with 1: HTTP 403" })).toEqual({ says: unmarked, refused: "gh repo edit exited with 1: HTTP 403", offer: "Mark for search…", confirm: null });
+    expect(markWords({ error: "no gh stands on the PATH of the login shell" }, null)).toEqual({ says: "", refused: "no gh stands on the PATH of the login shell", offer: null, confirm: null });
+    expect(adoptionsDialog({ name: "p" }, { ...STATE, mark: { mark: MARK } }).own.mark).toEqual(markWords({ mark: MARK }, null));
+  });
+
+  it("says, where the daemon is of another build and refuses or leaves unanswered a call of GitHub, that sentence in the search part, turns Search GitHub off, and shows no count and no mark, while the listing stands (row 10)", () => {
+    for (const older of [UNKNOWN_REQUEST_SAYS, NOT_ANSWERED_SAYS]) {
+      const words = adoptionsDialog({ name: "p" }, { ...STATE, mark: { error: older }, listing: LISTING, listingAsked: true, users: { error: older } });
+      expect([words.search.refused, words.search.button.enabled]).toEqual([older, false]);
+      expect(words.own.mark).toEqual({ says: "", refused: "", offer: null, confirm: null });
+      expect(words.source.read).toBe(`Read \`${ADDRESS}\` at \`${C2}\`. Its owner on GitHub is \`octo-team\`.`);
+      expect(words.source.entries.map((entry) => [entry.lines.some((line) => line.includes("copies on GitHub") || line.includes("copy on GitHub")), entry.failed ?? null, entry.offer?.label])).toEqual([[false, null, "Adopt…"], [false, null, "Adopt…"]]);
+    }
   });
 });

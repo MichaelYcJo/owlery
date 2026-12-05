@@ -64,6 +64,8 @@ export interface GivenAt {
 /** What a search of GitHub for repositories that carry the mark gives, in GitHub's order of the last push, newest first: at most a bound of them, with whether GitHub holds more. */
 export interface SharedSearch extends GivenAt {
   words: string;
+  /** The GitHub topic the search found them by, which the dialog names where GitHub gives none. */
+  topic: string;
   found: FoundSource[];
   cut: boolean;
 }
