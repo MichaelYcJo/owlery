@@ -2,11 +2,13 @@ import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs
 import { createServer, type Server, type Socket } from "node:net";
 import { basename, dirname, join } from "node:path";
 import type { PaneKind } from "../shared/protocol-sessions";
+import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
 import { MEMORY_DIR_VARIABLE, memoryFolderOf } from "./adapters/claude-memory";
 import type { PaneCommand, PaneStart } from "./daemon-panes";
 import { issueRecordSays } from "./issue-record";
 import { loginShell } from "./pty";
+import { portsEnv, withoutPorts } from "./worktree-ports";
 
 /**
  * The Claude Code hook events Owlery listens to: the inbox reads session state
@@ -165,13 +167,15 @@ export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, 
  * daemon's, set by the app that starts it, and stays. So does
  * `CONFIG_DIR_VARIABLE`, which a shell's command sets where the pane's
  * account names a folder: a person may set it in their own environment, and
- * under System default Owlery leaves it as they set it.
+ * under System default Owlery leaves it as they set it. The ports of the
+ * pane's work item are dropped beside them (`worktree-ports.ts#withoutPorts`),
+ * so a daemon started in a pane gives its own panes none of that pane's.
  */
 export const PANE_VARIABLES = { id: "OWLERY_PANE_ID", hookSocket: "OWLERY_HOOK_SOCKET", runner: "OWLERY_RUN", chain: "OWLERY_CHAIN", base: "OWLERY_BASE", route: "OWLERY_ROUTE", memory: MEMORY_DIR_VARIABLE } as const;
 
-/** `env` without the variables of the pane a process was started from (`PANE_VARIABLES`). */
+/** `env` without the variables of the pane a process was started from (`PANE_VARIABLES`) and without the ports of that pane's work item (`worktree-ports.ts#withoutPorts`). */
 export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string, string>>(env: T): T {
-  const kept = { ...env };
+  const kept = withoutPorts(env);
   for (const name of Object.values(PANE_VARIABLES)) delete kept[name];
   return kept;
 }
@@ -206,7 +210,10 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * wrote the runner of heavy commands (`pane-chain.ts#writeRunner`), a shell
  * and a Claude Code pane hold its path in `OWLERY_RUN`, as a worktree setup
  * pane does (`setupPaneCommand`); a sign-in pane, which runs the command its
- * account's login gives, holds none.
+ * account's login gives, holds none. Where the start names the ports the
+ * work item holds, a shell and a Claude Code pane hold them as
+ * `worktree-ports.ts#portsEnv` names them, as a worktree setup pane does; a
+ * sign-in pane, which belongs to no work item, holds none.
  */
 export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
   return (kind, id, start) => {
@@ -222,6 +229,7 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
         [PANE_VARIABLES.id]: String(id),
         [PANE_VARIABLES.hookSocket]: socketPath,
         ...runnerEnv(runner),
+        ...portsEnv(start.ports ?? null),
         ...account,
         ...(chain === null ? {} : { [PANE_VARIABLES.chain]: chain.launcher, ...(start.base === null ? {} : { [PANE_VARIABLES.base]: start.base }), ...(route === null ? {} : { [PANE_VARIABLES.route]: JSON.stringify({ route: route.route, destination: route.destination, answered: route.answered, ...(route.in === "pane" ? { in: route.in } : {}) }) }) }),
       },
@@ -234,11 +242,14 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
  * holds, passed whole to the user's interactive login shell, as a Claude Code
  * pane's command is, so it finds the PATH their profile sets and reads the
  * text as a line typed in a pane. The pane ends when the command does. Its
- * environment holds the pane's id, and the runner of heavy commands where
- * the daemon wrote one, so a repository's setup can wait its turn.
+ * environment holds the pane's id, the runner of heavy commands where
+ * the daemon wrote one, so a repository's setup can wait its turn, and the
+ * ports the work item holds where it holds a block
+ * (`worktree-ports.ts#portsEnv`), so a setup can write them where the
+ * repository's server reads its port.
  */
-export function setupPaneCommand(env: NodeJS.ProcessEnv, command: string, id: number, runner: string | null = null): PaneCommand {
-  return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", command], env: { [PANE_VARIABLES.id]: String(id), ...runnerEnv(runner) } };
+export function setupPaneCommand(env: NodeJS.ProcessEnv, command: string, id: number, runner: string | null = null, ports: WorkItemPorts | null = null): PaneCommand {
+  return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", command], env: { [PANE_VARIABLES.id]: String(id), ...runnerEnv(runner), ...portsEnv(ports) } };
 }
 
 /** What a pane's environment holds of the runner of heavy commands: its path in `OWLERY_RUN`, or nothing where the daemon wrote none. */

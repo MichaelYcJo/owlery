@@ -46,6 +46,20 @@ pnpm --filter @owlery/desktop start
 
 The first start downloads Electron's binary, and then the window opens.
 
+## A work item's worktree: its setup and its ports
+
+**A repository names what a new worktree gets in two files at the top of its main checkout, which Owlery reads and never writes.** `.worktreeinclude` holds patterns in the syntax of `.gitignore`, and a new worktree gets each ignored path they match, such as `.env`, copied from the main checkout. `.worktreesetup` holds one command, such as `pnpm install`, which a new worktree runs in a shell pane of its work item, through your login shell. A command that runs several steps names a script of the repository's, such as `./scripts/setup.sh`. The "New work item" form shows the command before you create the work item. A setup that fails leaves the work item created and usable: its line says "Setup failed", and its view says what was copied and how the command ended, and offers to run the setup again.
+
+**Each work item holds ten consecutive ports that no other work item holds.** The first is a multiple of ten from 41000 to 47990, and a block where another program already listens is skipped. The setup's command and every pane of the work item receive the block in three variables:
+
+| Variable | Holds |
+|---|---|
+| `OWLERY_PORT` | the first port of the block |
+| `OWLERY_PORT_COUNT` | how many ports the block holds, `10` |
+| `PORT` | the first port again, which many dev servers read |
+
+So two work items that start the same dev server do not ask for the same port. A server that takes its port from its own configuration takes it where the command names `$OWLERY_PORT`, as in `pnpm dev --port $OWLERY_PORT`. The variables are set before your login shell starts, so a profile of yours that sets one of them wins. The work item's view names its ports under "Ports". Owlery writes no file for them: a repository that wants them in its `.env` writes them there from its `.worktreesetup` command. The work item keeps its block while it is archived, and frees it when it is deleted.
+
 ## The inspection check on GitHub
 
 When a repository is connected, Owlery commits a workflow to it, `.github/workflows/owlery-inspection.yml`. On each pull request the workflow runs Owlery's pull request check, which reads the records the work item committed under `agentory/`. The check posts its verdict as a GitHub check named `inspection` on the pull request's head commit. The workflow's own job, `records`, fails where `inspection` fails and passes where it passes or is neutral. A person without the app reads the verdict there, and in the inspection section at the top of the pull request's body, which is a copy of the newest verdict block of the work item's `inspection.md`. A commit pushed after the inspection lapses it, and the check fails until a new inspection is cleared. A merge of the base whose resolution git made keeps the inspection, a file that the branch and the base both changed and git merged with no conflict among it, and the check fails until the broad gate runs at the merge. The check reads the same committed records as the app, and the two judge alike what lands after an inspection the app cleared. Records that no chain of the app commits, written by hand or by another tool, can be judged apart by the two. The title of a cleared and of a lapsed inspection names the Owl Chain where every verdict block the title names holds `workflow: owl-chain`, the line Owlery writes to name the workflow that produced the inspection, and names no workflow otherwise.
