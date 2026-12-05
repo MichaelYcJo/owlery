@@ -3267,10 +3267,17 @@ REFUSED_TITLE = "The records are refused"
 # sends the person to the body and not to the records.
 SHOTS_TITLE = "The body lacks a screenshot's link"
 DRAFT_TITLE = "Draft: judged when it is ready"
-# The title of a ready pull request on a hotfix branch (`hotfix_branch`) that
+# The titles of a ready pull request on a hotfix branch (`hotfix_branch`) that
 # the check would refuse, or pass as declaring no work item: neutral, which a
-# required check lets through and Owlery's own merge does not.
+# required check lets through and Owlery's own merge does not. The second is
+# the title where the head holds a cleared inspection and another arm refuses
+# the pull request (`head_cleared`).
 HOTFIX_TITLE = "Skipped for a hotfix branch: no cleared inspection at the head commit"
+HOTFIX_CLEARED_TITLE = (
+    "Skipped for a hotfix branch: the head commit is cleared, and the summary "
+    "lists what the check refuses"
+)
+HOTFIX_TITLES = (HOTFIX_TITLE, HOTFIX_CLEARED_TITLE)
 # GitHub keeps a check's summary up to 65,535 characters, and the cut stays
 # below it.
 SUMMARY_LIMIT = 60000
@@ -3286,12 +3293,25 @@ def outcome(judged):
     `post` sends. It is `judged_outcome`'s, except on a hotfix branch
     (`hotfix_branch`), where a ready pull request that outcome fails with
     exit 1, or passes as not judged, concludes `neutral` with exit 0, titled
-    `HOTFIX_TITLE`. A draft, a check that could not run and a pass with
-    cleared commits conclude as on any branch."""
+    `HOTFIX_CLEARED_TITLE` where the head holds a cleared inspection
+    (`head_cleared`) and `HOTFIX_TITLE` otherwise. A draft, a check that
+    could not run and a pass with cleared commits conclude as on any
+    branch."""
     found = judged_outcome(judged)
     if judged.hotfix and judged.strict and (found.exit == 1 or found.title == NOT_JUDGED_TITLE):
-        return Outcome(0, NEUTRAL, HOTFIX_TITLE)
+        return Outcome(0, NEUTRAL, HOTFIX_CLEARED_TITLE if head_cleared(judged) else HOTFIX_TITLE)
     return found
+
+
+def head_cleared(judged):
+    """Whether the head commit holds a cleared inspection, as the inspection
+    arm judged it: a work item was judged, its newest verdict blocks name a
+    commit, and the arm refused no work item's inspection, found none lapsed,
+    and found the base's list of accepted inspectors read and accepting each
+    module those blocks name."""
+    blocks = [block for _rel, block, _lines in judged.verdicts]
+    refused = judged.uncleared or judged.lapsed or judged.unlisted or judged.unaccepted
+    return bool(judged.judged and not refused and cleared_commits(blocks))
 
 
 def judged_outcome(judged):
@@ -3387,7 +3407,7 @@ def summary(judged, result):
         lines += ["What the check refuses:", ""]
         lines += [f"- {plain(path, line, said)}" for path, line, said in judged.problems]
     text = "\n".join(lines).strip() or judged.why
-    if result.title == HOTFIX_TITLE:
+    if result.title in HOTFIX_TITLES:
         tail = HOTFIX_REFUSED if judged.problems else HOTFIX_NOT_JUDGED
         text = f"{judged.hotfix} {tail}\n\n{text}"
     return text[:SUMMARY_LIMIT]
@@ -3475,7 +3495,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     judged = judge(args)
     result = outcome(judged)
-    if result.title == HOTFIX_TITLE:
+    if result.title in HOTFIX_TITLES:
         print(CONSOLE.annotate("notice", "", 0, judged.hotfix))
     if args.post:
         if args.worktree:

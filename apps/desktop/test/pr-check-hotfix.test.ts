@@ -22,6 +22,8 @@ runsTheCheck(__filename);
 
 const KEY = "Hotfix prefix";
 const TITLE = "Skipped for a hotfix branch: no cleared inspection at the head commit";
+/** The title of a hotfix branch whose head holds a cleared inspection where another arm refuses the pull request (H2 of #64, as round 1's finding 2 folds it). */
+const CLEARED_TITLE = "Skipped for a hotfix branch: the head commit is cleared, and the summary lists what the check refuses";
 
 /**
  * A repository whose `main` holds the records root, and a branch `branch`
@@ -56,13 +58,15 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
   const declaredWork = world(() => onBranch("hotfix/login"));
   const undeclaredWork = world(() => onBranch("hotfix/quick", { declared: false }));
   const clearedWork = world(() => onBranch("hotfix/login", { cleared: true }));
+  /** A cleared hotfix branch whose build committed a screenshot, which a body without its link leaves the check to refuse. */
+  const clearedShotWork = world(() => onBranch("hotfix/login", { cleared: true, files: { "agentory/threads/1-x/screenshots/board.png": "board\n" } }));
   const urgentWork = world(() => onBranch("urgent/login"));
   const ownKeyWork = world(() => onBranch("mine/x", { files: { "agentory/config.json": configWith({ [KEY]: "mine/" }) } }));
 
-  /** Runs the check over `made` as the workflow does for a pull request of `branch`, ready unless `draft`, with `--post` to the case's server; gives the exit, the output and what was sent. */
-  const posted = async (made: { base: string; repo: string }, branch: string, draft = false): Promise<{ exit: number | null; output: string; sent: Sent["body"] | undefined }> => {
+  /** Runs the check over `made` as the workflow does for a pull request of `branch`, ready unless `draft`, with `--post` to the case's server, and with the body given, none by default, so the check reads none; gives the exit, the output and what was sent. */
+  const posted = async (made: { base: string; repo: string }, branch: string, draft = false, body: string | null = null): Promise<{ exit: number | null; output: string; sent: Sent["body"] | undefined }> => {
     const { url, sent } = await server();
-    const ran = await run(made, { draft, body: null, args: ["--post"], env: { ...posting(url), GITHUB_HEAD_REF: branch } });
+    const ran = await run(made, { draft, body, args: ["--post"], env: { ...posting(url), GITHUB_HEAD_REF: branch } });
     expect(sent.length, ran.output).toBe(1);
     return { ...ran, sent: sent[0]?.body };
   };
@@ -157,10 +161,26 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
     expect(cleared.sent?.output.summary).not.toContain("hotfix prefix");
   });
 
-  it("gives the title in a row of the check's results in both READMEs and in `pr-check/README.md` (*Scope* item 11 of #64)", () => {
-    const row = `| Neutral | "${TITLE}" |`;
-    expect(readFileSync(ownFile("README.md", __filename), "utf8")).toContain(row);
-    expect(readFileSync(ownFile("README.ko.md", __filename), "utf8")).toContain(`| 중립 | "${TITLE}" |`);
-    expect(readFileSync(join(ownPath("pr-check", __filename), "README.md"), "utf8")).toContain(`\`${TITLE}\``);
+  it("concludes neutral on a hotfix branch whose head holds a cleared inspection where another arm refuses the pull request, titled that the head is cleared and the summary lists what the check refuses, where another branch fails (H2 of #64)", async () => {
+    const made = await clearedShotWork.copy(cleanups);
+    const hotfix = await posted(made, "hotfix/login", false, "hello");
+    expect(hotfix.exit, hotfix.output).toBe(0);
+    expect(hotfix.sent).toMatchObject({ conclusion: "neutral", output: { title: CLEARED_TITLE } });
+    const summary = hotfix.sent?.output.summary ?? "";
+    expect(summary.split("\n")[0]).toBe("The branch `hotfix/login` starts with the hotfix prefix `hotfix/`, the prefix where `agentory/config.json` at `main` names no `Hotfix prefix`, so the check concludes neutral where it would otherwise refuse the pull request or pass it as not judged. Another branch would be refused for what follows.");
+    expect(summary).toContain("holds no link to `agentory/threads/1-x/screenshots/board.png`");
+    expect(hotfix.output).toContain(`chain-check: posted \`inspection\`, neutral: ${CLEARED_TITLE}\n`);
+    expect(hotfix.output).toContain("The branch `hotfix/login` starts with the hotfix prefix `hotfix/`");
+    const other = await posted(made, "feature/login", false, "hello");
+    expect(other.exit, other.output).toBe(1);
+    expect(other.sent).toMatchObject({ conclusion: "failure", output: { title: "The body lacks a screenshot's link" } });
+  });
+
+  it("gives each hotfix title in a row of the check's results in both READMEs and in `pr-check/README.md` (*Scope* item 11 of #64)", () => {
+    for (const title of [TITLE, CLEARED_TITLE]) {
+      expect(readFileSync(ownFile("README.md", __filename), "utf8")).toContain(`| Neutral | "${title}" |`);
+      expect(readFileSync(ownFile("README.ko.md", __filename), "utf8")).toContain(`| 중립 | "${title}" |`);
+      expect(readFileSync(join(ownPath("pr-check", __filename), "README.md"), "utf8")).toContain(`\`${title}\``);
+    }
   });
 });

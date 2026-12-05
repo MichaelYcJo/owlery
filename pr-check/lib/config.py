@@ -752,7 +752,8 @@ def accepted_inspectors(text):
 # -- Hotfix prefix ------------------------------------------------------------
 #
 # The start of a branch's name that makes it a hotfix branch, on which the
-# check concludes neutral where no inspection is cleared at the head. The pull
+# check concludes neutral where it would otherwise refuse a ready pull request
+# or pass it as declaring no work item (`chain_check.py#outcome`). The pull
 # request check reads it as the work item's base holds it, so a branch cannot
 # make itself a hotfix branch, and Owlery's daemon reads the same key through
 # a reader of its own, held to this one by the same inputs in the cases of
