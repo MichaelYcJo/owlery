@@ -83,4 +83,4 @@ The daemon writes a new file, `line-comments.json`, in its run folder. A sent ba
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | What did the orchestrator's reading of the frame against the issue propose? 2 proposals; 1 agree, 1 agree with a change, 0 reject | The frame at `ac35c9b2`, read against #65's *Done when*: Q2's default typed into a pane the person drives, where the person's unsent text would join a prompt they did not write, so the default types nothing and the paste waits on the owner's answer; every phase read as waiting on #62's merge, so each `Stands on` cell now says whether it does and the part that needs nothing of #62 comes first; the framer folded both at `cc088c25` | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
