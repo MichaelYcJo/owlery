@@ -1,0 +1,223 @@
+// layer: app
+// The Changes tab in the built app, on the daemon it starts and worlds of
+// real git. It starts the app once, in the background, on a temporary
+// repository that holds the place for work records and a file of three
+// lines, `feature.txt`. The login shell is a script that names a script CLI,
+// so no real `claude` runs and no chain starts: a pane it starts ends at
+// once, and its tab stays. A second client of the daemon makes three work
+// items and gives each its branch. In the first one's worktree the case
+// commits a file of Korean lines and then, with git, the records of a chain
+// that cleared it after one fix of `feature.txt:1`, whose round 1 read the
+// commit that holds the file as it was. In the second one's worktree it
+// commits 2,000 small files and one whose diff passes the daemon's bound.
+// The third's worktree is removed. The page's socket's `send` is wrapped, so
+// the case counts the reads the page sends the daemon.
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { commitClearedAfterAFix } from "./chain-roles";
+import { branchOf, git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+
+const SHOWN = { title: "Show the changes", records: "1795400741-show-the-changes" };
+const LARGE = { title: "Change many files" };
+const GONE = { title: "Lose the worktree" };
+/** The Korean file's lines, as the first work item's branch commits them. */
+const KOREAN = ["첫 줄: 안녕하세요, 세계.", "둘째 줄은 한글과 English가 섞여 있습니다.", "셋째 줄 — 끝."];
+/** How many small files the second work item's branch adds, and the one whose diff passes the daemon's bound of 2 MiB. */
+const MANY = 2000;
+const BIG = "zz-big.txt";
+
+describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let shown: WorkItem;
+  let large: WorkItem;
+  let gone: WorkItem;
+  let fixedIn = "";
+  let target = "";
+  let socket: WebSocket | undefined;
+
+  /** The expression that is true while the view of the work item named `title` is in front. */
+  const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
+
+  /** Opens a work item's view by one click on its line of the sidebar. */
+  const openView = async ({ id, title }: WorkItem): Promise<void> => {
+    await app.click(`#repositories button[data-work-item="${id}"]`);
+    await app.until(viewOf(title), `the view of ${title}`);
+  };
+
+  /** The reads of the Changes tab the page sent the daemon since its socket's `send` was wrapped, by their type. */
+  const sent = (): Promise<{ readDiffFiles: number; readDiffFile: number; readFileAt: number }> =>
+    app.evaluate(`({ readDiffFiles: window.sentOfDiff.filter((m) => m.type === "readDiffFiles").length, readDiffFile: window.sentOfDiff.filter((m) => m.type === "readDiffFile").length, readFileAt: window.sentOfDiff.filter((m) => m.type === "readFileAt").length })`);
+
+  /** The Changes tab's place: whether it shows and how many parts it holds. */
+  const place = (): Promise<{ shown: boolean; parts: number; editors: number }> => app.evaluate(`(() => { const changes = document.getElementById("changes"); return { shown: !changes.hidden, parts: changes.childElementCount, editors: changes.querySelectorAll(".cm-editor").length }; })()`);
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "feature.txt"), "A greeting\nA second line\nA third line\n");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records and the feature");
+    const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
+    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+
+    // A second client of the daemon makes the three work items, one after the other, and gives each its branch.
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const opened = new WebSocket(`ws://127.0.0.1:${port}`);
+    socket = opened;
+    const titles = [SHOWN.title, LARGE.title, GONE.title];
+    const create = (requestId: number): void => opened.send(JSON.stringify({ type: "createWorkItem", requestId, repo: made.repo, title: titles[requestId - 1], kind: "shell", cols: 80, rows: 24 }));
+    [shown, large, gone] = (await new Promise<WorkItem[]>((resolve) => {
+      const created: WorkItem[] = [];
+      opened.addEventListener("open", () => opened.send(JSON.stringify({ type: "hello", token })));
+      opened.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as ServerMessage;
+        if (message.type === "ready") create(1);
+        if (message.type !== "workItemCreated") return;
+        created.push(message.workItem);
+        if (created.length < titles.length) create(created.length + 1);
+        else resolve(created);
+      });
+    })) as [WorkItem, WorkItem, WorkItem];
+    const branched = (item: WorkItem, requestId: number): Promise<WorkItem> =>
+      new Promise((resolve) => {
+        const listen = (event: MessageEvent): void => {
+          const message = JSON.parse(String(event.data)) as ServerMessage;
+          const found = message.type === "inbox" ? message.workItems.find((each) => each.id === item.id && each.branch !== null) : undefined;
+          if (found === undefined) return;
+          opened.removeEventListener("message", listen);
+          resolve(found);
+        };
+        opened.addEventListener("message", listen);
+        opened.send(JSON.stringify({ type: "renameWorkItem", requestId, id: item.id, title: item.title, branch: true }));
+      });
+    shown = await branched(shown, 11);
+    large = await branched(large, 12);
+    gone = await branched(gone, 13);
+
+    const base = git(made.repo, "rev-parse", "HEAD").trim();
+    writeFileSync(join(shown.worktree, "한국어.txt"), `${KOREAN.join("\n")}\n`);
+    git(shown.worktree, "add", "한국어.txt");
+    git(shown.worktree, "commit", "--quiet", "-m", "docs: add the Korean lines");
+    fixedIn = commitClearedAfterAFix(shown.worktree, { workItem: SHOWN.records, branch: branchOf(shown), base });
+    // Round 1's target is the routing's commit, which holds `feature.txt` as the base gave it.
+    target = git(shown.worktree, "log", "--format=%H", "--grep=declare the work item's routing", "-1").trim();
+
+    mkdirSync(join(large.worktree, "many"));
+    for (let at = 0; at < MANY; at += 1) writeFileSync(join(large.worktree, "many", `file-${String(at).padStart(4, "0")}.txt`), `line one of ${String(at)}\nline two\nline three\n`);
+    writeFileSync(join(large.worktree, BIG), `${"x".repeat(99)}\n`.repeat(22_000));
+    git(large.worktree, "add", "--all");
+    git(large.worktree, "commit", "--quiet", "-m", "feat: add many files and one large file");
+
+    rmSync(gone.worktree, { recursive: true, force: true });
+
+    // Each read the page sends from here on is noted with its type and its source.
+    await app.evaluate(`(() => { window.sentOfDiff = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { const message = JSON.parse(data); if (["readDiffFiles", "readDiffFile", "readFileAt"].includes(message.type)) window.sentOfDiff.push(message); } catch {} send.call(this, data); }; })()`);
+  }, 180_000);
+
+  afterAll(async () => {
+    socket?.close();
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("holds nothing and asks nothing until its tab is in front, then asks for the branch's list and draws the Korean file's lines as the file holds them, and lets everything go when a pane comes in front (scenarios 1 and 14)", async () => {
+    // The view is opened once its line shows the inspection the daemon read at the branch's head, so it opens to its sheet.
+    await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"] .mark[data-inspection="cleared"]')`, "the cleared inspection on the work item's line", 30_000);
+    await openView(shown);
+    await app.until(`document.querySelector("#tabs .tab.changes")`, "the Changes tab");
+    // The view opens to its inspection sheet; the Changes tab stands after the sheet's tab and before the pane's.
+    expect(await app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Inspection sheet", "Changes", "Shell"]);
+    expect(await sent()).toEqual({ readDiffFiles: 0, readDiffFile: 0, readFileAt: 0 });
+    expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
+
+    await app.click("#tabs .tab.changes .label");
+    // The list stands in the order of the paths' bytes, the records' files before the Korean one, so the case scrolls to it as a person would.
+    await app.until(`document.querySelector('#changes [data-path="한국어.txt"]')`, "the Korean file in the list", 30_000);
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path).at(-1)`)).toBe("한국어.txt");
+    await app.evaluate(`document.querySelector('#changes [data-path="한국어.txt"]').scrollIntoView({ block: "start" })`);
+    await app.until(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-added')`, "the Korean file's lines drawn", 30_000);
+    expect(await app.evaluate(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").map((m) => m.source)`)).toEqual([{ kind: "branch" }]);
+    expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`The branch's changes since ${git(made.repo, "rev-parse", "--short=7", "HEAD").trim()}, the commit it started from.`);
+    expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.textContent)`)).toEqual(KOREAN);
+    expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.dataset.new)`)).toEqual(["1", "2", "3"]);
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-hunk').dataset.hunk`)).toBe("0,0,1,3");
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3");
+
+    // A pane's tab comes in front: the tab's place is emptied, its drawings go, and nothing more is asked.
+    const before = await sent();
+    await app.click("#tabs .tab:not(.back):not(.changes) .label");
+    await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
+    expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
+    expect(await sent()).toEqual(before);
+  });
+
+  it("opens a commit pressed in the view's commits against its first parent, by pointer and by keyboard (scenario 4)", async () => {
+    await openView(shown);
+    await app.until(`document.querySelector("#view-detail section.commits .commit > .open")`, "the view's commits as buttons");
+    const fix = fixedIn.slice(0, 7);
+    await app.click(`#view-detail section.commits .commit > .open[title*="${fix}"]`);
+    await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit")`, "the fix's commit in the Changes tab", 30_000);
+    expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${fix} against its first parent ${git(shown.worktree, "rev-parse", "--short=7", `${fixedIn}^`).trim()}.`);
+    expect(await app.evaluate(`document.querySelector("#changes .changes-bar select").value`)).toBe(`commit ${fix}`);
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path)`)).toEqual(["feature.txt"]);
+    expect(await app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
+
+    // By keyboard: a changed file's row, focused and pressed with Enter, opens the branch at that file.
+    await app.evaluate(`document.querySelector('#view-detail section.files .file > .open[title*="한국어.txt"]').focus()`);
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "branch" && document.querySelector('#changes [data-path="한국어.txt"]')`, "the branch's changes at the Korean file", 30_000);
+  });
+
+  it("opens a finding's place at the file as its round read it, at its line, with the fix's diff beside it (scenarios 10 and 11)", async () => {
+    await openView(shown);
+    await app.click("#tabs .tab.back .label");
+    await app.until(`document.querySelector("#back .finding .places .open")`, "the finding's place as a button");
+    await app.click("#back .finding .places .open");
+    await app.until(`document.querySelector("#changes .finding-text .cm-line.diff-marked") && document.querySelector("#changes .finding-diff .cm-line")`, "the finding's file and the fix's diff", 30_000);
+    expect(await app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
+    expect(await app.evaluate(`document.querySelector("#changes .finding-says").textContent`)).toBe(`Finding 1 of round 1: feature.txt, line 1, as round 1 read it at ${target.slice(0, 7)}.`);
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent)`)).toEqual(["A greeting"]);
+    expect(await app.evaluate(`document.querySelector("#changes .finding-fix .fix-says").textContent`)).toBe(`The fix, ${fixedIn.slice(0, 7)}, as it changed this file.`);
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-diff .cm-line.diff-added")].map((line) => line.textContent)`)).toEqual(["A greeting."]);
+    expect(await sent()).toMatchObject({ readFileAt: 1 });
+    expect(await app.evaluate(`window.sentOfDiff.filter((m) => m.type === "readFileAt").map((m) => [m.commit, m.path])`)).toEqual([[target, "feature.txt"]]);
+  });
+
+  it("asks for the lines of the files near the screen alone among 2,000, lets a file's drawing go when it scrolls away, and says a file past the bound is too large with its counts and Open in editor (scenarios 2 and 12)", async () => {
+    await openView(large);
+    const before = await sent();
+    await app.click("#tabs .tab.changes .label");
+    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)} && document.querySelector("#changes .diff-file .cm-editor")`, "the list of 2,001 files and the first drawn", 60_000);
+    const asked = (await sent()).readDiffFile - before.readDiffFile;
+    expect(asked).toBeGreaterThan(0);
+    expect(asked).toBeLessThan(MANY / 10);
+    // The page holds fewer drawn lines than the diff holds.
+    expect(await app.evaluate<number>(`document.querySelectorAll("#changes .cm-line").length`)).toBeLessThan(MANY * 3);
+    await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"]').scrollIntoView({ block: "start" })`);
+    await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-not-drawn')`, "the large file's sentence", 30_000);
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .file-not-drawn').textContent`)).toBe("This file's diff is too large to draw here (+22000 −0).");
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .file-body button').textContent`)).toBe("Open in editor");
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .cm-editor')`)).toBeNull();
+    // The first file left the screen, and its drawing went with it.
+    await app.until(`document.querySelector('#changes .diff-file:first-of-type .cm-editor') === null`, "the first file's drawing let go");
+  });
+
+  it("says the daemon's refusal of a work item whose worktree is gone and draws nothing else (scenario 13)", async () => {
+    await openView(gone);
+    await app.click("#tabs .tab.changes .label");
+    await app.until(`document.querySelector("#changes .changes-refused")`, "the refusal in the Changes tab", 30_000);
+    expect(await app.evaluate(`document.querySelector("#changes .changes-refused").textContent`)).toBe(`The worktree ${gone.worktree} is gone, so Owlery cannot read its changes.`);
+    expect(await app.evaluate(`document.querySelectorAll("#changes .diff-file").length`)).toBe(0);
+  });
+});
