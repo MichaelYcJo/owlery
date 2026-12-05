@@ -173,8 +173,8 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     const before = git(made.repo, "rev-parse", "HEAD").trim();
     await offer("adoptions-listed", "Workflow w");
     await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the adoption", 40_000);
-    // Return in the field of words asks no search while the plan stands in place of the four parts.
-    await value(`document.getElementById("adoptions-words").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))`);
+    // Return in the field of words asks no search, and a submit of the form lists no source, while the plan stands in place of the four parts.
+    await value(`(() => { document.getElementById("adoptions-words").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); document.getElementById("adoptions-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); })()`);
     expect(await value<string[]>(`window.__sentTypes`)).toEqual(["listSource", "planAdoption"]);
     const subject = subjectOf("adopt", "workflow", "w", "m", address);
     expect(await text("adoptions-plan-head")).toBe("Adopt the workflow w");
