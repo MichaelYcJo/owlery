@@ -62,4 +62,4 @@ A connected repository whose workflow pins an older Owlery is told so by the app
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | What did the orchestrator's reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `7e838953`, read against #863's *Done when*: each change of the issue's table is weighed in *The changes weighed* for the daemon's code, a role's definition, an issue or nowhere, and phase 3 moves each taken text's release in `taken.json` to 0.51.0 with the version move | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
