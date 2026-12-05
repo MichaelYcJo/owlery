@@ -61,19 +61,19 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
   };
 
-  /** Moves the focus with Tab from the bar's chooser, as a person does, until the element `selector` finds holds it, twenty presses at most, and gives how many it took. */
+  /** Moves the focus with Tab from the bar's chooser, as a person does, until the element `selector` finds holds it, sixty presses at most, and gives how many it took. A file's drawing holds a line comment's control on each drawn line before its hunks' controls, which Tab passes too. */
   const tabTo = async (selector: string): Promise<number> => {
     await app.evaluate(`document.querySelector("#changes .changes-bar select").focus()`);
-    for (let presses = 1; presses <= 20; presses += 1) {
+    for (let presses = 1; presses <= 60; presses += 1) {
       await press("Tab");
       if (await app.evaluate<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`)) return presses;
     }
     throw new Error(`Tab never reached ${selector}; the focus is on ${await app.evaluate<string>("document.activeElement?.outerHTML.slice(0, 200) ?? 'nothing'")}`);
   };
 
-  /** Moves the focus with Tab from where it stands, as a person goes on from the control they pressed, until the element `selector` finds holds it, twenty presses at most. */
+  /** Moves the focus with Tab from where it stands, as a person goes on from the control they pressed, until the element `selector` finds holds it, sixty presses at most. */
   const tabOn = async (selector: string): Promise<void> => {
-    for (let presses = 1; presses <= 20; presses += 1) {
+    for (let presses = 1; presses <= 60; presses += 1) {
       await press("Tab");
       if (await app.evaluate<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`)) return;
     }
@@ -165,14 +165,14 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await gitShows(stagedLines, ["-line 2", "+line 2, changed"]);
     await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["8,5,8,5"]'`, "the changes not staged read again with the second hunk alone", 30_000);
 
-    // By keyboard: Tab from the chooser reaches the untracked file's control, after "Refresh" and the commit bar's field and two buttons, and Space presses it.
-    expect(await tabTo('#changes [data-path="fresh.txt"] .file-head button')).toBe(5);
+    // By keyboard: Tab from the chooser reaches the untracked file's control, after "Refresh", the count of the line comments ("Send comments" is disabled with none pending), and the commit bar's field and two buttons, and Space presses it.
+    expect(await tabTo('#changes [data-path="fresh.txt"] .file-head button')).toBe(6);
     await press("Space");
     await gitShows(staged, ["A\tfresh.txt", "M\ttwo.txt"]);
     // The list read again holds no fresh.txt, and the keyboard stands on the next file's control.
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control, fresh.txt gone from the list");
     expect(await app.evaluate(`!document.querySelector('#changes [data-path="fresh.txt"]')`)).toBe(true);
-    // Tab goes on from there to the hunk's control inside the file's drawing, and Enter presses it.
+    // Tab goes on from there, past the line comments' controls of the file's lines, to the hunk's control inside the file's drawing, and Enter presses it.
     await tabOn('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button');
     await press("Enter");
     await gitShows(stagedLines, ["+a fresh file", "-line 2", "+line 2, changed", "-line 11", "+line 11, changed"]);
