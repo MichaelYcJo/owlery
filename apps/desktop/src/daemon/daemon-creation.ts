@@ -272,7 +272,7 @@ export class CreationSubject {
           // The worktree was checked out at its base commit a moment ago, so it holds nothing new and git is not asked.
           this.commitCounts.set(stored.item.id, 0);
           if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
-          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, skeleton: null, took: null, buildCommits: 0 });
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, skeleton: null, took: null, buildCommits: 0, prefix: { is: "none" } });
         } else {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);

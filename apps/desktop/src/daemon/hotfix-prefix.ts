@@ -12,9 +12,13 @@
 // (`test/hotfix-prefix-cases.ts`).
 import { ROOT } from "../shared/protocol-repository";
 import { jsonType, topKeyCount } from "./accepted-inspectors";
+import { blobAt, commitNamed } from "./commit-reads";
 
 /** The key of the records root's `config.json` that holds the prefix. */
 export const HOTFIX_KEY = "Hotfix prefix";
+
+/** The first version of Owlery whose pull request check reads the prefix: a workflow that fetches the check of an older version runs a check that fails a hotfix branch's pull request with no cleared inspection. */
+export const FIRST_PREFIX_VERSION = "0.5.0";
 
 /** The prefix where the base's `config.json` holds no such key. */
 export const DEFAULT_HOTFIX_PREFIX = "hotfix/";
@@ -69,4 +73,19 @@ export function prefixOf(read: HotfixPrefix): string | null {
 export function hotfixBranch(read: HotfixPrefix, branch: string | null): { prefix: string } | null {
   const prefix = prefixOf(read);
   return prefix !== null && branch !== null && branch.startsWith(prefix) ? { prefix } : null;
+}
+
+/**
+ * The prefix as the work item's base branch holds it, as git resolves that
+ * name in the worktree: a local branch of the name where one exists, and the
+ * remote's branch otherwise (`WorkItem.baseBranch`). A work item with no base
+ * branch, and one whose base branch git cannot resolve, reads `none`, so its
+ * branch is no hotfix branch; a base that holds no `config.json` reads the
+ * default.
+ */
+export async function basePrefix(worktree: string, baseBranch: string | null): Promise<HotfixPrefix> {
+  if (baseBranch === null) return { is: "none" };
+  const commit = await commitNamed(worktree, baseBranch);
+  if (commit === null) return { is: "none" };
+  return hotfixPrefix(await blobAt(worktree, commit, CONFIG_FILE));
 }

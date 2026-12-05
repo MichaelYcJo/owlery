@@ -401,6 +401,29 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps each pull request a press opened under the hotfix exception with its repository, once by its number, after its work item is gone, writes them, and reads a repository written before they were kept as holding none and refuses a list that does not read (H6 of #64)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const entry = { workItemId: item.id, branch: "hotfix/login", number: 7, url: "https://github.com/owner/project/pull/7", at: 5 };
+    const second = { ...entry, number: 8, url: "https://github.com/owner/project/pull/8", at: 9 };
+    expect(store.repository(1)?.hotfixPullRequests).toBeUndefined();
+    expect(store.addHotfixPullRequest(1, entry)).toBe(true);
+    expect(store.addHotfixPullRequest(1, { ...entry, at: 6 })).toBe(false);
+    expect(store.addHotfixPullRequest(1, second)).toBe(true);
+    expect(store.addHotfixPullRequest(9, entry)).toBeUndefined();
+    store.removeWorkItem(item.id);
+    expect(new RepositoryStore(dir).repository(1)?.hotfixPullRequests).toEqual([entry, second]);
+    const before = { id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [] };
+    const written = (repository: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] });
+    writeFileSync(join(dir, "repositories.json"), written(before));
+    expect(new RepositoryStore(dir).repository(1)?.hotfixPullRequests).toBeUndefined();
+    for (const wrong of [{}, [{ ...entry, number: "7" }], [{ ...entry, branch: null }], "7"]) {
+      writeFileSync(join(dir, "repositories.json"), written({ ...before, hotfixPullRequests: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("sets what a person sets on a repository, its name, its icon, its base and whether it is hidden, writes the store, and says whether anything is another than it was", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

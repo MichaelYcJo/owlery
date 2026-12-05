@@ -37,6 +37,7 @@ import { initFindBar } from "./find-bar";
 import { backTab, changesTab, tabElement, initTabs } from "./tabs";
 import { changes, changesFront, dropChanges, openChanges, setChangesFront, showChanges } from "./diff-view";
 import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
+import { initOpenPullRequest } from "./open-pull-request";
 
 // Whether "Side by side" is pressed: the window's own state, one for every view, off at each load.
 let sideBySide = false;
@@ -300,6 +301,7 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
   initLinks(openView);
   initFindBar();
   initColumn(answerBatch);
+  initOpenPullRequest(showView);
   initTabs();
   sideBySideButton.addEventListener("click", () => {
     sideBySide = !sideBySide;

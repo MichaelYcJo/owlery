@@ -16,6 +16,9 @@ export const ROOT = "agentory";
 /** What a records root's `config.json` says under `Accepted inspectors`, the inspector modules the repository accepts: no key, so every module is accepted; the names in the list's order, each once, an empty list accepting none; or the sentence of a list that does not read, which names the file, the key and why. */
 export type AcceptedInspectors = { is: "unset" } | { is: "listed"; names: string[] } | { is: "unread"; says: string };
 
+/** What a repository's `config.json` says under `Hotfix prefix`, as the window shows it (`daemon/hotfix-prefix.ts#hotfixPrefix`): no key, so the default prefix; the prefix it writes; null, so none; or the sentence of a value that does not read. */
+export type HotfixShown = { is: "unset"; prefix: string } | { is: "set"; prefix: string } | { is: "none" } | { is: "unread"; says: string };
+
 /** What a repository's main checkout holds of the place for work records, as the daemon last read its working tree. */
 export interface RecordsPlace {
   /** The root's folder from the top of the repository, `agentory`, or null where none stands. */
@@ -30,6 +33,8 @@ export interface RecordsPlace {
   earlier?: string | null;
   /** What the root's `config.json` says of the inspector modules the repository accepts, as the working tree holds it, or null where no root stands. A daemon of an earlier build sends none, and a client then shows nothing of the list. */
   inspectors?: AcceptedInspectors | null;
+  /** What the root's `config.json` of the main checkout says under `Hotfix prefix` (H3 of #64), or null where the folder holds no records root. A daemon of an earlier build sends no such field, and the dialog then says nothing of it. */
+  hotfix?: HotfixShown | null;
 }
 
 /** Which chain a repository's Claude Code panes run, as the daemon last read the repository's main checkout. */
@@ -51,7 +56,7 @@ export interface RecordsPlan {
   /** A command the daemon read from the repository as its likely broad gate, for the window to put in the field before the person types, or null where it read none. It is no part of the stamp. */
   proposedBroadGate: string | null;
   /** The move of the workflow's pin that the plan's one written file makes, from the version the commit's workflow names to the daemon's, or null where the plan moves nothing, with whether the check of the version `from` reads `Accepted inspectors`, which a daemon of an earlier build sends none of, and a client then reads as unknown. A daemon of an earlier build sends no move. */
-  move?: { from: string; to: string; readsList?: boolean } | null;
+  move?: { from: string; to: string; readsList?: boolean; readsPrefix?: boolean } | null;
   /** The move of the records from a root in the earlier form, which the plan's commit makes in place of a setup: the root it moves, each file it moves by its path and the path it moves to, with whether its text is rewritten, and each file it removes. `files` then holds what the commit writes whole, Owlery's workflow for the daemon's version where the commit holds none. Null, or absent from a daemon of an earlier build, where the plan is a setup or a move of the check. */
   migration?: { from: string; moves: { from: string; to: string; rewritten: boolean }[]; removes: string[] } | null;
   /** Where the plan moves the pin: each work item of the repository whose records at its branch's head the daemon's readers refuse, with the reader's sentence; each one whose branch's head the daemon holds no reading of, with the sentence that its records were not read yet; and each one whose worktree's folder is gone or whose records could not be read there for another reason, with the sentence that says why. Empty where each one was read and none is refused, and where the plan moves nothing. It is no part of the stamp. */
@@ -88,6 +93,8 @@ export interface Repository {
   personMerges?: string[] | null;
   /** The id of the account set on the repository, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
+  /** How many pull requests a person's press opened or tied under the hotfix exception in the repository, as the daemon's store keeps them (H6 of #64). The daemon sends none where the store keeps none, and neither does a daemon of an earlier build: a client reads its absence as 0. */
+  hotfixPullRequests?: number;
 }
 
 /**

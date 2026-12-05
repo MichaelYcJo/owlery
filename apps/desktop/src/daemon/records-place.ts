@@ -11,8 +11,9 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type AcceptedInspectors, MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
+import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
+import { FIRST_PREFIX_VERSION, hotfixPrefix } from "./hotfix-prefix";
 import { repositoryFileText } from "./repository-file";
 import { commitRunner } from "./worktree-stands";
 
@@ -208,7 +209,8 @@ export function onOwlChain(folder: string): boolean {
  * is older than `version`, the daemon's own, and null where no version is
  * given and for a workflow whose version is not read. The inspectors are
  * what the root's `config.json` says under `Accepted inspectors`
- * (`accepted-inspectors.ts#acceptedInspectors`), as the window shows them.
+ * (`accepted-inspectors.ts#acceptedInspectors`), as the window shows them,
+ * and so is the prefix under `Hotfix prefix` (`hotfix-prefix.ts#hotfixPrefix`).
  */
 export function readRecordsPlace(folder: string, version?: string): RecordsPlace {
   const root = rootOf(folder);
@@ -216,7 +218,13 @@ export function readRecordsPlace(folder: string, version?: string): RecordsPlace
   const value = configFrom(configText)?.["Broad gate"];
   const check = checkOf(folder);
   const pinned = version === undefined ? null : pinnedVersion(textOf(join(folder, WORKFLOW)));
-  return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null, inspectors: root === null ? null : shownInspectors(configText) };
+  return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null, inspectors: root === null ? null : shownInspectors(configText), hotfix: root === null ? null : shownPrefix(configText) };
+}
+
+/** What the window is sent of the hotfix prefix a text of `config.json` holds: the reader's answer without which case of a value that does not read it is, which no window reads. */
+function shownPrefix(configText: string | null): HotfixShown {
+  const read = hotfixPrefix(configText);
+  return read.is === "unread" ? { is: "unread", says: read.says } : read;
 }
 
 /** What the window is sent of the list of accepted inspectors a text of `config.json` holds: the reader's answer without which case of a list that does not read it is, which no window reads. */
@@ -569,7 +577,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
   }
   // The move: where the plan writes no file of the setup and the commit's text of Owlery's workflow pins an older version than this one, the workflow is written whole for this version.
   const pinned = root !== null && check === WORKFLOW && files.every((file) => file.text === null) ? pinnedVersion(await committed(WORKFLOW)) : null;
-  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION) } : null;
+  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION), readsPrefix: !olderVersion(pinned, FIRST_PREFIX_VERSION) } : null;
   files.push({ path: check ?? WORKFLOW, text: check === null || move !== null ? workflowText(version) : null });
   /** Whether the plan writes the file over the commit's: the moved workflow, which is compared below as a kept file, since the commit holds it. */
   const moved = (path: string): boolean => move !== null && path === WORKFLOW;

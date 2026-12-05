@@ -34,6 +34,7 @@ import { withBranch } from "./routing-declaration";
 import type { Ledger } from "./ledger";
 import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
+import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
 import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 import { makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
@@ -62,6 +63,8 @@ export interface BranchReading {
   took: TakenWork | null;
   /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
+  /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
+  prefix: HotfixPrefix;
 }
 
 /** The options of the daemon the work items read, each as `daemon.ts#DaemonOptions` states it. */
@@ -524,7 +527,7 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, skeleton: read.skeleton, buildCommits: read.buildCommits }),
+      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, skeleton: read.skeleton, buildCommits: read.buildCommits, hotfix: hotfixBranch(read.prefix, item.branch) }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),

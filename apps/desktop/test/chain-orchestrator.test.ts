@@ -327,7 +327,7 @@ describe("a judgment's prompt", () => {
       "",
       "The person left the route to you. Choose one, by the rule of your definition: `whole`, review rounds with their fix passes, the broad gate and the inspection; `inspection`, the broad gate and the inspection, with no review round; `review`, review rounds with their fix passes, with no broad gate and no inspection; `direct`, no review round, broad gate or inspection, with the person's look left as their step.",
       "",
-      'The person chose "Open the pull request", and delegated the merge to Owlery. A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.',
+      `The person chose "Open the pull request", and delegated the merge to Owlery. A route with no inspection ends at the branch whatever the destination: the Owl Chain opens no pull request without a cleared inspection, and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check unless the branch is a hotfix branch.`,
       "",
       "Your answer holds one `iadd` block, written so:",
       "",
@@ -441,7 +441,7 @@ describe("a judgment's prompt", () => {
   });
 
   it("names in the judgment of the route the destination the person chose, and a delegated merge only where the person delegated it", () => {
-    const ends = " A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.\n";
+    const ends = " A route with no inspection ends at the branch whatever the destination: the Owl Chain opens no pull request without a cleared inspection, and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check unless the branch is a hotfix branch.\n";
     expect(routePrompt({ ...built, merge: "the person" }).shown).toContain(`\nThe person chose "Open the pull request".${ends}`);
     // A routing that stops before the pull request reads `Merge` as the person's (`routeRows`), and the prompt names no merge whatever is given.
     expect(routePrompt({ ...built, destination: "stop before the pull request", merge: "the person" }).shown).toContain(`\nThe person chose "Stop at the branch".${ends}`);

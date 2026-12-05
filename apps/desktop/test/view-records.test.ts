@@ -79,6 +79,17 @@ describe("the dialog of the records place", () => {
     expect([holding().length, holding(null).length]).toEqual([3, 3]);
   });
 
+  it("shows, after the accepted inspectors of a repository that holds every part, the hotfix prefix its `config.json` names, the default where no key stands, none for null, or the sentence of a value that does not read, each with how many pull requests opened from Owlery on a hotfix branch; and no line where the daemon sends no prefix (acceptance rows 4, 5 and 12 of #64)", () => {
+    const plan = kept(PLAN, "agentory/README.md", "agentory/config.json", ".github/workflows/owlery-inspection.yml");
+    const holding = (hotfix?: Repository["records"]["hotfix"], count?: number) => recordsDialog({ ...PROJECT, ...(count === undefined ? {} : { hotfixPullRequests: count }), records: { root: "agentory", check: ".github/workflows/owlery-inspection.yml", broadGate: "make check", inspectors: { is: "unset" }, ...(hotfix === undefined ? {} : { hotfix }) } }, plan, "", "").holds;
+    expect(holding({ is: "unset", prefix: "hotfix/" })[4]).toBe("Hotfix prefix: `hotfix/`, since `agentory/config.json` holds no `Hotfix prefix` key. No pull request has opened from Owlery on a hotfix branch without a cleared inspection.");
+    expect(holding({ is: "set", prefix: "urgent/" }, 1)[4]).toBe("Hotfix prefix: `urgent/`, kept in `agentory/config.json` under `Hotfix prefix`. 1 pull request has opened from Owlery on a hotfix branch without a cleared inspection.");
+    expect(holding({ is: "none" }, 3)[4]).toBe("Hotfix prefix: none, as `agentory/config.json` holds null under `Hotfix prefix`, so no branch opens a pull request without a cleared inspection. 3 pull requests have opened from Owlery on a hotfix branch without a cleared inspection.");
+    const says = "`Hotfix prefix` of `agentory/config.json` holds a JSON number, and its value is the start of a branch's name, or null for none";
+    expect(holding({ is: "unread", says })[4]).toBe(`Hotfix prefix does not read: ${says}. No branch is a hotfix branch until it reads. No pull request has opened from Owlery on a hotfix branch without a cleared inspection.`);
+    expect([holding().length, holding(null).length]).toEqual([4, 4]);
+  });
+
   it("shows why a plan is blocked, or the daemon's refusal of the plan, names no commit and turns the button off", () => {
     const blocked = recordsDialog(PROJECT, { ...PLAN, branch: null, blocked: "No branch is checked out in this repository." }, "pnpm test", "pnpm test");
     expect([blocked.blocked, blocked.commit, blocked.submit]).toEqual(["No branch is checked out in this repository.", "", { shown: true, enabled: false, label: "Set up and commit" }]);
@@ -208,6 +219,16 @@ describe("the dialog of the records place", () => {
       expect(recordsDialog(declaring({ is: "unread", says: "`Accepted inspectors` of `agentory/config.json` holds a JSON string, and its value is an array of module names" }), older, "", "").move).toBe(`${MOVED}${NO_LIST}`);
       for (const repository of [declaring({ is: "unset" }), declaring(null), declaring()]) expect(recordsDialog(repository, older, "", "").move).toBe(MOVED);
       for (const plan of [{ ...MOVE, move: { from: "0.0.4", to: "0.1.0", readsList: true } }, MOVE]) expect(recordsDialog(declaring({ is: "listed", names: ["owl-chain"] }), plan, "", "").move).toBe(MOVED);
+    });
+
+    it("says in one sentence that the check of the older version does not read the hotfix prefix where the daemon reads that check as older than the first that reads it and a prefix stands, and nothing of it where none stands or the check reads it (acceptance row 12 of #64)", () => {
+      const NO_PREFIX = " The check of Owlery 0.4.0 does not read `Hotfix prefix`, so it fails a hotfix branch's pull request with no cleared inspection until the move.";
+      const MOVED = "`.github/workflows/owlery-inspection.yml` fetches the pull request check of Owlery 0.4.0, older than this app. The commit moves it to Owlery 0.5.0.";
+      const prefixed = (hotfix?: Repository["records"]["hotfix"]): Repository => ({ ...HOLDING, records: { ...HOLDING.records, ...(hotfix === undefined ? {} : { hotfix }) } });
+      const older = { ...MOVE, move: { from: "0.4.0", to: "0.5.0", readsList: true, readsPrefix: false } };
+      for (const hotfix of [{ is: "unset" as const, prefix: "hotfix/" }, { is: "set" as const, prefix: "urgent/" }]) expect(recordsDialog(prefixed(hotfix), older, "", "").move).toBe(`${MOVED}${NO_PREFIX}`);
+      for (const repository of [prefixed({ is: "none" }), prefixed({ is: "unread", says: "x" }), prefixed(null), prefixed()]) expect(recordsDialog(repository, older, "", "").move).toBe(MOVED);
+      expect(recordsDialog(prefixed({ is: "unset", prefix: "hotfix/" }), { ...MOVE, move: { from: "0.4.0", to: "0.5.0", readsList: true, readsPrefix: true } }, "", "").move).toBe(MOVED);
     });
 
     it("says nothing of a move, and no work item, for a plan that moves nothing and for one of a daemon of an earlier build", () => {

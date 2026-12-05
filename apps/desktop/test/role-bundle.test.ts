@@ -646,7 +646,7 @@ describe("the role bundle", () => {
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
       "The person left you the routes your prompt offers, among four, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
       "A work item whose workflow runs no review round is offered the inspection alone and `direct`, and an answer that names a route your prompt does not offer stops the chain: where a ground below points to a route you are not offered, choose the offered route that runs the most.",
-      "A route with no inspection, `review` or `direct`, ends at the branch: Owlery opens a pull request only at a cleared head and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check.",
+      "A route with no inspection, `review` or `direct`, ends at the branch: the Owl Chain opens no pull request without a cleared inspection and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check unless the branch is a hotfix branch.",
       "This rule names no document of one repository, since it holds for every repository Owlery runs.",
       "Weigh three grounds, in this order:",
       "**Who decides that the work is done.**",

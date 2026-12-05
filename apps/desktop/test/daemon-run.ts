@@ -46,7 +46,7 @@ export const NO_RECORD = { decisions: [], questions: [], steps: [], unread: [], 
 export const NOTHING_RECORDED = { framed: false, rounds: 0, gate: null, verdict: null };
 /** What a repository holds of the fields a person sets, before any is set. */
 /** What a repository holds of the records place where its checkout holds none. */
-export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null };
+export const NO_RECORDS = { root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null, hotfix: null };
 /** Which chain a repository's Claude Code panes run where its checkout holds no workflow of Owlery's and no person answered. */
 export const NO_CHAIN = { owl: false };
 export const PLAIN = { customName: null, icon: null, defaultBase: null, hidden: false, groups: [], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null };

@@ -31,6 +31,7 @@ import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-reco
 import { routeAt, workItemInspection } from "./inspection-state";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
+import { basePrefix } from "./hotfix-prefix";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
 import { branchName, headStands, makeBranch } from "./worktrees";
@@ -283,7 +284,10 @@ export class ReadsSubject {
     if (change.distance) this.aheadCounts.set(item.id, distance);
     // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read.
     const held = this.branches.get(item.id);
-    if (change.distance && held !== undefined && held.head === head) this.branches.set(item.id, { ...held, changes: await this.changesOf(item, repo, baseCommit, head) });
+    if (change.distance && held !== undefined && held.head === head) {
+      const [changes, prefix] = await Promise.all([this.changesOf(item, repo, baseCommit, head), basePrefix(item.worktree, item.baseBranch)]);
+      this.branches.set(item.id, { ...held, changes, prefix });
+    }
     if (change.head.kind === "same") return change.distance;
     if (change.head.kind === "count") {
       this.commitCounts.set(item.id, count);
@@ -298,9 +302,9 @@ export class ReadsSubject {
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const inspected = this.inspectionOf(item, moved);
-    const [commits, changes, inspection, marks, { route, reviewed, roles, skeleton }, took, built] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count)]);
+    const [commits, changes, inspection, marks, { route, reviewed, roles, skeleton }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count), basePrefix(item.worktree, item.baseBranch)]);
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, skeleton, took, buildCommits: built });
+    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, skeleton, took, buildCommits: built, prefix });
     this.commitCounts.set(item.id, count);
     if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;

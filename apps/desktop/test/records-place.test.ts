@@ -56,7 +56,7 @@ describe("the records place", () => {
     expect(git(repo, "show", "--name-only", "--format=%s|%an", "HEAD").trim().split("\n").filter((line) => line !== "")).toEqual([`${SUBJECT}|Owlery Test`, WORKFLOW, "agentory/README.md", "agentory/config.json"]);
     for (const { path, text } of plan.files) expect(readFileSync(join(repo, path), "utf8"), path).toBe(text);
     expect(status(repo)).toBe("A  other.txt\n");
-    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, inspectors: { is: "unset" } });
+    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
     // What stands now is kept: a second plan writes no file.
     expect((await planRecords(repo, "another", VERSION)).files).toEqual([
       { path: "agentory/README.md", text: null },
@@ -84,7 +84,7 @@ describe("the records place", () => {
     write(repo, "agentory/config.json", '{ "Mode": "shared", "Broad gate": "make check" }\n');
     write(repo, ".github/workflows/hygiene.yml", `name: hygiene\n${PLUGIN_CHECK}`);
     commitAll(repo, "chore: a root beside AgenticSeal's workflow");
-    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: null, broadGate: "make check", olderCheck: null, inspectors: { is: "unset" } });
+    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: null, broadGate: "make check", olderCheck: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
     const plan = await planRecords(repo, "pnpm test", VERSION);
     expect(plan.blocked).toBeNull();
     expect(plan.files).toEqual([
@@ -105,7 +105,7 @@ describe("the records place", () => {
     write(repo, "agentory/README.md", `${MARKER}\n`);
     write(repo, WORKFLOW, "name: inspection\n");
     commitAll(repo, "chore: a root with no config");
-    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: WORKFLOW, broadGate: null, olderCheck: null, inspectors: { is: "unset" } });
+    expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: WORKFLOW, broadGate: null, olderCheck: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
     const plan = await planRecords(repo, "pnpm test", VERSION);
     expect(plan.files.map((file) => [file.path, file.text === null])).toEqual([
       ["agentory/README.md", true],
@@ -124,7 +124,7 @@ describe("the records place", () => {
       { path: "agentory/README.md", text: null },
       { path: "agentory/config.json", text: null },
     ]);
-    expect(readRecordsPlace(keyless)).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, inspectors: { is: "unset" } });
+    expect(readRecordsPlace(keyless)).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
     // A config.json that is no JSON, and a key that holds no text, give no command.
     write(keyless, "agentory/config.json", "{ not json");
     expect(readRecordsPlace(keyless).broadGate).toBeNull();
@@ -149,7 +149,7 @@ describe("the records place", () => {
     write(repo, "agentic-seal/README.md", `${MARKER}\n`);
     write(repo, "agentic-seal/config.json", '{ "Broad gate": "make check" }\n');
     commitAll(repo, "chore: a root at the second name");
-    expect(readRecordsPlace(repo)).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, inspectors: null });
+    expect(readRecordsPlace(repo)).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, inspectors: null, hotfix: null });
     const plan = await planRecords(repo, "pnpm test", VERSION);
     expect([plan.files.map((file) => file.path), plan.blocked]).toEqual([["agentory/README.md", "agentory/config.json", WORKFLOW], null]);
   });

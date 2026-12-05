@@ -13,6 +13,8 @@ import { SUBJECT, moveSubject, olderVersion, onOwlChain, pinnedVersion, planReco
 import { MARKER, ROOT } from "../src/shared/protocol-repository";
 import { FIRST_LIST_VERSION } from "../src/daemon/accepted-inspectors";
 import { LIST_INPUTS } from "./accepted-inspectors-cases";
+import { FIRST_PREFIX_VERSION } from "../src/daemon/hotfix-prefix";
+import { PREFIX_INPUTS } from "./hotfix-prefix-cases";
 import { ownFile, ownPath } from "./own-repository";
 import { commitFile, git, temporaryClone } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -44,7 +46,7 @@ describe("the records place", () => {
     const repo = repository();
     expect(readRecordsPlace(repo, VERSION).olderCheck).toBeNull();
     write(repo, WORKFLOW, workflowText("1.2.2"));
-    expect(readRecordsPlace(repo, VERSION)).toEqual({ root: null, check: WORKFLOW, broadGate: null, olderCheck: "1.2.2", inspectors: null });
+    expect(readRecordsPlace(repo, VERSION)).toEqual({ root: null, check: WORKFLOW, broadGate: null, olderCheck: "1.2.2", inspectors: null, hotfix: null });
     expect(readRecordsPlace(repo, "1.2.2").olderCheck).toBeNull();
     expect(readRecordsPlace(repo, "1.2.1").olderCheck).toBeNull();
     expect(readRecordsPlace(repo).olderCheck).toBeNull();
@@ -85,7 +87,7 @@ describe("the records place", () => {
       { path: "agentory/config.json", text: null },
       { path: WORKFLOW, text: workflowText(VERSION) },
     ]);
-    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true });
+    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true });
     expect(plan.subject).toBe(moveSubject(VERSION));
     expect(plan.subject).toBe("chore: move the pull request check to Owlery 1.2.3");
     expect(plan.proposedBroadGate).toBeNull();
@@ -112,7 +114,24 @@ describe("the records place", () => {
     for (const [pinned, readsList] of [["0.3.9", false], [FIRST_LIST_VERSION, true]] as const) {
       const moved = repository();
       placed(moved, pinned);
-      expect((await planRecords(moved, "", VERSION)).move).toEqual({ from: pinned, to: VERSION, readsList });
+      expect((await planRecords(moved, "", VERSION)).move).toEqual({ from: pinned, to: VERSION, readsList, readsPrefix: false });
+    }
+  });
+
+  it("reads the hotfix prefix of the root's `config.json` in the working tree as the window is sent it, for each input the pull request check's reader reads, none where no root stands; and says of a move whether the check of the version it moves from reads the prefix (acceptance rows 5 and 12 of #64)", async () => {
+    const repo = repository();
+    expect(readRecordsPlace(repo, VERSION).hotfix).toBeNull();
+    write(repo, "agentory/README.md", `${MARKER}\n`);
+    const shown = PREFIX_INPUTS.map(({ text }) => {
+      if (text === null) rmSync(join(repo, "agentory", "config.json"), { force: true });
+      else write(repo, "agentory/config.json", text);
+      return readRecordsPlace(repo, VERSION).hotfix;
+    });
+    expect(shown.map((hotfix) => (hotfix?.is === "unread" ? hotfix.says !== "" : hotfix?.is === "none" ? null : hotfix?.prefix))).toEqual(PREFIX_INPUTS.map(({ prefix, unread }) => (unread === null ? prefix : true)));
+    for (const [pinned, readsPrefix] of [[FIRST_LIST_VERSION, false], [FIRST_PREFIX_VERSION, true]] as const) {
+      const moved = repository();
+      placed(moved, pinned);
+      expect((await planRecords(moved, "", VERSION)).move).toMatchObject({ from: pinned, to: VERSION, readsPrefix });
     }
   });
 
@@ -145,7 +164,7 @@ describe("the records place", () => {
     placed(repo, "1.2.2");
     write(repo, WORKFLOW, `${workflowText("1.2.2")}# the person's line\n`);
     const edited = await planRecords(repo, "", VERSION);
-    expect([edited.move, edited.blocked]).toEqual([{ from: "1.2.2", to: VERSION, readsList: true }, differs(WORKFLOW)]);
+    expect([edited.move, edited.blocked]).toEqual([{ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true }, differs(WORKFLOW)]);
     await expect(setUpRecords(repo, "", VERSION, edited.stamp)).rejects.toThrow(differs(WORKFLOW));
     expect(readFileSync(join(repo, WORKFLOW), "utf8")).toBe(`${workflowText("1.2.2")}# the person's line\n`);
     git(repo, "add", WORKFLOW);
@@ -191,7 +210,7 @@ describe("the records place", () => {
     standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     const before = [head(repo), tree(repo)];
     const plan = await planRecords(repo, "", VERSION);
-    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true });
+    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true });
     await expect(setUpRecords(repo, "", VERSION, plan.stamp)).rejects.toThrow("the hook says no");
     expect([head(repo), tree(repo)]).toEqual(before);
     expect(readFileSync(join(repo, WORKFLOW), "utf8")).toBe(workflowText("1.2.2"));

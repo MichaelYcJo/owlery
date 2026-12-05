@@ -59,6 +59,7 @@ import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./sta
 import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
+import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
@@ -572,6 +573,8 @@ const HANDLERS: Handlers = {
   headless(message) {
     takeHeadlessSession(message.headless);
   },
+  // A press of "Open pull request" is over; the lists that follow carry the pull request.
+  pullRequestOpened: takeOpened,
   gateOutput(message) {
     // What a broad gate's command printed, for the line whose "Show output" asked.
     takeGateOutput(message.requestId, { text: message.text, cut: message.cut });
@@ -603,6 +606,8 @@ const HANDLERS: Handlers = {
     // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view/connection, `refusalSays`).
     const said = refusalSays(message);
     requestRefused(message.requestId);
+    // A refused press of "Open pull request" is said under its control.
+    if (takeOpenRefused(message.requestId, said)) return;
     // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.
     if (issues.refused(message)) return;
     // A refresh's refusal is said in the status line, and the lists stand as they were.
