@@ -33,6 +33,8 @@ import { WorkItemsSubject } from "./daemon-work-items";
 import { CreationSubject } from "./daemon-creation";
 import { ReadsSubject } from "./daemon-reads";
 import { DiffsSubject } from "./daemon-diffs";
+import { TurnBounds } from "./turn-bounds";
+import { snapshotFolder, snapshotWorktree } from "./worktree-snapshot";
 import { PullRequestSubject } from "./daemon-pull-request";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { ChainStageSubject } from "./daemon-chain-stage";
@@ -187,6 +189,8 @@ export class Daemon {
   private readonly reads: ReadsSubject;
   // The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it.
   private readonly diffs: DiffsSubject;
+  // The bounds of the panes' turns, from each prompt to the turn's end, and each work item's last turn, which the diffs read.
+  private readonly turns: TurnBounds;
   // The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with.
   private readonly pullRequest: PullRequestSubject;
   // The chain's start: the start of a work item's chain, after a creation and by a hand-over among it, the resume of a chain that rests, the start again of a chain the daemon's end cut, the hold of a request's batch, why a chain cannot start, and the write of a chain's state.
@@ -321,6 +325,7 @@ export class Daemon {
       worktreeNamed: (folder) => this.workItems.worktreeNamed(folder),
     });
     this.times = new RecordTimes(options.runDir);
+    this.turns = new TurnBounds({ snapshot: (worktree) => snapshotWorktree(worktree, snapshotFolder(options.runDir)), nameOf: (id) => this.panes.paneName(id), now: options.now });
     this.panes = new PanesSubject(options, {
       store: this.store,
       accounts: this.accounts,
@@ -338,6 +343,7 @@ export class Daemon {
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       queueChange: (step) => this.queueChange(step),
       dropStageOf: (paneId) => this.workItems.dropStageOf(paneId),
+      turns: this.turns,
     });
     this.roleSessions = new RoleSessionsSubject(options, {
       store: this.store,
@@ -516,7 +522,7 @@ export class Daemon {
       queueChange: (step) => this.queueChange(step),
       workflowOf,
     });
-    this.diffs = new DiffsSubject({ store: this.store, isClosed: () => this.closed, send: (socket, message) => this.clientsSubject.send(socket, message) });
+    this.diffs = new DiffsSubject({ store: this.store, turns: this.turns, isClosed: () => this.closed, send: (socket, message) => this.clientsSubject.send(socket, message) });
     this.pullRequest = new PullRequestSubject(options, {
       store: this.store,
       ledger: this.ledger,
@@ -652,10 +658,14 @@ export class Daemon {
    * Any event ends the pane's silent start, an event the daemon maps to no
    * neutral one among them. An event that leaves the session working starts
    * the watch of the session log its `transcript_path` names, where no watch
-   * of that log reads, and every other ends the watch.
+   * of that log reads, and every other ends the watch. A prompt starts the
+   * pane's turn, and the session's `Stop` or its own `StopFailure` ends it
+   * (`turn-bounds.ts#TurnBounds`); for a prompt it gives the promise that
+   * settles once the turn's start snapshot is written or failed, which the
+   * prompt's hook waits for (`hooks.ts#eventsTo`).
    */
-  agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): void {
-    this.panes.agentEvent(paneId, hookName, payload);
+  agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
+    return this.panes.agentEvent(paneId, hookName, payload);
   }
 
   /**
@@ -688,7 +698,8 @@ export class Daemon {
    * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
    * workflow's source, which it ends (`source-reads.ts#SourceReads`), the steps of the queue
    * that takes a folder or a branch (`queueChange`), a creation's read of its
-   * issue among them (`daemon-creation.ts#CreationSubject.pickedIssue`), and the measures of a worktree, whose
+   * issue among them (`daemon-creation.ts#CreationSubject.pickedIssue`), the snapshots of the panes' turns
+   * under way (`turn-bounds.ts#TurnBounds`), and the measures of a worktree, whose
    * `du` it ends (`machine.ts#MachineReader`). A turn of the watch, a fetch,
    * a step of the queue or a measure whose turn comes after the close starts
    * nothing. It waits `commitCloseWaitMs` for the person's words being
@@ -711,6 +722,8 @@ export class Daemon {
     clearTimeout(this.clientsSubject.idleTimer);
     this.machine.endTimers();
     this.roleSessions.queued.clear();
+    // The snapshots under way are waited for, and a pane's end after this point writes none.
+    const snapshotsWritten = this.turns.close();
     for (const session of this.sessions.values()) {
       clearTimeout(session.silentStart);
       this.panes.endLog(session);
@@ -748,7 +761,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, diffsRead]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, diffsRead, snapshotsWritten]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.machine.measured();

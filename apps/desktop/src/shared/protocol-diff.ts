@@ -10,20 +10,24 @@
  * against the work item's `baseCommit` where no base branch is recorded, the
  * branch names no commit or the two share none. `staged` is the index against
  * `HEAD`. `unstaged` is the worktree against the index, with each untracked
- * file git does not ignore as added. `commit` is that commit against its
- * first parent, or against an empty tree for a root commit, named by its
- * hash, whole or shortened.
+ * file git does not ignore as added. `turn` is the work item's last turn of
+ * an agent in one of its panes: the snapshot of the worktree the daemon wrote
+ * at the turn's end against the one it wrote at its prompt, or, while the
+ * turn runs, the worktree at the request against the prompt's. `commit` is
+ * that commit against its first parent, or against an empty tree for a root
+ * commit, named by its hash, whole or shortened.
  */
-export type DiffSource = { kind: "branch" } | { kind: "staged" } | { kind: "unstaged" } | { kind: "commit"; commit: string };
+export type DiffSource = { kind: "branch" } | { kind: "staged" } | { kind: "unstaged" } | { kind: "turn" } | { kind: "commit"; commit: string };
 
-/** One side a source is read at: a commit, whole; a tree, as the empty tree a root commit is read against; the index; or the worktree. */
+/** One side a source is read at: a commit, whole; a tree, as the empty tree a root commit is read against or a snapshot of a turn; the index; or the worktree, as a running turn is read to. */
 export type DiffSide = { commit: string } | { tree: string } | "index" | "worktree";
 
 /**
  * One file a source changed. `path` is from the worktree's top, as it stands
  * on disk, and a moved file is two: one deleted and one added. `binary` is
- * true where git counts no lines of the file, and the two counts are then
- * null.
+ * true where git counts no lines of the file. The two counts are null where
+ * `binary` is true, and for an untracked folder that is a repository of its
+ * own, whose `binary` is false.
  */
 export interface DiffFileEntry {
   path: string;
@@ -66,7 +70,8 @@ export type DiffFileBody = { kind: "text"; hunks: DiffHunk[] } | { kind: "binary
  * the last turn: the pane and its name, when the turn started and ended,
  * what ended it, whether its start snapshot was written after the hook's
  * wait ended, and whether another pane of the work item had a turn running
- * during it. `endedAt` and `endedBy` are null while the turn runs.
+ * during it. `pane` is the pane's tab's name, or its kind's name where the
+ * tab has none. `endedAt` and `endedBy` are null while the turn runs.
  */
 export interface TurnInfo {
   paneId: number;

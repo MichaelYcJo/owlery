@@ -1,0 +1,108 @@
+// layer: process
+// The snapshot of a worktree (`src/daemon/worktree-snapshot.ts`): the tree of
+// every file git does not ignore, written through an index file of the
+// daemon's own, with nothing of the repository's changed. Each case runs git
+// in a temporary repository; the bounds of a turn that write the snapshots
+// are `turn-bounds.test.ts`'s.
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
+import { git } from "./repositories";
+import { cleanups, repository } from "./worktrees-cases";
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+/** Writes each file under the folder. */
+function written(folder: string, files: Record<string, string>): void {
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(folder, path), text);
+}
+
+/** Each path the tree holds, as git lists it. */
+function pathsOf(repo: string, tree: string): string[] {
+  return git(repo, "ls-tree", "-r", "--name-only", tree).split("\n").filter((line) => line !== "");
+}
+
+/** What a case compares before and after a snapshot: the worktree's status, its index's bytes, the repository's refs and the files of the folder the index file stands in. */
+function untouched(worktree: string, folder: string): unknown[] {
+  const index = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index").trim();
+  return [git(worktree, "status", "--porcelain=v1", "--untracked-files=all"), readFileSync(index, "base64"), git(worktree, "for-each-ref"), readdirSync(folder)];
+}
+
+describe("snapshotWorktree", () => {
+  it("writes the tree of every file of a linked worktree that git does not ignore, staged, changed, untracked or deleted, and leaves the worktree's status, its index, the refs and the index folder as they were", async () => {
+    const { repo, base } = repository();
+    const worktree = join(base, "linked");
+    git(repo, "worktree", "add", "--quiet", "-b", "work", worktree);
+    written(worktree, { "kept.txt": "kept\n", "staged.txt": "one\n", "changed.txt": "one\n", ".gitignore": "*.log\n" });
+    git(worktree, "add", "--all");
+    git(worktree, "commit", "--quiet", "-m", "files");
+    written(worktree, { "staged.txt": "two\n", "changed.txt": "two\n", "new.txt": "새 파일\n", "owl.log": "ignored\n" });
+    git(worktree, "add", "staged.txt");
+    git(worktree, "rm", "--quiet", "--cached", "kept.txt");
+    const folder = join(base, "snapshots");
+    mkdirSync(folder);
+    const before = untouched(worktree, folder);
+    const tree = await snapshotWorktree(worktree, folder);
+    expect(untouched(worktree, folder)).toEqual(before);
+    // `kept.txt` left the index and stands on disk, so the tree holds it as the worktree does.
+    expect(pathsOf(repo, tree)).toEqual([".gitignore", "README.md", "changed.txt", "kept.txt", "new.txt", "staged.txt"]);
+    expect(git(repo, "show", `${tree}:changed.txt`)).toBe("two\n");
+    expect(git(repo, "show", `${tree}:new.txt`)).toBe("새 파일\n");
+  });
+
+  it("writes the same tree for the same files, so a turn that changed nothing shows nothing, and another tree once a file changed", async () => {
+    const { repo, base } = repository();
+    written(repo, { "new.txt": "one\n" });
+    const folder = join(base, "snapshots");
+    const first = await snapshotWorktree(repo, folder);
+    expect(await snapshotWorktree(repo, folder)).toBe(first);
+    written(repo, { "new.txt": "two\n" });
+    const second = await snapshotWorktree(repo, folder);
+    expect(second).not.toBe(first);
+    expect(git(repo, "diff", "--name-only", first, second)).toBe("new.txt\n");
+  });
+
+  it("makes the index folder where it stands nowhere, and leaves no file in it", async () => {
+    const { repo, base } = repository();
+    const folder = join(base, "run", "snapshots");
+    await snapshotWorktree(repo, folder);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("writes the tree of a repository whose index git has not written yet", async () => {
+    const { base } = repository();
+    const fresh = join(base, "fresh");
+    mkdirSync(fresh);
+    git(fresh, "init", "--quiet");
+    written(fresh, { "only.txt": "only\n" });
+    const tree = await snapshotWorktree(fresh, join(base, "snapshots"));
+    expect(pathsOf(fresh, tree)).toEqual(["only.txt"]);
+    expect(git(fresh, "status", "--porcelain=v1")).toBe("?? only.txt\n");
+  });
+
+  it("refuses a worktree that is gone with a sentence that names it, and leaves no file in the index folder", async () => {
+    const { base } = repository();
+    const folder = join(base, "snapshots");
+    mkdirSync(folder);
+    const gone = join(base, "gone");
+    await expect(snapshotWorktree(gone, folder)).rejects.toThrow(`The worktree ${gone} is gone, so Owlery cannot take a snapshot of it.`);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("refuses with git's words where git cannot write the tree, and leaves no file in the index folder", async () => {
+    const { base } = repository();
+    const folder = join(base, "snapshots");
+    mkdirSync(folder);
+    const plain = join(base, "plain");
+    mkdirSync(plain);
+    git(plain, "init", "--quiet");
+    git(plain, "commit", "--quiet", "--allow-empty", "-m", "empty");
+    // An index git cannot read stops the add with git's own words.
+    writeFileSync(join(plain, ".git", "index"), "not an index");
+    await expect(snapshotWorktree(plain, folder)).rejects.toThrow(/index/u);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+});

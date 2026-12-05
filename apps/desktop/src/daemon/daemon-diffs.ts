@@ -1,19 +1,23 @@
 // The diffs, one subject of the daemon: the answers to a client's reads of a
 // work item's Changes tab, a source's files, one file's hunks and a file as a
 // commit holds it, each read from git when asked (`diff-reads.ts`) and kept
-// nowhere. The root (`daemon.ts#Daemon`) builds it once, and passes it by
+// nowhere, the source `turn` between the snapshots of the work item's last
+// turn (`turn-bounds.ts`). The root (`daemon.ts#Daemon`) builds it once, and passes it by
 // name the state it reads that other subjects share and the acts of other
 // subjects it calls (`DiffsUses`). What it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { DiffSource } from "../shared/protocol-diff";
-import { type DiffPlace, fileAtCommit, sourceFile, sourceFiles } from "./diff-reads";
+import type { DiffSide, DiffSource, TurnInfo } from "../shared/protocol-diff";
+import { type DiffPlace, fileAtCommit, sourceFile, sourceFiles, standing } from "./diff-reads";
 import type { Held, RepositoryStore } from "./repositories";
+import type { TurnBounds } from "./turn-bounds";
 
 /** The state of the daemon the diffs read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface DiffsUses {
   /** The repositories and their work items. */
   store: Pick<RepositoryStore, "workItem">;
+  /** The bounds of the panes' turns, which give each work item's last turn. */
+  turns: Pick<TurnBounds, "read">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Sends one client a message. */
@@ -24,7 +28,7 @@ export interface DiffsUses {
 function sourceOf(value: unknown): DiffSource | null {
   if (typeof value !== "object" || value === null) return null;
   const { kind, commit } = value as { kind?: unknown; commit?: unknown };
-  if (kind === "branch" || kind === "staged" || kind === "unstaged") return { kind };
+  if (kind === "branch" || kind === "staged" || kind === "unstaged" || kind === "turn") return { kind };
   if (kind === "commit" && typeof commit === "string") return { kind, commit };
   return null;
 }
@@ -39,15 +43,20 @@ function placeOf({ item }: Held): DiffPlace {
   return { worktree: item.worktree, branch: item.branch, baseCommit: item.baseCommit, baseBranch: item.baseBranch };
 }
 
+/** The sides of the source `turn` where no turn of the work item was seen since the daemon started: the worktree against itself, which changed no file. */
+const NO_TURN: { from: DiffSide; to: DiffSide } = { from: "worktree", to: "worktree" };
+
 export class DiffsSubject {
   // The reads under way, which the daemon's close waits for, so it leaves no git at work.
   private readonly reading = new Set<Promise<void>>();
   private readonly store: DiffsUses["store"];
+  private readonly turns: DiffsUses["turns"];
   private readonly isClosed: DiffsUses["isClosed"];
   private readonly send: DiffsUses["send"];
 
   constructor(uses: DiffsUses) {
     this.store = uses.store;
+    this.turns = uses.turns;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
   }
@@ -78,8 +87,9 @@ export class DiffsSubject {
   readDiffFiles(socket: WebSocket, message: Extract<ClientMessage, { type: "readDiffFiles" }>): void {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
       const source = DiffsSubject.sourceNamed(message.source);
-      const { sides, files } = await sourceFiles(placeOf(held), source);
-      return { type: "diffFiles", requestId: message.requestId, workItemId: held.item.id, source, sides, files, turn: null };
+      const { place, turn } = await this.placeFor(held, source);
+      const { sides, files } = place === null ? { sides: NO_TURN, files: [] } : await sourceFiles(place, source);
+      return { type: "diffFiles", requestId: message.requestId, workItemId: held.item.id, source, sides, files, turn };
     });
   }
 
@@ -88,8 +98,24 @@ export class DiffsSubject {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
       const source = DiffsSubject.sourceNamed(message.source);
       const path = DiffsSubject.pathNamed(message.path);
-      return { type: "diffFile", requestId: message.requestId, workItemId: held.item.id, source, path, body: await sourceFile(placeOf(held), source, path) };
+      const { place } = await this.placeFor(held, source);
+      return { type: "diffFile", requestId: message.requestId, workItemId: held.item.id, source, path, body: place === null ? { kind: "gone" } : await sourceFile(place, source, path) };
     });
+  }
+
+  /**
+   * What a source is read at, and the turn its answer carries: for every
+   * source but `turn`, the work item's place and no turn; for `turn`, the
+   * place with the trees of the work item's last turn and that turn, or no
+   * place and no turn where none was seen since the daemon started. It throws
+   * the sentence a worktree that is gone, or a turn whose snapshot failed, is
+   * refused with.
+   */
+  private async placeFor(held: Held, source: DiffSource): Promise<{ place: DiffPlace | null; turn: TurnInfo | null }> {
+    if (source.kind !== "turn") return { place: placeOf(held), turn: null };
+    standing(held.item.worktree);
+    const read = await this.turns.read(held.item.id);
+    return read === null ? { place: null, turn: null } : { place: { ...placeOf(held), turn: read }, turn: read.info };
   }
 
   /** Sends a client a file as a commit holds it, at its `readFileAt`. */

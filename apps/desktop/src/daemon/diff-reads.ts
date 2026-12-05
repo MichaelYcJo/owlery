@@ -27,12 +27,13 @@ export const DIFF_FILES_LISTED = 20_000;
 /** How many bytes from a file's start git reads for a NUL to call the file binary (`FIRST_FEW_BYTES` of git's `xdiff-interface.c`). */
 const BINARY_PROBE_BYTES = 8000;
 
-/** What a work item a read is given of: its worktree, its branch or none yet, the commit its branch started from and the base branch it is read against. */
+/** What a work item a read is given of: its worktree, its branch or none yet, the commit its branch started from and the base branch it is read against, and for the source `turn`, the two trees of its last turn and whether it runs (`turn-bounds.ts#TurnRead`). */
 export interface DiffPlace {
   worktree: string;
   branch: string | null;
   baseCommit: string | null;
   baseBranch: string | null;
+  turn?: { from: string; to: string; running: boolean };
 }
 
 /** The bounds a read keeps, `DIFF_FILES_LISTED` where none is given. */
@@ -75,7 +76,7 @@ function gitBytes(cwd: string, args: string[], bound: number): Promise<Buffer> {
 }
 
 /** Throws the sentence a read of a worktree that is gone is refused with. */
-function standing(worktree: string): void {
+export function standing(worktree: string): void {
   if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot read its changes.`);
 }
 
@@ -109,6 +110,16 @@ async function rangeOf(place: DiffPlace, source: DiffSource): Promise<Range> {
     case "unstaged":
       // `-2` reads an unmerged path against our side, as git's unified diff, where git would print its combined diff otherwise; it changes no other path.
       return { sides: { from: "index", to: "worktree" }, revisions: ["-2"], untracked: true };
+    case "turn": {
+      const { turn } = place;
+      if (turn === undefined) throw new Error("Owlery read no turn of the work item.");
+      // No ref holds a snapshot, so git's own cleaning may have removed one since the turn.
+      for (const [tree, when] of [[turn.from, "started"], [turn.to, "ended"]] as const) {
+        const stands = await git(worktree, ["cat-file", "-e", `${tree}^{tree}`]).then(() => true, () => false);
+        if (!stands) throw new Error(`The snapshot of the worktree when the turn ${when} is gone from the repository, so Owlery can no longer read the turn.`);
+      }
+      return { sides: { from: { tree: turn.from }, to: turn.running ? "worktree" : { tree: turn.to } }, revisions: [turn.from, turn.to], untracked: false };
+    }
     case "commit": {
       const commit = await commitOf(worktree, source.commit);
       const parent = await git(worktree, ["rev-parse", "--verify", "--quiet", `${commit}^1`]).then((printed) => printed.trim(), () => null);

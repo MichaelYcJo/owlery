@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { claudePaneCommand, HOOK_EVENTS, HookServer, hookSettings, paneCommands, setupPaneCommand, shellQuote, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
+import { claudePaneCommand, HOOK_EVENTS, HOOK_WAIT_MS, HookServer, hookSettings, paneCommands, setupPaneCommand, shellQuote, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
 import { issueRecordSays } from "../src/daemon/issue-record";
 
 const dirs: string[] = [];
@@ -167,6 +167,44 @@ describe("HookServer", () => {
     expect(result.output).toBe("");
     await other.close();
     expect(events).toEqual([]);
+  });
+
+  it("holds the connection of an event until what its listener gives has settled, so the hook's command ends after it, and lets an event whose listener gives nothing go at once", async () => {
+    const dir = scratch();
+    const server = await HookServer.listen(join(dir, "hooks.sock"));
+    let settle = (): void => {};
+    const held = new Promise<void>((resolve) => (settle = resolve));
+    server.onEvent((event) => (event.name === "UserPromptSubmit" ? held : undefined));
+    const env = { OWLERY_HOOK_SOCKET: server.socketPath, OWLERY_PANE_ID: "7" };
+    let ended = false;
+    const prompt = runCommand(hookSettings().hooks.UserPromptSubmit?.[0]?.hooks[0]?.command ?? "false", env, JSON.stringify({ hook_event_name: "UserPromptSubmit" })).then((result) => {
+      ended = true;
+      return result;
+    });
+    // The Stop event's listener gives nothing, so its command ends while the prompt's is held.
+    const stop = await runHook(hookSettings(), env, { hook_event_name: "Stop" });
+    expect(stop.status).toBe(0);
+    expect(stop.ms).toBeLessThan(1000);
+    // A wait that measures time on purpose: the fact is that the prompt's command does not end while its listener's promise is unsettled.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(ended).toBe(false);
+    settle();
+    expect((await prompt).status).toBe(0);
+    await server.close();
+  });
+
+  it("holds the hook's command for the hook's wait at most, HOOK_WAIT_MS, where what the listener gives never settles, and lets the session go on", async () => {
+    const dir = scratch();
+    const server = await HookServer.listen(join(dir, "hooks.sock"));
+    server.onEvent(() => new Promise<void>(() => {}));
+    const result = await runHook(hookSettings(), { OWLERY_HOOK_SOCKET: server.socketPath, OWLERY_PANE_ID: "7" }, { hook_event_name: "Stop" });
+    expect(result.status).toBe(0);
+    expect(result.output).toBe("");
+    // `nc` counts its wait in whole seconds, which the relay takes from the constant.
+    expect(HOOK_WAIT_MS % 1000).toBe(0);
+    expect(result.ms).toBeGreaterThanOrEqual(HOOK_WAIT_MS - 100);
+    expect(result.ms).toBeLessThan(HOOK_WAIT_MS + 1500);
+    await server.close();
   });
 
   it("ignores a payload that is not JSON rather than crashing", async () => {
