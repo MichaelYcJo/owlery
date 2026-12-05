@@ -106,12 +106,14 @@ function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: numbe
  * place of the line whose control holds the gutter's one stop, the control
  * that takes the keyboard taking the stop, and the move of the keyboard to the
  * control of the next or the previous drawn line, which gives that line, or
- * null where no drawn line stands that way.
+ * null where no drawn line stands that way; and the keyboard leaving a
+ * control for `to`, null where it went to no element.
  */
 interface GutterKeys {
   stop(): number;
   took(at: number): void;
   move(from: number, step: 1 | -1): DrawnLine | null;
+  left(to: EventTarget | null): void;
 }
 
 /** A line's control in the comment gutter: a button that says its line and acts on its press. Only the control of the gutter's stop is a stop of Tab; ArrowDown and ArrowUp move the keyboard to the next and the previous line's control, and with Shift held press it as a press with Shift does. */
@@ -141,6 +143,7 @@ class CommentMarker extends GutterMarker {
     button.tabIndex = keys.stop() === line.at ? 0 : -1;
     button.addEventListener("click", (event) => hook.press(line, event.shiftKey, false));
     button.addEventListener("focus", () => keys.took(line.at));
+    button.addEventListener("focusout", (event) => keys.left(event.relatedTarget));
     button.addEventListener("keydown", (event) => {
       if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.altKey || event.metaKey || event.ctrlKey) return;
       event.preventDefault();
@@ -221,11 +224,14 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
   };
   // The gutter is one stop of Tab, as a toolbar is: its stop starts on the first drawn line's control and follows the control that last took the keyboard, so Tab passes a file's lines in one press on its way to the hunks' controls.
   let stop = rows.findIndex((row) => row.kind !== "hunk");
+  // The editor takes a gutter's control out of the page as it draws the gutter again for the lines it moved, in its update: by its element's place among the lines it draws, or by the whole gutters while it syncs a viewport that moved far (`@codemirror/view` 6.44.2, `GutterElement.setMarkers` and `gutterView.syncGutters`). A control that held the keyboard then leaves it on the page. `held` says that a control holds it, as far as the person's acts say: a control's focus sets it, the keyboard's move to another element clears it at once, and its move to no element clears it once the turn of the page's work has ended, so a loss in the editor's update, whose listeners run in that same turn, still finds it set, and a press of the person's pointer on the page does not.
+  let held = false;
   const controlAt = (at: number): HTMLElement | null => view.dom.querySelector(`.cm-gutter.diff-comment .line-comment-add[data-at="${String(at)}"]`);
   const keys: GutterKeys = {
     stop: () => stop,
     took(at) {
       stop = at;
+      held = true;
       for (const control of view.dom.querySelectorAll<HTMLElement>(".cm-gutter.diff-comment .line-comment-add[data-at]")) control.tabIndex = control.dataset.at === String(at) ? 0 : -1;
     },
     move(from, step) {
@@ -237,11 +243,20 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
       controlAt(at)?.focus();
       return line;
     },
+    left(to) {
+      if (to !== null) held = false;
+      else queueMicrotask(() => (held = false));
+    },
   };
+  const onPage = (): boolean => document.activeElement === null || document.activeElement === document.body;
+  // At the end of each of the editor's updates, the stop's control takes back the keyboard the update left on the page, once the update has ended. The turn's work that clears `held` runs before that, so the take reads the page alone.
+  const giveBack = EditorView.updateListener.of(() => {
+    if (held && onPage()) queueMicrotask(() => onPage() && controlAt(stop)?.focus({ preventScroll: true }));
+  });
   const comments = hook === null ? [] : [gutter({ class: "diff-comment", lineMarker: (view, block) => {
     const line = drawnAt(view.state.doc.lineAt(block.from).number - 1);
     return line === null ? null : new CommentMarker(line, hook, keys);
-  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null, null) })];
+  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null, null) }), giveBack];
   const rowsMarked = rowMarks(rows, state, control === undefined ? undefined : (at) => control(hunks[at]!));
   const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), ...comments, EditorView.decorations.of(rowsMarked), placed] }) });
   if (hook !== null) {

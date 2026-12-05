@@ -401,7 +401,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await counted("2 comments");
   });
 
-  it("keeps the gutter's one stop of Tab on the control that last held the keyboard after the editor drew its line again, as it does for a line scrolled away and back (acceptance row 1)", async () => {
+  it("keeps the gutter's one stop of Tab on the control that last held the keyboard after the editor drew its line again, as it does for a line scrolled away and back, and keeps the keyboard on the gutter through a walk of a hundred lines (acceptance row 1)", async () => {
     // A file of four hundred lines, whose first lines the editor stops drawing once the tab is scrolled to its end.
     await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
     writeFileSync(join(shown.worktree, "long.txt"), Array.from({ length: 400 }, (_, at) => `line ${String(at + 1)}`).join("\n") + "\n");
@@ -411,14 +411,40 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await scrollTo("long.txt");
     const long = (line: number): string => `${file("long.txt")} .line-comment-add[data-new="${String(line)}"]`;
     const stops = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(`${file("long.txt")} .line-comment-add[data-at]`)})].filter((control) => control.tabIndex === 0).map((control) => control.dataset.new)`);
+    /** The new line of the control that holds the keyboard, or the class or the tag of the element that holds it where no control of the file does. */
+    const focusedLine = (): Promise<string> => app.evaluate(`document.activeElement?.matches(${JSON.stringify(`${file("long.txt")} .line-comment-add`)}) ? document.activeElement.dataset.new : String(document.activeElement?.className || document.activeElement?.tagName)`);
+    /** ArrowDown, then two frames, in which the editor draws the gutter again under the lines the move scrolled. */
+    const down = async (): Promise<void> => {
+      await pressKey({ code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 }, 0);
+      await app.evaluate(FRAMES_PAST);
+    };
+    await app.evaluate(FRAMES_PAST);
     await app.evaluate(`document.querySelector(${JSON.stringify(long(1))}).focus()`);
-    for (let move = 0; move < 3; move += 1) await pressKey({ code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 }, 0);
-    expect(await stops()).toEqual(["4"]);
+    for (let move = 0; move < 3; move += 1) await down();
+    expect([await focusedLine(), await stops()]).toEqual(["4", ["4"]]);
     // The tab scrolled to the file's end and back: the editor drops the first lines' controls and draws them again.
     await app.evaluate(`document.querySelector("#changes").scrollTop = document.querySelector("#changes").scrollHeight`);
     await app.until(`!document.querySelector(${JSON.stringify(long(4))})`, "the fourth line's control no longer drawn");
     await app.evaluate(`document.querySelector(${JSON.stringify(file("long.txt"))}).scrollIntoView({ block: "start" })`);
     await app.until(`document.querySelector(${JSON.stringify(long(4))})`, "the fourth line's control drawn again");
     expect(await stops()).toEqual(["4"]);
+    // From the stop's control, a hundred presses of ArrowDown walk the gutter while the editor draws its elements again for the lines it moves, and the keyboard stays on each line's control.
+    await app.evaluate(`document.querySelector(${JSON.stringify(long(4))}).focus()`);
+    const walked: string[] = [];
+    for (let move = 0; move < 100; move += 1) {
+      await down();
+      walked.push(await focusedLine());
+    }
+    expect(walked).toEqual(Array.from({ length: 100 }, (_, at) => String(at + 5)));
+    // A press of the person's pointer on the page leaves the keyboard there, and the editor's next drawing of its gutters does not take it back.
+    await press("#changes .changes-says");
+    expect(await focusedLine()).toBe("BODY");
+    const at = await app.evaluate<number>(`document.querySelector("#changes").scrollTop`);
+    await app.evaluate(`document.querySelector("#changes").scrollTop = document.querySelector("#changes").scrollHeight`);
+    await app.evaluate(FRAMES_PAST);
+    await app.evaluate(`document.querySelector("#changes").scrollTop = ${String(at)}`);
+    await app.until(`document.querySelector(${JSON.stringify(long(104))})`, "the stop's control drawn again");
+    await app.evaluate(FRAMES_PAST);
+    expect(await focusedLine()).toBe("BODY");
   });
 });
