@@ -235,7 +235,7 @@ export type ServerMessage =
   | { type: "fileAt"; requestId: number; workItemId: number; commit: string; path: string; text: string | null; binary: boolean; tooLarge: boolean }
   // Answers a `changeIndex` once the index holds the act, with its act and path as the request gave them. No list changes with the index, so a client reads its source again.
   | { type: "indexChanged"; requestId: number; workItemId: number; act: IndexAct; path: string }
-  // Answers a `commitStaged` once the commit stands: the new commit, whole. The daemon reads the work item's branch again, so its `inspection` follows the new head on the lists.
+  // Answers a `commitStaged` once the commit stands: the new commit, whole. The daemon reads the new head as it reads every move of a branch's head, so the work item's `inspection` follows it on the lists.
   | { type: "committed"; requestId: number; workItemId: number; commit: string }
   // Answers a `pushWorkItem`: the remote and the branch there, the commit pushed, whole, and whether the remote's branch held that commit already.
   | { type: "pushed"; requestId: number; workItemId: number; remote: string; branch: string; commit: string; upToDate: boolean }
