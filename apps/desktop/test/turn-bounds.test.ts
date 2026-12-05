@@ -7,7 +7,7 @@
 // relay of `hooks.ts#hookSettings` as written, with each hook event's JSON
 // on its input; they read when the relay ended and what the source `turn`
 // answers over the daemon's socket. No case starts `claude`.
-import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { eventsTo, HOOK_WAIT_MS, HookServer, hookSettings } from "../src/daemon/hooks";
@@ -311,6 +311,8 @@ describe("the source turn on the real path", () => {
     const pane = await run.open();
     expect(await run.turn()).toMatchObject({ files: [], sides: { from: "worktree", to: "worktree" }, turn: null });
     await run.ended(run.send(pane, PROMPT));
+    // The snapshot's index file stood in the daemon's run folder, and is gone once the tree is written.
+    expect(readdirSync(join(run.runDir, "snapshots"))).toEqual([]);
     writeFileSync(join(run.worktree, "a.txt"), "committed\n");
     git(run.worktree, "add", "a.txt");
     git(run.worktree, "commit", "--quiet", "-m", "the agent's commit");
