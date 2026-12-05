@@ -82,14 +82,18 @@ export function standing(worktree: string): void {
   if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot read its changes.`);
 }
 
-/** The commit a client's hash names in the worktree, whole. It throws the sentence a name that is no hash, or one git reads no commit at, is refused with. */
+/** The commit a client's hash names in the worktree, whole. It throws the sentence a name that is no hash, one git reads no commit at, and one git reads as a branch's or a tag's name, is refused with. */
 async function commitOf(worktree: string, name: string): Promise<string> {
   if (!COMMIT_HASH.test(name)) throw new Error(`\`${name}\` is no commit's hash.`);
+  let commit: string;
   try {
-    return (await git(worktree, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`])).trim();
+    commit = (await git(worktree, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`])).trim();
   } catch {
     throw new Error(`Git reads no commit at \`${name}\` in the worktree ${worktree}.`);
   }
+  // Git reads a branch's or a tag's name before a shortened hash, so a commit whose hash does not open with the name was read from a ref.
+  if (!commit.startsWith(name.toLowerCase())) throw new Error(`Git reads \`${name}\` as a branch's or a tag's name in the worktree ${worktree}, and Owlery reads a commit by its hash alone.`);
+  return commit;
 }
 
 /** The revisions and the sides of a source, read now. It throws the sentence a source that cannot be read is refused with. */
@@ -328,8 +332,8 @@ export async function sourceFile(place: DiffPlace, source: DiffSource, path: str
  * too large where it holds more than `DIFF_FILE_BYTES`. No text, and neither
  * mark, where the commit holds no file at the path: no entry, a folder, or a
  * submodule. A symbolic link's text is the path it names. It throws the
- * sentence a name that is no hash, or one git reads no commit at, is
- * refused with.
+ * sentence a name that is no hash, one git reads no commit at, and one git
+ * reads as a branch's or a tag's name, is refused with.
  */
 export async function fileAtCommit(worktree: string, name: string, path: string): Promise<{ text: string | null; binary: boolean; tooLarge: boolean }> {
   standing(worktree);

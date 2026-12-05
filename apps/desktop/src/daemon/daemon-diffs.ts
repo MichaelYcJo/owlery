@@ -122,7 +122,7 @@ export class DiffsSubject {
   readFileAt(socket: WebSocket, message: Extract<ClientMessage, { type: "readFileAt" }>): void {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
       const path = DiffsSubject.pathNamed(message.path);
-      // The commit is a client's, so it is read as whatever arrived; `diff-reads.ts` refuses a text that is no hash.
+      // The commit is a client's, so it is read as whatever arrived; `diff-reads.ts` refuses a text that is no hash, and one git reads as a branch's or a tag's name.
       const commit = String(message.commit as unknown);
       return { type: "fileAt", requestId: message.requestId, workItemId: held.item.id, commit, path, ...(await fileAtCommit(held.item.worktree, commit, path)) };
     });

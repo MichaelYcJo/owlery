@@ -115,6 +115,18 @@ describe("the list of a source's files", () => {
     await expect(sourceFiles(place, { kind: "commit", commit: "0123456789abcdef" })).rejects.toThrow("Git reads no commit at `0123456789abcdef` in the worktree");
     // A tree's hash is no commit's.
     await expect(sourceFiles(place, { kind: "commit", commit: empty })).rejects.toThrow(`Git reads no commit at \`${empty}\` in the worktree`);
+    // A name of hex digits alone that git reads as a branch's or a tag's name is refused, though it reads a commit there, and a shortened hash that names the branch's own commit is read.
+    // Each name is one the root commit's hash does not open with.
+    const branch = root.startsWith("1234") ? "4321" : "1234";
+    const tag = root.startsWith("cafe") ? "beef" : "cafe";
+    git(worktree, "branch", branch, root);
+    git(worktree, "tag", tag, root);
+    for (const name of [branch, tag]) await expect(sourceFiles(place, { kind: "commit", commit: name }), name).rejects.toThrow(`Git reads \`${name}\` as a branch's or a tag's name in the worktree ${worktree}, and Owlery reads a commit by its hash alone.`);
+    await expect(fileAtCommit(worktree, branch, "README.md")).rejects.toThrow(`Git reads \`${branch}\` as a branch's or a tag's name`);
+    git(worktree, "branch", root.slice(0, 6), root);
+    expect((await sourceFiles(place, { kind: "commit", commit: root.slice(0, 6) })).sides.to).toEqual({ commit: root });
+    // A hash in capitals is the same hash.
+    expect((await sourceFiles(place, { kind: "commit", commit: root.slice(0, 7).toUpperCase() })).sides.to).toEqual({ commit: root });
   });
 
   it("refuses a list of more files than its bound, saying how many the source changed", async () => {
