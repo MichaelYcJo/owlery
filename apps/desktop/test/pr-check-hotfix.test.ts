@@ -73,7 +73,7 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
     expect(ready.exit, ready.output).toBe(0);
     expect(ready.sent).toMatchObject({ conclusion: "neutral", output: { title: TITLE } });
     const summary = ready.sent?.output.summary ?? "";
-    expect(summary.split("\n")[0]).toBe("The branch `hotfix/login` starts with the hotfix prefix `hotfix/`, the prefix where `agentory/config.json` at `main` names no `Hotfix prefix`, so the check concludes neutral where it would otherwise refuse the pull request. Another branch would be refused for what follows.");
+    expect(summary.split("\n")[0]).toBe("The branch `hotfix/login` starts with the hotfix prefix `hotfix/`, the prefix where `agentory/config.json` at `main` names no `Hotfix prefix`, so the check concludes neutral where it would otherwise refuse the pull request or pass it as not judged. Another branch would be refused for what follows.");
     expect(summary.split("\n").slice(1, 4)).toEqual(["", "What the check refuses:", ""]);
     expect(summary).toContain("\n- agentory/threads/1-x/inspection.md:0  git carries no inspection file");
     expect(ready.output).toContain(`chain-check: posted \`inspection\`, neutral: ${TITLE}\n`);
@@ -112,7 +112,7 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
     const bare = await posted(made, "hotfix/quick");
     expect(bare.exit, bare.output).toBe(0);
     expect(bare.sent).toMatchObject({ conclusion: "neutral", output: { title: TITLE } });
-    expect(bare.sent?.output.summary.split("\n")[0]).toBe("The branch `hotfix/quick` starts with the hotfix prefix `hotfix/`, the prefix where `agentory/config.json` at `main` names no `Hotfix prefix`, so the check concludes neutral where it would otherwise refuse the pull request. Another branch would be refused for what follows.");
+    expect(bare.sent?.output.summary.split("\n")[0]).toBe("The branch `hotfix/quick` starts with the hotfix prefix `hotfix/`, the prefix where `agentory/config.json` at `main` names no `Hotfix prefix`, so the check concludes neutral where it would otherwise refuse the pull request or pass it as not judged. Another branch would pass it as not judged, for what follows.");
   });
 
   it("reads the prefix as the base holds it: `urgent/` makes `urgent/x` a hotfix branch and not `hotfix/x`, `null` and a value that does not read make none, the latter named in a notice, and a branch's own commit that sets the key changes nothing (acceptance rows 5 and 6 of #64, H1)", async () => {
@@ -127,7 +127,7 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
     const set = await posted(urgentBranch, "urgent/login");
     expect(set.exit, set.output).toBe(0);
     expect(set.sent).toMatchObject({ conclusion: "neutral", output: { title: TITLE } });
-    expect(set.sent?.output.summary.split("\n")[0]).toBe("The branch `urgent/login` starts with the hotfix prefix `urgent/`, which `Hotfix prefix` of `agentory/config.json` names at `main`, so the check concludes neutral where it would otherwise refuse the pull request. Another branch would be refused for what follows.");
+    expect(set.sent?.output.summary.split("\n")[0]).toBe("The branch `urgent/login` starts with the hotfix prefix `urgent/`, which `Hotfix prefix` of `agentory/config.json` names at `main`, so the check concludes neutral where it would otherwise refuse the pull request or pass it as not judged. Another branch would be refused for what follows.");
 
     const none = await declaredWork.copy(cleanups);
     configOnMain(none.repo, configWith({ [KEY]: null }), "hotfix/login");

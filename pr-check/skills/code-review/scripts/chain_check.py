@@ -2929,14 +2929,18 @@ Judged = collections.namedtuple(
 # a branch cannot make itself a hotfix branch. On a branch whose name starts
 # with it, a ready pull request the check would refuse, or would pass as
 # declaring no work item, concludes neutral (`outcome`), and the summary opens
-# with the sentence `hotfix_branch` gives.
+# with the sentence `hotfix_branch` gives, then says what another branch would
+# get: the refusals listed after it, or the pass as not judged, whose reason
+# follows (`summary`).
 HOTFIX_WRITTEN = "which `{key}` of `{config}` names at `{baseline}`"
 HOTFIX_UNWRITTEN = "the prefix where `{config}` at `{baseline}` names no `{key}`"
 HOTFIX_SAYS = (
     "The branch `{branch}` starts with the hotfix prefix `{prefix}`, {source}, "
     "so the check concludes neutral where it would otherwise refuse the pull "
-    "request. Another branch would be refused for what follows."
+    "request or pass it as not judged."
 )
+HOTFIX_REFUSED = "Another branch would be refused for what follows."
+HOTFIX_NOT_JUDGED = "Another branch would pass it as not judged, for what follows."
 HOTFIX_UNREAD = (
     "the repository's hotfix prefix does not read: {why}, in `{config}` at "
     "`{baseline}`, so no branch is a hotfix branch"
@@ -3374,7 +3378,8 @@ def summary(judged, result):
     line the check refused, cut at `SUMMARY_LIMIT` characters. Where it
     holds neither, the sentence that says why nothing was judged. Where
     RESULT is the hotfix branch's, the sentence `hotfix_branch` gives opens
-    it."""
+    it, with what another branch would get: refused where the check refused
+    something, and passed as not judged where it refused nothing."""
     lines = []
     for rel, _block, held in judged.verdicts:
         lines += [f"The newest verdict block of `{rel}` at the head commit:", "", *held, ""]
@@ -3383,7 +3388,8 @@ def summary(judged, result):
         lines += [f"- {plain(path, line, said)}" for path, line, said in judged.problems]
     text = "\n".join(lines).strip() or judged.why
     if result.title == HOTFIX_TITLE:
-        text = f"{judged.hotfix}\n\n{text}"
+        tail = HOTFIX_REFUSED if judged.problems else HOTFIX_NOT_JUDGED
+        text = f"{judged.hotfix} {tail}\n\n{text}"
     return text[:SUMMARY_LIMIT]
 
 
