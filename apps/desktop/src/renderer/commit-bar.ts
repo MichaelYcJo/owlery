@@ -91,14 +91,8 @@ export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElemen
   const wayBack = wayBackSays(workItem.inspection);
   bar.wayBack.hidden = wayBack === null;
   bar.wayBack.textContent = wayBack ?? "";
-  if (document.activeElement === bar.field) {
-    const { selectionStart, selectionEnd } = bar.field;
-    // The bar moves into the new drawing after this call, which takes the keyboard from the field.
-    queueMicrotask(() => {
-      bar.field.focus();
-      bar.field.setSelectionRange(selectionStart, selectionEnd);
-    });
-  }
+  // The bar moves into the new drawing after this call, which takes the keyboard from the field; the field keeps its caret, so a focus gives the keyboard back where it was.
+  if (document.activeElement === bar.field) queueMicrotask(() => bar.field.focus());
   return bar.element;
 }
 
