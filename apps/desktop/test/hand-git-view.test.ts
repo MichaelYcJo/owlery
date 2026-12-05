@@ -206,7 +206,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   };
 
   it("commits what is staged with the message typed when ⌘↩ is pressed in the field, empties the field and says the commit, and pushes the branch to the remote with its button (Done when 2 and 3, rows 9 and 11)", async () => {
-    // The index holds two.txt whole, as the case before left it, and later.txt stands untracked.
+    // The index holds two.txt whole, as the cases before left it, and fresh.txt and later.txt stand untracked.
     const head = git(item.worktree, "rev-parse", "HEAD").trim();
     await typeMessage("Change the second and the eleventh line\n\nTyped in the commit bar.");
     await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
@@ -215,7 +215,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     const commit = git(item.worktree, "rev-parse", "HEAD").trim();
     expect(git(item.worktree, "log", "-1", "--format=%B").trim()).toBe("Change the second and the eleventh line\n\nTyped in the commit bar.");
     expect(git(item.worktree, "show", "--name-only", "--format=").trim()).toBe("two.txt");
-    expect(git(item.worktree, "status", "--porcelain")).toBe("?? later.txt\n");
+    expect(git(item.worktree, "status", "--porcelain")).toBe("?? fresh.txt\n?? later.txt\n");
     await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${commit.slice(0, 7)}.`)} && document.querySelector("#changes .commit-bar textarea").value === ""`, "the commit said and the field emptied", 30_000);
 
     const bare = join(made.base, "origin.git");
