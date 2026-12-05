@@ -72,6 +72,11 @@ it("leaves a worktree the person made at the folder of a finished archive: the r
 });
 ```
 
+```iadd
+verdict: fixed 5ec0cbc2
+answer: `removeArchived` now writes the empty file `removed` into the store once git removed the folder whole, and the two readers of a cut removal take `removing` as one only without it: `recoverStores` gives a removal to end only for a store holding `removing` and neither `restoring` nor `removed`, and `leftByStore` reads a cut removal the same way, so a worktree git lists at the folder of a finished archive blocks the restore's plan with the sentence of the row *Restore refused*, and no start removes it. The third place, `restoreFromStore`, is reached only through `daemon-archive.ts#ArchiveSubject.restoreRemoved`, which reads `planRestore` in the same queued step and refuses a blocked plan, so it is not changed. The fix adds a guard and replaces no mechanism. The case `apps/desktop/test/worktree-archive.test.ts` "leaves a worktree someone made at the folder of an archive whose removal ended" was seen red against the code before the fix at its line on `planRestore`'s `blocked` (null received). `agentic mutate` over `worktree-archive.ts` turned red each of the mutants that writes no `removed`, drops it from the start's condition, and drops it from `leftByStore` (10 mutants of the file, 10 red, none survived). The mark is a unit the frame does not name: the orchestrator's prompt had this pass build it and fold the frame after, which `skills/implement/fix-pass.md` *A fix that needs a unit the frame does not name waits for the fold* orders the other way round. What the fold must now state: H5 lists "the empty file `removed`, written once git removed the folder whole and kept until the store goes"; *Scope* item 10 has the start end a removal only of a store that holds `removing` and neither `restoring` nor `removed`, and takes a worktree git lists at the folder of a store holding `removed` for no step of the store's, which the restore's plan blocks and nothing removes. `trail/phases/phase-1.md` line 17 ("ends the removal where `removing` stands alone") is false of HEAD, where the start ends it only where `removed` and `restoring` are absent too, after the daemon listens (finding 3).
+```
+
 ### 2. The two new dialogs and the delete dialog's new head reach `docs/design.md` only at the settle, which principle 8 forbids
 
 ```iadd
@@ -101,6 +106,11 @@ docs/design.ko.md, 부분과 그 상태: the same three edits, from frame/design
 frame/design.md ## Rule changes: remove the operations at lines 149-158 and 199-214.
 ```
 
+```iadd
+verdict: fixed 7ea26960
+answer: Both editions of the design document now hold the forms in this pull request: the delete dialog's row names "The branch and the archive's folder removed from disk", and the rows "The archive dialog" and "The restore dialog", with the two corrections the finding names (the archive dialog opens where a session of the work item runs or waits for the machine, or its chain runs, as `view/removal.ts#archiveAsks` decides, and the restore dialog's sentence of what the setup copies with "Then runs:", as `view/restore.ts#restoreDialog` gives it). The class was listed from the window's new parts, `git diff origin/release/v0.5.0 HEAD -- apps/desktop/src/renderer/index.html` and its new ids and classes, which are the two dialogs' and the line's `folder-removed`, all now in a row. The same section's list of the screenshot run's views gains the archive dialog and the restore dialog, in both editions, as its sentence "The pull request that adds a view to the run adds it to this list" asks of the views phase 3 added. The evidence command `git diff --stat origin/release/v0.5.0..HEAD -- docs` now prints `docs/design.ko.md` and `docs/design.md`. The operations the fold removes from `frame/design.md` `## Rule changes`: the `change` of `docs/design.md` *Components and their states* (lines 149-153), the `change` of `docs/design.ko.md` *부분과 그 상태* (lines 154-158), the two `add` operations of `docs/design.md` (lines 199-206) and the two of `docs/design.ko.md` (lines 207-214); those of `docs/product.md`, `docs/product.ko.md`, `docs/architecture.md` and `docs/architecture.ko.md` stay for the settle.
+```
+
 ### 3. A daemon whose predecessor was cut during an archive can take longer to listen than the app waits for it
 
 ```iadd
@@ -128,6 +138,11 @@ export async function endRemoval(manifest: Manifest): Promise<void> {
 
 // apps/desktop/src/daemon/daemon-archive.ts, in recover(), after the loop over the stores:
 for (const manifest of cut) void this.queueChange(() => endRemoval(manifest));
+```
+
+```iadd
+verdict: fixed 5ec0cbc2
+answer: `recoverStores` now decides each store and removes nothing itself: it gives each removal it finds owed as a step in `ends`, and `ArchiveSubject.recover` queues each step behind the read in the queue of changes, logging a step that fails, so `Daemon.listen` waits only for the read and the stores' ownership, and a creation, an archive, a restore or a delete queued after waits for the removals. The class was listed from `recoverStores`'s code: the three removals with no bound it made before the daemon listened, the incomplete store's, the removal of a store whose removal never began and whose folder git lists, and what a cut removal left of the folder. All three are steps now. No decision of the replaced lines changed, and each item they handled is held by a case: the three removals by `apps/desktop/test/worktree-archive.test.ts` "finds at a start a store the daemon's end cut, and leaves each removal to the steps it gives the daemon", which asserts the store or the folder standing before the steps run and gone after; the swallowed failure of the folder's removal stays in its step. The window's wait is held by `apps/desktop/test/daemon-archive.test.ts` "listens before it ends a removal its predecessor's end cut", whose stand-in git holds `worktree remove` until the case releases it, which holds the start inside the removal while the hello is answered; it was seen red under the mutant that runs each step inside the read (`agentic mutate` over `daemon-archive.ts`, 2 mutants, 2 red), where the hello came only after the removal and found the folder gone. `trail/phases/phase-4.md` line 26 ("Now the daemon listens only once the read has ended") still holds of HEAD in its words, but the read it names no longer holds the removals: the daemon listens once the read and the ownership end, before the removals the read gives. What the fold must now state: *Scope* item 10's removals run in the queue of changes after the daemon listens, and *Scope* item 13 waits only for the stores' read.
 ```
 
 ### 4. No case restores a work item where no block of ports is free, though the row *Ports across an archive* asks for one
@@ -165,6 +180,11 @@ it("restores a work item holding no block where every block is held, says so in 
 });
 ```
 
+```iadd
+verdict: fixed 5ec0cbc2
+answer: The case the finding gives stands in `apps/desktop/test/daemon-archive.test.ts`, in the describe of the ports, with the daemon's log read through `logged` in place of a spy: a pool of one block, the archive with the folder removed, a second work item taking the freed block, the restore with the command shown holding no block, the log's `noBlockSaid` line, and the next start with a wider pool giving the work item `SECOND_BLOCK`. It was seen red under the mutant that drops the log line of `restoreRemoved` (`agentic mutate` over `daemon-archive.ts`, mutant 2).
+```
+
 ### 5. A file added with `git add --intent-to-add` comes back from a restore as a plain untracked file, so `git status` prints another line than at the archive
 
 ```iadd
@@ -185,6 +205,11 @@ Why it matters: `gaps.md` *Not done* claims such an entry "should come back as a
 // restoreFromStore, after restoreStaged:
   if ((manifest.intentToAdd ?? []).length > 0) await git(worktree, ["add", "--intent-to-add", "--", ...manifest.intentToAdd]);
 // readManifest: a manifest with no `intentToAdd` reads as one with none, so a store this build's earlier commits wrote still reads.
+```
+
+```iadd
+verdict: fixed 5ec0cbc2
+answer: The manifest holds `intentToAdd`, the paths `git status` marks ` A`, which `sorted` lists beside the changed path whose bytes the store keeps; `restoreFromStore` adds them again with `git add --intent-to-add` after the staged entries, and `readManifest` reads a manifest without the field as one that names none. The case `apps/desktop/test/worktree-archive.test.ts` "gives back a file added with `git add --intent-to-add` as one" was seen red against the code before the fix at the status line (` A intended.txt` at the archive, `?? intended.txt` after the restore); the reading of a manifest without the field came in `cfc4b131`. `agentic mutate` over `worktree-archive.ts` turned red the mutants that list no entry, add none back, write none into the manifest, and drop the default for a manifest without the field. The bullet of `gaps.md` *Not done* that asked whether such an entry needs a case is removed. The field is a unit the frame does not name, built at the orchestrator's prompt before the fold: H5's manifest must now name `intentToAdd: string[]`, "the paths the index held as intent-to-add entries, which the restore adds again".
 ```
 
 ### 6. A window of this build cannot archive at all through a daemon of an earlier build, which can archive with the folder kept
@@ -224,6 +249,11 @@ export function takeArchivePlanRefused(requestId: number, refusal: string, unkno
 // apps/desktop/src/renderer/renderer.ts:611 passes `message.unknown === true` as the third argument.
 ```
 
+```iadd
+verdict: fixed 5ec0cbc2
+answer: `takeArchivePlanRefused` takes whether the daemon does not know the request, from the refusal's `unknown` (`renderer.ts` passes `message.unknown === true`), and takes such a refusal as `view/removal.ts#keptFolderPlan(refusal)`, a plan that keeps the folder with the window's sentence as why, through `takeArchivePlan`: the archive is sent at once with the folder kept where nothing of the work item runs, and the dialog opens on "Keep the folder" with that sentence where a session runs. No `archivePressed` is needed, since `takeArchivePlan` already tells a menu's press from the open dialog. A daemon of an earlier build knows no `chain`, and the plan names none, as the window of that build sent none. The cases: `apps/desktop/test/view-removal.test.ts` "reads, where a daemon of an earlier build does not know the plan, one that keeps the folder", seen red under the three mutants of `keptFolderPlan` (`agentic mutate`, 3 red), and the built-app case `apps/desktop/test/archive-earlier-daemon.test.ts` (in `cfc4b131`), a stand-in daemon that refuses `planArchive` as unknown, where the menu's "Archive" sends `archiveWorkItem` with no removal and opens no dialog, seen red under the mutant that drops the branch ("the archive the window sends never came"). `keptFolderPlan` is a unit the frame does not name, built at the orchestrator's prompt before the fold: the row *Older builds* must now state that a window of this build archives through a daemon of an earlier build with the folder kept.
+```
+
 ### 7. `gaps.md` says the commits after the screenshot run changed nothing the shots draw, while the merge of the release branch changed two paths the screenshot run reads
 
 ```iadd
@@ -237,6 +267,11 @@ Why it matters: the row *The screenshot run* of `gaps.md` `## Not verified` says
 
 ```markdown
 | The screenshot run. ...as now, up to "and in both appearances.", then: The merge `35791388` of the release branch brought in #59's `72df6b26`, which changes `apps/desktop/src/renderer/view/facts.ts` and `apps/desktop/src/shared/protocol-work-item.ts`, both paths the `screenshots` entry of `Check inputs` selects, and phase 4 changed a comment of the second. So the views `archive` and `restore`, whose four shots the work item keeps in `screenshots/`, are owed a run at the head, and no other shot was compared with a run before the work item. | the orchestrator, which takes the run and closes this row as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
+```
+
+```iadd
+verdict: fixed 77cbb912
+answer: The fix pass ran the screenshot run at `cfc4b131`, the head that holds its code fixes, with `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_DIR=<scratch>/shots caffeinate -s -i pnpm run screenshots` in `apps/desktop`, whose run takes its turn in the launcher: exit 0, 1 file and 1 case passed, 96 shots. `git diff --stat 81f99f45 HEAD` over the paths the `screenshots` entry of `Check inputs` selects names `apps/desktop/src/renderer/view/facts.ts` and `apps/desktop/src/shared/protocol-work-item.ts`, which the merge `35791388` brought, the window's files this pass changed (`renderer/removal.ts`, `renderer/renderer.ts`, `renderer/view/removal.ts`), `docs/design.md`, and two test files of the run whose change is comments. The four shots of `archive` and `restore` in both appearances were compared with the kept ones pixel by pixel, through `sips -s format bmp` and a byte compare of each row, and each pair was opened. Every differing pixel lies in data the run makes anew: the fixture's commit hashes ("Commit 8ebe458 took c5208c2" against "Commit 3cf50af took 12390d0") and the relative times ("1 min" against "less than a minute") in the list behind the archive dialog, and the random suffix of the temporary folder in the restore dialog's path. Neither dialog, nor the view behind it, draws otherwise, and no fact "Ports" shows behind the archive dialog in either run. So no kept shot changed in what it draws, and the pass commits none again. `77cbb912` rewrites the row *The screenshot run* of `gaps.md` to name the merge, the paths this pass changed, the run and the comparison, and closes the row `executed`.
 ```
 
 ## Confirmations
