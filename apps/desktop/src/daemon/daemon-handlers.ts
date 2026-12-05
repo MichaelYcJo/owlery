@@ -16,6 +16,7 @@ import type { CreationSubject } from "./daemon-creation";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { GateSubject } from "./daemon-gate";
 import type { MachineSubject } from "./daemon-machine";
+import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
@@ -58,12 +59,13 @@ export interface Subjects {
   gate: GateSubject;
   reads: ReadsSubject;
   diffs: DiffsSubject;
+  mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
   /** The clients' connection's handlers, which the root builds after the table. */
   clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, diffs, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, diffs, mergePullRequest, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -126,6 +128,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     restoreWorkItem: (socket, message) => archive.restoreWorkItem(socket, message),
     readLoss: (socket, message) => workItems.readLoss(socket, message),
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
+    mergePullRequest: (socket, message) => mergePullRequest.mergePullRequest(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),

@@ -3,7 +3,9 @@
 # (sample-pane.sh) puts this folder first on its PATH. It reaches no GitHub.
 # The daemon reads a stored pull request again while a window is connected,
 # and this answers that read: the pull request open into `main`, with the
-# worktree's head as its head and two checks that passed. It answers the list
+# worktree's head as its head and two checks that passed, which GitHub reads
+# as mergeable and clean, or as conflicting while the file
+# `sample-gh.conflict` stands in the daemon's run folder. It answers the list
 # of the repository's open issues with two issues, the list of the ones
 # assigned to the person with the first of them, the search of the open issues
 # for any words with one more open issue that neither list holds, and the read
@@ -26,7 +28,9 @@ scroll='"number":38,"title":"Keep the scroll position of a pane","url":"https://
 history='"number":43,"title":"Export the history as CSV","url":"https://github.com/owner/project/issues/43","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-27T09:00:00Z"'
 case "$1 $2" in
   "pr view")
-    printf '{"number":12,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "$url" "$(git rev-parse HEAD)"
+    merge='"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"'
+    [ ! -e "$OWLERY_RUN_DIR/sample-gh.conflict" ] || merge='"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY"'
+    printf '{"number":12,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "$url" "$(git rev-parse HEAD)" "$merge"
     ;;
   "issue list")
     # The person the stand-in is logged in as, dana, is assigned the first issue.

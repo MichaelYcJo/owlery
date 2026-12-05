@@ -40,8 +40,10 @@
 // list another view draws, the sidebar where a
 // filter and a search leave no repository, the dialog of the records place
 // of a repository that holds every part and declares a list of accepted
-// inspectors, and the dialog of the records place moving the check under
-// such a list) in each
+// inspectors, the dialog of the records place moving the check under
+// such a list, and the finished work item's view once GitHub reads its pull
+// request as conflicting and once a commit after the cleared one lapsed its
+// inspection, each taken back after its shot) in each
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the

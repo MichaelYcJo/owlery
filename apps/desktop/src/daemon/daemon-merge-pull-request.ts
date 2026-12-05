@@ -1,0 +1,218 @@
+// The press of "Merge" in a work item's view, one subject of the daemon: the
+// person's own merge of the work item's open pull request, through their
+// `gh`, outside the chain (docs/iadd.md, "What holds for every workflow" 7).
+// At the press it reads the branch's head with git, the inspection there and
+// the pull request with `gh pr view` again, merges only where
+// `../shared/merge-offer.ts#mergeOffer` offers the merge at what it read and
+// the pull request's head on GitHub is the branch's head, and names that head
+// to GitHub with `--match-head-commit`, so GitHub refuses a commit that
+// landed after the read. The routing's `Merge` row, the base the person chose
+// and the branches the person merges do not hold it, and it reads no check
+// GitHub lists: GitHub enforces the base's required checks, and its refusal is
+// the press's answer. The root (`daemon.ts#Daemon`) builds it once and passes
+// it the state it reads and the acts of other subjects it calls
+// (`MergePullRequestUses`).
+//
+// The presses of one work item run one at a time. The daemon's close ends
+// each `gh` call under way and waits for the press, which then stores nothing
+// (`close`).
+import type { WebSocket } from "ws";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Inspection } from "../shared/protocol-chain";
+import type { PullRequest } from "../shared/protocol-github";
+import { mergeOffer } from "../shared/merge-offer";
+import type { CommitMark } from "../shared/protocol-work-item";
+import { branchHead } from "./branch-since-base";
+import { workItemDirectory } from "./decision-record";
+import { commitMarks } from "./inspection-sheet-records";
+import type { WorkItemsSubject } from "./daemon-work-items";
+import { type GitHubCli, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
+import type { Held, RepositoryStore } from "./repositories";
+
+/** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface MergePullRequestOptions {
+  now?: () => number;
+}
+
+/** The state of the daemon the press reads and writes, and the acts of other subjects it calls, each by name. */
+export interface MergePullRequestUses {
+  /** The repositories and their work items, whose pull request the press stores. */
+  store: Pick<RepositoryStore, "workItem" | "setWorkItem">;
+  /** The work items whose chain is running, by their ids. */
+  chains: ReadonlyMap<number, unknown>;
+  /** What was last read of each work item's branch, by the work item's id: its head, and the head that owes the step `reviewed` where the route takes no inspection. */
+  branches: ReadonlyMap<number, { head: string; reviewed: string | null }>;
+  /** Why nothing starts in a work item now, and the stage a pane of it runs (`daemon-work-items.ts`). */
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "paneStageOf">;
+  /** The inspection a head of the work item's branch holds (`daemon-reads.ts#ReadsSubject.inspectionOf`). */
+  inspectionOf: (item: Held["item"], head: string) => Promise<Inspection | null>;
+  /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
+  commandEnvironment: () => Promise<Record<string, string>>;
+  /** The person's `gh` in a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
+  githubCli: (env: Record<string, string>, worktree: string, does: "merge the pull request") => GitHubCli;
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Sends every client the lists, after any change of a work item. */
+  broadcastInbox: () => void;
+}
+
+/** A refusal of the press, whose message is the sentence the window shows under the button. */
+class Refused extends Error {}
+
+/** A sentence of `gh`'s or of git's, with its first letter in capitals and one full stop at its end. */
+const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1).replace(/\.+$/u, "")}.`;
+
+/** The first seven characters of a commit's name, as the window shows one. */
+const short = (commit: string): string => commit.slice(0, 7);
+
+/** The handler of the press, and its close. */
+export class MergePullRequestSubject {
+  private readonly closing = new AbortController();
+  // Every press under way, which the close waits for.
+  private readonly underWay = new Set<Promise<void>>();
+  // The last press of each work item, by the work item's id: the next press of that work item starts once it has ended.
+  private readonly lastPress = new Map<number, Promise<void>>();
+
+  constructor(
+    private readonly options: MergePullRequestOptions,
+    private readonly uses: MergePullRequestUses,
+  ) {}
+
+  /** Answers a client's `mergePullRequest`, after every earlier press of the same work item has ended: a `pullRequestMerged`, then the lists to every client, or an `error` with the press's sentence. */
+  mergePullRequest(socket: WebSocket, message: Extract<ClientMessage, { type: "mergePullRequest" }>): void {
+    const { requestId, workItemId } = message;
+    const before = this.lastPress.get(workItemId) ?? Promise.resolve();
+    const running = before.then(async () => {
+      try {
+        const merged = await this.press(workItemId);
+        this.uses.send(socket, { type: "pullRequestMerged", requestId, workItemId, number: merged.number, url: merged.url, under: "cleared" });
+        this.uses.broadcastInbox();
+      } catch (error) {
+        this.uses.send(socket, { type: "error", requestId, message: error instanceof Refused ? error.message : sentence(error instanceof Error ? error.message : String(error)) });
+      }
+    });
+    this.lastPress.set(workItemId, running);
+    this.underWay.add(running);
+    void running.then(() => {
+      this.underWay.delete(running);
+      if (this.lastPress.get(workItemId) === running) this.lastPress.delete(workItemId);
+    });
+  }
+
+  /** Ends each `gh` call under way, starts none afterwards, and resolves once every press asked before has ended. */
+  async close(): Promise<void> {
+    this.closing.abort();
+    await Promise.all(this.underWay);
+  }
+
+  /**
+   * The press itself: it refuses, with a sentence and before any `gh` is
+   * called, where the daemon lists no such work item, it cannot run in it
+   * (`whyNoRun`), it has no branch, its chain runs or a pane's stage stands,
+   * it stores no pull request or a merged or closed one, the branch is gone,
+   * or the offer read at the branch's head with the stored pull request is
+   * not to merge, whose sentence names the commit that lapsed the inspection
+   * where it lapsed (`lapseMarks`). It then reads the pull request with `gh pr view` and stores what
+   * it read, and refuses where GitHub reads it merged, closed or a draft, or
+   * where its head on GitHub is not the branch's head. It reads the default
+   * method with `gh repo view` and merges with `--match-head-commit` at that
+   * head. Where `gh pr merge` fails it refuses with what `gh` printed; where
+   * it goes through it stores the pull request as `gh pr view` reads it
+   * again, or the one it read with its state `merged` where that read fails,
+   * and gives it. A press the daemon's close ended stores nothing.
+   */
+  private async press(workItemId: number): Promise<PullRequest> {
+    const held = this.runnable(workItemId);
+    const { repository, item } = held;
+    const branch = item.branch as string;
+    const stored = item.pullRequest;
+    if (stored === null) throw new Refused(`Work item ${String(item.id)} has no pull request to merge.`);
+    if (stored.state === "merged") throw new Refused(`Pull request #${String(stored.number)} merged already.`);
+    if (stored.state === "closed") throw new Refused(`Pull request #${String(stored.number)} is closed, so it does not merge.`);
+    const head = await branchHead(repository.folder, branch);
+    if (head === null) throw new Refused(`The branch ${branch} is gone, so Owlery does not merge pull request #${String(stored.number)}.`);
+    const inspection = await this.uses.inspectionOf(item, head);
+    const reading = this.uses.branches.get(item.id);
+    const reviewed = reading?.head === head ? reading.reviewed : null;
+    const commitMarks = await this.lapseMarks(item, head, inspection);
+    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, pullRequest: stored });
+    const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), item.worktree, "merge the pull request"), ended: this.closing.signal };
+    const now = this.options.now ?? Date.now;
+    const { held: _, mergeState: __, ...kept } = stored;
+    let read: PullRequest;
+    try {
+      const { inspected: ___, ...viewed } = await viewPullRequest(cli, stored.url);
+      read = { ...kept, ...viewed, readAt: now(), failure: null };
+    } catch (error) {
+      throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+    }
+    this.store(item.id, read);
+    if (read.state === "merged") throw new Refused(`Pull request #${String(read.number)} merged already.`);
+    if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
+    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, pullRequest: read });
+    if (read.head !== head) throw new Refused(`The head of pull request #${String(read.number)} on GitHub is ${short(read.head)}, and the branch's head is ${short(head)}, so Owlery does not merge it. Push the branch, or bring GitHub's head into it.`);
+    let method;
+    try {
+      ({ method } = await repositoryFacts(cli));
+    } catch (error) {
+      throw new Refused(`Owlery does not merge pull request #${String(read.number)}, since gh repo view gave no merge method: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+    }
+    // A press the person sent before an archive, a delete or a chain's start that came while GitHub was asked merges nothing.
+    this.runnable(workItemId);
+    try {
+      await mergePullRequest(cli, read.url, method, head);
+    } catch (error) {
+      if (this.closing.signal.aborted) throw new Refused("The daemon closed before GitHub answered the merge.");
+      throw new Refused(`GitHub did not merge pull request #${String(read.number)}: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+    }
+    let merged: PullRequest;
+    try {
+      const { inspected: ___, ...viewed } = await viewPullRequest(cli, read.url);
+      merged = { ...read, ...viewed, readAt: now() };
+    } catch {
+      merged = read;
+    }
+    if (merged.state !== "merged") merged = { ...merged, state: "merged" };
+    if (this.closing.signal.aborted) throw new Refused("The daemon closed before Owlery stored the merge.");
+    // The answer goes before the lists that carry the merge (`mergePullRequest`).
+    this.uses.store.setWorkItem(item.id, { pullRequest: merged });
+    return merged;
+  }
+
+  /** The work item, where a press can run in it now: listed, not archived, not being deleted, with its folder and a branch, with no chain running and no pane's stage standing. It throws the sentence of the first that fails. */
+  private runnable(workItemId: number): Held & { item: { branch: string } } {
+    const gone = this.uses.workItems.whyNoRun(workItemId);
+    if (gone !== null) throw new Refused(`Owlery does not merge the pull request: ${gone}.`);
+    const held = this.uses.store.workItem(workItemId) as Held;
+    const { item } = held;
+    if (item.branch === null) throw new Refused(`Work item ${String(item.id)} has no branch, so it has no pull request to merge.`);
+    if (this.uses.chains.has(item.id)) throw new Refused(`The daemon's chain runs in work item ${String(item.id)}, so Owlery does not merge its pull request until the chain rests.`);
+    if (this.uses.workItems.paneStageOf(item) !== null) throw new Refused(`A pane of work item ${String(item.id)} runs a stage, so Owlery does not merge its pull request until the stage ends.`);
+    return held as Held & { item: { branch: string } };
+  }
+
+  /** The commits the records at the head name, which name the commit that lapsed the inspection there (`inspection-sheet-records.ts#commitMarks`), read only where it lapsed: none otherwise, where the worktree holds no directory of the work item's, and where git could not say, which the log then says. */
+  private async lapseMarks(item: Held["item"], head: string, inspection: Inspection | null): Promise<CommitMark[]> {
+    const directory = workItemDirectory(item.worktree, item.branch);
+    if (inspection?.state !== "lapsed" || directory === null) return [];
+    try {
+      return await commitMarks(item.worktree, directory, head, inspection);
+    } catch (error) {
+      console.error(`the commit that lapsed the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    }
+  }
+
+  /** Refuses with the offer's sentence where what the merge offers at the values given is not to merge (`mergeOffer`). */
+  private refuseOffer(item: Parameters<typeof mergeOffer>[0]): void {
+    const offer = mergeOffer(item);
+    if (offer === null || offer.is === "archive") throw new Refused("Owlery offers no merge of this pull request.");
+    if (offer.is === "refused") throw new Refused(offer.why);
+  }
+
+  /** Stores the pull request with the work item, where the daemon has not closed and the work item is still listed, and sends every client the lists where it changed. */
+  private store(workItemId: number, pullRequest: PullRequest): void {
+    if (this.closing.signal.aborted) return;
+    if (this.uses.store.setWorkItem(workItemId, { pullRequest }) === true) this.uses.broadcastInbox();
+  }
+}

@@ -1,0 +1,59 @@
+// layer: logic
+// The words and the values of the merge button in a work item's view
+// (`src/renderer/view/merge-pull-request.ts`).
+import { describe, expect, it } from "vitest";
+import { githubSentence, mergeShown } from "../src/renderer/view/merge-pull-request";
+import { DRAFT_SAYS, NO_INSPECTION_SAYS } from "../src/shared/merge-offer";
+import type { Inspection } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { LOGIN } from "./view-fixtures";
+
+const CLEARED: Inspection = { state: "cleared", commit: "c".repeat(40), why: null };
+const OPEN: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "passed", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+const IDLE = { pressing: false, refusal: null };
+const item = (fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, pullRequest: OPEN, inspection: CLEARED, ...fields });
+const MERGES = "Merges pull request #12 into main through your gh, at the head where the inspection is cleared.";
+
+describe("mergeShown", () => {
+  it("offers Merge at a cleared head, with a sentence that names the pull request and the base it merges into", () => {
+    expect(mergeShown(item(), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: false, says: MERGES, refused: "" });
+    const { base: _, ...older } = OPEN;
+    expect(mergeShown(item({ pullRequest: older }), IDLE)?.says).toBe("Merges pull request #12 through your gh, at the head where the inspection is cleared.");
+  });
+
+  it("follows the sentence with what GitHub says of the merge, and keeps the button pressable", () => {
+    const conflicting = mergeShown(item({ pullRequest: { ...OPEN, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" } } }), IDLE);
+    expect(conflicting).toEqual({ act: "merge", label: "Merge", disabled: false, says: `${MERGES} GitHub reports a conflict with main.`, refused: "" });
+    expect(mergeShown(item({ pullRequest: { ...OPEN, mergeState: { mergeable: "MERGEABLE", status: "CLEAN" } } }), IDLE)?.says).toBe(MERGES);
+  });
+
+  it("disables Merge where the merge is not offered, and says why", () => {
+    expect(mergeShown(item({ inspection: null }), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: true, says: NO_INSPECTION_SAYS, refused: "" });
+    expect(mergeShown(item({ pullRequest: { ...OPEN, draft: true } }), IDLE)).toMatchObject({ disabled: true, says: DRAFT_SAYS });
+  });
+
+  it("reads Merging… and stands disabled while the daemon has not answered a press", () => {
+    expect(mergeShown(item(), { pressing: true, refusal: null })).toMatchObject({ label: "Merging…", disabled: true, says: MERGES });
+  });
+
+  it("puts the daemon's refusal of the last press under the button, which stands as before", () => {
+    const said = "GitHub did not merge pull request #12: gh pr merge exited with code 1: Pull request is not mergeable: the merge commit cannot be cleanly created.";
+    expect(mergeShown(item(), { pressing: false, refusal: said })).toEqual({ act: "merge", label: "Merge", disabled: false, says: MERGES, refused: said });
+  });
+
+  it("offers Archive once the pull request merged, and nothing where the merge offers nothing", () => {
+    expect(mergeShown(item({ pullRequest: { ...OPEN, state: "merged" } }), { pressing: false, refusal: "earlier" })).toEqual({ act: "archive", label: "Archive", disabled: false, says: "Pull request #12 merged.", refused: "" });
+    expect(mergeShown(item({ pullRequest: null }), IDLE)).toBeNull();
+    expect(mergeShown(item({ archivedAt: 5 }), IDLE)).toBeNull();
+  });
+});
+
+describe("githubSentence", () => {
+  it("names the base, or the base where the pull request names none, and says nothing where GitHub says nothing", () => {
+    expect(githubSentence("blocked", "main")).toBe("GitHub reports that the rules of main block the merge.");
+    expect(githubSentence("behind", "release/x")).toBe("GitHub reports that the head is out of date with release/x.");
+    expect(githubSentence("conflict", undefined)).toBe("GitHub reports a conflict with the base.");
+    expect(githubSentence(null, "main")).toBe("");
+  });
+});

@@ -1,0 +1,70 @@
+// What a work item's view offers for its pull request's merge, read from the
+// values of a `WorkItem` alone: the daemon reads it again at a person's press
+// of "Merge" over the head, the inspection and the pull request it read then
+// (`daemon/daemon-merge-pull-request.ts`), and the window reads it to draw the
+// button (`renderer/merge-pull-request.ts`). The press is the person's own
+// merge (docs/iadd.md, "What holds for every workflow" 7), so neither the
+// routing's `Merge` row, the base the person chose nor the branches the
+// person merges change what is offered.
+import type { MergeState } from "./protocol-github";
+import type { WorkItem } from "./protocol-work-item";
+
+/** What GitHub said of the merge at the last read, as a sentence beside the button says it: a conflict with the base, a merge the base's rules block, a head out of date with the base, or nothing. It disables nothing, since GitHub is the one that refuses. */
+export type GitHubSays = "conflict" | "blocked" | "behind" | null;
+
+/** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */
+export type MergeOffer = { is: "archive" } | { is: "cleared"; github: GitHubSays } | { is: "refused"; why: string };
+
+/** The sentence of a pull request that GitHub holds as a draft. */
+export const DRAFT_SAYS = "The pull request is a draft, so it does not merge until it is marked ready on GitHub.";
+
+/** The sentence of a head whose route took no inspection (`WorkItem.reviewed`). */
+export const REVIEWED_SAYS = "The route took no inspection, so no inspection is cleared at the head and the pull request does not merge.";
+
+/** The sentence of a head that holds no cleared or lapsed inspection. */
+export const NO_INSPECTION_SAYS = "No inspection is cleared at the branch's head, so the pull request does not merge.";
+
+/** The sentence of a head whose inspection lapsed: the commit that lapsed it where the records name one (`CommitMark` of `by: "lapse"`), and the daemon's sentence of why where it gave one. */
+export function lapsedSays(why: string | null, lapsedBy: string | null): string {
+  const lead = lapsedBy === null ? "The inspection lapsed, so the pull request does not merge." : `The inspection lapsed at the commit \`${lapsedBy.slice(0, 7)}\`, so the pull request does not merge.`;
+  return why === null || why === "" ? lead : `${lead} ${why}`;
+}
+
+/**
+ * What GitHub says of the merge (`MergeState`): `conflict` where `mergeable`
+ * reads `CONFLICTING` or `status` reads `DIRTY`, otherwise `blocked` where
+ * `status` reads `BLOCKED`, otherwise `behind` where it reads `BEHIND`, and
+ * null otherwise and where no state is stored, as a daemon of an earlier
+ * build stores none.
+ */
+export function githubSays(state: MergeState | undefined): GitHubSays {
+  if (state === undefined) return null;
+  if (state.mergeable === "CONFLICTING" || state.status === "DIRTY") return "conflict";
+  if (state.status === "BLOCKED") return "blocked";
+  if (state.status === "BEHIND") return "behind";
+  return null;
+}
+
+/**
+ * What the merge offers for a work item: nothing where it is archived, has
+ * no branch, stores no pull request or a closed one, or the daemon holds no
+ * reading of its branch (`inspection` absent); `archive` where the pull
+ * request merged; and for an open one, `refused` with `DRAFT_SAYS` where it
+ * is a draft, `cleared` where the inspection is cleared at the head, and
+ * `refused` otherwise, with the sentence of the lapse, which names the
+ * commit that lapsed it where the work item's marks name one, of a route
+ * that took no inspection, or of no inspection at all. A pull request stored by a
+ * daemon of an earlier build, with no `draft`, reads as no draft, and a work
+ * item such a daemon sends with no `pullRequest` as one that stores none.
+ */
+export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "reviewed" | "commitMarks">): MergeOffer | null {
+  const { inspection } = item;
+  // A daemon of an earlier build sends no pull request, which reads as none.
+  const pullRequest = (item.pullRequest as WorkItem["pullRequest"] | undefined) ?? null;
+  if (item.archivedAt !== null || item.branch === null || pullRequest === null || pullRequest.state === "closed" || inspection === undefined) return null;
+  if (pullRequest.state === "merged") return { is: "archive" };
+  if (pullRequest.draft === true) return { is: "refused", why: DRAFT_SAYS };
+  if (inspection?.state === "cleared") return { is: "cleared", github: githubSays(pullRequest.mergeState) };
+  if (inspection?.state === "lapsed") return { is: "refused", why: lapsedSays(inspection.why, item.commitMarks?.find((mark) => mark.by === "lapse")?.commit ?? null) };
+  return { is: "refused", why: typeof item.reviewed === "string" ? REVIEWED_SAYS : NO_INSPECTION_SAYS };
+}

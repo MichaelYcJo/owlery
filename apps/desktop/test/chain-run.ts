@@ -185,7 +185,9 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * and no check, `pr merge` prints nothing and exits with 0, and `repo view`
  * names `main` as the default branch and squash as the merge method. Owlery
  * merges a pull request only where `chain/pull-request.ts#mergeOwed` owes it,
- * so a case that delegates no merge sees no `pr merge`. A call that is none of
+ * or at a press of "Merge" in a work item's view
+ * (`daemon-merge-pull-request.ts`), so a case that delegates no merge and
+ * presses no "Merge" sees no `pr merge`. A call that is none of
  * the six is answered with exit 97 and noted, and the case's cleanup then
  * fails: Owlery writes no review.
  */

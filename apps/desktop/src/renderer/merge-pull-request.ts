@@ -1,0 +1,82 @@
+// The merge button at the foot of a work item's pull request section, with
+// its sentence and the daemon's refusal of a press under it: "Merge" sends the
+// daemon a `mergePullRequest`, the person's own merge, and "Archive", which
+// stands in its place once the pull request merged, opens the archive as the
+// work item's menu's "Archive" opens it (./removal, `archive`). What it says is
+// ./view/merge-pull-request's, and ./column draws it with the section.
+import type { WorkItem } from "../shared/protocol-work-item";
+import { archive } from "./removal";
+import { byId, held, request, send } from "./shared";
+import { type MergeAct, mergeShown } from "./view/merge-pull-request";
+
+const place = byId("pull-request-merge");
+const button = byId<HTMLButtonElement>("pull-request-act");
+const says = byId("pull-request-says");
+const refusedLine = byId("pull-request-refused");
+
+// The work item the button was last drawn for, and what its press does.
+let shownFor: { workItemId: number; act: MergeAct } | undefined;
+// The press the daemon has not answered yet.
+let pressed: { requestId: number; workItemId: number } | undefined;
+// The daemon's refusal of the last press, with the work item's pull request as it stood then: it stands until the next press, or until the daemon stores another pull request for the work item.
+let refusal: { workItemId: number; pullRequest: string; said: string } | undefined;
+
+/** The pull request of a work item, as text that changes where any of its facts the daemon stores changes. */
+const pullRequestKey = (workItem: WorkItem): string => JSON.stringify({ ...workItem.pullRequest, readAt: 0 });
+
+/** Draws the button for the work item the view shows (./view/merge-pull-request, `mergeShown`), or hides it where the merge offers nothing. The button is the same element at each draw, so the keyboard stays on it. */
+export function showMerge(workItem: WorkItem): void {
+  if (refusal !== undefined && (refusal.workItemId !== workItem.id || refusal.pullRequest !== pullRequestKey(workItem))) refusal = undefined;
+  const shown = mergeShown(workItem, { pressing: pressed?.workItemId === workItem.id, refusal: refusal?.said ?? null });
+  place.hidden = shown === null;
+  shownFor = shown === null ? undefined : { workItemId: workItem.id, act: shown.act };
+  if (shown === null) return;
+  button.dataset.pullRequestAct = shown.act;
+  button.textContent = shown.label;
+  button.disabled = shown.disabled;
+  // The daemon's sentences are plain text, never markup.
+  says.textContent = shown.says;
+  refusedLine.textContent = shown.refused;
+}
+
+/** Draws the button again for the work item it was drawn for, as the window's lists hold it now. */
+function drawAgain(): void {
+  const workItem = held.workItems.find((known) => known.id === shownFor?.workItemId);
+  if (workItem !== undefined) showMerge(workItem);
+}
+
+/** Takes the daemon's `pullRequestMerged`, and answers whether it answered this button's press. The `inbox` that follows carries the merged pull request, which turns the button into "Archive". */
+export function takeMerged(requestId: number): boolean {
+  if (pressed?.requestId !== requestId) return false;
+  pressed = undefined;
+  drawAgain();
+  return true;
+}
+
+/** Takes the daemon's refusal of a request, and answers whether it refused this button's press, which then stands under the button. */
+export function takeMergeRefusal(requestId: number, said: string): boolean {
+  if (pressed?.requestId !== requestId) return false;
+  const { workItemId } = pressed;
+  pressed = undefined;
+  const workItem = held.workItems.find((known) => known.id === workItemId);
+  refusal = { workItemId, pullRequest: workItem === undefined ? "" : pullRequestKey(workItem), said };
+  drawAgain();
+  return true;
+}
+
+/** Wires the button: a press merges or opens the archive, by what it was last drawn for. */
+export function initMerge(): void {
+  button.addEventListener("click", () => {
+    if (shownFor === undefined || button.disabled) return;
+    const { workItemId, act } = shownFor;
+    if (act === "archive") {
+      archive(workItemId);
+      return;
+    }
+    const requestId = request();
+    pressed = { requestId, workItemId };
+    refusal = undefined;
+    send({ type: "mergePullRequest", requestId, workItemId });
+    drawAgain();
+  });
+}

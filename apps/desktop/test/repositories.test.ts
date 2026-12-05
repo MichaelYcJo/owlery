@@ -347,6 +347,26 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps what GitHub says of a pull request's merge, reads a store of an earlier build as saying nothing of it, and refuses a file where it is of another kind (#67, scenario 11)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, base: "main", draft: false, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" } };
+    expect(store.setWorkItem(item.id, { pullRequest })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+    const { mergeState: _said, ...older } = pullRequest;
+    const { pullRequest: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: older }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(older);
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: { ...pullRequest, mergeState: { ...pullRequest.mergeState, extra: 1 } } }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(pullRequest);
+    for (const wrong of [{ ...pullRequest, mergeState: "CONFLICTING" }, { ...pullRequest, mergeState: { mergeable: "MAYBE", status: "DIRTY" } }, { ...pullRequest, mergeState: { mergeable: "MERGEABLE" } }]) {
+      writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("adds a group to a repository under an id no group bears, after the groups it has, writes the store, and gives a group's id to no group made after, though its repository was removed", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

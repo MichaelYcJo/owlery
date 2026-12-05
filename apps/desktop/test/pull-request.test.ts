@@ -187,6 +187,21 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     }
   });
 
+  it("reads what GitHub says of the merge from mergeable and mergeStateStatus, each value it does not name as UNKNOWN, and nothing where gh sent neither field (#67, H4)", async () => {
+    const made = repository();
+    const view = { number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: null, statusCheckRollup: [] };
+    const read = async (more: Record<string, unknown>) => (await viewPullRequest(calling(made, JSON.stringify({ ...view, ...more })).cli, view.url)).mergeState;
+    expect(await read({ mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" })).toEqual({ mergeable: "CONFLICTING", status: "DIRTY" });
+    expect(await read({ mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED" })).toEqual({ mergeable: "MERGEABLE", status: "BLOCKED" });
+    expect(await read({ mergeable: "SOMEDAY", mergeStateStatus: "QUEUED" })).toEqual({ mergeable: "UNKNOWN", status: "UNKNOWN" });
+    expect(await read({ mergeStateStatus: "BEHIND" })).toEqual({ mergeable: "UNKNOWN", status: "BEHIND" });
+    expect(await read({})).toBeUndefined();
+    // The read asks gh for both fields in the call it makes.
+    const asked = calling(made, JSON.stringify(view));
+    await viewPullRequest(asked.cli, view.url);
+    expect(asked.args().at(-1)?.split(",")).toEqual(expect.arrayContaining(["mergeable", "mergeStateStatus"]));
+  });
+
   it("says whether the check inspection concluded SUCCESS on the head, from every check GitHub lists, where a NEUTRAL or SKIPPED one passes the line's mark", async () => {
     const made = repository();
     const run = (name: string, status: string, conclusion: string | null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: null });
