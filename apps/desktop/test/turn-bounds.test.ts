@@ -402,6 +402,8 @@ describe("the source turn on the real path", () => {
     const two = await run.open();
     await run.ended(run.send(one, PROMPT));
     await run.ended(run.send(two, PROMPT));
+    // While both run, the turn that started last is the work item's.
+    expect(await run.turn()).toMatchObject({ turn: { paneId: two, endedAt: null, beside: true } });
     // The tab is named after its turn started.
     run.c.send({ type: "setPane", requestId: 90, id: two, name: "Second" });
     await run.c.message("done", (m) => m.requestId === 90);
@@ -423,12 +425,15 @@ describe("the source turn on the real path", () => {
     const pane = await run.open();
     writeFileSync(join(run.worktree, "before.txt"), "a tree of its own\n");
     await run.ended(run.send(pane, PROMPT));
+    writeFileSync(join(run.worktree, "during.txt"), "a tree of its own too\n");
     await run.ended(run.send(pane, STOP));
     const answer = await run.turn();
-    if (typeof answer === "string" || typeof answer.sides.from !== "object" || !("tree" in answer.sides.from)) throw new Error(`no tree: ${JSON.stringify(answer)}`);
-    const tree = answer.sides.from.tree;
+    if (typeof answer === "string" || typeof answer.sides.from !== "object" || !("tree" in answer.sides.from) || typeof answer.sides.to !== "object" || !("tree" in answer.sides.to)) throw new Error(`no trees: ${JSON.stringify(answer)}`);
     const objects = git(run.worktree, "rev-parse", "--path-format=absolute", "--git-path", "objects").trim();
-    rmSync(join(objects, tree.slice(0, 2), tree.slice(2)));
+    const removed = (tree: string) => rmSync(join(objects, tree.slice(0, 2), tree.slice(2)));
+    removed(answer.sides.to.tree);
+    expect(await run.turn()).toBe("The snapshot of the worktree when the turn ended is gone from the repository, so Owlery can no longer read the turn.");
+    removed(answer.sides.from.tree);
     expect(await run.turn()).toBe("The snapshot of the worktree when the turn started is gone from the repository, so Owlery can no longer read the turn.");
     await run.restarted();
     expect(await run.turn()).toMatchObject({ files: [], turn: null });
