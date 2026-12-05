@@ -168,7 +168,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     made?.remove();
   }, STOP_MS);
 
-  it("comments on a line and on a span by pointer, a removed line at the span's start among it, and on a line and a span by keyboard, draws each under its last line and counts it, edits one from its card, shows another window's edit in its card, and removes one from the list, and shows the daemon's sentence where a send meets uncommitted work (acceptance rows 1, 2, 4 and 9)", async () => {
+  it("comments on a line and on a span by pointer, a removed line at the span's start among it, and on a line and a span by keyboard, draws each under its last line and counts it, edits one from its card, shows another window's edit in its card, and removes one from the list, asks once at two presses of Save or Remove, gives the button back where a removal is refused, gives a screen reader each line's control, and shows the daemon's sentence where a send meets uncommitted work (acceptance rows 1, 2, 4 and 9)", async () => {
     await openChanges("story.txt");
     await counted("0 comments");
     expect(await app.evaluate(`document.querySelector("#changes .line-comments-send").disabled`)).toBe(true);
@@ -266,6 +266,15 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await counted("3 comments");
     expect((await sentKinds()).filter((kind) => kind === "removeLineComment")).toHaveLength(1);
     expect(await app.evaluate(`document.querySelector("#changes .line-comments-said.failed")`)).toBeNull();
+    // A removal the daemon refuses gives the button back: a folder where the store writes its file makes the write fail, and the comment stays.
+    const daemonFile = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { pid: number };
+    const blocker = join(app.userData, "run", `line-comments.json.${String(daemonFile.pid)}`);
+    mkdirSync(blocker);
+    await press('#changes .line-comments-list .line-comment-row[data-comment="3"] .line-comment-remove');
+    await app.until(`document.querySelector("#changes .line-comments-said.failed")`, "the removal's refusal in the bar");
+    rmSync(blocker, { recursive: true });
+    expect(await app.evaluate(`document.querySelector('#changes .line-comments-list .line-comment-row[data-comment="3"] .line-comment-remove').disabled`)).toBe(false);
+    await counted("3 comments");
     expect(await textsIn("#changes .line-comments-list")).toEqual(["Say the second line in capitals.", WORDS.elsewhere, WORDS.korean]);
 
     // A send while the worktree holds a file no commit holds is refused with the daemon's sentence, and the comments stay.
