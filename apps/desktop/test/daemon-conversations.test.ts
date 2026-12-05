@@ -9,7 +9,7 @@
 // and S7, H4, H5 and H7). The adapter is the fake, whose conversations are
 // stand-in transcripts, and every pane starts through a stand-in for the
 // person's shell, so no case starts an agent.
-import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RunningConversation } from "../src/daemon/adapters/adapter";
@@ -66,18 +66,25 @@ describe("the conversations of a repository", () => {
     // The ledger names a role session's conversation, whose stage ran in the repository.
     writeFileSync(join(at.runDir, "ledger.jsonl"), `${JSON.stringify({ workItemId: 1, repo: at.made.repo, branch: null, stage: { role: "proofer", stage: "round" }, chain: null, startedAt: 1000, endedAt: 2000, state: "finished", stopped: null, usage: null, account: null, session: ROLE })}\n`);
     const staying = stayingShell();
-    const { d, c } = await resuming(at, staying.shell);
+    // The worktrees stand under a link to their folder, so the daemon names each by the link and an agent in one names its real path.
+    mkdirSync(at.made.root, { recursive: true });
+    const aliased = join(at.made.base, "linked-worktrees");
+    symlinkSync(at.made.root, aliased);
+    const { d, c } = await resuming(at, staying.shell, { worktreesRoot: aliased });
     const other = await secondAccount(c, handed, 1);
     const { worktree, pane } = await claudePane(c, at.made, 2);
+    const real = realpathSync(worktree);
     const archived = await claudePane(c, at.made, 4);
     c.send({ type: "archiveWorkItem", requestId: 6, id: archived.workItemId, running: { panes: [archived.pane.id, archived.shell], headless: [] } });
     expect(await answer(c, 6)).toEqual({ type: "done", requestId: 6 });
     mkdirSync(join(at.made.repo, "sub"));
     kept(at.config, MAIN, [{ cwd: at.made.repo, gitBranch: "main", title: "In the main checkout" }], minutesAgo(4));
-    kept(at.config, WORK, [{ cwd: worktree, gitBranch: "deleted-by-hand", title: "In the work item" }], minutesAgo(1));
+    kept(at.config, WORK, [{ cwd: real, gitBranch: "deleted-by-hand", title: "In the work item" }], minutesAgo(1));
     kept(at.config, SUB, [{ cwd: join(at.made.repo, "sub"), gitBranch: "main", title: "In a subfolder" }], minutesAgo(2));
     // Resumed into the work item's worktree from a folder outside the repository: its newest line names the worktree.
-    kept(handed, INTO, [{ cwd: "/elsewhere", gitBranch: "main" }, { cwd: join(worktree, "src") }], minutesAgo(3), "-elsewhere");
+    kept(handed, INTO, [{ cwd: "/elsewhere", gitBranch: "main" }, { cwd: join(real, "src") }], minutesAgo(3), "-elsewhere");
+    // The second account's folder holds a copy of a conversation the first's holds, written later: the later copy gives its place and title, and both accounts stand with it.
+    kept(handed, MAIN, [{ cwd: at.made.repo, gitBranch: "main", title: "In the main checkout, later" }], minutesAgo(0.5), "-a-project");
     kept(at.config, OUTSIDE, [{ cwd: "/elsewhere", title: "Outside" }], minutesAgo(1), "-elsewhere");
     kept(at.config, ROLE, [{ cwd: worktree, title: "A proofer's round" }], minutesAgo(1));
     kept(at.config, ARCHIVED, [{ cwd: archived.worktree, title: "In the archived work item" }], minutesAgo(5));
@@ -93,24 +100,27 @@ describe("the conversations of a repository", () => {
       type: "conversations",
       requestId: 7,
       conversations: [
-        { conversation: WORK, title: "In the work item", folder: worktree, branch: "deleted-by-hand", folderGone: false, branchGone: true, lastAt: minutesAgo(1), accountIds: [0], paneId: pane.id },
+        { conversation: MAIN, title: "In the main checkout, later", folder: at.made.repo, branch: "main", folderGone: false, branchGone: false, lastAt: minutesAgo(0.5), accountIds: [0, other], paneId: null },
+        { conversation: WORK, title: "In the work item", folder: real, branch: "deleted-by-hand", folderGone: false, branchGone: true, lastAt: minutesAgo(1), accountIds: [0], paneId: pane.id },
         { conversation: SUB, title: "In a subfolder", folder: join(at.made.repo, "sub"), branch: "main", folderGone: true, branchGone: false, lastAt: minutesAgo(2), accountIds: [0], paneId: null },
-        { conversation: INTO, title: null, folder: join(worktree, "src"), branch: null, folderGone: true, branchGone: false, lastAt: minutesAgo(3), accountIds: [other], paneId: null },
-        { conversation: MAIN, title: "In the main checkout", folder: at.made.repo, branch: "main", folderGone: false, branchGone: false, lastAt: minutesAgo(4), accountIds: [0], paneId: null },
+        { conversation: INTO, title: null, folder: join(real, "src"), branch: null, folderGone: true, branchGone: false, lastAt: minutesAgo(3), accountIds: [other], paneId: null },
         { conversation: ARCHIVED, title: "In the archived work item", folder: archived.worktree, branch: null, folderGone: false, branchGone: false, lastAt: minutesAgo(5), accountIds: [0], paneId: null },
       ],
       unread: 1,
     });
-    // Two accounts whose folders keep the same conversations list each once, with both accounts.
+    // Two accounts whose folders keep the same conversations are read once, so each conversation is listed once with both accounts, and the transcript not read is counted once.
     rmSync(join(handed, "projects"), { recursive: true });
     symlinkSync(join(at.config, "projects"), join(handed, "projects"));
     c.send({ type: "conversations", requestId: 8, repoId: 1 });
     const again = await listing(c, 8);
-    expect(again.type === "conversations" ? again.conversations.map(({ conversation, accountIds }) => [conversation, accountIds]) : again).toEqual([
-      [WORK, [0, other]],
-      [SUB, [0, other]],
-      [MAIN, [0, other]],
-      [ARCHIVED, [0, other]],
+    expect(again.type === "conversations" ? [again.conversations.map(({ conversation, accountIds }) => [conversation, accountIds]), again.unread] : again).toEqual([
+      [
+        [WORK, [0, other]],
+        [SUB, [0, other]],
+        [MAIN, [0, other]],
+        [ARCHIVED, [0, other]],
+      ],
+      1,
     ]);
     c.send({ type: "conversations", requestId: 9, repoId: 99 });
     expect(await listing(c, 9)).toEqual({ type: "error", requestId: 9, message: "No repository 99 is kept." });
@@ -138,9 +148,12 @@ describe("bringing a conversation into a work item", () => {
     kept(handed, INTO, [{ cwd: at.made.repo }], minutesAgo(1));
     const said = logged();
     c.send({ type: "bringIn", requestId: 4, workItemId, conversation: MAIN, cols: 100, rows: 30 });
+    const from = c.messages.length;
     const first = await brought(c, 4);
     expect(first).toEqual({ type: "started", requestId: 4, session: expect.objectContaining({ kind: "claude", alive: true, workItemId, accountId: 0 }) });
     const id = first.type === "started" ? first.session.id : -1;
+    // Every client is sent the lists with the new pane.
+    await c.until(() => (c.messages.slice(from).some((m) => m.type === "inbox" && m.sessions.some((session) => session.id === id && session.alive)) ? true : undefined));
     expect((await staying.launches(id, 1))[0]).toContain(`--resume '${MAIN}'`);
     expect(recordsIn(at.runDir)).toEqual([]);
     d.agentEvent(id, "UserPromptSubmit", { session_id: MAIN });
@@ -151,13 +164,31 @@ describe("bringing a conversation into a work item", () => {
     expect(second).toEqual({ type: "started", requestId: 5, session: expect.objectContaining({ kind: "claude", alive: true, workItemId, accountId: other }) });
     const secondId = second.type === "started" ? second.session.id : -1;
     expect((await staying.launches(secondId, 1))[0]).toContain(`--resume '${INTO}'`);
+    // Where both accounts' folders keep the conversation, the work item's own account takes it.
+    c.send({ type: "setWorkItem", requestId: 6, id: workItemId, accountId: other });
+    expect(await answer(c, 6)).toEqual({ type: "done", requestId: 6 });
+    kept(at.config, WORK, [{ cwd: at.made.repo }], minutesAgo(1));
+    kept(handed, WORK, [{ cwd: at.made.repo }], minutesAgo(1));
+    c.send({ type: "bringIn", requestId: 7, workItemId, conversation: WORK, cols: 100, rows: 30 });
+    expect(await brought(c, 7)).toEqual({ type: "started", requestId: 7, session: expect.objectContaining({ workItemId, accountId: other }) });
   });
 
   it("refuses, with a sentence and nothing started, a text that is no conversation's id, a conversation no kept account's folder keeps, one a live pane runs, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
     const at = place([]);
     const staying = stayingShell();
     let listingOf: (folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]> = () => [];
-    const { d, c } = await resuming(at, staying.shell, { commitPollMs: 50, roleAdapter: fakeAdapter({ defaultLoginFolder: at.config, running: (folder) => listingOf(folder) }) });
+    // How many times the live listing was asked: a refusal of the bring-in's own checks asks it nothing.
+    let asked = 0;
+    const { d, c } = await resuming(at, staying.shell, {
+      commitPollMs: 50,
+      roleAdapter: fakeAdapter({
+        defaultLoginFolder: at.config,
+        running: (folder) => {
+          asked += 1;
+          return listingOf(folder);
+        },
+      }),
+    });
     const { workItemId, pane } = await claudePane(c, at.made, 1);
     for (const id of [MAIN, WORK, SUB]) kept(at.config, id, [{ cwd: at.made.repo }], minutesAgo(1));
     const refused = async (requestId: number, conversation: string, says: string, into = workItemId): Promise<void> => {
@@ -169,6 +200,7 @@ describe("bringing a conversation into a work item", () => {
     await staying.launches(pane.id, 1);
     d.agentEvent(pane.id, "UserPromptSubmit", { session_id: MAIN });
     await refused(5, MAIN, `Pane ${String(pane.id)} runs the conversation already, so it is not brought in a second.`);
+    expect(asked).toBe(0);
     listingOf = (folder) => (folder === at.config ? [{ conversation: WORK, pid: 4242 }] : []);
     await refused(6, WORK, `Another process (4242) runs the conversation under ${at.config}, so it is not brought in a second. End that session first.`);
     listingOf = () => Promise.reject(new Error("claude agents --json printed no JSON, so it cannot say which conversations run."));
@@ -187,7 +219,9 @@ describe("bringing a conversation into a work item", () => {
     const archived = await claudePane(c, at.made, 11);
     c.send({ type: "archiveWorkItem", requestId: 13, id: archived.workItemId, running: { panes: [archived.pane.id, archived.shell], headless: [] } });
     expect(await answer(c, 13)).toEqual({ type: "done", requestId: 13 });
+    asked = 0;
     await refused(14, WORK, `work item ${String(archived.workItemId)} is archived, restore it first`, archived.workItemId);
+    expect(asked).toBe(0);
     // The work item names the branch its worktree took, once the daemon read it, and the branch is then deleted by hand.
     const branched = await claudePane(c, at.made, 15);
     git(branched.worktree, "checkout", "--quiet", "-b", "taken-by-hand");
@@ -196,5 +230,27 @@ describe("bringing a conversation into a work item", () => {
     await refused(17, WORK, `The branch taken-by-hand of work item ${String(branched.workItemId)} is gone, so no conversation is brought into its worktree.`, branched.workItemId);
     const lists = c.messages.filter((m) => m.type === "inbox").at(-1);
     expect(lists?.type === "inbox" ? lists.sessions.filter((session) => session.alive && session.kind === "claude").map((session) => session.id).sort((a, b) => a - b) : lists).toEqual([pane.id, one.type === "started" ? one.session.id : -1, branched.pane.id].sort((a, b) => a - b));
+    // What changes while the live listing runs refuses the bring-in after it: a pane that started on the conversation, and an archive of the work item.
+    const held = (): { release: () => void } => {
+      const gate = { release: () => {} };
+      listingOf = () => new Promise((resolve) => (gate.release = () => resolve([])));
+      return gate;
+    };
+    let gate = held();
+    asked = 0;
+    c.send({ type: "bringIn", requestId: 18, workItemId, conversation: WORK, cols: 80, rows: 24 });
+    await c.until(() => (asked > 0 ? true : undefined));
+    d.agentEvent(pane.id, "UserPromptSubmit", { session_id: WORK });
+    gate.release();
+    expect(await brought(c, 18)).toEqual({ type: "error", requestId: 18, message: `Pane ${String(pane.id)} runs the conversation already, so it is not brought in a second.` });
+    const racing = await claudePane(c, at.made, 19);
+    gate = held();
+    asked = 0;
+    c.send({ type: "bringIn", requestId: 21, workItemId: racing.workItemId, conversation: MAIN, cols: 80, rows: 24 });
+    await c.until(() => (asked > 0 ? true : undefined));
+    c.send({ type: "archiveWorkItem", requestId: 22, id: racing.workItemId, running: { panes: [racing.pane.id, racing.shell], headless: [] } });
+    expect(await answer(c, 22)).toEqual({ type: "done", requestId: 22 });
+    gate.release();
+    expect(await brought(c, 21)).toEqual({ type: "error", requestId: 21, message: `work item ${String(racing.workItemId)} is archived, restore it first` });
   });
 });
