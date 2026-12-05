@@ -263,6 +263,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await app.click('#changes [data-path="linted.txt"] .file-head button');
     await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar", 30_000);
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar .index-refused").textContent`)).toContain("lint: unused variable `x`");
+    // The refusal reads the changes not staged again, and the next press waits for linted.txt's control in the list drawn from that read.
+    await app.until(`!document.querySelector("#changes .changes-reading") && document.querySelector('#changes [data-path="linted.txt"] .file-head button')`, "linted.txt's control drawn again after the refusal", 30_000);
     // With the filter gone, the next press stages the file and takes the sentence away; the file then leaves the worktree, as the cases after this one find it.
     rmSync(attributes);
     git(item.worktree, "config", "--remove-section", "filter.lint");
