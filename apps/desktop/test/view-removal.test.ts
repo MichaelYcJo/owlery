@@ -64,6 +64,7 @@ describe("what a delete dialog says of a loss", () => {
     expect(lossSections({ ...ARCHIVED, branch: null })[0]?.caption).toBe("The archive's folder removed from disk");
     // A restore the daemon's end cut left a worktree beside the store.
     expect(lossSections({ ...ARCHIVED, worktree: "/w/project/fix-the-login-bug" })[0]?.caption).toBe("The branch, the folder and the archive's folder removed from disk");
+    expect(deleteSays({ ...ARCHIVED, worktree: "/w/project/fix-the-login-bug" })).toBe("A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists.");
     expect(deleteSays(ARCHIVED)).toBe("A delete removes the folder its archive kept its files in and its local branch, and takes the work item off Owlery's lists.");
     expect(deleteSays({ ...ARCHIVED, branch: null })).toBe("A delete removes the folder its archive kept its files in, and takes the work item off Owlery's lists.");
     expect(deleteSays({ ...ARCHIVED, untracked: ["notes.txt"], untrackedCount: 1 })).toBe("A delete would lose the work named below. It runs only with Force delete checked.");

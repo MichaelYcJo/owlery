@@ -359,6 +359,8 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect(loss).toMatchObject({ branch: place.branch, worktree: null, archive: store, commitCount: 1, uncommitted: stored.uncommitted, uncommittedCount: 6, untracked: stored.untracked, untrackedCount: 2, ignored: stored.ignored, ignoredCount: 2, blocked: null, unreachable: false });
     expect(loss.commits.map(({ subject }) => subject)).toEqual(["work"]);
     expect((await readLoss(made.repo, place.branch, place.worktree)).stamp).not.toBe(loss.stamp);
+    // A store a later archive of the work item kept at the same folder, with other files, is another loss.
+    expect((await readLoss(made.repo, place.branch, place.worktree, { ...stored, untracked: ["notes/link"] })).stamp).not.toBe(loss.stamp);
 
     git(made.repo, "branch", "-D", place.branch);
     git(made.repo, "reflog", "expire", "--expire=now", "--all");
