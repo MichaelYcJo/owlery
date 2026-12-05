@@ -282,11 +282,11 @@ export const FINISHED_FILES: Record<string, string> = {
   "feature.txt": "A greeting\nA second line\nA third line\n",
   "docs/내보내기.md": "# 기록 내보내기\n\n작업 기록을 한 파일로 내보냅니다.\nCSV와 JSON 두 가지 형식을 고를 수 있습니다.\n",
 };
-/** The finished work item's pending line comments on its branch's changes, in the order the run leaves them once its inspection is given: each file, the new side's first and last line of its span, and the person's words. One is in Korean, on the Korean file's lines. */
+/** The finished work item's pending line comments on its branch's changes, in the order the run leaves them once its inspection is given: each file, the new side's first and last line of its span, and the person's words. The fix leaves `feature.txt` one line long. One comment is in Korean, on the Korean file's heading. */
 export const FINISHED_COMMENTS = [
-  { path: "feature.txt", first: 2, last: 3, text: "Join these two lines into one sentence." },
-  { path: "docs/내보내기.md", first: 4, last: 4, text: "고를 수 있는 형식을 목록으로 적어 주세요." },
   { path: "feature.txt", first: 1, last: 1, text: "Greet the person by name." },
+  { path: "docs/내보내기.md", first: 1, last: 1, text: "제목에 무엇을 내보내는지 적어 주세요." },
+  { path: "docs/내보내기.md", first: 4, last: 4, text: "Name the formats in a list." },
 ] as const;
 /** The words the composer holds in its view, over the Korean file's lines 3 and 4. */
 export const COMPOSED = "Say what the export leaves out.";

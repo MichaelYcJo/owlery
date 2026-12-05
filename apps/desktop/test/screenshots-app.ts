@@ -488,7 +488,7 @@ export function startApp(): void {
     // The finished work item's pending line comments, left on its branch's changes once its branch holds the cleared commit, from a second client of the daemon.
     for (const [at, { path, first, last, text }] of FINISHED_COMMENTS.entries()) {
       const answer = await answerTo({ type: "addLineComment", requestId: 950 + at, workItemId: finished.id, source: { kind: "branch" }, path, start: { side: "new", line: first }, end: { side: "new", line: last }, text });
-      if (answer.type !== "lineComments") throw new Error(`the daemon refused the comment on ${path}: ${JSON.stringify(answer)}`);
+      if (answer.type !== "lineComments") throw new Error(`the daemon refused the comment on ${path}: ${JSON.stringify(answer)}; the file as the daemon reads it now: ${JSON.stringify(await answerTo({ type: "readDiffFile", requestId: 960 + at, workItemId: finished.id, source: { kind: "branch" }, path }))}`);
     }
 
     // The lapsed work item's inspection: the records of a chain that cleared it, committed with git in its worktree, and one commit after them, which lapses the inspection. The ledger holds no entry of it.

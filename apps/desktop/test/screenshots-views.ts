@@ -226,6 +226,12 @@ async function pickOneIssue(): Promise<void> {
 }
 
 /** Brings a view to the front, as a person does, and waits until it is drawn. */
+/** The finished work item's Changes tab as the view `changes` shows it. A press of the line of the view that is open keeps the tab in front, so where the tab is already in front, as after the view `changes`, it stays as it is. */
+async function toChanges(): Promise<void> {
+  if (await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && Boolean(document.querySelector("#place-tabs .tab.changes.active")) && Boolean(document.querySelector('#changes [data-path="${KOREAN_PATH}"] .cm-line'))`)) return;
+  await show.changes();
+}
+
 export const show: Record<View, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
@@ -307,7 +313,7 @@ export const show: Record<View, () => Promise<void>> = {
   },
   comment: async () => {
     // The Changes tab as the view `changes` shows it, with a press of the control of the Korean file's line 3 and then, with the Shift key held, of its line 4: the composer opens under line 4 over the span of the two, each set apart, and the person's words are typed into it.
-    await show.changes();
+    await toChanges();
     const lineControl = (line: number): string => `#changes [data-path="${KOREAN_PATH}"] .line-comment-add[data-new="${String(line)}"]`;
     await app.click(lineControl(3));
     await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the Korean file's line 3");
@@ -321,7 +327,7 @@ export const show: Record<View, () => Promise<void>> = {
   },
   comments: async () => {
     // The Changes tab as the view `changes` shows it, with the list of the pending comments opened from the count at the bar's end: the three comments on two files in the order they were left, the Korean one among them, beside the send, and the card of the Korean one under its line.
-    await show.changes();
+    await toChanges();
     await app.click("#changes .line-comments-count");
     await app.until(`[...document.querySelectorAll("#changes .line-comments-list .line-comment-row .line-comment-text")].map((text) => text.textContent).join("\\n") === ${JSON.stringify(FINISHED_COMMENTS.map(({ text }) => text).join("\n"))} && document.querySelector('#changes [data-path="${KOREAN_PATH}"] .line-comment .line-comment-text')?.textContent === ${JSON.stringify(FINISHED_COMMENTS[1].text)} && document.querySelector("#changes .line-comments-send")?.disabled === false`, "the list of the three pending comments beside the send, and the Korean one's card under its line");
   },
