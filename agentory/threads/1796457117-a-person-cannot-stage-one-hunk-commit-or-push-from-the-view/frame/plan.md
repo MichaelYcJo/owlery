@@ -78,4 +78,4 @@ No dependency is added. The protocol between the daemon and the window gains thr
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | What did the orchestrator's reading of the frame against the issue propose? 2 proposals; 1 agree, 1 agree with a change, 0 reject | The frame at `addf7be2`, read against #63's *Done when*: item 5's way back is #66's, so the frame names how each item is met and that `pr.md` carries `Part of #63`, with the lapse shown by this work's case; item 6's second half, an ignored file's change leaving a cleared inspection cleared, is named as the tree's with a case; the framer folded both at `6bb966f1` | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
