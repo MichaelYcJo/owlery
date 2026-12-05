@@ -44,7 +44,7 @@ export function snapshotOverSays(boundMs: number): string {
 }
 
 export interface TurnBoundsOptions {
-  /** Writes a snapshot of a worktree and gives its tree; it throws where it cannot, and ends its git and every process git started where `ended` aborts. */
+  /** Writes a snapshot of a worktree and gives its tree; it throws where it cannot, and ends its git, with every process git started that stays in git's process group, where `ended` aborts. */
   snapshot: (worktree: string, ended: AbortSignal) => Promise<string>;
   /** How long one snapshot is given, from the moment it is asked for, before it fails; `SNAPSHOT_BOUND_MS` when absent. */
   boundMs?: number;
