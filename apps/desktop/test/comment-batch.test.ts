@@ -109,6 +109,12 @@ describe("the record of a batch of line comments", () => {
     const record = readBatchRecord(written([{ ...COMMENTS[1]!, text: `${long}\nA second line.` }]));
     expect(record.comments[0]?.heading).toBe(`### 1. ${"가".repeat(HEADING_CHARS - 1)}😀…`);
     expect(readBatchRecord(written([{ ...COMMENTS[1]!, text: "가".repeat(HEADING_CHARS) }])).comments[0]?.heading).toBe(`### 1. ${"가".repeat(HEADING_CHARS)}`);
+    expect(readBatchRecord(written([{ ...COMMENTS[1]!, text: "가".repeat(HEADING_CHARS + 1) }])).comments[0]?.heading).toBe(`### 1. ${"가".repeat(HEADING_CHARS)}…`);
+  });
+
+  it("refuses to write a record its reader refuses, as a batch block whose day or head does not read", () => {
+    expect(() => batchRecordText({ workItem: "1-x", batch: 2, sent: "5 December", head: HEAD, comments: COMMENTS })).toThrow("the reader refuses line 5 of the batch's record: `sent: 5 December`");
+    expect(() => batchRecordText({ workItem: "1-x", batch: 2, sent: "2026-12-05", head: "c0ffee", comments: COMMENTS })).toThrow("the reader refuses line 6 of the batch's record: `head: c0ffee`");
   });
 
   it("refuses to write a batch of no comment, and a comment its record cannot hold, naming the comment and what it holds", () => {

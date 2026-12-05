@@ -5,7 +5,7 @@
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
 import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { isRecordSubject } from "../src/daemon/chain/record-names";
+import { commentsPassSubject, commentsSubject, isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
@@ -225,7 +225,10 @@ describe("a stage's prompt", () => {
       "chore: record issue #54, which the work item is made from",
       "chore: declare the routing of the work item made from issue #54, and record the issue",
       "chore: record the person's change of the work item's route",
+      commentsSubject(3),
+      commentsPassSubject(3),
     ];
+    expect([commentsSubject(3), commentsPassSubject(3)]).toEqual(["chore: record the person's line comments, batch 3", "chore: record the fix pass of line comments, batch 3"]);
     for (const subject of own) expect(isRecordSubject(subject), subject).toBe(true);
     for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers"]) expect(isRecordSubject(subject), subject).toBe(false);
   });

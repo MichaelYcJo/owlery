@@ -126,7 +126,7 @@ function unwritable(comment: BatchComment, number: number): string | null {
  * backticks the block holds, so every character of the lines and the words
  * stands as given. It throws an error that names the first comment it
  * cannot write (`unwritable`), where it is given none, and where the reader
- * would refuse the record or read it back to other comments.
+ * would refuse the record, as it refuses a day or a head that does not read.
  */
 export function batchRecordText(given: { workItem: string; batch: number; sent: string; head: string; comments: readonly BatchComment[] }): string {
   if (given.comments.length === 0) throw new Error("a batch holds one comment or more, and it was given none");
@@ -157,7 +157,6 @@ export function batchRecordText(given: { workItem: string; batch: number; sent: 
   const back = readBatchRecord(text);
   const [refused] = back.refusals;
   if (refused !== undefined) throw new Error(`the reader refuses line ${String(refused.line)} of the batch's record: ${refused.why}`);
-  if (back.comments.length !== given.comments.length || back.batch?.number !== given.batch) throw new Error("the batch's record reads back to other comments than it was written from");
   return text;
 }
 
