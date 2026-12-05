@@ -16,6 +16,7 @@ import { reviewedSays } from "../src/daemon/chain/says";
 import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { CARRIAGE_RETURN, CHAIN_RUNS, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { LINE_COMMENTS_FILE } from "../src/daemon/line-comments";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { DiffSource } from "../src/shared/protocol-diff";
 import { LINE_COMMENT_CHARS, type LineComment } from "../src/shared/protocol-line-comments";
@@ -313,7 +314,7 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
   });
 
   it("keeps an archived work item's comments through its restore, and drops a deleted one's (acceptance row 12)", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
     const a = workItems[0]!;
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     expect((await c.asked({ type: "archiveWorkItem", requestId: nextRequest++, id: a.id, running: NONE_RUNNING })).type).toBe("done");
@@ -324,6 +325,7 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
     expect((await c.asked({ type: "deleteWorkItem", requestId: nextRequest++, id: a.id, stamp, force: true, running: NONE_RUNNING })).type).toBe("done");
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toBe(`no work item ${String(a.id)}`);
+    expect(JSON.parse(readFileSync(join(runDir, LINE_COMMENTS_FILE), "utf8"))).toEqual({ workItems: {} });
   });
 });
 
