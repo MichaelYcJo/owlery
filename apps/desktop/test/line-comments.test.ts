@@ -146,22 +146,24 @@ describe("the store of pending line comments", () => {
     expect(first.keptAs()).toBe(at("line-comments-unread-20261205T120000Z.json"));
     expect(readFileSync(at("line-comments-unread-20261205T120000Z.json"), "utf8")).toBe("{ not json");
     const unreadComment = { workItems: { "7": { next: 2, comments: [{ id: 1, ...SPAN, side: "middle", at: NOON, edited: null }] } } };
-    const unread = [JSON.stringify({ workItems: [] }), JSON.stringify({ workItems: { x: { next: 1, comments: [] } } }), JSON.stringify({ workItems: { "7": { next: 0, comments: [] } } }), JSON.stringify(unreadComment)];
+    const backwards = { workItems: { "7": { next: 2, comments: [{ id: 1, ...SPAN, first: 3, last: 2, at: NOON, edited: null }] } } };
+    const unread = [JSON.stringify({ workItems: [] }), JSON.stringify({ workItems: { x: { next: 1, comments: [] } } }), JSON.stringify({ workItems: { "7": { next: 0, comments: [] } } }), JSON.stringify(unreadComment), JSON.stringify(backwards)];
     for (const text of unread) {
       writeFileSync(at(LINE_COMMENTS_FILE), text);
       expect(new LineCommentStore(runDir, () => NOON).list(7), text).toEqual([]);
     }
-    expect(readdirSync(runDir).sort()).toEqual(["line-comments-unread-20261205T120000Z-2.json", "line-comments-unread-20261205T120000Z-3.json", "line-comments-unread-20261205T120000Z-4.json", "line-comments-unread-20261205T120000Z-5.json", "line-comments-unread-20261205T120000Z.json"]);
+    expect(readdirSync(runDir).sort()).toEqual(["line-comments-unread-20261205T120000Z-2.json", "line-comments-unread-20261205T120000Z-3.json", "line-comments-unread-20261205T120000Z-4.json", "line-comments-unread-20261205T120000Z-5.json", "line-comments-unread-20261205T120000Z-6.json", "line-comments-unread-20261205T120000Z.json"]);
     expect(said[0]).toBe(`Owlery could not read its pending line comments, so it kept the file as ${at("line-comments-unread-20261205T120000Z.json")} and started with none.`);
-    expect(said).toHaveLength(5);
+    expect(said).toHaveLength(6);
   });
 
-  it("reads a file whose comments it reads, a `next` past every id among them, and a comment's `noNewline` kept as written", () => {
+  it("reads a file whose comments it reads, in the order of their ids, a `next` past every id among them, and a comment's `noNewline` kept as written", () => {
     const runDir = runFolder();
     const kept = { id: 4, ...SPAN, at: NOON, edited: NOON + 1 };
-    writeFileSync(join(runDir, LINE_COMMENTS_FILE), JSON.stringify({ workItems: { "7": { next: 2, comments: [kept] } } }));
+    const earlier = { id: 2, ...OLD, at: NOON, edited: null };
+    writeFileSync(join(runDir, LINE_COMMENTS_FILE), JSON.stringify({ workItems: { "7": { next: 2, comments: [kept, earlier] } } }));
     const store = new LineCommentStore(runDir, () => NOON);
-    expect(store.list(7)).toEqual([kept]);
+    expect(store.list(7)).toEqual([earlier, kept]);
     expect(store.add(7, OLD).id).toBe(5);
   });
 
