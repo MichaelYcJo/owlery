@@ -4,7 +4,7 @@
 // daemon's own, with nothing of the repository's changed. Each case runs git
 // in a temporary repository; the bounds of a turn that write the snapshots
 // are `turn-bounds.test.ts`'s.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SNAPSHOT_END_GRACE_MS, snapshotWorktree } from "../src/daemon/worktree-snapshot";
@@ -37,10 +37,13 @@ function untouched(worktree: string, folder: string): unknown[] {
  * it, each writing its id where the case reads it, the started one's first:
  * under `trapped` both ignore SIGTERM, and under `escaped` the started one
  * leads a session of its own, out of git's process group, and holds git's
- * error pipe. `ids` gives the ids written so far, and `alive` says of one
- * whether it still runs. The cleanups end both.
+ * error pipe. Under `long-running` the same script is the repository's
+ * long-running filter (`filter.<driver>.process`), and under `fsmonitor` its
+ * fsmonitor hook (`core.fsmonitor`), which `git add --all` runs and waits
+ * for. `ids` gives the ids written so far, and `alive` says of one whether it
+ * still runs. The cleanups end both.
  */
-function hangingFilter(mode: "plain" | "trapped" | "escaped") {
+function hangingFilter(mode: "plain" | "trapped" | "escaped" | "long-running" | "fsmonitor") {
   const { repo, base } = repository();
   const folder = join(base, "snapshots");
   mkdirSync(folder);
@@ -49,8 +52,13 @@ function hangingFilter(mode: "plain" | "trapped" | "escaped") {
   const started =
     mode === "escaped" ? `/usr/bin/perl -MPOSIX -e 'setsid(); open(my $f, ">", shift); print $f $$; close $f; sleep 600' '${join(base, "sleep.pid")}' &\n` : `sleep 600 &\necho $! > '${join(base, "sleep.pid")}'\n`;
   writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started}echo $$ > '${join(base, "filter.pid")}'\nwhile :; do wait; done\n`);
-  git(repo, "config", "filter.hang.clean", `/bin/sh '${filter}'`);
-  writeFileSync(join(repo, ".gitattributes"), "*.txt filter=hang\n");
+  if (mode === "fsmonitor") {
+    chmodSync(filter, 0o755);
+    git(repo, "config", "core.fsmonitor", filter);
+  } else {
+    git(repo, "config", mode === "long-running" ? "filter.hang.process" : "filter.hang.clean", `/bin/sh '${filter}'`);
+    writeFileSync(join(repo, ".gitattributes"), "*.txt filter=hang\n");
+  }
   writeFileSync(join(repo, "held.txt"), "held\n");
   const ids = (): number[] => ["sleep.pid", "filter.pid"].filter((name) => existsSync(join(base, name))).map((name) => Number(readFileSync(join(base, name), "utf8").trim()));
   const alive = (id: number): boolean => {
@@ -155,6 +163,18 @@ describe("snapshotWorktree", () => {
     await until(() => !ids().some(alive));
     expect(ids().map(alive)).toEqual([false, false]);
     expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it.each(["long-running", "fsmonitor"] as const)("ends with the git under way the %s command git started and the process it started, where the signal aborts", async (mode) => {
+    const { repo, folder, ids, alive } = hangingFilter(mode);
+    const ended = new AbortController();
+    const writing = snapshotWorktree(repo, folder, ended.signal);
+    await until(() => ids().length === 2);
+    expect(ids().map(alive)).toEqual([true, true]);
+    ended.abort();
+    await expect(writing).rejects.toThrow("The operation was aborted");
+    await until(() => !ids().some(alive));
+    expect(ids().map(alive)).toEqual([false, false]);
   });
 
   it("ends at SIGKILL, after the grace, the processes git started that ignore SIGTERM", async () => {
