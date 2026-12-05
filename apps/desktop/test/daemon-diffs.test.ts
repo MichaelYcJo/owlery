@@ -86,7 +86,8 @@ describe("the reads of the Changes tab", () => {
     expect(await pathsOf(c, { kind: "staged" })).toEqual(["modified tracked.txt"]);
     expect(await pathsOf(c, { kind: "unstaged" })).toEqual(["added new.txt", "modified own.txt"]);
     // A field the source does not have is not carried back.
-    expect(await asked(c, "diffFiles", { type: "readDiffFiles", workItemId: 1, source: { kind: "staged", extra: 1 } })).toMatchObject({ source: { kind: "staged" } });
+    const echoed = await asked(c, "diffFiles", { type: "readDiffFiles", workItemId: 1, source: { kind: "staged", extra: 1 } });
+    expect(typeof echoed === "string" ? echoed : echoed.source).toEqual({ kind: "staged" });
     const file = await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: { kind: "unstaged" }, path: "new.txt" });
     expect(file).toEqual({ type: "diffFile", requestId: expect.any(Number), workItemId: 1, source: { kind: "unstaged" }, path: "new.txt", body: { kind: "text", hunks: [{ header: "@@ -0,0 +1 @@", oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, lines: [{ kind: "added", text: "새 파일", old: null, new: 1 }] }] } });
     expect(await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: branch, path: "base.txt" })).toMatchObject({ body: { kind: "gone" } });
