@@ -36,7 +36,7 @@ interface FilePlace {
   drawing: Drawing | null;
 }
 
-/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, and each file's place. */
+/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, and each file's place. */
 let asked:
   | {
       workItemId: number;
@@ -47,6 +47,7 @@ let asked:
       answer: Extract<ServerMessage, { type: "diffFiles" }> | null;
       refusal: string | null;
       scrollTo: string | null;
+      keep: number | null;
       files: Map<string, FilePlace>;
       observer: IntersectionObserver | null;
     }
@@ -62,11 +63,11 @@ export function setChangesFront(inFront: boolean): void {
 // The requests the tab let go while they waited: a list read again, a file's place that left the screen, and every request of a tab let go. Their answers and their refusals are let go, and said nowhere.
 const letGoAsks = new Set<number>();
 
-/** Asks the daemon for a source's list, as the tab's first ask or a read again, and lets each file's place go. */
-function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null): void {
+/** Asks the daemon for a source's list, as the tab's first ask or a read again, and lets each file's place go. A read again of the same source keeps `keep`, the tab's scroll when it was asked, for the list it draws. */
+function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
   dropFiles();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
-  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, files: new Map(), observer: null };
+  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, files: new Map(), observer: null };
   send({ type: "readDiffFiles", requestId: asked.listRequest, workItemId: workItem.id, source });
   drawn = undefined;
 }
@@ -100,21 +101,21 @@ export function showChanges(workItem: WorkItem): void {
     return;
   }
   if (asked?.workItemId !== workItem.id) askList(workItem, { kind: "branch" }, null, null);
-  else if (asked.key !== changesKey(workItem, held.sessions)) askList(workItem, asked.source, asked.commit, null);
+  else if (asked.key !== changesKey(workItem, held.sessions)) askList(workItem, asked.source, asked.commit, null, changes.scrollTop);
   const now = asked!;
   const key = JSON.stringify([workItem.id, sourceKey(now.source), now.commit, now.listRequest, now.answer === null, now.refusal]);
   if (key === drawn) return;
   drawn = key;
-  const scroll = changes.scrollTop;
   changes.replaceChildren(bar(workItem, sourceKey(now.source), []));
   if (now.refusal !== null) changes.append(withCode("changes-refused", now.refusal, "p"));
   else if (now.answer === null) changes.append(part("changes-reading", CHANGES_READING));
   else drawList(workItem, now.answer);
-  // The person's scroll stays where the list is drawn again, and a press of a file's row scrolls to that file once its list is drawn.
-  changes.scrollTop = scroll;
-  if (now.answer !== null && now.scrollTo !== null) {
-    now.files.get(now.scrollTo)?.element.scrollIntoView({ block: "start" });
+  // A list read again of the same source stands where the tab was scrolled when it was asked, and a press of a file's row scrolls to that file once its list is drawn.
+  if (now.answer !== null) {
+    if (now.scrollTo !== null) now.files.get(now.scrollTo)?.element.scrollIntoView({ block: "start" });
+    else if (now.keep !== null) changes.scrollTop = now.keep;
     now.scrollTo = null;
+    now.keep = null;
   }
 }
 
@@ -141,7 +142,7 @@ function bar(workItem: WorkItem, value: string, more: { value: string; label: st
   refresh.addEventListener("click", () => {
     const finding = findingAsked();
     if (finding !== undefined) askFinding(finding.workItemId, finding.opening);
-    else if (asked !== undefined) askList(workItem, asked.source, asked.commit, null);
+    else if (asked !== undefined) askList(workItem, asked.source, asked.commit, null, changes.scrollTop);
     showView();
   });
   element.append(chooser, refresh);

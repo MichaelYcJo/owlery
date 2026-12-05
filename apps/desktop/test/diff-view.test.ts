@@ -249,18 +249,23 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect(await app.evaluate(`(() => { const file = document.querySelector('#changes [data-path="${far}"]').getBoundingClientRect(); const tab = document.getElementById("changes").getBoundingClientRect(); return file.top >= tab.top - 1 && file.top < tab.bottom; })()`)).toBe(true);
   });
 
-  it("reads its source again when the branch's head moves and at a press of Refresh (scope item 8)", async () => {
-    // The tab stands in front on the branch of the work item of 2,000 files, as the case before left it.
+  it("reads its source again when the branch's head moves and at a press of Refresh, and keeps the person's scroll (scope item 8)", async () => {
+    // The tab stands in front on the branch of the work item of 2,000 files, scrolled to a file down its list, as the case before left it.
     await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)}`, "the list of 2,001 files");
     const before = (await sent()).readDiffFiles;
+    const scrolled = await app.evaluate<number>(`document.getElementById("changes").scrollTop`);
+    expect(scrolled).toBeGreaterThan(0);
     writeFileSync(join(large.worktree, "later.txt"), "a later line\n");
     git(large.worktree, "add", "later.txt");
     git(large.worktree, "commit", "--quiet", "-m", "feat: add a later file");
     await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)} && document.querySelector('#changes [data-path="later.txt"]')`, "the list read again with the later file", 30_000);
     expect((await sent()).readDiffFiles).toBe(before + 1);
+    // The list drawn again stands where the person had scrolled it.
+    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
     await app.click("#changes .changes-bar button");
     await app.until(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").length === ${String(before + 2)}`, "the list asked again at Refresh");
     await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh", 30_000);
+    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
   });
 
   it("says the daemon's refusal of a work item whose worktree is gone and draws nothing else (scenario 13)", async () => {
