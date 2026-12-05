@@ -3273,10 +3273,7 @@ DRAFT_TITLE = "Draft: judged when it is ready"
 # the title where the head holds a cleared inspection and another arm refuses
 # the pull request (`head_cleared`).
 HOTFIX_TITLE = "Skipped for a hotfix branch: no cleared inspection at the head commit"
-HOTFIX_CLEARED_TITLE = (
-    "Skipped for a hotfix branch: the head commit is cleared, and the summary "
-    "lists what the check refuses"
-)
+HOTFIX_CLEARED_TITLE = "Skipped for a hotfix branch: cleared at the head commit, with other refusals"
 HOTFIX_TITLES = (HOTFIX_TITLE, HOTFIX_CLEARED_TITLE)
 # GitHub keeps a check's summary up to 65,535 characters, and the cut stays
 # below it.

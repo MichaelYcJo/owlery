@@ -76,7 +76,7 @@ pnpm --filter @owlery/desktop start
 | 실패 | "The records are refused" | 기록이 검사의 다른 부분에서 거절된 ready 상태의 PR |
 | 중립 | "Draft: judged when it is ready" | ready가 되면 거절될 draft |
 | 중립 | "Skipped for a hotfix branch: no cleared inspection at the head commit" | 브랜치 이름이 저장소의 hotfix 접두사로 시작하는 ready 상태의 PR. 다른 브랜치였다면 위의 실패 제목 가운데 하나나 "Not judged: no work item is declared"가 섰을 때입니다 |
-| 중립 | "Skipped for a hotfix branch: the head commit is cleared, and the summary lists what the check refuses" | 같은 PR이되, head 커밋에 base의 받아들이는 검수자 목록이 받아들이는 합격한 검수가 있고 검사의 다른 부분이 그 PR을 거절할 때입니다 |
+| 중립 | "Skipped for a hotfix branch: cleared at the head commit, with other refusals" | 같은 PR이되, head 커밋에 base의 받아들이는 검수자 목록이 받아들이는 합격한 검수가 있고 검사의 다른 부분이 그 PR을 거절할 때입니다 |
 | 통과 | "Not judged: no work item is declared" | hotfix 브랜치가 아닌 브랜치에서 작업을 하나도 밝히지 않은 PR |
 | 실패 | "The inspection check could not run" | 검사가 체크아웃이나 판정 기준인 base 브랜치를 읽지 못했을 때 |
 

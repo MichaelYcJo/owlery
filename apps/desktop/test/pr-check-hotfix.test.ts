@@ -23,7 +23,7 @@ runsTheCheck(__filename);
 const KEY = "Hotfix prefix";
 const TITLE = "Skipped for a hotfix branch: no cleared inspection at the head commit";
 /** The title of a hotfix branch whose head holds a cleared inspection where another arm refuses the pull request (H2 of #64, as round 1's finding 2 folds it). */
-const CLEARED_TITLE = "Skipped for a hotfix branch: the head commit is cleared, and the summary lists what the check refuses";
+const CLEARED_TITLE = "Skipped for a hotfix branch: cleared at the head commit, with other refusals";
 
 /**
  * A repository whose `main` holds the records root, and a branch `branch`
@@ -161,7 +161,7 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
     expect(cleared.sent?.output.summary).not.toContain("hotfix prefix");
   });
 
-  it("concludes neutral on a hotfix branch whose head holds a cleared inspection where another arm refuses the pull request, titled that the head is cleared and the summary lists what the check refuses, where another branch fails (H2 of #64)", async () => {
+  it("concludes neutral on a hotfix branch whose head holds a cleared inspection where another arm refuses the pull request, titled that the head commit is cleared, with other refusals, where another branch fails (H2 of #64)", async () => {
     const made = await clearedShotWork.copy(cleanups);
     const hotfix = await posted(made, "hotfix/login", false, "hello");
     expect(hotfix.exit, hotfix.output).toBe(0);
