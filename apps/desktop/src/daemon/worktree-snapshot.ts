@@ -100,7 +100,8 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
  * is removed once the tree is written or the write failed. It throws the
  * sentence a worktree that is gone is refused with, and git's words where
  * git fails. Where `ended` aborts, the git under way is ended with every
- * process it started (`run`), and no later git starts
+ * process it started that stays in its process group (`run`), and no later
+ * git starts
  * (`turn-bounds.ts#SNAPSHOT_BOUND_MS`).
  */
 export async function snapshotWorktree(worktree: string, indexFolder: string, ended: AbortSignal = new AbortController().signal): Promise<string> {
