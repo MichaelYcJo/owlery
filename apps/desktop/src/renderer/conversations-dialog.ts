@@ -63,7 +63,7 @@ export function showConversations(): void {
       item.title = row.folder;
       const facts = document.createElement("span");
       facts.className = "facts";
-      facts.append(...[row.place, row.branch, row.age, row.accounts].map((text) => Object.assign(document.createElement("span"), { textContent: text })), ...row.marks.map((mark) => Object.assign(document.createElement("span"), { className: "mark", textContent: mark })));
+      facts.append(...[row.place, row.branch, row.age, row.accounts].map((text) => Object.assign(document.createElement("span"), { textContent: text })), ...row.marks.map((mark) => Object.assign(document.createElement("span"), { className: "flag", textContent: mark })));
       item.append(Object.assign(document.createElement("span"), { className: "title", textContent: row.title }), facts);
       if (!row.running) {
         item.addEventListener("click", () => {
