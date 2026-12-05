@@ -102,4 +102,21 @@ describe("the ports of a work item", () => {
     const again = await daemon({ runDir, worktreesRoot: root, ports: { ...PORTS_FREE, pool: { first: 41000, last: 41010 } } });
     expect((await (await client(again.url)).message("ready")).workItems.map((w) => w.ports)).toEqual([FIRST_BLOCK, SECOND_BLOCK]);
   });
+
+  it("gives no work item a block at the daemon's start where every block has a port in use, says so in the log for each, and probes the pool once and not again for each work item after the first (S9)", async () => {
+    const { repo, root, runDir } = repository();
+    const places = [];
+    for (const title of ["One", "Two", "Three"]) {
+      const { repo: _repo, ...place } = await createWorktree({ folder: repo, title, root });
+      places.push({ id: places.length + 1, title, createdAt: 1, ...place });
+    }
+    writeStore(runDir, repo, places);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const asked: number[] = [];
+    const pool = { first: 41000, last: 41010 };
+    const { url } = await daemon({ runDir, worktreesRoot: root, ports: { pool, refused: async (port) => (asked.push(port), true) } });
+    expect((await (await client(url)).message("ready")).workItems.map((w) => w.ports)).toEqual([null, null, null]);
+    expect(asked.sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, n) => 41000 + n));
+    expect(logged.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining([1, 2, 3].map((id) => noBlockSaid(id, pool))));
+  });
 });

@@ -141,6 +141,9 @@ describe("RepositoryStore", () => {
     expect(store.setWorkItem(other.item.id, { ports: { first: 41010, count: 10 } })).toBe(true);
     expect(store.setWorkItem(other.item.id, { ports: store.workItem(other.item.id)?.item.ports ?? null })).toBe(false);
     expect(new RepositoryStore(dir).workItem(other.item.id)?.item.ports).toEqual({ first: 41010, count: 10 });
+    // A change of another field keeps the block.
+    store.setWorkItem(other.item.id, { pinned: true });
+    expect(new RepositoryStore(dir).workItem(other.item.id)?.item.ports).toEqual({ first: 41010, count: 10 });
     const { ports: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
     writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [before] }] }));
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, ports: null });
