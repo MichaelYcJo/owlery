@@ -10,12 +10,14 @@
 // notes it. The app's git maps the source's GitHub address to its temporary
 // folder through `url.<base>.insteadOf`, so the person's git reads the source
 // at that address from the folder, and takes no transport but a file's, so no
-// git and no `gh` reaches a network or a person's login. Through Electron's debugging port the case reads the mark
-// as absent and sets it at the confirmed press, searches GitHub, lists the
-// result at its address, reads the count of each file with the repository
-// that holds the copy and the note of the module the list leaves out, lists
-// it again within the minute from the count the daemon kept, and adopts the
-// module as one commit.
+// git and no `gh` reaches a network or a person's login. Through Electron's
+// debugging port the case reads the mark as absent and sets it once at two
+// presses of the confirmation, searches GitHub while an earlier search waits
+// on `gh` and lets the earlier one's refusal go, lists the result at its
+// address, reads the count of each file with the repository that holds the
+// copy and the note of the module the list leaves out, lists it again within
+// the minute from the count the daemon kept, and adopts the module as one
+// commit.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -49,6 +51,9 @@ function commit(folder: string, files: Record<string, string>, subject: string):
   git(folder, "commit", "--quiet", "-m", subject);
   return git(folder, "rev-parse", "HEAD").trim();
 }
+
+/** What `gh search repos` prints for the case's words: the source, as the frame's probe printed a repository. */
+const FOUND = JSON.stringify([{ fullName: "flows-owner/flows", description: "Review workflows for small teams", stargazersCount: 4, pushedAt: "2026-12-04T10:00:00Z", isArchived: false }]);
 
 /** One hit of `gh search code` whose copy of `path` in `repository` names the source, as the frame's probe printed one. */
 const hit = (path: string, repository: string) => ({ path, repository: { nameWithOwner: repository }, textMatches: [{ fragment: `  "source": {\n    "repository": "${SOURCE}",`, matches: [{ text: "github" }] }] });
@@ -92,7 +97,7 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     first = commit(source.repo, { [G]: `${JSON.stringify({ ...owlChain, workflow: "g", inspector: "gm" }, null, 2)}\n`, [GM]: moduleText("gm"), [GM_GUIDE]: "# The guide of gm\n" }, "feat: share the workflow g and the module gm");
     gh = githubStandIn(made.base, made.repo);
     gh.answer("repo view", { out: JSON.stringify({ repositoryTopics: null }) });
-    gh.answer("search repos", { out: JSON.stringify([{ fullName: "flows-owner/flows", description: "Review workflows for small teams", stargazersCount: 4, pushedAt: "2026-12-04T10:00:00Z", isArchived: false }]) });
+    gh.answer("search repos", { out: FOUND });
     // Two hits name the source: a copy of `g` in another repository, which counts, and the source's own file, which does not.
     gh.answer("search code", { out: JSON.stringify([hit(G, "user-one/app"), hit(G, "flows-owner/flows")]) });
     // The login shell answers the daemon's lookup of its PATH with the stand-in's folder first, and a pane it would start ends at once.
@@ -126,7 +131,7 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     source?.remove();
   }, STOP_MS);
 
-  it("reads the mark as absent and sets it at the confirmed press alone, finds the source by the person's words, lists it at its GitHub address through the person's git, counts each file's copies with the repository that holds one, notes the module the list leaves out, answers a second listing within the minute from the kept count, and adopts the module as one commit (acceptance rows 1, 4, 5, 6, 7 and 12)", async () => {
+  it("reads the mark as absent and sets it once at the confirmed press alone, finds the source by the person's words in place of a search still under way, lists it at its GitHub address through the person's git, counts each file's copies with the repository that holds one, notes the module the list leaves out, answers a second listing within the minute from the kept count, and adopts the module as one commit (acceptance rows 1, 4, 5, 6, 7, 9 and 12)", async () => {
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
@@ -146,19 +151,36 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     expect(await value<boolean>(`document.getElementById("adoptions-mark-submit").disabled`)).toBe(false);
     expect(calls()).toEqual([`repo view ${ORIGIN} --json repositoryTopics`]);
     gh.answer("repo view", { out: JSON.stringify({ repositoryTopics: [{ name: "owlery-workflow" }] }) });
-    await app.click("#adoptions-mark-submit");
+    // Two presses set one topic: the first turns "Add the topic" off until the setting's answer comes (row 9).
+    await value(`(() => { const submit = document.getElementById("adoptions-mark-submit"); submit.click(); submit.click(); })()`);
     await app.until(`document.getElementById("adoptions-mark-says").textContent.startsWith("GitHub's search finds this repository")`, "the mark read again after its setting", 40_000);
     expect(await text("adoptions-mark-says")).toBe(`GitHub's search finds this repository: ${ORIGIN} carries the topic owlery-workflow.`);
     expect(await value<boolean>(`document.getElementById("adoptions-mark-offer").hidden && document.getElementById("adoptions-mark-confirm").hidden`)).toBe(true);
     expect(calls().slice(1)).toEqual([`repo edit ${ORIGIN} --add-topic owlery-workflow`, `repo view ${ORIGIN} --json repositoryTopics`]);
 
-    // The search finds the source by the words typed.
-    await value(`(() => { const field = document.getElementById("adoptions-words"); field.value = "review"; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    // A first search GitHub has not answered: the stand-in holds its call until a signal ends it.
+    const type = (words: string): Promise<unknown> => value(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(words)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    gh.answer("search repos", { hold: true });
+    await type("flows");
+    await app.click("#adoptions-search");
+    for (const at = Date.now(); gh.held().length === 0; await new Promise((resolve) => setTimeout(resolve, 100))) if (Date.now() - at > 40_000) throw new Error("the first search never reached gh");
+    expect(await text("adoptions-search-says")).toBe("Searching GitHub…");
+
+    // The search pressed while the first runs finds the source by the words typed, and replaces the first (row 9).
+    gh.answer("search repos", { out: FOUND });
+    await type("review");
     await app.click("#adoptions-search");
     await app.until(`document.querySelectorAll("#adoptions-found li").length === 1`, "the result of the search", 40_000);
     expect(await text("adoptions-search-says")).toBe(`GitHub's search finds 1 repository that carries the topic owlery-workflow and matches "review", the last pushed first.`);
     expect(await entries("adoptions-found")).toEqual([{ title: "flows-owner/flows", lines: ["Review workflows for small teams", "4 stars. Last pushed 2026-12-04."], failed: null, offer: "List" }]);
-    expect(calls().filter((call) => call.startsWith("search repos"))).toEqual(["search repos --topic owlery-workflow --sort updated --order desc --limit 32 --json fullName,description,stargazersCount,pushedAt,isArchived -- review"]);
+    const searched = (words: string): string => `search repos --topic owlery-workflow --sort updated --order desc --limit 32 --json fullName,description,stargazersCount,pushedAt,isArchived -- ${words}`;
+    expect(calls().filter((call) => call.startsWith("search repos"))).toEqual([searched("flows"), searched("review")]);
+
+    // The first search then ends with no answer: the daemon refuses it, and the dialog lets that refusal go and keeps the later answer. The window's status line says it, as it says every refusal no part of the window takes.
+    for (const held of gh.held()) process.kill(held, "SIGTERM");
+    await app.until(`document.getElementById("status").textContent.includes("the signal SIGTERM ended gh search repos")`, "the refusal of the first search", 40_000);
+    expect(await value<boolean>(`document.getElementById("adoptions-search-refused").hidden`)).toBe(true);
+    expect([await text("adoptions-search-says"), (await entries("adoptions-found")).length]).toEqual([`GitHub's search finds 1 repository that carries the topic owlery-workflow and matches "review", the last pushed first.`, 1]);
 
     // The result's List lists the source at its GitHub address through the person's git, and the count names who holds a copy.
     const asked = Date.now();

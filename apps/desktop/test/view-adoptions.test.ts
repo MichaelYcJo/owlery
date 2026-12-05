@@ -3,8 +3,10 @@
 // says (`src/renderer/view/adoptions.ts`): the repository's copies with each
 // one's state and its update, a source's listing with what the loaders read
 // of each workflow and module and why one offers nothing, the repository's
-// own files under the address another person adopts them by, and the plan
-// of an adoption or an update with each line it removes and adds.
+// own files under the address another person adopts them by, the plan of an
+// adoption or an update with each line it removes and adds, and the search
+// of GitHub, the count of who uses a source, the note of the list of
+// accepted inspectors and the mark.
 import { describe, expect, it } from "vitest";
 import { acceptedSays, adoptionsDialog, type AdoptionsState, asksCount, clockAt, copyStateSays, LINE_PAIRS, lineChanges, markWords, planWords, publishedSays, readLines, usersLines } from "../src/renderer/view/adoptions";
 import { NOT_ANSWERED_SAYS, UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
@@ -237,7 +239,7 @@ describe("the dialog's search of GitHub, its count of who uses a source, its not
       { title: "`octo-team/flows`", lines: ["Review workflows for small teams", "12 stars. Last pushed 2026-12-01."], says: "", offer: { label: "List", offer: "list", address: ADDRESS } },
       { title: "`old/kit`", lines: ["1 star. Last pushed 2025-03-02. Archived on GitHub."], says: "", offer: { label: "List", offer: "list", address: "https://github.com/old/kit" } },
     ]);
-    // A search with no words names none, and one cut at the bound says GitHub holds more.
+    // One repository takes the verbs of one, and a search with no words and cut at the bound names no words and says GitHub holds more.
     expect(adoptionsDialog({ name: "p" }, { ...STATE, search: { ...SEARCH, found: FOUND.slice(0, 1) } }).search.says).toBe('GitHub\'s search finds 1 repository that carries the topic `owlery-workflow` and matches "review", the last pushed first.');
     expect(adoptionsDialog({ name: "p" }, { ...STATE, search: { ...SEARCH, words: "  ", cut: true } }).search.says).toBe("GitHub's search finds 2 repositories that carry the topic `owlery-workflow`, the last pushed first. GitHub holds more, and Owlery lists the first 2: add words to narrow the search.");
   });
