@@ -53,6 +53,8 @@ const viewDetail = byId("view-detail");
 const stripWorktree = byId("strip-worktree");
 const stripState = byId("strip-state");
 const tabs = byId("tabs");
+// The tabs of the places that are no pane's, the inspection sheet's and Changes, before the panes' tabs in the one strip that scrolls.
+const placeTabs = byId("place-tabs");
 const paneButtons = byId("pane-buttons");
 const noPanes = byId("no-panes");
 const sideBySideButton = byId<HTMLButtonElement>("side-by-side");
@@ -177,7 +179,8 @@ export function showView(): void {
   sideBySideButton.title = sideBySideTitle(cap);
   const placeFront = backFront || changesFront;
   const { front: target, shown } = placeFront ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
-  tabs.replaceChildren(...(backed ? [backTab(backFront)] : []), changesTab(changesFront), ...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
+  placeTabs.replaceChildren(...(backed ? [backTab(backFront)] : []), changesTab(changesFront));
+  tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
   noPanes.hidden = listed.length > 0 || placeFront;
   stage.hidden = placeFront;
   back.hidden = !backFront;

@@ -98,7 +98,8 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[]): Draw
 
 /** Draws a file's text in `parent`, whole and read-only, with its line numbers, and the lines from `marked.first` to `marked.last` marked where they are given. */
 export function drawText(parent: HTMLElement, text: string, marked: { first: number; last: number } | null): Drawing {
-  const state = EditorState.create({ doc: text });
+  // The newline that ends a file's last line starts no line of its own.
+  const state = EditorState.create({ doc: text.endsWith("\n") ? text.slice(0, -1) : text });
   const marks = new RangeSetBuilder<Decoration>();
   if (marked !== null) {
     for (let number = marked.first; number <= Math.min(marked.last, state.doc.lines); number += 1) {

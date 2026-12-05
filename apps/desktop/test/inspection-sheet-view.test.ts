@@ -75,9 +75,9 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   /** The back's place as the page draws it: whether it shows, its text, and how many parts it holds. */
   const backShown = (): Promise<{ shown: boolean; text: string; parts: number }> => app.evaluate(`(() => { const back = document.getElementById("back"); return { shown: !back.hidden, text: back.textContent, parts: back.childElementCount }; })()`);
 
-  /** The tabs of the strip: each one's label, whether it is in front, and whether it has a close mark. */
+  /** The tabs of the places' strip and of the panes' strip, in their order: each one's label, whether it is in front, and whether it has a close mark. */
   const tabs = (): Promise<{ label: string; active: boolean; closes: boolean }[]> =>
-    app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
+    app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
 
   beforeAll(async () => {
     made = temporaryRepository();
@@ -178,6 +178,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     await app.until(`document.querySelector("#back .round")`, "the inspection sheeted work item drawn");
     expect(await tabs()).toEqual([
       { label: "Inspection sheet", active: true, closes: false },
+      { label: "Changes", active: false, closes: false },
       { label: "Shell", active: false, closes: true },
     ]);
     expect(await app.evaluate<boolean>(`document.getElementById("stage").hidden`)).toBe(true);
@@ -206,16 +207,17 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
 
     // A pane's tab comes in front: the back's place is emptied, and nothing more is asked.
-    await app.click("#tabs .tab:not(.back) .label");
+    await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     expect(await tabs()).toEqual([
       { label: "Inspection sheet", active: false, closes: false },
+      { label: "Changes", active: false, closes: false },
       { label: "Shell", active: true, closes: true },
     ]);
     expect(await backShown()).toEqual({ shown: false, text: "", parts: 0 });
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
     // The back's tab comes in front again, and the back is asked for again.
-    await app.click("#tabs .tab.back .label");
+    await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .round")`, "the back drawn again");
     expect(await sent()).toEqual({ readBackRecords: 2, readLedger: 2 });
     // A commit after the inspection lapses it while the back is in front: the inspection the next list carries differs from the one the window asked at, so the back is asked for again and drawn as lapsed, the commit's subject with its code in the fixed-width face.
@@ -239,7 +241,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(lapsedBack.text).toContain("The review rounds caught nothing.");
 
     await openView(plain);
-    expect(await tabs()).toEqual([{ label: "Shell", active: true, closes: true }]);
+    expect(await tabs()).toEqual([{ label: "Changes", active: false, closes: false }, { label: "Shell", active: true, closes: true }]);
     expect((await backShown()).shown).toBe(false);
   });
 

@@ -243,7 +243,7 @@ export function tabElement(session: SessionInfo, listed: readonly SessionInfo[],
   return tab;
 }
 
-/** The back's tab, first in the strip and with no close mark, marked where the back is in front, `active`. A press puts the back in front. */
+/** The back's tab, first in the places' strip before the panes' tabs and with no close mark, marked where the back is in front, `active`. A press puts the back in front. */
 export function backTab(active: boolean): HTMLElement {
   const tab = document.createElement("span");
   tab.className = `tab back${active ? " active" : ""}`;

@@ -78,6 +78,8 @@ describe("the Changes tab's source and bar", () => {
     const before = changesKey(item, [session(1, { state: "working", stateSince: 1 })]);
     expect(changesKey(item, [session(1, { state: "working", stateSince: 1 }), session(9, { workItemId: 2, state: "finished" })])).toBe(before);
     expect(changesKey(item, [session(1, { state: "finished", stateSince: 2 })])).not.toBe(before);
+    // A pane whose turn ended and whose next turn started between two lists stands in the same state, since a later time.
+    expect(changesKey(item, [session(1, { state: "working", stateSince: 3 })])).not.toBe(before);
     expect(changesKey({ ...item, commits: [{ hash: SHARED, subject: "s", at: 0, added: null, removed: null }] }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
     expect(changesKey({ ...item, changes: { files: 1, added: 1, removed: 0, list: [] } }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
   });
