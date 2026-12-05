@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
-import { CARRIAGE_RETURN, CHAIN_RUNS, DIRECT_ROUTE, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
+import { CARRIAGE_RETURN, CHAIN_RUNS, DIRECT_ROUTE, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_SPAN, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { LINE_COMMENTS_FILE } from "../src/daemon/line-comments";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
@@ -100,6 +100,8 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
 
     const one = await add(c, a.id, "feature.txt", 1, 1, "  End the greeting with a full stop.\r\nPlease.  ");
     expect(one).toEqual([{ id: 1, source: BRANCH, path: "feature.txt", side: "new", first: 1, last: 1, sides: expect.any(Object) as unknown, lines: [{ kind: "added", text: "A greeting", old: null, new: 1 }], text: "End the greeting with a full stop.\nPlease.", at: expect.any(Number) as unknown, edited: null }]);
+    // The lists are sent before the answer, so a window holds the count once the answer has come.
+    expect(c.workItem(a.id)?.lineComments).toBe(1);
     const base = git(a.worktree, "merge-base", "HEAD", "main").trim();
     expect(typeof one === "string" ? one : one[0]?.sides).toEqual({ from: { commit: base }, to: { commit } });
     const span = await add(c, a.id, "docs/notes.md", 1, 2, "이 두 줄을 합쳐 주세요.");
@@ -110,16 +112,22 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     const short = await add(c, a.id, "crlf.txt", 1, 1, "Keep the line end.", { source: { kind: "commit", commit: commit.slice(0, 7) } });
     const kept = typeof short === "string" ? short : short[2];
     expect(kept).toMatchObject({ id: 3, source: { kind: "commit", commit }, lines: [{ kind: "added", text: "one\r", old: null, new: 1 }] });
-    await c.until(() => (c.workItem(a.id)?.lineComments === 3 ? true : undefined));
+    expect(c.workItem(a.id)?.lineComments).toBe(3);
 
     expect(await add(c, a.id, "crlf.txt", 2, 2, "No.", { source: { kind: "commit", commit } })).toBe(CARRIAGE_RETURN);
     expect(await add(c, a.id, "feature.txt", 2, 2, "No.")).toBe(LINES_GONE);
+    expect(await add(c, a.id, "missing.txt", 1, 1, "No.")).toBe(LINES_GONE);
+    expect(await add(c, a.id, "feature.txt", 1, 1, "No.", { source: { kind: "turn" } })).toBe(LINES_GONE);
+    expect(await add(c, a.id, "feature.txt", 2, 1, "No.")).toBe(NO_SPAN);
+    expect(await add(c, a.id, "feature.txt", 1, 1, "No.", { side: "both" })).toBe(NO_SPAN);
+    expect(await add(c, a.id, "feature.txt", 0, 1, "No.")).toBe(NO_SPAN);
     expect(await add(c, a.id, "feature.txt", 1, 1, "No.", { side: "old" })).toBe(LINES_GONE);
     expect(await add(c, a.id, "docs/a b.md", 1, 1, "No.")).toBe(unlocatableSays("docs/a b.md"));
     expect(await add(c, a.id, "feature.txt", 1, 1, " \r\n\t")).toBe(NO_WORDS);
     expect(await add(c, a.id, "feature.txt", 1, 1, "가".repeat(LINE_COMMENT_CHARS + 1))).toBe(tooManyChars(LINE_COMMENT_CHARS + 1));
     expect(await add(c, a.id, "feature.txt", 1, 1, "가".repeat(LINE_COMMENT_CHARS))).toHaveLength(4);
     expect(await commentsOf(c, { type: "removeLineComment", workItemId: a.id, commentId: 4 })).toHaveLength(3);
+    expect(c.workItem(a.id)?.lineComments).toBe(3);
 
     const edited = await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 2, text: "Merge the two lines." });
     expect(typeof edited === "string" ? edited : edited[1]).toMatchObject({ id: 2, text: "Merge the two lines.", edited: expect.any(Number) as unknown });
@@ -127,7 +135,7 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     expect(await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 9, text: "Other." })).toBe(notPendingSays(9));
     expect(await commentsOf(c, { type: "removeLineComment", workItemId: a.id, commentId: 1 })).toEqual(expect.arrayContaining([expect.objectContaining({ id: 2 })]));
     expect(await commentsOf(c, { type: "removeLineComment", workItemId: a.id, commentId: 1 })).toBe(notPendingSays(1));
-    await c.until(() => (c.workItem(a.id)?.lineComments === 2 ? true : undefined));
+    expect(c.workItem(a.id)?.lineComments).toBe(2);
     const before = await commentsOf(c, { type: "readLineComments", workItemId: a.id });
 
     await d.close();
