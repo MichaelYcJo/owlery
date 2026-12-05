@@ -8,6 +8,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
+import { heldGit } from "./daemon-run";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -83,6 +84,21 @@ describe("snapshotWorktree", () => {
     const tree = await snapshotWorktree(fresh, join(base, "snapshots"));
     expect(pathsOf(fresh, tree)).toEqual(["only.txt"]);
     expect(git(fresh, "status", "--porcelain=v1")).toBe("?? only.txt\n");
+  });
+
+  it("ends the git under way where its signal aborts, refuses with the abort's words, and leaves no file in the index folder", async () => {
+    const { repo, base } = repository();
+    const folder = join(base, "snapshots");
+    mkdirSync(folder);
+    const held = heldGit(base, '[ "$1" = write-tree ]');
+    const ended = new AbortController();
+    const writing = snapshotWorktree(repo, folder, ended.signal);
+    for (let at = Date.now(); !held.waiting() && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    ended.abort();
+    await expect(writing).rejects.toThrow(/aborted/u);
+    for (let at = Date.now(); held.running() && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(held.running()).toBe(false);
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it("refuses a worktree that is gone with a sentence that names it, and leaves no file in the index folder", async () => {

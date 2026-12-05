@@ -464,9 +464,10 @@ describe("the source turn on the real path", () => {
     const held = heldGit(join(run.base, "held"), '[ "$1" = write-tree ]');
     const archived = run.answer({ type: "archiveWorkItem", id: 1, running: { panes: [pane], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } }, 81, 6000);
     await run.c.until(() => (held.waiting() ? true : undefined));
-    // The end snapshot's git stays held: the archive answers at the bound all the same.
+    // The end snapshot's git stays held: the archive answers at the bound all the same, and the bound ended that git.
     expect(await archived).toMatchObject({ type: "done" });
     expect(existsSync(run.worktree)).toBe(false);
+    await run.c.until(() => (held.running() ? undefined : true));
     held.release();
     run.c.send({ type: "planRestore", requestId: 82, id: 1 });
     const restore = await run.c.message("restorePlan", (m) => m.requestId === 82);
