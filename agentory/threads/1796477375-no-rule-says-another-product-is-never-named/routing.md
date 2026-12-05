@@ -4,7 +4,7 @@
 |---|---|
 | Review | through the review chain |
 | Destination | open the pull request |
-| Planning | none: the issue gives the rule's text verbatim and names the files |
+| Planning | the session |
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
@@ -20,7 +20,7 @@ The owner's words that delegate the work, each given in this session on 2026-12-
 - to the question whether #888, its scope grown to the names in `docs/` and a test fixture, goes into 0.5.0 or later: "1 넣어"; to the question whether the three quoted owner remarks keep `[다른 도구]` in place of a name: "다른곳으로 바꾼걸로둬"; to the question whether #34 drops "vscode-pets": "이건 내비둬도돼".
 
 - **The issue:** #888, in the milestone `release: 0.5.0` (number 25) as its fourth track.
-- **Planning: none**: the issue states the rule word for word and names each file; what is left is wording each name out by the job a person does there, which the crafter does and the review chain reads.
+- **Planning: the session**, which writes `frame/plan.md` alone: the issue states the rule word for word and names each file; what is left is wording each name out by the job a person does there, which the crafter does and the review chain reads.
 - **Implementation: a crafter**: the rewording spans both editions of three policy documents, the role bundle's texts and a fixture.
 - **Review: the review chain**: it changes `CLAUDE.md` and policy documents every party reads, so it is not small by *A small change*.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answer above.
