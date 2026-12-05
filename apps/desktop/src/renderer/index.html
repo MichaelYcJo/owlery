@@ -564,7 +564,7 @@
       #changes .diff-comment .cm-gutterElement:hover .line-comment-add, #changes .line-comment-add:focus-visible { color: var(--ink-muted); }
       #changes .line-comment-add:hover { background: var(--hover); color: var(--ink); transition: background-color var(--motion); }
       #changes .line-comment-add:active { background: var(--pressed); }
-      #changes .cm-line.comment-span { box-shadow: inset 2px 0 0 var(--focus); }
+      #changes .cm-line.comment-span { background: var(--mark); }
       #changes .line-comment, #changes .line-comment-composer { margin: var(--space-2) var(--space-4) var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--ground-raised); box-shadow: var(--line-edge); font-family: var(--font-ui); font-size: var(--size-second); line-height: 1.38; white-space: normal; color: var(--ink); cursor: default; }
       #changes .line-comment-where, #changes .line-comment-span { display: block; margin: 0 0 var(--space-2); font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-muted); }
       #changes .line-comment-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
@@ -579,8 +579,8 @@
       #changes .line-comments-said { position: absolute; top: 100%; right: 0; width: max-content; max-width: 36em; margin: var(--space-2) 0 0; color: var(--ink-muted); overflow-wrap: anywhere; }
       #changes .line-comments-list { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 3; box-sizing: border-box; width: min(32em, 80vw); max-height: 60vh; overflow-y: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       #changes .line-comments-said + .line-comments-list { top: calc(100% + 2.5em); }
-      #changes .line-comment-row { padding: var(--space-3) 0; box-shadow: 0 1px 0 var(--rule); }
-      #changes .line-comment-row:last-child { box-shadow: none; }
+      #changes .line-comment-row { padding: var(--space-3) 0; }
+      #changes .line-comment-row + .line-comment-row { border-top: 1px solid var(--rule); }
       #changes .line-comments-none, #changes .line-comments-reading { display: block; color: var(--ink-muted); }
       /* The finding's file over the fix's diff, each half scrolling on its own. */
       #changes .finding-split { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); }
