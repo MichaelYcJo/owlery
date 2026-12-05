@@ -195,7 +195,11 @@ export async function ignoredEnvFiles(worktree: string): Promise<Map<string, str
  */
 export async function ignoredSent(worktree: string, from: string, to: string): Promise<string[]> {
   // With an empty format and -z, git separates every path by NUL; nulPaths drops the empty entries, and a path two commits touch is asked once.
-  const paths = nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
+  return ignoredAmong(worktree, nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES)));
+}
+
+/** The paths given that the repository's ignore rules ignore, as `git check-ignore --no-index --stdin` names them, tracked or not, in the order git names them. It throws git's words where `git check-ignore` fails other than by naming no path. */
+export async function ignoredAmong(worktree: string, paths: readonly string[]): Promise<string[]> {
   if (paths.length === 0) return [];
   const printed = await new Promise<string>((done, failed) => {
     const child = execFile("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {

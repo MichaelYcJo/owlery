@@ -260,10 +260,10 @@ function openEdit(comment: LineComment, where: "card" | "list"): void {
   takeKeyboard(made);
 }
 
-/** Draws a file's hunks with a control on each line, and puts the composer and the cards of the comments on it under their lines. */
-export function drawCommented(parent: HTMLElement, workItem: WorkItem, path: string, hunks: readonly DiffHunk[], source: DiffSource, to: DiffSide): HunksDrawing {
+/** Draws a file's hunks with a control on each line, and the control `control` makes for each hunk at its head where it is given, and puts the composer and the cards of the comments on it under their lines. */
+export function drawCommented(parent: HTMLElement, workItem: WorkItem, path: string, hunks: readonly DiffHunk[], source: DiffSource, to: DiffSide, control?: (hunk: DiffHunk) => HTMLElement): HunksDrawing {
   take(workItem);
-  const drawing = drawHunks(parent, hunks, { says: commentLineSays, press: (line, extend) => press(path, line, extend) });
+  const drawing = drawHunks(parent, hunks, { hook: { says: commentLineSays, press: (line, extend) => press(path, line, extend) }, control });
   const file = { drawing, source, to };
   files.set(path, file);
   placeOn(path, file);
