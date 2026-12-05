@@ -3,8 +3,9 @@
 // runs it from `Daemon#startChain` (`src/daemon/comment-stages.ts`): one
 // crafter's session handed every open comment of the batch in one prompt, the
 // record it closed committed with the pass's subject and its session's
-// trailer, and a pass that leaves a comment open stopped with nothing
-// committed. Every session runs on the fake adapter, on a temporary
+// trailer, a pass that leaves a comment open stopped with nothing
+// committed, and a pass that waits while another work item of its request
+// holds an open question. Every session runs on the fake adapter, on a temporary
 // repository whose branch holds a batch the case committed, and no case
 // starts an agent. Starting a `Daemon` needs this layer.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -14,11 +15,12 @@ import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { commentsLeftOpen } from "../src/daemon/comment-stages";
+import { withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
-import { stageWorld, standing } from "./chain-run";
+import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
-import { branchOf, git } from "./repositories";
+import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -130,5 +132,29 @@ describe("the pass of a batch of line comments in the daemon's chain", { timeout
     expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("fix: end the greeting");
     expect(git(a.worktree, "show", `HEAD:${RECORD}`)).toBe(sent);
     expect(status(a.worktree)).toEqual([` M ${RECORD}`]);
+  });
+
+  it("rests on the hold of its request, with the hold's sentence and no pass started, where another work item of the request holds an open question of its batch (design H5)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter((commit) => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close(`fixed ${commit}`) })) }));
+    const stood = await standing(cleanups, ["Cleared work", "Asked"], { roleAdapter: adapter });
+    const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
+    sentBatch(a.worktree, branchOf(a));
+    // The other work item holds an open question of the request's batch, written and not committed, as a creation's daemon leaves it until the commit of its turn.
+    const asked = "1795388701-asked";
+    write(b.worktree, `agentory/threads/${asked}/routing.md`, routingText(asked, branchOf(b), TODAY));
+    commitAll(b.worktree, "chore: declare the routing by hand");
+    const route = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
+    write(b.worktree, `agentory/threads/${asked}/decisions.md`, withBatchQuestion("", route));
+    // The run folder as a creation of the two from one request leaves it, read by a second daemon.
+    await stood.d.close();
+    writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+
+    expect(await c.startChain(a.id)).toBe("done");
+    const rested = await c.chain(a.id, "rested");
+    expect([rested.says, rested.waits, rested.stages]).toEqual(["The work item waits for its request's answers: Asked.", "request", []]);
+    expect(started.filter(({ role }) => role?.role === "crafter")).toEqual([]);
+    expect(git(a.worktree, "show", `HEAD:${RECORD}`)).not.toContain("verdict:");
   });
 });

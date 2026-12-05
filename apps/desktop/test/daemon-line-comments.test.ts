@@ -398,11 +398,13 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     }
   });
 
-  it("keeps an archived work item's comments through its restore, and drops a deleted one's (acceptance row 12)", async () => {
+  it("keeps an archived work item's comments through its restore, refuses their send while it is archived, and drops a deleted one's (acceptance rows 9 and 12)", async () => {
     const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
     const a = workItems[0]!;
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     expect((await c.asked({ type: "archiveWorkItem", requestId: nextRequest++, id: a.id, running: NONE_RUNNING })).type).toBe("done");
+    // Nothing runs in an archived work item, so its send is refused with the sentence of the work items, and the comment stays.
+    expect(await sent(c, a.id)).toBe(`work item ${String(a.id)} is archived, restore it first`);
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
     expect((await c.asked({ type: "restoreWorkItem", requestId: nextRequest++, id: a.id })).type).toBe("done");
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
