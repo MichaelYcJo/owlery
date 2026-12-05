@@ -240,6 +240,13 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .cm-editor')`)).toBeNull();
     // The first file left the screen, and its drawing went with it.
     await app.until(`document.querySelector('#changes .diff-file:first-of-type .cm-editor') === null`, "the first file's drawing let go");
+    // A press of a changed file's row far down the list, with the tab scrolled elsewhere, opens the branch scrolled to that file and draws its lines.
+    const far = "many/file-0049.txt";
+    // The row stands below the right column's fold, so it is scrolled into sight first, as a person scrolls to it.
+    await app.evaluate(`document.querySelector('#view-detail section.files .file > .open[title*="${far}"]').scrollIntoView({ block: "center" })`);
+    await app.click(`#view-detail section.files .file > .open[title*="${far}"]`);
+    await app.until(`document.querySelector('#changes [data-path="${far}"] .cm-line')`, `the lines of ${far}`, 30_000);
+    expect(await app.evaluate(`(() => { const file = document.querySelector('#changes [data-path="${far}"]').getBoundingClientRect(); const tab = document.getElementById("changes").getBoundingClientRect(); return file.top >= tab.top - 1 && file.top < tab.bottom; })()`)).toBe(true);
   });
 
   it("reads its source again when the branch's head moves and at a press of Refresh (scope item 8)", async () => {

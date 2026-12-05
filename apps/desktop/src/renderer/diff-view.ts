@@ -110,7 +110,12 @@ export function showChanges(workItem: WorkItem): void {
   if (now.refusal !== null) changes.append(withCode("changes-refused", now.refusal, "p"));
   else if (now.answer === null) changes.append(part("changes-reading", CHANGES_READING));
   else drawList(workItem, now.answer);
+  // The person's scroll stays where the list is drawn again, and a press of a file's row scrolls to that file once its list is drawn.
   changes.scrollTop = scroll;
+  if (now.answer !== null && now.scrollTo !== null) {
+    now.files.get(now.scrollTo)?.element.scrollIntoView({ block: "start" });
+    now.scrollTo = null;
+  }
 }
 
 /** The tab's bar: the chooser of the source, on `value`, with `more` choices after the sources, "Refresh", and the source's sentence where its list answered. */
@@ -178,10 +183,6 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
     current.observer.observe(element);
   }
   changes.append(list);
-  if (current.scrollTo !== null) {
-    current.files.get(current.scrollTo)?.element.scrollIntoView({ block: "start" });
-    current.scrollTo = null;
-  }
 }
 
 /** Asks the daemon for a file's lines, where its place holds no drawing and no request waits. */
