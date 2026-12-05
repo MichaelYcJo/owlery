@@ -41,6 +41,11 @@ HOTFIX_NOT_JUDGED = "Another branch would pass it as not judged, for what follow
 
 The three cases then expect the first line to end "…refuse the pull request or pass it as not judged. Another branch would be refused for what follows." at lines 76 and 130, and "…refuse the pull request or pass it as not judged. Another branch would pass it as not judged, for what follows." at line 115. `main` prints `judged.hotfix` as a notice at `chain_check.py:3472-3473`, which then holds no tail and stays true.
 
+```iadd
+verdict: fixed b96eb102b
+answer: Applied as written. `HOTFIX_SAYS` ends "...refuse the pull request or pass it as not judged.", and `summary` adds `HOTFIX_REFUSED` where the check refused something and `HOTFIX_NOT_JUDGED` where it refused nothing; `main`'s notice prints the sentence with no tail, for either title. The three cases' first lines were changed first and seen red, 3 of 5 failing, then green, 5 of 5. Mutants of the tail's choice (always refused, always not judged) and of `summary`'s test of the title were each red in `pr-check-hotfix.test.ts`. The rerun `git grep -n -F "Another branch would be refused" -- . ':(exclude)agentory/threads'` prints `HOTFIX_REFUSED` at `chain_check.py:2942` and the cases' first lines at `pr-check-hotfix.test.ts:80`, `:134` and `:170`, each of a pull request the check refuses; the undeclared case at `:119` now ends "Another branch would pass it as not judged, for what follows."
+```
+
 ### 2. The hotfix title says the head holds no cleared inspection where it holds one and another arm refuses
 
 ```iadd
@@ -70,6 +75,12 @@ HOTFIX_CLEARED_TITLE = "Skipped for a hotfix branch: the check refuses what its 
 
 `summary` then opens with the hotfix sentence for either title (`result.title in (HOTFIX_TITLE, HOTFIX_CLEARED_TITLE)`, at `chain_check.py:3385` and in `main` at `chain_check.py:3472`), and `pr-check-hotfix.test.ts` takes a case of a cleared hotfix head whose body lacks a screenshot's link.
 
+```iadd
+verdict: fixed 27352205b
+answer: H2 is folded in `frame/design.md` with a second title, and the *Rule changes* `to` texts on `docs/iadd.md` and `docs/iadd.ko.md` *The inspection and its check* carry it (3a89eac3f). The title is "Skipped for a hotfix branch: cleared at the head commit, with other refusals", not the paste-ready "the check refuses what its summary lists": a first wording of 17 words made the chain check print that the `to` on `docs/iadd.md` repeats a passage of `README.md`, the row that gives the title, and a title under 15 words reads in both without that (6e0f4997c). `outcome` gives it where `head_cleared` holds: a newest verdict block stands, and `uncleared` and `lapsed` are empty. The paste-ready condition's `unaccepted`, `unlisted` and `judged` terms are left out (27352205b): outside `--inspecting`, `judge` adds an entry to `uncleared` wherever it sets `unlisted` or `unaccepted` (`chain_check.py` lines 3176-3192), and every Judged that judged nothing holds no verdict blocks, so each was an equivalent term. Cases: the cleared hotfix head whose body lacks a screenshot's link takes the second title and another branch fails with "The body lacks a screenshot's link", seen red against the first title alone; a withheld newest verdict and a lapse the inspection arm does not refuse (two commits that change `x` and take it back) each take the first title (b9f9795d); the README case reads both titles in both READMEs and `pr-check/README.md`, seen red before the rows. Mutants: the title fixed to either one, `uncleared` dropped (red at `pr-check-hotfix.test.ts:186`), `lapsed` dropped (red at `:195`), the verdict blocks dropped, and both `in HOTFIX_TITLES` tests narrowed to the first title: 9 of 9 red, `chain_check.py` at `b6e8c38d` before and after. b9f9795d's message names the change of `head_cleared` that only 27352205b carries, because its edit was refused unread; the commit is not amended. The rerun `git grep -n -F "no cleared inspection at the head commit" -- . ':(exclude)agentory/threads'` prints the two README rows, `TITLE` of the case, `pr-check/README.md:5` and `HOTFIX_TITLE`, each now beside the second title. `trail/phases/phase-1.md` paragraph "H2 is built as stated" says the title then reads "no cleared inspection at the head commit" although the head holds one, which no longer holds.
+location: `apps/desktop/test/pr-check-hotfix.test.ts`, `pr-check/lib/config.py`
+```
+
 ### 3. No case holds the press's refusal while a pane's stage stands
 
 ```iadd
@@ -90,6 +101,12 @@ it("refuses while a stage of a pane's chain stands in the work item, since that 
   expect(await press(stood, 1)).toEqual({ type: "error", requestId: 90, message: "The pull request does not open: a stage of a pane's chain stands in work item 1, and that chain opens the pull request." });
   expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
 });
+```
+
+```iadd
+verdict: fixed 4445cbf4a
+answer: The case stands after the chain's refusal in `daemon-open-pull-request.test.ts`. In place of the paste-ready helper the tree lacks, it starts a shell pane of the work item and tells the daemon the pane's inspection stage through `stageTold`, as `daemon-work-items-pane-stage.test.ts` does, waits for `paneStage`, and expects the refusal, no `gh` call, no remote branch and no stored pull request. With the guard made `false && ...` the case went red at `daemon-open-pull-request.test.ts:205`, receiving `pullRequestOpened`, one of 10 failing; `daemon-open-pull-request.ts` at `0ee8a474` before and after. The rerun `git grep -n -e "pane's chain stands" -e "paneStageOf" -- apps/desktop/test` prints the case at `:197` and `:205`. `gaps.md` no longer lists this refusal among those no case runs (a188499c6). `trail/phases/phase-2.md` paragraph "What the press's cases do not reach" lists it among them, which no longer holds.
+location: `agentory/threads/1796491516-a-person-cannot-open-a-pull-request-by-hand-or-see-its-checks-in-the-app/gaps.md`
 ```
 
 ### 4. No case holds the press's own read of the inspection at the head
@@ -121,6 +138,11 @@ it("reads the inspection at the head again at the press, and refuses a head a co
 
 The case is seen red against mutant A before it is planted.
 
+```iadd
+verdict: fixed 4445cbf4a
+answer: Applied as written, with one more line that the lists still read cleared after the commit, so the case shows the press refusing what the daemon's last read did not see. With `inspection` dropped from the object `pullRequestOffer` reads, the case went red at `daemon-open-pull-request.test.ts:219`, receiving `pullRequestOpened`, one of 10 failing; `daemon-open-pull-request.ts` at `0ee8a474` before and after.
+```
+
 ### 5. The daemon reads a folder at `agentory/config.json` on the base as no file, so the default prefix, where the check reads no prefix
 
 ```iadd
@@ -142,6 +164,12 @@ Why it matters: H1 says "a `config.json` that is no JSON object" does not read, 
 
 `hotfixPrefix("")` then refuses it as a text that does not parse. The docstrings of `fileAtName` (`hotfix-prefix.ts:95-104`) and `basePrefix` (`:79-88`), which say "a text of null where the commit holds no file at the path", take the same distinction, and `hotfix-prefix.test.ts:77-91` takes a base with a folder at the path, expecting `{ is: "unread", unread: "parse" }`.
 
+```iadd
+verdict: fixed 4e08ae253
+answer: The daemon now reads an object at the path that is no blob and exists as an empty text, which `hotfixPrefix` refuses as a text that does not parse; a line git answered `missing` reads as no file. That is the check's reading: `git show` prints a folder's listing and a link's target, neither of them JSON, and gives nothing for a path the commit lacks. The other choice, the check reading a folder as no file, was not taken: it would widen the prefix to the default for a base that holds a broken file, and H1 says a `config.json` that does not read names no prefix. The inputs stand in the shared `hotfix-prefix-cases.ts` as `PREFIX_OBJECTS`, one for each kind of entry a tree holds: no object, a folder, a link and a submodule's commit the repository does not hold. One case in `hotfix-prefix.test.ts` runs `basePrefix` and the check's `hotfix_branch` over each in a repository it makes; it was seen red on the folder ("expected { prefix: 'hotfix/', unread: null } to deeply equal { prefix: null, unread: 'parse' }") and is green for all four. Mutants: a non-blob read as no file (red on the folder), and a `missing` line read as an object (red on no object): 2 red. The mutant that reads every object but a tree as text survived and is equivalent: it differs only for a gitlink whose commit the repository holds, whose text opens `tree <sha>` and so does not parse either. `hotfix-prefix.ts` at `bf261a93` before and after. One reader of the same class stays: `records-place.ts#textOf`, the dialog's read of the main checkout's working tree, reads a folder at `config.json` as no file for every key it shows, `Accepted inspectors` among them; it is shared by all keys, so it goes to `agentory/follow-up.md` through the orchestrator and is not fixed here for one key.
+location: `apps/desktop/test/hotfix-prefix-cases.ts`
+```
+
 ### 6. The rule of the hotfix prefix stands whole in `README.md` and in two `to` texts, so after the settle it has three homes
 
 ```iadd
@@ -161,6 +189,11 @@ Why it matters: the chain check's run over this record printed, at `frame/design
 ```markdown
 <!-- frame/design.md:181, the `to` for docs/architecture.md, its fourth sentence in place; line 186 takes the same cut in Korean -->
 What the key's value holds, and that a branch cannot change it for itself, is [The inspection and its check](iadd.md#the-inspection-and-its-check)'s.
+```
+
+```iadd
+verdict: fixed c1046ca1f
+answer: Applied as written, with one change to the README's lead sentence: after finding 2's fold a hotfix branch turns neutral where another branch is refused or passed as not judged, its head cleared or not, so the paragraph opens "gets a neutral check where another branch would be refused or passed as not judged". `README.ko.md` takes the same cut with the link to `docs/iadd.ko.md#검수와-그-검사`, and the `to` on `docs/architecture.md` and its Korean edition say that what the key's value holds is *The inspection and its check*'s. The rerun of `chain_check.py --baseline origin/release/v0.5.0 --root . --worktree` from the worktree prints no line that a `to` repeats a passage; the rerun `git grep -n -F "Without the key the prefix is" -- . ':(exclude)agentory/threads/*/trail'` prints `frame/design.md:153`, the `to` on `docs/iadd.md` that is the rule's home, `hotfix-prefix.ts:5`, the module's docstring, and lines 151 and 154 of this record, which the pathspec does not leave out.
 ```
 
 ## Confirmations
