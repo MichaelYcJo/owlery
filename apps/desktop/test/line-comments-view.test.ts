@@ -224,6 +224,16 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     // A removal from the list.
     await press("#changes .line-comments-count");
     await app.until(`document.querySelectorAll("#changes .line-comments-list .line-comment-row").length === 4`, "the list of the four comments");
+    // An edit open in the list keeps the keyboard and its words while another window's edit draws the list again, and Escape closes it.
+    const listEdit = '#changes .line-comments-list .line-comment-row[data-comment="3"] textarea';
+    await press('#changes .line-comments-list .line-comment-row[data-comment="3"] .line-comment-edit');
+    await app.until(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)})`, "the edit in the list's row");
+    await app.evaluate(`document.querySelector("#changes .line-comments-list").dataset.before = ""`);
+    await editElsewhere(2, WORDS.elsewhere);
+    await app.until(`document.querySelector("#changes .line-comments-list") && !document.querySelector("#changes .line-comments-list[data-before]")`, "the list drawn again");
+    expect(await app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)}) && document.activeElement.value`)).toBe(WORDS.korean);
+    await pressKey({ code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 }, 0);
+    await app.until(`!document.querySelector(${JSON.stringify(listEdit)})`, "the list's row with its edit closed");
     await press('#changes .line-comments-list .line-comment-row[data-comment="4"] .line-comment-remove');
     await counted("3 comments");
     expect(await textsIn("#changes .line-comments-list")).toEqual(["Say the second line in capitals.", WORDS.elsewhere, WORDS.korean]);
