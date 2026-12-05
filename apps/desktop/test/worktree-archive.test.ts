@@ -362,7 +362,10 @@ describe("the store of an archive that removes a work item's folder", () => {
     // A store a later archive of the work item kept at the same folder, with other files, is another loss.
     expect((await readLoss(made.repo, place.branch, place.worktree, { ...stored, untracked: ["notes/link"] })).stamp).not.toBe(loss.stamp);
 
+    // A branch deleted by hand leaves the archived commit's own commits to the store alone.
     git(made.repo, "branch", "-D", place.branch);
+    const branchGone = await readLoss(made.repo, place.branch, place.worktree, stored);
+    expect([branchGone.branch, branchGone.commits.map(({ subject }) => subject)]).toEqual([null, ["work"]]);
     git(made.repo, "reflog", "expire", "--expire=now", "--all");
     git(made.repo, "gc", "--quiet", "--prune=now");
     expect(await readLoss(made.repo, place.branch, place.worktree, stored)).toMatchObject({ branch: null, archive: store, commits: [{ hash: manifest.head.commit.slice(0, 7), subject: "Git no longer holds this commit, and the archive's bundle keeps it." }], commitCount: 1 });
