@@ -185,6 +185,8 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
       ["the last line", "none"],
       ["the last line", '"No newline at end of file"'],
     ]);
+    // The words stand in the muted ink, as the hunk's head does.
+    expect(await app.evaluate(`getComputedStyle(document.querySelector('#changes [data-path="ending.txt"] .cm-line[data-no-newline]'), "::after").color === getComputedStyle(document.querySelector('#changes [data-path="ending.txt"] .cm-line.diff-hunk')).color`)).toBe(true);
 
     // A pane's tab comes in front: the tab's place is emptied, its drawings go, and nothing more is asked.
     const before = await sent();
