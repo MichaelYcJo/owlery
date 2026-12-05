@@ -107,7 +107,7 @@ describe("the reads of the Changes tab", () => {
   it("refuses in its own words a work item it lists none under, a source it reads none of, a path that is no path inside the worktree, a name that is no commit's hash, a hash git reads no commit at, and a worktree that is gone, and draws nothing else (scenario 13)", async () => {
     const { c, worktree } = await standing();
     expect(await pathsOf(c, { kind: "branch" }, 42)).toBe("no work item 42");
-    for (const source of [{ kind: "turn" }, { kind: "commit" }, { kind: "commit", commit: 7 }, "branch", null, [{ kind: "branch" }]]) {
+    for (const source of [{ kind: "stage" }, { kind: "commit" }, { kind: "commit", commit: 7 }, "branch", null, [{ kind: "branch" }]]) {
       expect(await pathsOf(c, source), JSON.stringify(source)).toBe(`Owlery reads no source ${JSON.stringify(source)} of a work item's changes.`);
     }
     for (const path of ["../outside.txt", "a/../b.txt", "/etc/passwd", "", "./own.txt", "a//b", 7]) {
