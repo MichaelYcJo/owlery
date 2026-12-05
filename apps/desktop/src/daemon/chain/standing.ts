@@ -22,7 +22,8 @@ import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
-import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, frameFoot, roundFile, roundNumber } from "./record-names";
+import { CLOSING_RECORDS, COMMENTS_FOLDER, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, batchNumber, frameFoot, roundFile, roundNumber } from "./record-names";
+import { openComments, readBatchRecord } from "../comment-batch";
 import { ChainStop, firstRefusal } from "./says";
 import type { MergeAfter } from "../round-commits";
 import { type CheckStanding, type RoundStanding, type Standing, closingRecord, confirmationsOwed, inFolder } from "./step";
@@ -202,7 +203,10 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * holds a build is read too: whether the head's tree differs from the
  * commit it last shared with the base at a path outside the work item's
  * directory, as the judgment's prompt reads it, and a base that names no
- * commit reads as built. A
+ * commit reads as built. The batches of the person's line comments in
+ * `trail/comments/` are read as that commit holds them, and the lowest that
+ * holds a comment with no close block is the one a pass is owed on
+ * (`Standing.comments`, `batchesOwed`). A
  * round record that only the worktree holds is not read: a round reads a
  * committed tree, and the next round reads what a commit holds. The record
  * of decisions is read as the worktree holds it, committed or not, where
@@ -211,7 +215,9 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * at the head is read (`inspection-state.ts`). It throws a `ChainStop` where a
  * round record the head holds does not read whole or names no target,
  * where its target names no commit, where the plan the head holds under a
- * crafter does not read before the first round record, and where the reader refuses a line of
+ * crafter does not read before the first round record, where the reader
+ * refuses a line of a batch of line comments or the batch's block names
+ * another number than its file, and where the reader refuses a line of
  * the gate's record or of the inspection, with the file and the line, and what
  * `repository-file.ts#repositoryFileText` throws where the record of
  * decisions stands in the worktree and cannot be read.
@@ -364,5 +370,33 @@ export async function standingOf(worktree: string, directory: string, head: stri
     unruled,
     carried: carriedOf(decisions?.decisions ?? []),
     built,
+    comments: await batchesOwed(worktree, head, from(directory)),
   };
+}
+
+/**
+ * The lowest batch of the person's line comments that the commit `head`
+ * holds in the folder `trail/comments/` of the work item's directory
+ * `item`, from the worktree's top, and that holds a comment with no close
+ * block, with the numbers of those comments, or null where none does
+ * (`comment-batch.ts#readBatchRecord`). A file whose name is no batch's is
+ * not read. It throws a `ChainStop` where the reader refuses a line of a
+ * batch's record, with the file and the line, and where the record's batch
+ * block names another number than its file.
+ */
+export async function batchesOwed(worktree: string, head: string, item: string): Promise<{ batch: number; open: number[] } | null> {
+  const numbered = (await filesAt(worktree, head, join(item, COMMENTS_FOLDER))).flatMap((path) => {
+    const batch = batchNumber(path.slice(path.lastIndexOf("/") + 1));
+    return batch === null ? [] : [{ batch, path }];
+  });
+  numbered.sort((a, b) => a.batch - b.batch);
+  for (const { batch, path } of numbered) {
+    const record = readBatchRecord((await fileAt(worktree, head, path)) ?? "");
+    const refused = firstRefusal(record, path);
+    if (refused !== null) throw new ChainStop(refused);
+    if (record.batch?.number !== batch) throw new ChainStop(`${path} holds the block of batch ${String(record.batch?.number ?? 0)}, and its name is batch ${String(batch)}'s`);
+    const open = openComments(record);
+    if (open.length > 0) return { batch, open };
+  }
+  return null;
 }

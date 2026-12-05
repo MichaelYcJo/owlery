@@ -1,0 +1,134 @@
+// layer: pty
+// The pass of a batch of the person's line comments as the daemon's chain
+// runs it from `Daemon#startChain` (`src/daemon/comment-stages.ts`): one
+// crafter's session handed every open comment of the batch in one prompt, the
+// record it closed committed with the pass's subject and its session's
+// trailer, and a pass that leaves a comment open stopped with nothing
+// committed. Every session runs on the fake adapter, on a temporary
+// repository whose branch holds a batch the case committed, and no case
+// starts an agent. Starting a `Daemon` needs this layer.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { routingText } from "../src/daemon/chain/routing";
+import { reviewedSays } from "../src/daemon/chain/says";
+import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
+import { commentsLeftOpen } from "../src/daemon/comment-stages";
+import type { ChainStage } from "../src/shared/protocol-chain";
+import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
+import { stageWorld, standing } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { branchOf, git } from "./repositories";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The work item `Cleared work` as `standing` builds it, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+
+const RECORD = `${DIRECTORY}/trail/comments/batch-1.md`;
+
+/** Three comments on two files of the branch, the third's words in Korean. */
+function threeComments(at: string): BatchComment[] {
+  const branch = { source: { kind: "branch" as const }, sides: { from: { commit: at }, to: "worktree" as const } };
+  return [
+    { ...branch, path: "feature.txt", side: "new", first: 1, last: 1, lines: [{ kind: "added", text: "A greeting" }], text: "End the greeting with a full stop." },
+    { ...branch, path: "docs/notes.md", side: "new", first: 1, last: 2, lines: [{ kind: "added", text: "# Notes" }, { kind: "added", text: "The greeting greets." }], text: "Say who the greeting greets." },
+    { ...branch, path: "docs/notes.md", side: "new", first: 2, last: 2, lines: [{ kind: "added", text: "The greeting greets." }], text: "이 문장은 그대로 두어도 됩니다.\n고치지 않는다면 이유를 적어 주세요." },
+  ];
+}
+
+/** Commits a second file to the branch, then the routing of the review alone, then batch 1 of `threeComments` as the person's send commits it, and gives the batch's record. */
+function sentBatch(worktree: string, branch: string): string {
+  write(worktree, "docs/notes.md", "# Notes\nThe greeting greets.\n");
+  commitAll(worktree, "docs: note the greeting");
+  write(worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branch, TODAY, null, REVIEW_ALONE));
+  commitAll(worktree, "chore: declare the work item's routing");
+  const text = batchRecordText({ workItem: NAME, batch: 1, sent: TODAY, head: head(worktree), comments: threeComments(git(worktree, "merge-base", "HEAD", "main").trim()) });
+  write(worktree, RECORD, text);
+  git(worktree, "add", "--all");
+  git(worktree, "commit", "--quiet", "-m", "chore: record the person's line comments, batch 1", "-m", TRAILER);
+  return text;
+}
+
+/** A close block as the crafter appends one under a comment. */
+const close = (verdict: string, answer?: string): string => ["```iadd", `verdict: ${verdict}`, ...(answer === undefined ? [] : [`answer: ${answer}`]), "```", ""].join("\n");
+
+/** The record with a close block appended at the end of each comment's section the closes name. */
+function closed(text: string, closes: Record<number, string>): string {
+  let out = text;
+  for (const [number, block] of Object.entries(closes).sort(([a], [b]) => Number(b) - Number(a))) {
+    const next = `### ${String(Number(number) + 1)}. `;
+    out = out.includes(next) ? out.replace(next, `${block}\n${next}`) : `${out}\n${block}`;
+  }
+  return out;
+}
+
+/** A crafter that commits a fix of `feature.txt` and appends the closes `closesOf` gives for that commit to the batch's record. */
+function crafter(closesOf: (commit: string) => Record<number, string>) {
+  return (cwd: string): void => {
+    const commit = commitFix(cwd);
+    const file = join(cwd, RECORD);
+    writeFileSync(file, closed(readFileSync(file, "utf8"), closesOf(commit)));
+  };
+}
+
+const ended = (kind: ChainStage["kind"], round: number, headlessId: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId, refusals: 0, gate: null });
+
+describe("the pass of a batch of line comments in the daemon's chain", { timeout: 60_000 }, () => {
+  it("hands one crafter every open comment of the batch in one prompt, commits the record it closed with the pass's subject and its session's trailer after the crafter's fix, enters the pass in the stages and the ledger as the fix pass of round 0, and goes on to round 1 (acceptance rows 6 and 14, design H5, H6, H7 and H9)", async () => {
+    const closes = (commit: string): Record<number, string> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
+    const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter(closes) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    const sent = sentBatch(a.worktree, branchOf(a));
+
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("fix-pass", 0, 1), ended("round", 1, 2)], atEnd: true });
+
+    const crafters = started.filter(({ role }) => role?.role === "crafter");
+    expect(crafters).toHaveLength(1);
+    const prompt = crafters[0]?.prompt ?? "";
+    expect(prompt).toContain(`\`${RECORD}\``);
+    expect(prompt).toContain("- Its open comments: 1, 2 and 3");
+    for (const comment of readBatchRecord(sent).comments) {
+      expect(prompt, String(comment.number)).toContain(comment.heading);
+      expect(prompt, String(comment.number)).toContain(comment.body);
+    }
+    // The Korean words reach the crafter character for character.
+    expect(prompt).toContain("이 문장은 그대로 두어도 됩니다.\n고치지 않는다면 이유를 적어 주세요.");
+
+    const commits = commitsAfterMain(a.worktree);
+    const fix = git(a.worktree, "rev-parse", "HEAD~2").trim();
+    expect(commits.slice(-4)).toEqual([
+      { subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] },
+      { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
+      { subject: "chore: record the fix pass of line comments, batch 1", body: `${TRAILER}\nIADD-Built-By: fake-1`, paths: [RECORD] },
+      { subject: "chore: record review round 1", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-1.md`] },
+    ]);
+    expect(git(a.worktree, "show", `HEAD~1:${RECORD}`)).toBe(closed(sent, closes(fix)));
+    expect(status(a.worktree)).toEqual([]);
+    const ledger = await c.asked({ type: "readLedger", requestId: 3, workItemId: a.id });
+    expect(ledger.type === "ledger" ? ledger.entries.map(({ stage, chain }) => [stage, chain]) : ledger).toEqual([
+      [{ role: "crafter", stage: "fix-pass" }, { kind: "fix-pass", round: 0 }],
+      [{ role: "proofer", stage: "round" }, { kind: "round", round: 1 }],
+    ]);
+  });
+
+  it("stops where the pass leaves a comment with no close block, with the sentence that names the batch and the comment, and commits no record (acceptance row 10)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean, crafter: crafter((commit) => ({ 1: close(`fixed ${commit}`), 3: close(`fixed ${commit}`) })) }) });
+    const a = workItems[0]!;
+    const sent = sentBatch(a.worktree, branchOf(a));
+
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stopped.says).toBe(`The fix pass of round 0 failed: ${commentsLeftOpen(1, [2])}.`);
+    expect(stopped.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["fix-pass", 0, "failed"]]);
+    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("fix: end the greeting");
+    expect(git(a.worktree, "show", `HEAD:${RECORD}`)).toBe(sent);
+    expect(status(a.worktree)).toEqual([` M ${RECORD}`]);
+  });
+});

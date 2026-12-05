@@ -5,7 +5,9 @@
 // whose `Review` row reads `straight to the PR`, where it owes no round,
 // reads no round record and owes no fix pass, and it refuses every step but
 // a park and the judgment of a route left to the orchestrator where the
-// routing names a `Review` row the skeleton holds no route of. Every reader
+// routing names a `Review` row the skeleton holds no route of. A skeleton
+// that holds no fix pass refuses the pass of a batch of the person's line
+// comments, which runs as one (`stepUnder`). Every reader
 // of the step owed asks it here, with the skeleton of the workflow the work
 // item runs at the head the standing was read at, and nothing of the
 // skeleton is stored. Nothing here reads a worktree.
@@ -76,11 +78,21 @@ const ORDERS: Readonly<Record<SkeletonName, (standing: Standing) => Step>> = {
   "inspection-alone": holding("inspection-alone"),
 };
 
+/** Why a skeleton refuses the pass a batch of line comments owes, as a `ChainStop` says it: the batch, the skeleton, and that it holds no fix pass to run the pass as. */
+export function commentsRefusedSays(skeleton: SkeletonName, batch: number): string {
+  return `the work item holds batch ${String(batch)} of the person's line comments, and its workflow runs the skeleton ${skeleton}, which holds no fix pass to run their pass as`;
+}
+
 /**
  * The step a chain owes under `skeleton`, from the standing alone: the
  * order `ORDERS` gives the skeleton. It throws a `ChainStop` where the
- * skeleton refuses the routing's `Review` row (`holding`).
+ * skeleton refuses the routing's `Review` row (`holding`), and where the
+ * step is the pass of a batch of line comments and the skeleton holds no
+ * stage of the kind `fix-pass`, which the pass runs as
+ * (`commentsRefusedSays`).
  */
 export function stepUnder(skeleton: SkeletonName, standing: Standing): Step {
-  return ORDERS[skeleton](standing);
+  const step = ORDERS[skeleton](standing);
+  if (step.is === "comments" && !SKELETONS[skeleton].stages.some(({ stage }) => stage === "fix-pass")) throw new ChainStop(commentsRefusedSays(skeleton, step.batch));
+  return step;
 }

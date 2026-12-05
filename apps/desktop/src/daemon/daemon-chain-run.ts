@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
 import { buildStage, fixPassStage, recordBuild, recordFixPass, recordRound, roundStage } from "./build-stages";
+import { commentsRound, commentsStage, recordComments } from "./comment-stages";
 import { type Ask, leftOpen, leftOpenAgain, undecidedAsk } from "./chain/answers";
 import { ORCHESTRATOR, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, type OrchestratorRoute, routeHistory, routeJudgedSays, routeJudgmentOf, rulingPrompt, rulingsOf } from "./chain/judgments";
 import { carriedDecided, carriedHeavy } from "./chain/carried";
@@ -210,8 +211,13 @@ export class ChainRunSubject {
    * person's own session as the builder. Where they owe the step `build`, it
    * runs the build of that phase (`runBuild`) and reads the step again, so a
    * plan of three phases is three fresh sessions, and at the step
-   * `unplanned` it rests `rested` with `chain/says.ts#unplannedSays`. Before a
-   * build, a round, a fix pass, the gate, the inspection or the pull
+   * `unplanned` it rests `rested` with `chain/says.ts#unplannedSays`. Where
+   * they owe the step `comments`, it runs a crafter's session on the batch of
+   * the person's line comments as a stage of the kind `fix-pass` of the
+   * newest round, or of round 0, and commits the record it left
+   * (`comment-stages.ts#commentsStage`, `#recordComments`), whose refusal
+   * fails the stage. Before a
+   * build, the pass of a batch of line comments, a round, a fix pass, the gate, the inspection or the pull
    * request stage it writes and commits the batch of a work item of a
    * request that holds none (`daemon-chain-start.ts#ChainStartSubject.batchOwedBeforeBuild`,
    * `stages-before-build.ts#recordNoBatch`), and reads the step again. Before
@@ -328,7 +334,7 @@ export class ChainRunSubject {
           first = false;
           continue;
         }
-        if (step.is === "build" || step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") {
+        if (step.is === "build" || step.is === "comments" || step.is === "round" || step.is === "fix-pass" || step.is === "gate" || step.is === "inspection" || step.is === "cleared") {
           // A work item of a request whose records owed no step that writes its batch has it written now, so it holds no other work item of its request, and waits as one that holds its batch.
           if (this.chainStart.batchOwedBeforeBuild(held)) {
             await recordNoBatch(this.placeOf(held.item, directory), this.turnOf(held.item));
@@ -366,6 +372,13 @@ export class ChainRunSubject {
         } else if (step.is === "round") {
           const asks = await this.runRound(held, directory, standing, step, base);
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "round", step.round, "proofer", asks);
+        } else if (step.is === "comments") {
+          // The pass of a batch of the person's line comments runs as a fix pass of the newest round, or of round 0 (`comment-stages.ts`).
+          const place = this.placeOf(held.item, directory);
+          const round = commentsRound(standing);
+          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing());
+          const { asks } = await this.runStage(held.item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, worktree, prompt, (answer, refused, named, left) => recordComments({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused }, this.turnOf(held.item)));
+          if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, "crafter", asks);
         } else {
           const stages = this.store.workItem(workItemId)?.item.chain?.stages ?? [];
           // The daemon's chain settles where the rounds do not converge or reach the ceiling, so its gate owes no stop at the ceiling.

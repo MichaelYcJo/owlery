@@ -332,6 +332,7 @@ describe("a stage's prompt", () => {
       "",
     ]);
     expect(heavyRunsLines({ ...given, since: { commit: A, stage: { phase: 2 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the build of phase 2 was recorded:`);
+    expect(heavyRunsLines({ ...given, since: { commit: A, stage: { batch: 3 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the fix pass of line comments, batch 3, was recorded:`);
     // Each list names as many as its bound, and counts the rest. The bound is the default of `frame/questions.md` Q1.
     expect(HEAVY_RUNS_NAMED).toBe(20);
     const many = Array.from({ length: HEAVY_RUNS_NAMED + 3 }, (_, index) => `src/renderer/view-${String(index).padStart(2, "0")}.ts`);
