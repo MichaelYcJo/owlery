@@ -45,8 +45,10 @@ function hangingFilter(mode: "plain" | "trapped" | "escaped") {
   const folder = join(base, "snapshots");
   mkdirSync(folder);
   const filter = join(base, "hanging-filter.sh");
-  const started = mode === "escaped" ? "/usr/bin/perl -MPOSIX -e 'setsid(); sleep 600'" : "sleep 600";
-  writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started} &\necho $! > '${join(base, "sleep.pid")}'\necho $$ > '${join(base, "filter.pid")}'\nwhile :; do wait; done\n`);
+  // The process that leaves git's group writes its id only once it has left, so a case that reads the id reads it out of the group.
+  const started =
+    mode === "escaped" ? `/usr/bin/perl -MPOSIX -e 'setsid(); open(my $f, ">", shift); print $f $$; close $f; sleep 600' '${join(base, "sleep.pid")}' &\n` : `sleep 600 &\necho $! > '${join(base, "sleep.pid")}'\n`;
+  writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started}echo $$ > '${join(base, "filter.pid")}'\nwhile :; do wait; done\n`);
   git(repo, "config", "filter.hang.clean", `/bin/sh '${filter}'`);
   writeFileSync(join(repo, ".gitattributes"), "*.txt filter=hang\n");
   writeFileSync(join(repo, "held.txt"), "held\n");
