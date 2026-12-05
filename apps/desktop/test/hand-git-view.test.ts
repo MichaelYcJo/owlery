@@ -320,8 +320,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await app.until(`document.querySelector('${ITEM} .mark[data-inspection="cleared"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === true`, "the work item cleared, and the place of the way back empty", 60_000);
     writeFileSync(join(item.worktree, "two.txt"), `${LINES.join("\n")}\n`);
     git(item.worktree, "add", "two.txt");
-    // A hook that holds the commit a second, so the presses after the first arrive while it is on its way.
-    hook("pre-commit", "sleep 1");
+    // A hook that holds the commit two seconds, so the pointer and the presses after the first arrive while it is on its way.
+    hook("pre-commit", "sleep 2");
     await typeMessage("Put the lines back by hand");
     // ⌘↩ in the field commits, and ⌘↩ again and Enter on "Commit", which Tab reaches from the field, come while that commit waits.
     const commandEnter = async (): Promise<void> => {
@@ -329,6 +329,25 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
       await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
     };
     await commandEnter();
+    // While the commit waits, "Commit" takes no ground of its own under the pointer or pressed: it keeps the ground of "Push" at rest, once the ground's motion would have ended.
+    const COMMIT = `document.querySelector('#changes .commit-bar button[data-hand-act="commit"]')`;
+    const ground = (button: string): Promise<string> => app.evaluate<string>(`getComputedStyle(${button}).backgroundColor`);
+    const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+    const atRest = await ground(`document.querySelector('#changes .commit-bar button[data-hand-act="push"]')`);
+    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${COMMIT}.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+    await settled();
+    const under = await ground(COMMIT);
+    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
+    await settled();
+    const pressedDown = await ground(COMMIT);
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+    expect(await app.evaluate(`${COMMIT}.getAttribute("aria-disabled")`)).toBe("true");
+    expect({ under, pressedDown }).toEqual({ under: atRest, pressedDown: atRest });
+    // The pointer's press gave "Commit" the keyboard; the field takes it back for the keyboard's presses.
+    await app.evaluate(`document.querySelector("#changes .commit-bar textarea").focus()`);
     await commandEnter();
     await press("Tab");
     expect(await app.evaluate<boolean>(`document.activeElement === document.querySelector('#changes .commit-bar button[data-hand-act="commit"]')`)).toBe(true);

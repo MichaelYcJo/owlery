@@ -82,8 +82,8 @@
       .primary:active:enabled { background: var(--main-pressed); }
       .primary:focus-visible { outline-offset: 2px; }
       .quiet { background: var(--control); font-weight: 500; }
-      .quiet:hover:enabled { background: var(--control-hover); transition: background-color var(--motion); }
-      .quiet:active:enabled { background: var(--control-pressed); }
+      .quiet:hover:enabled:not([aria-disabled="true"]) { background: var(--control-hover); transition: background-color var(--motion); }
+      .quiet:active:enabled:not([aria-disabled="true"]) { background: var(--control-pressed); }
       /* A label of a part: a sentence's letters, small and heavy, in the muted ink. */
       .caption { font-size: var(--size-caption); font-weight: 600; color: var(--ink-muted); }
       .hint { font-size: var(--size-caption); color: var(--ink-faint); }
