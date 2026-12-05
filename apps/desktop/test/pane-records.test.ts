@@ -61,7 +61,8 @@ describe("the pane records", () => {
     records.add(FIELDS);
     records.add({ ...FIELDS, workItemId: 4 });
     records.remove(2);
-    expect(records.add(FIELDS).id).toBe(3);
+    // The file holds the record 1 alone, and the next store gives 3: the id 2 was given.
+    expect(new PaneRecords(runDir).add(FIELDS).id).toBe(3);
     expect(new PaneRecords(runDir).add(FIELDS).id).toBe(4);
     writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [{ id: 7, ...FIELDS }] }));
     expect(new PaneRecords(runDir).add(FIELDS).id).toBe(8);
@@ -97,7 +98,8 @@ describe("the pane records", () => {
 
   it("keeps a record it cannot read at each write and offers it nowhere, gives its id no second time, and keeps a field it does not know, in a record and beside the records, as it stands (S10)", () => {
     const runDir = runFolder();
-    const unread = { id: 5, workItemId: 3, kind: "another agent", conversation: CONVERSATION };
+    // A record of a kind this build offers no pane of, whole in every other field.
+    const unread = { ...FIELDS, id: 5, kind: "another agent" };
     const known = { id: 2, ...FIELDS, later: { kept: true } };
     writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [unread, known, "a word"], version: 9 }));
     const records = new PaneRecords(runDir);
