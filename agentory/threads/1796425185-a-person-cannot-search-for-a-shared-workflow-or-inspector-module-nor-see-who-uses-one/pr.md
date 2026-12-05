@@ -1,0 +1,10 @@
+Closes #793
+
+- "Which prefix the pull request's title takes: `feat:`." (`frame/plan.md` *Judgments of the run*, row 3, Judgment)
+- "The work item adds what a person could not do before: search GitHub for a shared workflow or inspector module, see how many repositories hold a copy of its files and which, and mark the repository's own as searchable; no behaviour that existed was wrong. Q1 of `frame/questions.md`, which only a real `gh` login answers, moves to #857 (`owner: by hand`, label `owner runs`). The candidates of *What the daemon could do beyond the issue* that this work item does not take are filed as #849, #850, #851 and #852." (`frame/plan.md` *Judgments of the run*, row 3, Grounds)
+- "Does a person find a marked repository from the app with their logged-in `gh`, see the count of its copies, mark a repository of their own, and adopt from a result, all in the built app against GitHub? The tree and a probe cannot answer it: the run needs the person's real `gh` login, a repository on GitHub that publishes a workflow, a second one that holds a copy of it on its default branch, and a mark set on GitHub, which leaves the machine. The owner's batch for release 0.4.0 of 2026-12-04 leaves every run on a real login to the owner." (`frame/questions.md` row Q1, Question)
+- "The build goes on, verified by its suites and its case of the built app over the stand-in." (`frame/questions.md` row Q1, Default until answered)
+- "Is the topic a repository publishes by spelled `owlery-workflow`? The tree and a probe cannot answer it: the spelling is a published name that other people's builds search for, so a later change leaves every repository marked with the old one unfound unless both are searched. It is a value somebody has to be accountable for." (`frame/questions.md` row Q2, Question)
+- "`owlery-workflow`, which H1 of `frame/design.md` states and the build writes." (`frame/questions.md` row Q2, Default until answered)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
