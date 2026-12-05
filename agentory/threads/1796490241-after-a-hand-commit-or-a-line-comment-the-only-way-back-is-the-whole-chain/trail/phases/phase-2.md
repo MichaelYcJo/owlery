@@ -36,6 +36,7 @@ Every other view's shot now holds one more line of the sidebar. No shot of anoth
 **Departures from the frame.**
 
 - Acceptance rows 11 and 15 name `inspection-sheet-records.test.ts`, `inspection-sheet.test.ts` and `inspection-sheet-view.test.ts`, and the cases stand there. One more case stands in `apps/desktop/test/daemon-reads-records.test.ts`: the earlier inspections through the daemon's socket, with the lapsing commit's subject cut at 2,000 characters. `daemon-reads.ts#backRecordsOf` cuts every string it sends, and this phase added a string to what it sends.
+- The row that `frame/design.md` `## Rule changes` adds to `docs/design.md` *Components and their states* sets "the run and its cleared commit in `--font-fact`". The build sets the run's words in `--font-fact`. Its commit stands between backticks, so it is drawn as code in the fixed-width face (`--font-mono`), as every commit on the sheet is drawn (`#back code` in `apps/desktop/src/renderer/index.html`). The view's case holds that face. Judged against `docs/design.md` *Components and their states*, the row of the inspection sheet, whose code stands in the fixed-width face. The settle reads the row's words against this.
 - `apps/desktop/src/renderer/shared.ts` stands at 797 lines, under the guide of 800 of `scripts/file-sizes.mjs`.
 
 **Seen red.** Each new case was run with its unit missing, and failed:
