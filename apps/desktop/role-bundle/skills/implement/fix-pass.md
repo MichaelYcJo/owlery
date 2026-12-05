@@ -211,7 +211,9 @@ Owlery commits the round record as the pass left it. It commits the
 record only where it differs from the committed one by close blocks alone,
 each `fixed <commit>` names a commit the branch holds and the round's
 target does not, and the worktree holds no change outside the work item's
-directory, so every fix is committed before the pass ends.
+directory, so every fix is committed before the pass ends. In a chain the
+daemon runs, it also commits nothing where the head the pass left does not
+descend from the head before the pass.
 
 ## The changelog fragment comes along
 

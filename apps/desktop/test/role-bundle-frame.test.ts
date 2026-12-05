@@ -264,7 +264,10 @@ describe("the role bundle", () => {
       expect(skill, said).toContain(said);
     expect(skill).not.toContain("So a work item's branch is never rebased.");
     expect(flat("skills/agent-contract/SKILL.md")).toContain(`A commit you make on the work item's branch is a new commit and rewrites none of the branch, as \`skills/implement/SKILL.md\` *${NEVER_REWRITTEN}* states.`);
-    expect(flat("skills/implement/fix-pass.md")).toContain(`## The narrow set, then the read of the range Each fix is a new commit, and none rewrites a commit of the branch, the one the round record's \`target:\` line names and the one that holds the round record among them, as \`skills/implement/SKILL.md\` *${NEVER_REWRITTEN}* states.`);
+    const fixPass = flat("skills/implement/fix-pass.md");
+    expect(fixPass).toContain(`## The narrow set, then the read of the range Each fix is a new commit, and none rewrites a commit of the branch, the one the round record's \`target:\` line names and the one that holds the round record among them, as \`skills/implement/SKILL.md\` *${NEVER_REWRITTEN}* states.`);
+    // The fix pass's list of what Owlery commits the record under names the daemon's stop (S7).
+    expect(fixPass).toContain("so every fix is committed before the pass ends. In a chain the daemon runs, it also commits nothing where the head the pass left does not descend from the head before the pass.");
   });
 
   it("has a record name a commit only after git read it, and the branch hold it only after merge-base said so, and a pull request or a workflow's run only as the prompt gives it, labelled unverified otherwise; the framer's rule on a command's answer cites the lead (S5 of #863)", () => {
