@@ -384,13 +384,18 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
 
 /**
  * Commits the round record a fix pass left: the record is read in the
- * worktree and committed where it differs from `committed`, the one
- * committed before the pass, by close blocks alone, the reader refuses no
- * line, each `fixed <commit>` names a commit the branch's head holds and the
- * round's target does not, which changed a path its finding's `location:`
- * or its close block's names, and the worktree holds no change outside the
- * work item's directory. Where one does not hold, nothing is committed. The
- * record's commit carries each decision the step gave as reversed, written
+ * worktree and committed where the worktree's head descends from the head
+ * the order was read at (`standing.head`), so that a pass that amended,
+ * rebased or reset a commit of the branch leaves no record committed on the
+ * rewritten branch, the record differs from `committed`, the one committed
+ * before the pass, by close blocks alone, the reader refuses no line, each
+ * `fixed <commit>` names a commit the branch's head holds and the round's
+ * target does not, which changed a path its finding's `location:` or its
+ * close block's names, and the worktree holds no change outside the work
+ * item's directory. The daemon's chain reads the order before the pass; the
+ * chain command reads it after the pass, at the head the pass left, so
+ * there the first check always holds. Where one does not hold, nothing is
+ * committed. The record's commit carries each decision the step gave as reversed, written
  * `applied` with the branch's head after the pass, and the trailer
  * `IADD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
@@ -411,6 +416,7 @@ export async function recordFixPass(
   const target = standing.rounds.at(-1)?.target.commit ?? standing.head;
   const asks = asksOf(given.answer);
   const head = await worktreeHead(worktree);
+  if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head the chain read before the pass`);
   await noChangeOutside(worktree, directory);
   const left = repositoryFileText(file);
   if (left === null) throw new ChainStop(`the round record no longer stands at ${relative(worktree, file)}`);
