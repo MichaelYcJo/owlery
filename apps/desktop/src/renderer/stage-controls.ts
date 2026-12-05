@@ -6,7 +6,9 @@
 // presses it. The daemon decides each act in the worktree's turn, so a
 // control is never greyed from the window's lists: the daemon's refusal is
 // said in the tab's bar until the next act of the work item is pressed or
-// answered.
+// answered. A pressed control waits with `aria-disabled` until its act is
+// answered, so it keeps the keyboard, and the tab's next drawing gives the
+// keyboard on (./diff-view, `askList`).
 // The places are #62's: a file's head in ./diff-view and a hunk's head row
 // in ./diff-editor. The words are ./view/hand-git.
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
@@ -44,7 +46,8 @@ export function indexControls(workItemId: number, source: DiffSource, readAgain:
     button.addEventListener("click", (event) => {
       // A press on a hunk's head row is the control's alone, and selects nothing of the drawing around it.
       event.stopPropagation();
-      button.disabled = true;
+      if (button.getAttribute("aria-disabled") === "true") return;
+      button.setAttribute("aria-disabled", "true");
       pressed(workItemId, act, path, hunk, readAgain);
     });
     return button;
@@ -80,7 +83,12 @@ export function takeIndexRefusal(requestId: number, said: string): boolean {
   return true;
 }
 
-/** What the tab's bar says of the work item's last refused act, or nothing. */
+/** What the tab's bar says of the work item's last refused act, or nothing: the daemon's sentence, which opens with what was not done, with its backticks drawn as code, and git's output as git printed it, its backticks among it. */
 export function indexSays(workItemId: number): HTMLElement | null {
-  return refused?.workItemId === workItemId ? withCode("index-refused", refused.said, "p") : null;
+  if (refused?.workItemId !== workItemId) return null;
+  if (/^Nothing was (?:staged|unstaged): /u.test(refused.said)) return withCode("index-refused", refused.said, "p");
+  const said = document.createElement("p");
+  said.className = "index-refused";
+  said.textContent = refused.said;
+  return said;
 }

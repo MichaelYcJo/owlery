@@ -4,7 +4,8 @@
 // the work item's inspection is lapsed and which #66 puts its control into
 // (`data-way-back`). ⌘↩ in the field commits. The daemon decides each act in
 // the worktree's turn, so neither button is greyed from the window's lists:
-// a button waits only while its own act is on its way.
+// a button waits only while its own act is on its way, with `aria-disabled`,
+// so a button pressed by the keyboard keeps it.
 // The bar of each work item is one element the window keeps, so a redraw of
 // the tab's bar, at each read of its list, keeps what was typed, where the
 // caret stood and what the daemon last said. The words are ./view/hand-git.
@@ -32,9 +33,15 @@ const barReads = new Map<number, () => void>();
 /** The acts sent and not answered yet, by their request's id: the work item, the act, and what reads the tab's source again once the answer comes. */
 const pending = new Map<number, { workItemId: number; act: HandAct; readAgain: () => void }>();
 
-/** Says `text` under the bar's controls, as an answer in `--ink-muted` or as a refusal in the failed state's colour, git's lines as git printed them. */
+/** Says `text` under the bar's controls, as an answer in `--ink-muted` or as a refusal in the failed state's colour. The bar's own words and the daemon's sentences, which open with what was not done, draw their backticks as code; git's and its hooks' output stands as git printed it, its backticks among it. */
 function say(bar: Kept, text: string, refused: boolean): void {
-  const said = withCode(refused ? "hand-said hand-refused" : "hand-said", text, "p");
+  const className = refused ? "hand-said hand-refused" : "hand-said";
+  let said: HTMLElement;
+  if (refused && !/^Nothing was (?:committed|pushed): /u.test(text)) {
+    said = document.createElement("p");
+    said.className = className;
+    said.textContent = text;
+  } else said = withCode(className, text, "p");
   bar.said.replaceWith(said);
   bar.said = said;
 }
@@ -56,14 +63,16 @@ function made(workItemId: number): Kept {
     each.textContent = COMMIT_BAR[act].label;
     each.title = COMMIT_BAR[act].name;
     each.setAttribute("aria-label", COMMIT_BAR[act].name);
-    each.addEventListener("click", () => pressed(workItemId, act));
+    each.addEventListener("click", () => {
+      if (each.getAttribute("aria-disabled") !== "true") pressed(workItemId, act);
+    });
     return each;
   };
   const buttons = { commit: button("commit"), push: button("push") };
   field.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
-    if (!buttons.commit.disabled) pressed(workItemId, "commit");
+    if (buttons.commit.getAttribute("aria-disabled") !== "true") pressed(workItemId, "commit");
   });
   const wayBack = document.createElement("p");
   wayBack.className = "way-back";
@@ -81,9 +90,9 @@ function made(workItemId: number): Kept {
  * The commit bar of the work item, for the end of the tab's bar: the one
  * the window keeps for it, with the place of the way back saying what the
  * work item's inspection now holds. `readAgain` reads the tab's source
- * again, as its "Refresh" does, once an act is answered. Where the field
- * held the keyboard, it holds it again once the bar stands in the new
- * drawing, with the caret where it stood.
+ * again, as its "Refresh" does, once an act is answered. Where the field or
+ * a button of the bar held the keyboard, it holds it again once the bar
+ * stands in the new drawing, the field with the caret where it stood.
  */
 export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElement {
   const bar = kept.get(workItem.id) ?? made(workItem.id);
@@ -91,8 +100,9 @@ export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElemen
   const wayBack = wayBackSays(workItem.inspection);
   bar.wayBack.hidden = wayBack === null;
   bar.wayBack.textContent = wayBack ?? "";
-  // The bar moves into the new drawing after this call, which takes the keyboard from the field; the field keeps its caret, so a focus gives the keyboard back where it was.
-  if (document.activeElement === bar.field) queueMicrotask(() => bar.field.focus());
+  // The bar moves into the new drawing after this call, which takes the keyboard from it; the field keeps its caret, so a focus gives the keyboard back where it was.
+  const holding = document.activeElement instanceof HTMLElement && bar.element.contains(document.activeElement) ? document.activeElement : null;
+  if (holding !== null) queueMicrotask(() => holding.focus());
   return bar.element;
 }
 
@@ -102,7 +112,7 @@ function pressed(workItemId: number, act: HandAct): void {
   if (bar === undefined) return;
   const requestId = request();
   pending.set(requestId, { workItemId, act, readAgain: barReads.get(workItemId) ?? (() => undefined) });
-  bar.buttons[act].disabled = true;
+  bar.buttons[act].setAttribute("aria-disabled", "true");
   if (act === "commit") send({ type: "commitStaged", requestId, workItemId, message: bar.field.value });
   else send({ type: "pushWorkItem", requestId, workItemId });
 }
@@ -114,7 +124,7 @@ function answered(requestId: number): { bar: Kept; act: HandAct; readAgain: () =
   pending.delete(requestId);
   const bar = kept.get(sent.workItemId);
   if (bar === undefined) return undefined;
-  bar.buttons[sent.act].disabled = false;
+  bar.buttons[sent.act].removeAttribute("aria-disabled");
   return { bar, act: sent.act, readAgain: sent.readAgain };
 }
 

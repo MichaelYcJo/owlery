@@ -68,7 +68,7 @@
       /* A screen that is not in front carries `hidden`, whatever its own display is. */
       [hidden] { display: none !important; }
       button { border: 0; background: none; font: inherit; color: inherit; cursor: default; }
-      button:disabled { opacity: 0.45; }
+      button:disabled, #changes .commit-bar button[aria-disabled="true"], #changes .index-act[aria-disabled="true"] { opacity: 0.45; }
       h1, h2, h3, p, ul, dl { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; }
       ul { list-style: none; }
       /* The keyboard's focus is a ring, on every control: inside the control's edge, on the control's own ground, and outside the edge of the main button, whose fill would hide it. */
@@ -537,7 +537,7 @@
       #changes .changes-sum { display: block; padding: var(--space-2) 0 var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
       #changes .changes-reading, #changes .file-reading, #changes .finding-reading { color: var(--ink-muted); }
       #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed, #changes .index-refused { color: var(--state-failed); overflow-wrap: anywhere; }
-      #changes .index-refused { flex-basis: 100%; }
+      #changes .index-refused { flex-basis: 100%; white-space: pre-wrap; }
       /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back while the inspection is lapsed, in the colour of the state that needs the person, which "Inspection lapsed" draws, and what the daemon said of the last act, git's lines as git printed them. */
       #changes .commit-bar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3) var(--space-4); }
       #changes .commit-bar textarea { flex: 1; min-width: 12rem; box-sizing: border-box; min-height: var(--control-height); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; resize: vertical; }

@@ -39,7 +39,7 @@ interface FilePlace {
   drawing: Drawing | null;
 }
 
-/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, and each file's place. */
+/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, the staging control to give the keyboard to once the list and the file's lines are drawn, and each file's place. */
 let asked:
   | {
       workItemId: number;
@@ -51,6 +51,8 @@ let asked:
       refusal: string | null;
       scrollTo: string | null;
       keep: number | null;
+      /** The staging control that held the keyboard when the list was asked again: its file's path, its place among the file's controls (0 the file's, then each hunk's), and the paths of the files after and before it. */
+      focus: { path: string; place: number; next: string | null; previous: string | null } | null;
       files: Map<string, FilePlace>;
       observer: IntersectionObserver | null;
     }
@@ -66,11 +68,28 @@ export function setChangesFront(inFront: boolean): void {
 // The requests the tab let go while they waited: a list read again, a file's place that left the screen, and every request of a tab let go. Their answers and their refusals are let go, and said nowhere.
 const letGoAsks = new Set<number>();
 
-/** Asks the daemon for a source's list, as the tab's first ask or a read again, and lets each file's place go. A read again of the same source keeps `keep`, the tab's scroll when it was asked, for the list it draws. */
+/**
+ * Asks the daemon for a source's list, as the tab's first ask or a read
+ * again, and lets each file's place go. A read again of the same source
+ * keeps `keep`, the tab's scroll when it was asked, for the list it draws,
+ * and the place of the staging control that holds the keyboard, which a
+ * control pressed by the keyboard keeps while its act is on its way. Where
+ * the keyboard was lost to a drawing of the tab while the list was read, a
+ * read again keeps the place the last one kept.
+ */
 function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
+  let focus: NonNullable<typeof asked>["focus"] = null;
+  if (keep !== null) {
+    const holding = document.activeElement;
+    const file = holding instanceof HTMLElement && holding.dataset.indexAct !== undefined ? holding.closest<HTMLElement>("#changes .diff-file") : null;
+    if (file !== null && holding !== null) {
+      const sibling = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
+      focus = { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: sibling(file.nextElementSibling), previous: sibling(file.previousElementSibling) };
+    } else if ((holding === null || holding === document.body) && asked?.workItemId === workItem.id) focus = asked.focus;
+  }
   dropFiles();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
-  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, files: new Map(), observer: null };
+  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, focus, files: new Map(), observer: null };
   send({ type: "readDiffFiles", requestId: asked.listRequest, workItemId: workItem.id, source });
   drawn = undefined;
 }
@@ -201,6 +220,13 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
     current.observer.observe(element);
   }
   changes.append(list);
+  // The keyboard goes back to the file whose control held it, or to the file after it or before it where that file left the source, or to the commit bar's field where none is left; a hunk's control takes it once the file's lines are drawn.
+  const focus = current.focus;
+  if (focus === null) return;
+  const file = current.files.get(focus.path) ?? current.files.get(focus.next ?? "") ?? current.files.get(focus.previous ?? "");
+  const control = file === undefined ? changes.querySelector<HTMLElement>(".commit-bar textarea") : file.element.querySelector<HTMLElement>(".file-head button[data-index-act]");
+  control?.focus({ preventScroll: true });
+  if (file === undefined || file.entry.path !== focus.path || focus.place === 0) current.focus = null;
 }
 
 /** Asks the daemon for a file's lines, where its place holds no drawing and no request waits. */
@@ -232,9 +258,14 @@ function placeAsked(requestId: number): FilePlace | undefined {
 function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): void {
   place.body.style.minHeight = "0";
   place.body.replaceChildren();
+  const focus = asked?.focus?.path === place.entry.path ? asked.focus : null;
+  if (focus !== null) asked!.focus = null;
   if (body.kind === "text") {
     const controls = asked === undefined ? null : indexControls(workItem.id, asked.source, () => readAgain(workItem.id));
     place.drawing = drawHunks(place.body, body.hunks, controls?.hunk(place.entry.path));
+    // The hunk's control at the place of the one that held the keyboard takes it back, or the file's last where the file holds fewer hunks now, as long as the keyboard still stands on the file's own control.
+    const hunks = place.body.querySelectorAll<HTMLElement>("button[data-index-act]");
+    if (focus !== null && hunks.length > 0 && document.activeElement === place.element.querySelector(".file-head button[data-index-act]")) hunks[Math.min(focus.place, hunks.length) - 1]?.focus({ preventScroll: true });
     return;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
