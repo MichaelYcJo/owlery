@@ -16,6 +16,7 @@ import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { GateSubject } from "./daemon-gate";
+import type { HandGitSubject } from "./daemon-hand-git";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
@@ -61,12 +62,13 @@ export interface Subjects {
   chainStart: Pick<ChainStartSubject, "startInspection">;
   reads: ReadsSubject;
   diffs: DiffsSubject;
+  handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
   clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, chainStart, reads, diffs, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, chainStart, reads, diffs, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -137,6 +139,9 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
     readDiffFile: (socket, message) => diffs.readDiffFile(socket, message),
     readFileAt: (socket, message) => diffs.readFileAt(socket, message),
+    changeIndex: (socket, message) => handGit.changeIndex(socket, message),
+    commitStaged: (socket, message) => handGit.commitStaged(socket, message),
+    pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };

@@ -8,7 +8,9 @@
 // everything go when the tab leaves the front. In place of a source it shows
 // a finding's file where a place of the inspection sheet opened one
 // (./finding-view). What it says is ./view/diff, and a file's lines are drawn
-// by ./diff-editor.
+// by ./diff-editor. The staging controls of a file's head and a hunk's head
+// row, where the keyboard stands among them across a read again, and what the
+// bar says of a refused act, are ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -16,6 +18,8 @@ import { type Drawing, drawHunks } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
 import { byId, held, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
+import { commitBar } from "./commit-bar";
+import { giveHunkKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, type KeyboardPlace } from "./stage-controls";
 import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
@@ -36,7 +40,7 @@ interface FilePlace {
   drawing: Drawing | null;
 }
 
-/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, and each file's place. */
+/** What the tab asked the daemon while it is in front: the work item, the source, the commit the chooser offers, the key it was read at (./view/diff, `changesKey`), the list's request and its answer or refusal, the path to scroll to once the list is drawn, the scroll to keep once a list read again is drawn, the place of the staging control that held the keyboard when it was asked (./stage-controls, `keyboardPlace`), and each file's place. */
 let asked:
   | {
       workItemId: number;
@@ -48,6 +52,7 @@ let asked:
       refusal: string | null;
       scrollTo: string | null;
       keep: number | null;
+      focus: KeyboardPlace | null;
       files: Map<string, FilePlace>;
       observer: IntersectionObserver | null;
     }
@@ -63,11 +68,18 @@ export function setChangesFront(inFront: boolean): void {
 // The requests the tab let go while they waited: a list read again, a file's place that left the screen, and every request of a tab let go. Their answers and their refusals are let go, and said nowhere.
 const letGoAsks = new Set<number>();
 
-/** Asks the daemon for a source's list, as the tab's first ask or a read again, and lets each file's place go. A read again of the same source keeps `keep`, the tab's scroll when it was asked, for the list it draws. */
+/**
+ * Asks the daemon for a source's list, as the tab's first ask or a read
+ * again, and lets each file's place go. A read again of the same source
+ * keeps `keep`, the tab's scroll when it was asked, for the list it draws,
+ * and the ask keeps the place of the staging control that holds the
+ * keyboard (./stage-controls, `keyboardPlace`).
+ */
 function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
+  const focus = keyboardPlace();
   dropFiles();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
-  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, files: new Map(), observer: null };
+  asked = { workItemId: workItem.id, source, commit, key: changesKey(workItem, held.sessions), listRequest: request(), answer: null, refusal: null, scrollTo, keep, focus, files: new Map(), observer: null };
   send({ type: "readDiffFiles", requestId: asked.listRequest, workItemId: workItem.id, source });
   drawn = undefined;
 }
@@ -119,7 +131,7 @@ export function showChanges(workItem: WorkItem): void {
   }
 }
 
-/** The tab's bar: the chooser of the source, on `value`, with `more` choices after the sources, "Refresh", and the source's sentence where its list answered. */
+/** The tab's bar: the chooser of the source, on `value`, with `more` choices after the sources, "Refresh", the source's sentence where its list answered, and outside a finding's file the last refused staging act and the commit bar (./commit-bar). */
 function bar(workItem: WorkItem, value: string, more: { value: string; label: string }[]): HTMLElement {
   const element = document.createElement("div");
   element.className = "changes-bar";
@@ -148,7 +160,19 @@ function bar(workItem: WorkItem, value: string, more: { value: string; label: st
   element.append(chooser, refresh);
   const answer = findingAsked() === undefined && asked?.workItemId === workItem.id ? asked.answer : null;
   if (answer !== null) element.append(withCode("changes-says", sourceSays(answer, workItem, Date.now()), "p"));
+  if (findingAsked() !== undefined) return element;
+  const refused = indexSays(workItem.id);
+  if (refused !== null) element.append(refused);
+  element.append(commitBar(workItem, () => readAgain(workItem.id)));
   return element;
+}
+
+/** Reads the tab's source again where it is in front on the work item, and keeps its scroll, as its "Refresh" does: after a staging control's act or a commit was answered. */
+function readAgain(workItemId: number): void {
+  const workItem = held.workItems.find((item) => item.id === workItemId);
+  if (!changesFront || workItem === undefined || asked?.workItemId !== workItemId) return;
+  askList(workItem, asked.source, asked.commit, null, changes.scrollTop);
+  showView();
 }
 
 /** Draws the source's files: the count and the sums, then each file's place under its head, whose lines are asked for once the place comes near the screen. */
@@ -166,6 +190,7 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
       else letGo(place);
     }
   }, { root: changes, rootMargin: NEAR_SCREEN });
+  const controls = indexControls(workItem.id, current.source, () => readAgain(workItem.id));
   for (const entry of answer.files) {
     const head = fileHead(entry);
     const element = document.createElement("section");
@@ -174,6 +199,7 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
     const header = document.createElement("header");
     header.className = "file-head";
     header.append(part("path", head.path), part("status", head.status), part("counts", head.counts));
+    if (controls !== null) header.append(controls.file(entry));
     const body = document.createElement("div");
     body.className = "file-body";
     // Until its lines are drawn, the body keeps the room its counts give them, a hunk's head among them, so a file drawn above the screen moves little of what is on it.
@@ -184,6 +210,7 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
     current.observer.observe(element);
   }
   changes.append(list);
+  if (current.focus !== null) giveListKeyboard(current.focus, workItem.id, (path) => (path === null ? undefined : current.files.get(path)?.element));
 }
 
 /** Asks the daemon for a file's lines, where its place holds no drawing and no request waits. */
@@ -215,8 +242,12 @@ function placeAsked(requestId: number): FilePlace | undefined {
 function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): void {
   place.body.style.minHeight = "0";
   place.body.replaceChildren();
+  const focus = asked?.focus?.path === place.entry.path ? asked.focus : null;
+  if (focus !== null) asked!.focus = null;
   if (body.kind === "text") {
-    place.drawing = drawHunks(place.body, body.hunks);
+    const controls = asked === undefined ? null : indexControls(workItem.id, asked.source, () => readAgain(workItem.id));
+    place.drawing = drawHunks(place.body, body.hunks, controls?.hunk(place.entry.path));
+    if (focus !== null) giveHunkKeyboard(focus, place.element, place.body);
     return;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
