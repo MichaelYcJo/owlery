@@ -428,8 +428,8 @@
       #view-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #pane-area { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #pane-bar { flex: none; display: flex; align-items: stretch; justify-content: space-between; gap: var(--space-5); height: var(--tabs-height); padding: 0 10px; border-bottom: 1px solid var(--rule); }
-      /* The strip scrolls where its tabs overflow it: first the tabs of the places that are no pane's, the inspection sheet's and Changes, then the panes' tabs. */
-      #tab-strip { display: flex; min-width: 0; overflow-x: auto; }
+      /* The strip scrolls sideways where its tabs overflow it: first the tabs of the places that are no pane's, the inspection sheet's and Changes, then the panes' tabs. It draws no scroll bar, so every tab keeps the bar's height, and the tab in front is scrolled into its view (./work-item-view.ts). */
+      #tab-strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
       #place-tabs, #tabs { flex: none; display: flex; }
       #pane-buttons { flex: none; display: flex; align-items: center; gap: var(--space-2); }
       #pane-bar button { color: var(--ink-muted); font-size: var(--size-second); }

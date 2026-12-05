@@ -4,8 +4,10 @@
 // pane, the other panes or the panes to its right and ask once before a
 // close of several where one is working, rename the pane, also where the
 // close event of the rename dialog's last opening came after its next name
-// was sent, and colour its tab. Last, the pane bar's list of the
-// repository's conversations, from which a bring-in is sent.
+// was sent, and colour its tab. Then the pane bar's list of the
+// repository's conversations, from which a bring-in is sent. Last, the strip
+// whose tabs overflow it at the app's window size, which keeps the tab in
+// front in its view.
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -294,5 +296,41 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<string[]>(TABS)).toEqual(before);
     await app.click("#conversations-cancel");
     await app.until(`!document.getElementById("conversations-dialog").open`, "the dialog closed at Cancel");
+  });
+
+  it("keeps the tab in front inside the strip where the tabs overflow it at the app's window size: the strip draws no scroll bar, so every tab is as high as the bar, a pane that comes in front has its tab scrolled into view, a list the daemon sends keeps a person's own scroll, and a narrower strip scrolls the tab in front into view again (docs/design.md, \"A pane's tab\")", async () => {
+    const STRIP = `document.getElementById("tab-strip")`;
+    // The strip's scroll width is a whole number of pixels, so at the end of its scroll the last tab's edge can stand a fraction of a pixel past the strip's: a pixel of slack.
+    const FRONT_IN_VIEW = `(() => { const strip = ${STRIP}.getBoundingClientRect(); const tab = document.querySelector("#tab-strip .tab.active").getBoundingClientRect(); return tab.left >= strip.left - 1 && tab.right <= strip.right + 1; })()`;
+    const second = await openPane("Shell");
+    const third = await openPane("Shell");
+    // The window opens at the app's own size (src/main/window-size.ts), where the Changes tab and three panes' tabs are wider than the room the pane bar leaves them.
+    expect(await app.evaluate<number>("outerWidth")).toBe(1440);
+    expect(await app.evaluate<boolean>(`${STRIP}.scrollWidth > ${STRIP}.clientWidth`)).toBe(true);
+    expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 3");
+    await app.until(FRONT_IN_VIEW, "the tab of the pane that came in front inside the strip");
+    expect(await app.evaluate<number[]>(`(() => { const bar = document.getElementById("pane-bar").clientHeight; return [bar, ...[...document.querySelectorAll("#tab-strip .tab")].map((tab) => tab.getBoundingClientRect().height)]; })()`)).toEqual([34, 34, 34, 34, 34]);
+    expect(await app.evaluate<string>(`getComputedStyle(${STRIP}).scrollbarWidth`)).toBe("none");
+
+    // A person scrolls the strip back to its start, and a list the daemon sends, here the first pane's new name, draws the strip again with the same tab in front: the scroll stays.
+    await app.evaluate(`${STRIP}.scrollLeft = 0`);
+    expect(await asSecondClient({ type: "setPane", requestId: 1, id: 1, name: "first" }, "done")).toEqual(expect.objectContaining({ type: "done" }));
+    await app.until(`JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(["first", "Shell 2", "Shell 3"]))}`, "the first pane's new name on its tab");
+    expect(await app.evaluate<number>(`${STRIP}.scrollLeft`)).toBe(0);
+    expect(await app.evaluate<boolean>(FRONT_IN_VIEW)).toBe(false);
+
+    // The strip narrows as it does in a narrower window, and the tab in front, past the strip's edge at the person's scroll, comes into its view again.
+    const wide = await app.evaluate<number>(`${STRIP}.clientWidth`);
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1340, height: 900, deviceScaleFactor: 0, mobile: false });
+    try {
+      await app.until(`${STRIP}.clientWidth < ${wide}`, "the strip narrower");
+      await app.until(FRONT_IN_VIEW, "the tab in front inside the narrower strip");
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride");
+    }
+    await app.until(`${STRIP}.clientWidth === ${wide}`, "the strip as wide as the window's own size leaves it");
+    expect(await asSecondClient({ type: "setPane", requestId: 2, id: 1, name: null }, "done")).toEqual(expect.objectContaining({ type: "done" }));
+    await closeFromElsewhere(second, third);
+    await app.until(`${TABS}.length === 1`, "one tab");
   });
 });

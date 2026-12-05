@@ -201,6 +201,13 @@ export function showView(): void {
   const { front: target, shown } = placeFront ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
   placeTabs.replaceChildren(...(backed ? [backTab(backFront)] : []), changesTab(changesFront));
   tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
+  // The strip scrolls where its tabs overflow it, and the tab that comes in front, or stands in front of a view entered (`enterView`), is scrolled into its view. A drawing with the same tab in front keeps a person's own scroll; a strip that narrows scrolls the tab in front into view again (`initView`).
+  const strip = tabs.parentElement;
+  const inFront = backFront ? "back" : changesFront ? "changes" : String(target);
+  if (strip !== null && strip.dataset.front !== inFront) {
+    strip.dataset.front = inFront;
+    strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   noPanes.hidden = listed.length > 0 || placeFront;
   stage.hidden = placeFront;
   back.hidden = !backFront;
@@ -233,6 +240,8 @@ function openChangesOf(workItemId: number, source: DiffSource, path: string | nu
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
   setFront(undefined);
+  // The tab in front of a view entered is scrolled into the strip's view at its first drawing (`showView`).
+  if (tabs.parentElement !== null) delete tabs.parentElement.dataset.front;
   setPicked(null);
   // A view entered with no pane opens to the back where the work item holds an inspection (./view/inspection, `opensToBack`).
   setBackFront(opensToBack(held.workItems.find((item) => item.id === workItemId), pane));
@@ -303,5 +312,8 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
     // The press took the keyboard to the button, and it goes back to the pane in front.
     screenOf(front)?.term.focus();
   });
+  // A strip that narrows, in a narrower window or beside a wider pane bar, scrolls the tab in front into its view again.
+  const strip = tabs.parentElement;
+  if (strip !== null) new ResizeObserver(() => strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" })).observe(strip);
   initStage();
 }
