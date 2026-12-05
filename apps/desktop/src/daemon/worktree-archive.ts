@@ -508,9 +508,9 @@ export async function planRestore(store: string, manifest: Manifest): Promise<Re
 export async function restoreFromStore(store: string, manifest: Manifest): Promise<void> {
   const { repo, worktree, head } = manifest;
   await writeFile(join(store, RESTORING), "");
-  // A worktree git still lists at a folder that is gone, as after a removal of the folder by hand, holds nothing, and `git worktree add` refuses its folder until it goes.
+  // `git worktree add` refuses a folder git lists until its worktree goes. The plan the caller read blocks a folder that holds anything no step of the store left, so a worktree git lists here is one a cut step of the store left, or one whose folder is gone, as after a removal of the folder by hand, which holds nothing.
   const listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
-  if (linkedAt(listed, worktree) !== undefined && (lstatOrNull(worktree) === null || leftByStore(store, listed, worktree))) await removeWorktree(repo, worktree, true);
+  if (linkedAt(listed, worktree) !== undefined) await removeWorktree(repo, worktree, true);
   await mkdir(dirname(worktree), { recursive: true });
   const needed = async (): Promise<void> => {
     if (await holds(repo, head.commit)) return;

@@ -538,4 +538,37 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
     expect(existsSync(store)).toBe(false);
   });
+
+  it("restores where git still lists a worktree at the folder whose folder is gone, which holds nothing: the listing goes, and the branch it named stays", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const atArchive = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.held);
+    // A worktree made at the path and then removed by hand, folder and all, which git lists until it prunes.
+    git(made.repo, "worktree", "add", "--quiet", "-b", "mine", place.worktree);
+    rmSync(place.worktree, { recursive: true, force: true });
+    expect(git(made.repo, "worktree", "list", "--porcelain")).toContain(place.worktree);
+    expect((await planRestore(store, manifest)).blocked).toBeNull();
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
+    expect([git(place.worktree, "branch", "--show-current").trim(), git(made.repo, "branch", "--list", "mine").trim()]).toEqual([place.branch, "mine"]);
+    expect(existsSync(store)).toBe(false);
+  });
+
+  it("refuses to write a staged entry whose bytes in the store no longer hash to the object the index held, and keeps the store for a restore asked again", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.held);
+    const number = manifest.staged.findIndex(({ object, mode }) => object !== null && mode !== "160000");
+    const entry = manifest.staged[number]!;
+    writeFileSync(join(store, "staged", String(number)), "bytes the index never held\n");
+    await expect(restoreFromStore(store, manifest)).rejects.toThrow(`The store's staged ${entry.path} no longer hashes to ${entry.object ?? ""}, so its staged state was not put back.`);
+    expect([existsSync(join(store, "manifest.json")), existsSync(join(store, "restoring"))]).toEqual([true, true]);
+  });
 });
