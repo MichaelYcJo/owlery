@@ -560,7 +560,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
-    c.send({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] } });
+    c.send({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true });
     await c.message("done", (m) => m.requestId === 2);
     held.release();
     const chain = await c.until(() => {

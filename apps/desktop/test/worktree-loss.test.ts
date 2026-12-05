@@ -28,7 +28,7 @@ describe("what a delete would lose", () => {
     return place;
   }
   const short = (repo: string, commit: string): string => git(repo, "rev-parse", "--short", commit).trim();
-  const NOTHING = { commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null, unreachable: false };
+  const NOTHING = { archive: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null, unreachable: false };
 
   it("names the branch, the folder, the one commit no other branch holds, the changed tracked file, the untracked file by its own path and the ignored file and folder; no commit once the branch is pushed or a tag holds it; and the commit of the worktree's detached HEAD", async () => {
     const made = clone();

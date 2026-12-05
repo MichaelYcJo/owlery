@@ -97,7 +97,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       answer = "still nothing";
       expect(await c.startChain(a.id)).toBe("done");
       const { headless } = await c.message("headless", (m) => m.headless.id !== chain.stages[0]?.headlessId && m.headless.state === "working");
-      c.send({ type: "archiveWorkItem", requestId: 3, id: a.id, running: { panes: [], headless: [headless.id] } });
+      c.send({ type: "archiveWorkItem", requestId: 3, id: a.id, running: { panes: [], headless: [headless.id] }, chain: true });
       await c.message("done", (m) => m.requestId === 3);
       const archived = await c.until(() => {
         const found = c.workItem(a.id);

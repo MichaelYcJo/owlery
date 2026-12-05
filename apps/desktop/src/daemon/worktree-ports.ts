@@ -1,7 +1,9 @@
 // The ports of a work item: a block of ten consecutive ports that no other
 // work item of the daemon holds, which the daemon chooses at the work item's
-// creation, or at its own start for a work item that holds none, keeps with
-// the work item in its store, and frees when the work item leaves the store.
+// creation, at its own start for a work item that holds none, or at the
+// restore of a work item whose folder an archive removed, keeps with the work
+// item in its store, and frees when the work item leaves the store or an
+// archive removes its folder (`daemon-archive.ts`).
 // A pane of the work item and its setup's command receive the block in their
 // environment. Owlery writes no file for it (docs/architecture.md, "State
 // lives in three places").

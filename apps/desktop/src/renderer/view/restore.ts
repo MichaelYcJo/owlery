@@ -1,0 +1,57 @@
+// The restore of a work item whose folder an archive removed, apart from the
+// page that draws it: what the restore dialog says of the plan the daemon
+// answered with, and what its restore sends. Like every module of this
+// folder, it draws nothing.
+import type { RestorePlan } from "../../shared/protocol-work-item";
+import { keptWords } from "./removal";
+
+/** What the restore dialog says, from the plan the daemon answered with, or none while it is read (`restoreDialog`). */
+export interface RestoreDialog {
+  /** What the restore does, or why it cannot run, in the lead's place. */
+  lead: string;
+  /** The folder the worktree comes back to, after the lead in the fixed-width face, or null where the lead says why the restore cannot run, or the plan has not arrived. */
+  folder: string | null;
+  /** What it puts back, in the archive dialog's words. */
+  puts: string;
+  /** The two commits of a branch that moved since the archive, or the branch that is gone, or null where neither. */
+  moved: string | null;
+  /** What the setup does before its command, or null where it does nothing. */
+  setupSays: string | null;
+  /** The setup's command, last, in the fixed-width face, or null where the repository names none. */
+  setupCommand: string | null;
+  /** Whether "Restore" can be pressed: the plan has arrived and does not block the restore. */
+  enabled: boolean;
+}
+
+/** The first seven characters of a commit's hash, as git shows a short hash. */
+const short = (commit: string): string => commit.slice(0, 7);
+
+/**
+ * What the restore dialog says, for the plan the daemon answered with, or
+ * for none while it is read: the folder the worktree comes back to, what it
+ * puts back, a branch that moved or is gone since the archive, and the
+ * setup, which copies the ignored files `.worktreeinclude` names and runs the
+ * command `.worktreesetup` holds, as the "New work item" form says it. Where
+ * the restore cannot run, its sentence stands in the lead's place and
+ * "Restore" is off.
+ */
+export function restoreDialog(plan: RestorePlan | null): RestoreDialog {
+  if (plan === null) return { lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, setupSays: null, setupCommand: null, enabled: false };
+  const kept = keptWords(plan.kept);
+  const moved = plan.moved === null ? null : plan.moved.to === null ? `The branch is gone since the archive, so the restore makes it again at the archived commit ${short(plan.moved.from)}.` : `The branch moved since the archive, from ${short(plan.moved.from)} to ${short(plan.moved.to)}. The worktree comes back on ${short(plan.moved.to)}, with the kept files laid over it.`;
+  const setupSays = [plan.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, plan.setupCommand === null ? null : "Then runs:"].filter((sentence) => sentence !== null).join(" ");
+  return {
+    lead: plan.blocked ?? "The worktree comes back at the folder it had:",
+    folder: plan.blocked === null ? plan.folder : null,
+    puts: kept === "" ? "Puts back no file: the archive kept none, and the branch holds the work." : `Puts back ${kept}.`,
+    moved,
+    setupSays: setupSays === "" ? null : setupSays,
+    setupCommand: plan.setupCommand,
+    enabled: plan.blocked === null,
+  };
+}
+
+/** What a restore the dialog holds sends beside its work item: the stamp of the plan the person read, the setup's command the dialog showed, which the daemon runs only where `.worktreesetup` still holds it, and the size of the setup's pane. */
+export function restoreRequest(plan: RestorePlan, size: { cols: number; rows: number }): { stamp: string; setupCommand: string | null; cols: number; rows: number } {
+  return { stamp: plan.stamp, setupCommand: plan.setupCommand, ...size };
+}

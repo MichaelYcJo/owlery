@@ -3,10 +3,12 @@
 // that outlives its daemon, the pane listed again by the next daemon as one
 // whose process has ended, the offer of a resume on every ended pane of a
 // kind that resumes, the resume and each refusal of it, and the records'
-// lifetime (#61, `frame/design.md` S1 to S9 and S15, *Done when* 1 and 7).
+// lifetime (#61, `frame/design.md` S1 to S9 and S15, *Done when* 1 and 7),
+// across an archive that removes the work item's folder and its restore
+// (#60) among them.
 // Every pane starts through a stand-in for the person's shell, and no case
 // starts an agent.
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RunningConversation } from "../src/daemon/adapters/adapter";
@@ -18,7 +20,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import { readLoss } from "../src/daemon/worktree-loss";
 import type { ServerMessage } from "../src/shared/protocol";
-import { cleanups, logged } from "./daemon-run";
+import { cleanups, client, logged } from "./daemon-run";
 import { answer, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
 
@@ -407,6 +409,40 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "removeRepository", requestId: 10, id: 1, workItems: [closed.workItemId, archived.workItemId], running: { panes: [closed.shell, archived.pane.id], headless: [] } });
     expect(await answer(c, 10)).toEqual({ type: "done", requestId: 10 });
     expect(recordsIn(at.runDir)).toEqual([]);
+  });
+
+  it("keeps a pane's record at an archive that removes the work item's folder (#60), lists the pane as archived after the next daemon reads the archive's store, and offers its resume once the restore puts the folder back (S9)", async () => {
+    const at = place();
+    const staying = stayingShell();
+    const first = await resuming(at, staying.shell);
+    const made = await claudePane(first.c, at.made, 1);
+    await staying.launches(made.pane.id, 1);
+    first.d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    expect(recordsIn(at.runDir).map((record) => record.workItemId)).toEqual([made.workItemId]);
+    first.c.send({ type: "planArchive", requestId: 3, id: made.workItemId });
+    const plan = await first.c.message("archivePlan", (m) => m.requestId === 3);
+    expect([plan.linked, plan.removable]).toEqual([true, null]);
+    first.c.send({ type: "archiveWorkItem", requestId: 4, id: made.workItemId, running: { panes: [made.pane.id, made.shell], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
+    expect(await answer(first.c, 4)).toEqual({ type: "done", requestId: 4 });
+    expect(existsSync(made.worktree)).toBe(false);
+    expect((await until(first.c, made.pane.id, (session) => !session.alive && session.resume !== undefined)).resume).toEqual({ can: false, why: "archived" });
+    expect(recordsIn(at.runDir).map((record) => record.workItemId)).toEqual([made.workItemId]);
+    await first.d.close();
+
+    // The next daemon reads the archive's store and the pane's record at its start.
+    const second = await resuming(at, staying.shell);
+    const ready = await (await client(second.url)).message("ready");
+    expect(ready.archived.find((w) => w.id === made.workItemId)?.folderRemoved).toEqual(expect.any(Number));
+    const relisted = ready.sessions.find((session) => session.workItemId === made.workItemId && session.kind === "claude");
+    expect([relisted?.alive, relisted?.resume]).toEqual([false, { can: false, why: "archived" }]);
+    second.c.send({ type: "planRestore", requestId: 5, id: made.workItemId });
+    const restore = await second.c.message("restorePlan", (m) => m.requestId === 5);
+    expect(restore.blocked).toBeNull();
+    second.c.send({ type: "restoreWorkItem", requestId: 6, id: made.workItemId, stamp: restore.stamp, setupCommand: restore.setupCommand, cols: 80, rows: 24 });
+    expect(await answer(second.c, 6)).toEqual({ type: "done", requestId: 6 });
+    expect(existsSync(made.worktree)).toBe(true);
+    expect((await until(second.c, relisted?.id ?? -1, (session) => session.resume?.can === true)).resume).toEqual({ can: true, cut: true });
+    expect(recordsIn(at.runDir).map((record) => record.workItemId)).toEqual([made.workItemId]);
   });
 
   it("takes out, as a creation gives a work item's id, the records an earlier work item left under that id, where the run folder lost `repositories.json` and its ids began again, so the next daemon lists no pane of another work item in it (S9)", async () => {

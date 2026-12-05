@@ -353,6 +353,8 @@
       /* An account's name on a line and on a tab, where it differs from the one its repository or its work item gives, is a fact: it stands after the line's age and after the tab's label. A selected line draws it as it draws its age. */
       .line .account, #tabs .tab .account { flex: none; max-width: var(--tab-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); }
       #tabs .tab .account { align-self: center; padding-right: var(--space-2); }
+      /* On the archived screen, the line of a work item whose folder an archive removed ends in "Folder removed", a fact. */
+      .line .folder-removed { flex: none; font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); white-space: nowrap; }
       .line.selected .account { color: var(--ink-muted); }
       /* A row of the Accounts dialog: its record, the name with its folder, its sign-in and its usage under it, takes the row's whole width, so a name breaks only where it is longer than the row. Under the record the default said in words and the row's buttons stand on a line of their own, and wrap where they do not fit. A row being renamed or asked to be removed stands the same way: its field or its question, then its two buttons. */
       #accounts-list li { flex-direction: column; align-items: stretch; gap: var(--space-2); padding: var(--space-3) 0; }
@@ -643,6 +645,19 @@
       dialog .says { margin-bottom: var(--space-5); color: var(--ink-muted); }
       /* The delete dialog's first sentence says what the delete does or would lose, so it is the dialog's lead, in the ink of what is read, and not a note. */
       #delete-says { font-size: var(--size-text); color: var(--ink); }
+      /* So are the archive dialog's and the restore dialog's: what the archive does for the choice that holds, and the folder the worktree comes back to, in the fixed-width face, or why the restore cannot run. */
+      #sessions-says, #restore-says { font-size: var(--size-text); color: var(--ink); }
+      #restore-folder { font-family: var(--font-mono); font-size: var(--size-caption); overflow-wrap: anywhere; }
+      /* Under "Remove the folder", what the archive keeps, the ignored folders it leaves out and what it frees stand in from the edge as far as the choice's words. Each folder left out is a row of one height: its path in the fixed-width face, cut to one line, its size in the face of facts, and its box "Keep" at the row's end. Ten rows show at once, and a longer list scrolls. */
+      #archive-removal { padding-left: calc(var(--icon) + var(--space-3)); }
+      #archive-left-out { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-auto-rows: var(--detail-line); column-gap: var(--space-4); max-height: calc(10 * var(--detail-line)); margin-bottom: var(--space-3); overflow-x: hidden; overflow-y: auto; }
+      #archive-left-out:empty { display: none; }
+      #archive-left-out li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+      #archive-left-out .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      #archive-left-out .size { font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+      #archive-left-out label.check { margin: 0; font-size: var(--size-second); }
+      /* The restore dialog's setup command stands last, in the fixed-width face, as the "New work item" form shows it. */
+      #restore-setup { margin-bottom: var(--space-5); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
       dialog section { margin-bottom: var(--space-5); }
       dialog section h3 { margin-bottom: var(--space-2); }
       dialog .named { max-height: var(--said-height); margin-bottom: var(--space-5); overflow: auto; }
@@ -1297,12 +1312,38 @@
     <dialog id="sessions-dialog">
       <form id="sessions-form">
         <h2 id="sessions-head" class="head"></h2>
-        <p id="sessions-says" class="says">An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.</p>
+        <p id="sessions-says" class="says"></p>
+        <div id="archive-choices" hidden>
+          <label id="archive-remove-label" class="check"><input type="radio" name="archive-choice" id="archive-remove" />Remove the folder</label>
+          <p id="archive-unremovable" class="says" hidden></p>
+          <div id="archive-removal">
+            <p id="archive-keeps" class="says"></p>
+            <ul id="archive-left-out"></ul>
+            <p id="archive-more" class="more" hidden></p>
+            <p id="archive-frees" class="says"></p>
+          </div>
+          <label class="check"><input type="radio" name="archive-choice" id="archive-keep" />Keep the folder</label>
+        </div>
         <div id="sessions-list" hidden></div>
         <p id="sessions-error" class="refusal" role="alert"></p>
         <div class="row end">
           <button type="button" id="sessions-cancel" class="quiet">Cancel</button>
           <button type="submit" id="sessions-submit" class="primary">Archive</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="restore-dialog">
+      <form id="restore-form">
+        <h2 id="restore-head" class="head"></h2>
+        <p id="restore-says" class="says"><span id="restore-lead"></span> <span id="restore-folder"></span></p>
+        <p id="restore-puts" class="says"></p>
+        <p id="restore-moved" class="says" hidden></p>
+        <p id="restore-setup-says" class="says" hidden></p>
+        <p id="restore-setup" hidden></p>
+        <p id="restore-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="restore-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="restore-submit" class="primary">Restore</button>
         </div>
       </form>
     </dialog>
