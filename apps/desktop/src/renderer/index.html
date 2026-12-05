@@ -544,13 +544,18 @@
       #changes .changes-reading, #changes .file-reading, #changes .finding-reading { color: var(--ink-muted); }
       #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed, #changes .index-refused { color: var(--state-failed); overflow-wrap: anywhere; }
       #changes .index-refused { flex-basis: 100%; white-space: pre-wrap; }
-      /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back while the inspection is lapsed, in the colour of the state that needs the person, which "Inspection lapsed" draws, and what the daemon said of the last act, git's lines as git printed them. */
+      /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back: while the inspection is lapsed its sentence, in the colour of the state that needs the person, which "Inspection lapsed" draws, and where the work item offers an inspection "New inspection" or "First inspection" after it on the same line where the line has room, with the refusal of its last press under the button in the muted ink, which takes no room where none stands; then what the daemon said of the last act, git's lines as git printed them. */
       #changes .commit-bar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3) var(--space-4); }
       #changes .commit-bar textarea { flex: 1; min-width: 12rem; box-sizing: border-box; min-height: var(--control-height); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; resize: vertical; }
       #changes .commit-bar textarea::placeholder { color: var(--ink-faint); }
       #changes .commit-bar textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
       #changes .commit-bar .way-back, #changes .commit-bar .hand-said { flex-basis: 100%; margin: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
-      #changes .commit-bar .way-back { color: var(--state-waiting); }
+      #changes .commit-bar .way-back { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
+      #changes .commit-bar .way-back[hidden], #changes .commit-bar .way-back [hidden] { display: none; }
+      #changes .commit-bar .way-back-says { margin: 0; color: var(--state-waiting); }
+      #changes .commit-bar .new-inspection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+      #changes .commit-bar .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
+      #changes .commit-bar .new-inspection .refusal:empty { display: none; }
       #changes .commit-bar .hand-refused { color: var(--state-failed); white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--size-caption); }
       #changes .diff-file { margin-bottom: var(--space-6); }
       #changes .file-head { display: flex; align-items: center; gap: var(--space-4); min-height: var(--detail-line); background: var(--ground-raised); box-shadow: var(--line-edge); padding: 0 var(--space-3); }

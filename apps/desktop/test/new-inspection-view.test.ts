@@ -1,25 +1,38 @@
 // layer: app
 // The control of the way back to a cleared inspection at a work item's
-// view's foot in the built app (#66). It starts the app once, in the
-// background, on a temporary repository whose main branch holds the records
-// root, with a broad gate that passes. The run folder stores one work item on
-// a branch of its own, whose records hold a chain's cleared inspection and,
-// after it, one commit by hand, which lapses that inspection. The login shell
-// is a script that names a script CLI, so no real `claude` runs: a chain the
-// press starts stops at its first stage that starts an agent.
-import { rmSync } from "node:fs";
+// view's foot and in the commit bar's place of the way back in the built app
+// (#66). It starts the app once, in the background, on a temporary
+// repository whose main branch holds the records root, with a broad gate
+// that passes. The run folder stores two work items, each on a branch of its
+// own whose records hold a chain's cleared inspection: after the first's,
+// one commit by hand, which lapses that inspection, and the second's
+// worktree holds a file of twelve lines changed in two hunks that no commit
+// holds. The login shell is a script that names a script CLI, so no real
+// `claude` runs: it answers the sessions of the second work item's worktree
+// as the fake roles do (`role-stand-in.ts`), and fails every other, so a
+// chain the press starts on the first stops at its first stage that starts
+// an agent.
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
-import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
+import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
+import { type RoleStandIn, roleStandIn } from "./role-stand-in";
 import { standIn } from "./stand-ins";
 
 /** The work item's title and the folder of its records. */
 const TITLE = "Greet again";
 const RECORDS = "1796490241-greet-again";
+
+/** The second work item's title and the folder of its records. */
+const TWICE = "Greet twice";
+const TWICE_RECORDS = "1796490242-greet-twice";
+
+/** Twelve lines, so a change of the second and of the eleventh are two hunks of three lines of context. */
+const LINES = Array.from({ length: 12 }, (_, at) => `line ${String(at + 1)}`);
 
 /** What the view's foot draws of the control: the words before it, then whether it is shown, its button's words, title and whether it is off, and the sentence under it. */
 interface Drawn {
@@ -36,6 +49,9 @@ describe("the control of a new inspection at the view's foot in the built app", 
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let worktree = "";
+  let twice = "";
+  let twiceCleared = "";
+  let roles: RoleStandIn;
 
   const drawn = (): Promise<Drawn> =>
     app.evaluate(`(() => {
@@ -65,17 +81,26 @@ describe("the control of a new inspection at the view's foot in the built app", 
     // The commit by hand after the cleared inspection.
     write(worktree, "feature.txt", "A greeting.\n");
     commitAll(worktree, "fix: end the greeting");
-    // The daemon runs the CLI at its start, to read its version, and every other call of it fails.
-    const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
-    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    // The second work item, cleared, with two hunks of one file in its worktree that no commit holds.
+    const second = await branchedWorktree({ folder: made.repo, title: TWICE, root: made.root });
+    twice = second.worktree;
+    write(twice, "lines.txt", `${LINES.join("\n")}\n`);
+    commitAll(twice, "feat: twelve lines");
+    twiceCleared = commitInspection(twice, { workItem: TWICE_RECORDS, branch: second.branch, base: second.baseCommit ?? "" });
+    writeFileSync(join(twice, "lines.txt"), `${LINES.map((line, at) => (at === 1 || at === 10 ? `${line}, changed` : line)).join("\n")}\n`);
+    // The daemon runs the CLI at its start, to read its version; it answers the second work item's sessions as the fake roles do, and every other call of it fails.
+    roles = roleStandIn(made.base, twice);
+    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${roles.cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
     const place = { id: 1, title: TITLE, createdAt: Date.now() - 60 * 60_000, worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch: at.branch, ownsBranch: true };
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeStore(runDir, made.repo, [place]) });
+    const placeTwice = { id: 2, title: TWICE, createdAt: Date.now() - 30 * 60_000, worktree: twice, baseCommit: second.baseCommit, baseBranch: second.baseBranch, branch: second.branch, ownsBranch: true };
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeStore(runDir, made.repo, [place, placeTwice]) });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.click(`#repositories button[data-work-item="1"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)}`, `the view of ${TITLE}`);
   }, 120_000);
 
   afterAll(async () => {
+    roles?.stop();
     await app?.stop();
     made?.remove();
   }, STOP_MS);
@@ -100,5 +125,63 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await app.click("#view-inspection .new-inspection button");
     await app.until(`document.getElementById("inspection-says").textContent !== "" && !document.querySelector("#view-inspection .new-inspection").hidden`, "the stopped chain's sentence and the control at the view's foot", 60_000);
     expect(await drawn()).toMatchObject({ shown: true, words: "New inspection", off: false, refusal: "" });
+  });
+
+  it("offers New inspection in the commit bar's place of the way back and at the view's foot once one hunk of two is committed from the Changes tab, says the refusal of a press while the other hunk stands under both, and brings the inspection back to cleared at the press after that hunk is committed too, which the inbox line reads (acceptance row 13)", async () => {
+    const BAR = "#changes .commit-bar [data-way-back]";
+    const HUNK = '#changes [data-path="lines.txt"] .cm-line.diff-hunk button[data-index-act="stage"]';
+    await app.click(`#repositories button[data-work-item="2"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TWICE)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ")`, `the view of ${TWICE}, cleared`, 30_000);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the Changes tab", 30_000);
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.until(`document.querySelectorAll(${JSON.stringify(HUNK)}).length === 2`, "the two hunks of lines.txt, each with its staging control", 30_000);
+    // While the inspection is cleared, the place of the way back stands empty and hidden.
+    expect(await app.evaluate(`document.querySelector(${JSON.stringify(BAR)}).hidden`)).toBe(true);
+
+    // The first hunk is staged by its control and committed from the bar: the commit lapses the inspection.
+    await app.click(HUNK);
+    for (let deadline = Date.now() + 10_000; !git(twice, "diff", "--cached", "--unified=0").includes("+line 2, changed"); ) {
+      if (Date.now() >= deadline) throw new Error("the first hunk of lines.txt was never staged");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(git(twice, "diff", "--cached", "--unified=0")).not.toContain("line 11, changed");
+    await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the second line"`);
+    await app.click('#changes .commit-bar button[data-hand-act="commit"]');
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed") && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && !document.querySelector("${BAR} .new-inspection").hidden && !document.querySelector("#view-inspection .new-inspection").hidden`, "the lapse, and New inspection in the bar's place and at the foot", 60_000);
+    expect(git(twice, "show", "--unified=0", "--format=", "HEAD")).not.toContain("line 11, changed");
+    const offered = (where: string): Promise<{ words: string; offered: string; shown: boolean; says: string }> =>
+      app.evaluate(`(() => { const control = document.querySelector("${where} .new-inspection"); const button = control.querySelector("button"); return { words: button.textContent, offered: button.dataset.offered, shown: getComputedStyle(control).display !== "none", says: control.closest("[data-way-back]")?.querySelector(".way-back-says")?.textContent ?? "" }; })()`);
+    expect(await offered(BAR)).toEqual({ words: "New inspection", offered: "new", shown: true, says: `A commit after the cleared commit ${twiceCleared.slice(0, 7)} lapsed the inspection.` });
+    expect(await offered("#view-inspection")).toMatchObject({ words: "New inspection", offered: "new", shown: true });
+
+    // A press while the other hunk stands is refused, and the sentence stands under the control in both places.
+    await app.click(`${BAR} .new-inspection button`);
+    await app.until(`document.querySelector("${BAR} .new-inspection .refusal").textContent.includes("at lines.txt") && document.querySelector("#view-inspection .new-inspection .refusal").textContent.includes("at lines.txt")`, "the refusal under the control in the bar and at the foot", 30_000);
+    expect(roles.prompts).toEqual([]);
+
+    // The other hunk is staged and committed from the bar too, and the next press brings the inspection back to cleared.
+    await app.until(`document.querySelectorAll(${JSON.stringify(HUNK)}).length === 1`, "the other hunk of lines.txt, with its staging control", 30_000);
+    await app.click(HUNK);
+    for (let deadline = Date.now() + 10_000; !git(twice, "diff", "--cached", "--unified=0").includes("+line 11, changed"); ) {
+      if (Date.now() >= deadline) throw new Error("the other hunk of lines.txt was never staged");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the eleventh line"`);
+    await app.click('#changes .commit-bar button[data-hand-act="commit"]');
+    for (let deadline = Date.now() + 10_000; git(twice, "status", "--porcelain") !== ""; ) {
+      if (Date.now() >= deadline) throw new Error("the other hunk of lines.txt was never committed");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const head = git(twice, "rev-parse", "HEAD").trim();
+    await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "New inspection in the bar's place again", 30_000);
+    await app.click(`${BAR} .new-inspection button`);
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot", 90_000);
+    // The inspector's session alone ran, on the head the two commits by hand left.
+    expect(roles.prompts.length).toBe(1);
+    expect(git(twice, "log", "-1", "--format=%s").trim()).not.toBe("Change the eleventh line");
+    expect(git(twice, "show", `HEAD:agentory/threads/${TWICE_RECORDS}/inspection.md`)).toContain(`target: ${head} against`);
+    await app.click("#nav-inbox");
+    await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-lines button[data-work-item="2"] .mark[data-inspection="cleared"]')`, "the inbox line of the second work item, cleared", 30_000);
   });
 });

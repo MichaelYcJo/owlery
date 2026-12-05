@@ -1,11 +1,12 @@
 // layer: logic
 // The words and values of the control of the way back to a cleared
-// inspection at a work item's view's foot (`renderer/view/new-inspection.ts`):
-// its button's words and title for what the work item offers, whether a
-// press waits for the daemon's answer, and the refusal that stands under it
-// (#66, H2, acceptance rows 1, 5, 7 and 9).
+// inspection at a work item's view's foot and in the commit bar's place of
+// the way back (`renderer/view/new-inspection.ts`): its button's words and
+// title for what the work item offers, whether a press waits for the
+// daemon's answer, the refusal that stands under it, and whether the bar's
+// place stands (#66, H2, acceptance rows 1, 5, 7, 9 and 13).
 import { describe, expect, it } from "vitest";
-import { FIRST_INSPECTION, NEW_INSPECTION, newInspectionShown } from "../src/renderer/view/new-inspection";
+import { FIRST_INSPECTION, NEW_INSPECTION, newInspectionShown, wayBackStands } from "../src/renderer/view/new-inspection";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -33,5 +34,15 @@ describe("the control of the way back to a cleared inspection", () => {
     // A press of another work item neither waits here nor leaves its refusal here.
     expect(newInspectionShown(lapsed, { workItemId: lapsed.id + 1, requestId: 4, refusal: null })).toMatchObject({ waiting: false, refusal: "" });
     expect(newInspectionShown(lapsed, { workItemId: lapsed.id + 1, requestId: null, refusal: said })).toMatchObject({ waiting: false, refusal: "" });
+  });
+
+  it("stands the commit bar's place of the way back where it says the lapse or where the work item offers an inspection, whose control it then holds, and nowhere else (acceptance row 13)", () => {
+    expect(wayBackStands(lapsed)).toBe(true);
+    // A first inspection is offered with no lapse to say: the place holds the control alone.
+    expect(wayBackStands(first)).toBe(true);
+    // A lapse while the chain runs offers nothing, and the place still says the lapse.
+    expect(wayBackStands({ ...lapsed, chain: { state: "running", says: "", stages: [], since: 1 } })).toBe(true);
+    expect(wayBackStands({ ...lapsed, inspection: { ...LAPSED, state: "cleared", why: null } })).toBe(false);
+    expect(wayBackStands({ ...first, pullRequest: null })).toBe(false);
   });
 });

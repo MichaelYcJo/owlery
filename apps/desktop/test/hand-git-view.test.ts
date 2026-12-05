@@ -359,7 +359,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     // The presses while the commit waited sent nothing, and the keyboard stays on "Commit" through the tab's drawings.
     await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${git(item.worktree, "rev-parse", "HEAD").trim().slice(0, 7)}.`)}`, "the commit said", 30_000);
     await keyboardOn('#changes .commit-bar button[data-hand-act="commit"]', 'the keyboard on "Commit" after its answer drew the tab again');
-    expect(await app.evaluate(`document.querySelector("#changes .commit-bar [data-way-back]").textContent`)).toBe(`A commit after the cleared commit ${cleared.slice(0, 7)} lapsed the inspection.`);
+    expect(await app.evaluate(`document.querySelector("#changes .commit-bar [data-way-back] .way-back-says").textContent`)).toBe(`A commit after the cleared commit ${cleared.slice(0, 7)} lapsed the inspection.`);
     // The place stands after the push button, where #66 puts its control.
     expect(await app.evaluate(`document.querySelector('#changes .commit-bar button[data-hand-act="push"]').nextElementSibling?.hasAttribute("data-way-back")`)).toBe(true);
   });
