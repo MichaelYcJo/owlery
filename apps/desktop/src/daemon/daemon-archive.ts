@@ -1,0 +1,343 @@
+// The archive and the restore of a work item, one subject of the daemon: the
+// plan of an archive that removes the work item's folder and its act, which
+// keeps the work in a store of the run folder before the folder goes, the
+// archive that keeps the folder, the plan of a restore and its act, which
+// puts the worktree back at its folder and runs its setup again, and the
+// stores a daemon finds in its run folder at its start. The store itself
+// stands in `worktree-archive.ts`. The end of a work item's sessions, why
+// nothing runs in it and its delete stay in `daemon-work-items.ts`. The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`ArchiveUses`). What it alone reads and writes stands here.
+import type { WebSocket } from "ws";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Running } from "../shared/protocol-sessions";
+import type { WorktreeSetup } from "../shared/protocol-work-item";
+import { isRunning, type WorkItemsSubject } from "./daemon-work-items";
+import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
+import type { RecordSubject } from "./daemon-record";
+import type { Held, RepositoryStore } from "./repositories";
+import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, recoverStores, removeArchived, restoreFromStore } from "./worktree-archive";
+import { placeOf } from "./worktree-loss";
+import { beginSetup } from "./worktree-setup";
+
+/** What an archive that removes the folder is refused with where what it would keep changed since the person read it. */
+export const ARCHIVE_CHANGED = "What the archive keeps has changed since you read it. Read it again.";
+
+/** What an archive is refused with where the work item's chain runs and the request does not say the person was told. */
+export const CHAIN_RUNS = "The work item's chain is running, and the archive ends it. Read what the archive ends again.";
+
+/** What a restore is refused with where the plan the person read is not the one the daemon reads now. */
+export const RESTORE_CHANGED = "What the restore puts back has changed since you read it. Read it again.";
+
+/** The options of the daemon the archive reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface ArchiveOptions {
+  runDir?: string;
+  now?: () => number;
+  endWaitMs?: number;
+}
+
+/** The state of the daemon the archive reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface ArchiveUses {
+  /** The repositories and their work items. */
+  store: RepositoryStore;
+  /** The work items an archive is under way for, by their ids. */
+  archiving: Set<number>;
+  /** The work items a delete is under way for, by their ids. */
+  deleting: Set<number>;
+  /** The work items whose chain is running, by their ids. */
+  chains: ReadonlyMap<number, unknown>;
+  /** The panes, by their ids. */
+  sessions: ReadonlyMap<number, Session>;
+  /** The acts of other subjects the archive calls, by the name the root holds each subject under. */
+  workItems: Pick<WorkItemsSubject, "endSessions">;
+  panes: Pick<PanesSubject, "startSetup">;
+  record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Sends every client the lists, after any change of a work item. */
+  broadcastInbox: () => void;
+  /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
+  queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
+  readBranchNow: (workItemId: number) => void;
+}
+
+export class ArchiveSubject {
+  // The manifest of each store in the run folder, by the work item's id: a work item whose folder an archive removed, or whose restore the daemon's end cut. The stores on disk are the record, read at the daemon's start.
+  private readonly stores = new Map<number, Manifest>();
+  private readonly store: ArchiveUses["store"];
+  private readonly archiving: ArchiveUses["archiving"];
+  private readonly deleting: ArchiveUses["deleting"];
+  private readonly chains: ArchiveUses["chains"];
+  private readonly sessions: ArchiveUses["sessions"];
+  private readonly workItems: ArchiveUses["workItems"];
+  private readonly panes: ArchiveUses["panes"];
+  private readonly record: ArchiveUses["record"];
+  private readonly send: ArchiveUses["send"];
+  private readonly broadcastInbox: ArchiveUses["broadcastInbox"];
+  private readonly queueChange: ArchiveUses["queueChange"];
+  private readonly readBranchNow: ArchiveUses["readBranchNow"];
+
+  constructor(private readonly options: ArchiveOptions, uses: ArchiveUses) {
+    this.store = uses.store;
+    this.archiving = uses.archiving;
+    this.deleting = uses.deleting;
+    this.chains = uses.chains;
+    this.sessions = uses.sessions;
+    this.workItems = uses.workItems;
+    this.panes = uses.panes;
+    this.record = uses.record;
+    this.send = uses.send;
+    this.broadcastInbox = uses.broadcastInbox;
+    this.queueChange = uses.queueChange;
+    this.readBranchNow = uses.readBranchNow;
+    // The stores are read before any creation can take a folder or a branch, so a creation never takes the path of a removed folder.
+    if (options.runDir !== undefined) void this.queueChange(() => this.recover());
+  }
+
+  /** The folder of the run folder that holds the stores, or null where the daemon keeps no run folder. */
+  private get archives(): string | null {
+    return this.options.runDir === undefined ? null : join(this.options.runDir, ARCHIVES_FOLDER);
+  }
+
+  private storeOf(id: number): string | null {
+    const { archives } = this;
+    return archives === null ? null : join(archives, String(id));
+  }
+
+  /** When an archive removed the work item's folder, as its store's manifest says, or null where no store of it stands. */
+  folderRemovedOf(id: number): number | null {
+    return this.stores.get(id)?.archivedAt ?? null;
+  }
+
+  /** Whether a store keeps the folder's path for a restore, so no creation takes it. */
+  holdsPath(folder: string): boolean {
+    const place = placeOf(folder);
+    return [...this.stores.values()].some((manifest) => placeOf(manifest.worktree) === place);
+  }
+
+  /**
+   * Reads the stores of the run folder at the daemon's start, ending in one
+   * of two places each archive and each restore the daemon before it cut
+   * (`worktree-archive.ts#recoverStores`). A work item whose store stands is
+   * archived, whatever `repositories.json` says, as after a daemon of an
+   * earlier build restored it, which put no folder back. A store whose work
+   * item the daemon does not list, and one whose manifest does not read, are
+   * left on disk, and the log names them.
+   */
+  private async recover(): Promise<void> {
+    const { archives } = this;
+    if (archives === null) return;
+    try {
+      const { stores, unread } = await recoverStores(archives);
+      for (const store of unread) console.error(`the archive's store ${store} does not read as this build's, so it was left as it is`);
+      for (const manifest of stores) {
+        this.stores.set(manifest.id, manifest);
+        const held = this.store.workItem(manifest.id);
+        if (held === undefined) console.error(`the archive's store of work item ${String(manifest.id)} names no work item the daemon lists, so it was left as it is`);
+        else if (held.item.archivedAt === null) this.store.setWorkItem(manifest.id, { archivedAt: manifest.archivedAt });
+      }
+      // Each work item a store names is listed with its folder removed from now on.
+      if (stores.length > 0) this.broadcastInbox();
+    } catch (error) {
+      console.error(`the archives' stores were not read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** The work item a request names, or the refusal. */
+  private heldOf(id: unknown): Held {
+    const held = typeof id === "number" ? this.store.workItem(id) : undefined;
+    if (!held) throw new Error(`no work item ${String(id)}`);
+    return held;
+  }
+
+  /** Answers a client's `planArchive` with what an archive of the work item that removes its folder would keep and leave out. */
+  planArchive(socket: WebSocket, message: Extract<ClientMessage, { type: "planArchive" }>): void {
+    const plan = async (): Promise<void> => {
+      try {
+        const held = this.heldOf(message.id);
+        if (held.item.archivedAt !== null) throw new Error(`work item ${String(held.item.id)} is archived`);
+        const read = await readArchive(held.repository.folder, held.item.worktree, { store: this.storeOf(held.item.id), sizes: true });
+        const { removable, kept, leftOut, leftOutCount, freesKilobytes, stamp } = read;
+        this.send(socket, { type: "archivePlan", requestId: message.requestId, id: held.item.id, removable, kept, leftOut, leftOutCount, freesKilobytes, chain: this.chains.has(held.item.id), stamp });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    // A plan is a read, so it is answered while a creation or a delete is under way.
+    void plan();
+  }
+
+  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. */
+  archiveWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "archiveWorkItem" }>): void {
+    const { removeFolder, chain } = message as { removeFolder?: unknown; chain?: unknown };
+    const archive = async (): Promise<void> => {
+      try {
+        const { running } = message as { running: unknown };
+        if (!isRunning(running)) throw new Error("an archive names the work item's running sessions");
+        if (chain !== undefined && chain !== true) throw new Error("an archive says the person was told of the running chain with true");
+        if (removeFolder !== undefined && !isRemoval(removeFolder)) throw new Error("an archive that removes the folder names the stamp of the plan the person read and the ignored folders it keeps");
+        const held = this.heldOf(message.id);
+        const { id } = held.item;
+        // A delete that is under way ends the work item's sessions itself, and an archive beside it would end them a second time under words of its own.
+        if (this.deleting.has(id)) throw new Error(`work item ${String(id)} is being deleted`);
+        // A work item that is archived, or that another archive is under way for, is archived by this one no second time.
+        if (held.item.archivedAt !== null || this.archiving.has(id)) return this.send(socket, { type: "done", requestId: message.requestId });
+        if (this.chains.has(id) && chain !== true) throw new Error(CHAIN_RUNS);
+        this.archiving.add(id);
+        try {
+          if (removeFolder === undefined) {
+            // An archive that keeps the folder touches nothing on disk, so a pane that outlives the wait holds nothing back: the work item is archived, and the pane is listed as exited once its process ends.
+            await this.workItems.endSessions(new Set([id]), running, "ended when the work item was archived", null);
+          } else await this.removing(held, running, removeFolder);
+        } finally {
+          this.archiving.delete(id);
+        }
+        // A removal of its repository can take the work item out of the store while the archive waits.
+        if (this.store.setWorkItem(id, { archivedAt: this.stores.get(id)?.archivedAt ?? (this.options.now ?? Date.now)() }) === undefined) throw new Error(`no work item ${String(id)}`);
+        // No pass reads an archived work item, so its record is read here, as it stands at the archive. A folder the archive removed holds none, so its record is the one last read.
+        if (removeFolder === undefined) this.record.readRecord(held);
+        this.record.flushTimes();
+        // The answer first, so the client that asked knows its request was carried out when the inbox carries the archive.
+        this.send(socket, { type: "done", requestId: message.requestId });
+        this.broadcastInbox();
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind them, the restores and the deletes.
+    if (removeFolder === undefined) void archive();
+    else void this.queueChange(archive);
+  }
+
+  /**
+   * The part of an archive that removes the folder, while the work item is
+   * held in `archiving`, so nothing starts in it: it reads the plan and
+   * refuses where the stamp is another than the person read, where the
+   * folder cannot be removed, and where `keep` names a folder the plan does
+   * not leave out; it ends the sessions, and refuses where a pane's process
+   * outlives the wait; it reads the plan once more and refuses in the same
+   * ways; it keeps the work in the store, and removes the folder last.
+   */
+  private async removing(held: Held, running: Running, removal: { stamp: string; keep: string[] }): Promise<void> {
+    const { id, worktree } = held.item;
+    const store = this.storeOf(id);
+    const read = async (): Promise<ArchiveRead> => {
+      const plan = await readArchive(held.repository.folder, worktree, { store, sizes: false });
+      if (plan.removable !== null) throw new Error(plan.removable);
+      if (plan.stamp !== removal.stamp) throw new Error(ARCHIVE_CHANGED);
+      const listed = new Set(plan.leftOut.map(({ path }) => path));
+      const stray = removal.keep.find((path) => !listed.has(path));
+      if (stray !== undefined) throw new Error(`${stray} is no ignored folder the archive leaves out.`);
+      return plan;
+    };
+    await read();
+    await this.workItems.endSessions(new Set([id]), running, "ended when the work item was archived", "A session did not end in time, so the folder was kept. Try again.");
+    const plan = await read();
+    if (store === null) throw new Error(plan.removable ?? ARCHIVE_CHANGED);
+    const manifest = await keepInStore(store, plan, removal.keep, { id, repo: held.repository.folder, at: (this.options.now ?? Date.now)() });
+    // The path is held for the restore from the moment the store stands.
+    this.stores.set(id, manifest);
+    try {
+      await removeArchived(store, manifest, plan.stamp);
+    } catch (error) {
+      // A removal that changed nothing took the store with it, and the work item stays as it was.
+      if (!existsSync(store)) this.stores.delete(id);
+      throw error;
+    }
+  }
+
+  /** Answers a client's `planRestore` with what a restore of the work item would put back. */
+  planRestore(socket: WebSocket, message: Extract<ClientMessage, { type: "planRestore" }>): void {
+    const plan = async (): Promise<void> => {
+      try {
+        const held = this.heldOf(message.id);
+        const { id } = held.item;
+        if (held.item.archivedAt === null) throw new Error(`work item ${String(id)} is not archived`);
+        const manifest = this.stores.get(id);
+        const store = this.storeOf(id);
+        if (manifest === undefined || store === null) throw new Error(`No archive removed the folder of work item ${String(id)}.`);
+        this.send(socket, { type: "restorePlan", requestId: message.requestId, id, ...(await planRestore(store, manifest)) });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    // A plan is a read, so it is answered while a creation or a delete is under way.
+    void plan();
+  }
+
+  /** Restores an archived work item at a client's `restoreWorkItem`, putting its folder back where an archive removed it, and answers it. */
+  restoreWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "restoreWorkItem" }>): void {
+    if (this.stores.has(message.id)) {
+      // A restore that puts a folder back takes a folder and a branch, so it waits behind the creations, the archives that remove a folder and the deletes, and two restores of one work item restore it once.
+      void this.queueChange(() => this.restoreRemoved(socket, message));
+      return;
+    }
+    try {
+      const changed = this.store.setWorkItem(message.id, { archivedAt: null });
+      if (changed === undefined) throw new Error(`no work item ${String(message.id)}`);
+      this.send(socket, { type: "done", requestId: message.requestId });
+      if (!changed) return;
+      // Neither git nor the record was read for the work item while it was archived, so its record is read now, and its branch, and not at the next read of them all.
+      const held = this.store.workItem(message.id);
+      if (held) {
+        this.record.readRecord(held);
+        this.record.flushTimes();
+      }
+      this.broadcastInbox();
+      if (held) this.readBranchNow(held.item.id);
+    } catch (error) {
+      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  /**
+   * The restore of a work item whose folder an archive removed. It reads the
+   * plan and refuses, changing nothing, where the plan is blocked, where the
+   * request's stamp is another than the plan's, and where it carries no
+   * stamp and the branch moved or is gone, since a window of an earlier
+   * build shows the person neither commit. It puts the worktree back from
+   * the store, restores the work item, and runs the setup as a `runSetup`
+   * does, with the command the request carries as the one shown.
+   */
+  private async restoreRemoved(socket: WebSocket, message: Extract<ClientMessage, { type: "restoreWorkItem" }>): Promise<void> {
+    try {
+      const { stamp, cols, rows } = message as { stamp?: unknown; cols?: unknown; rows?: unknown };
+      if ((stamp !== undefined && typeof stamp !== "string") || (cols !== undefined && typeof cols !== "number") || (rows !== undefined && typeof rows !== "number")) throw new Error("a restore names the stamp of the plan the person read, and the size of the setup's pane, each where it names one");
+      const held = this.heldOf(message.id);
+      const { id } = held.item;
+      const manifest = this.stores.get(id);
+      const store = this.storeOf(id);
+      // A restore that ran while this one waited put the folder back already.
+      if (manifest === undefined || store === null || held.item.archivedAt === null) return this.send(socket, { type: "done", requestId: message.requestId });
+      const plan = await planRestore(store, manifest);
+      if (plan.blocked !== null) throw new Error(plan.blocked);
+      if (stamp === undefined ? plan.moved !== null : stamp !== plan.stamp) throw new Error(RESTORE_CHANGED);
+      await restoreFromStore(store, manifest);
+      this.stores.delete(id);
+      this.store.setWorkItem(id, { archivedAt: null });
+      this.record.readRecord(held);
+      this.record.flushTimes();
+      let setup: WorktreeSetup | null = null;
+      const begun = await beginSetup(held.repository.folder, held.item.worktree, this.options.now ?? Date.now, shownCommand(message));
+      if (begun !== null) setup = this.panes.startSetup(socket, { cols: typeof cols === "number" ? cols : 80, rows: typeof rows === "number" ? rows : 24 }, id, held.item.worktree, begun);
+      const pane = setup?.paneId === null || setup?.paneId === undefined ? undefined : this.sessions.get(setup.paneId);
+      // The answer first, so the client that asked knows the setup's pane as its own when the inbox lists it.
+      this.send(socket, pane ? { type: "started", requestId: message.requestId, session: pane.info } : { type: "done", requestId: message.requestId });
+      this.broadcastInbox();
+      this.readBranchNow(id);
+    } catch (error) {
+      this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+}
+
+/** Whether a request's `removeFolder` names a stamp and a list of folders. */
+function isRemoval(value: unknown): value is { stamp: string; keep: string[] } {
+  if (typeof value !== "object" || value === null) return false;
+  const { stamp, keep } = value as { stamp?: unknown; keep?: unknown };
+  return typeof stamp === "string" && Array.isArray(keep) && keep.every((path) => typeof path === "string");
+}

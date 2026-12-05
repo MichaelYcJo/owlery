@@ -1,0 +1,465 @@
+// The store of an archive that removes a work item's folder: what the archive
+// would keep and leave out of a worktree (`readArchive`), the store it keeps
+// the work in, `archives/<work item id>/` of the daemon's run folder
+// (`keepInStore`), the removal of the folder once the store holds the work
+// (`removeArchived`), the plan and the act of a restore that puts the
+// worktree back at its folder (`planRestore`, `restoreFromStore`), and what a
+// daemon finds at its start of an archive or a restore the end of the daemon
+// before it cut (`recoverStores`). The store holds the kept files as plain
+// files, what the index staged, and a git bundle of the commits no other
+// branch, no remote and no tag holds, so nothing is written into the person's
+// repository but the objects a restore needs back (docs/architecture.md,
+// "State lives in three places"). The daemon's acts that call it stand in
+// `daemon-archive.ts`.
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { type Stats, existsSync, lstatSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { constants as files } from "node:fs";
+import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
+import { branchHead } from "./branch-since-base";
+import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
+import { linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
+import { MAIN_CHECKOUT } from "./worktree-repository";
+import { gitWith, readSetup } from "./worktree-setup";
+import { underWay } from "./worktree-stands";
+
+/** The folder of the run folder that holds a store for each work item whose folder an archive removed, named by the work item's id. */
+export const ARCHIVES_FOLDER = "archives";
+const MANIFEST = "manifest.json";
+const FILES = "files";
+const STAGED = "staged";
+const BUNDLE = "commits.bundle";
+/** Written before the removal of the folder begins: a store that holds it is one whose folder may be gone in part. */
+const REMOVING = "removing";
+/** Written before a restore begins: a store that holds it is one whose worktree may stand in part. */
+const RESTORING = "restoring";
+/** How many ignored folders a plan names; a folder past them is kept. */
+const LEFT_OUT_LISTED = 500;
+
+/** One path whose staged state differs from the commit: the index's mode and object, both null where the index no longer holds the path. */
+export interface StagedEntry {
+  path: string;
+  mode: string | null;
+  object: string | null;
+}
+
+/**
+ * The manifest of a store, written last, so a store that holds one holds
+ * everything it names. `kept` names the paths it copied, a folder ending in
+ * a slash, `deleted` the tracked paths the folder no longer held, `staged`
+ * the index's entries that differ from the commit, and `leftOut` the
+ * ignored folders it did not keep.
+ */
+export interface Manifest {
+  version: 1;
+  id: number;
+  repo: string;
+  worktree: string;
+  head: { branch: string | null; commit: string };
+  archivedAt: number;
+  kept: { changed: string[]; untracked: string[]; ignored: string[] };
+  deleted: string[];
+  staged: StagedEntry[];
+  leftOut: string[];
+  bundle: boolean;
+}
+
+/** What `readArchive` read: the plan a person reads, but whether the chain runs, which the daemon adds, and what the store is kept from. */
+export interface ArchiveRead extends Omit<ArchivePlan, "chain"> {
+  worktree: string;
+  head: { branch: string | null; commit: string } | null;
+  paths: Pick<Manifest, "deleted" | "staged"> & { changed: string[]; untracked: string[]; ignored: string[] };
+  /** Every ignored folder, the first `LEFT_OUT_LISTED` of which the archive leaves out. */
+  folders: string[];
+}
+
+const NO_KEPT: ArchiveKept = { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 };
+
+/** The kilobytes `du -sk` prints for each path, run in `cwd`, by the path as it printed it. A path it could not measure is missing. */
+function measured(cwd: string, paths: readonly string[]): Promise<Map<string, number>> {
+  return new Promise((resolve) => {
+    if (paths.length === 0) return resolve(new Map());
+    // `du` measures what it can and exits with 1 where one path failed, so its output is read either way.
+    execFile("du", ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (_error, stdout) => {
+      const sizes = new Map<string, number>();
+      for (const line of String(stdout ?? "").split("\n")) {
+        const found = /^(\d+)\t(.*)$/.exec(line);
+        if (found) sizes.set(found[2] ?? "", Number(found[1]));
+      }
+      resolve(sizes);
+    });
+  });
+}
+
+/** A path's kind, mode, size and time of change, or null where nothing stands there. */
+function statOf(path: string): [number, number, number] | null {
+  try {
+    const stats = lstatSync(path);
+    return [stats.mode, stats.size, stats.mtimeMs];
+  } catch {
+    return null;
+  }
+}
+
+/** The tracked paths `git status --porcelain=v1 -z --no-renames` printed, sorted by kind, or the sentence of a conflict where an entry is unmerged. */
+function sorted(status: string, index: Map<string, { mode: string; object: string }>): ArchiveRead["paths"] & { conflict: boolean } {
+  const paths: ArchiveRead["paths"] & { conflict: boolean } = { changed: [], deleted: [], staged: [], untracked: [], ignored: [], conflict: false };
+  for (const entry of status.split("\0")) {
+    if (entry.length <= 3) continue;
+    const x = entry[0] ?? " ";
+    const y = entry[1] ?? " ";
+    const path = entry.slice(3);
+    if (x === "?") {
+      paths.untracked.push(path);
+      continue;
+    }
+    if (x === "U" || y === "U" || (x === "A" && y === "A") || (x === "D" && y === "D")) paths.conflict = true;
+    if (x !== " ") {
+      const staged = index.get(path);
+      paths.staged.push({ path, mode: staged?.mode ?? null, object: staged?.object ?? null });
+    }
+    if (x === "D" || y === "D") paths.deleted.push(path);
+    else paths.changed.push(path);
+  }
+  return paths;
+}
+
+/** The path a folder entry of git's lists names, without the slash git ends a folder with. */
+const bare = (path: string): string => (path.endsWith("/") ? path.slice(0, -1) : path);
+
+/**
+ * Reads what an archive of the worktree at `worktree`, of the repository
+ * `repo`, that removes its folder would keep in the store `store` and leave
+ * out. Nothing is changed. `removable` says why the folder cannot be removed:
+ * the daemon keeps no run folder (`store` is null), git reads nothing in the
+ * repository, the folder is gone, is the main checkout or is no worktree git
+ * lists, the worktree is locked, a rebase, a merge, a cherry-pick, a revert
+ * or a `git am` is under way in it, it holds a conflict git has not
+ * resolved, or it holds an initialized submodule, which `git worktree
+ * remove` refuses. The ignored entries git lists as a folder are left out,
+ * the first `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
+ * `sizes`, each left-out folder is measured with `du`, and so is the folder,
+ * less the kept files, for what the removal frees; without it no size is
+ * read, which the act of the archive does not need. The stamp is read from
+ * git's lists, the index's staged entries and each kept file's kind, size
+ * and time of change, so a file changed in place, or one that appears, moves
+ * it, and no size does.
+ */
+export async function readArchive(repo: string, worktree: string, options: { store: string | null; sizes: boolean }): Promise<ArchiveRead> {
+  const empty = { worktree, head: null, paths: { changed: [], deleted: [], staged: [], untracked: [], ignored: [] }, folders: [], kept: NO_KEPT, leftOut: [], leftOutCount: 0, freesKilobytes: null };
+  const refused = (removable: string): ArchiveRead => ({ ...empty, removable, stamp: createHash("sha256").update(removable).digest("hex") });
+  if (options.store === null) return refused("The daemon keeps no run folder, so it has nowhere to keep the files, and the archive keeps the folder.");
+  let listed: string;
+  try {
+    listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
+  } catch {
+    return refused(`Git reads nothing in ${repo}, so the archive keeps the folder.`);
+  }
+  if (!existsSync(worktree)) return refused(`The folder ${worktree} is gone.`);
+  const own = linkedAt(listed, worktree);
+  if (own === undefined) {
+    const main = listedWorktrees(listed)[0];
+    return refused(main !== undefined && placeOf(main.folder) === placeOf(worktree) ? `${worktree} is the repository's main checkout, so the archive keeps the folder.` : `${worktree} is no worktree git lists, so the archive keeps the folder.`);
+  }
+  if (own.locked) return refused(`The worktree ${own.folder} is locked, so git does not remove it.`);
+  const [status, others, staged, under] = await Promise.all([
+    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path.
+    git(worktree, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
+    git(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES),
+    git(worktree, ["ls-files", "--stage", "-z"], BRANCH_OUTPUT_BYTES),
+    underWay(worktree),
+  ]);
+  const index = new Map<string, { mode: string; object: string }>();
+  const submodules: string[] = [];
+  for (const entry of staged.split("\0")) {
+    const found = /^(\d+) ([0-9a-f]+) (\d)\t(.*)$/s.exec(entry);
+    if (!found) continue;
+    const [, mode = "", object = "", stage = "", path = ""] = found;
+    if (stage === "0") index.set(path, { mode, object });
+    // An initialized submodule holds its own `.git` in the worktree.
+    if (mode === "160000" && existsSync(join(worktree, path, ".git"))) submodules.push(path);
+  }
+  const paths = sorted(status, index);
+  const listedOthers = others.split("\0").filter((path) => path !== "");
+  const folders = listedOthers.filter((path) => path.endsWith("/"));
+  paths.ignored = [...listedOthers.filter((path) => !path.endsWith("/")), ...folders.slice(LEFT_OUT_LISTED)];
+  const removable = under !== null ? `${under.charAt(0).toUpperCase()}${under.slice(1)} is under way in the worktree, so the archive keeps the folder.` : paths.conflict ? "The worktree holds a conflict git has not resolved, so the archive keeps the folder." : submodules.length > 0 ? `The worktree holds the submodule ${submodules[0] ?? ""}, and git removes no worktree that holds one, so the archive keeps the folder.` : null;
+  const copied = [...paths.changed, ...paths.untracked, ...paths.ignored];
+  const head = own.head === null ? null : { branch: own.branch, commit: own.head };
+  const stamp = createHash("sha256")
+    .update(JSON.stringify([removable, own.folder, head, status, others, paths.staged, copied.map((path) => [path, statOf(join(worktree, bare(path)))])]))
+    .digest("hex");
+  const listedFolders = folders.slice(0, LEFT_OUT_LISTED);
+  let sizes = new Map<string, number>();
+  let whole: number | undefined;
+  if (options.sizes) {
+    const [ofFolders, ofAll] = await Promise.all([measured(worktree, listedFolders), measured(worktree, ["."])]);
+    sizes = ofFolders;
+    whole = ofAll.get(".");
+  }
+  const keptKilobytes = copied.reduce((sum, path) => sum + Math.ceil(((lstatOrNull(join(worktree, bare(path)))?.blocks ?? 0) * 512) / 1024), 0);
+  const { changed, deleted, untracked, ignored } = paths;
+  return {
+    worktree,
+    head,
+    paths: { changed, deleted, staged: paths.staged, untracked, ignored },
+    folders,
+    removable,
+    kept: { changed: changed.length, deleted: deleted.length, staged: paths.staged.length, untracked: untracked.length, ignored: ignored.length },
+    leftOut: listedFolders.map((path) => ({ path, kilobytes: sizes.get(path) ?? null })),
+    leftOutCount: folders.length,
+    freesKilobytes: whole === undefined ? null : Math.max(0, whole - keptKilobytes),
+    stamp,
+  };
+}
+
+function lstatOrNull(path: string): Stats | null {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Copies a path as it stands, a link as a link with its target as written and a file with its mode, cloned on a volume that clones. */
+async function copyPath(source: string, target: string): Promise<void> {
+  await rm(target, { recursive: true, force: true });
+  await mkdir(dirname(target), { recursive: true });
+  await cp(source, target, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, mode: files.COPYFILE_FICLONE });
+}
+
+/**
+ * Keeps what `read` names in the store `store`, a folder that must not
+ * stand: each changed, untracked and ignored file of the worktree as it
+ * stands under `files/`, with the ignored folders `keep` names, the bytes of
+ * each object the index staged under `staged/`, a bundle of the commits of
+ * the worktree's `HEAD` and of its branch that no other local branch, no
+ * remote's branch and no tag holds, where there is one, and the manifest
+ * last, written whole by a rename. Nothing of the worktree is changed. A
+ * store whose keeping fails is removed, and the failure is thrown.
+ */
+export async function keepInStore(store: string, read: ArchiveRead, keep: readonly string[], about: { id: number; repo: string; at: number }): Promise<Manifest> {
+  if (read.head === null) throw new Error("The worktree's HEAD names no commit, so the archive keeps the folder.");
+  if (existsSync(store)) throw new Error(`A store of work item ${String(about.id)} stands already at ${store}.`);
+  const { worktree, head, paths } = read;
+  const kept = new Set(keep);
+  const ignored = [...paths.ignored, ...read.folders.slice(0, LEFT_OUT_LISTED).filter((path) => kept.has(path))];
+  const leftOut = read.folders.slice(0, LEFT_OUT_LISTED).filter((path) => !kept.has(path));
+  try {
+    await mkdir(join(store, FILES), { recursive: true, mode: 0o700 });
+    for (const path of [...paths.changed, ...paths.untracked, ...ignored]) await copyPath(join(worktree, bare(path)), join(store, FILES, bare(path)));
+    await mkdir(join(store, STAGED));
+    for (const [number, entry] of paths.staged.entries()) {
+      // A submodule's entry names a commit, which no blob holds.
+      if (entry.object === null || entry.mode === "160000") continue;
+      await writeFile(join(store, STAGED, String(number)), await blobOf(worktree, entry.object));
+    }
+    const tips = ["HEAD", ...(head.branch === null ? [] : [`refs/heads/${head.branch}`])];
+    const not = ["--not", ...(head.branch === null ? [] : [`--exclude=${head.branch}`]), "--branches", "--remotes", "--tags"];
+    const count = Number((await git(worktree, ["rev-list", "--count", ...tips, ...not])).trim());
+    if (count > 0) await git(worktree, ["bundle", "create", "--quiet", join(store, BUNDLE), ...tips, ...not]);
+    const manifest: Manifest = { version: 1, id: about.id, repo: about.repo, worktree, head, archivedAt: about.at, kept: { changed: paths.changed, untracked: paths.untracked, ignored }, deleted: paths.deleted, staged: paths.staged, leftOut, bundle: count > 0 };
+    await writeFile(join(store, `${MANIFEST}.new`), JSON.stringify(manifest), { mode: 0o600 });
+    await rename(join(store, `${MANIFEST}.new`), join(store, MANIFEST));
+    return manifest;
+  } catch (error) {
+    await rm(store, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** The bytes of an object of the repository. */
+function blobOf(cwd: string, object: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    execFile("git", ["cat-file", "blob", object], { cwd, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+      if (error) reject(new Error(stderr.toString().trim() || error.message));
+      else resolve(stdout);
+    });
+  });
+}
+
+/**
+ * Removes the folder of a store's worktree, with `git worktree remove
+ * --force`, once the store holds its manifest, and marks the store first so
+ * a start finds a removal the daemon's end cut. Where git refuses and the
+ * worktree reads with the stamp the store was kept at, nothing was removed:
+ * the store goes, and git's words are thrown. Where it reads otherwise, the
+ * store stays, with everything the folder held, and the sentence says so.
+ */
+export async function removeArchived(store: string, manifest: Manifest, stamp: string): Promise<void> {
+  await writeFile(join(store, REMOVING), "");
+  try {
+    await removeWorktree(manifest.repo, manifest.worktree, true);
+  } catch (error) {
+    const words = error instanceof Error ? error.message : String(error);
+    const now = await readArchive(manifest.repo, manifest.worktree, { store, sizes: false }).catch(() => null);
+    if (now?.stamp === stamp) {
+      await rm(store, { recursive: true, force: true });
+      throw new Error(words);
+    }
+    throw new Error(`Git removed the folder in part: ${words} The store keeps every file the archive kept, and the next start of the daemon ends the removal.`);
+  }
+}
+
+/** The manifest of a store, or null where it holds none, or one that does not read as this build's. */
+export function readManifest(store: string): Manifest | null {
+  try {
+    const value = JSON.parse(readFileSync(join(store, MANIFEST), "utf8")) as Partial<Manifest> | null;
+    if (value === null || typeof value !== "object" || value.version !== 1 || typeof value.id !== "number" || typeof value.repo !== "string" || typeof value.worktree !== "string" || typeof value.head?.commit !== "string" || typeof value.archivedAt !== "number" || !value.kept || !Array.isArray(value.deleted) || !Array.isArray(value.staged) || !Array.isArray(value.leftOut)) return null;
+    return value as Manifest;
+  } catch {
+    return null;
+  }
+}
+
+/** The counts of what a store keeps, as a plan names them. */
+export const keptOf = (manifest: Manifest): ArchiveKept => ({ changed: manifest.kept.changed.length, deleted: manifest.deleted.length, staged: manifest.staged.length, untracked: manifest.kept.untracked.length, ignored: manifest.kept.ignored.length });
+
+/**
+ * What a daemon finds at its start in the stores of `archives`, each step
+ * of an archive or a restore the daemon before it cut ending in one of two
+ * places: a store with no manifest, whose keeping was cut, is removed, the
+ * folder whole; a store whose removal had not begun and whose folder git
+ * still lists is removed, the folder whole; a removal that had begun is
+ * ended. `stores` gives the manifest of each store that stands after it,
+ * each an archive whose folder is removed or a restore that was cut, and
+ * `unread` each store whose manifest does not read as this build's, which
+ * is left as it is.
+ */
+export async function recoverStores(archives: string): Promise<{ stores: Manifest[]; unread: string[] }> {
+  const stores: Manifest[] = [];
+  const unread: string[] = [];
+  let names: string[];
+  try {
+    names = readdirSync(archives);
+  } catch {
+    return { stores, unread };
+  }
+  for (const name of names.sort()) {
+    const store = join(archives, name);
+    if (!existsSync(join(store, MANIFEST))) {
+      rmSync(store, { recursive: true, force: true });
+      continue;
+    }
+    const manifest = readManifest(store);
+    if (manifest === null) {
+      unread.push(store);
+      continue;
+    }
+    const restoring = existsSync(join(store, RESTORING));
+    const removing = existsSync(join(store, REMOVING));
+    if (!restoring && !removing) {
+      const listed = await git(manifest.repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES).catch(() => "");
+      if (existsSync(manifest.worktree) && linkedAt(listed, manifest.worktree) !== undefined) {
+        rmSync(store, { recursive: true, force: true });
+        continue;
+      }
+    }
+    if (removing && !restoring) await removeWorktree(manifest.repo, manifest.worktree, true).catch(() => undefined);
+    stores.push(manifest);
+  }
+  return { stores, unread };
+}
+
+/** Whether a worktree an earlier step of the store left stands at its folder: one a cut restore put back, or one a cut removal left. */
+function leftByStore(store: string, listed: string, worktree: string): boolean {
+  return (existsSync(join(store, RESTORING)) || existsSync(join(store, REMOVING))) && linkedAt(listed, worktree) !== undefined;
+}
+
+/** Whether the repository holds the commit. */
+async function holds(repo: string, commit: string): Promise<boolean> {
+  return !(await gitIn(repo, ["cat-file", "-e", `${commit}^{commit}`])).failed;
+}
+
+/**
+ * What a restore of the store's work item would put back, read in its
+ * repository; nothing is changed. It is `blocked` where git reads nothing in
+ * the repository, where a file or a folder stands at the worktree's folder
+ * that no cut step of the store left, where another worktree has the branch
+ * checked out, and where the archived commit is needed, git holds it no
+ * longer and the store holds no bundle of it. `moved` names the archived
+ * commit and the branch's tip where the two differ, the tip null where the
+ * branch is gone.
+ */
+export async function planRestore(store: string, manifest: Manifest): Promise<RestorePlan> {
+  const { repo, worktree, head } = manifest;
+  const setup = await readSetup(repo).catch(() => ({ include: false, command: null }));
+  let listed: string;
+  let blocked: string | null = null;
+  let moved: RestorePlan["moved"] = null;
+  try {
+    listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
+  } catch {
+    listed = "";
+    blocked = `Git reads nothing in ${repo}, so the worktree cannot come back.`;
+  }
+  if (blocked === null) {
+    const own = linkedAt(listed, worktree);
+    const tip = head.branch === null ? null : await branchHead(repo, head.branch);
+    if (head.branch !== null && tip !== head.commit) moved = { from: head.commit, to: tip };
+    const elsewhere = head.branch === null ? undefined : listedWorktrees(listed).find((known) => known.branch === head.branch && known.folder !== own?.folder);
+    if (lstatOrNull(worktree) !== null && !leftByStore(store, listed, worktree)) blocked = `${worktree} holds a file or folder now, so the worktree cannot come back there.`;
+    else if (elsewhere !== undefined) blocked = `The branch ${head.branch ?? ""} is checked out in ${elsewhere.folder}, so the restore cannot check it out.`;
+    else if (tip === null && !manifest.bundle && !(await holds(repo, head.commit))) blocked = `The archived commit ${head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`;
+  }
+  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), setupCommand: setup.command, includes: setup.include };
+  return { ...plan, stamp: createHash("sha256").update(JSON.stringify(plan)).digest("hex") };
+}
+
+/**
+ * Puts the store's worktree back at its folder and removes the store once
+ * the worktree holds everything it kept. It marks the store first, so a
+ * start keeps a store whose restore was cut, and a restore asked again
+ * removes the worktree that cut restore left before it begins. The worktree
+ * comes back on its branch's tip; where the branch is gone, the branch is
+ * made again at the archived commit, which the store's bundle gives back
+ * where git no longer holds it; a worktree that had no branch comes back
+ * detached at its commit. Then each deleted path goes, each kept path is
+ * copied back as the store holds it, and each staged entry is written to the
+ * index with its object, which must hash as it did at the archive. The
+ * caller reads `planRestore` first, and a blocked plan is not restored.
+ */
+export async function restoreFromStore(store: string, manifest: Manifest): Promise<void> {
+  const { repo, worktree, head } = manifest;
+  await writeFile(join(store, RESTORING), "");
+  // A worktree git still lists at a folder that is gone, as after a removal of the folder by hand, holds nothing, and `git worktree add` refuses its folder until it goes.
+  const listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
+  if (linkedAt(listed, worktree) !== undefined && (lstatOrNull(worktree) === null || leftByStore(store, listed, worktree))) await removeWorktree(repo, worktree, true);
+  await mkdir(dirname(worktree), { recursive: true });
+  const needed = async (): Promise<void> => {
+    if (await holds(repo, head.commit)) return;
+    if (!manifest.bundle) throw new Error(`The archived commit ${head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`);
+    await git(repo, ["bundle", "unbundle", join(store, BUNDLE)], BRANCH_OUTPUT_BYTES);
+  };
+  if (head.branch === null) {
+    await needed();
+    await git(repo, ["worktree", "add", "--quiet", "--detach", worktree, head.commit]);
+  } else {
+    if (!(await branchExists(repo, head.branch))) {
+      await needed();
+      await git(repo, ["branch", "--quiet", "--no-track", head.branch, head.commit]);
+    }
+    await git(repo, ["worktree", "add", "--quiet", worktree, head.branch]);
+  }
+  for (const path of manifest.deleted) await rm(join(worktree, path), { recursive: true, force: true });
+  for (const path of [...manifest.kept.changed, ...manifest.kept.untracked, ...manifest.kept.ignored]) await copyPath(join(store, FILES, bare(path)), join(worktree, bare(path)));
+  await restoreStaged(store, worktree, manifest.staged, head.commit.length);
+  await rm(store, { recursive: true, force: true });
+}
+
+/** Writes each staged entry to the worktree's index: an object the store holds is written to the repository first, and must hash to the object the index held. An entry the index no longer held is taken out of it, by the object of zeros of the repository's hash's length. */
+async function restoreStaged(store: string, worktree: string, staged: readonly StagedEntry[], hashLength: number): Promise<void> {
+  if (staged.length === 0) return;
+  const blobs = staged.flatMap((entry, number) => (entry.object === null || entry.mode === "160000" ? [] : [{ entry, file: join(store, STAGED, String(number)) }]));
+  if (blobs.length > 0) {
+    const written = (await git(worktree, ["hash-object", "-w", "--no-filters", "--", ...blobs.map(({ file }) => file)], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
+    const wrong = blobs.find(({ entry }, number) => written[number] !== entry.object);
+    if (wrong !== undefined) throw new Error(`The store's staged ${wrong.entry.path} no longer hashes to ${wrong.entry.object ?? ""}, so its staged state was not put back.`);
+  }
+  const zero = "0".repeat(hashLength);
+  const input = staged.map(({ path, mode, object }) => (object === null || mode === null ? `0 ${zero}\t${path}` : `${mode} ${object}\t${path}`)).join("\0");
+  const result = await gitWith(worktree, ["update-index", "-z", "--index-info"], `${input}\0`);
+  if (result.code !== 0) throw new Error(result.stderr.trim() || `git update-index ended with ${String(result.code)}`);
+}

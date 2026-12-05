@@ -272,7 +272,7 @@ describe("the broad gate as the daemon runs it", { timeout: 60_000 }, () => {
     const a = archived.workItems[0]!;
     expect(await archived.c.startChain(a.id)).toBe("done");
     await stands(join(archiving, "asked"));
-    expect((await archived.c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] } })).type).toBe("done");
+    expect((await archived.c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
     const chain = await archived.c.chain(a.id, "stopped");
     expect(chain.says).toBe(`The chain stopped: work item ${String(a.id)} is archived, restore it first.`);
     expect(chain.stages.map(({ kind }) => kind)).toEqual(["round"]);

@@ -47,8 +47,8 @@ export async function readSetup(repo: string): Promise<{ include: boolean; comma
   return { include, command: text.trim() === "" ? null : text };
 }
 
-/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed. */
-function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
+/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed. The setup and the restore of an archive (`worktree-archive.ts`) run it. */
+export function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";

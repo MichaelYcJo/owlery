@@ -30,6 +30,7 @@ import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
 import { SharedGitHubSubject } from "./daemon-shared-github";
 import { WorkItemsSubject } from "./daemon-work-items";
+import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
 import { ReadsSubject } from "./daemon-reads";
 import { PullRequestSubject } from "./daemon-pull-request";
@@ -56,7 +57,7 @@ export interface DaemonOptions {
   setupCommandFor?: (command: string, id: number) => PaneCommand;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first ten are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first ten are in memory alone, no heavy command's run is kept, each scratch folder is made under the system's temporary folder, and no archive removes a folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -178,8 +179,10 @@ export class Daemon {
   private readonly adoptions: AdoptionsSubject;
   // The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for.
   private readonly sharedGitHub: SharedGitHubSubject;
-  // The work items: what a person sets on one, its rename, archive, restore and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
+  // The work items: what a person sets on one, its rename and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
   private readonly workItems: WorkItemsSubject;
+  // The archive and the restore: the plan and the act of an archive that removes a work item's folder and keeps its work in a store of the run folder, the archive that keeps the folder, the plan and the act of a restore, and the stores the daemon finds at its start.
+  private readonly archive: ArchiveSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
   private readonly creation: CreationSubject;
   // The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet.
@@ -238,7 +241,7 @@ export class Daemon {
   private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; took: TakenWork | null; buildCommits: number | null }>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
-  // The work items an archive is ending the sessions of, by their ids. Each is archived once the wait for its panes is over, so no pane and no headless session starts in one meanwhile.
+  // The work items an archive is under way for, by their ids. Each is archived once the wait for its panes is over, and for an archive that removes the folder once the folder is removed, so no pane and no headless session starts in one meanwhile.
   private readonly archiving = new Set<number>();
   // The work items a delete is under way for, by their ids, from its first read of the loss until it has removed them or was refused: one delete's, or every work item of a repository whose removal deletes them. No pane and no headless session starts in one meanwhile, in a folder git is about to remove, and no archive ends its sessions beside the delete.
   private readonly deleting = new Set<number>();
@@ -448,6 +451,21 @@ export class Daemon {
       dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
       stopGate: (workItemId, by, why) => this.gate.stopGate(workItemId, by, why),
       commitBounds: () => this.commitBounds(),
+      folderRemovedOf: (workItemId) => this.archive.folderRemovedOf(workItemId),
+    });
+    this.archive = new ArchiveSubject(options, {
+      store: this.store,
+      archiving: this.archiving,
+      deleting: this.deleting,
+      chains: this.chains,
+      sessions: this.sessions,
+      workItems: this.workItems,
+      panes: this.panes,
+      record: this.record,
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+      queueChange: (step) => this.queueChange(step),
+      readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
     });
     this.repositories = new RepositoriesSubject(options, {
       store: this.store,
@@ -493,6 +511,7 @@ export class Daemon {
       personMergesOf: (folder) => this.repositories.personMergesOf(folder),
       readRecords: (repository) => this.repositories.readRecords(repository),
       workItemOf: (held) => this.workItems.workItemOf(held),
+      takenPath: (folder) => this.archive.holdsPath(folder),
     });
     this.reads = new ReadsSubject(options, {
       store: this.store,
@@ -589,7 +608,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,

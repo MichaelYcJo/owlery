@@ -1,0 +1,283 @@
+// layer: process
+// The store of an archive that removes a work item's folder
+// (`src/daemon/worktree-archive.ts`): what it reads it would keep and leave
+// out, the store it keeps the work in and the removal of the folder, the
+// restore that puts each kept file, the staged state and the commits back,
+// and what a start finds of an archive or a restore the daemon's end cut.
+// Every case runs git on a temporary repository and starts no daemon.
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { ARCHIVES_FOLDER, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, restoreFromStore } from "../src/daemon/worktree-archive";
+import { createWorktree } from "../src/daemon/worktrees";
+import { branchedWorktree, git, temporaryRepository } from "./repositories";
+import { cleanups } from "./daemon-run";
+
+/** A temporary repository that ignores `.env`, `node_modules/` and `build/`, with `* text=auto`, an executable script and a link committed, and a run folder beside it. */
+function repository() {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  writeFileSync(join(made.repo, ".gitignore"), ".env\nnode_modules/\nbuild/\n");
+  writeFileSync(join(made.repo, ".gitattributes"), "* text=auto\n");
+  writeFileSync(join(made.repo, "run.sh"), "#!/bin/sh\necho run\n");
+  chmodSync(join(made.repo, "run.sh"), 0o755);
+  writeFileSync(join(made.repo, "gone.txt"), "deleted at the archive\n");
+  writeFileSync(join(made.repo, "staged-gone.txt"), "deleted and staged\n");
+  symlinkSync("README.md", join(made.repo, "readme-link"));
+  git(made.repo, "add", "--all");
+  git(made.repo, "commit", "--quiet", "-m", "files");
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir);
+  return { ...made, archives: join(runDir, ARCHIVES_FOLDER) };
+}
+
+/** A worktree on a branch of its own, with one commit of its own and a file of each kind an archive keeps or leaves out. */
+async function worktreeWithWork(made: ReturnType<typeof repository>) {
+  const place = await branchedWorktree({ folder: made.repo, title: "Work", root: made.root });
+  const at = (path: string) => join(place.worktree, path);
+  writeFileSync(at("committed.txt"), "committed on the branch\n");
+  git(place.worktree, "add", "committed.txt");
+  git(place.worktree, "commit", "--quiet", "-m", "work");
+  // Changed and not staged, with CRLF line ends a stash would not give back.
+  writeFileSync(at("README.md"), "changed\r\nnot staged\r\n");
+  // Staged, then changed again.
+  writeFileSync(at("run.sh"), "#!/bin/sh\necho staged\n");
+  git(place.worktree, "add", "run.sh");
+  writeFileSync(at("run.sh"), "#!/bin/sh\necho changed after the staging\n");
+  // A new file staged.
+  writeFileSync(at("new.txt"), "new and staged\n");
+  git(place.worktree, "add", "new.txt");
+  // Deleted and not staged, and deleted and staged.
+  unlinkSync(at("gone.txt"));
+  git(place.worktree, "rm", "--quiet", "staged-gone.txt");
+  // A link that now leads elsewhere, and an untracked executable and link.
+  unlinkSync(at("readme-link"));
+  symlinkSync("new.txt", at("readme-link"));
+  mkdirSync(at("notes"));
+  writeFileSync(at("notes/untracked.sh"), "#!/bin/sh\necho untracked\n");
+  chmodSync(at("notes/untracked.sh"), 0o750);
+  symlinkSync("../README.md", at("notes/link"));
+  // Ignored: a file, and two folders.
+  writeFileSync(at(".env"), "KEY=work\n");
+  mkdirSync(at("node_modules/dep"), { recursive: true });
+  writeFileSync(at("node_modules/dep/index.js"), "x".repeat(20_000));
+  mkdirSync(at("build"));
+  writeFileSync(at("build/out.txt"), "built\n");
+  return place;
+}
+
+/** Each path of a folder but its `.git`, with its kind and mode and its bytes or its link's target, and the folders `skip` names left out. */
+function filesOf(folder: string, skip: readonly string[] = []): Record<string, string> {
+  const found: Record<string, string> = {};
+  const walk = (relative: string): void => {
+    for (const name of readdirSync(join(folder, relative))) {
+      const path = relative === "" ? name : `${relative}/${name}`;
+      if (path === ".git" || skip.includes(path)) continue;
+      const stats = lstatSync(join(folder, path));
+      if (stats.isSymbolicLink()) found[path] = `link ${readlinkSync(join(folder, path))}`;
+      else if (stats.isDirectory()) walk(path);
+      else found[path] = `${(stats.mode & 0o777).toString(8)} ${createHash("sha1").update(readFileSync(join(folder, path))).digest("hex")}`;
+    }
+  };
+  walk("");
+  return found;
+}
+
+/** What git says of a worktree: its status, its staged diff, its head and the branch it has checked out. */
+const gitSays = (worktree: string) => [git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all"), git(worktree, "diff", "--cached", "--binary"), git(worktree, "rev-parse", "HEAD"), git(worktree, "branch", "--show-current")];
+
+const ABOUT = { id: 7, at: 1234 };
+
+describe("the store of an archive that removes a work item's folder", () => {
+  it("reads what the archive would keep and leave out, changing nothing: each kind counted, each ignored folder with its size, what the removal frees, and a stamp that a changed or a new kept file moves", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const before = [filesOf(place.worktree), ...gitSays(place.worktree)];
+    const read = await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: true });
+    expect(read.removable).toBeNull();
+    // README.md, run.sh, new.txt and readme-link stand changed; gone.txt and staged-gone.txt are gone; run.sh, new.txt and staged-gone.txt are staged.
+    expect(read.kept).toEqual({ changed: 4, deleted: 2, staged: 3, untracked: 2, ignored: 1 });
+    expect(read.leftOut.map((folder) => folder.path)).toEqual(["build/", "node_modules/"]);
+    expect(read.leftOut.every((folder) => typeof folder.kilobytes === "number" && folder.kilobytes > 0)).toBe(true);
+    expect(read.leftOutCount).toBe(2);
+    expect(read.freesKilobytes).toBeGreaterThanOrEqual(read.leftOut.reduce((sum, folder) => sum + (folder.kilobytes ?? 0), 0));
+    expect([filesOf(place.worktree), ...gitSays(place.worktree)]).toEqual(before);
+    expect(existsSync(made.archives)).toBe(false);
+
+    // The sizes are not part of the stamp, so a read without them stamps the same.
+    const again = await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: false });
+    expect([again.stamp, again.leftOut.map((folder) => folder.kilobytes)]).toEqual([read.stamp, [null, null]]);
+    // A changed file whose status stays the same moves the stamp, and so does a file that appears.
+    writeFileSync(join(place.worktree, "README.md"), "changed again\n");
+    const changed = await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: false });
+    expect(changed.stamp).not.toBe(read.stamp);
+    writeFileSync(join(place.worktree, "appeared.txt"), "new\n");
+    expect((await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: false })).stamp).not.toBe(changed.stamp);
+  });
+
+  it("keeps the files, the staged state and the commits in the store with its manifest last, removes the folder with each left-out folder but those kept, and a restore gives back each kept file with its bytes, its mode and its link, and what `git status` and `git diff --cached` printed", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const atArchive = [filesOf(place.worktree, ["build"]), ...gitSays(place.worktree)];
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, ["node_modules/"], { ...ABOUT, repo: made.repo });
+    expect(manifest).toMatchObject({ version: 1, id: 7, repo: made.repo, worktree: place.worktree, head: { branch: place.branch, commit: String(atArchive[3]).trim() }, archivedAt: 1234, deleted: ["gone.txt", "staged-gone.txt"], leftOut: ["build/"] });
+    expect(readManifest(store)).toEqual(manifest);
+    // The branch's own commit is held by no other branch, so the store bundles it.
+    expect(existsSync(join(store, "commits.bundle"))).toBe(true);
+    await removeArchived(store, manifest, read.stamp);
+    expect(existsSync(place.worktree)).toBe(false);
+    expect(git(made.repo, "worktree", "list", "--porcelain")).not.toContain(place.worktree);
+    expect(git(made.repo, "rev-parse", place.branch).trim()).toBe(String(atArchive[3]).trim());
+
+    const plan = await planRestore(store, manifest);
+    expect(plan).toMatchObject({ folder: place.worktree, blocked: null, moved: null, kept: { changed: 4, deleted: 2, staged: 3, untracked: 2, ignored: 2 }, setupCommand: null, includes: false });
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree, ["build"]), ...gitSays(place.worktree)]).toEqual(atArchive);
+    // The left-out folder is not given back, and the store is gone once the worktree holds everything it kept.
+    expect([existsSync(join(place.worktree, "build")), existsSync(store)]).toEqual([false, false]);
+  });
+
+  it("says why a folder cannot be removed: the main checkout, a folder git lists no worktree at, a locked worktree, a merge under way, a conflict, a submodule, a folder that is gone, and no run folder", async () => {
+    const made = repository();
+    const store = join(made.archives, "7");
+    const removable = async (worktree: string, at: string | null = store) => (await readArchive(made.repo, worktree, { store: at, sizes: false })).removable;
+    expect(await removable(made.repo)).toBe(`${made.repo} is the repository's main checkout, so the archive keeps the folder.`);
+    mkdirSync(join(made.base, "elsewhere"));
+    expect(await removable(join(made.base, "elsewhere"))).toBe(`${join(made.base, "elsewhere")} is no worktree git lists, so the archive keeps the folder.`);
+    expect(await removable(join(made.base, "gone"))).toBe(`The folder ${join(made.base, "gone")} is gone.`);
+    const place = await branchedWorktree({ folder: made.repo, title: "Work", root: made.root });
+    expect(await removable(place.worktree, null)).toBe("The daemon keeps no run folder, so it has nowhere to keep the files, and the archive keeps the folder.");
+    git(made.repo, "worktree", "lock", place.worktree);
+    expect(await removable(place.worktree)).toBe(`The worktree ${place.worktree} is locked, so git does not remove it.`);
+    git(made.repo, "worktree", "unlock", place.worktree);
+    // Two branches that change one line of README.md each.
+    writeFileSync(join(place.worktree, "README.md"), "mine\n");
+    git(place.worktree, "commit", "--quiet", "-am", "mine");
+    git(made.repo, "branch", "theirs", "main");
+    const theirs = await createWorktree({ folder: made.repo, title: "Theirs", root: made.root, branch: "theirs" });
+    writeFileSync(join(theirs.worktree, "README.md"), "theirs\n");
+    git(theirs.worktree, "commit", "--quiet", "-am", "theirs");
+    expect(() => git(place.worktree, "merge", "--quiet", "theirs")).toThrow();
+    expect(await removable(place.worktree)).toBe("A merge is under way in the worktree, so the archive keeps the folder.");
+    git(place.worktree, "merge", "--abort");
+    // A conflict a stash's pop leaves names no merge.
+    writeFileSync(join(place.worktree, "README.md"), "stashed\n");
+    git(place.worktree, "stash", "--quiet");
+    writeFileSync(join(place.worktree, "README.md"), "committed over it\n");
+    git(place.worktree, "commit", "--quiet", "-am", "over");
+    expect(() => git(place.worktree, "stash", "pop", "--quiet")).toThrow();
+    expect(await removable(place.worktree)).toBe("The worktree holds a conflict git has not resolved, so the archive keeps the folder.");
+    git(place.worktree, "checkout", "--quiet", "HEAD", "--", "README.md");
+    expect(await removable(place.worktree)).toBeNull();
+    git(place.worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", made.repo, "sub");
+    expect(await removable(place.worktree)).toBe("The worktree holds the submodule sub, and git removes no worktree that holds one, so the archive keeps the folder.");
+  });
+
+  it("plans a restore that the folder's path or a branch checked out elsewhere blocks, names the archived commit and the tip of a branch that moved, and restores on the tip with the kept files laid over it", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.stamp);
+    const archived = manifest.head.commit;
+
+    writeFileSync(place.worktree, "a file where the folder stood\n");
+    expect((await planRestore(store, manifest)).blocked).toBe(`${place.worktree} holds a file or folder now, so the worktree cannot come back there.`);
+    rmSync(place.worktree);
+    const other = join(made.base, "other");
+    git(made.repo, "worktree", "add", "--quiet", other, place.branch);
+    expect((await planRestore(store, manifest)).blocked).toBe(`The branch ${place.branch} is checked out in ${other}, so the restore cannot check it out.`);
+    writeFileSync(join(other, "moved.txt"), "moved\n");
+    git(other, "add", "moved.txt");
+    git(other, "commit", "--quiet", "-m", "moved");
+    git(made.repo, "worktree", "remove", other);
+    const tip = git(made.repo, "rev-parse", place.branch).trim();
+    const moved = await planRestore(store, manifest);
+    expect([moved.blocked, moved.moved]).toEqual([null, { from: archived, to: tip }]);
+    await restoreFromStore(store, manifest);
+    expect(git(place.worktree, "rev-parse", "HEAD").trim()).toBe(tip);
+    expect([readFileSync(join(place.worktree, "moved.txt"), "utf8"), readFileSync(join(place.worktree, "README.md"), "utf8"), existsSync(join(place.worktree, "gone.txt"))]).toEqual(["moved\n", "changed\r\nnot staged\r\n", false]);
+  });
+
+  it("makes the branch again at the archived commit where it is gone, from the store's bundle once git no longer holds the commit, and puts a worktree that had no branch back detached at its commit", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.stamp);
+    git(made.repo, "branch", "-D", place.branch);
+    git(made.repo, "reflog", "expire", "--expire=now", "--all");
+    git(made.repo, "gc", "--quiet", "--prune=now");
+    expect(() => git(made.repo, "cat-file", "-e", `${manifest.head.commit}^{commit}`)).toThrow();
+    expect((await planRestore(store, manifest)).moved).toEqual({ from: manifest.head.commit, to: null });
+    await restoreFromStore(store, manifest);
+    expect([git(place.worktree, "branch", "--show-current").trim(), git(made.repo, "rev-parse", place.branch).trim()]).toEqual([place.branch, manifest.head.commit]);
+
+    // A worktree with no branch, whose own commit only its HEAD holds.
+    const detached = await createWorktree({ folder: made.repo, title: "Detached", root: made.root });
+    writeFileSync(join(detached.worktree, "only-here.txt"), "only HEAD holds it\n");
+    git(detached.worktree, "add", "only-here.txt");
+    git(detached.worktree, "commit", "--quiet", "-m", "only here");
+    const head = git(detached.worktree, "rev-parse", "HEAD").trim();
+    const second = join(made.archives, "8");
+    const readDetached = await readArchive(made.repo, detached.worktree, { store: second, sizes: false });
+    const kept = await keepInStore(second, readDetached, [], { id: 8, at: 1, repo: made.repo });
+    expect([kept.head, existsSync(join(second, "commits.bundle"))]).toEqual([{ branch: null, commit: head }, true]);
+    await removeArchived(second, kept, readDetached.stamp);
+    git(made.repo, "reflog", "expire", "--expire=now", "--all");
+    git(made.repo, "gc", "--quiet", "--prune=now");
+    await restoreFromStore(second, kept);
+    expect([git(detached.worktree, "rev-parse", "HEAD").trim(), git(detached.worktree, "branch", "--show-current").trim()]).toEqual([head, ""]);
+  });
+
+  it("finds at a start a store the daemon's end cut: removes one with no manifest and one whose removal had not begun, with the folder whole, and ends a removal that had begun, whose store restores every file", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const whole = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
+    const store = join(made.archives, "7");
+    // Cut before the manifest: the store is incomplete.
+    let read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    rmSync(join(store, "manifest.json"));
+    expect(await recoverStores(made.archives)).toEqual({ stores: [], unread: [] });
+    // Cut after the manifest, before the removal began.
+    read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    expect(await recoverStores(made.archives)).toEqual({ stores: [], unread: [] });
+    expect([existsSync(store), filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual([false, ...whole]);
+
+    // Cut once the removal began, with some files of the folder gone.
+    read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    writeFileSync(join(store, "removing"), "");
+    rmSync(join(place.worktree, "notes"), { recursive: true });
+    rmSync(join(place.worktree, "README.md"));
+    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect([existsSync(place.worktree), git(made.repo, "worktree", "list", "--porcelain").includes(place.worktree)]).toEqual([false, false]);
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree), ...gitSays(place.worktree)]).toEqual(whole);
+  });
+
+  it("keeps the store of a restore the daemon's end cut once the worktree came back, and a restore asked again ends the work", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const atArchive = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.stamp);
+    // Cut after git put the worktree back and before the files were laid in it.
+    writeFileSync(join(store, "restoring"), "");
+    git(made.repo, "worktree", "add", "--quiet", place.worktree, place.branch);
+    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect((await planRestore(store, manifest)).blocked).toBeNull();
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
+    expect(existsSync(store)).toBe(false);
+  });
+});

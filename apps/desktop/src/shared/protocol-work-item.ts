@@ -81,6 +81,49 @@ export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedC
   return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
 }
 
+/** How many files of each kind an archive that removes a work item's folder keeps in its store, and a restore puts back: the tracked files with a change that stand in the folder, the tracked files the folder no longer holds, the paths whose staged state differs from the commit, the untracked files, and the files git ignores, with each ignored folder the person chose to keep counted as one. A file of two kinds, as a changed file whose change is staged, is counted in each. */
+export interface ArchiveKept {
+  changed: number;
+  deleted: number;
+  staged: number;
+  untracked: number;
+  ignored: number;
+}
+
+/** What an archive of a work item that removes its folder would keep and leave out, as the daemon reads it (`planArchive`); nothing is changed by the read. */
+export interface ArchivePlan {
+  /** Null where the folder can be removed, and otherwise why it cannot, as a sentence the window shows as it is. */
+  removable: string | null;
+  kept: ArchiveKept;
+  /** The first 500 ignored folders the archive leaves out, each as `git ls-files --others --ignored --exclude-standard --directory` names it, with its size in kilobytes, or null where it could not be measured. */
+  leftOut: { path: string; kilobytes: number | null }[];
+  /** How many ignored folders there are; a folder past the first 500 is kept. */
+  leftOutCount: number;
+  /** What removing the folder frees, in kilobytes: the folder's size less the files the store keeps, or null where it could not be measured. */
+  freesKilobytes: number | null;
+  /** Whether the work item's chain is running, which the archive ends. */
+  chain: boolean;
+  /** A text that differs wherever what the plan read differs, the sizes apart. An archive that removes the folder carries the stamp of the plan the person read. */
+  stamp: string;
+}
+
+/** What a restore of a work item whose folder an archive removed would put back, as the daemon reads it (`planRestore`); nothing is changed by the read. */
+export interface RestorePlan {
+  /** The folder the worktree comes back to, the one it had. */
+  folder: string;
+  /** Why the restore cannot run, as a sentence the window shows as it is, or null where it can. */
+  blocked: string | null;
+  /** The archived commit and the branch's tip now, `to` null where the branch is gone; null where the branch stands at the archived commit or the work item has no branch. */
+  moved: { from: string; to: string | null } | null;
+  kept: ArchiveKept;
+  /** The command the main checkout's `.worktreesetup` holds now, or null where it holds none. */
+  setupCommand: string | null;
+  /** Whether the main checkout holds a `.worktreeinclude` now. */
+  includes: boolean;
+  /** A text that differs wherever anything above differs. A restore carries the stamp of the plan the person read. */
+  stamp: string;
+}
+
 /**
  * What the daemon did to set up a work item's worktree, as the repository's
  * two files named it when the setup began: `.worktreeinclude`, the ignored
@@ -158,6 +201,8 @@ export interface WorkItem {
   groupId: number | null;
   /** When it was archived, or null while it is not. */
   archivedAt: number | null;
+  /** When an archive removed its folder and kept its work in the daemon's run folder, or null where no archive removed it. The daemon reads it from the stores in its run folder, whatever `repositories.json` says, so a work item whose store stands is an archived one. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  folderRemoved?: number | null;
   /** The decisions made for it in place of asking the person, as the daemon read them in the work item's record, in the order of the file. A daemon of an earlier build sends no such field, and a client reads its absence as no decision. */
   decisions: Decision[];
   /** The questions of its batch and the questions it is or was parked with, as the daemon read them in the work item's record, in the order of the file. It is parked while one of them has no answer. A daemon of an earlier build sends no such field, and a client reads its absence as no question. */

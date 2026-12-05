@@ -9,6 +9,7 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
+import type { ArchiveSubject } from "./daemon-archive";
 import type { ClientsSubject } from "./daemon-clients";
 import type { CreationSubject } from "./daemon-creation";
 import type { GateSubject } from "./daemon-gate";
@@ -47,6 +48,7 @@ export interface Subjects {
   adoptions: AdoptionsSubject;
   sharedGitHub: SharedGitHubSubject;
   workItems: WorkItemsSubject;
+  archive: ArchiveSubject;
   creation: CreationSubject;
   gate: GateSubject;
   reads: ReadsSubject;
@@ -55,7 +57,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, creation, gate, reads, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -109,8 +111,10 @@ export function handlerTable({ machine, accounts, panes, roleSessions, word, rou
     setWorkItem: (socket, message) => workItems.setWorkItem(socket, message),
     planRename: (socket, message) => workItems.planRename(socket, message),
     renameWorkItem: (socket, message) => workItems.renameWorkItem(socket, message),
-    archiveWorkItem: (socket, message) => workItems.archiveWorkItem(socket, message),
-    restoreWorkItem: (socket, message) => workItems.restoreWorkItem(socket, message),
+    planArchive: (socket, message) => archive.planArchive(socket, message),
+    archiveWorkItem: (socket, message) => archive.archiveWorkItem(socket, message),
+    planRestore: (socket, message) => archive.planRestore(socket, message),
+    restoreWorkItem: (socket, message) => archive.restoreWorkItem(socket, message),
     readLoss: (socket, message) => workItems.readLoss(socket, message),
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),

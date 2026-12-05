@@ -1,0 +1,223 @@
+// layer: pty
+// The archive and the restore of a work item as the daemon runs them
+// (`src/daemon/daemon-archive.ts`): an archive that removes the folder and
+// keeps the work in the run folder, the restore that puts the folder back
+// and runs the setup again, the refusals that keep either from losing work,
+// the path a removed folder keeps, and the stores a daemon finds at its
+// start. Every daemon runs on the fake adapter, on a temporary repository
+// it is sent over its WebSocket, and no case starts an agent. The archive
+// that keeps the folder stands in `daemon-work-items-archive.test.ts`.
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { readSetup } from "../src/daemon/worktree-setup";
+import { git } from "./repositories";
+import { NONE_RUNNING, client, daemon, withDirectory } from "./daemon-run";
+import { repository, withWorkItem } from "./daemon-work-items-cases";
+
+/** The app's setup command, with `/bin/sh` in place of the person's login shell. */
+const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
+
+/** A temporary repository that ignores `.env` and `node_modules/`, whose `.worktreesetup` appends a line to `setup-runs.txt`. */
+function repositoryWithSetup() {
+  const made = repository();
+  writeFileSync(join(made.repo, ".gitignore"), ".env\nnode_modules/\n");
+  writeFileSync(join(made.repo, "gone.txt"), "deleted at the archive\n");
+  git(made.repo, "add", "--all");
+  git(made.repo, "commit", "--quiet", "-m", "ignore");
+  writeFileSync(join(made.repo, ".worktreesetup"), "echo ran >> setup-runs.txt");
+  return made;
+}
+
+/** Gives the worktree one commit, one changed file, one staged change, one untracked executable and link, `.env` and an ignored folder. */
+function withWork(worktree: string): void {
+  const at = (path: string) => join(worktree, path);
+  writeFileSync(at("committed.txt"), "committed\n");
+  git(worktree, "add", "committed.txt");
+  git(worktree, "commit", "--quiet", "-m", "work");
+  writeFileSync(at("README.md"), "changed\r\nnot staged\r\n");
+  writeFileSync(at("staged.txt"), "staged\n");
+  git(worktree, "add", "staged.txt");
+  unlinkSync(at("gone.txt"));
+  writeFileSync(at("untracked.sh"), "#!/bin/sh\n", { mode: 0o755 });
+  symlinkSync("README.md", at("link"));
+  writeFileSync(at(".env"), "KEY=work\n");
+  mkdirSync(at("node_modules/dep"), { recursive: true });
+  writeFileSync(at("node_modules/dep/index.js"), "dependency\n");
+}
+
+/** Each path of a folder but its `.git` and those `skip` names, with its mode and bytes or its link's target. */
+function filesOf(folder: string, skip: readonly string[]): Record<string, string> {
+  const found: Record<string, string> = {};
+  const walk = (relative: string): void => {
+    for (const name of readdirSync(join(folder, relative))) {
+      const path = relative === "" ? name : `${relative}/${name}`;
+      if (path === ".git" || skip.includes(path)) continue;
+      const stats = lstatSync(join(folder, path));
+      if (stats.isSymbolicLink()) found[path] = `link ${readlinkSync(join(folder, path))}`;
+      else if (stats.isDirectory()) walk(path);
+      else found[path] = `${(stats.mode & 0o777).toString(8)} ${createHash("sha1").update(readFileSync(join(folder, path))).digest("hex")}`;
+    }
+  };
+  walk("");
+  return found;
+}
+
+/** What git says of a worktree: its status, its staged diff and its head. */
+const gitSays = (worktree: string) => [git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all"), git(worktree, "diff", "--cached"), git(worktree, "rev-parse", "HEAD")];
+
+type Client = Awaited<ReturnType<typeof client>>;
+let asked = 500;
+/** Asks the daemon for the plan of an archive that removes the work item's folder. */
+async function archivePlanOf(c: Client, id: number) {
+  const requestId = asked++;
+  c.send({ type: "planArchive", requestId, id });
+  return c.message("archivePlan", (m) => m.requestId === requestId);
+}
+/** Asks the daemon for the plan of a restore of the work item. */
+async function restorePlanOf(c: Client, id: number) {
+  const requestId = asked++;
+  c.send({ type: "planRestore", requestId, id });
+  return c.message("restorePlan", (m) => m.requestId === requestId);
+}
+/** Sends a request and gives the daemon's answer to it: `done`, `started` or `error`. */
+async function answerTo(c: Client, message: { type: string; [key: string]: unknown }) {
+  const requestId = asked++;
+  c.send({ ...message, requestId });
+  return c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "started" || m.type === "error") && m.requestId === requestId));
+}
+
+describe("the archive that removes a work item's folder and its restore", () => {
+  it("archives over the daemon's WebSocket with the folder removed and the work kept in the run folder, and restores it with the command shown: each file with its bytes, its mode and its link, `git status` and `git diff --cached` as at the archive, and the setup run once", async () => {
+    const made = repositoryWithSetup();
+    const { c, runDir, workItem, session } = await withWorkItem(made, { now: () => 4321, setupCommandFor });
+    withWork(workItem.worktree);
+    const atArchive = [filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)];
+
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(plan).toMatchObject({ id: workItem.id, removable: null, kept: { changed: 2, deleted: 1, staged: 1, untracked: 2, ignored: 1 }, leftOut: [{ path: "node_modules/" }], leftOutCount: 1, chain: false });
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    const archived = await c.message("inbox", (m) => m.archived.some((w) => w.id === workItem.id));
+    expect(archived.archived.find((w) => w.id === workItem.id)).toMatchObject({ archivedAt: 4321, folderRemoved: 4321 });
+    expect(archived.workItems.some((w) => w.id === workItem.id)).toBe(false);
+    expect([existsSync(workItem.worktree), git(made.repo, "worktree", "list", "--porcelain").includes(workItem.worktree)]).toEqual([false, false]);
+    expect(git(made.repo, "rev-parse", String(workItem.branch)).trim()).toBe(String(atArchive[3]).trim());
+    expect(existsSync(join(runDir, "archives", String(workItem.id), "manifest.json"))).toBe(true);
+
+    const restore = await restorePlanOf(c, workItem.id);
+    expect(restore).toMatchObject({ folder: workItem.worktree, blocked: null, moved: null, kept: { changed: 2, deleted: 1, staged: 1, untracked: 2, ignored: 1 }, setupCommand: "echo ran >> setup-runs.txt", includes: false });
+    c.messages.length = 0;
+    const started = await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp, setupCommand: (await readSetup(made.repo)).command, cols: 80, rows: 24 });
+    expect(started).toMatchObject({ type: "started", session: { kind: "shell", workItemId: workItem.id } });
+    const paneId = started.type === "started" ? started.session.id : -1;
+    const ended = await c.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id && w.setup?.paneId === paneId && w.setup.state !== "running"));
+    expect(ended.workItems.find((w) => w.id === workItem.id)).toMatchObject({ archivedAt: null, folderRemoved: null, setup: { state: "succeeded", command: "echo ran >> setup-runs.txt" } });
+    expect(readFileSync(join(workItem.worktree, "setup-runs.txt"), "utf8")).toBe("ran\n");
+    // The file the setup wrote is the one entry of the status the archive did not see.
+    const [status, ...rest] = gitSays(workItem.worktree);
+    expect([filesOf(workItem.worktree, ["node_modules", "setup-runs.txt"]), String(status).split("\0").filter((entry) => entry !== "?? setup-runs.txt").join("\0"), ...rest]).toEqual(atArchive);
+    expect(existsSync(join(runDir, "archives", String(workItem.id)))).toBe(false);
+  });
+
+  it("refuses an archive that removes the folder, with nothing ended and nothing changed, where its stamp is not the plan's, where it keeps a folder the plan does not leave out, and where the folder cannot be removed; and a restore whose stamp is not the plan's, or that names none where the branch moved", async () => {
+    const made = repositoryWithSetup();
+    const { c, url, workItem, session } = await withWorkItem(made, { setupCommandFor });
+    withWork(workItem.worktree);
+    const plan = await archivePlanOf(c, workItem.id);
+    const running = { panes: [session.id], headless: [] };
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: "another", keep: [] } })).toMatchObject({ type: "error", message: "What the archive keeps has changed since you read it. Read it again." });
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: plan.stamp, keep: ["src/"] } })).toMatchObject({ type: "error", message: "src/ is no ignored folder the archive leaves out." });
+    git(made.repo, "worktree", "lock", workItem.worktree);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "error", message: `The worktree ${workItem.worktree} is locked, so git does not remove it.` });
+    expect((await archivePlanOf(c, workItem.id)).removable).toBe(`The worktree ${workItem.worktree} is locked, so git does not remove it.`);
+    git(made.repo, "worktree", "unlock", workItem.worktree);
+    const ready = await (await client(url)).message("ready");
+    expect([ready.workItems.map((w) => w.id), ready.archived, ready.sessions.map((s) => [s.id, s.alive]), existsSync(workItem.worktree)]).toEqual([[workItem.id], [], [[session.id, true]], true]);
+
+    const again = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, removeFolder: { stamp: again.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    const restore = await restorePlanOf(c, workItem.id);
+    git(made.repo, "branch", "--force", String(workItem.branch), "main");
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp })).toMatchObject({ type: "error", message: "What the restore puts back has changed since you read it. Read it again." });
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id })).toMatchObject({ type: "error", message: "What the restore puts back has changed since you read it. Read it again." });
+    mkdirSync(workItem.worktree);
+    expect((await restorePlanOf(c, workItem.id)).blocked).toBe(`${workItem.worktree} holds a file or folder now, so the worktree cannot come back there.`);
+    const still = await (await client(url)).message("ready");
+    expect(still.archived.map((w) => [w.id, w.folderRemoved !== null])).toEqual([[workItem.id, true]]);
+  });
+
+  it("names a running chain in the plan, refuses an archive that does not say the person was told of it with nothing ended, and archives with it", async () => {
+    const made = repositoryWithSetup();
+    const { daemon: d, c, url, workItem } = await withWorkItem(made, { roleAdapter: fakeAdapter({ delayMs: 60_000 }) });
+    withDirectory(workItem);
+    // A chain starts only on a branch whose records name a broad gate command.
+    writeFileSync(join(workItem.worktree, "agentory", "config.json"), '{ "Broad gate": "true" }\n');
+    git(workItem.worktree, "add", "--all");
+    git(workItem.worktree, "commit", "--quiet", "-m", "chore: add the records and declare the routing");
+    await d.startChain(workItem.id, true);
+    const headless = await c.until(() => c.messages.flatMap((m) => (m.type === "headless" && m.headless.workItemId === workItem.id && (m.headless.state === "working" || m.headless.state === "queued") ? [m.headless] : [])).at(0));
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(plan.chain).toBe(true);
+    const ready = await (await client(url)).message("ready");
+    const running = { panes: ready.sessions.filter((s) => s.alive && s.workItemId === workItem.id).map((s) => s.id), headless: [headless.id] };
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running })).toMatchObject({ type: "error", message: "The work item's chain is running, and the archive ends it. Read what the archive ends again." });
+    const after = await (await client(url)).message("ready");
+    expect([after.archived, after.headless.find((h) => h.id === headless.id)?.state]).toEqual([[], headless.state]);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running, chain: true })).toMatchObject({ type: "done" });
+    await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed");
+  });
+
+  it("never gives a new work item the path of a folder an archive removed, which the restore puts the worktree back at", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem, session } = await withWorkItem(made);
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    expect(existsSync(workItem.worktree)).toBe(false);
+    c.send({ type: "createWorkItem", requestId: 700, repo: made.repo, title: workItem.title, kind: "shell", cols: 80, rows: 24 });
+    const created = (await c.message("workItemCreated", (m) => m.requestId === 700)).workItem;
+    expect(created.worktree).toBe(`${workItem.worktree}-2`);
+  });
+
+  it("restores once at two restores sent at once: one answer starts the setup, the other is done, and the setup runs once", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem, session } = await withWorkItem(made, { setupCommandFor });
+    withWork(workItem.worktree);
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    const restore = await restorePlanOf(c, workItem.id);
+    const asked = { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp, setupCommand: restore.setupCommand, cols: 80, rows: 24 };
+    const answers = await Promise.all([answerTo(c, asked), answerTo(c, asked)]);
+    expect(answers.map((answer) => answer.type)).toEqual(["started", "done"]);
+    const paneId = answers[0]?.type === "started" ? answers[0].session.id : -1;
+    const ended = await c.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id && w.setup?.paneId === paneId && w.setup.state !== "running"));
+    expect(ended.workItems.find((w) => w.id === workItem.id)?.setup).toMatchObject({ state: "succeeded" });
+    expect(readFileSync(join(workItem.worktree, "setup-runs.txt"), "utf8")).toBe("ran\n");
+  });
+
+  it("lists, after its start, a work item whose store stands as archived with its folder removed, whatever an earlier build wrote, and restores it at a request with no stamp and no command, as a window of an earlier build sends, running no command and recording why", async () => {
+    const made = repositoryWithSetup();
+    const { daemon: d, c, runDir, workItem, session } = await withWorkItem(made, { now: () => 55 });
+    withWork(workItem.worktree);
+    const atArchive = [filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)];
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    await d.close();
+    // A daemon of an earlier build restored it: it cleared the archive and dropped what it did not know.
+    const file = join(runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { archivedAt: number | null }[] }[] };
+    for (const item of stored.repositories[0]!.workItems) item.archivedAt = null;
+    writeFileSync(file, JSON.stringify(stored));
+    const later = await daemon({ runDir, worktreesRoot: made.root, setupCommandFor, now: () => 66 });
+    const lc = await client(later.url);
+    await lc.message("ready");
+    // The stores are read in the daemon's first queued step, which may end before or after its answer to the hello.
+    const listed = await lc.until(() => lc.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.archived : [])).find((w) => w.id === workItem.id && w.folderRemoved !== null));
+    expect(listed).toMatchObject({ archivedAt: 55, folderRemoved: 55 });
+    expect(await answerTo(lc, { type: "restoreWorkItem", id: workItem.id })).toMatchObject({ type: "done" });
+    const restored = await lc.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id));
+    expect(restored.workItems.find((w) => w.id === workItem.id)).toMatchObject({ folderRemoved: null, setup: { state: "failed", command: "echo ran >> setup-runs.txt", failure: ".worktreesetup changed after the setup was shown, so no command ran." } });
+    expect([filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)]).toEqual(atArchive);
+  });
+});

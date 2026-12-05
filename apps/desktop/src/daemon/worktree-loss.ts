@@ -1,7 +1,9 @@
 // What deleting a work item would remove, read in its repository and in its
 // worktree (`readLoss`), and the removal of its worktree and of its branch,
 // each through the one git command that removes it. The worktrees git lists
-// (`listedWorktrees`) are read here and by the making of a worktree.
+// (`listedWorktrees`) are read here and by the making of a worktree, and the
+// linked worktree at a folder (`linkedAt`) here and by an archive's store
+// (`worktree-archive.ts`).
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -34,7 +36,7 @@ export function listedWorktrees(listed: string): ListedWorktree[] {
 }
 
 /** A folder's path with every link in it followed, so two spellings of one folder compare equal. A folder that is gone is spelt by its parent's path, and one whose parent is gone too as it was given. */
-function placeOf(folder: string): string {
+export function placeOf(folder: string): string {
   try {
     return realpathSync(folder);
   } catch {
@@ -47,7 +49,7 @@ function placeOf(folder: string): string {
 }
 
 /** The linked worktree git lists at a folder, or undefined where it lists none there. The main checkout is none, whatever folder is asked for. */
-function linkedAt(listed: string, folder: string): ListedWorktree | undefined {
+export function linkedAt(listed: string, folder: string): ListedWorktree | undefined {
   const place = placeOf(folder);
   return listedWorktrees(listed)
     .slice(1)

@@ -535,6 +535,9 @@ const HANDLERS: Handlers = {
   workItemLoss(message) {
     if (!takeDeleteLoss(message.requestId, { loss: message.loss })) takeRemoveLoss(message.requestId, { loss: message.loss });
   },
+  // The window of this build asks for no plan of an archive or of a restore, so an answer to one is no request of its own, and is dropped.
+  archivePlan() {},
+  restorePlan() {},
   done(message) {
     // What the request changed arrives in the `inbox` that follows.
     tell("");
