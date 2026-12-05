@@ -407,7 +407,7 @@ describe("the commit of a person's word", () => {
     await rests(c, a.id, null);
   });
 
-  it("makes no commit of a word left for a working pane where a commit made in the worktree meanwhile carried it: once the pane has stopped working, `wordOwed` is null, no `git add` runs at the turns of the pass, and the branch holds the worktree's commit alone", async () => {
+  it("makes no commit of a word left for a working pane where a commit made in the worktree meanwhile carried it: once the pane has stopped working, `wordOwed` is null, no `git add` of a path runs at the turns of the pass, and the branch holds the worktree's commit alone", async () => {
     const { d, c, made, workItems } = await withWorkItems(["Carried"], QUICK);
     const a = workItems[0]!;
     withDirectory(a);
