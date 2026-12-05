@@ -1,15 +1,17 @@
 // The dialogs that name what an act ends or loses before the person sends
 // it: a repository's removal, with its two choices to delete from disk and
 // the move of its folder to the Trash once the daemon removed it, a work
-// item's archive with the dialog that names the sessions it ends, its delete
-// with the dialog that names what would be lost, and the dialog that asks
-// before the daemon ends, for a restart or for a complete quit, at a choice
-// of the application menu. What each says is ./view/removal's.
+// item's archive with the dialog that offers to remove its folder, names
+// what that removal keeps and leaves out, and names the sessions and the
+// chain the archive ends, its delete with the dialog that names what would
+// be lost, and the dialog that asks before the daemon ends, for a restart or
+// for a complete quit, at a choice of the application menu. What each says
+// is ./view/removal's.
 import type { DaemonEnd } from "../shared/ipc";
-import type { WorkItemLoss } from "../shared/protocol-work-item";
+import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
-import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, removalChoice, removalOf, runningSessions, sessionSections, type Removal } from "./view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
 
@@ -33,6 +35,12 @@ let removal: Removal | undefined;
 // The work item the dialog before an archive is open on, and the running sessions the dialog names, which is what its request tells the daemon the person was told of.
 let archiving: number | undefined;
 let archival: ReturnType<typeof archivalOf> | undefined;
+// The read of an archive's plan that the menu's press or the dialog waits on, with its work item; the plan the dialog draws, or null while it is read; and the ignored folders whose "Keep" the person checked.
+let archivePlanAsked: { requestId: number; id: number } | undefined;
+let archivePlan: ArchivePlan | null = null;
+const archiveKept = new Set<string>();
+const archiveRemove = byId<HTMLInputElement>("archive-remove");
+const archiveKeep = byId<HTMLInputElement>("archive-keep");
 // The losses the removal's dialog read, of the repository's work items, by each one's id, while its choice to delete them is taken, and the reads the daemon has not answered, each with its work item.
 const removeLosses = new Map<number, WorkItemLoss>();
 const removeLossAsked = new Map<number, number>();
@@ -256,44 +264,160 @@ function deleteNamed(): void {
   ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }));
 }
 
-/** Draws what the dialog before an archive names, from the daemon's lists as they are now: the work item, each of its sessions that run, and apart from them each that waits for the machine. It closes the dialog where the window's list no longer holds the work item. */
-export function showArchive(): void {
-  const workItem = held.workItems.find((known) => known.id === archiving);
-  if (!workItem) {
-    if (sessionsDialog.open) sessionsDialog.close();
-    return;
-  }
-  archival = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
-  byId("sessions-head").textContent = `Archive ${workItem.title}`;
-  drawSessions("sessions-list", archival.sessions);
+/** A row of the ignored folders the archive dialog leaves out: the folder's path, its size, and its box "Keep", whose change keeps the folder or leaves it out again. */
+function leftOutRow(path: string, size: string): HTMLLIElement {
+  const item = document.createElement("li");
+  item.title = path;
+  const name = document.createElement("span");
+  name.className = "path";
+  name.textContent = path;
+  const measured = document.createElement("span");
+  measured.className = "size";
+  measured.textContent = size;
+  const label = document.createElement("label");
+  label.className = "check";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.dataset.path = path;
+  box.addEventListener("change", () => {
+    if (box.checked) archiveKept.add(path);
+    else archiveKept.delete(path);
+    showArchive();
+  });
+  label.append(box, "Keep");
+  item.append(name, measured, label);
+  return item;
 }
 
 /**
- * Archives a work item, at the press of its menu's item. Where none of its
- * sessions runs or waits for the machine, the archive is sent at once: a
- * restore undoes it. Where one does, a dialog names each first, with the
- * keyboard on the button that ends nothing.
+ * Draws the archive dialog, from the daemon's lists as they are now and from
+ * the plan the daemon answered with: the work item, what the archive does
+ * for the choice that holds, "Remove the folder" with what it keeps, the
+ * ignored folders it leaves out and what it frees, or in its place why the
+ * folder cannot be removed, "Keep the folder", and each of its sessions that
+ * run, its running chain, and apart from them each session that waits for
+ * the machine. It closes the dialog where the window's list no longer holds
+ * the work item, and says a refusal the dialog showed in the status line,
+ * as for an archive git cut after it removed part of the folder, which
+ * archives the work item and refuses at once.
+ */
+export function showArchive(): void {
+  const workItem = held.workItems.find((known) => known.id === archiving);
+  if (!workItem) {
+    if (sessionsDialog.open) {
+      if (SESSIONS.error.textContent !== "") tell(SESSIONS.error.textContent ?? "");
+      sessionsDialog.close();
+    }
+    return;
+  }
+  archival = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
+  const words = archiveDialog(archivePlan, archiveRemove.checked, archiveKept, archival.sessions);
+  // A folder that cannot be removed leaves "Keep the folder" chosen.
+  if (archivePlan !== null && !words.removable) archiveKeep.checked = true;
+  byId("sessions-head").textContent = `Archive ${workItem.title}`;
+  byId("sessions-says").textContent = words.lead;
+  byId("archive-choices").hidden = archivePlan === null;
+  byId("archive-remove-label").hidden = !words.removable;
+  byId("archive-removal").hidden = !words.removable;
+  const why = byId("archive-unremovable");
+  why.hidden = words.unremovable === null;
+  why.textContent = words.unremovable ?? "";
+  byId("archive-keeps").textContent = words.keeps;
+  // The rows are drawn anew only where a folder or a size changed, so a check of "Keep" leaves the keyboard on its box.
+  const list = byId("archive-left-out");
+  drawWhereChanged(
+    list,
+    words.leftOut.flatMap(({ path, size }) => [path, size]),
+    () => words.leftOut.map(({ path, size }) => leftOutRow(path, size)),
+  );
+  for (const box of list.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) box.checked = archiveKept.has(box.dataset.path ?? "");
+  const more = byId("archive-more");
+  more.hidden = words.more === "";
+  more.textContent = words.more;
+  const frees = byId("archive-frees");
+  frees.hidden = words.frees === "";
+  frees.textContent = words.frees;
+  drawSessions("sessions-list", words.sessions);
+  SESSIONS.button.disabled = !words.enabled || waiting(SESSIONS);
+}
+
+/** Asks the daemon for the plan of an archive of the dialog's work item that removes its folder, which the dialog then draws. Until it answers the dialog names no choice and its button is off. A work item the window's list no longer holds, as one an archive cut after it removed part of the folder archived, is read for no plan: its dialog closes on the refusal it shows (`showArchive`). */
+export function readArchivePlan(): void {
+  const id = archiving;
+  if (id === undefined || !held.workItems.some((known) => known.id === id)) {
+    showArchive();
+    return;
+  }
+  archivePlan = null;
+  const requestId = request();
+  archivePlanAsked = { requestId, id };
+  send({ type: "planArchive", requestId, id });
+  showArchive();
+}
+
+/**
+ * Archives a work item, at the press of its menu's item. The window asks the
+ * daemon for the archive's plan first, which says whether git lists the
+ * folder as a linked worktree. Where the plan's `archiveAsks` holds, the
+ * archive dialog opens on it, with "Remove the folder" chosen and the
+ * keyboard on the button that ends nothing. Otherwise the archive is sent at
+ * once, with the folder kept: a restore undoes it.
  */
 export function archive(workItemId: number): void {
   const workItem = held.workItems.find((known) => known.id === workItemId);
   if (!workItem) return;
-  const told = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
-  if (sessionSections(told.sessions).length === 0) {
-    send({ type: "archiveWorkItem", requestId: request(), id: workItemId, running: told.running });
-    return;
-  }
-  if (!opened(SESSIONS)) return;
-  archiving = workItemId;
-  showArchive();
-  byId("sessions-cancel").focus();
+  const requestId = request();
+  archivePlanAsked = { requestId, id: workItemId };
+  tell(`Reading what an archive of ${workItem.title} keeps.`);
+  send({ type: "planArchive", requestId, id: workItemId });
 }
 
-/** Sends the archive the dialog holds, with the sessions it named, those that run and those that wait for the machine, so the daemon ends the sessions the person read and no other. */
+/** Takes the daemon's answer to a read of an archive's plan: the dialog open on its work item draws it, and the menu's press opens the dialog on it or archives at once (`archive`). It answers whether the read was one of these. */
+export function takeArchivePlan(requestId: number, plan: ArchivePlan): boolean {
+  if (archivePlanAsked?.requestId !== requestId) return false;
+  const { id } = archivePlanAsked;
+  archivePlanAsked = undefined;
+  if (sessionsDialog.open) {
+    if (archiving === id) {
+      archivePlan = plan;
+      showArchive();
+    }
+    return true;
+  }
+  tell("");
+  const workItem = held.workItems.find((known) => known.id === id);
+  if (!workItem) return true;
+  const told = archivalOf(workItem, held.sessions, held.headless, held.paneKinds);
+  if (!archiveAsks(plan, told.sessions)) {
+    send({ type: "archiveWorkItem", requestId: request(), id, ...archiveRequest(plan, false, archiveKept, told.running) });
+    return true;
+  }
+  if (!opened(SESSIONS)) return true;
+  archiving = id;
+  archivePlan = plan;
+  archiveKept.clear();
+  archiveRemove.checked = true;
+  showArchive();
+  byId("sessions-cancel").focus();
+  return true;
+}
+
+/** Takes the daemon's refusal of a read of an archive's plan: the dialog open on it shows it, and a press of the menu's item has it said in the status line. It answers whether the read was one of these. */
+export function takeArchivePlanRefused(requestId: number, refusal: string): boolean {
+  if (archivePlanAsked?.requestId !== requestId) return false;
+  archivePlanAsked = undefined;
+  if (sessionsDialog.open) SESSIONS.error.textContent = refusal;
+  else tell(refusal);
+  return true;
+}
+
+/** Sends the archive the dialog holds: the sessions it named, those that run and those that wait for the machine, so the daemon ends the sessions the person read and no other; the removal of the folder, with the stamp of the plan the person read and the ignored folders they chose to keep, where "Remove the folder" is chosen; and that the person was told of the running chain, where the dialog named one. */
 function archiveNamed(): void {
   const told = archival;
   const id = archiving;
-  if (told === undefined || id === undefined) return;
-  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, running: told.running }));
+  const plan = archivePlan;
+  if (told === undefined || id === undefined || plan === null) return;
+  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }));
 }
 
 /** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
@@ -362,6 +486,8 @@ export function initRemoval(): void {
     deleteNamed();
   });
   byId("sessions-cancel").addEventListener("click", () => sessionsDialog.close());
+  archiveRemove.addEventListener("change", showArchive);
+  archiveKeep.addEventListener("change", showArchive);
   byId<HTMLFormElement>("sessions-form").addEventListener("submit", (event) => {
     event.preventDefault();
     archiveNamed();

@@ -180,6 +180,13 @@ describe("workItemMenu", () => {
       { label: "Delete", action: { do: "delete", id: 1 }, divides: true },
     ]);
   });
+
+  it("says that an archive keeps the folder or removes it with its work kept, and that a restore of a work item whose folder an archive removed puts the folder back and runs the setup again", () => {
+    const described = (workItem: WorkItem, label: string): string | undefined => workItemMenu(workItem, [], []).find((entry) => entry.label === label)?.description;
+    expect(described(LOGIN, "Archive")).toBe("Take the work item off the lists and end its sessions. Its dialog can remove its folder to free the disk, with its work kept for a restore, or keep the folder. Its branch stays on disk.");
+    expect(described({ ...LOGIN, archivedAt: 50 }, "Restore")).toBe("Put the work item back among the repository's work items, with the panes it had.");
+    expect(described({ ...LOGIN, archivedAt: 50, folderRemoved: 50 }, "Restore")).toBe("Put the work item's folder back as it was, run its setup again, and put the work item back among the repository's work items, after a dialog names what comes back.");
+  });
 });
 
 describe("repositoryMenu", () => {
