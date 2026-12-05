@@ -4,13 +4,16 @@
 // pane, the other panes or the panes to its right and ask once before a
 // close of several where one is working, rename the pane, also where the
 // close event of the rename dialog's last opening came after its next name
-// was sent, and colour its tab.
+// was sent, and colour its tab. Last, the pane bar's list of the
+// repository's conversations, from which a bring-in is sent.
 // One start of the app serves every case (./terminal-pane.ts, `startApp`),
 // so the cases run in the order they stand in.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
 import { alive, untilGone } from "./built-app";
-import { app, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
+import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
   startApp();
@@ -257,5 +260,39 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
+  });
+
+  it("lists the conversations the config folder keeps for the repository from the icon's button of the pane bar, filters them by the words typed, sends the bring-in of the one picked, and says in the dialog why the daemon refused it, here that no `claude` stands to read its live listing (#61, S14, S8)", async () => {
+    const conversation = "9b2d4e61-0c3a-4f5b-8e7d-1a2b3c4d5e6f";
+    // The stand-in shell names the daemon no config folder of System default's, so the case adds an account whose folder it names, as a second client of the daemon, and that folder keeps the conversation.
+    const handed = join(repository.base, "handed-config");
+    const folder = join(handed, "projects", "-pane-tabs");
+    mkdirSync(folder, { recursive: true });
+    expect(await asSecondClient({ type: "addAccount", requestId: 1, folder: handed }, "accounts")).toEqual(expect.objectContaining({ type: "accounts" }));
+    writeFileSync(join(folder, `${conversation}.jsonl`), `${JSON.stringify({ type: "user", isSidechain: false, cwd: repository.repo, gitBranch: "main", sessionId: conversation, message: { role: "user", content: "Name the files of this folder" } })}\n`);
+    const ROWS = `[...document.querySelectorAll("#conversations-list li")].map((row) => [row.querySelector(".title").textContent, [...row.querySelectorAll(".facts span")].map((fact) => fact.textContent).slice(0, 2).join(", ")])`;
+    const type = (words: string): Promise<unknown> => app.evaluate(`(() => { const field = document.getElementById("conversations-words"); field.value = ${JSON.stringify(words)}; field.dispatchEvent(new Event("input")); })()`);
+    expect(await app.evaluate<(string | null)[]>(`["aria-label", "title"].map((name) => document.querySelector("#pane-buttons button[data-list]")?.getAttribute(name) ?? null)`)).toEqual(["Conversations…", "Bring a conversation Claude Code keeps for this repository into this work item"]);
+    await app.click("#pane-buttons button[data-list]");
+    await app.until(`document.getElementById("conversations-dialog").open && document.querySelectorAll("#conversations-list li").length === 1`, "the dialog of the conversations with its row");
+    expect(await app.evaluate<string[][]>(ROWS)).toEqual([["Name the files of this folder", "Main checkout, main"]]);
+    expect(await app.evaluate<boolean>(`document.getElementById("conversations-submit").disabled`)).toBe(true);
+    // The main button's words are in sentence case, as every button of the window (docs/design.md, "The voice of the window's words").
+    expect(await app.evaluate<string>(`document.getElementById("conversations-submit").textContent`)).toBe("Bring in");
+    await type("nothing like this");
+    await app.until(`document.querySelectorAll("#conversations-list li").length === 0 && document.getElementById("conversations-empty").textContent === "No conversation holds these words."`, "no row for words no row holds");
+    await type("FILES main");
+    await app.until(`document.querySelectorAll("#conversations-list li").length === 1`, "the row back for words it holds");
+    await app.click("#conversations-list li");
+    await app.until(`document.querySelector('#conversations-list li[aria-selected="true"]') !== null && !document.getElementById("conversations-submit").disabled`, "the row picked");
+    const before = await app.evaluate<string[]>(TABS);
+    await app.click("#conversations-submit");
+    // The app's stand-in shell names the daemon no `claude`, so the daemon cannot read which conversations run, and refuses the bring-in as a resume is refused (S8). A real login's bring-in is the owner's run (`frame/questions.md` Q1).
+    await app.until(`document.getElementById("conversations-error").textContent !== ""`, "the refusal in the dialog");
+    expect(await app.evaluate<string>(`document.getElementById("conversations-error").textContent`)).toMatch(/^Owlery cannot tell whether another process runs the conversation, so it does not start a second on it: /u);
+    expect(await app.evaluate<boolean>(`document.getElementById("conversations-dialog").open && !document.getElementById("conversations-submit").disabled`)).toBe(true);
+    expect(await app.evaluate<string[]>(TABS)).toEqual(before);
+    await app.click("#conversations-cancel");
+    await app.until(`!document.getElementById("conversations-dialog").open`, "the dialog closed at Cancel");
   });
 });

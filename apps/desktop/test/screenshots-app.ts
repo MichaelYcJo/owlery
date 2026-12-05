@@ -5,7 +5,7 @@
 // calls `startApp` in the body of its group and imports what its case reads.
 import { execFileSync } from "node:child_process";
 import { createConnection, type Socket } from "node:net";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -17,6 +17,7 @@ import { takenWorkSays } from "../src/daemon/chain/standing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
+import { PANES_FILE } from "../src/daemon/pane-records";
 import { MARKER } from "../src/shared/protocol-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
@@ -45,6 +46,8 @@ export const PARKED_LINE = `#repositories button[data-work-item="1"]`;
 /** The folder of the account the run hands over, once the run's temporary folders stand. */
 let handedFolder = "";
 export const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) + 1;
+/** The conversation of the queued work item's pane record, which the run's config folder keeps. */
+export const RESUMED_CONVERSATION = "a99099b6-accd-47d0-853b-547820b31e6d";
 export const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
 export const FRAMING_ID = WORK_ITEMS.findIndex(({ title }) => title === FRAMING) + 1;
 export const BUILDING_ID = WORK_ITEMS.findIndex(({ title }) => title === BUILDING) + 1;
@@ -151,6 +154,7 @@ export function startApp(): void {
     // The Claude Code config folder the app's daemon and its panes are given, which is the run's own. Nothing of it is run.
     const config = join(made.base, "claude-config");
     mkdirSync(config, { recursive: true });
+    mkdirSync(join(config, "projects", "-scene"), { recursive: true });
     handedFolder = join(made.base, "claude-work");
     mkdirSync(handedFolder, { recursive: true });
     // The work items the run stores before the app starts (`STORED`), each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The one whose branch took another work item's commit holds its routing and the merge of that commit; it has no chain. The one whose workflow runs the skeleton `inspection-alone` holds that workflow's file and a routing that names it and holds the whole Owl Chain's rows, and its chain stopped on that routing before any stage ran. The request's two hold their records below, and no chain.
@@ -179,6 +183,18 @@ export function startApp(): void {
     const shownAt = await branchedWorktree({ folder: made.repo, title: SHOWN, root: made.root });
     const copy = await copyIncluded(made.repo, shownAt.worktree);
     if (copy.failure !== null || copy.failed.length > 0) throw new Error(`the setup of ${SHOWN} did not copy every ignored path: ${JSON.stringify(copy)}`);
+    // The conversations the config folder keeps, as Claude Code writes a transcript's lines, which the dialog of the repository's conversations lists (#61): the one of the queued work item's pane record, so the pane offers its resume, one in the shown work item's worktree, one in the main checkout, one in a folder and on a branch since gone, and one with no line that names its folder, which the dialog counts as not read.
+    const kept = (conversation: string, minutesAgo: number, folder: string | null, branch: string, prompt: string, title: string | null): void => {
+      const path = join(config, "projects", "-scene", `${conversation}.jsonl`);
+      const lines = folder === null ? [{ type: "summary", sessionId: conversation }] : [{ type: "user", isSidechain: false, cwd: folder, gitBranch: branch, sessionId: conversation, message: { role: "user", content: prompt } }, ...(title === null ? [] : [{ type: "ai-title", aiTitle: title, sessionId: conversation }])];
+      writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+      utimesSync(path, (stored - minutesAgo * 60_000) / 1000, (stored - minutesAgo * 60_000) / 1000);
+    };
+    kept(RESUMED_CONVERSATION, 40, queued.stored.worktree, queued.stored.branch, "Which keys does the settings file hold?", "Read the settings file's keys");
+    kept("5e0c2f4a-1b7d-4c39-9e21-6f8a3d4b2c10", 15, shownAt.worktree, shownAt.branch, "Why does the upload test fail on a slow disk?", "Fix the flaky upload test");
+    kept("8d3b1e72-4a5c-4f08-b6e9-2c7d1a0f9e34", 3 * 60, made.repo, "main", "Draft the notes of the next release", null);
+    kept("c41f9a06-7e2d-4b5a-8c13-9d0e6f2a7b58", 26 * 60, join(made.repo, "old-tools"), "spike-old-tools", "Try the old build tools again", "Try the old build tools again");
+    kept("f7a2c5d1-3e8b-4d69-a0f4-1b6c9e2d8a73", 5, null, "", "", null);
     const shownSetup: WorktreeSetup = { copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: [], command: SETUP_FILES[".worktreesetup"], paneId: null, state: "succeeded", exitCode: SETUP_ENDS_WITH, failure: null, startedAt: stored - 110 * 60_000, endedAt: stored - 109 * 60_000 };
     const failedGate: ChainStage = { ...ran("gate", 1, 1), state: "failed", failure: GATE_FAILURE, gate: { command: GATE, exitCode: 1, output: true } };
     const shownChain: Chain = { state: "stopped", says: stoppedSays("gate", 1, GATE_FAILURE), since: failedGate.endedAt ?? stored, stages: [ran("round", 1, 0), failedGate] };
@@ -281,6 +297,8 @@ export function startApp(): void {
             { status: "ok", used: 0.42, resetsAt: stored + 3 * 60 * 60_000, window: "five_hour", at: stored - 20 * 60_000 },
             { status: "ok", used: 0.18, resetsAt: stored + 4 * 24 * 60 * 60_000, window: "seven_day", at: stored - 20 * 60_000 },
           ];
+          // The record of a Claude Code pane of the queued work item that an earlier daemon ran, whose agent was working when its process ended: the daemon lists it again as an ended pane that offers its resume and says the turn was cut (#61).
+          writeFileSync(join(runDir, PANES_FILE), JSON.stringify({ records: [{ id: 1, workItemId: QUEUED_ID, kind: "claude", conversation: RESUMED_CONVERSATION, accountId: SYSTEM_DEFAULT_ID, name: null, colour: null, working: true, endedAt: null }], nextId: 2 }), { mode: 0o600 });
           writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: HANDED_ID + 1, defaultId: SYSTEM_DEFAULT_ID, accounts: [{ id: HANDED_ID, name: HANDED, adapter: "claude", folder: handedFolder, made: false, signedIn: true, loginEndsAt: stored + 26 * 24 * 60 * 60_000, limits }], systemLimits: [] }), { mode: 0o600 });
           // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
           const run = { askedAt: 0, startedAt: 0, exitCode: 0, load: 2.4, beside: false, alone: false };
@@ -308,10 +326,10 @@ export function startApp(): void {
       // The request's work items keep no pane, as a creation of several issues opens none.
       if (HANDED_OVER.some(({ issue }) => issue.title === title)) continue;
       if (STORED.includes(title)) {
-        // A stored work item has no pane: a second client of the daemon starts one of its kind, and its events follow.
+        // A stored work item has no pane that runs, and the queued one only the ended Claude Code pane its record lists: a second client of the daemon starts one of its kind, which the run waits for as a pane that runs, and its events follow.
         const id = STORED.indexOf(title) + 1;
         await listed({ type: "start", kind, cols: 80, rows: 24, requestId: id, workItemId: id });
-        for (const deadline = Date.now() + 15_000; !(await listed()).sessions.some((session) => session.workItemId === id); await new Promise((resolve) => setTimeout(resolve, 100))) {
+        for (const deadline = Date.now() + 15_000; !(await listed()).sessions.some((session) => session.workItemId === id && session.kind === kind && session.alive); await new Promise((resolve) => setTimeout(resolve, 100))) {
           if (Date.now() >= deadline) throw new Error(`the daemon started no pane of ${title}`);
         }
         for (const event of events) feed(createdPane(await listed(), title).id, event);
