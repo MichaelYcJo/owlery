@@ -341,7 +341,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && document.querySelectorAll('#changes .diff-file .file-head button[data-index-act="stage"]').length === 2 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]') && document.querySelector("#changes .commit-bar [data-way-back]:not([hidden])")?.textContent === ${JSON.stringify(`A commit after the cleared commit ${lapsedClearedAt.slice(0, 7)} lapsed the inspection.`)}`, "the changes not staged, each file with its staging controls, and the commit bar with the place of the way back", 30_000);
   },
   staged: async () => {
-    // The same tab once the changed file's one hunk was staged by its control, on the staged changes, with a message typed in the commit bar. The worktree and the index are then put back as the scene made them, and the field emptied.
+    // The same tab once the changed file's one hunk was staged by its control, on the staged changes, picked with the chooser holding the keyboard as a person picks them, with a message typed in the commit bar. The worktree and the index are then put back as the scene made them, and the field emptied.
     const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
     if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
     if (!(await app.evaluate<boolean>(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && !!document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"]')`))) await show.staging();
@@ -350,7 +350,7 @@ export const show: Record<View, () => Promise<void>> = {
       if (Date.now() >= deadline) throw new Error(`the hunk of ${AFTER_THE_INSPECTION} was never staged`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.focus(); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged", 30_000);
   },
   reviewed: async () => {
