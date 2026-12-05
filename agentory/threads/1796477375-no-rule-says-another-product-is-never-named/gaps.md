@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop app's whole suite, the repository-wide lint and the typecheck at this work item's head. Phase 1 ran the test files that read its changed paths (`trail/phases/phase-1.md`), and contract rule 2 gives the rest to the broad gate | the orchestrator, at the broad gate (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*) |
+| closed the desktop app's whole suite, the repository-wide lint and the typecheck: `caffeinate -s -i agentic gate --base release/v0.5.0 --record <item>` passed at `6ed355b5` against `24359b0a` (4,416 cases passed, 16 skipped; `trail/gate.md`) | executed by the orchestrator |
 | closed the screenshot run: `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_DIR=<scratch>/shots caffeinate -s -i pnpm run screenshots` in `apps/desktop` at `29958d64` exited 0 with 96 shots. The work commits no shot and changes no token, part or view of `docs/design.md`, only sentences of *What to avoid*, so no shot is opened or compared, and the merge of the base `cf2c99b8` owes no run again, as `CLAUDE.md` *Work items across sessions and machines* gives for a work item that commits no shot | executed by the orchestrator |
 | Whether the rule at `CLAUDE.md` *Framing and research* reaches the names `docs/name.md` and `docs/iadd.md` record as colliding with "owl". The names stay until the owner answers | the owner (a person), `frame/questions.md` Q1 |
 
