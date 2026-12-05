@@ -73,19 +73,15 @@ const letGoAsks = new Set<number>();
  * again, and lets each file's place go. A read again of the same source
  * keeps `keep`, the tab's scroll when it was asked, for the list it draws,
  * and the place of the staging control that holds the keyboard, which a
- * control pressed by the keyboard keeps while its act is on its way. Where
- * the keyboard was lost to a drawing of the tab while the list was read, a
- * read again keeps the place the last one kept.
+ * control pressed by the keyboard keeps while its act is on its way.
  */
 function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
   let focus: NonNullable<typeof asked>["focus"] = null;
-  if (keep !== null) {
-    const holding = document.activeElement;
-    const file = holding instanceof HTMLElement && holding.dataset.indexAct !== undefined ? holding.closest<HTMLElement>("#changes .diff-file") : null;
-    if (file !== null && holding !== null) {
-      const sibling = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
-      focus = { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: sibling(file.nextElementSibling), previous: sibling(file.previousElementSibling) };
-    } else if ((holding === null || holding === document.body) && asked?.workItemId === workItem.id) focus = asked.focus;
+  const holding = document.activeElement;
+  const file = keep !== null && holding instanceof HTMLElement && holding.dataset.indexAct !== undefined ? holding.closest<HTMLElement>("#changes .diff-file") : null;
+  if (file !== null && holding !== null) {
+    const sibling = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
+    focus = { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: sibling(file.nextElementSibling), previous: sibling(file.previousElementSibling) };
   }
   dropFiles();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
@@ -226,7 +222,6 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
   const file = current.files.get(focus.path) ?? current.files.get(focus.next ?? "") ?? current.files.get(focus.previous ?? "");
   const control = file === undefined ? changes.querySelector<HTMLElement>(".commit-bar textarea") : file.element.querySelector<HTMLElement>(".file-head button[data-index-act]");
   control?.focus({ preventScroll: true });
-  if (file === undefined || file.entry.path !== focus.path || focus.place === 0) current.focus = null;
 }
 
 /** Asks the daemon for a file's lines, where its place holds no drawing and no request waits. */
