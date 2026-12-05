@@ -440,5 +440,22 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", { timeout:
       { run: 1, commit: made.gate, lapsedBy: null, wayBack: [] },
       { run: 2, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, round2, run3] },
     ]);
+
+    // A later run that cleared a commit of the base after the branch left it, which the head's line does not hold, cleared the branch nowhere: run 1 keeps its lapse.
+    const apart = clearedBranch();
+    git(apart.repo, "checkout", "--quiet", "main");
+    write(apart.repo, "base.txt", "The base's file\n");
+    const based = commitAll(apart.repo, "feat: the base's file");
+    git(apart.repo, "checkout", "--quiet", BRANCH);
+    appendRun(apart.repo, 2, based);
+    write(apart.repo, "feature.txt", "A greeting!\n");
+    const byHand = commitWith(apart.repo, "fix: greet louder", null);
+    write(apart.repo, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(HEADING(2), `${byHand} against main`));
+    const reviewed = commitWith(apart.repo, "chore: record review round 2", `IADD-Routing: ${NAME}`);
+    const cleared = appendRun(apart.repo, 3, reviewed);
+    expect((await apart.read({ state: "cleared", commit: reviewed, why: null })).earlier).toEqual([
+      { run: 1, commit: apart.gate, lapsedBy: { commit: byHand, subject: "fix: greet louder", outsideChain: true }, wayBack: [byHand, reviewed, cleared] },
+      { run: 2, commit: based, lapsedBy: null, wayBack: [] },
+    ]);
   });
 });
