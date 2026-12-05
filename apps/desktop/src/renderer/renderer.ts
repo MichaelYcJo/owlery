@@ -591,6 +591,7 @@ const HANDLERS: Handlers = {
   // The answers to a work item's line comments. No request of this window asks for them, so each is let go.
   lineComments() {},
   lineCommentsSent() {},
+  lineCommentsChanged() {},
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },

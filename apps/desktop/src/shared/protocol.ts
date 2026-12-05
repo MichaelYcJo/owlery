@@ -27,7 +27,7 @@ import type { ListedConversation } from "./protocol-conversations";
 import type { DiffFileBody, DiffFileEntry, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
 import type { ListedIssue } from "./protocol-github";
 import type { LedgerEntry } from "./protocol-ledger";
-import type { LineComment } from "./protocol-line-comments";
+import type { LineComment, SpanEnd } from "./protocol-line-comments";
 import type { HeavyRan, KeepAwake, KeepAwakeChoice, Machine, PlanDisk } from "./protocol-machine";
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
 import type { RouteChoice } from "./protocol-route";
@@ -172,8 +172,8 @@ export type ClientMessage =
   | { type: "readFileAt"; requestId: number; workItemId: number; commit: string; path: string }
   // Asks for a work item's pending line comments (`protocol-line-comments.ts#LineComment`), which the daemon keeps in its run folder. The daemon answers with a `lineComments`, and with an `error` for an id it lists no work item under. Each message of a work item's line comments, this and the four below, is taken after the one before it has been answered, from every client, so an edit sent while a send is under way lands before it or is refused after it. A daemon of an earlier build answers each of the five with an `error` whose `unknown` is true.
   | { type: "readLineComments"; requestId: number; workItemId: number }
-  // Adds a pending comment on the lines `first` to `last` of `side` of one path of a source, as `DiffLine`'s numbers count them. The daemon reads the source's file again (`readDiffFile`) and keeps the lines it draws from the span's first to its last, the other side's lines between them among them, and the source's sides; for a `commit` source it keeps the commit whole. It answers with a `lineComments`, and with an `error` for each refusal of a `readDiffFile`, for words that hold no character but white space or more than `LINE_COMMENT_CHARS` characters, for a side or a span that does not read, for a path a `location:` line cannot name, for a span whose lines the source no longer draws, and for a line of the span that holds a carriage return before its end.
-  | { type: "addLineComment"; requestId: number; workItemId: number; source: DiffSource; path: string; side: "old" | "new"; first: number; last: number; text: string }
+  // Adds a pending comment on a span of one path of a source, from the drawn line `start` names to the one `end` names, each end by its side and its number there as `DiffLine`'s numbers count them (`protocol-line-comments.ts#SpanEnd`), the old side's for a removed line. The daemon reads the source's file again (`readDiffFile`), keeps every line it draws from the start to the end, a removed line at either end among them, and the source's sides, and addresses the comment as `LineComment` states; for a `commit` source it keeps the commit whole. It answers with a `lineComments`, and with an `error` for each refusal of a `readDiffFile`, for words that hold no character but white space or more than `LINE_COMMENT_CHARS` characters, for an end that does not read or an end drawn before the start, for a path a `location:` line cannot name, for an end the source no longer draws, for ends in two hunks, and for a line of the span that holds a carriage return before its end.
+  | { type: "addLineComment"; requestId: number; workItemId: number; source: DiffSource; path: string; start: SpanEnd; end: SpanEnd; text: string }
   // Sets a pending comment's words. The daemon answers with a `lineComments`, and with an `error` for words an add refuses and a comment the work item no longer holds pending.
   | { type: "editLineComment"; requestId: number; workItemId: number; commentId: number; text: string }
   // Removes a pending comment. The daemon answers with a `lineComments`, and with an `error` for a comment the work item no longer holds pending.
@@ -241,6 +241,8 @@ export type ServerMessage =
   | { type: "lineComments"; requestId: number; workItemId: number; comments: LineComment[] }
   // Answers a `sendLineComments`: the batch's number and its commit, whole; `to` reads `chain` where the daemon ran a chain for the work item, which the send started, and `pane` where none ran, and the batch then waits for the next `owed` a session of the work item runs, with nothing typed into any pane; `started` is null, or the daemon's sentence of why the chain did not start.
   | { type: "lineCommentsSent"; requestId: number; workItemId: number; batch: number; commit: string; to: "chain" | "pane"; started: string | null }
+  // Tells every client that a work item's pending comments changed, after an add, an edit, a removal and a send the daemon took, so a client that shows them reads them again with a `readLineComments`. A client of an earlier build lets it go.
+  | { type: "lineCommentsChanged"; workItemId: number }
   // Answers a `readGateOutput`: the last characters of what the command of the work item's newest gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `planRecords` with what a setup of the repository `id` would do.

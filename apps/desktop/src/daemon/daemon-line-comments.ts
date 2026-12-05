@@ -13,7 +13,7 @@ import { basename, dirname, join, relative } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffLine } from "../shared/protocol-diff";
-import { LINE_COMMENT_CHARS } from "../shared/protocol-line-comments";
+import { LINE_COMMENT_CHARS, type SpanEnd } from "../shared/protocol-line-comments";
 import { SKELETONS } from "../shared/protocol-skeletons";
 import type { PaneStage } from "../shared/protocol-work-item";
 import { COMMENTS_FOLDER, ROUTING_TRAILER, batchNumber, commentsSubject } from "./chain/record-names";
@@ -52,6 +52,8 @@ export interface LineCommentsUses {
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after a change of a work item's count of comments. */
   broadcastInbox: () => void;
+  /** Sends every client a message. */
+  broadcast: (message: ServerMessage) => void;
   /** Why nothing can run in the work item, as an archive or a delete under way, or null. */
   whyNoRun: (workItemId: number) => string | null;
   /** Whether a live pane or a headless session of the work item is working. */
@@ -71,8 +73,11 @@ export interface LineCommentsUses {
 /** The sentence an add or an edit of words that hold no character but white space is refused with. */
 export const NO_WORDS = "A comment needs words. Write what should change before you save it.";
 
-/** The sentence an add whose side or span does not read is refused with. */
-export const NO_SPAN = 'A comment names a side, "old" or "new", and the lines of its span on that side, from a line of 1 or more to one no lower.';
+/** The sentence an add whose ends do not read, or whose end the source draws before its start, is refused with. */
+export const NO_SPAN = 'A comment names each end of its span by its side, "old" or "new", and a line of 1 or more there, and its end is drawn no earlier than its start.';
+
+/** The sentence an add whose ends stand in two hunks is refused with. */
+export const ACROSS_HUNKS = "A comment's lines stand in one hunk. Leave a comment on each hunk's lines.";
 
 /** The sentence an add whose lines the source no longer draws is refused with. */
 export const LINES_GONE = "Those lines are no longer in the diff. Read the file again, and comment on the lines it shows now.";
@@ -140,23 +145,42 @@ export function wordsOf(value: unknown): string {
 }
 
 /**
- * The lines a file's hunks draw for a span on one side: each line from the
- * one `side` numbers `first` to the one it numbers `last`, in the hunks'
- * order, the other side's lines between them among it, or null where a
- * number of the span is not drawn on that side, as where the source no
- * longer changes the line or the span runs across lines no hunk holds, and
- * where the file holds no hunks.
+ * The lines a file's hunks draw for a span: each line from the one `start`
+ * names to the one `end` names, each by its side and its number there, in
+ * the hunk's order, the other side's lines between them among it, so a
+ * removed line at either end is held. It is "gone" where an end is not drawn,
+ * as where the source no longer changes the line, and where the file holds
+ * no hunks; "across" where the ends stand in two hunks; and "reversed" where
+ * the end is drawn before the start.
  */
-export function spanLines(body: DiffFileBody, side: "old" | "new", first: number, last: number): DiffLine[] | null {
-  if (body.kind !== "text") return null;
-  const lines = body.hunks.flatMap((hunk) => hunk.lines);
-  const start = lines.findIndex((line) => line[side] === first);
-  const end = lines.findIndex((line) => line[side] === last);
-  if (start === -1 || end < start) return null;
-  const span = lines.slice(start, end + 1);
-  const numbered = span.flatMap((line) => (line[side] === null ? [] : [line[side]]));
-  // A side's numbers rise through a file's hunks, so a span that opens at `first`, closes at `last` and holds as many numbers as it spans holds each of them.
-  return numbered.length === last - first + 1 ? span : null;
+export function spanLines(body: DiffFileBody, start: SpanEnd, end: SpanEnd): DiffLine[] | "gone" | "across" | "reversed" {
+  if (body.kind !== "text") return "gone";
+  const at = (named: SpanEnd) => {
+    for (const hunk of body.hunks) {
+      const index = hunk.lines.findIndex((line) => line[named.side] === named.line);
+      if (index !== -1) return { hunk, index };
+    }
+    return null;
+  };
+  const from = at(start);
+  const to = at(end);
+  if (from === null || to === null) return "gone";
+  if (from.hunk !== to.hunk) return "across";
+  return to.index < from.index ? "reversed" : from.hunk.lines.slice(from.index, to.index + 1);
+}
+
+/** The side a span's lines are addressed on, and its first and last number there: the new side where a line has a new number, and the old side otherwise (`protocol-line-comments.ts#LineComment`). */
+export function spanAddress(lines: readonly DiffLine[]): { side: "old" | "new"; first: number; last: number } {
+  const side = lines.some((line) => line.new !== null) ? "new" : "old";
+  const numbers = lines.flatMap((line) => (line[side] === null ? [] : [line[side]]));
+  return { side, first: numbers[0]!, last: numbers[numbers.length - 1]! };
+}
+
+/** An end of a span as a request names it, or null where it does not read. */
+function endOf(value: unknown): SpanEnd | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { side, line } = value as Record<string, unknown>;
+  return (side === "old" || side === "new") && counted(line) ? { side, line } : null;
 }
 
 /** Whether a value is a whole number of 1 or more. */
@@ -200,6 +224,12 @@ export class LineCommentsSubject {
     });
   }
 
+  /** Tells every client that the work item's comments changed, after the lists where their count changed too, so a client that reads them again reads the change. */
+  private changed(workItemId: number, counted: boolean): void {
+    if (counted) this.uses.broadcastInbox();
+    this.uses.broadcast({ type: "lineCommentsChanged", workItemId });
+  }
+
   /** The work item's pending comments, as a `lineComments` answers the request. */
   private listed(requestId: number, held: Held): ServerMessage {
     return { type: "lineComments", requestId, workItemId: held.item.id, comments: this.uses.comments.list(held.item.id) };
@@ -220,17 +250,20 @@ export class LineCommentsSubject {
   addLineComment(socket: WebSocket, message: Extract<ClientMessage, { type: "addLineComment" }>): void {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
       const text = wordsOf(message.text);
-      const side = message.side as unknown;
-      if ((side !== "old" && side !== "new") || !counted(message.first) || !counted(message.last) || message.last < message.first) throw new Error(NO_SPAN);
+      const start = endOf(message.start);
+      const end = endOf(message.end);
+      if (start === null || end === null || (start.side === end.side && end.line < start.line)) throw new Error(NO_SPAN);
       if (typeof message.path === "string" && !locatable(message.path)) throw new Error(unlocatableSays(message.path));
       const read = await this.uses.diffs.fileWithSides(held, message.source, message.path);
-      const lines = spanLines(read.body, side, message.first, message.last);
-      if (lines === null) throw new Error(LINES_GONE);
+      const lines = spanLines(read.body, start, end);
+      if (lines === "gone") throw new Error(LINES_GONE);
+      if (lines === "across") throw new Error(ACROSS_HUNKS);
+      if (lines === "reversed") throw new Error(NO_SPAN);
       if (lines.some((line) => lineWritten(line.text) === null)) throw new Error(CARRIAGE_RETURN);
       const to = read.sides.to;
       const source = read.source.kind === "commit" && typeof to === "object" && "commit" in to ? { kind: "commit" as const, commit: to.commit } : read.source;
-      this.uses.comments.add(held.item.id, { source, path: read.path, side, first: message.first, last: message.last, sides: read.sides, lines, text });
-      this.uses.broadcastInbox();
+      this.uses.comments.add(held.item.id, { source, path: read.path, ...spanAddress(lines), sides: read.sides, lines, text });
+      this.changed(held.item.id, true);
       return this.listed(message.requestId, held);
     });
   }
@@ -240,6 +273,7 @@ export class LineCommentsSubject {
     this.answer(socket, message.requestId, message.workItemId, (held) => {
       const text = wordsOf(message.text);
       if (this.uses.comments.edit(held.item.id, message.commentId, text) === null) throw new Error(notPendingSays(message.commentId));
+      this.changed(held.item.id, false);
       return Promise.resolve(this.listed(message.requestId, held));
     });
   }
@@ -248,7 +282,7 @@ export class LineCommentsSubject {
   removeLineComment(socket: WebSocket, message: Extract<ClientMessage, { type: "removeLineComment" }>): void {
     this.answer(socket, message.requestId, message.workItemId, (held) => {
       if (!this.uses.comments.remove(held.item.id, message.commentId)) throw new Error(notPendingSays(message.commentId));
-      this.uses.broadcastInbox();
+      this.changed(held.item.id, true);
       return Promise.resolve(this.listed(message.requestId, held));
     });
   }
@@ -291,7 +325,7 @@ export class LineCommentsSubject {
         return { batch, commit: await worktreeHead(worktree) };
       });
       this.uses.comments.release(id, comments.map((comment) => comment.id));
-      this.uses.broadcastInbox();
+      this.changed(id, true);
       this.uses.readBranchNow(id);
       let started: string | null = null;
       if (held.item.chain !== null) await this.uses.startChain(id, true).catch((error: unknown) => (started = error instanceof Error ? error.message : String(error)));

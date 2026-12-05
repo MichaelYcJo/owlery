@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
-import { CARRIAGE_RETURN, CHAIN_RUNS, DIRECT_ROUTE, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_SPAN, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
+import { ACROSS_HUNKS, CARRIAGE_RETURN, CHAIN_RUNS, DIRECT_ROUTE, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_SPAN, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanAddress, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { LINE_COMMENTS_FILE } from "../src/daemon/line-comments";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
@@ -59,8 +59,8 @@ async function commentsOf(c: Client, request: Record<string, unknown> & { type: 
   return typeof got === "string" ? got : got.type === "lineComments" ? got.comments : `an answer of the kind ${got.type}`;
 }
 
-/** Adds a comment on the branch's changes, `first` to `last` of the new side of `path` where none other is given. */
-const add = (c: Client, id: number, path: string, first: number, last: number, text: string, more: Record<string, unknown> = {}) => commentsOf(c, { type: "addLineComment", workItemId: id, source: BRANCH, path, side: "new", first, last, text, ...more });
+/** Adds a comment on the branch's changes, from the line `first` to the line `last` of `path`, both ends named on the new side where `side` names no other. */
+const add = (c: Client, id: number, path: string, first: number, last: number, text: string, { side = "new", ...more }: Record<string, unknown> = {}) => commentsOf(c, { type: "addLineComment", workItemId: id, source: BRANCH, path, start: { side, line: first }, end: { side, line: last }, text, ...more });
 
 /** The send's answer, or the error's sentence. */
 async function sent(c: Client, id: number): Promise<Extract<ServerMessage, { type: "lineCommentsSent" }> | string> {
@@ -146,6 +146,59 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     expect(await commentsOf(second, { type: "readLineComments", workItemId: a.id })).toEqual(before);
     expect(second.workItem(a.id)?.lineComments).toBe(2);
     expect(await commentsOf(second, { type: "readLineComments", workItemId: 99 })).toBe("no work item 99");
+  });
+
+  it("keeps a removed line that starts or ends a span among its lines, each end named by its side and number, addresses the comment on the new side where a line of it has a new number, and refuses a span over two hunks (acceptance rows 2 and 3)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const a = workItems[0]!;
+    const numbered = Array.from({ length: 20 }, (_, at) => `line ${String(at + 1)}`);
+    write(a.worktree, "span.txt", `${numbered.join("\n")}\n`);
+    commitAll(a.worktree, "feat: write twenty lines");
+    write(a.worktree, "span.txt", `${numbered.map((line, at) => (at === 1 ? "LINE 2" : at === 18 ? "LINE 19" : line)).join("\n")}\n`);
+    commitAll(a.worktree, "feat: change the second and the nineteenth line");
+    const source = { kind: "commit", commit: head(a.worktree) };
+    const span = (start: { side: string; line: number }, end: { side: string; line: number }) => commentsOf(c, { type: "addLineComment", workItemId: a.id, source, path: "span.txt", start, end, text: "Keep the old words." });
+
+    const starting = await span({ side: "old", line: 2 }, { side: "new", line: 3 });
+    expect(typeof starting === "string" ? starting : starting.map(({ side, first, last, lines }) => ({ side, first, last, lines: lines.map(({ kind, text }) => `${kind} ${text}`) }))).toEqual([
+      { side: "new", first: 2, last: 3, lines: ["removed line 2", "added LINE 2", "context line 3"] },
+    ]);
+    const ending = await span({ side: "new", line: 1 }, { side: "old", line: 2 });
+    expect(typeof ending === "string" ? ending : ending.map(({ side, first, last, lines }) => ({ side, first, last, lines: lines.map(({ kind, text }) => `${kind} ${text}`) }))[1]).toEqual({ side: "new", first: 1, last: 1, lines: ["context line 1", "removed line 2"] });
+    const removed = await span({ side: "old", line: 2 }, { side: "old", line: 2 });
+    expect(typeof removed === "string" ? removed : removed[2]).toMatchObject({ side: "old", first: 2, last: 2, lines: [{ kind: "removed", text: "line 2" }] });
+    expect(await span({ side: "new", line: 2 }, { side: "new", line: 19 })).toBe(ACROSS_HUNKS);
+    expect(await span({ side: "new", line: 3 }, { side: "old", line: 2 })).toBe(NO_SPAN);
+  });
+
+  it("tells every window that a work item's comments changed after an add, an edit, a removal and a send, so a second window that reads the list again shows an edit made in the first (acceptance row 4)", async () => {
+    const { c, url, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    const other = await client(url, cleanups);
+    await other.message("ready");
+    const changed = () => other.messages.filter((m) => m.type === "lineCommentsChanged" && m.workItemId === a.id).length;
+    const seen = async (count: number) => other.until(() => (changed() >= count ? true : undefined));
+
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    await seen(1);
+    await add(c, a.id, "docs/notes.md", 1, 1, "Name the notes.");
+    await seen(2);
+    await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 1, text: "End it with an exclamation mark." });
+    await seen(3);
+    const read = await commentsOf(other, { type: "readLineComments", workItemId: a.id });
+    expect(typeof read === "string" ? read : read.map(({ id, text }) => [id, text])).toEqual([
+      [1, "End it with an exclamation mark."],
+      [2, "Name the notes."],
+    ]);
+    await commentsOf(c, { type: "removeLineComment", workItemId: a.id, commentId: 2 });
+    await seen(4);
+    expect(typeof (await sent(c, a.id))).toBe("object");
+    await seen(5);
+    // A refused change changes nothing, and tells no window.
+    expect(await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 1, text: "Other." })).toBe(notPendingSays(1));
+    expect(await commentsOf(other, { type: "readLineComments", workItemId: a.id })).toEqual([]);
+    expect(changed()).toBe(5);
   });
 
   it("sends three comments on two files as one batch: one commit of the record alone with the send's subject and trailer, the pending list empty, the daemon's chain started, one crafter given the three in one prompt, and the record the pass closed committed (acceptance rows 6 and 14)", async () => {
@@ -370,13 +423,31 @@ describe("the lines of a span", () => {
     ],
   };
 
-  it("takes each drawn line from the first to the last of the span on its side, the other side's lines between them among it, and refuses a span a hunk does not draw whole (acceptance rows 2 and 3)", () => {
-    expect(spanLines(body, "new", 1, 2)?.map(({ text }) => text)).toEqual(["a", "b", "B"]);
-    expect(spanLines(body, "old", 2, 3)?.map(({ text }) => text)).toEqual(["b", "B", "c"]);
-    expect(spanLines(body, "new", 2, 2)?.map(({ text }) => text)).toEqual(["B"]);
-    expect(spanLines(body, "new", 3, 9)).toBeNull();
-    expect(spanLines(body, "new", 4, 4)).toBeNull();
-    expect(spanLines(body, "new", 2, 1)).toBeNull();
-    expect(spanLines({ kind: "binary" }, "new", 1, 1)).toBeNull();
+  const old = (line: number) => ({ side: "old" as const, line });
+  const now = (line: number) => ({ side: "new" as const, line });
+  const texts = (got: ReturnType<typeof spanLines>) => (typeof got === "string" ? got : got.map(({ text }) => text));
+
+  it("takes each drawn line from the span's start to its end, each end named by its side and number, so a span that starts or ends on a removed line holds it, and refuses an end not drawn, an end before the start and a span over two hunks (acceptance rows 2 and 3)", () => {
+    expect(texts(spanLines(body, now(1), now(2)))).toEqual(["a", "b", "B"]);
+    expect(texts(spanLines(body, old(2), old(3)))).toEqual(["b", "B", "c"]);
+    expect(texts(spanLines(body, now(2), now(2)))).toEqual(["B"]);
+    // A removed line at either end of the span is the person's selection, named by its old number.
+    expect(texts(spanLines(body, old(2), now(2)))).toEqual(["b", "B"]);
+    expect(texts(spanLines(body, now(1), old(2)))).toEqual(["a", "b"]);
+    expect(texts(spanLines(body, old(2), old(2)))).toEqual(["b"]);
+    expect(spanLines(body, now(4), now(4))).toBe("gone");
+    expect(spanLines(body, old(2), now(5))).toBe("gone");
+    expect(spanLines(body, now(2), now(1))).toBe("reversed");
+    expect(spanLines(body, now(2), old(2))).toBe("reversed");
+    expect(spanLines(body, now(3), now(9))).toBe("across");
+    expect(spanLines({ kind: "binary" }, now(1), now(1))).toBe("gone");
+  });
+
+  it("addresses a span on the new side, from its first to its last new-numbered line, where any of its lines has a new number, and on the old side otherwise (acceptance row 2)", () => {
+    const lines = body.hunks[0]!.lines;
+    expect(spanAddress(lines.slice(1, 3))).toEqual({ side: "new", first: 2, last: 2 });
+    expect(spanAddress(lines.slice(0, 2))).toEqual({ side: "new", first: 1, last: 1 });
+    expect(spanAddress(lines)).toEqual({ side: "new", first: 1, last: 3 });
+    expect(spanAddress(lines.slice(1, 2))).toEqual({ side: "old", first: 2, last: 2 });
   });
 });
