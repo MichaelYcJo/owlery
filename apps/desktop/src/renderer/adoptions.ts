@@ -11,7 +11,7 @@
 // setting does. What it says is ./view/adoptions's `adoptionsDialog`.
 import type { AdoptionPlan, Adoptions, PublishMark, SharedSearch, SourceListing, SourceUsers } from "../shared/protocol-adoption";
 import { byId, codeNodes, request, send, withCode } from "./shared";
-import { adoptionsDialog, type AdoptionsState, type Answered, type EntryOffer, type MarkedLine, type SharedEntry } from "./view/adoptions";
+import { adoptionsDialog, asksCount, type AdoptionsState, type Answered, type EntryOffer, type MarkedLine, type SharedEntry } from "./view/adoptions";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { drawWhereChanged } from "./dialog-lists";
 import { sameValues } from "./view/removal";
@@ -191,7 +191,7 @@ function askSearch(): void {
 
 /** Asks the daemon who uses the source a listing read, where the listing holds a workflow or module and its address is on GitHub, the only host the count reads. */
 function askUsers(listing: SourceListing): void {
-  if (repositoryId === undefined || listing.owner === null || listing.listed.length === 0) return;
+  if (repositoryId === undefined || !asksCount(listing)) return;
   usersRequest = request();
   state = { ...state, users: null, usersAsked: true };
   send({ type: "countUsers", requestId: usersRequest, id: repositoryId, address: listing.address });

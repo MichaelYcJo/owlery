@@ -6,7 +6,7 @@
 // own files under the address another person adopts them by, and the plan
 // of an adoption or an update with each line it removes and adds.
 import { describe, expect, it } from "vitest";
-import { acceptedSays, adoptionsDialog, type AdoptionsState, clockAt, copyStateSays, LINE_PAIRS, lineChanges, markWords, planWords, publishedSays, readLines, usersLines } from "../src/renderer/view/adoptions";
+import { acceptedSays, adoptionsDialog, type AdoptionsState, asksCount, clockAt, copyStateSays, LINE_PAIRS, lineChanges, markWords, planWords, publishedSays, readLines, usersLines } from "../src/renderer/view/adoptions";
 import { NOT_ANSWERED_SAYS, UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { AdoptionPlan, Adoptions, FoundSource, ListedCopy, PublishMark, SharedListed, SharedRead, SharedSearch, SourceListing, SourceUsers } from "../src/shared/protocol-adoption";
 
@@ -257,6 +257,7 @@ describe("the dialog's search of GitHub, its count of who uses a source, its not
     expect(usersLines("agentory/workflows/careful.json", { ...USERS, users: [{ file: "agentory/workflows/careful.json", repositories: ["ada/app"] }] }).lines).toEqual(["1 copy on GitHub names this source, as GitHub's search of code finds them on the default branches you can read.", "In `ada/app`."]);
     expect(usersLines("agentory/inspectors/pair.json", USERS)).toEqual({ lines: ["No copy on GitHub names this source, as GitHub's search of code finds them on the default branches you can read."], failed: null });
     expect(usersLines("agentory/workflows/careful.json", { ...USERS, cut: true }).lines[0]).toBe("2 or more copies on GitHub name this source, as GitHub's search of code finds them on the default branches you can read.");
+    expect(usersLines("agentory/inspectors/pair.json", { ...USERS, users: [{ file: "agentory/inspectors/pair.json", repositories: ["ada/app"] }], cut: true }).lines[0]).toBe("1 or more copies on GitHub name this source, as GitHub's search of code finds them on the default branches you can read.");
     expect(usersLines("agentory/workflows/careful.json", { error: "GitHub allows 10 searches of code a minute, and they are spent until 14:03:07: list the source again after that" })).toEqual({ lines: [], failed: "GitHub allows 10 searches of code a minute, and they are spent until 14:03:07: list the source again after that" });
     expect(usersLines("agentory/workflows/careful.json", null)).toEqual({ lines: [], failed: null });
   });
@@ -286,7 +287,8 @@ describe("the dialog's search of GitHub, its count of who uses a source, its not
     expect(failed.map((entry) => [entry.failed, entry.offer?.label])).toEqual([["gh failed", "Adopt…"], ["gh failed", "Adopt…"]]);
   });
 
-  it("says of a source at another address that who uses it is counted on GitHub alone, and lists no count (rows 4 and 5)", () => {
+  it("says of a source at another address that who uses it is counted on GitHub alone, lists no count, and asks GitHub's count only of a GitHub source that holds a workflow or module (rows 4 and 5)", () => {
+    expect([asksCount(LISTING), asksCount({ ...LISTING, owner: null }), asksCount({ ...LISTING, listed: [] })]).toEqual([true, false, false]);
     const words = adoptionsDialog({ name: "p" }, { ...STATE, listing: { ...LISTING, address: "file:///srv/flows", owner: null }, listingAsked: true });
     expect(words.source.read).toBe(`Read \`file:///srv/flows\` at \`${C2}\`. Who uses a source is counted on GitHub alone.`);
     expect(words.source.entries[1]?.lines).toEqual(readLines(MODULE_READ));

@@ -150,7 +150,8 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     await value(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(address)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await app.click("#adoptions-list");
     await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing", 40_000);
-    expect(await text("adoptions-read")).toBe(said(`Read \`${address}\` at \`${first}\`.`));
+    // A source at a `file://` address is counted on no host, so the dialog asks GitHub nothing of it and says so.
+    expect(await text("adoptions-read")).toBe(said(`Read \`${address}\` at \`${first}\`. Who uses a source is counted on GitHub alone.`));
     const listed = await entries("adoptions-listed");
     expect(listed.map(({ title, says, offer: button }) => [title, says, button])).toEqual([
       ["Workflow w", null, "Adopt…"],

@@ -142,6 +142,8 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     await app.click("#adoptions-mark-offer");
     await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "the confirmation of the mark");
     expect(await text("adoptions-mark-confirm-says")).toBe(`Owlery adds the topic owlery-workflow to ${ORIGIN} on GitHub, with your gh. Each person who can read ${ORIGIN} then finds it when they press "Search GitHub". Nothing is set until you press "Add the topic".`);
+    // "Add the topic" waits for the press: it is on, so no setting was sent.
+    expect(await value<boolean>(`document.getElementById("adoptions-mark-submit").disabled`)).toBe(false);
     expect(calls()).toEqual([`repo view ${ORIGIN} --json repositoryTopics`]);
     gh.answer("repo view", { out: JSON.stringify({ repositoryTopics: [{ name: "owlery-workflow" }] }) });
     await app.click("#adoptions-mark-submit");

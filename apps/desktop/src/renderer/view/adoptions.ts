@@ -341,9 +341,14 @@ export function planWords(offer: Offer, answer: Answered<AdoptionPlan> | null): 
   return { head, source, commit, blocked, files: answer.files.map(fileWords), submit: { ...off, enabled: answer.blocked === null && answer.branch !== null && !nothing } };
 }
 
+/** Whether the dialog asks GitHub who uses the source a listing read: where the listing holds a workflow or module and its address is on GitHub, the only host the count reads. */
+export function asksCount(listing: SourceListing): boolean {
+  return listing.owner !== null && listing.listed.length > 0;
+}
+
 /** What the sentence of a listing adds of who uses the source: that it is counted on GitHub alone, for a source at another address; that Owlery counts its copies, while the count is asked; and when GitHub gave a count the daemon kept. */
 function countSays(listed: SourceListing, asked: boolean, users: Answered<SourceUsers> | null): string {
-  if (listed.owner === null) return " Who uses a source is counted on GitHub alone.";
+  if (!asksCount(listed)) return " Who uses a source is counted on GitHub alone.";
   if (users === null) return asked ? " Counting the copies of its files on GitHub…" : "";
   return "error" in users ? "" : keptSays(users, "GitHub counted these copies at", "that count");
 }
