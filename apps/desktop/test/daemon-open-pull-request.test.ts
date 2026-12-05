@@ -209,7 +209,10 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     cut.gh.answer("create", { hangs: true });
     cut.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
     await cut.c.until(() => (cut.gh.calls().some((call) => call[1] === "create") ? true : undefined));
+    // The close ends the hanging gh, and does not wait the thirty seconds it would sleep.
+    const closing = Date.now();
     await cut.d.close();
+    expect(Date.now() - closing).toBeLessThan(10_000);
     const store = JSON.parse(readFileSync(join(cut.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: unknown }[] }[] };
     expect(store.repositories[0]?.workItems[0]?.pullRequest).toBeNull();
   });

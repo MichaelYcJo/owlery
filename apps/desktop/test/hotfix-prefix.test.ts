@@ -8,8 +8,10 @@
 // the list of accepted inspectors.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { HOTFIX_KEY, hotfixBranch, hotfixPrefix, prefixOf } from "../src/daemon/hotfix-prefix";
+import { afterEach, describe, expect, it } from "vitest";
+import { HOTFIX_KEY, basePrefix, hotfixBranch, hotfixPrefix, prefixOf } from "../src/daemon/hotfix-prefix";
+import { write } from "./chain-work-item";
+import { git, temporaryRepository } from "./repositories";
 import { PREFIX_INPUTS, type PrefixUnread } from "./hotfix-prefix-cases";
 import { ownPath } from "./own-repository";
 
@@ -65,5 +67,27 @@ describe("the hotfix prefix", () => {
     expect(hotfixBranch(hotfixPrefix(`{ "${HOTFIX_KEY}": "" }`), "hotfix/x")).toBeNull();
     expect(hotfixBranch(hotfixPrefix(`{ "${HOTFIX_KEY}": 1 }`), "hotfix/x")).toBeNull();
     expect(hotfixBranch(hotfixPrefix("{"), "hotfix/x")).toBeNull();
+  });
+  describe("as the work item's base holds it", () => {
+    const made: { remove: () => void }[] = [];
+    afterEach(() => {
+      for (const each of made.splice(0)) each.remove();
+    });
+
+    it("reads the prefix at the base branch and never at the branch's head, so a branch that names its own start in its own commits is no hotfix branch; and reads none for no base branch and for one git cannot resolve, and the default for a base with no config.json (acceptance row 5)", async () => {
+      const repo = temporaryRepository();
+      made.push(repo);
+      expect(await basePrefix(repo.repo, "main")).toEqual({ is: "unset", prefix: "hotfix/" });
+      write(repo.repo, "agentory/config.json", `${JSON.stringify({ [HOTFIX_KEY]: "urgent/" })}\n`);
+      git(repo.repo, "add", "agentory/config.json");
+      git(repo.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
+      git(repo.repo, "switch", "--quiet", "-c", "owlery/x");
+      write(repo.repo, "agentory/config.json", `${JSON.stringify({ [HOTFIX_KEY]: "owlery/" })}\n`);
+      git(repo.repo, "commit", "--quiet", "-am", "chore: name the branch's own start");
+      const read = await basePrefix(repo.repo, "main");
+      expect(read).toEqual({ is: "set", prefix: "urgent/" });
+      expect(hotfixBranch(read, "owlery/x")).toBeNull();
+      expect([await basePrefix(repo.repo, null), await basePrefix(repo.repo, "gone")]).toEqual([{ is: "none" }, { is: "none" }]);
+    });
   });
 });
