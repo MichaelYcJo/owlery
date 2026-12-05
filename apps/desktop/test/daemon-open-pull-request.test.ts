@@ -194,6 +194,33 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     await stood.c.chain(1, "rested");
   });
 
+  it("refuses while a stage of a pane's chain stands in the work item, since that chain opens the pull request, and calls neither git's push nor gh, though the head is cleared (acceptance row 9)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    const a = stood.workItems[0]!;
+    // A pane of the work item whose chain command tells the daemon the stage it runs, as `daemon-work-items-pane-stage.test.ts` has one tell it.
+    stood.c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 70, workItemId: a.id });
+    const pane = (await stood.c.message("started", (m) => m.requestId === 70)).session.id;
+    stood.d.stageTold({ is: "stage", folder: a.worktree, pane, kind: "inspection", round: 1, model: null });
+    await stood.c.until(() => (stood.c.workItem(a.id)?.paneStage ? true : undefined));
+    expect(await press(stood, a.id)).toEqual({ type: "error", requestId: 90, message: `The pull request does not open: a stage of a pane's chain stands in work item ${String(a.id)}, and that chain opens the pull request.` });
+    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
+    expect(stood.c.workItem(a.id)?.pullRequest).toBeNull();
+  });
+
+  it("reads the inspection at the head again at the press, and refuses a head a commit lapsed after the daemon's last read of the branch, calling neither git's push nor gh (H5, acceptance row 3)", async () => {
+    // The daemon reads the branch at its start and then at its commit poll alone, which this case sets past its length, so the reading it holds when the press comes is the cleared one.
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 60_000 });
+    const a = stood.workItems[0]!;
+    await stood.c.until(() => (stood.c.workItem(a.id)?.inspection?.state === "cleared" ? true : undefined));
+    write(a.worktree, "late.ts", "late\n");
+    commitAll(a.worktree, "feat: add late.ts after the inspection");
+    expect(stood.c.workItem(a.id)?.inspection?.state).toBe("cleared");
+    const answer = await press(stood, a.id);
+    expect(answer).toMatchObject({ type: "error", requestId: 90 });
+    expect((answer as { message: string }).message).toMatch(/^The inspection cleared at `[0-9a-f]{7}` lapsed/u);
+    expect([stood.gh.calls(), branchesOf(stood.remote)]).toEqual([[], []]);
+  });
+
   it("runs one press of a work item at a time, so two clients' presses open one pull request and the second is refused as open; and a press the daemon's close cuts ends its gh and stores nothing (acceptance rows 10 and 11)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     const phone = await client(stood.url, cleanups);
