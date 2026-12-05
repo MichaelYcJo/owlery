@@ -42,6 +42,12 @@ Statements of the fact: `git grep -n -F "    check: apps/desktop/test/workflow.t
   to: framer의 설계 단계에서는 `skills/implement/SKILL.md`, `skills/implement/framing.md`, `docs/forms/the-rule-changes.md`입니다.
 ```
 
+```iadd
+verdict: fixed 99ca5e50
+location: `agentory/threads/1796341440-the-frame-and-build-texts-have-taken-no-agenticseal-change/frame/design.md`
+answer: The framer's fold `99ca5e50` removed the `check:` lines from the `to:` of both `change` operations on *What each session loads*, in both editions, and *Scope* item 14 says the paragraph keeps its own `check:` line. This pass changed no code. `git grep -n -F "    check: apps/desktop/test/workflow.test.ts" -- agentory/threads/1796341440-the-frame-and-build-texts-have-taken-no-agenticseal-change` is the round's command for the statements of the fact, and it prints none at 1de8a674.
+```
+
 ### 2. Under a delegated merge, the route rule now sends a typo to `direct`, which never merges and waits for a look the person declined
 
 ```iadd
@@ -75,6 +81,12 @@ Readers that break on it: `agents/orchestrator.md`, the paragraph opening
 pins the delegated sentence.
 ```
 
+```iadd
+verdict: fixed 1de8a674
+location: `agentory/threads/1796341440-the-frame-and-build-texts-have-taken-no-agenticseal-change/gaps.md`, `agentory/threads/1796341440-the-frame-and-build-texts-have-taken-no-agenticseal-change/changelog.md`
+answer: Read against *Scope* item 10, S10 and the plan's two rows on a typo under a delegated merge (the fold `99ca5e50`, the orchestrator's row in `82d299eb`). The paste-ready fix was a choice for the framer, who chose the base's restriction, so this pass wrote the orchestrator's text in its own words. The paragraph opening "Choose `direct` only where" now holds the typo clause "where the person has not delegated the merge to Owlery". The paragraph opening "Where the person delegated the merge to Owlery" again says: choose a route with no inspection only where the person's eye decides that the work is done, which is `direct`; and a typo-like change takes the inspection alone there, the smallest route that holds the inspection. The case at `role-bundle.test.ts` (the five judgments of the orchestrator's definition) pins the three sentences, and was seen red against the old text, failing on the first changed sentence ("Choose `direct` only where ... or, where the person has not delegated the merge"). The sibling lines changed in the same commit: `gaps.md` `## Not verified` row 9 and `changelog.md` lines 10 and 20. A sentence of `trail/phases/phase-3.md` (the `left to the build` choice on the orchestrator's text) says the sentence on a delegated merge "now allows `direct` and no other route with no inspection", which HEAD contradicts for a typo; it stands as phase 3 wrote it at its commit. `git grep -n -F "under a delegated merge" -- apps docs` now prints `orchestrator.md:284` and the case's line, both the new text; `git grep -n -i -e typo -e "no route with no inspection" -- apps docs CLAUDE.md` prints the two paragraphs, the case and the screenshot scene's title, none of which states a route for a typo under delegation. The prompt in `chain/judgments.ts` and `docs/architecture.md` name no typo case, so they stand.
+```
+
 ### 3. The first frame's method tells every repository's framer that its policy root has no index
 
 ```iadd
@@ -99,6 +111,11 @@ Statements of the fact: the `git grep` above prints the method's line and the ca
 ```
 
 The pin at `apps/desktop/test/role-bundle-frame.test.ts:166` changes to the new sentence's words, for example `"the root's index where it holds one, and otherwise \`ls\` of the root and of each group folder in it;"`.
+
+```iadd
+verdict: fixed 1de8a674
+answer: Took the round's sentence in its words: the step now reads "the root's index where it holds one, and otherwise `ls` of the root and of each group folder in it;", and `role-bundle-frame.test.ts` pins that sentence, seen red against the old method text on that line. `git grep -n -F "holds no index" -- . ':!agentory/threads'` now prints only a line of `import-closure.test.ts` about a folder's index in TypeScript resolution, which is another subject. `trail/phases/phase-1.md:17` and design fact 17 state that Owlery's own policy root holds no index, which stays true of this repository and is no instruction to a framer; they stand. Run of the files `tests-reading.mjs` names for the changed paths, 50 files through `heavy.sh node scripts/test-in-electron.mjs`: 49 passed, 1 skipped (`screenshots.test.ts`, its variable unset), 665 cases passed, 1 skipped; both changed cases red before the texts changed.
+```
 
 ## Confirmations
 
