@@ -13,3 +13,12 @@
 ## Not done
 
 Nothing within the reach of phases 1 and 2 was left out. *Done when* 5, a resume's time and tokens written into `docs/architecture.md`, is not met by this work, as `frame/design.md` *How the issue's Done when is met* states, and the issue stays open on it.
+
+The screenshots of the views this work changes, at the commit that holds them:
+
+![An ended Claude Code pane offering its resume, dark](../blob/bbd81bfe0156229acf2f1694f1ef4407b96c7f3d/agentory/threads/1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot/screenshots/night-watch-dark-resume.png?raw=true)
+![An ended Claude Code pane offering its resume, light](../blob/bbd81bfe0156229acf2f1694f1ef4407b96c7f3d/agentory/threads/1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot/screenshots/night-watch-light-resume.png?raw=true)
+![The dialog of a repository's conversations, dark](../blob/bbd81bfe0156229acf2f1694f1ef4407b96c7f3d/agentory/threads/1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot/screenshots/night-watch-dark-conversations.png?raw=true)
+![The dialog of a repository's conversations, light](../blob/bbd81bfe0156229acf2f1694f1ef4407b96c7f3d/agentory/threads/1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot/screenshots/night-watch-light-conversations.png?raw=true)
+![The pane bar's button of the conversations beside the tabs, dark](../blob/bbd81bfe0156229acf2f1694f1ef4407b96c7f3d/agentory/threads/1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot/screenshots/night-watch-dark-tabs.png?raw=true)
+![The pane bar's button of the conversations beside the tabs, light](../blob/bbd81bfe0156229acf2f1694f1ef4407b96c7f3d/agentory/threads/1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot/screenshots/night-watch-light-tabs.png?raw=true)
