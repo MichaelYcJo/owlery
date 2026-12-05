@@ -1,0 +1,78 @@
+apps/desktop/src/main/openers.ts:  Cursor: { command: (bundle) => join(bundle, "Contents/Resources/app/bin/cursor"), args: (file, line, column) => (line === undefined ? [file] : ["--goto", place(file, line, column)]) },
+apps/desktop/src/main/openers.ts:  Zed: { command: (bundle) => join(bundle, "Contents/MacOS/cli"), args: (file, line, column) => [place(file, line, column)] },
+apps/desktop/src/main/openers.ts:  { name: "Cursor", kind: "editor", bundle: "Cursor.app" },
+apps/desktop/src/main/openers.ts:  { name: "Warp", kind: "terminal", bundle: "Warp.app" },
+apps/desktop/src/main/openers.ts:  { name: "Zed", kind: "editor", bundle: "Zed.app" },
+apps/desktop/src/main/openers.ts: * Cursor, Zed and Sublime Text are each editor's documented command, not
+apps/desktop/src/renderer/index.html:      #refresh-lists[aria-busy="true"] svg { animation: turn 1.1s linear infinite; }
+apps/desktop/src/renderer/index.html:      .state-icon .turn { d: var(--part-turn); transform-origin: 8px 8px; animation: turn 1.1s linear infinite; }
+apps/desktop/src/renderer/index.html:      body { display: flex; height: 100vh; overflow: hidden; cursor: default; }
+apps/desktop/src/renderer/index.html:      button { border: 0; background: none; font: inherit; color: inherit; cursor: default; }
+apps/desktop/src/renderer/screens.ts:  return { background: look("--terminal-ground"), foreground: look("--terminal-ink"), cursor: look("--terminal-ink") };
+apps/desktop/src/renderer/screens.ts:export function terminalColours(): { background: string; foreground: string; cursor: string } {
+apps/desktop/src/renderer/stage.ts: * as where the cursor is, and the terminal that draws it answers each again.
+apps/desktop/src/renderer/themes.css:  --approval-rule: linear-gradient(to right, transparent 25%, var(--rule) 25%, var(--rule) 75%, transparent 75%);
+apps/desktop/src/renderer/themes.css:  --approval-rule: linear-gradient(to right, transparent 25%, var(--rule) 25%, var(--rule) 75%, transparent 75%);
+apps/desktop/src/renderer/themes.css:  --approval-rule: linear-gradient(var(--rule), var(--rule));
+apps/desktop/src/renderer/themes.css:  --approval-rule: linear-gradient(var(--rule), var(--rule));
+apps/desktop/src/renderer/themes.css:  --texture: repeating-linear-gradient(0deg, rgba(120, 95, 60, 0.028) 0 1px, transparent 1px 3px);
+apps/desktop/src/renderer/themes.css:  --texture: repeating-linear-gradient(0deg, rgba(120, 95, 60, 0.028) 0 1px, transparent 1px 3px);
+apps/desktop/src/renderer/view/pane.ts: * which deletes what stands before the cursor in bash and the whole line in
+apps/desktop/src/renderer/view/pane.ts:/** The byte the pane's process is handed for each: a line feed, and Control+A, Control+E and Control+U. A shell reads the first two as the line's start and its end. bash reads Control+U as a deletion of what stands before the cursor, and zsh as a deletion of the whole line. */
+apps/desktop/test/editor.test.ts:    expect(JSON.parse(readFileSync(join(dir, "editor.json"), "utf8"))).toEqual({ editor: "Zed" });
+apps/desktop/test/editor.test.ts:    expect(readEditor(dir)).toBe("Zed");
+apps/desktop/test/editor.test.ts:    expect(writeEditor(dir, "Zed")).toBe(true);
+apps/desktop/test/editor.test.ts:    for (const name of ["Visual Studio Code", "Cursor", "Zed", "Sublime Text", "Xcode", "finder"]) expect(editorChoice(name)).toBe(name);
+apps/desktop/test/editor.test.ts:    for (const value of ["Terminal", "Notes", "/Applications/Zed.app", "zed", "", undefined, null, 7, ["Zed"]]) expect([value, editorChoice(value)]).toEqual([value, null]);
+apps/desktop/test/openers.test.ts:      ["Cursor", "editor", "Cursor.app"],
+apps/desktop/test/openers.test.ts:      ["Warp", "terminal", "Warp.app"],
+apps/desktop/test/openers.test.ts:      ["Zed", "editor", "Zed.app"],
+apps/desktop/test/openers.test.ts:      [COMMANDS.Cursor, ["--goto", `${FILE}:12:5`]],
+apps/desktop/test/openers.test.ts:      [COMMANDS.Cursor, ["--goto", `${FILE}:12`]],
+apps/desktop/test/openers.test.ts:      [COMMANDS.Cursor, [FILE]],
+apps/desktop/test/openers.test.ts:      [COMMANDS.Zed, [FILE]],
+apps/desktop/test/openers.test.ts:      [COMMANDS.Zed, [`${FILE}:12:5`]],
+apps/desktop/test/openers.test.ts:      [COMMANDS.Zed, [`${FILE}:12`]],
+apps/desktop/test/openers.test.ts:      { name: "Warp", kind: "terminal", path: "/Applications/Warp.app" },
+apps/desktop/test/openers.test.ts:      { name: "Zed", kind: "editor", path: "/Users/someone/Applications/Zed.app" },
+apps/desktop/test/openers.test.ts:    Cursor: "/Applications/Cursor.app/Contents/Resources/app/bin/cursor",
+apps/desktop/test/openers.test.ts:    Zed: "/Applications/Zed.app/Contents/MacOS/cli",
+apps/desktop/test/openers.test.ts:    const { openers } = mac(["/Applications/Warp.app", "/System/Applications/Utilities/Terminal.app", "/Applications/Xcode.app", "/Users/someone/Applications/Zed.app", "/Applications/Notes.app", "/Applications/Utilities/iTerm.app"]);
+apps/desktop/test/openers.test.ts:    const { openers } = mac(["/Users/someone/Applications/Cursor.app", "/Applications/Cursor.app"]);
+apps/desktop/test/openers.test.ts:    const { openers, ran } = mac(["/Applications/Zed.app"], {}, [], [FILE]);
+apps/desktop/test/openers.test.ts:    expect(await openFolder(WORKTREE, "Cursor", openers)).toBe("Cursor is not installed.");
+apps/desktop/test/openers.test.ts:    expect(await openInEditor(FILE, 12, 5, "Cursor", openers, PERSON)).toBe("Cursor is not installed.");
+apps/desktop/test/openers.test.ts:    expect(await openInEditor(FILE, 12, 5, "Zed", openers, PERSON)).toBeNull();
+apps/desktop/test/openers.test.ts:    expect(installedApps(openers.exists, HOME)).toEqual([{ name: "Cursor", kind: "editor", path: "/Applications/Cursor.app" }]);
+apps/desktop/test/openers.test.ts:    expect(ran).toEqual([["open", ["-a", "/Applications/Zed.app", FILE]]]);
+apps/desktop/test/openers.test.ts:  const ALL_BUNDLES = ["/Applications/Visual Studio Code.app", "/Applications/Cursor.app", "/Applications/Zed.app", "/Applications/Sublime Text.app", "/Applications/Xcode.app"];
+apps/desktop/test/openers.test.ts:  it("knows the editors Visual Studio Code, Cursor, Zed, Sublime Text and Xcode and the terminals Terminal, iTerm, Ghostty and Warp, each by its bundle's name", () => {
+apps/desktop/test/pane-first-start.test.ts:/** What a terminal printed, without the sequences that set a title, move the cursor and set a colour, and without spaces, which the CLI draws by moving the cursor. */
+apps/desktop/test/pane-links.test.ts:    // A screen of rows, and the path under them: it stands on the row above the last, where the cursor is.
+apps/desktop/test/pane-memory.test.ts:/** What a terminal printed, without the sequences that move the cursor and set a colour, and without spaces, which the CLI draws by moving the cursor. */
+apps/desktop/test/pane-menu.test.ts:    // The terminal holds the scrollback's lines and the screen's rows, the last of them the cursor's.
+apps/desktop/test/pane-session.test.ts:/** What a terminal printed, without the sequences that move the cursor and set a colour, and without spaces, which the CLI draws by moving the cursor. */
+apps/desktop/test/terminal-pane.ts:const overLink = (tile: string): string => `(${tile}).querySelector(".xterm-cursor-pointer") !== null`;
+apps/desktop/test/themes.test.ts:  const linear = (channel: number) => (channel / 255 <= 0.03928 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4);
+apps/desktop/test/themes.test.ts:  return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+apps/desktop/test/view-menus.test.ts:    { label: "Warp", action: { do: "open", folder, app: "Warp" }, divides: false },
+apps/desktop/test/view-menus.test.ts:    { label: "Zed", action: { do: "open", folder, app: "Zed" }, divides: false },
+apps/desktop/test/view-menus.test.ts:  { name: "Warp", kind: "terminal" as const },
+apps/desktop/test/view-menus.test.ts:  { name: "Zed", kind: "editor" as const },
+apps/desktop/test/view-pane.test.ts:        { text: "Open in Zed", keys: "⌘ Click", act: "editor" },
+apps/desktop/test/view-pane.test.ts:    const zed = { editor: "Zed" };
+apps/desktop/test/view-pane.test.ts:    expect(fileOpener({ chosen: "Zed", installed: ["Visual Studio Code", "Zed"] })).toEqual({ editor: "Zed" });
+apps/desktop/test/view-pane.test.ts:    expect(fileOpener({ chosen: "Zed", installed: ["Visual Studio Code"] })).toBe("finder");
+apps/desktop/test/view-pane.test.ts:    expect(linkCard(FILE, true, zed)).toEqual({
+apps/desktop/test/view-pane.test.ts:    expect(linkClick("file", none, true, zed)).toBeNull();
+apps/desktop/test/view-pane.test.ts:    expect(linkClick("file", { ...none, ctrl: true }, true, zed)).toBeNull();
+apps/desktop/test/view-pane.test.ts:    expect(linkClick("file", { ...none, meta: true }, true, zed)).toBe("editor");
+apps/desktop/test/view-pane.test.ts:    expect(linkClick("file", { ...none, meta: true, shift: true }, true, zed)).toBe("finder");
+docs/design.ko.md:| `--approval-rule` | `linear-gradient(to right, transparent 25%, var(--rule) 25%, var(--rule) 75%, transparent 75%)` | `linear-gradient(to right, transparent 25%, var(--rule) 25%, var(--rule) 75%, transparent 75%)` |
+docs/design.ko.md:| `--approval-rule` | `linear-gradient(var(--rule), var(--rule))` | `linear-gradient(var(--rule), var(--rule))` |
+docs/design.ko.md:| `--texture` | `none` | `repeating-linear-gradient(0deg, rgba(120, 95, 60, 0.028) 0 1px, transparent 1px 3px)` |
+docs/design.ko.md:| `--texture` | `none` | `repeating-linear-gradient(0deg, rgba(120, 95, 60, 0.028) 0 1px, transparent 1px 3px)` |
+docs/design.md:| `--approval-rule` | `linear-gradient(to right, transparent 25%, var(--rule) 25%, var(--rule) 75%, transparent 75%)` | `linear-gradient(to right, transparent 25%, var(--rule) 25%, var(--rule) 75%, transparent 75%)` |
+docs/design.md:| `--approval-rule` | `linear-gradient(var(--rule), var(--rule))` | `linear-gradient(var(--rule), var(--rule))` |
+docs/design.md:| `--texture` | `none` | `repeating-linear-gradient(0deg, rgba(120, 95, 60, 0.028) 0 1px, transparent 1px 3px)` |
+docs/design.md:| `--texture` | `none` | `repeating-linear-gradient(0deg, rgba(120, 95, 60, 0.028) 0 1px, transparent 1px 3px)` |
