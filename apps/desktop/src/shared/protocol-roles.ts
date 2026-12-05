@@ -4,11 +4,12 @@
 /**
  * The roles a headless session can be launched as, each with the stage it is
  * launched at. The names are neutral: the agent, the documents and the
- * model a pair means are its stage's in the role bundle's workflow
+ * model a pair means are its stage's in the workflow the work item runs
  * (`src/daemon/workflow.ts`), and the options that launch them are its
  * adapter's (docs/architecture.md, "Rules that keep it portable"). A new
  * stage is one pair here, one row of the grants (`src/daemon/role-grants.ts`)
- * and one stage of the workflow's skeleton and of its files.
+ * and one stage of each skeleton that runs it (`protocol-skeletons.ts#SKELETONS`)
+ * and of the workflow files of that skeleton.
  */
 export const ROLE_STAGES = [
   { role: "framer", stage: "frame" },

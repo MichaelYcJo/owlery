@@ -10,19 +10,22 @@ import { routeRows } from "../routing-declaration";
 import { ROUND_BASE } from "../record-blocks";
 import { repositoryFileText } from "../repository-file";
 import { readRoundRecord } from "../round-record";
-import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "../inspection-records";
-import { CHECK_INPUTS_KEY, GATE_INPUT_KEY, defaultGateInput, gateInputOf } from "../records-place";
+import { GATE_FILE, INSPECTION_FILE, newestRunOf, readGate, readInspection } from "../inspection-records";
+import { GATE_INPUT_KEY, gateInputOf } from "../records-place";
+import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
+import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { type BaseReads, commitNamed, fileAt, filesAt, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceCleared, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
 import { mergesAfter, owingRound } from "../round-commits";
 import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
+import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
 import { CLOSING_RECORDS, DESIGN_FILE, EARLIER_ROUTING_TRAILER, FRAME_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, VERDICT_SUBJECT, frameFoot, roundFile, roundNumber } from "./record-names";
 import { ChainStop, firstRefusal } from "./says";
 import type { MergeAfter } from "../round-commits";
-import { type RoundStanding, type Standing, closingRecord, confirmationsOwed, inFolder } from "./step";
+import { type CheckStanding, type RoundStanding, type Standing, closingRecord, confirmationsOwed, inFolder } from "./step";
 
 /**
  * What round 1's target names the branch against: the work item's base
@@ -176,13 +179,17 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * those at which a merge of the base after it left the head without the
  * base's content, from the gate's record as the commit `head` holds it and
  * the gate's input as that commit's records root's `config.json` names it,
- * the commit the inspection is owed on, the verdicts of the
+ * the checks of the work item's inspector module at that commit
+ * (`gate-checks.ts#checksAt`), with the newest passed run of each but the
+ * broad gate and whether it holds at the head, read with that check's own
+ * input as the broad gate's is, the commit the inspection is owed on, the verdicts of the
  * inspection as that commit holds it with the paths and the merges at
  * which the inspection of the cleared commit lapsed by the head, whether the newest
  * verdict, where it reads `undecided`, is owed its ruling (`Standing.unruled`,
  * read from the subjects of the branch's own commits since it last shared a
  * commit with the base), the questions the record of decisions carries to the
- * person, and the
+ * person, the chains of the last round's open findings at their third
+ * finding (`Standing.atThird`), and the
  * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
  * commit holds it (`routing-declaration.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
@@ -241,9 +248,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
     resolved = owingRound(await mergesAfter(worktree, last.target.commit, head, shared), from(directory));
   }
   const recordsOnly = last === undefined ? [] : await recordsOnlyFixes(worktree, last, from(directory));
-  // The gate's input and the count as the records root's config.json at the head names them, the root being the folder that holds `threads/`, which holds the directory.
-  const root = posix.dirname(posix.dirname(from(directory).split("\\").join("/")));
-  const config = posix.join(root, "config.json");
+  // The gate's input and the count as the records root's config.json at the head names them.
+  const config = configPathOf(from(directory));
   // The count is read where it decides a step, as the check reads it: for a finding owed a confirmation or a commit outside the records.
   const counts = last !== undefined && (confirmationsOwed(last, recordsOnly).length > 0 || changed.some((path) => !inFolder(path, from(directory))));
   const count = last !== undefined && counts ? await smallChangeAt(worktree, head, config, from(directory), last.target.commit, against) : null;
@@ -251,7 +257,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
   const unread = firstRefusal(gate, gateFile);
   if (unread !== null) throw new ChainStop(unread);
-  const newest = gate.runs.at(-1);
+  // A block that names a check on its `check:` line is a run of another check of the module, so the broad gate's newest run is the newest block with none.
+  const newest = newestRunOf(gate.runs, null);
   // A run that names a commit the repository does not hold is no run of this branch, and the gate is owed.
   const gateCommit = newest === undefined ? null : await commitNamed(worktree, newest.commit);
   const inspectionFile = join(from(directory), INSPECTION_FILE);
@@ -283,29 +290,32 @@ export async function standingOf(worktree: string, directory: string, head: stri
   }
   const verdictCommit = verdict === undefined ? null : await commitNamed(worktree, verdict.commit);
   const clearedCommit = verdict?.is === "cleared" ? verdictCommit : null;
-  let input = gateInputOf(await fileAt(worktree, head, config), from(directory));
+  const configText = await fileAt(worktree, head, config);
+  let input = gateInputOf(configText, from(directory));
   let sinceGate: string[] = [];
   let droppedSinceGate: string[] = [];
   let inspected: string | null = null;
   if (gateCommit !== null) {
-    let selected: string[];
-    try {
-      selected = await pathsBetween(worktree, gateCommit, head, input.pathspecs);
-    } catch (error) {
-      // A declaration git refuses costs a run and never skips one: the input is then every path outside the work item's directory.
-      input = { pathspecs: defaultGateInput(from(directory)), unread: `git refuses a pathspec of \`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` (${(error instanceof Error ? error.message : String(error)).split("\n")[0] ?? ""})` };
-      selected = await pathsBetween(worktree, gateCommit, head, input.pathspecs);
-    }
-    const between = await pathsBetween(worktree, gateCommit, head);
-    // The config holds the gate's command and the declaration, so it is input whatever the declaration selects.
-    sinceGate = between.includes(config) && !selected.includes(config) ? [...selected, config] : selected;
-    // The branch's own commits after the gate's commit are walked too, as the check's gate arm walks them first (`chain_check.py#follows`): a change of the input that a later commit took back still owes the gate.
-    const walked = await pathsOfCommits(worktree, gateCommit, head, await sharedCommit(worktree, head, against), input.pathspecs);
-    sinceGate = [...sinceGate, ...walked.filter((path) => !sinceGate.includes(path))];
-    // What a merge of the base after the gate's commit left of an inspection of it, at the gate's input.
-    droppedSinceGate = await pathsDroppedSince(worktree, gateCommit, head, against, from(directory), input.pathspecs);
+    // The config holds the gate's command and the declaration, so it is input whatever the declaration selects, and a declaration git refuses costs a run and never skips one.
+    const read = await inputSince(worktree, { from: gateCommit, head, against, directory: from(directory), config, input, entry: GATE_INPUT_KEY });
+    ({ since: sinceGate, dropped: droppedSinceGate, input } = read);
     const closing = CLOSING_RECORDS.map((file) => posix.join(from(directory).split("\\").join("/"), file.split("\\").join("/")));
-    inspected = between.every((path) => closingRecord(path, from(directory))) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
+    inspected = read.between.every((path) => closingRecord(path, from(directory))) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
+  }
+  // Each check of the module but the broad gate holds by its own newest run and its own input, read as the broad gate's.
+  const checks = await checksAt(worktree, directory, head);
+  const beyond: CheckStanding[] = [];
+  for (const check of checks) {
+    if (check.name === BROAD_GATE_CHECK.name) continue;
+    const run = newestRunOf(gate.runs, check.name);
+    const commit = run === undefined ? null : await commitNamed(worktree, run.commit);
+    const declared = checkInputOf(configText, from(directory), check);
+    if (commit === null) {
+      beyond.push({ name: check.name, commit: null, holds: false, inputUnread: declared.unread });
+      continue;
+    }
+    const read = await inputSince(worktree, { from: commit, head, against, directory: from(directory), config, input: declared, entry: check.command.config });
+    beyond.push({ name: check.name, commit, holds: read.since.every((path) => closingRecord(path, from(directory))) && read.dropped.length === 0, inputUnread: read.input.unread });
   }
   // The newest verdict's question is owed its ruling where it reads `undecided` and, on the branch's own line after the commit the head and the base last shared, the newest commit that records a verdict or a ruling on an inspector's question records the verdict.
   let unruled = false;
@@ -326,6 +336,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
     recordsOnly,
     count,
     directory: from(directory),
+    checks,
+    beyond,
     gateCommit,
     sinceGate,
     droppedSinceGate,
@@ -348,6 +360,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     unconverged: convergedOf(decisions?.decisions ?? [], false),
     // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
+    atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, last.findings.filter(({ close }) => close === null).map(({ number }) => number), from(directory))),
     unruled,
     carried: carriedOf(decisions?.decisions ?? []),
     built,

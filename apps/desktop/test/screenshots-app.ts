@@ -19,6 +19,7 @@ import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
 import { MARKER } from "../src/shared/protocol-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
+import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { copyIncluded } from "../src/daemon/worktree-setup";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
@@ -33,7 +34,7 @@ import { chainEntry, commitInspection, commitClearedAfterAFix, parkedOnAQuestion
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
-import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, REVIEWED, REVIEWED_RECORDS, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED } from "./screenshots-scene";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -47,6 +48,7 @@ export const QUEUED_ID = WORK_ITEMS.findIndex(({ title }) => title === QUEUED) +
 export const UPLOADS_ID = WORK_ITEMS.findIndex(({ title }) => title === UPLOADS) + 1;
 export const FRAMING_ID = WORK_ITEMS.findIndex(({ title }) => title === FRAMING) + 1;
 export const BUILDING_ID = WORK_ITEMS.findIndex(({ title }) => title === BUILDING) + 1;
+export const ALONE_ID = WORK_ITEMS.findIndex(({ title }) => title === ALONE) + 1;
 export const TOOK_ID = WORK_ITEMS.findIndex(({ title }) => title === TOOK) + 1;
 /** What the line of the work item whose branch merged another work item's commit says, once the run has made the merge. */
 export let tookSays = "";
@@ -151,7 +153,7 @@ export function startApp(): void {
     mkdirSync(config, { recursive: true });
     handedFolder = join(made.base, "claude-work");
     mkdirSync(handedFolder, { recursive: true });
-    // The work items the run stores before the app starts (`STORED`), each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The one whose branch took another work item's commit holds its routing and the merge of that commit; it has no chain. The request's two hold their records below, and no chain.
+    // The work items the run stores before the app starts (`STORED`), each in a worktree made from `main`, on the branch Owlery makes at a first commit (`branchedWorktree`). The parked one holds one commit, then the records of a round that left no finding and of the broad gate's run, committed with git as a chain commits them, and no inspection, and its record of questions holds two of the inspector's and a decision the person reversed. The finished one holds one commit, and the commits of a chain that cleared it after one fix are made here and taken off its branch again: the branch takes them once the look is taken, and the stored pull request names the commit they end at. The queued one holds its routing and one open question, and its chain is parked on it. The shown one had its setup copy the ignored files and run its command, which succeeded, and its chain stopped where its broad gate failed after round 1; the run commits its records once the app has started. The one whose setup failed holds one commit, its routing and a decision the person reversed, and its setup's copy could not copy one ignored path; it has no chain. The one whose frame stage failed holds its routing, which names a framer, and its chain stopped at that stage. The one whose branch took another work item's commit holds its routing and the merge of that commit; it has no chain. The one whose workflow runs the skeleton `inspection-alone` holds that workflow's file and a routing that names it and holds the whole Owl Chain's rows, and its chain stopped on that routing before any stage ran. The request's two hold their records below, and no chain.
     const stored = Date.now();
     const parkedAt = await branchedWorktree({ folder: made.repo, title: PARKED, root: made.root });
     commitFile(parkedAt.worktree, "hotfix.ts");
@@ -220,6 +222,12 @@ export function startApp(): void {
     git(buildingAt.worktree, "commit", "--quiet", "-m", "chore: record phase 1 of the build", "-m", `IADD-Routing: ${BUILDING_RECORDS}\nIADD-Built-By: s-build-1`);
     const failedBuild: ChainStage = { ...ran("build", 2, 1), state: "failed", failure: BUILD_FAILURE };
     const buildingChain: Chain = { state: "stopped", says: stoppedSays("build", 2, BUILD_FAILURE), since: failedBuild.endedAt ?? stored, stages: [ran("build", 1, 0), failedBuild] };
+    // The work item whose workflow runs the skeleton `inspection-alone`: the workflow's file and its routing, which names that workflow and holds the whole Owl Chain's rows, committed with git, and its chain stored stopped on that routing, with no stage run.
+    const aloneAt = await branchedWorktree({ folder: made.repo, title: ALONE, root: made.root });
+    write(aloneAt.worktree, ALONE_FILE, aloneWorkflowText());
+    write(aloneAt.worktree, `agentory/threads/${ALONE_RECORDS}/routing.md`, routingText(ALONE_RECORDS, aloneAt.branch, TODAY).replace(`| Branch | ${aloneAt.branch} |`, `| Branch | ${aloneAt.branch} |\n| Workflow | ${ALONE_WORKFLOW} |`));
+    commitAll(aloneAt.worktree, "chore: declare the work item's routing and its workflow");
+    const aloneChain: Chain = { state: "stopped", says: ALONE_SAYS, since: stored - 20 * 60_000, stages: [] };
     // The work item whose branch merged another work item's commit that `main` does not hold: its routing, committed with its own trailer, then the other work item's commit, made from `main` on no branch with that work item's trailer, and the merge of that commit. No branch of the repository holds the other commit but this one.
     const tookAt = await branchedWorktree({ folder: made.repo, title: TOOK, root: made.root });
     write(tookAt.worktree, `agentory/threads/${TOOK_RECORDS}/routing.md`, routingText(TOOK_RECORDS, tookAt.branch, TODAY));
@@ -260,9 +268,9 @@ export function startApp(): void {
       }
       handed.push({ ...item(STORED.indexOf(issue.title) + 1, issue.title, at), request: 1 });
     }
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }] };
     app = await BuiltApp.start(
-      { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config },
+      { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config, ...sharedOnGitHub(made.base) },
       {
         // The Settings dialog opens from the application menu, which the main process holds.
         inspectMain: true,
@@ -283,8 +291,9 @@ export function startApp(): void {
             { ...run, repo: null, workItemId: null, folder: join(made.root, "scratch"), name: "test", endedAt: 40_000, peakMemory: null, highestLoad: 5.1 },
           ];
           writeFileSync(join(runDir, "heavy-runs.jsonl"), ran.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });
-          // One stage off its default, so the Settings dialog shows a row with "Use the default" enabled beside the rows that follow the Owl Chain's model.
+          // One stage off its default, so the Settings dialog shows a row with "Use the default" enabled beside the rows that follow the Owl Chain's model, and two ranges: the review rounds' from Sonnet to Opus, and the builds' from Sonnet with no highest.
           writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet" }), { mode: 0o600 });
+          writeFileSync(join(runDir, STAGE_RANGES_FILE), JSON.stringify({ build: { lowest: "sonnet" }, round: { lowest: "sonnet", highest: "opus" } }), { mode: 0o600 });
           // What the parked chain's gate and the shown chain's gate printed, which each line's "Show output" draws.
           mkdirSync(join(runDir, GATE_OUTPUT_FOLDER), { mode: 0o700 });
           writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, "1.txt"), GATE_PRINTED, { mode: 0o600 });
@@ -431,15 +440,15 @@ export function startApp(): void {
     for (const deadline = Date.now() + 10_000; (await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`the tabs of ${AT_REVIEW} never held their colours: ${JSON.stringify(await panesOf())}`);
     }
-    // Its route was left to the orchestrator, which judged the whole Owl Chain, so the view's facts show the judgment and its grounds.
-    const left = routingText(SHOWN_RECORDS, branchOf(shown), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
-    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS, look: null }, null, TODAY));
+    // Its route was left to the orchestrator, which judged the whole Owl Chain and applied two models inside the scene's ranges, so the view's facts show the judgment, the models and their grounds.
+    const left = routingText(SHOWN_RECORDS, branchOf(shown), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, null, new Map(SHOWN_APPLIES.map(({ stage, model }) => [stage, model] as const)));
+    write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS, look: null }, null, TODAY, [], SHOWN_APPLIES));
     // The issue the shown work item was picked from, committed with its routing, as a creation from an issue commits them.
     write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/${ISSUE_FILE}`, issueRecordText({ ...SHOWN_ISSUE, author: "dana", createdAt: "2026-11-20T09:00:00Z", body: "Sign in from /history?sort=date and the page that opens is /history.", comments: [] }, stored));
     const routed = commitAll(shown.worktree, "chore: declare the work item's routing");
     write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${SHOWN_RECORDS}`, `${routed} against main`));
     commitAll(shown.worktree, "chore: record review round 1");
-    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4 && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)} && document.body.textContent.includes(${JSON.stringify(`judged by the orchestrator on ${TODAY}: ${SHOWN_GROUNDS}`)})`, "the shown work item's round as recorded, the two commits of its records, and its issue among its facts", 20_000);
+    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4 && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)} && document.body.textContent.includes(${JSON.stringify(`judged by the orchestrator on ${TODAY}: ${SHOWN_GROUNDS}`)}) && [...document.querySelectorAll("#view-fact-list dt")].some((term) => term.textContent === "Models")`, "the shown work item's round as recorded, the two commits of its records, and its issue and its models among its facts", 20_000);
 
     // The work item made on "Review only": its routing, which the form's route writes, and a round that left no finding, each in a commit of its own as a chain commits them.
     const reviewed = (await listed()).workItems.find((item) => item.title === REVIEWED);

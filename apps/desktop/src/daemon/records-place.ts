@@ -11,7 +11,8 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
+import { type AcceptedInspectors, MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
+import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
 import { repositoryFileText } from "./repository-file";
 import { commitRunner } from "./worktree-stands";
 
@@ -202,22 +203,32 @@ export function onOwlChain(folder: string): boolean {
 /**
  * What the repository's main checkout holds of the records place, read from
  * its working tree, committed or not. Git is not asked, and a folder that
- * holds none of it, or does not stand, gives null four times. The older
+ * holds none of it, or does not stand, gives null five times. The older
  * check is the version `pinnedVersion` reads in Owlery's workflow where it
  * is older than `version`, the daemon's own, and null where no version is
- * given and for a workflow whose version is not read.
+ * given and for a workflow whose version is not read. The inspectors are
+ * what the root's `config.json` says under `Accepted inspectors`
+ * (`accepted-inspectors.ts#acceptedInspectors`), as the window shows them.
  */
 export function readRecordsPlace(folder: string, version?: string): RecordsPlace {
   const root = rootOf(folder);
-  const value = root === null ? undefined : configOf(folder, root)?.["Broad gate"];
+  const configText = root === null ? null : textOf(join(folder, root, "config.json"));
+  const value = configFrom(configText)?.["Broad gate"];
   const check = checkOf(folder);
   const pinned = version === undefined ? null : pinnedVersion(textOf(join(folder, WORKFLOW)));
-  return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null };
+  return { root, check, broadGate: typeof value === "string" ? value : null, olderCheck: pinned !== null && version !== undefined && olderVersion(pinned, version) ? pinned : null, inspectors: root === null ? null : shownInspectors(configText) };
 }
 
-/** The keys of the root's `config.json` in a working tree, or null where it holds no JSON object (`configFrom`). A config.json that is no JSON holds no key. */
-function configOf(folder: string, root: string): Record<string, unknown> | null {
-  return configFrom(textOf(join(folder, root, "config.json")));
+/** What the window is sent of the list of accepted inspectors a text of `config.json` holds: the reader's answer without which case of a list that does not read it is, which no window reads. */
+function shownInspectors(configText: string | null): AcceptedInspectors {
+  const list = acceptedInspectors(configText);
+  return list.is === "unread" ? { is: "unread", says: list.says } : list;
+}
+
+/** The text of the records root's `config.json` in a working tree, committed or not, or null where the folder holds no records root or the root no such file. */
+export function configTextOf(folder: string): string | null {
+  const root = rootOf(folder);
+  return root === null ? null : textOf(join(folder, root, "config.json"));
 }
 
 /**
@@ -239,7 +250,7 @@ export function heavyCommandsIn(folder: string, root: string): Record<string, st
 }
 
 /** The JSON object a text of a records root's `config.json` holds, read past a byte order mark an editor wrote, or null where the text is null or holds no JSON object. */
-function configFrom(configText: string | null): Record<string, unknown> | null {
+export function configFrom(configText: string | null): Record<string, unknown> | null {
   if (configText === null) return null;
   try {
     const config = JSON.parse(configText.replace(/^\uFEFF/u, "")) as unknown;
@@ -279,11 +290,13 @@ function jsonType(value: unknown): string {
 }
 
 /**
- * The broad gate's input that the text of a records root's `config.json`
+ * The input of a check that the text of a records root's `config.json`
  * names for the work item whose directory is `directory`, from the
- * repository's top: the list of git pathspecs that the entry `Broad gate` of
- * `Check inputs` holds, as written. Where the text is null, the key is
- * absent or its object holds no `Broad gate` entry, the input is
+ * repository's top: the list of git pathspecs that the entry `entry` of
+ * `Check inputs` holds, as written, the entry `Broad gate` for the broad
+ * gate and the name of its `Heavy commands` entry for another check of the
+ * inspector module (`gate-checks.ts#checkInputOf`). Where the text is null,
+ * the key is absent or its object holds no such entry, the input is
  * `defaultGateInput`'s, with nothing unread. Where the text is no JSON
  * object, `Check inputs` holds no object, or the entry holds no list of
  * pathspecs each a text that is not white space alone, it is
@@ -292,7 +305,7 @@ function jsonType(value: unknown): string {
  * matches no path itself: the caller hands the pathspecs to git, and takes
  * `defaultGateInput`'s where git refuses one.
  */
-export function gateInputOf(configText: string | null, directory: string): GateInput {
+export function gateInputOf(configText: string | null, directory: string, entry: string = GATE_INPUT_KEY): GateInput {
   const fallback = (unread: string | null): GateInput => ({ pathspecs: defaultGateInput(directory), unread });
   if (configText === null) return fallback(null);
   const config = configFrom(configText);
@@ -300,9 +313,9 @@ export function gateInputOf(configText: string | null, directory: string): GateI
   if (!(CHECK_INPUTS_KEY in config)) return fallback(null);
   const inputs = config[CHECK_INPUTS_KEY];
   if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) return fallback(`\`${CHECK_INPUTS_KEY}\` holds a JSON ${jsonType(inputs)}, and its value is an object`);
-  if (!(GATE_INPUT_KEY in inputs)) return fallback(null);
-  const listed = (inputs as Record<string, unknown>)[GATE_INPUT_KEY];
-  if (!pathspecList(listed)) return fallback(`\`${GATE_INPUT_KEY}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
+  if (!Object.hasOwn(inputs, entry)) return fallback(null);
+  const listed = (inputs as Record<string, unknown>)[entry];
+  if (!pathspecList(listed)) return fallback(`\`${entry}\` of \`${CHECK_INPUTS_KEY}\` holds no list of git pathspecs, each a text that is not white space alone`);
   return { pathspecs: [...listed], unread: null };
 }
 
@@ -556,7 +569,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
   }
   // The move: where the plan writes no file of the setup and the commit's text of Owlery's workflow pins an older version than this one, the workflow is written whole for this version.
   const pinned = root !== null && check === WORKFLOW && files.every((file) => file.text === null) ? pinnedVersion(await committed(WORKFLOW)) : null;
-  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version } : null;
+  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION) } : null;
   files.push({ path: check ?? WORKFLOW, text: check === null || move !== null ? workflowText(version) : null });
   /** Whether the plan writes the file over the commit's: the moved workflow, which is compared below as a kept file, since the commit holds it. */
   const moved = (path: string): boolean => move !== null && path === WORKFLOW;

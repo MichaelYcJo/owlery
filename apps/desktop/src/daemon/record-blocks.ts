@@ -21,8 +21,8 @@
 // other keys of any number of this module have neither rule. This module adds
 // one thing the Python reader has not: a kind's own check, a rule that spans
 // two keys of the kind, run after the block's lines parse. The six kinds the
-// two share use none: the inspector's verdict, the broad gate's run, and the
-// four kinds of a round record.
+// two share use none: the inspector's verdict, a check's run, and the four
+// kinds of a round record.
 //
 // It imports the walk's module alone and reads no file, so a test and the
 // daemon read alike.
@@ -146,6 +146,9 @@ export const ROUND_BLOCK = kind("round", [
 /** The six values of a finding's `kind:` line, as `pr-check/lib/fields.py#FINDING_KINDS` spells them: which of a round's reads found the finding. None holds a character a pattern reads, so each value is its own pattern. */
 const FINDING_KINDS = ["promise not shown", "handover mismatch", "decision changed", "frame gap", "unforeseen defect", "acted-on record"] as const;
 
+/** One value of a finding's `kind:` line. */
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
 /**
  * A finding's block, as `pr-check/lib/fields.py#FINDING_BLOCK` spells it. Its
  * `kind:` and `recurs:` may each be left out, since a record written before
@@ -235,10 +238,14 @@ export function builders(block: Block): string[] {
 const RELEASE_NUMBER = "(?:0|[1-9][0-9]*)";
 const RELEASE = `${RELEASE_NUMBER}\\.${RELEASE_NUMBER}\\.${RELEASE_NUMBER}`;
 
-/** The broad gate's run, as `pr-check/lib/fields.py#RUN_BLOCK` spells it: its tree against its base, and at most one `plugin:` line that AgenticSeal 0.50.0's gate writes. */
+/** The grammar of the name of a check an inspector module names, matched whole: lower-case letters and digits in parts joined by single spaces or single hyphens (`workflow.ts#checksForm`). */
+export const CHECK_NAME = "[a-z0-9]+(?:[ -][a-z0-9]+)*";
+
+/** A passed run of a check of the work item's inspector module, as `pr-check/lib/fields.py#RUN_BLOCK` spells it: its tree against its base, at most one `plugin:` line that AgenticSeal 0.50.0's gate writes, and at most one `check:` line, which names the check where it is not the broad gate. A block with no `check:` line is a run of the broad gate. */
 export const RUN_BLOCK = kind("run", [
   ["run:", spec(`(?<commit>${COMMIT}) against (?<base>${COMMIT})`, "one", "a run is `<tree> against <base commit>`, each a commit's SHA")],
   ["plugin:", spec(`(?<version>${RELEASE})`, "at most one", "it is a release's version, three whole numbers in digits joined by `.`, each `0` or a run of digits that does not open with `0`, such as `1.2.3`: no `v`, no suffix")],
+  ["check:", spec(`(?<name>${CHECK_NAME})`, "at most one", "it names the check of the inspector module that ran, lower-case letters and digits in parts joined by single spaces or single hyphens")],
 ]);
 
 /** A decision made for a work item without asking the person, with at most one `heavy:` line, why the decision is costly to undo. */
@@ -350,10 +357,14 @@ const JUDGED_KEYS = ["judged:", "read:", "by:", "grounds:"] as const;
  * whose diff it read or `nothing built`, who judged and the grounds after
  * it, and after them, any number of them, the orchestrator's recommendations
  * of a model for a stage, each `recommends: <stage> <model>: <grounds>`,
- * which the batch asks the person (`chain/routing.ts#modelQuestions`). The
- * stage and the model are any lower-case names here, and that reader refuses
- * one that is no stage after the batch or no choice. No check reads it, so the
- * pull request check spells none of it.
+ * which the batch asks the person (`chain/routing.ts#modelQuestions`), and
+ * the models applied inside a stage's range with no question, each
+ * `applies: <stage> <model>: <grounds>`, or `applies: <stage> <model> in
+ * place of <recommended>: <grounds>` where the range brought the
+ * orchestrator's model to its nearest end, at most one for a stage. The
+ * stage and the models are any lower-case names here, and that reader
+ * refuses a recommendation that names no stage after the batch or no choice.
+ * No check reads it, so the pull request check spells none of it.
  */
 export const ROUTE_BLOCK = kind(
   "route",
@@ -364,10 +375,15 @@ export const ROUTE_BLOCK = kind(
     ["by:", spec("orchestrator", "at most one", "it reads `orchestrator`")],
     ["grounds:", spec(TEXT, "at most one", TEXT_SAYS)],
     ["recommends:", spec(`(?<stage>[a-z][a-z-]*) (?<model>[a-z]+): (?<grounds>${TEXT})`, "any number", "it is `<stage> <model>: <grounds>`, the orchestrator's recommendation of a model for a stage")],
+    ["applies:", spec(`(?<stage>[a-z][a-z-]*) (?<model>[a-z]+)(?: in place of (?<from>[a-z]+))?: (?<grounds>${TEXT})`, "any number", "it is `<stage> <model>: <grounds>` or `<stage> <model> in place of <recommended>: <grounds>`, a model applied inside a stage's range")],
   ],
   (block) => {
     const held = JUDGED_KEYS.filter((key) => block.fields.has(key));
     if (held.length === 0 && block.fields.has("recommends:")) return "the route block holds a `recommends:` line and no judgment: the orchestrator recommends a model in its judgment of the route";
+    if (held.length === 0 && block.fields.has("applies:")) return "the route block holds an `applies:` line and no judgment: the orchestrator's choice of a model is applied in its judgment of the route";
+    const applied = (block.fields.get("applies:") ?? []).map(({ groups }) => groups.stage ?? "");
+    const twice = applied.find((stage, at) => applied.indexOf(stage) !== at);
+    if (twice !== undefined) return `the route block holds two \`applies:\` lines for \`${twice}\`: a model is applied once for a stage`;
     if (held.length === 0 || held.length === JUDGED_KEYS.length) return null;
     return `the route block holds ${listed([...held])} and not ${listed(JUDGED_KEYS.filter((key) => !block.fields.has(key)), "or")}: a judgment writes the four lines together, and a route not judged yet holds none of them`;
   },

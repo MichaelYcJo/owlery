@@ -16,7 +16,7 @@
 //
 // It reads no file, so a test and the daemon read alike.
 import { fenceCloses, fenceOpener, gfmLines, stripped } from "./markdown-walk";
-import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, field, read } from "./record-blocks";
+import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, type FindingKind, field, read } from "./record-blocks";
 
 /** A reference to an earlier round's record, and to one of its findings where it names one, at its 1-based line. */
 export interface Reference {
@@ -52,12 +52,13 @@ export interface Place {
   lines: string | null;
 }
 
-/** One finding: its heading and the heading's number and 1-based line, the value of its `severity:` line, the paths its `location:` names and each place with its lines, its references, and its close, null where it is open. `recurs` is the earlier finding whose unit this one stands in, from its `recurs:` line, and null where it holds none: a pull request check reads that line's shape alone, so `test/round-record.test.ts` compares no `recurs` with it. */
+/** One finding: its heading and the heading's number and 1-based line, the value of its `severity:` line, the paths its `location:` names and each place with its lines, its references, and its close, null where it is open. `kind` is the value of its `kind:` line, which the fold's prompt names (`chain/judgments.ts#foldPrompt`), and null where its block holds none, as a record written before the line does. `recurs` is the earlier finding whose unit this one stands in, from its `recurs:` line, and null where it holds none. A pull request check reads the shape of those two lines alone, so `test/round-record.test.ts` compares neither `kind` nor `recurs` with it. */
 export interface Finding {
   number: number;
   heading: string;
   line: number;
   severity: string;
+  kind: FindingKind | null;
   located: string[];
   places: Place[];
   regression: Reference | null;
@@ -297,6 +298,8 @@ export function readRoundRecord(text: string): RoundRecord {
       heading: headings[at] ?? "",
       line: first + 1,
       severity: field(finding, "severity:")?.value ?? "",
+      // The block reads only where its `kind:` value is one of the kinds the reader spells, so the value is one of them.
+      kind: (field(finding, "kind:")?.value as FindingKind | undefined) ?? null,
       located: places.map(({ path }) => path),
       places,
       regression: regression === undefined ? null : reference(regression),

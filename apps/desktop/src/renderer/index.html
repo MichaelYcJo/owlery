@@ -369,8 +369,11 @@
       /* The Machine dialog: what the daemon read, as a fact, and for each cap its name, its field with "Use the default" beside it, and the default's sentence under them. Under the agent row's sentence, where a session waits, the label "Waiting for the machine" and under it each session that waits: its work item's name, and on the line under it, in the secondary colour, what it waits to run. Under the row of heavy commands, in the same form, the label "Running and waiting" with each heavy command that runs or waits, and the label "What ran" with each command of each repository that ran. */
       #machine-dialog { width: min(560px, 92vw); }
       #machine-reading { font-family: var(--font-fact); }
+      /* The Settings dialog: a stage's row holds its default's menu, "Use the default" and the menus of its range's lowest and highest on one line, so the dialog is wider than the others. */
+      #app-settings-dialog { width: min(600px, 92vw); }
       #app-settings-stages .stage { margin-bottom: var(--space-5); }
       #app-settings-stages label { margin-bottom: 0; }
+      #app-settings-stages .row label { flex: none; align-self: center; }
       #machine-caps .cap { margin-bottom: var(--space-5); }
       #machine-caps label { margin-bottom: 0; }
       #machine-caps input { flex: none; width: 8ch; }
@@ -472,8 +475,8 @@
       #back .back-record dt { color: var(--ink-muted); }
       #back .back-record dd { margin: 0; overflow-wrap: anywhere; }
       #back .back-says { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-7); font-size: var(--size-text); color: var(--ink-strong); }
-      /* Every list of stages sets its cells in the chain's six columns, so a column stands at one place down the whole back. */
-      #back .back-chain { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, max-content); column-gap: var(--space-6); margin-top: var(--space-6); }
+      /* Every list of stages sets its cells in the chain's seven columns, so a column stands at one place down the whole back. */
+      #back .back-chain { display: grid; grid-template-columns: minmax(0, 1fr) repeat(6, max-content); column-gap: var(--space-6); margin-top: var(--space-6); }
       #back .before, #back .round, #back .after, #back .stages, #back .stages li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
       #back .before, #back .round, #back .after { padding-top: var(--space-6); }
       #back .round > :not(.stages) { grid-column: 1 / -1; }
@@ -482,7 +485,7 @@
       #back .stages { margin: var(--space-3) 0 0; padding: 0; list-style: none; }
       #back .stages li { align-items: center; min-height: var(--detail-line); box-shadow: var(--line-edge); }
       #back .stages .columns { min-height: 0; padding-bottom: var(--space-2); box-shadow: none; }
-      #back .stages .caption:nth-child(n + 3), #back .stage > :nth-child(n + 3) { text-align: end; }
+      #back .stages .caption:nth-child(n + 4), #back .stage > :nth-child(n + 4) { text-align: end; }
       /* A stage's second row spans the columns under its cells: its facts as sentences in the muted ink, wrapped, "Show the record" where it names a record, and each record's text the person asked for, whole and wrapped in the fixed-width face, which the person can select, under its path where the line names more than one. A refusal is in the colour of a failure. */
       #back .stage > .second { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) 0 var(--space-3); font-size: var(--size-second); color: var(--ink-muted); text-align: start; overflow-wrap: anywhere; }
       #back .second .record-text { display: block; align-self: stretch; min-width: 0; font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -490,6 +493,7 @@
       /* The stages of the picked role, and where the proofer is picked each round's title and findings, take the selected line's ground and edge. The ground reaches into the sheet's margin by the padding it gains, so the edge stands left of the text and the text stays where an unmarked line holds it. Where the role has no stage on the sheet, its sentence stands first. */
       #back .stage.marked, #back .round.marked > .caption, #back .round.marked .finding { margin-left: calc(-1 * var(--space-3)); padding-left: var(--space-3); background: var(--selected); box-shadow: var(--selected-edge); }
       #back .no-stage { margin-bottom: var(--space-7); color: var(--ink); }
+      #back .stage .model { white-space: nowrap; }
       #back .stage .ended { color: var(--ink-muted); }
       #back .stage .ended.failed { color: var(--state-failed); }
       #back .stage :is(.time, .tokens, .cache, .cost) { font-family: var(--font-fact); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -597,7 +601,7 @@
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
       #pull-request-more:empty, #pull-request-held:empty, #pull-request-failure:empty { display: none; }
 
-      /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the broad gate the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
+      /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the check the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
       #view-chain { flex: none; box-sizing: border-box; min-height: 0; max-height: 40%; overflow: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-chain li { padding: var(--space-3) 0; border-bottom: 1px solid var(--rule-soft); }
       #view-chain li:last-child { border-bottom: 0; }
@@ -607,7 +611,7 @@
       #view-chain .answer { display: block; margin-top: var(--space-2); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* What a failed session's process printed on its error stream, under its error, as the process printed it. */
       #view-chain .error-output { display: block; margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* The broad gate's line: its command in the fixed-width face after the words "Broad gate", and, above what its command printed, which is drawn as a failed session's error output is, a note where the daemon kept the end alone. */
+      /* The gate's line: its command in the fixed-width face after the words "Broad gate", or the name of the check the run is of, and, above what its command printed, which is drawn as a failed session's error output is, a note where the daemon kept the end alone. */
       #view-chain .gate .command { font-family: var(--font-mono); color: var(--ink-strong); }
       #view-chain .output-note { display: block; margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
 
@@ -664,6 +668,25 @@
       #records-unread .why { font-size: var(--size-second); color: var(--ink-muted); }
       #records-unread .says { margin-bottom: 0; }
       #records-gate-says { margin-top: calc(-1 * var(--space-3)); font-size: var(--size-second); }
+      /* The dialog of a repository's shared workflows: each workflow or module an entry in the form of a row of a list of records, with the theme's `--line-edge` and no rule of its own, of its title, the lines of what it holds in the secondary colour, its sentence and its button, a button that is not the main one, all read whole. A run of its words between backticks is code in the fixed-width face, as the inspection sheet's is. The page's `.detail` is a column of a work item's detail, so a line of the dialog is a block. A file a plan writes is read whole, in the letters a file is read in, each line it adds in the colour of an added line and each it removes in that of a removed one, struck through, and a long one scrolls inside its own box. Its buttons stay at its foot as the records dialog's do. */
+      #adoptions-dialog { width: min(720px, 92vw); }
+      #adoptions-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
+      #adoptions-dialog .shared { margin-bottom: var(--space-5); }
+      #adoptions-dialog section .shared { margin-bottom: 0; }
+      #adoptions-dialog .shared li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); overflow-wrap: anywhere; }
+      #adoptions-dialog code { font-family: var(--font-mono); font-size: var(--size-caption); overflow-wrap: anywhere; }
+      #adoptions-dialog .shared .detail { display: block; font-size: var(--size-second); color: var(--ink-muted); }
+      #adoptions-dialog .shared .why { font-size: var(--size-second); color: var(--ink); }
+      #adoptions-dialog .shared .offer { margin-top: var(--space-2); }
+      #adoptions-dialog .shared .failed { font-size: var(--size-second); color: var(--state-failed); }
+      #adoptions-mark-offer { margin-bottom: var(--space-4); }
+      #adoptions-mark-confirm .row { margin: 0 0 var(--space-4); }
+      #adoptions-plan h3 { margin-bottom: var(--space-3); }
+      #adoptions-plan-files pre { max-height: 220px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); box-shadow: var(--card-edge); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
+      #adoptions-plan-files .added { color: var(--added); }
+      #adoptions-plan-files .removed { color: var(--removed); text-decoration: line-through; }
+      #adoptions-plan-files .path { display: block; margin-bottom: var(--space-2); white-space: normal; overflow-wrap: anywhere; }
+      #adoptions-plan-files .says { margin-bottom: var(--space-2); }
       /* A menu, drawn over the window where it was asked for: its items in a column, and a rule where another part of it begins. A submenu is a second one, drawn beside the item that opens it. */
       .menu { position: fixed; z-index: 1; display: flex; flex-direction: column; box-sizing: border-box; min-width: var(--menu-width); max-width: var(--menu-width-most); padding: var(--space-2); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
       /* The menu itself draws no ring when a press on no item puts the keyboard on it. */
@@ -1035,6 +1058,8 @@
             </span>
           </label>
           <p id="work-item-route-hint" class="field-hint" aria-live="polite"></p>
+          <!-- Said under the hint of a route the person chose where Create hands the work over (./view/route.ts, routeModelsSays). -->
+          <p id="work-item-route-models" class="field-hint" aria-live="polite" hidden></p>
           <label id="work-item-destination-field">
             When it is done
             <span class="row">
@@ -1220,7 +1245,7 @@
           </span>
         </label>
         <p class="says">What Create does in the "New work item" form with one issue picked. "Ask each time" forgets a remembered choice.</p>
-        <!-- A row for each stage, drawn from the daemon's `stageModels`, and the sentence under them. A daemon that sends none draws neither. -->
+        <!-- A row for each stage, drawn from the daemon's `stageModels`, with the menus of its range where the daemon keeps one, and the sentence under them. A daemon that sends none draws neither. -->
         <div id="app-settings-stages" hidden></div>
         <p id="app-settings-stages-says" class="says" hidden></p>
         <p id="app-settings-error" class="refusal" role="alert"></p>
@@ -1349,6 +1374,61 @@
         <div class="row end">
           <button type="button" id="records-cancel" class="quiet">Not now</button>
           <button type="submit" id="records-submit" class="primary">Set up and commit</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="adoptions-dialog">
+      <form id="adoptions-form">
+        <h2 id="adoptions-head" class="head"></h2>
+        <p id="adoptions-scope" class="says"></p>
+        <div id="adoptions-browse">
+          <div id="adoptions-lists">
+            <section>
+              <h3 id="adoptions-copies-head" class="caption"></h3>
+              <p id="adoptions-copies-says" class="says" hidden></p>
+              <ul id="adoptions-copies-list" class="shared"></ul>
+            </section>
+            <label id="adoptions-words-label">
+              <span id="adoptions-words-name"></span>
+              <span class="row"><input id="adoptions-words" spellcheck="false" autocomplete="off" /><button type="button" id="adoptions-search" class="quiet">Search GitHub</button></span>
+            </label>
+            <p id="adoptions-search-says" class="says" aria-live="polite" hidden></p>
+            <p id="adoptions-search-refused" class="refusal" role="alert" hidden></p>
+            <ul id="adoptions-found" class="shared"></ul>
+            <label id="adoptions-address-label">
+              <span id="adoptions-address-name"></span>
+              <span class="row"><input id="adoptions-address" spellcheck="false" autocomplete="off" /><button type="submit" id="adoptions-list" class="quiet">List</button></span>
+            </label>
+            <p id="adoptions-read" class="says" aria-live="polite" hidden></p>
+            <p id="adoptions-refused" class="refusal" role="alert" hidden></p>
+            <ul id="adoptions-listed" class="shared"></ul>
+            <section>
+              <h3 id="adoptions-own-head" class="caption"></h3>
+              <p id="adoptions-own-address" class="says" hidden></p>
+              <p id="adoptions-mark-says" class="says" hidden></p>
+              <p id="adoptions-mark-refused" class="refusal" role="alert" hidden></p>
+              <button type="button" id="adoptions-mark-offer" class="quiet" hidden>Mark for search…</button>
+              <div id="adoptions-mark-confirm" hidden>
+                <p id="adoptions-mark-confirm-says" class="says"></p>
+                <span class="row"><button type="button" id="adoptions-mark-cancel" class="quiet">Cancel</button><button type="button" id="adoptions-mark-submit" class="quiet">Add the topic</button></span>
+              </div>
+              <p id="adoptions-own-says" class="says" hidden></p>
+              <ul id="adoptions-own-list" class="shared"></ul>
+            </section>
+          </div>
+        </div>
+        <div id="adoptions-plan" hidden>
+          <h3 id="adoptions-plan-head"></h3>
+          <p id="adoptions-plan-source" class="says" hidden></p>
+          <p id="adoptions-plan-commit" class="says" hidden></p>
+          <p id="adoptions-plan-blocked" class="refusal" role="alert" hidden></p>
+          <div id="adoptions-plan-files"></div>
+        </div>
+        <p id="adoptions-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="adoptions-back" class="quiet" hidden>Back</button>
+          <button type="button" id="adoptions-close" class="quiet">Close</button>
+          <button type="button" id="adoptions-submit" class="primary" hidden>Adopt and commit</button>
         </div>
       </form>
     </dialog>

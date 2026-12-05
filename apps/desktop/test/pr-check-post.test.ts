@@ -3,11 +3,19 @@
 // run with `--post` posts on the payload's head commit, to a server on the
 // loopback address in GitHub's place, with its conclusion and its title for
 // a cleared, a lapsed and a missing inspection and for a route that takes
-// none, and the run's exit where GitHub refuses the post.
+// none, a cleared inspection of a repository's own workflow among them, and
+// the run's exit where GitHub refuses the post, and its titles where the
+// repository's list of accepted inspectors refuses, with the rows of both
+// READMEs that give them.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { BRANCH, BUNDLE, commandOn, inspectThrough, moduleOnMain } from "./chain-command-run";
+import { ownFile } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bodySection, cleanups, clearedBuild, commitAll, DAEMONS_LINES, gated, inspected, mergeMain, posting, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, type Sent, server, write } from "./pr-check-cases";
+import { bodySection, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, gated, inspected, mergeMain, moduleLines, posting, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, type Sent, server, write } from "./pr-check-cases";
+import { configWith } from "./accepted-inspectors-cases";
 
 runsTheCheck(__filename);
 
@@ -100,6 +108,20 @@ describe("the pull request check", { timeout: 30_000 }, () => {
       expect((await run(made, { body: null, args: ["--post", flag], env: posting(quiet.url) })).output).toContain(`\`inspection\` was not posted: ${why}\n`);
     }
     expect(quiet.sent).toEqual([]);
+  }, 60_000);
+
+  it("posts as a success titled with no workflow a branch a pane's session cleared through the chain command under a repository's own workflow, whose verdict block names it on the `workflow:` line (acceptance row 11 of #347)", async () => {
+    const { url, sent } = await server();
+    const on = await commandOn(cleanups);
+    const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+    write(on.repo, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, model: "sonnet" } } }));
+    write(on.repo, "agentory/config.json", JSON.stringify({ ...(JSON.parse(readFileSync(join(on.repo, "agentory/config.json"), "utf8")) as object), Workflow: "mine" }));
+    commitAll(on.repo, "feat: run the repository's own workflow");
+    const clearedAt = await inspectThrough(on);
+    expect(readFileSync(join(on.repo, "agentory/threads/1795388700-greet/inspection.md"), "utf8")).toContain("\nworkflow: mine\ninspector: owl-chain\n");
+    const cleared = await run({ base: on.folder, repo: on.repo }, { body: null, args: ["--post"], env: posting(url) });
+    expect(cleared.exit, cleared.output).toBe(0);
+    expect(sent.map((request) => request.body)).toMatchObject([{ conclusion: "success", output: { title: `Cleared at ${clearedAt.slice(0, 7)}` } }]);
   }, 60_000);
 
   it("posts a ready pull request whose inspection a later commit lapsed as a failure titled with the lapsed inspection and its cleared commit, naming the Owl Chain where each lapsed verdict block holds `workflow: owl-chain` and no workflow where one holds none, though it holds a `rules:` line, also where the commit after the inspection was taken back and the inspection arm refuses nothing, posts the same head as a draft as neutral, keeps the title of no inspection for a head with no inspection and for one whose newest verdict is withheld, which no later commit lapses, and titles as lapsed an inspection whose commit HEAD does not descend from or the repository cannot resolve", async () => {
@@ -206,6 +228,127 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:0  the inspection lapsed: this repository cannot resolve the cleared commit \`${"d".repeat(40)}\`; a new inspection is owed at HEAD`);
     expect(sent).toHaveLength(11);
   }, 60_000);
+
+  describe("a refusal by the repository's list of accepted inspectors (#352)", () => {
+    const KEY = "Accepted inspectors";
+    const UNLISTED = "Not cleared: the repository's list of accepted inspectors does not read";
+    const unaccepted = (modules: string): string => `Not cleared: inspected by ${modules}, which the repository does not accept`;
+
+    /** Commits on `feature` a second work item `item`, declared by its `routing.md`, whose `inspection.md` holds one cleared verdict block of the daemon's lines naming `module`. */
+    const inspectedItem = (made: { repo: string; gate: string }, item: string, module: string): void => {
+      write(made.repo, `agentory/threads/${item}/routing.md`, routing(item, "feature"));
+      write(made.repo, `agentory/threads/${item}/inspection.md`, [`# Inspection: ${item}`, "", section(1, made.gate, ...moduleLines(module))].join("\n"));
+      commitAll(made.repo, `chore: record the inspection of ${item}`, item);
+    };
+
+    it("posts a ready pull request whose judged block names a module the base's list leaves out as a failure titled with the module, one whose block names none with `no named module`, one whose base's list does not read as a failure titled with the list, each with the refusal in its summary, and the same head as a draft as neutral (rows 3, 5 and 6)", async () => {
+      const { url, sent } = await server();
+      const env = posting(url);
+      const last = (): Sent["body"] | undefined => sent.at(-1)?.body;
+
+      const made = await reviewed();
+      gated(made);
+      inspected(made, section(1, made.gate, ...moduleLines("m")));
+      configOnMain(made.repo, configWith({ [KEY]: ["owl-chain"] }));
+      const off = await run(made, { body: null, args: ["--post"], env });
+      expect(off.exit, off.output).toBe(1);
+      expect(last()).toMatchObject({ conclusion: "failure", output: { title: unaccepted("m") } });
+      expect(last()?.output.summary).toContain(`- agentory/threads/1-x/inspection.md:13  \`inspector: m\` names an inspector module that \`${KEY}\` of \`agentory/config.json\` at \`main\` leaves out`);
+      expect((await run(made, { draft: true, body: null, args: ["--post"], env })).exit).toBe(0);
+      expect(last()).toMatchObject({ conclusion: "neutral", output: { title: "Draft: judged when it is ready" } });
+
+      inspected(made, section(1, made.gate, ...moduleLines(null)));
+      expect((await run(made, { body: null, args: ["--post"], env })).exit).toBe(1);
+      expect(last()).toMatchObject({ conclusion: "failure", output: { title: unaccepted("no named module") } });
+
+      configOnMain(made.repo, configWith({ [KEY]: ["owl-chain", "Mine"] }));
+      expect((await run(made, { body: null, args: ["--post"], env })).exit).toBe(1);
+      expect(last()).toMatchObject({ conclusion: "failure", output: { title: UNLISTED } });
+      expect(last()?.output.summary).toContain(`- agentory/config.json:0  the repository's list of accepted inspectors does not read: \`${KEY}\` holds "Mine", which is no module's name`);
+      expect((await run(made, { draft: true, body: null, args: ["--post"], env })).exit).toBe(0);
+      expect(last()).toMatchObject({ conclusion: "neutral", output: { title: "Draft: judged when it is ready" } });
+    });
+
+    it("names in its title each left-out module once, in the order the check judges the work items, and none the list accepts (row 8)", async () => {
+      const { url, sent } = await server();
+      const made = await reviewed();
+      gated(made);
+      inspected(made, section(1, made.gate, ...moduleLines("zeta")));
+      inspectedItem(made, "2-y", "alpha");
+      inspectedItem(made, "3-z", "zeta");
+      inspectedItem(made, "4-w", "owl-chain");
+      configOnMain(made.repo, configWith({ [KEY]: ["owl-chain"] }));
+      const failed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+      expect(failed.exit).toBe(1);
+      expect(failed.output).toContain("agentory/threads/3-z/inspection.md:13  `inspector: zeta` names");
+      expect(failed.output).not.toContain("agentory/threads/4-w/inspection.md:13");
+      expect(sent.at(-1)?.body).toMatchObject({ conclusion: "failure", output: { title: unaccepted("zeta, alpha") } });
+    });
+
+    it("titles the list's refusal before a lapsed inspection, a verdict that is not cleared and another arm's refusal, and the list that does not read before them all (row 9)", async () => {
+      const { url, sent } = await server();
+      const env = posting(url);
+      const title = (): string | undefined => sent.at(-1)?.body.output.title;
+
+      const lapsed = await reviewed();
+      gated(lapsed);
+      inspected(lapsed, section(1, lapsed.gate, ...moduleLines("m")));
+      write(lapsed.repo, "x", "x, changed\n");
+      commitAll(lapsed.repo, "fix: x", "1-x");
+      configOnMain(lapsed.repo, configWith({ [KEY]: ["owl-chain"] }));
+      const both = await run(lapsed, { body: null, args: ["--post"], env });
+      expect(both.output).toContain("agentory/threads/1-x/inspection.md:0  the inspection lapsed");
+      expect(title()).toBe(unaccepted("m"));
+      configOnMain(lapsed.repo, "{ not json\n");
+      await run(lapsed, { body: null, args: ["--post"], env });
+      expect(title()).toBe(UNLISTED);
+
+      const withheld = await reviewed();
+      gated(withheld);
+      inspected(withheld, section(1, withheld.gate, ...moduleLines("m")).replace("Verdict: cleared", "Verdict: withheld reason: x"));
+      configOnMain(withheld.repo, configWith({ [KEY]: ["owl-chain"] }));
+      await run(withheld, { body: null, args: ["--post"], env });
+      expect(title()).toBe(unaccepted("m"));
+
+      // The body's section names another commit, which the body arm alone refuses beside the list.
+      const bodied = await reviewed();
+      gated(bodied);
+      inspected(bodied, section(1, bodied.gate, ...moduleLines("m")));
+      configOnMain(bodied.repo, configWith({ [KEY]: ["owl-chain"] }));
+      const base = git(bodied.repo, "rev-parse", "main").trim();
+      const refused = await run(bodied, { body: bodySection(`target: ${base} against main`, "Verdict: cleared", ...moduleLines("m")).join("\n"), args: ["--post"], env });
+      expect(refused.output).toContain("the pull request's body, line 7");
+      expect(title()).toBe(unaccepted("m"));
+    });
+
+    it("posts a branch a pane's session cleared through the chain command under a repository's own module as a failure titled with the module once the base's list leaves it out, and as cleared once the base's list names it (rows 2 and 3, the run on the real path)", async () => {
+      const { url, sent } = await server();
+      const on = await commandOn(cleanups);
+      moduleOnMain(on);
+      const clearedAt = await inspectThrough(on);
+      expect(readFileSync(join(on.repo, "agentory/threads/1795388700-greet/inspection.md"), "utf8")).toContain("\nworkflow: mine\ninspector: m\n");
+      const made = { base: on.folder, repo: on.repo };
+      const config = JSON.parse(git(on.repo, "show", "main:agentory/config.json")) as object;
+      configOnMain(on.repo, JSON.stringify({ ...config, [KEY]: ["owl-chain"] }), BRANCH);
+      const off = await run(made, { body: null, args: ["--post"], env: posting(url) });
+      expect(off.exit, off.output).toBe(1);
+      expect(off.output).toContain("`inspector: m` names an inspector module that `Accepted inspectors` of `agentory/config.json` at `main` leaves out");
+      configOnMain(on.repo, JSON.stringify({ ...config, [KEY]: ["owl-chain", "m"] }), BRANCH);
+      const listed = await run(made, { body: null, args: ["--post"], env: posting(url) });
+      expect(listed.exit, listed.output).toBe(0);
+      expect(sent.map((request) => request.body.output.title)).toEqual([unaccepted("m"), `Cleared at ${clearedAt.slice(0, 7)}`]);
+    }, 60_000);
+
+    it("gives each of its titles a row of `README.md` and of `README.ko.md` *The inspection check on GitHub* (row 13)", () => {
+      for (const [readme, heading] of [["README.md", "## The inspection check on GitHub"], ["README.ko.md", "## GitHub의 검수 검사"]] as const) {
+        const text = readFileSync(ownFile(readme, __filename), "utf8");
+        const section = text.slice(text.indexOf(`${heading}\n`), text.indexOf("\n## ", text.indexOf(`${heading}\n`) + 1));
+        const rows = section.split("\n").filter((line) => line.startsWith("| "));
+        expect(rows.some((row) => row.includes(`"${UNLISTED}"`)), readme).toBe(true);
+        expect(rows.some((row) => row.includes('"Not cleared: inspected by"') && row.includes('", which the repository does not accept"') && row.includes('"no named module"')), readme).toBe(true);
+      }
+    });
+  });
 
   /** Commits the work item's `routing.md` with the row `Inspection` answered so, beside its other rows. */
   const routedWith = (made: { repo: string }, item: string, answer: string): void => {

@@ -3,19 +3,24 @@
 // of its routing, the order of precedence that gives a stage its model, which
 // the daemon's launch and a pane's chain command both call (docs/iadd.md, A
 // workflow as data), and the record of the models the stages ran on, which a
-// recommendation at routing cites. Nothing here knows the `Daemon` class, and
-// the chain command reads the same files from the run folder its environment
+// recommendation at routing cites. The person's range of a stage bounds the
+// model the order gives it short of the work item's choice
+// (../shared/stage-ranges). Nothing here knows the `Daemon` class, and the
+// chain command reads the same files from the run folder its environment
 // names.
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { ROLE_STAGES, type RoleStage } from "../shared/protocol-roles";
 import { MODEL_CHOICES, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { type StageRange, nearestEnd } from "../shared/stage-ranges";
 import { ROUTING_FILE } from "./decision-record";
 import { chosenModels, routeRows } from "./routing-declaration";
-import { type Stage, type Workflow, stageFor } from "./workflow";
+import { type Stage, type Workflow, holdsStage, stageFor } from "./workflow";
 import { writeWholeFile } from "./whole-file";
 import { fileAt } from "./commit-reads";
+import type { OpenStage } from "./judged-models";
+import { type ClearedPart, type ModelOutcome, clearedOf } from "./model-outcomes";
 
 /** The items of a list as a sentence names them: joined by commas, the last by `last`. */
 export function listed(items: readonly string[], last: "and" | "or"): string {
@@ -35,19 +40,22 @@ export function noChoiceSays(model: unknown): string {
 /** The file of the run folder the person's defaults stand in. */
 export const STAGE_MODELS_FILE = "stage-models.json";
 
-/** Where a stage's model came from: the work item's `Models` row, the person's default, the stage's model in its workflow or module file, or the CLI's own default. */
-export type Rung = "routing" | "person" | "workflow" | "cli";
+/** Where a stage's model came from: the work item's `Models` row, the person's default, the stage's model in its workflow or module file, the CLI's own default, or the nearest end of the person's range of the stage, which one of the three before it gave outside the range. */
+export type Rung = "routing" | "person" | "workflow" | "cli" | "range";
 
 /**
  * The model a stage runs on: the work item's choice `routed`, then the
  * person's default `personal`, then the stage's `model`, then null, the
- * CLI's own default, with the rung it came from.
+ * CLI's own default, with the rung it came from. Where one of the last three
+ * stands outside the person's `range` of the stage, the stage runs on the
+ * range's nearest end instead (`shared/stage-ranges.ts#nearestEnd`), and the
+ * rung is `range`. No range moves the work item's choice.
  */
-export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null, personal: ModelChoice | null): { model: string | null; from: Rung } {
+export function modelFor(stage: Pick<Stage, "model">, routed: ModelChoice | null, personal: ModelChoice | null, range: StageRange | null): { model: string | null; from: Rung } {
   if (routed !== null) return { model: routed, from: "routing" };
-  if (personal !== null) return { model: personal, from: "person" };
-  if (stage.model !== null) return { model: stage.model, from: "workflow" };
-  return { model: null, from: "cli" };
+  const given: { model: string | null; from: Rung } = personal !== null ? { model: personal, from: "person" } : stage.model !== null ? { model: stage.model, from: "workflow" } : { model: null, from: "cli" };
+  const end = nearestEnd(given.model, range);
+  return end === null ? given : { model: end, from: "range" };
 }
 
 /**
@@ -100,9 +108,14 @@ export class StageModelsStore {
   }
 }
 
-/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, and the stage's model in `workflow`, or null where no workflow was read. */
-export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null): StageModels {
-  return { stages: ROLE_STAGES.map((pair) => ({ pair, personal: store.get(pair.stage), workflow: workflow === null ? null : stageFor(workflow, pair).model })) };
+/** The stages as a client reads them: each pair of `ROLE_STAGES`, the person's default from the store, the stage's model in `workflow`, or null where no workflow was read and where the workflow's skeleton runs no such stage, so a workflow of a skeleton that holds fewer stages than the Owl Chain's lists every stage and throws for none, and each end of the person's range from `ranges`, null where that side is open. */
+export function stageModelsOf(store: StageModelsStore, workflow: Workflow | null, ranges: (stage: StageName) => StageRange | null): StageModels {
+  return {
+    stages: ROLE_STAGES.map((pair) => {
+      const range = ranges(pair.stage);
+      return { pair, personal: store.get(pair.stage), workflow: workflow === null || !holdsStage(workflow, pair) ? null : stageFor(workflow, pair).model, lowest: range?.lowest ?? null, highest: range?.highest ?? null };
+    }),
+  };
 }
 
 /** One pair of `ROLE_STAGES` with the model it runs on now and the rung that came from, as `modelFor` gives them, which a pane's `models` prints and the judgment of a route is given. */
@@ -113,9 +126,10 @@ export interface StageInForce {
   from: Rung;
 }
 
-/** Each pair of `ROLE_STAGES` in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, and the stage's model in `workflow`, which is none where no workflow was read. */
-export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null): StageInForce[] {
-  return ROLE_STAGES.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage)) }));
+/** Each pair of `ROLE_STAGES` that the skeleton of `workflow` runs, every pair where no workflow was read, in that order with the model in force (`modelFor`): the work item's choice `routed`, the default `personal` gives, the stage's model in `workflow`, which is none where no workflow was read, and the range `ranges` gives. A choice of `routed` for a stage the skeleton does not run is listed nowhere, since no such stage runs. */
+export function stagesInForce(workflow: Workflow | null, routed: ReadonlyMap<StageName, ModelChoice>, personal: (stage: StageName) => ModelChoice | null, ranges: (stage: StageName) => StageRange | null): StageInForce[] {
+  const run = workflow === null ? ROLE_STAGES : ROLE_STAGES.filter((pair) => holdsStage(workflow, pair));
+  return run.map((pair) => ({ role: pair.role, stage: pair.stage, ...modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), routed.get(pair.stage) ?? null, personal(pair.stage), ranges(pair.stage)) }));
 }
 
 /**
@@ -148,6 +162,8 @@ export interface ModelLine {
   workItems?: number;
   /** The mean of their highest round, to two places, or null where no work item is counted. */
   meanRounds?: number | null;
+  /** What the work items that cleared with every round on the model took (`model-outcomes.ts#clearedOf`), on a line of the round whose model some cleared work item's newest line names. */
+  cleared?: ClearedPart;
 }
 
 /** A number to the places given. */
@@ -161,9 +177,13 @@ const placed = (value: number, places: number): number => Math.round(value * 10 
  * line counts. An entry of the broad gate, and one that names no stage, is
  * no stage's. For the round, a work item counts for a model where every one
  * of its round entries names it, and its highest round is the highest round
- * of a chain's stage its entries name.
+ * of a chain's stage its entries name. `outcomes` are the lines of the
+ * work items that cleared (`model-outcomes.ts`): a line of the round whose
+ * model a work item's newest line names carries what those took, as
+ * `cleared`.
  */
-export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLine[]; unnamed: number } {
+export function modelRecord(entries: readonly LedgerEntry[], outcomes: readonly ModelOutcome[] = []): { record: ModelLine[]; unnamed: number } {
+  const cleared = clearedOf(outcomes);
   const staged = entries.flatMap((entry) => (entry.stage !== null && entry.stage.role !== null && isStageName(entry.stage.stage) ? [{ entry, stage: entry.stage.stage }] : []));
   const unnamed = staged.filter(({ entry }) => (entry.model ?? null) === null).length;
   const record = ROLE_STAGES.flatMap(({ stage }) => {
@@ -184,15 +204,17 @@ export function modelRecord(entries: readonly LedgerEntry[]): { record: ModelLin
       const highest = [...new Set(ran.map(({ workItemId }) => workItemId))]
         .filter((workItemId) => ofStage.every((entry) => entry.workItemId !== workItemId || entry.model === model))
         .map((workItemId) => Math.max(0, ...ofStage.flatMap((entry) => (entry.workItemId === workItemId && entry.chain !== null ? [entry.chain.round] : []))));
-      return { ...line, workItems: highest.length, meanRounds: highest.length === 0 ? null : placed(highest.reduce((sum, round) => sum + round, 0) / highest.length, 2) };
+      const took = cleared.get(model);
+      return { ...line, workItems: highest.length, meanRounds: highest.length === 0 ? null : placed(highest.reduce((sum, round) => sum + round, 0) / highest.length, 2), ...(took === undefined ? {} : { cleared: took }) };
     });
   });
   return { record, unnamed };
 }
 
-/** What the orchestrator's judgment of a route is given to recommend a model from: each pair of `ROLE_STAGES` with its model in force, and the record of the models the stages ran on (`modelRecord`). */
+/** What the orchestrator's judgment of a route is given to choose a model from: each pair of `ROLE_STAGES` with its model in force, the stages open to its choice with the person's range of each (`judged-models.ts#stagesOpen`), and the record of the models the stages ran on (`modelRecord`). */
 export interface RouteModels {
   stages: readonly StageInForce[];
+  open: readonly OpenStage[];
   record: readonly ModelLine[];
   unnamed: number;
 }
@@ -200,11 +222,13 @@ export interface RouteModels {
 /** A cost in US dollars, as a line of the record says it. */
 const dollars = (value: number): string => `$${value.toFixed(2)}`;
 
-/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost, and for the round, the work items that ran every round on the model and their mean rounds. */
+/** One line of the record, as the judgment's prompt says it: the stage and the model, its runs, those that failed or were stopped, the mean cost, and for the round, the work items that ran every round on the model and their mean rounds, and where some cleared, how many cleared, their mean rounds and how many took more than that mean. */
 export function recordSays(line: ModelLine): string {
   const runs = `${String(line.runs)} ${line.runs === 1 ? "run" : "runs"}, ${String(line.stopped)} failed or stopped`;
   const cost = line.meanCostUsd === null ? "no cost reported" : `a mean cost of ${dollars(line.meanCostUsd)}${line.converted ? ", converted at API prices" : ""}`;
   const counted = line.workItems ?? 0;
   const rounds = line.stage !== "round" ? "" : counted === 0 || line.meanRounds === undefined || line.meanRounds === null ? "; no work item ran every round on it" : `; ${String(counted)} ${counted === 1 ? "work item" : "work items"} ran every round on it, ${String(line.meanRounds)} rounds on average`;
-  return `\`${line.stage}\` on \`${line.model}\`: ${runs}, ${cost}${rounds}`;
+  const { cleared } = line;
+  const clears = cleared === undefined ? "" : `; ${String(cleared.workItems)} ${cleared.workItems === 1 ? "work item" : "work items"} cleared with every round on it, ${String(cleared.meanRounds)} rounds on average, ${String(cleared.above)} of them above that mean`;
+  return `\`${line.stage}\` on \`${line.model}\`: ${runs}, ${cost}${rounds}${clears}`;
 }

@@ -5,7 +5,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, toolsOf } from "../src/daemon/adapters/claude-roles";
+import { TEMPLATE_SAYS, agentOf, roleDocuments, rulesFileName, rulesHead, rulesText, stageAgentName, toolsOf } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { cleanups, scratchBundle, stageOf, temporaryFolder } from "./claude-adapter-cases";
 
@@ -26,8 +26,8 @@ describe("a role's rules file", () => {
 
   it("holds the core and the agent contract for every pair, then the documents the role opens first at its stage", () => {
     expect(ROLE_STAGES.map((pair) => [pair.role, roleDocuments(stageOf(pair))])).toEqual([
-      // The framer writes the design's rule changes, so their form follows the implement skill.
-      ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"]],
+      // The framer follows a first frame's method, which cites the implement skill's sections, and writes the design's rule changes, so the method and then their form follow the implement skill.
+      ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/implement/framing.md", "docs/forms/the-rule-changes.md"]],
       // The crafter's build cites the verify skill's sections in every phase, so it follows the implement skill; its fix pass keeps its own pair (scenario 1 of #54).
       ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/verify/SKILL.md"]],
       ["proofer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/code-review/SKILL.md"]],
@@ -122,5 +122,66 @@ describe("a role's rules file", () => {
     const bundle = scratchBundle(temporaryFolder());
     rmSync(join(bundle, "skills/agent-contract/SKILL.md"));
     expect(() => rulesText(bundle, stageOf(PROOFER))).toThrow(`the role bundle lacks skills/agent-contract/SKILL.md (${bundle})`);
+  });
+
+  it("holds a document of a repository's own workflow by the text the stage holds of it, named by its path from the repository's top and said in the head to be the repository's, in the list's order after the bundle's, in a role session's file and a pane's alike (acceptance row 4 of #347)", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    const own = "agentory/workflows/mine/guide.md";
+    const stage = { ...stageOf(PROOFER), documents: ["skills/code-review/SKILL.md", own], own: new Map([[own, "---\nname: not read\n---\n# The repository's guide\n"]]) };
+    // The bundle holds no file at the document's path, so a read of the bundle would throw.
+    for (const launch of ["session", "pane"] as const) {
+      const text = rulesText(bundle, stage, launch);
+      expect(text, launch).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/workflows/mine/guide.md`, the repository's own, as the work item's commit holds it\n");
+      expect(text.endsWith("===== skills/code-review/SKILL.md =====\n\n# The body of skills/code-review/SKILL.md\n\n---\n\nIts last line.\n\n===== agentory/workflows/mine/guide.md =====\n\n# The repository's guide\n"), launch).toBe(true);
+    }
+  });
+
+  it("holds, after the documents of a repository's own inspector module, the line that says what its record template stands in place of, then the template whole, named in the head as the template of the answer, from the text the stage holds or from the bundle, in a role session's file and a pane's alike, and no template where the stage carries none (acceptance row 3, H6 of #348)", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    const INSPECTOR: RoleStage = { role: "inspector", stage: "inspection" };
+    const guide = "agentory/inspectors/m/guide.md";
+    const record = "agentory/inspectors/m/record.md";
+    const stage = { ...stageOf(INSPECTOR), documents: ["skills/code-review/SKILL.md", guide], own: new Map([[guide, "# The guide of m\n"], [record, "# The record of m\n"]]), template: record };
+    expect(TEMPLATE_SAYS).toBe("The template below is the record template of the inspector module the work item's workflow names. Write your answer in its form, in place of the template your definition names. Your run's heading and your verdict block keep the form your prompt gives them, whatever the template says.");
+    for (const launch of ["session", "pane"] as const) {
+      const text = rulesText(bundle, stage, launch);
+      expect(text, launch).toContain("\n- `skills/code-review/SKILL.md`\n- `agentory/inspectors/m/guide.md`, the repository's own, as the work item's commit holds it\n- `agentory/inspectors/m/record.md`, the repository's own, as the work item's commit holds it, the template of your answer\n\n");
+      expect(text.endsWith(`===== agentory/inspectors/m/guide.md =====\n\n# The guide of m\n\n${TEMPLATE_SAYS}\n\n===== agentory/inspectors/m/record.md =====\n\n# The record of m\n`), launch).toBe(true);
+    }
+    // A template of the bundle's is read from the bundle, without its frontmatter.
+    const bundled = rulesText(bundle, { ...stage, own: undefined, documents: [], template: "skills/code-review/SKILL.md" }, "pane");
+    expect(bundled).toContain("\n- `skills/agent-contract/SKILL.md`\n- `skills/code-review/SKILL.md`, the template of your answer\n\n");
+    expect(bundled.endsWith(`${TEMPLATE_SAYS}\n\n===== skills/code-review/SKILL.md =====\n\n# The body of skills/code-review/SKILL.md\n\n---\n\nIts last line.\n`)).toBe(true);
+    expect(rulesText(bundle, stageOf(INSPECTOR), "pane")).not.toContain(TEMPLATE_SAYS);
+  });
+
+  /** The round's stage of the Owl Chain, as a repository's workflow gives it a definition of its own. */
+  const DEFINITION = "agentory/workflows/mine/agents/reviewer.md";
+  const ownRound = (pair: RoleStage = PROOFER): ReturnType<typeof stageOf> => ({ ...stageOf(pair), agent: DEFINITION, definition: "# The reviewer\n\nOpen the record with a word.\n" });
+
+  it("names the bundle's stage agent of the pair for a stage that runs a definition of its own, whose name is no role's and stands once for each pair, and the stage's own agent for any other stage (H4 and H5 of #756, acceptance rows 1 and 7)", () => {
+    expect(ROLE_STAGES.map(stageAgentName)).toEqual(["stage-frame", "stage-build", "stage-round", "stage-fix-pass", "stage-inspection", "stage-judgment"]);
+    expect(ROLE_STAGES.map((pair) => agentOf({ ...ownRound(pair), agentName: pair.role }))).toEqual(ROLE_STAGES.map((pair) => `owlery:${stageAgentName(pair)}`));
+    for (const pair of ROLE_STAGES) expect(ROLE_STAGES.map((other) => other.role), pair.stage).not.toContain(stageAgentName(pair));
+    expect(agentOf(stageOf(PROOFER))).toBe("owlery:proofer");
+  });
+
+  it("holds a definition of the stage's own after the head and before the core, in a role session's file and a pane's alike: the head names its path from the repository's top and says it is the repository's own, and the body follows whole without its frontmatter, and the stage's tools are the ones its pair's grant names (H5 of #756, acceptance row 1)", () => {
+    const bundle = scratchBundle(temporaryFolder());
+    const stage = ownRound();
+    for (const launch of ["session", "pane"] as const) {
+      const head = rulesHead(bundle, stage, launch);
+      expect(head, launch).toContain(`You are the proofer of the Owlery role bundle, at the stage \`round\`. Your definition is \`${DEFINITION}\`, a file of the repository's own workflow as the work item's commit holds it, and it is the first of the documents below.\n`);
+      expect(head, launch).not.toContain("of the bundle.");
+      expect(head, launch).toContain(`\n- \`${DEFINITION}\`, your definition, the repository's own, as the work item's commit holds it\n- \`skills/core/SKILL.md\`\n`);
+      const text = rulesText(bundle, stage, launch);
+      expect(text.startsWith(`${head}\n===== ${DEFINITION} =====\n\n# The reviewer\n\nOpen the record with a word.\n\n===== skills/core/SKILL.md =====\n`), launch).toBe(true);
+      expect(text, launch).not.toContain("name: proofer");
+    }
+    expect(rulesHead(bundle, stage, "session")).toContain(`You hold these tools and no other: ${toolsOf(PROOFER).join(", ")}.`);
+    expect(rulesHead(bundle, stage, "pane")).toContain("You hold, of the tools the stage agent that started you names, those the session that started you offers, and that session's tools where it names none.");
+    expect(rulesHead(bundle, stage, "pane")).not.toContain("your definition names");
+    // A stage that runs the bundle's definition is written as before: no section of a definition, and the head's sentence as it stood.
+    expect(rulesText(bundle, stageOf(PROOFER))).not.toContain("your definition, the repository's own");
   });
 });

@@ -7,13 +7,18 @@
 # of the repository's open issues with two issues, the list of the ones
 # assigned to the person with the first of them, the search of the open issues
 # for any words with one more open issue that neither list holds, and the read
-# of each of the two by its number, which the "New work item" form asks for. Each call's
-# arguments are noted on one line of `sample-gh.calls` in the daemon's run
-# folder, so the run reads that every call came here and was a read. A call
-# that is no `pr view`, no `issue list` and no `issue view` exits 97: the run
-# starts no chain, so nothing opens or edits a pull request, and nothing
-# writes to an issue. The addresses, the checks and the issues are invented
-# examples.
+# of each of the two by its number, which the "New work item" form asks for.
+# For the dialog of a repository's shared workflows it answers the search of
+# the repositories that carry the mark with three, the source at
+# https://github.com/team-flows/review-kit first, the search of code for that
+# source's address with two copies of its workflow and one of its module in
+# other repositories beside a hit of the source's own file, and the read of a
+# repository's topics with none. Each call's arguments are noted on one line
+# of `sample-gh.calls` in the daemon's run folder, so the run reads that every
+# call came here and was a read. A call that is none of these exits 97: the
+# run starts no chain, so nothing opens or edits a pull request, nothing
+# writes to an issue, and no repository's topics are set. The addresses, the
+# checks, the issues and the repositories are invented examples.
 [ -z "$OWLERY_RUN_DIR" ] || printf '%s\n' "$*" >> "$OWLERY_RUN_DIR/sample-gh.calls"
 url='https://github.com/owner/project/pull/12'
 redirect='"number":41,"title":"The login redirect drops the query string","url":"https://github.com/owner/project/issues/41","labels":[{"name":"bug"}],"assignees":[{"login":"dana"}],"updatedAt":"2026-11-28T09:00:00Z"'
@@ -41,8 +46,19 @@ case "$1 $2" in
         ;;
     esac
     ;;
+  "search repos")
+    printf '[{"fullName":"team-flows/review-kit","description":"A careful review with a pair inspection, for small teams","stargazersCount":48,"pushedAt":"2026-12-03T16:20:00Z","isArchived":false},{"fullName":"lena-ops/release-flows","description":"Release notes checked against the diff","stargazersCount":9,"pushedAt":"2026-11-21T08:05:00Z","isArchived":false},{"fullName":"old-co/review-2019","description":null,"stargazersCount":3,"pushedAt":"2025-02-11T12:00:00Z","isArchived":true}]\n'
+    ;;
+  "search code")
+    source='\"source\": {\n    \"repository\": \"https://github.com/team-flows/review-kit\",'
+    hit() { printf '{"path":"agentory/%s.json","repository":{"nameWithOwner":"%s"},"textMatches":[{"fragment":"%s","matches":[{"text":"review"}]}]}' "$1" "$2" "$source"; }
+    printf '[%s,%s,%s,%s]\n' "$(hit workflows/careful ana-dev/web)" "$(hit workflows/careful kim-lab/api)" "$(hit inspectors/pair-review ana-dev/web)" "$(hit workflows/careful team-flows/review-kit)"
+    ;;
+  "repo view")
+    printf '{"repositoryTopics":null}\n'
+    ;;
   *)
-    echo "the stand-in for gh answers pr view, issue list and issue view alone" >&2
+    echo "the stand-in for gh answers pr view, issue list, issue view, search repos, search code and repo view alone" >&2
     exit 97
     ;;
 esac

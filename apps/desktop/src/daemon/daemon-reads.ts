@@ -13,6 +13,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { CommitMark, WorkItemRoles } from "../shared/protocol-work-item";
 import { branchReadChange } from "./branch-read-change";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, headCounts, readBranches } from "./branch-since-base";
@@ -28,7 +29,10 @@ import { workItemDirectory } from "./decision-record";
 import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
+import type { Ledger } from "./ledger";
+import type { ModelOutcomes } from "./model-outcomes";
 import type { Held, RepositoryStore } from "./repositories";
+import type { WorkflowReader } from "./workflow-choice";
 import { branchName, headStands, makeBranch } from "./worktrees";
 
 /** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, and what it gave. */
@@ -39,6 +43,7 @@ interface BranchReadOf {
 
 /** The options of the daemon the reads read, each as `daemon.ts#DaemonOptions` states it. */
 export interface ReadsOptions {
+  now?: () => number;
   commitPollMs?: number;
   gateOutputChars?: number;
 }
@@ -95,6 +100,10 @@ export interface ReadsUses {
   branches: Map<number, BranchReading>;
   /** The reads of one work item's branch under way that a chain's end asked for, which the daemon's close waits for. */
   branchReads: Set<Promise<void>>;
+  /** The cost ledger, whose entries of a work item that cleared the record of the work items that cleared takes its rounds from. */
+  ledger: Pick<Ledger, "ofRepository">;
+  /** The record of the work items that cleared, which a read of a head whose inspection is cleared adds a line to. */
+  outcomes: Pick<ModelOutcomes, "noteCleared">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the reads call, by the name the root holds each subject under. */
@@ -107,6 +116,8 @@ export interface ReadsUses {
   broadcastInbox: () => void;
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
+  /** Reads a work item's workflow at a commit, whose skeleton the reading of its inspection and of its route asks the step of (`workflow-choice.ts#workflowReader`). */
+  workflowOf: WorkflowReader;
 }
 
 export class ReadsSubject {
@@ -121,6 +132,8 @@ export class ReadsSubject {
   private readonly aheadCounts: ReadsUses["aheadCounts"];
   private readonly branches: ReadsUses["branches"];
   private readonly branchReads: ReadsUses["branchReads"];
+  private readonly ledger: ReadsUses["ledger"];
+  private readonly outcomes: ReadsUses["outcomes"];
   private readonly isClosed: ReadsUses["isClosed"];
   private readonly record: ReadsUses["record"];
   private readonly repositories: ReadsUses["repositories"];
@@ -128,10 +141,13 @@ export class ReadsSubject {
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
+  private readonly workflowOf: ReadsUses["workflowOf"];
 
   constructor(private readonly options: ReadsOptions, uses: ReadsUses) {
     this.store = uses.store;
     this.clients = uses.clients;
+    this.ledger = uses.ledger;
+    this.outcomes = uses.outcomes;
     this.renaming = uses.renaming;
     this.commitCounts = uses.commitCounts;
     this.aheadCounts = uses.aheadCounts;
@@ -144,6 +160,7 @@ export class ReadsSubject {
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
+    this.workflowOf = uses.workflowOf;
   }
 
   /** Whether the daemon closed (`ReadsUses.isClosed`). */
@@ -277,11 +294,17 @@ export class ReadsSubject {
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
     const inspected = this.inspectionOf(item, moved);
-    const [commits, changes, inspection, marks, { route, reviewed, roles }, took, built] = await Promise.all([branchCommits(repo, baseCommit, moved), branchChanges(repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count)]);
+    const [commits, changes, inspection, marks, { route, reviewed, roles, skeleton }, took, built] = await Promise.all([branchCommits(repo, baseCommit, moved), branchChanges(repo, baseCommit, moved), inspected, inspected.then((read) => this.marksOf(item, moved, read)), this.routeOf(item, moved), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null), this.builtOf(item, repo, baseCommit, moved, count)]);
     // The count is kept here, with what was read at its head, and not before the reading: a client told of another change while git answered is sent the count and the reading of one head.
-    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, took, buildCommits: built });
+    this.branches.set(item.id, { head: moved, commits, changes, inspection, marks, route, reviewed, roles, skeleton, took, buildCommits: built });
     this.commitCounts.set(item.id, count);
+    if (inspection?.state === "cleared") this.noteCleared(item, repo, inspection.commit);
     return true;
+  }
+
+  /** Has the record of the work items that cleared note this one, cleared at `commit`, from its rounds in the ledger and at the daemon's clock (`model-outcomes.ts#ModelOutcomes.noteCleared`). */
+  private noteCleared(item: Held["item"], repo: string, commit: string): void {
+    this.outcomes.noteCleared({ workItemId: item.id, repo, branch: item.branch }, commit, this.ledger.ofRepository(repo), (this.options.now ?? Date.now)());
   }
 
   /**
@@ -341,7 +364,7 @@ export class ReadsSubject {
   /** The inspection a head of the work item's branch holds, its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none and where git could not say, which the log then says. */
   async inspectionOf(item: Held["item"], head: string): Promise<Inspection | null> {
     try {
-      const inspection = await workItemInspection(item, head);
+      const inspection = await workItemInspection(item, head, this.workflowOf);
       return inspection?.why ? { ...inspection, why: cutText(inspection.why) } : inspection;
     } catch (error) {
       console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -390,13 +413,13 @@ export class ReadsSubject {
     }
   }
 
-  /** What the routing a head of the work item's branch holds says of its route and of who plans and who builds it (`inspection-state.ts#routeAt`), and none of either where git could not say, which the log then says. */
-  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null }> {
+  /** What the routing a head of the work item's branch holds says of its route and of who plans and who builds it, and the skeleton of its workflow there (`inspection-state.ts#routeAt`), and none of them where git could not say, which the log then says. */
+  private async routeOf(item: Held["item"], head: string): Promise<{ route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null }> {
     try {
-      return await routeAt(item, head);
+      return await routeAt(item, head, this.workflowOf);
     } catch (error) {
       console.error(`the route of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return { route: null, reviewed: null, roles: null };
+      return { route: null, reviewed: null, roles: null, skeleton: null };
     }
   }
 
@@ -431,7 +454,7 @@ export class ReadsSubject {
         const head = await recordsHead(held);
         const directory = workItemDirectory(item.worktree, item.branch);
         // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
-        const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head));
+        const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head, this.workflowOf));
         this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsOf(records) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });

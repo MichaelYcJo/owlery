@@ -17,6 +17,7 @@ import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, 
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, roundPrompt } from "./chain/prompts";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
+import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
 import { type Standing, type Step, inFolder } from "./chain/step";
 import { withApplied } from "./decision-record-text";
@@ -31,6 +32,7 @@ import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
 import { mergesAfter, roundChanges } from "./round-commits";
+import { workflowChanged } from "./workflow-choice";
 import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
 
 /**
@@ -322,14 +324,17 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * the diff are the changes of the commits of the branch's own and each
  * merge's resolution, with none of the content the base alone brought
  * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
- * resolution changed a path, or cannot be read.
+ * resolution changed a path, or cannot be read. The prompt also names each
+ * file of the work item's workflow that the head changed since the commit it
+ * last shared with the base (`workflow-choice.ts#workflowChanged`).
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree } = place;
+  const changed = await workflowChanged(worktree, place.directory, standing.head, base.reads);
   const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
   const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed });
 }
 
 /**
@@ -364,7 +369,7 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open finding whose unit recurs, read from the round records the standing holds (`chain/recurrences.ts#recurrencesOf`), the orchestrator's settlement of the round where one stands (`Standing.settlements`), each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
+/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open finding whose unit recurs, read from the round records the standing holds (`chain/recurrences.ts#recurrencesOf`), each open finding at a chain's second finding where no settlement stands (`chain/finding-chains.ts#atSecond`), since after one the rounds already stop fixing every finding, the orchestrator's settlement of the round where one stands (`Standing.settlements`), each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
@@ -373,7 +378,8 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   const settled = standing.settlements.findLast(({ round }) => round === step.round) ?? null;
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, settled, reversals: step.reversals, drafts, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**

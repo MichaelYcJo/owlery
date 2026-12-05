@@ -39,14 +39,19 @@ no such work, and you run nothing of this section for it.
   of one `AskUserQuestion` call, with the one question *The models of the
   stages* below adds after its questions where you recommend a model. Where
   the person chose the option that stands for the two routes of `apart`, put
-  the call `apart` holds the same way. Then run `choose-route` with
+  the call `apart` holds the same way. `choose-route` prints `apart` only where
+  `ask` holds that option, which a workflow that runs no review round does
+  not, since `ask` then offers the inspection alone and direct as options of
+  their own. Then run `choose-route` with
   `--answer <label>` for each label the person chose in the questions the
   command printed, as it was printed, and with no other label. `choose-route` prints the
   route it kept. For the direct route it also prints `direct`, the sentence
   you then work by, and you run nothing more of this file.
 - Where `choose-route` refuses, its sentence says why. Where it says that no daemon
   answers, ask the person nothing of the route: `start` then writes the
-  whole Owl Chain.
+  route the work item's workflow writes where nobody chose one, the whole
+  Owl Chain or, under a workflow that runs no review round, the inspection
+  alone.
 
 Ask nothing else at the start but the one question of the models that
 *The models of the stages* adds to that call: not whether the run stops for
@@ -72,7 +77,7 @@ work around it.
 | `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |
 | `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands. Start the orchestrator's subagent as *A role is a subagent of the bundle* says, write its answer, unchanged, to a file outside the worktree, and run `route <file>`. The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit. `built` says whether the branch holds a build yet. Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round <file>`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
-| `fix-pass` | The round left open the findings `open` lists. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
+| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, and run `fix-pass --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
 | `gate` | Run `gate`. The command runs the repository's broad gate itself and reads its exit code, so a run of yours is no gate. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
 | `inspection` | Start the role. Write its answer, unchanged, to a file outside the worktree, and run `inspect`, as `inspect <file> --inspected-by <id> --model <name>`: the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`. A session that built the work judges none of it, so the command refuses `the session` and the id of a fix pass's subagent. |
@@ -117,9 +122,14 @@ that Owlery's ledger holds for this repository: `runs`, `stopped`, the runs
 that failed or were stopped, `meanCostUsd`, with `converted` true where a
 cost was converted at API prices, and for `round`, `workItems` and
 `meanRounds`, the work items whose every round ran on that model and the
-mean of their last round. `unnamed` counts the entries that named no
-model. The ledger holds the stages Owlery's daemon ran: a pane's stages
-make no entry.
+mean of their last round, and where some work item cleared Owlery's
+inspection with every round on that model, `cleared`: `workItems`, how many
+cleared, `meanRounds`, the rounds they took on average, and `above`, how
+many of them took more rounds than that mean, which a recommendation of a
+less costly model weighs. `unnamed` counts the entries that named no model.
+The ledger holds the stages Owlery's daemon ran, and the stages a pane
+ran that its chain command told the daemon ended; a pane's entry names the
+model `owed` handed the stage, and reports no cost.
 
 - Where every stage's model fits the work, say so in one sentence and
   recommend nothing.
@@ -155,8 +165,10 @@ For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values be
 the step: `agent`, the name of the bundle's agent, `model`, the model the
 stage runs on, the work item's choice in the `Models` row of its
 `routing.md`, the person's default from Owlery's Settings or the stage's
-own, or null where none names one, `from`, which of them it is (`routing`,
-`person`, `workflow` or `cli`), `rules`, the path of the role's rules file,
+own, or null where none names one, or the nearest end of the person's range
+of the stage from Owlery's Settings where one of the last three stands
+outside it, `from`, which of them it is (`routing`, `person`, `workflow`,
+`cli` or `range`), `rules`, the path of the role's rules file,
 and `prompt`, the path of the stage's prompt. Start a subagent of
 the type `agent` names, on the model `model` names where it names one, and
 with no model where it is null, so that it runs on the model your subagent
@@ -197,7 +209,10 @@ reviewed.
 - Before a fix pass on the record of round 2 or a later round below the
   ceiling of rounds, judge whether the review rounds are converging, by
   *The rounds are converging where each round leaves less to do than the
-  round before it*. Where they are not, stop and tell the person your
+  round before it*. `owed` counted the chains of findings as that rule
+  defines them, and a chain its `chains` names is a `no`, with that chain
+  as your grounds. Where it names none, weigh the rule's other signal.
+  Where the rounds are not converging, stop and tell the person your
   grounds. A fix pass that `owed` handed on the person's word follows no
   judgment, since the person's word is the answer.
 - For each question a stage asks, rule by *A question is first decided from

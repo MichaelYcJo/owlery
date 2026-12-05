@@ -6,16 +6,17 @@
 // after a key before it asks the daemon for a plan.
 import type { ClientMessage } from "../shared/protocol";
 import type { Repository } from "../shared/protocol-repository";
-import { held, request, send } from "./shared";
+import { codeNodes, held, request, send } from "./shared";
 
 // How long the form waits after a key before it asks for a plan. A plan took 28 ms in a clone of one branch and 130 ms beside 2,000 more, so keys closer together than this ask once, after the last of them. The rename dialog waits as long.
 export const PLAN_WAIT_MS = 150;
 
-/** A dialog that waits on the daemon's answer to one request: where its refusal is shown, and the button that sent it. */
+/** A dialog that waits on the daemon's answer to one request: where its refusal is shown, the button that sent it, and whether a run of the refusal between backticks is drawn as code, as the inspection sheet draws one, or the refusal stands as written. */
 export interface Asking {
   dialog: HTMLDialogElement;
   error: HTMLElement;
   button: HTMLButtonElement;
+  code?: true;
 }
 
 // The requests a dialog waits on, each with its dialog. An opening forgets the requests of the opening before it, so an answer that arrives late closes no dialog that opened since.
@@ -61,7 +62,7 @@ export function answered(requestId: number, refusal: string | null): boolean {
   if (refusal === null) {
     of.dialog.close();
   } else {
-    of.error.textContent = refusal;
+    of.error.replaceChildren(...(of.code === true ? codeNodes(refusal) : [refusal]));
     of.button.disabled = false;
   }
   return true;

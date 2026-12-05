@@ -3,12 +3,14 @@
 // column, and the list of the daemon's chain at the view's foot with a gate's
 // output. Like every module of this folder, it draws nothing.
 import { joined } from "../../shared/inspection-sheet";
-import type { ChainStage } from "../../shared/protocol-chain";
+import { BROAD_GATE, type ChainStage } from "../../shared/protocol-chain";
 import type { PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
+import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { type Entry, machineWaits } from "./line";
+import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
 import { issueMark } from "./work-item";
@@ -145,12 +147,34 @@ export function routeFact(route: WorkItemRoute | null | undefined): string | nul
   return label(route.route);
 }
 
-/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
+/**
+ * What the fact "Models" of a work item's view says, or null where the
+ * daemon sent no models of its routing's `Models` row (`WorkItemRoute.models`)
+ * or none stands: each stage by its word with its model, and for a model the
+ * orchestrator's judgment applied inside the person's range, that it chose
+ * it there, or that the range's nearest end stands in place of the model it
+ * chose, with its grounds.
+ */
+export function modelsFact(route: WorkItemRoute | null | undefined): string | null {
+  const models = route?.models ?? [];
+  if (models.length === 0) return null;
+  return models
+    .map(({ stage, model, applied }) => {
+      const runs = `${STAGE_WORDS[stage]}: ${MODEL_WORDS[model]}`;
+      if (applied === null) return `${runs}.`;
+      const how = applied.from === null ? "the orchestrator's choice inside your range" : `the nearest end of your range in place of the orchestrator's ${MODEL_WORDS[applied.from]}`;
+      return `${runs}, ${how}. ${asSentence(applied.grounds)}`;
+    })
+    .join(" ");
+}
+
+/** The facts of a view's right column, in their order: the issue the work item was picked from, as its number and its title, whose `link` is the issue's address and what a pointer over it is told, where it has one; the agent, which is the label of the kind of the pane the state is read from, when the work item was started, its base, its route where it carries one (`routeFact`), its models where its routing names any (`modelsFact`), "Questions" where its batch held none for the person, with the grounds of its `batch: none` block, and its worktree. */
 export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now: number, account = ""): { label: string; value: string; link?: { url: string; says: string } }[] {
   const kind = paneKinds.find((offered) => offered.kind === entry.session?.kind);
   const { issue } = entry.workItem;
   const mark = issueMark(entry.workItem);
   const route = routeFact(entry.workItem.route);
+  const models = modelsFact(entry.workItem.route);
   return [
     ...(issue && mark ? [{ label: "Issue", value: `${mark.text} ${issue.title}`, link: { url: mark.url, says: mark.says } }] : []),
     { label: "Agent", value: kind ? kind.label : "None" },
@@ -158,6 +182,7 @@ export function viewFacts(entry: Entry, paneKinds: readonly PaneKindInfo[], now:
     { label: "Started", value: `${ageOf(entry.workItem.createdAt, now)} ago` },
     { label: "Base", value: ahead(entry.workItem).fact },
     ...(route === null ? [] : [{ label: "Route", value: route }]),
+    ...(models === null ? [] : [{ label: "Models", value: models }]),
     ...((entry.workItem.noBatch ?? null) === null ? [] : [{ label: "Questions", value: `None needed you. ${entry.workItem.noBatch ?? ""}` }]),
     { label: "Worktree", value: entry.workItem.worktree },
   ];
@@ -275,7 +300,7 @@ export function headlessLines(held: readonly HeadlessInfo[], workItem: WorkItem)
     );
 }
 
-/** The words of the button on the broad gate's line that shows what the gate's command printed. */
+/** The words of the button on the gate's line that shows what the check's command printed. */
 export const GATE_OUTPUT_SHOWS = "Show output";
 
 /** What a `readGateOutput` answered, as the window holds it: the work item, the start of the run whose line asked, by the daemon's clock, the text, and whether the daemon kept the end of the output alone. */
@@ -286,10 +311,14 @@ export interface GateOutput {
   cut: boolean;
 }
 
-/** The line of a work item's newest broad gate at its view's foot, drawn in the form of a headless session's line. */
+/** The line of the check a work item's chain ran last, the broad gate or another check of its inspector module, at its view's foot, drawn in the form of a headless session's line. */
 export interface GateLine {
   /** When the run started, by the daemon's clock, which tells one run of a work item's gate from the next. */
   startedAt: number;
+  /** The words before the command: "Broad gate" for the broad gate, and otherwise the check's name as the inspector module spells it, such as "lint". */
+  head: string;
+  /** How the line's buttons name the check: "the broad gate", or "the check" and its name, as in "the check lint". */
+  named: string;
   /** The command the gate ran, as the stage holds it. */
   command: string;
   /** The mark the line is drawn with: the gate's stage's state. */
@@ -307,9 +336,11 @@ export interface GateLine {
 }
 
 /**
- * The line of a work item's newest broad gate, or null where its chain
- * holds none: no chain ran, a daemon of an earlier build sent no chain, or
- * no stage of the chain holds a gate's run. The line's state is the
+ * The line of the check a work item's chain ran last, or null where its
+ * chain holds none: no chain ran, a daemon of an earlier build sent no
+ * chain, or no stage of the chain holds a gate's run. The line names the
+ * check the run is of (`GateRun.check`), and a run that names none, as a
+ * daemon of an earlier build stored or sent it, is the broad gate's. The line's state is the
  * stage's, with the failure as a sentence where it failed. A stage that
  * says it works in a chain that does not run it now is drawn failed, with
  * no "Stop": no command of it runs. `read` is what the window last read of
@@ -323,8 +354,12 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
   if (!stage || !run) return null;
   const state: ChainStage["state"] = stage.state === "working" && runningStage(workItem) !== stage ? "failed" : stage.state;
   const shown = read !== null && read.workItemId === workItem.id && read.startedAt === stage.startedAt;
+  // A run of an earlier daemon names no check, and is the broad gate's.
+  const check = run.check ?? BROAD_GATE;
   return {
     startedAt: stage.startedAt,
+    head: check === BROAD_GATE ? GATE_HEAD : check,
+    named: check === BROAD_GATE ? "the broad gate" : `the check ${check}`,
     command: run.command,
     state,
     words: state,
@@ -337,7 +372,7 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
 
 /**
  * The list at a work item's view's foot, above the inspection's place, which a
- * screen reader names "The daemon's chain": the line of the broad gate the
+ * screen reader names "The daemon's chain": the line of the check the
  * work item's chain ran last (`gateLine`), the lines of the headless
  * sessions the daemon lists for the work item (`headlessLines`), and
  * whether the list is drawn. It is not drawn where it holds no line, and
@@ -349,7 +384,7 @@ export function chainList(held: readonly HeadlessInfo[], workItem: WorkItem, rea
   return { gate, lines, drawn: gate !== null || lines.length > 0 };
 }
 
-/** What tells one drawing of a work item's list of the daemon's chain from the next: it differs where the broad gate's line or a session's line differs, and between two work items. The list is drawn again only where it differs, so a button the keyboard is on stays through every `inbox` that changes nothing the list shows. */
+/** What tells one drawing of a work item's list of the daemon's chain from the next: it differs where the gate's line or a session's line differs, and between two work items. The list is drawn again only where it differs, so a button the keyboard is on stays through every `inbox` that changes nothing the list shows. */
 export function headlessKey(workItemId: number, lines: readonly HeadlessLine[], gate: GateLine | null = null): string {
   return JSON.stringify([workItemId, lines, gate]);
 }

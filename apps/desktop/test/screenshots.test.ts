@@ -34,8 +34,10 @@
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
 // the delete dialog of a work item with many commits, the sidebar where a
-// filter and a search leave no repository, and the dialog of the records
-// place moving the check) in each
+// filter and a search leave no repository, the dialog of the records place
+// of a repository that holds every part and declares a list of accepted
+// inspectors, and the dialog of the records place moving the check under
+// such a list) in each
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
@@ -152,7 +154,7 @@
 // request, the view of the question screen opens it from that item, and the
 // view of the work item whose batch waits opens the first one. The run
 // appends the entries of that chain's stages to the daemon's ledger, each
-// with what the stage used, so that work item's view opens to the back of
+// with what the stage used but the fix pass's, which ran in a pane, so that work item's view opens to the back of
 // its inspection, with the finding, the commit that fixed it and each stage's
 // converted cost, above the inspection's place, which is lit, and the pull
 // request under it. The lapsed work item holds the records of
@@ -240,6 +242,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
     const wanted: Shot[] = shots(themesAsked(process.env.OWLERY_SCREENSHOT_THEMES));
     mkdirSync(folder, { recursive: true });
+    // The bytes each file was written with, kept here: reading the files back would be a read of the repository's `apps/desktop/screenshots` that no place declares (`test/reach-guard.ts`), and a folder named by `OWLERY_SCREENSHOT_DIR` is no place the guard judges either.
+    const written: Buffer[] = [];
 
     for (const shot of wanted) {
       await choose("theme", shot.theme);
@@ -247,21 +251,23 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(shot.theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(shot.appearance)}`, `the window in ${shot.theme}, ${shot.appearance}`);
       await show[shot.view]();
       await rest();
-      writeFileSync(join(folder, shot.file), await capture());
+      const png = await capture();
+      writeFileSync(join(folder, shot.file), png);
+      written.push(png);
       await leave[shot.view]?.();
     }
 
     // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
     process.stdout.write(`\n${wanted.length} screenshots in ${folder}\n`);
-    const written = wanted.map((shot) => readFileSync(join(folder, shot.file)));
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, and the form's list of the repository's issues and its search of a word. No call wrote to an issue, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies and its read of the repository's topics. No call wrote to an issue or set a topic, and none reached GitHub.
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view "))).toEqual([]);
+    expect(calls.filter((call) => call.startsWith("search repos ") || call.startsWith("search code ") || call.startsWith("repo view ")).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view "))).toEqual([]);
   }, 300_000);
 });

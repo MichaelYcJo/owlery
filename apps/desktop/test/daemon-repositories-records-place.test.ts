@@ -69,7 +69,7 @@ describe("the records place of a repository", () => {
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "addRepository", requestId: 1, folder: repo });
-    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, earlier: "seal" });
+    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, earlier: "seal", inspectors: null });
     c.send({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     const { plan } = await c.message("recordsPlan");
     expect(plan).toMatchObject({ branch: "main", subject: "chore: move the work records and the pull request check to IADD's forms", blocked: null, move: null, proposedBroadGate: null, unread: [] });
@@ -86,7 +86,7 @@ describe("the records place of a repository", () => {
     c.send({ type: "setUpRecords", requestId: 3, id: 1, broadGate: "", stamp: plan.stamp });
     expect(await c.message("done", (m) => m.requestId === 3)).toEqual({ type: "done", requestId: 3 });
     const inbox = await c.message("inbox", (m) => m.repositories[0]?.records.root !== null);
-    expect(inbox.repositories[0]?.records).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, earlier: null });
+    expect(inbox.repositories[0]?.records).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, earlier: null, inspectors: { is: "unset" } });
     expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("chore: move the work records and the pull request check to IADD's forms");
     expect([existsSync(join(repo, "seal")), existsSync(join(repo, ".github", "workflows", "owlery-seal.yml")), status(repo)]).toEqual([false, false, ""]);
   });
@@ -100,7 +100,7 @@ describe("the records place of a repository", () => {
     const { plan } = await c.message("recordsPlan");
     c.send({ type: "setUpRecords", requestId: 3, id: 1, broadGate: "pnpm test", stamp: plan.stamp });
     const inbox = await c.message("inbox", (m) => m.repositories[0]?.records.root !== null);
-    expect(inbox.repositories[0]?.records).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, earlier: null });
+    expect(inbox.repositories[0]?.records).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, earlier: null, inspectors: { is: "unset" } });
     expect(c.messages.map((m) => m.type)).toEqual(["ready", "done", "inbox", "recordsPlan", "done", "inbox"]);
     expect(c.messages[4]).toEqual({ type: "done", requestId: 3 });
     expect(git(repo, "rev-parse", "HEAD~1").trim()).toBe(before);
@@ -124,7 +124,7 @@ describe("the records place of a repository", () => {
     expect(await c.message("error", (m) => m.requestId === 4)).toMatchObject({ message: "a setup of the records place names the broad gate command and the stamp of the plan the person read" });
   });
 
-  it("reads what a repository holds of the records place at its addition and in the pass that reads the branches, from the working tree, and a daemon given no version refuses the plan", async () => {
+  it("reads what a repository holds of the records place at its addition and in the pass that reads the branches, from the working tree, the list of accepted inspectors among it, and a daemon given no version refuses the plan", async () => {
     const made = repository();
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), "# What IADD keeps in agentory/\n");
@@ -133,11 +133,14 @@ describe("the records place of a repository", () => {
     await c.message("ready");
     c.send({ type: "addRepository", requestId: 1, folder: made.repo });
     // Not committed: the place is read from the working tree.
-    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, earlier: null });
+    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: { is: "unset" } });
     writeFileSync(join(made.repo, "agentory", "config.json"), JSON.stringify({ "Broad gate": "make check" }));
-    expect((await c.message("inbox", (m) => m.repositories[0]?.records.broadGate !== null)).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: "make check", olderCheck: null, earlier: null });
+    expect((await c.message("inbox", (m) => m.repositories[0]?.records.broadGate !== null)).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: "make check", olderCheck: null, earlier: null, inspectors: { is: "unset" } });
     // A client that connects later is told the same in its `ready`.
-    expect((await (await client(url)).message("ready")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: "make check", olderCheck: null, earlier: null });
+    expect((await (await client(url)).message("ready")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: "make check", olderCheck: null, earlier: null, inspectors: { is: "unset" } });
+    // A list of accepted inspectors written into the working tree is sent once read (acceptance row 12 of #352, H6).
+    writeFileSync(join(made.repo, "agentory", "config.json"), JSON.stringify({ "Broad gate": "make check", "Accepted inspectors": ["owl-chain", "strict-1"] }));
+    expect((await c.message("inbox", (m) => m.repositories[0]?.records.inspectors?.is === "listed")).repositories[0]?.records.inspectors).toEqual({ is: "listed", names: ["owl-chain", "strict-1"] });
     c.send({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     expect(await c.message("error", (m) => m.requestId === 2)).toMatchObject({ message: "This build of Owlery names no version, so it cannot write the workflow of the pull request check." });
   });
@@ -150,7 +153,7 @@ describe("the records place of a repository", () => {
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "First", kind: "shell", cols: 80, rows: 24 });
-    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, earlier: null });
+    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: { is: "unset" } });
   });
 
   it("tells the window that a repository's check is older than the daemon: the version Owlery's workflow in the main checkout pins, read again in the pass that reads the branches, and none once it pins the daemon's version or once it is gone, though AgenticSeal's hygiene.yml stands in its place", async () => {
@@ -161,14 +164,14 @@ describe("the records place of a repository", () => {
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "addRepository", requestId: 1, folder: made.repo });
-    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: null, check: WORKFLOW, broadGate: null, olderCheck: "1.2.2", earlier: null });
+    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: null, check: WORKFLOW, broadGate: null, olderCheck: "1.2.2", earlier: null, inspectors: null });
     writeFileSync(join(made.repo, WORKFLOW), workflowText("1.2.3"));
-    expect((await c.message("inbox", (m) => m.repositories[0]?.records.olderCheck === null)).repositories[0]?.records).toEqual({ root: null, check: WORKFLOW, broadGate: null, olderCheck: null, earlier: null });
+    expect((await c.message("inbox", (m) => m.repositories[0]?.records.olderCheck === null)).repositories[0]?.records).toEqual({ root: null, check: WORKFLOW, broadGate: null, olderCheck: null, earlier: null, inspectors: null });
     rmSync(join(made.repo, WORKFLOW));
     const hygiene = join(made.repo, ".github", "workflows", "hygiene.yml");
     writeFileSync(hygiene, 'jobs:\n  hygiene:\n    steps:\n      - run: |\n          git clone --branch v1.2.2 \\\n          || git clone --branch release/v1.2.2 \\\n          python3 "$RUNNER_TEMP/agentic/skills/code-review/scripts/chain_check.py"\n');
     const read = await c.message("inbox", (m) => m.repositories[0]?.records.check === null);
-    expect(read.repositories[0]?.records).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, earlier: null });
+    expect(read.repositories[0]?.records).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: null });
   });
 
   it("names, in a plan that moves the check, each work item of the repository whose records at its branch's head the daemon's readers refuse, by its id and title with the reader's sentence, and not one whose head holds no records; a plan that moves nothing names none", { timeout: 60_000 }, async () => {
@@ -192,7 +195,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 3, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3" }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true }, null]);
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Refused work", why: expect.stringMatching(new RegExp(`^the reader refuses line 4 of ${record.replace(/\./gu, "\\.")}: `, "u")) }]);
   });
 
@@ -211,7 +214,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3" }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true }, null]);
     // Git's words for the broken link differ between git's versions, so the case reads them from the same git, by the command the daemon's reading of the records runs first (`filesAt`).
     const said = spawnSync("git", ["ls-tree", "-z", "--name-only", head, "--", `agentory/threads/${NAME}/trail/rounds/`], { cwd: a.worktree, encoding: "utf8" }).stderr.trim();
     expect(said).toMatch(/^fatal: /u);
@@ -233,7 +236,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3" });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Gone work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: the folder of work item ${String(a.id)} is gone: ${a.worktree}` }]);
   });
 
@@ -252,7 +255,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3" });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: "Owlery has not read this work item's branch yet, so its records were not read, and whether the moved check refuses them is not known." }]);
   });
 });

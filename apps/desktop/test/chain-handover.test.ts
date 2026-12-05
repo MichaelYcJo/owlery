@@ -527,8 +527,10 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
   /** The decisions of the kind `fold` the work item's record holds at the branch's head. */
   const foldsAt = (worktree: string): string[] => readDecisionRecord(git(worktree, "show", `HEAD:${DIRECTORY}/decisions.md`)).decisions.flatMap(({ kind, decided }) => (kind === "fold" ? [decided] : []));
 
-  it("commits a fold of the kind `fold`, runs the framer of round 1, which rewrites the frame with a `Reframed … after round 1.` line under the mark, commits it, then runs the fix pass on the reframed frame, and the body's table lists the fold and the reframe among round 1's stages", { timeout: 60_000 }, async () => {
-    const { adapter, started } = noted(handed({ orchestrator: folds, proofer: findsPart, crafter: buildsAndFixes }));
+  it("commits a fold of the kind `fold`, runs the framer of round 1, which rewrites the frame with a `Reframed … after round 1.` line under the mark, commits it, then runs the fix pass on the reframed frame, and the body's table lists the fold and the reframe among round 1's stages; the fold's prompt names each open finding with the kind its committed record gives (S3 of #700's first work item)", { timeout: 60_000 }, async () => {
+    // A proofer whose findings each hold a `kind:` line, which the fold's prompt names.
+    const findsGap = (given: Parameters<typeof proofs>[0]): string => findsPart(given).replaceAll("severity: must\n", "severity: must\nkind: frame gap\n");
+    const { adapter, started } = noted(handed({ orchestrator: folds, proofer: findsGap, crafter: buildsAndFixes }));
     const { c, gh, hand } = await handing(adapter);
     const id = await hand("whole", "pull-request");
     const chain = await c.until(() => {
@@ -537,6 +539,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     });
     expect([kinds(chain), chain.says]).toEqual([["frame", "build", "round", "judgment", "frame", "fix-pass", "round", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer", "orchestrator", "framer", "crafter", "proofer", "inspector"]);
+    expect(started[3]?.prompt).toContain("with the kind its `kind:` line gives:\n  - finding 1: `frame gap`\n");
     expect(started[4]?.prompt).toContain(`- The findings that change the design: 1\n- Why, as the orchestrator judged: ${FOLDS}\n`);
     const worktree = c.workItem(id)?.worktree ?? "";
     expect(foldsAt(worktree)).toEqual(["Finding 1 of round 1 changes the design, so the framer reframes it."]);

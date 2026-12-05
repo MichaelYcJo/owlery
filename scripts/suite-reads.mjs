@@ -30,6 +30,9 @@ export const SUITE_READERS = {
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
+  // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives.
+  "README.md": ["apps/desktop/test/pr-check-post.test.ts"],
+  "README.ko.md": ["apps/desktop/test/pr-check-post.test.ts"],
 };
 
 /** The documents the suite reads, from the repository's top. */
@@ -52,6 +55,8 @@ export const PATH_READERS = {
   "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
+  // A case copies the command beside a record of its own, which the command finds from its own place.
+  "scripts/agenticseal-changes.mjs": ["apps/desktop/test/agenticseal-changes.test.ts"],
   "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
@@ -74,11 +79,16 @@ export const PATH_READERS = {
     "apps/desktop/test/daemon-word-questions.test.ts",
     "apps/desktop/test/role-bundle.test.ts",
     "apps/desktop/test/role-bundle-app.test.ts",
+    "apps/desktop/test/role-bundle-frame.test.ts",
     "apps/desktop/test/role-bundle-review.test.ts",
+    "apps/desktop/test/role-bundle-shared-skills.test.ts",
+    "apps/desktop/test/role-bundle-taken.test.ts",
     "apps/desktop/test/screenshots-scene.ts",
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",
   ],
+  // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite.
+  "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts"],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check.test.ts"],
   // A configuration of the guards' cases imports it by its absolute path, and a case copies it.
   "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],

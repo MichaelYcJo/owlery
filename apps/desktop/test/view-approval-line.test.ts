@@ -249,6 +249,26 @@ describe("the approval line", () => {
   });
 
   /** The work item on a route, with who plans and who builds as the routing at its head says. */
+  it("draws no proofer's place for a work item whose skeleton is `inspection-alone` under any route and under none, unless something says of that role, and draws the places it drew before for the Owl Chain's skeleton, for a null skeleton, for a work item that carries none and for a name this build does not know (H5, acceptance row 12)", () => {
+    const alone = (workItem: WorkItem): WorkItem => ({ ...workItem, skeleton: "inspection-alone" });
+    // The whole Owl Chain's rows under `inspection-alone`, as the routing a chain stopped on: the crafter's and the inspector's places.
+    expect(read(alone(routed(EMPTY, "whole")))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
+    expect(read(alone(routed(EMPTY, "left")))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
+    expect(read(alone(routed(EMPTY, "review")))).toEqual([NONE_STARTED[1]]);
+    expect(read(alone(routed(EMPTY, "inspection")))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
+    // A work item that carries no route holds the whole Owl Chain's places, less the proofer's.
+    expect(read(alone(EMPTY))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
+    // The framer's place stands where the routing names the framer, as it stands under the Owl Chain.
+    expect(read(alone(roled(routed(EMPTY, "whole"), "whole", { planning: "framer", implementation: "crafter" })))?.map(([role]) => role)).toEqual(["framer", "crafter", "inspector"]);
+    // Something says of the role: a question that names it, and a round record, still draw its place.
+    expect(read(alone(routed({ ...EMPTY, questions: [ASKS] }, "inspection")))?.map(([role]) => role)).toEqual(["crafter", "proofer", "inspector"]);
+    expect(read(alone(routed(UNFRAMED, "inspection")))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
+    // The Owl Chain's skeleton, no skeleton and a name this build does not know hold the places the route gives.
+    const unknown = { ...routed(EMPTY, "whole"), skeleton: "rounds-alone" } as unknown as WorkItem;
+    for (const same of [{ ...routed(EMPTY, "whole"), skeleton: "rounds-then-inspection" as const }, { ...routed(EMPTY, "whole"), skeleton: null }, routed(EMPTY, "whole"), unknown]) expect(read(same)).toEqual(NONE_STARTED.slice(1));
+    expect(read({ ...EMPTY, skeleton: "rounds-then-inspection" })).toEqual(NONE_STARTED.slice(1));
+  });
+
   const roled = (workItem: WorkItem, route: RouteName | null, roles: WorkItem["roles"]): WorkItem => ({ ...(route === null ? workItem : routed(workItem, route)), roles });
   /** The rows a hand-over writes, and the rows a pane's work item writes. */
   const HANDED_ROWS = { planning: "framer", implementation: "crafter" } as const;

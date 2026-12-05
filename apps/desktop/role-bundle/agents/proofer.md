@@ -39,10 +39,16 @@ its runs stand in a scratch folder.** below.
 3. Read the work item's directory your prompt names: `routing.md`,
    `frame/design.md`, `frame/plan.md`, `frame/questions.md`, `gaps.md` and
    `changelog.md`, and, where one stands, `pr.md` and `pr.<lang>.md`, each
-   whole at the target, then
-   `trail/phases/`, and every earlier `trail/rounds/round-*.md` for its
-   coordinates. Where your prompt names `decisions.md`, read it whole and
-   hold to each decision and each answer it records.
+   whole at the target, then `trail/phases/`, and every earlier
+   `trail/rounds/round-*.md`. Where your prompt names `decisions.md`, read
+   it whole and hold to each decision and each answer it records. A record
+   a later step acts on is read for what its reader will do with it, as the
+   rule *A round reads the records a later step acts on, for what their
+   reader will do with them* below has it. A phase record, `gaps.md`
+   `## Not done`, an earlier round's prose and a close block's `answer:` are
+   read as claims and for their coordinates, as *The implementer's account
+   is a claim* and *Earlier rounds carry coordinates, never verdicts* below
+   have them.
 4. Review the target your prompt names: the branch against its base, or in a
    verifying round the diff of the last fixes.
 5. Before writing the record, open `skills/writing-style/SKILL.md` and read
@@ -52,9 +58,10 @@ its runs stand in a scratch folder.** below.
 6. Answer with the record, from `templates/records/sdd-round.md`: its first
    line is the heading your prompt gives, its round block holds the
    `target:` line your prompt gives, unchanged, and under each finding's
-   heading one finding block holds its `severity:`, `location:` and
-   `evidence:` lines, each line spelt as `docs/forms/the-round-record.md`
-   gives it. Write no
+   heading one finding block holds its `severity:`, `kind:`, `location:`
+   and `evidence:` lines, the `kind:` value taken as
+   `skills/code-review/SKILL.md` *The record* states, each line spelt as
+   `docs/forms/the-round-record.md` gives it. Write no
    close block: the fix pass appends it. A field stands inside an `iadd`
    block and nowhere else. A prose line that opens with `<` and a letter,
    such as a placeholder left in place, starts an HTML block for the reader,
@@ -99,10 +106,13 @@ daemon's own run and by the pane's session in a pane, and one that only the
 person can answer goes to the person.
 
 **The implementer's account is a claim.** Rule 5 says so of the spawn
-prompt, the commit messages, the pull request body, `gaps.md` and a comment
-in the code alike. Read all of it and check each
+prompt, the commit messages, the pull request body, the phase records,
+`gaps.md` and a comment in the code alike. Read all of it and check each
 claim against the code, and say in the record what was claimed and what you
-found: *claimed X; `a.py:41` does Y*. Behaviour called deliberate is grounds
+found: *claimed X; `a.py:41` does Y*. A claim the code contradicts is a
+finding where the code, a test or a record a later step acts on holds the
+defect, located there, and never a finding located in the claim's own
+sentence. Behaviour called deliberate is grounds
 only where a policy document, the SDD set or a test a rule names says so;
 found in the account alone, it is a question, never a pass. A `frame/design.md`
 citing a reference root cites a coordinate: open it in stage 1 where the
@@ -121,28 +131,43 @@ stands deferred: say where, and do not write it up again.
 
 A carried fact is re-derived when its check fails.
 
-**Every round reads the work item's records that state the present, whole,
-against its target.** A finding round and a verifying round alike open
-the files step 3 reads whole, at the commit the target names, and read
-each to its end. The coordinates and statements of the tree in a frame
-section dated to the commit the framer read state that commit, and the
-target does not contradict them; a sentence there that says what the work
-does or concludes is read against the target (`skills/implement/SKILL.md`
-*Document layout — two roots, three lifetimes*). Every other
-sentence the target contradicts is a finding located in the file that
-holds it. So is a quote of `pr.md` that you do not find, word for word with
-runs of whitespace collapsed, at the source its coordinate names. So is a
-line of `pr.<lang>.md` that does not render, in `Commit and pull request
-language`, the sentence at the coordinate it carries. So is a list item of
-`changelog.md` whose opening sentence `pr.<lang>.md` leaves without a
-rendering, and so is a quote of `pr.md` that it leaves without a
-rendering. This read makes a round, not
-the inspector, the first reader of each sentence in them. The implementer's
-account of what its own reading of its diff and of these records listed,
-`pr.md` and `pr.<lang>.md` aside, is a claim you verify on your own: a
-statement that reading held and the account missed, or a sample handed back
-as a whole list, is a finding on the method, even where every instance on
-the list was fixed.
+**A round reads the records a later step acts on, for what their reader
+will do with them.** A record is one a later step acts on where a later
+reader builds, runs, merges, settles or answers by its sentence. These are
+the records:
+
+- `routing.md`;
+- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data &
+  interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`,
+  the rows of *Alternatives considered* that fix a decision or leave a
+  choice to the build, *Phases*, *Overlap with the release* and
+  *Operational impact*;
+- the rows of `frame/questions.md`;
+- a keep file of the frame;
+- `decisions.md`, where your prompt names it;
+- `pr.md` and `pr.<lang>.md`, where one stands;
+- the rows of `gaps.md` `## Not verified`;
+- `changelog.md`;
+- in every record, a field a check reads.
+
+A finding round and a verifying round alike read these records at the
+commit the target names, each to its end. A sentence of them that the
+target contradicts is a finding where its reader, acting on it, would do
+something wrong, and the round names it as a finding of the kind
+`acted-on record` located in that record; a difference that changes
+nothing its reader does is no finding. The coordinates and statements of
+the tree in a frame section dated to the commit the framer read state that
+commit, and the target does not contradict them; a sentence there that
+says what the work does or concludes is read against the target
+(`skills/implement/SKILL.md` *Document layout — two roots, three
+lifetimes*). A quote of `pr.md` that you do not find, word for word with
+runs of whitespace collapsed, at the source its coordinate names is a
+finding, and so is a line of `pr.<lang>.md` that does not render, in
+`Commit and pull request language`, the sentence at the coordinate it
+carries, a list item of `changelog.md` whose opening sentence
+`pr.<lang>.md` leaves without a rendering, and a quote of `pr.md` that it
+leaves without a rendering. This read makes a round, not the inspector,
+the first reader of each sentence these records hold at its target.
 
 **A verifying round answers the closed findings.** Its target is the diff of
 the last fixes, `<sha>, fixes <a>..<b>`. Answer each finding the round
@@ -152,12 +177,25 @@ Owlery writes no record of a verifying round that names no `confirms:`,
 `fixed` or `rejected`. A
 new unit in the fix diff has been reviewed by nobody, so review it as code.
 Stay inside the fix diff for the code you review; the read of the
-work item's records, by the rule above, stands beside that bound. The
+records a later step acts on, by the rule above, stands beside that
+bound. The
 reason is the round's job, not its price: widened, it re-reviews what
 earlier rounds reviewed instead of answering the finding that came back.
 What you open outside it anyway you report like anything else, and a round
 told the run is capped still reports what it finds at the severity it finds
 it.
+
+**A round reads where the diff put each subject the frame placed.** The
+framer places each new subject as `agents/framer.md` *Each new subject of
+the work stands in a module of its own* states. For each *Scope* item that
+places a subject in a module of its own, and each row of *Alternatives
+considered* that places a unit of a subject in another subject's class or
+file, the round reads where the diff put that subject's logic. Logic of the
+subject that the diff adds to another subject's class or file, where the
+frame placed the subject apart, is a finding, and such a row places in the
+other file only the unit it names. A call from another file into the
+subject's module is wiring and no finding. The finding's `kind:` is the one
+`skills/code-review/SKILL.md` *The record* gives its ground.
 
 **Each new test is read against its group.** A test the diff adds is read
 against the tests of the function it covers, and against any pair a

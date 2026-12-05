@@ -1,4 +1,5 @@
-// The text of the two records a chain ends with: the broad gate's runs in
+// The text of the two records a chain ends with: the passed runs of the
+// checks of the work item's inspector module, the broad gate's among them, in
 // `trail/gate.md` and the inspector's verdicts in `inspection.md` of a work
 // item's directory. This module gives each file's text with one run more,
 // reads an inspector's answer for its run's section, and reads the blocks both
@@ -13,9 +14,10 @@
 // the six it holds exactly, in
 // the daemon's chain and in the chain command a pane's session runs
 // (`stage-records.ts#recordVerdict`): who built the work, who inspected it,
-// the inspecting model, the version of the rules, and the workflow and the
-// inspector module that produced the inspection, which this version names
-// as the Owl Chain's, the one workflow it loads (`workflow.ts#OWL_CHAIN`). No
+// the inspecting model, the version of the rules, the workflow the inspected
+// commit chooses for the work item, and the inspector module that workflow
+// names at that commit, which produced the inspection
+// (`workflow-choice.ts#inspectorChoiceAt`). No
 // earlier run's section is edited, so the grounds of an earlier verdict stay
 // beside its block (docs/architecture.md, "Records are committed to the
 // repository").
@@ -26,9 +28,8 @@
 // no capital and no full stop, as a `ChainStop`'s is.
 import { join } from "node:path";
 import { BUILDERS_JOIN, RUN_BLOCK, VERDICT_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
-import { OWL_CHAIN } from "./workflow";
 
-/** The file of a work item's directory that holds the broad gate's passed runs. */
+/** The file of a work item's directory that holds the passed runs of the checks of its inspector module, the broad gate's among them. */
 export const GATE_FILE = join("trail", "gate.md");
 
 /** The file of a work item's directory that holds the inspector's verdicts. */
@@ -43,10 +44,11 @@ export interface RefusedLine {
   why: string;
 }
 
-/** One passed run of the broad gate: the commit it ran on, the base's commit, and the 1-based lines of its block's opener and closer. */
+/** One passed run of a check of the inspector module: the commit it ran on, the base's commit, the check its block's `check:` line names, or null for a block of the broad gate, which holds none, and the 1-based lines of its block's opener and closer. */
 export interface Run {
   commit: string;
   base: string;
+  check: string | null;
   line: number;
   end: number;
 }
@@ -92,12 +94,14 @@ export interface InspectionFile {
   notices: Notice[];
 }
 
-/** Who built a work item and who inspected it, as the daemon holds them: each building session's name, the inspecting session's id, the model its adapter reported, and the version the daemon was given. */
+/** Who built a work item and who inspected it, as the daemon holds them: each building session's name, the inspecting session's id, the model its adapter reported, the version the daemon was given, the workflow's name the inspected commit chooses for the work item, and the name of the inspector module that workflow names there. */
 export interface Parties {
   builtBy: readonly string[];
   inspectedBy: string;
   model: string;
   version: string;
+  workflow: string;
+  inspector: string;
 }
 
 /** Reads a gate record's text. */
@@ -106,7 +110,7 @@ export function readGate(text: string): GateRecord {
   return {
     runs: got.blocks.map((block) => {
       const run = field(block, "run:");
-      return { commit: run?.groups.commit ?? "", base: run?.groups.base ?? "", line: block.line, end: block.end };
+      return { commit: run?.groups.commit ?? "", base: run?.groups.base ?? "", check: field(block, "check:")?.value ?? null, line: block.line, end: block.end };
     }),
     refusals: got.refusals.map(({ line, why }) => ({ line, why })),
     notices: got.notices,
@@ -136,6 +140,11 @@ function verdictOf(block: Block): Verdict {
   };
 }
 
+/** The newest run of the check `check` among a gate record's runs, the newest last: the newest whose `check:` line names it, or, where `check` is null, the newest that holds no `check:` line, which is the broad gate's. Undefined where no run of it stands. */
+export function newestRunOf(runs: readonly Run[], check: string | null): Run | undefined {
+  return runs.findLast((run) => run.check === check);
+}
+
 /** Reads an inspection's text. */
 export function readInspection(text: string): InspectionFile {
   const got = read(text, [VERDICT_BLOCK]);
@@ -159,15 +168,16 @@ function above(stood: string): string {
  * unchanged, then the sentence of an earlier run where one is given
  * (`chain/says.ts#earlierRunSays`), then the notes the run's command left
  * (`gate.ts#gateNotes`) with their ending line ends cut, where any text is
- * left of them, and below them one run block that names the head the gate
- * passed on against the base's commit. `before` is the file as it stands,
- * or null.
+ * left of them, and below them one run block that names the head the check
+ * passed on against the base's commit, with a `check:` line that names the
+ * check where `run.check` names one: a run of the broad gate holds none.
+ * `before` is the file as it stands, or null.
  * It throws, saying which, where the reader refuses a line of what stands or
  * of the notes, where the notes hold a run block, where the head or the base
  * is no commit's hash, and where the reader would not read the run below
  * what stands.
  */
-export function gateText(before: string | null, workItem: string, run: { head: string; base: string }, earlier: string | null = null, notes: string | null = null): string {
+export function gateText(before: string | null, workItem: string, run: { head: string; base: string; check?: string | null }, earlier: string | null = null, notes: string | null = null): string {
   const refused = refusedAt(before === null ? [] : readGate(before).refusals, `${GATE_FILE} holds a line Owlery cannot read`);
   if (refused !== null) throw new Error(refused);
   const noted = (notes ?? "").replace(/[\r\n]+$/u, "");
@@ -179,11 +189,38 @@ export function gateText(before: string | null, workItem: string, run: { head: s
     const [forged] = got.runs;
     if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
   }
-  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${assemble([["run:", `${run.head} against ${run.base}`]], [RUN_BLOCK])}`;
+  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
   // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);
   return text;
+}
+
+/**
+ * Whether the newest run of a check of `checks`, the checks of the work
+ * item's inspector module, each named as a run's `check` is (null for the
+ * broad gate), wrote text above its block in a gate record other than blank
+ * lines: the sentence of an earlier run that failed under load and the notes
+ * the run's command left. A check's newest run is the one `newestRunOf`
+ * picks, and its text stands between that run's block and the run block just
+ * above it in the file, whichever check wrote that one, or between the
+ * record's start and the block where none stands above it, whose heading
+ * `# Broad gate: <work item>` on the first line (`gateText`) is no note. A
+ * note above an older block of its check belongs to that older run and is
+ * not counted, so a later run of the same check that wrote none lifts the
+ * reason an earlier note gave, and a block of another check below the note
+ * lifts nothing. A check that has no block, and a check `checks` does not
+ * name, wrote none.
+ */
+export function holdsNotes(text: string, checks: readonly (string | null)[]): boolean {
+  const { runs } = readGate(text);
+  const lines = text.split("\n");
+  return checks.some((check) => {
+    const newest = newestRunOf(runs, check);
+    if (newest === undefined) return false;
+    const from = runs[runs.indexOf(newest) - 1]?.end ?? 0;
+    return lines.slice(from, newest.line - 1).some((line, index) => line.trim() !== "" && !(from === 0 && index === 0 && line.startsWith("# Broad gate:")));
+  });
 }
 
 /** The heading a run's section of an inspection opens with. */
@@ -271,7 +308,7 @@ export function inspectionText(before: string | null, workItem: string, section:
   if (parties.builtBy.length === 0) throw new Error("no session is named as having built the work, and a verdict names one or more");
   if (parties.builtBy.includes(parties.inspectedBy)) throw new Error(`the inspecting session, ${parties.inspectedBy}, is one of the sessions that built the work, and a session that built gives no verdict`);
   const block = inspectorsBlock(section);
-  const lines = [`built-by: ${parties.builtBy.join(BUILDERS_JOIN)}`, `inspected-by: ${parties.inspectedBy}`, `model: ${parties.model}`, `rules: owlery ${parties.version}`, `workflow: ${OWL_CHAIN}`, `inspector: ${OWL_CHAIN}`];
+  const lines = [`built-by: ${parties.builtBy.join(BUILDERS_JOIN)}`, `inspected-by: ${parties.inspectedBy}`, `model: ${parties.model}`, `rules: owlery ${parties.version}`, `workflow: ${parties.workflow}`, `inspector: ${parties.inspector}`];
   const closer = lineStart(section, block.end);
   const ended = `${section}${/[\r\n]$/u.test(section) ? "" : "\n"}`;
   const text = `${above(before ?? `# Inspection: ${workItem}\n`)}${ended.slice(0, closer)}${lines.map((line) => `${line}\n`).join("")}${ended.slice(closer)}`;
@@ -283,6 +320,6 @@ export function inspectionText(before: string | null, workItem: string, section:
   if (JSON.stringify(newest.builtBy) !== JSON.stringify(parties.builtBy)) {
     throw new Error(`the building sessions do not read back as they were given: \`${parties.builtBy.join("`, `")}\``);
   }
-  if (newest.inspectedBy !== parties.inspectedBy || newest.model !== parties.model || newest.rules !== `owlery ${parties.version}` || newest.workflow !== OWL_CHAIN || newest.inspector !== OWL_CHAIN) throw new Error("the inspecting session, its model, the rules, the workflow or the inspector module do not read back as they were given");
+  if (newest.inspectedBy !== parties.inspectedBy || newest.model !== parties.model || newest.rules !== `owlery ${parties.version}` || newest.workflow !== parties.workflow || newest.inspector !== parties.inspector) throw new Error("the inspecting session, its model, the rules, the workflow or the inspector module do not read back as they were given");
   return text;
 }

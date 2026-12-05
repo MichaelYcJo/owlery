@@ -10,7 +10,10 @@
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
-// are `issues.ts`'s: it writes no review, and it merges a pull request only
+// are `issues.ts`'s, and the calls of the dialog of a repository's shared
+// workflows, which search repositories by their mark, count a source's
+// copies and read or set the mark, and which are `github-search.ts`'s: it
+// writes no review, and it merges a pull request only
 // where `chain/pull-request.ts#mergeOwed` owes the merge, naming the head it
 // read so that GitHub refuses a head that moved (docs/iadd.md, "What holds for
 // every workflow" 7).
@@ -23,12 +26,12 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import type { PullRequest, PullRequestCheck } from "../shared/protocol-github";
-import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText } from "../shared/inspection-sheet";
+import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { INSPECTION_CHECK, type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
-import { readGate, readInspection } from "./inspection-records";
+import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
@@ -96,10 +99,10 @@ export interface GitHubCli {
   gh: readonly [string, ...string[]];
   /** The environment `gh` and the push run with. */
   env: Record<string, string>;
-  /** The work item's worktree, where `gh` resolves the repository. */
+  /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, and the repository's folder for the calls of its issues and of its dialog of shared workflows. */
   cwd: string;
   limitMs: number;
-  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, and `issues.ts` for `gh issue`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
 }
 
@@ -118,7 +121,9 @@ export interface Ended {
  * ends its process group where it passes `limitMs` or `ended` fires: SIGTERM
  * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
  * after `ended` fired is not started, and its end says so in `error`. It
- * never rejects. The calls of `gh issue` run through it too (`issues.ts`).
+ * never rejects. The calls of `gh issue` run through it too (`issues.ts`), and
+ * so do the calls of the dialog of a repository's shared workflows
+ * (`github-search.ts#callGh`).
  */
 export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal }): Promise<Ended> {
   return new Promise((resolve) => {
@@ -494,7 +499,8 @@ export async function bodyRecords(worktree: string, head: string, directory: str
   const verdict = readInspection(inspection).verdicts.at(-1);
   if (verdict === undefined) throw new Error(`${under(directory, "inspection.md")} holds no verdict block at the head commit`);
   const gateText = (await at("trail/gate.md")) ?? "";
-  const run = readGate(gateText).runs.at(-1);
+  // The body carries the broad gate's newest run, the newest block with no `check:` line, whichever check ran last.
+  const run = newestRunOf(readGate(gateText).runs, null);
   const decisionText = await at("decisions.md");
   const record = decisionText === null ? null : readDecisionRecord(decisionText);
   return {
@@ -536,7 +542,7 @@ function tableRow(cells: readonly string[]): string {
 /** One stage's row of the back's table, under `STAGE_COLUMNS`. */
 function stageRow(line: StageLine): string {
   const { tokens } = line;
-  return tableRow([line.name, line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
+  return tableRow([line.name, modelText(line.model), line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
 }
 
 /** How many rounds of the back hold findings, which are the rounds whose list can give way at the limit. */

@@ -6,10 +6,13 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
+import { StageRangesStore } from "./stage-ranges";
 import { type Workflow, loadWorkflow } from "./workflow";
+import { workflowReader } from "./workflow-choice";
 import { LastLook } from "./last-look";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
@@ -24,6 +27,8 @@ import { COMMIT_CLOSE_WAIT_MS, WordSubject } from "./daemon-word";
 import type { WordTries } from "./word-tries";
 import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
+import { AdoptionsSubject } from "./daemon-adoptions";
+import { SharedGitHubSubject } from "./daemon-shared-github";
 import { WorkItemsSubject } from "./daemon-work-items";
 import { CreationSubject } from "./daemon-creation";
 import { ReadsSubject } from "./daemon-reads";
@@ -34,10 +39,12 @@ import { ChainRunSubject } from "./daemon-chain-run";
 import { GateSubject } from "./daemon-gate";
 import { ClientsSubject } from "./daemon-clients";
 import { Ledger } from "./ledger";
+import { ModelOutcomes } from "./model-outcomes";
 import { RecordTimes } from "./record-times";
 import { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
 import { BaseFetches } from "./worktree-bases";
+import { SourceReads } from "./source-reads";
 import type { CommitBounds } from "./worktree-stands";
 export interface DaemonOptions {
   token: string;
@@ -49,19 +56,19 @@ export interface DaemonOptions {
   setupCommandFor?: (command: string, id: number) => PaneCommand;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest broad gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first nine are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first ten are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
   runDir?: string;
-  /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no broad gate's run as over the machine's load by its load. */
+  /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
   /** The machine's cores, which a load is compared with. A daemon given none reads no run as over the machine's load by its load, and a second run waits for no load. */
   cores?: number;
-  /** How long a second run of a broad gate waits, at most, for the load to come to the cores or under, and how often it reads the load meanwhile; `CALM_WAIT_MS` and `LOAD_EVERY_MS` of `machine-turns.ts` when absent. */
+  /** How long a second run of a check waits, at most, for the load to come to the cores or under, and how often it reads the load meanwhile; `CALM_WAIT_MS` and `LOAD_EVERY_MS` of `machine-turns.ts` when absent. */
   calm?: { waitMs: number; pollMs: number };
   /** How often the daemon reads the load while a heavy command holds or waits for a turn; `LOAD_EVERY_MS` when absent. */
   loadEveryMs?: number;
   /** How the daemon holds the Mac awake. A daemon given none holds nothing, sends no `keepAwake` and takes no choice. */
   holdAwake?: HoldAwake;
-  /** The role bundle whose workflow names each stage's model, read at each launch and at each `ready`. A daemon given none reads no workflow: it launches a stage with no default with no model, so the adapter reads its stage's, and names no stage's workflow model to a client. */
+  /** The role bundle, which holds the Owl Chain's workflow and the definitions and documents every workflow names. Each stage is launched from the work item's workflow, read at each launch at the worktree's head (`workflow-choice.ts#workItemWorkflow`), and `ready` names each stage's model in the Owl Chain's. A daemon given none reads no workflow: it launches a stage with no default with no model and with no stage, so the adapter reads its stage's, and names no stage's workflow model to a client. */
   bundleDir?: string;
   /** How the daemon turns the display on at a heavy command's start, under every choice but `never`. A daemon given none wakes nothing. */
   wakeDisplay?: WakeDisplay;
@@ -107,7 +114,7 @@ export interface DaemonOptions {
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` of `daemon-role-sessions.ts` when absent. */
   keptHeadless?: number;
-  /** The round at which a chain's rounds end: its open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
+  /** The round at which a chain's rounds end: each open `should` is settled `follow-up` by the daemon, the round's other open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the chains of findings or the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
@@ -163,10 +170,14 @@ export class Daemon {
   private readonly record: RecordSubject;
   // The person's word: a reversal, an answer, a step marked taken and the batch of a request's answers, and the commit of the person's words with its pass and its retries.
   private readonly word: WordSubject;
-  // The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default of each stage, and what the chain command asks and keeps of a route.
+  // The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default and range of each stage, and what the chain command asks and keeps of a route.
   private readonly route: RouteSubject;
   // The repositories: adding, setting and removing one, its groups, its records place, and a repository as the lists carry it.
   private readonly repositories: RepositoriesSubject;
+  // The shared workflows and inspector modules of a repository: the listing of a source, the repository's own files and its copies with each one's state, and the plan and the commit of an adoption or an update.
+  private readonly adoptions: AdoptionsSubject;
+  // The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for.
+  private readonly sharedGitHub: SharedGitHubSubject;
   // The work items: what a person sets on one, its rename, archive, restore and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it.
   private readonly workItems: WorkItemsSubject;
   // The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from.
@@ -179,7 +190,7 @@ export class Daemon {
   private readonly chainStart: ChainStartSubject;
   // The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, where they are written, and the listing a crafter's stage runs.
   private readonly chainStage: ChainStageSubject;
-  // The gate: the broad gate's stage, its turn on the machine, its stop, and what its command printed.
+  // The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed.
   private readonly gate: GateSubject;
   // The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs.
   private readonly chainRun: ChainRunSubject;
@@ -188,18 +199,23 @@ export class Daemon {
   // The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit.
   private readonly clientsSubject: ClientsSubject;
   private readonly stageModels: StageModelsStore;
+  private readonly stageRanges: StageRangesStore;
   // The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as.
   private readonly chainStaged = new Set<number>();
   // The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, before their next stage (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), each by the check that ends its wait or says its line again.
   private readonly idleWaits = new Set<() => void>();
   // When the daemon first read each block of each work item's record in its state. The record holds no clock.
   private readonly times: RecordTimes;
-  // The cost ledger: one entry for each headless session that ended and for each run of a broad gate that ended. Between two reads it holds in memory only the entries whose append failed.
+  // The cost ledger: one entry for each headless session that ended and for each run of a check that ended. Between two reads it holds in memory only the entries whose append failed.
   private readonly ledger: Ledger;
+  // The work items that cleared, one line for each commit an inspection cleared at, in the run folder beside the ledger, which the routing's recommendation of a model reads.
+  private readonly outcomes: ModelOutcomes;
   // What was last read of each work item's record of decisions, questions and steps, by the work item's id, as a client is sent it. The record is the store: this is what the last read found, and nothing is written from it.
   private readonly recordsRead = new Map<number, RecordRead>();
   // The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch.
   private readonly fetches: BaseFetches;
+  // The reads of a shared workflow's source and of a checkout's commit for the adoptions, which the close ends and waits for.
+  private readonly sources = new SourceReads();
   // What takes or gives up a folder or a branch runs one after another: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`daemon-reads.ts#ReadsSubject.branchUp`), and a delete. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, and a creation never checks out a branch a delete is removing. A repository's removal runs among them, so no creation adds a work item to the repository while the removal waits for its sessions to end. A plan and a read of a loss change nothing and do not wait behind them. Each step is queued through `queueChange`, and the close waits for the queue's tail.
   private changing: Promise<void> = Promise.resolve();
   // The new commits last read for each work item, by its id; the list itself does not store them.
@@ -219,7 +235,7 @@ export class Daemon {
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
   // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), the route and who plans and who builds read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`) and how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`).
-  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; took: TakenWork | null; buildCommits: number | null }>();
+  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; took: TakenWork | null; buildCommits: number | null }>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
   // The work items an archive is ending the sessions of, by their ids. Each is archived once the wait for its panes is over, so no pane and no headless session starts in one meanwhile.
@@ -247,6 +263,8 @@ export class Daemon {
   }
 
   constructor(private readonly options: DaemonOptions) {
+    // The one reader of a work item's workflow the parts that launch a stage and that say its model share.
+    const workflowOf = workflowReader(options.bundleDir);
     this.store = new RepositoryStore(options.runDir, options.now);
     this.accounts = new AccountStore(options.runDir);
     this.accountsSubject = new AccountsSubject<Session>(options, {
@@ -264,6 +282,7 @@ export class Daemon {
     });
     // The chain's start reads and writes the ledger, so the ledger is built first. Its constructor reads nothing.
     this.ledger = new Ledger(options.runDir);
+    this.outcomes = new ModelOutcomes(options.runDir);
     // The chain's start, as it is built, gives each work item whose chain is stored `stopped` before its batch a request of its own, at the place of the daemon's start where the root gave it.
     this.chainStart = new ChainStartSubject(options, {
       store: this.store,
@@ -281,6 +300,7 @@ export class Daemon {
     this.lastLook = new LastLook(options.runDir);
     this.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now });
     this.stageModels = new StageModelsStore(options.runDir);
+    this.stageRanges = new StageRangesStore(options.runDir);
     this.machine = new MachineSubject(options, {
       store: this.store,
       sessions: this.sessions,
@@ -322,6 +342,7 @@ export class Daemon {
       headless: this.headless,
       ledger: this.ledger,
       stageModels: this.stageModels,
+      stageRanges: this.stageRanges,
       idleWaits: this.idleWaits,
       accountsSubject: this.accountsSubject,
       machine: this.machine,
@@ -330,7 +351,7 @@ export class Daemon {
       broadcast: (message) => this.clientsSubject.broadcast(message),
       checkIdle: () => this.clientsSubject.checkIdle(),
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
-      workflowNow: () => this.workflowNow(),
+      workflowOf,
     });
     this.record = new RecordSubject(options, {
       store: this.store,
@@ -341,7 +362,9 @@ export class Daemon {
     this.route = new RouteSubject(options, {
       store: this.store,
       stageModels: this.stageModels,
+      stageRanges: this.stageRanges,
       ledger: this.ledger,
+      outcomes: this.outcomes,
       routeTries: this.routeTries,
       routeHeld: this.routeHeld,
       routeRunning: this.routeRunning,
@@ -362,6 +385,7 @@ export class Daemon {
       mergeBase: (repo, asked, naming) => this.repositories.mergeBase(repo, asked, naming),
       commitBounds: () => this.commitBounds(),
       workflowNow: () => this.workflowNow(),
+      workflowOf,
       armWordPass: () => this.word.armWordPass(),
       inWorktree: (worktree, act) => this.word.inWorktree(worktree, act),
     });
@@ -390,12 +414,13 @@ export class Daemon {
       flushTimes: () => this.record.flushTimes(),
       routeOwedOf: (item) => this.route.routeOwedOf(item),
       reroutingOf: (directory, label, day) => this.route.reroutingOf(directory, label, day),
-      modelsAnsweredOf: (directory, before, answered) => this.route.modelsAnsweredOf(directory, before, answered),
+      modelsAnsweredOf: (worktree, directory, before, answered) => this.route.modelsAnsweredOf(worktree, directory, before, answered),
       routingTextOf: (held) => this.route.routingTextOf(held),
       tryRoute: (held) => this.route.tryRoute(held),
     });
     this.workItems = new WorkItemsSubject(options, {
       store: this.store,
+      ledger: this.ledger,
       sessions: this.sessions,
       headless: this.headless,
       archiving: this.archiving,
@@ -440,6 +465,8 @@ export class Daemon {
       runningTold: (workItemIds, told) => this.workItems.runningTold(workItemIds, told),
       deleteOne: (id, stamp, force, told) => this.workItems.deleteOne(id, stamp, force, told),
     });
+    this.adoptions = new AdoptionsSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), queueChange: (step) => this.queueChange(step) });
+    this.sharedGitHub = new SharedGitHubSubject(options, { store: this.store, reads: this.sources, send: (socket, message) => this.clientsSubject.send(socket, message), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => this.pullRequest.githubCli(env, folder, does) });
     this.creation = new CreationSubject(options, {
       store: this.store,
       times: this.times,
@@ -475,6 +502,8 @@ export class Daemon {
       aheadCounts: this.aheadCounts,
       branches: this.branches,
       branchReads: this.branchReads,
+      ledger: this.ledger,
+      outcomes: this.outcomes,
       isClosed: () => this.closed,
       record: this.record,
       repositories: this.repositories,
@@ -482,6 +511,7 @@ export class Daemon {
       send: (socket, message) => this.clientsSubject.send(socket, message),
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
       queueChange: (step) => this.queueChange(step),
+      workflowOf,
     });
     this.pullRequest = new PullRequestSubject(options, {
       store: this.store,
@@ -509,7 +539,7 @@ export class Daemon {
       closes: this.closes,
       ending: this.ending,
       isClosed: () => this.closed,
-      route: this.route,
+      workflowOf,
       roleSessions: this.roleSessions,
       word: this.word,
       pullRequest: this.pullRequest,
@@ -548,14 +578,18 @@ export class Daemon {
       checkIdle: () => this.clientsSubject.checkIdle(),
       commitBounds: () => this.commitBounds(),
       runStage: (workItemId, kind, round, role, worktree, prompt, after) => this.chainStage.runStage(workItemId, kind, round, role, worktree, prompt, after),
+      launchReads: (worktree, directory, stage) => this.chainStage.launchReads(worktree, directory, stage),
+      skeletonAt: (worktree, directory, head) => this.chainStage.skeletonAt(worktree, directory, head),
+      inspectorUnchanged: (worktree, directory, head, base) => this.chainStage.inspectorUnchanged(worktree, directory, head, base),
+      inspectorAccepted: (worktree, directory, head, base, reads) => this.chainStage.inspectorAccepted(worktree, directory, head, base, reads),
       chainCommit: (item, directory, files, subject, stage) => this.chainStage.chainCommit(item, directory, files, subject, stage),
       placeOf: (item, directory) => this.chainStage.placeOf(item, directory),
       turnOf: (item) => this.chainStage.turnOf(item),
       listing: () => this.chainStage.listing(),
-      runGate: (held, directory, standing, round, base) => this.gate.runGate(held, directory, standing, round, base),
+      runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -647,7 +681,8 @@ export class Daemon {
    * ended and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
    * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
-   * which it ends (`worktree-bases.ts#BaseFetches`), the steps of the queue
+   * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
+   * workflow's source, which it ends (`source-reads.ts#SourceReads`), the steps of the queue
    * that takes a folder or a branch (`queueChange`), a creation's read of its
    * issue among them (`daemon-creation.ts#CreationSubject.pickedIssue`), and the measures of a worktree, whose
    * `du` it ends (`machine.ts#MachineReader`). A turn of the watch, a fetch,
@@ -693,6 +728,8 @@ export class Daemon {
     }
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.fetches.close();
+    const sourcesRead = this.sources.close();
+    const githubAsked = this.sharedGitHub.close();
     this.machine.releaseHold();
     for (const client of this.clients.keys()) client.terminate();
     // A person's word whose worktree git is still reading is waited for, and then its commit and every other under way, so the close leaves no git at work in a worktree.
@@ -705,7 +742,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.machine.measured();
@@ -798,7 +835,9 @@ export class Daemon {
    * that cannot launch a role, a role that writes the frame where the
    * worktree holds no directory for the branch (`NO_FRAME_FOLDER`), and a
    * work item whose `Models` row does not read, with the row's sentence
-   * (`daemon-route.ts#RouteSubject.routedModel`). `accountId` is the session's own account, as
+   * (`routing-declaration.ts#ModelsRowRefusal`), and a work item whose
+   * workflow is refused, with the refusal's sentence
+   * (`workflow-choice.ts#workItemWorkflow`). `accountId` is the session's own account, as
    * `daemon-accounts.ts#AccountsSubject.accountSetting` reads it; without it the session takes the account
    * `accountFor` gives. Where the cap on agents is reached the session waits
    * at the queue's last rank, behind every stage of a chain that runs.
@@ -829,7 +868,7 @@ export class Daemon {
     this.chainStart.startRequest(request);
   }
 
-  /** The bundle's workflow as it stands, or null where the daemon was given no bundle or the loader refuses its files, which a launch then says (`adapters/claude.ts`). */
+  /** The bundle's workflow as it stands, the Owl Chain's, which the Settings dialog shows beside each stage's default, or null where the daemon was given no bundle or the loader refuses its files. */
   private workflowNow(): Workflow | null {
     if (this.options.bundleDir === undefined) return null;
     try {

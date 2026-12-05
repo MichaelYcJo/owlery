@@ -10,7 +10,8 @@
 // of their own: a work item's rename, its account, its route and the reverse
 // of a decision are ./work-item-dialogs; a repository's settings, its icon,
 // the dialog of its new group and the list of the hidden ones are
-// ./repository-dialogs; the dialog of its records place is ./records; its
+// ./repository-dialogs; the dialog of its records place is ./records, and
+// that of its shared workflows and inspector modules ./adoptions; its
 // removal, with its two choices to delete from disk, a work item's archive
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
@@ -63,6 +64,7 @@ import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
+import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { restore, lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
@@ -272,9 +274,10 @@ function onMenuKey(event: KeyboardEvent): void {
   openWorkItemMenu(of.workItem, { x: box.left + box.height, y: box.bottom }, within);
 }
 
-/** After a refusal of what a dialog sent: the delete dialog and the removal's dialog each read anew what a delete would lose, since a refusal says the loss the person read may no longer stand. The dialog of the records place asks for its plan anew, for the same reason. */
+/** After a refusal of what a dialog sent: the delete dialog and the removal's dialog each read anew what a delete would lose, since a refusal says the loss the person read may no longer stand. The dialog of the records place and that of the shared workflows ask for their plans anew, for the same reason. */
 function readAgain(): void {
   if (recordsPlaceDialog.open) askRecordsPlan();
+  if (showsAdoptionPlan()) askAdoptionPlan();
   if (deleteDialog.open) readDeleteLoss();
   if (removeDialog.open) {
     forgetRemoveLosses();
@@ -338,6 +341,7 @@ function drawLists(): void {
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
   if (recordsPlaceDialog.open) showRecords();
+  if (adoptionsDialogElement.open) showAdoptions();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
   // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
@@ -596,8 +600,9 @@ const HANDLERS: Handlers = {
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
     if (takeRecordFile(message.requestId, { refusal: said })) return;
-    // A refused plan of the records place is its dialog's to show.
+    // A refused plan of the records place is its dialog's to show, and so is a refused read of the dialog of the shared workflows, where its answer would stand.
     if (takeRecordsPlan(message.requestId, { error: said })) return;
+    if (takeAdoptionsRefusal(message.requestId, said)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
     // A refused default of a stage is the Settings dialog's to show.
@@ -620,6 +625,25 @@ const HANDLERS: Handlers = {
   },
   agent() {
     // The window draws nothing for a hook event. Its state arrives in the lists of the `inbox` that follows.
+  },
+  sourceListing(message) {
+    takeSourceListing(message.requestId, message.listing);
+  },
+  adoptions(message) {
+    takeAdoptions(message.requestId, message.adoptions);
+  },
+  adoptionPlan(message) {
+    takeAdoptionPlan(message.requestId, message.plan);
+  },
+  // The answers of the dialog's calls of GitHub: its search, the count of who uses the source it lists, and the repository's mark.
+  sharedFound(message) {
+    takeSharedFound(message.requestId, message.search);
+  },
+  sourceUsers(message) {
+    takeSourceUsers(message.requestId, message.users);
+  },
+  publishMark(message) {
+    takePublishMark(message.requestId, { mark: message.mark });
   },
 };
 
@@ -734,5 +758,6 @@ byId("machine-button").addEventListener("click", () => {
 initMachine((caps) => ask(MACHINE, (requestId) => ({ type: "setCaps", requestId, ...caps })));
 initRemoval();
 initRecords();
+initAdoptions();
 
 void connect();

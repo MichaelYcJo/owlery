@@ -4,7 +4,7 @@ import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, 
 import { litBy } from "../src/renderer/view/inspection";
 import { setupMark, workItemEntries } from "../src/renderer/view/line";
 import { GATE_HEAD } from "../src/renderer/view/stages";
-import type { Chain, ChainStage, GateRun, Inspection } from "../src/shared/protocol-chain";
+import { BROAD_GATE, type Chain, type ChainStage, type GateRun, type Inspection } from "../src/shared/protocol-chain";
 import { ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import type { CommitMark, WorkItem } from "../src/shared/protocol-work-item";
@@ -108,13 +108,24 @@ describe("the list of the daemon's chain at the view's foot", () => {
 
   it("says the words Broad gate, the command and the state's word of a gate that runs, with Stop and with no button for its output", () => {
     expect(GATE_HEAD).toBe("Broad gate");
-    expect(gateLine(chained("running", ROUND, gate()), null)).toEqual({ startedAt: 5000, command: "pnpm -r run check", state: "working", words: "working", text: "", stop: true, output: false, printed: null });
+    expect(gateLine(chained("running", ROUND, gate()), null)).toEqual({ startedAt: 5000, head: "Broad gate", named: "the broad gate", command: "pnpm -r run check", state: "working", words: "working", text: "", stop: true, output: false, printed: null });
+    // A run that names the broad gate's check is the broad gate's, as is one a daemon of an earlier build stored or sent with no check's name (acceptance row 11 of #768).
+    expect(gateLine(chained("running", ROUND, gate({ gate: { ...RUN, check: BROAD_GATE } })), null)).toEqual(gateLine(chained("running", ROUND, gate()), null));
+  });
+
+  it("names the check of the inspector module a gate's run is of, with its command and Stop while it runs, and with the failure's sentence and Show output once it failed (acceptance row 13 of #768)", () => {
+    const LINT: GateRun = { command: "pnpm lint", exitCode: null, output: false, check: "lint" };
+    expect(gateLine(chained("running", ROUND, PASSED, gate({ startedAt: 9000, gate: LINT })), null)).toEqual({ startedAt: 9000, head: "lint", named: "the check lint", command: "pnpm lint", state: "working", words: "working", text: "", stop: true, output: false, printed: null });
+    const failed = gate({ startedAt: 9000, state: "failed", failure: "the command exited with code 1", endedAt: 9500, gate: { ...LINT, exitCode: 1, output: true } });
+    expect(gateLine(chained("stopped", ROUND, PASSED, failed), null)).toEqual({ startedAt: 9000, head: "lint", named: "the check lint", command: "pnpm lint", state: "failed", words: "failed", text: "The command exited with code 1.", stop: false, output: true, printed: null });
+    // The broad gate's run after it says Broad gate again.
+    expect(gateLine(chained("running", ROUND, failed, gate({ startedAt: 9900 })), null)).toMatchObject({ head: "Broad gate", named: "the broad gate" });
   });
 
   it("offers the output of a gate that ended where its output is kept, says finished for one that passed, and failed with the stage's failure as a sentence for one that did not", () => {
     expect(GATE_OUTPUT_SHOWS).toBe("Show output");
-    expect(gateLine(chained("running", ROUND, PASSED), null)).toEqual({ startedAt: 5000, command: "pnpm -r run check", state: "finished", words: "finished", text: "", stop: false, output: true, printed: null });
-    expect(gateLine(chained("stopped", ROUND, FAILED), null)).toEqual({ startedAt: 5000, command: "pnpm -r run check", state: "failed", words: "failed", text: "The command exited with code 3.", stop: false, output: true, printed: null });
+    expect(gateLine(chained("running", ROUND, PASSED), null)).toEqual({ startedAt: 5000, head: "Broad gate", named: "the broad gate", command: "pnpm -r run check", state: "finished", words: "finished", text: "", stop: false, output: true, printed: null });
+    expect(gateLine(chained("stopped", ROUND, FAILED), null)).toEqual({ startedAt: 5000, head: "Broad gate", named: "the broad gate", command: "pnpm -r run check", state: "failed", words: "failed", text: "The command exited with code 3.", stop: false, output: true, printed: null });
     // A command that printed nothing leaves nothing to show, and a failure the daemon gave no text has none.
     expect(gateLine(chained("stopped", gate({ state: "failed", failure: null, endedAt: 6000, gate: { ...RUN, exitCode: 1, output: false } })), null)).toMatchObject({ state: "failed", text: "", output: false });
   });
@@ -166,6 +177,7 @@ describe("the list of the daemon's chain at the view's foot", () => {
       headlessKey(1, [], gateLine(failed, read)),
       headlessKey(1, [], gateLine(failed, { ...read, text: "2 failed\n" })),
       headlessKey(1, [], gateLine(failed, { ...read, cut: true })),
+      headlessKey(1, [], gateLine(chained("stopped", ROUND, gate({ ...FAILED, gate: { ...FAILED.gate!, check: "lint" } })), null)),
     ];
     expect(new Set(keys).size).toBe(keys.length);
     expect(headlessKey(1, [], gateLine(failed, read))).toBe(headlessKey(1, [], gateLine(chained("stopped", ROUND, FAILED), { ...read })));
@@ -396,6 +408,23 @@ describe("viewFacts", () => {
     expect(factOf(null)).toBeUndefined();
     const [entry] = workItemEntries([{ ...item, route: { route: "review", destination: "stop" } }], [], KINDS);
     expect(viewFacts(entry!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
+  });
+
+  it("says the work item's models after its route: each stage of the `Models` row with its model, the orchestrator's grounds for one it applied inside the range, and the model the range brought it from; a stage with no `applies:` line shows its model alone, and no fact stands where the daemon sent no models (#699, scenario 15)", () => {
+    const route = { route: "whole" as const, destination: "pull-request" as const, left: { judged: { day: "2026-11-29", read: null, by: "orchestrator" as const, grounds: "It changes the protocol." } } };
+    const models = [
+      { stage: "build" as const, model: "haiku" as const, applied: null },
+      { stage: "round" as const, model: "sonnet" as const, applied: { grounds: "One heading's words change", from: null } },
+      { stage: "judgment" as const, model: "opus" as const, applied: { grounds: "The rounds weigh a contract.", from: "fable" as const } },
+    ];
+    const [entry] = workItemEntries([{ ...item, route: { ...route, models } }], [], KINDS);
+    const facts = viewFacts(entry!, KINDS, NOW);
+    expect(facts.map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Models", "Worktree"]);
+    expect(facts.find((fact) => fact.label === "Models")?.value).toBe("Builds: Haiku. Review rounds: Sonnet, the orchestrator's choice inside your range. One heading's words change. Judgments between rounds: Opus, the nearest end of your range in place of the orchestrator's Fable. The rounds weigh a contract.");
+    for (const none of [route, { ...route, models: [] }]) {
+      const [plain] = workItemEntries([{ ...item, route: none }], [], KINDS);
+      expect(viewFacts(plain!, KINDS, NOW).map((fact) => fact.label)).toEqual(["Agent", "Started", "Base", "Route", "Worktree"]);
+    }
   });
 
   it("hints under the form's route left to the orchestrator the four routes it chooses from, what it chooses by, and that direct leaves the person's look as a step", () => {

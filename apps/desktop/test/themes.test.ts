@@ -230,8 +230,9 @@ const WORDS: Record<string, string[][]> = {
   "--state-no-agent": [[WINDOW], [COLUMN]],
   // A failure's colour also sets the sidebar's notice, what a dialog refuses, and a line's "Setup failed", on a line at rest, under the pointer and selected.
   "--state-failed": [[WINDOW], [COLUMN], [SIDE], [CARD], [WINDOW, "--hover"], [WINDOW, "--selected"]],
-  "--added": [[WINDOW], [COLUMN]],
-  "--removed": [[WINDOW], [COLUMN]],
+  // The counts of lines added and removed stand on these, and the lines a plan of the shared workflows' dialog adds and removes stand on the dialog's raised ground.
+  "--added": [[WINDOW], [COLUMN], [CARD]],
+  "--removed": [[WINDOW], [COLUMN], [CARD]],
   "--on-main": [
     [WINDOW, "--main"],
     [WINDOW, "--main-hover"],

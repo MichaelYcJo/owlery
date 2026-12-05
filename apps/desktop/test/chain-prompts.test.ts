@@ -4,7 +4,7 @@
 // the inspection's. Each case calls the prompt with the facts a stage starts
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
-import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
@@ -17,8 +17,18 @@ const HEAD = "c".repeat(40);
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
 const WORKTREE = "/repos/owlery-wt-2";
 
+/** The lines a round's and an inspection's prompt end with where the branch changed the file of the workflow `mine` and a document of its folder. */
+const WORKFLOW_CHANGED_LINES = [
+  "The branch changed these files of the workflow `mine` the work item runs, since the commit it last shared with its base. They name the documents and the models the work item's stages are launched with, and a session of the branch can change them, so read each change as a claim to check:",
+  "- `agentory/workflows/mine.json`",
+  "- `agentory/workflows/mine/guide.md`",
+  "",
+];
+
 const REVERSAL = { id: 3, decided: "Start from main.", message: "Start from the release branch." };
 
+/** The line of a fix pass's prompt that names the section holding each fix to its class, which stands where the round leaves a finding open (S5 of #700's first work item). */
+const FIX_CLASS_LINE = "- For each fix you make, the pass owes, by `skills/implement/fix-pass.md` *A fix covers the class, not the coordinate*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives";
 /** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
 const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null };
 /** The block a prompt ends with for `NO_RUNS`. */
@@ -73,6 +83,16 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ ...given, merges: [{ merge: A, paths: [], why: null }] }).shown).not.toContain("These merges are to be read");
     expect(roundPrompt(given).shown).not.toContain("merge");
     expect(roundPrompt({ ...given, merges: [] }).shown).toBe(roundPrompt(given).shown);
+  });
+
+  it("names in a round's prompt, after the paths and the merges, each file of the work item's workflow the branch changed, with the workflow's name and why the reviewer reads the change as a claim, and names none where it is given none (acceptance row 15 of #347, H8)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: false, paths: ["src/a.ts"], diff: "" };
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/guide.md"] };
+    expect(roundPrompt({ ...given, changed }).shown.split("\n").slice(-6)).toEqual(["- `src/a.ts`", "", ...WORKFLOW_CHANGED_LINES]);
+    const merges = [{ merge: B, paths: ["src/a.ts"], why: null }];
+    expect(roundPrompt({ ...given, merges, changed }).shown.endsWith(`whose resolution changed \`src/a.ts\`\n\n${WORKFLOW_CHANGED_LINES.join("\n")}`)).toBe(true);
+    expect(roundPrompt({ ...given, changed: null }).shown).toBe(roundPrompt(given).shown);
+    expect(roundPrompt(given).shown).not.toContain("workflow");
   });
 
   it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
@@ -223,13 +243,14 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff: "x".repeat(PROMPT_DIFF_CHARS) }).diff).toBe(`Their diff:\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
   });
 
-  it("gives a fix pass the round record's path, the numbers of its open findings, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck contract rule 2 owes it, over each commit's files or once over each project before it appends a close block (scenario 7 of #457, scenarios C6 and C7 of #500)", () => {
+  it("gives a fix pass the round record's path, the numbers of its open findings, where it has any the section of the fix pass's document that holds each fix to its class with the three lists it owes, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck contract rule 2 owes it, over each commit's files or once over each project before it appends a close block (scenario 7 of #457, scenarios C6 and C7 of #500, S5 of #700's first work item)", () => {
     const prompt = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3, 4], reversals: [REVERSAL], drafts: [], runs: NO_RUNS });
     expect(prompt.shown.split("\n")).toEqual([
       `The fix pass of review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
       "",
       `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
       "- Its open findings: 1, 3 and 4",
+      FIX_CLASS_LINE,
       "- The decisions the person reversed, each to take in:",
       '  - decision 3, "Start from main.": the person says "Start from the release branch."',
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
@@ -241,6 +262,8 @@ describe("a stage's prompt", () => {
     expect(prompt.diff).toBe("");
     const alone = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [], reversals: [], drafts: [], runs: NO_RUNS }).shown;
     expect(alone).toContain("- Its open findings: none\n- The decisions and the answers");
+    // A pass with no open finding, which takes in a reversal alone, makes no fix a finding names, so its prompt names no section of a fix's class.
+    expect(alone).not.toContain("fix-pass.md");
     // A fix pass the daemon's end cut left its edit, which the next pass is given as a draft before the heavy runs.
     const drafted = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: ["src/a.ts", `${DIRECTORY}/trail/rounds/round-1.md`], runs: NO_RUNS }).shown;
     expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 4), -NO_RUNS_LINES.length)).toEqual(["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, ""]);
@@ -252,9 +275,10 @@ describe("a stage's prompt", () => {
   it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {
     const settled = { id: 5, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says how." }, { finding: 3, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "fix" as const, grounds: "The plan names the place." }, { finding: 6, settles: "fix" as const, grounds: "Closed already." }] };
     const lines = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
-    expect(lines.slice(2, 8)).toEqual([
+    expect(lines.slice(2, 9)).toEqual([
       `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
       "- Its open findings: 1 and 4",
+      FIX_CLASS_LINE,
       "- The orchestrator's settlement, decision 5, left these to fix, each with its grounds:",
       "  - finding 1: The code says how.",
       "  - finding 4: The plan names the place.",
@@ -262,6 +286,27 @@ describe("a stage's prompt", () => {
     ]);
     // With no settlement, or one that leaves nothing open to fix, the prompt names none.
     for (const given of [null, undefined, { ...settled, settled: [{ finding: 1, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "defer" as const, grounds: "No policy settles it." }] }]) expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled: given, reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("settlement");
+  });
+
+  it("has the fix pass's prompt name each open finding at a chain's second finding with the finding before it, and say that one more return ends the fixing of every finding (#801 scenario 21, H5)", () => {
+    // Finding 3 is located in the records alone, so its chain names it last and does not count it: the finding before it is the one counted before it.
+    const returning = [{ finding: 1, findings: ["round-1#4", "round-3#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3", "round-3#3"], counts: 2 }];
+    const lines = fixPassPrompt({ round: 3, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3], returning, reversals: [], drafts: [], runs: NO_RUNS }).shown.split("\n");
+    expect(lines.slice(2, 9)).toEqual([
+      `- The round record: \`${DIRECTORY}/trail/rounds/round-3.md\``,
+      "- Its open findings: 1 and 3",
+      FIX_CLASS_LINE,
+      "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.",
+      "  - finding 1, after `round-1#4`",
+      "  - finding 3, after `round-2#3`",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+  });
+
+  it("gives a fix pass whose open findings stand at no chain's second finding no such line (#801 scenario 22)", () => {
+    const before = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], reversals: [], drafts: [], runs: NO_RUNS });
+    expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], returning: [], reversals: [], drafts: [], runs: NO_RUNS })).toEqual(before);
+    expect(before.shown).not.toContain("second finding");
   });
 
   it("names in a crafter's prompt each heavy command whose input `Check inputs` names, its command line and its input, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, each entry no command takes, and the test files the listing names, each list cut at its bound with how many more there are (scenarios S1 to S6 of #472)", () => {
@@ -348,6 +393,34 @@ describe("the inspection's prompt", () => {
     for (const none of [inspectionPrompt(given), inspectionPrompt({ ...given, owed: [] })]) expect(none.shown).not.toContain("confirm");
   });
 
+  it("names the paragraph of the definition that reads a note above a run block, by the bold lead the definition holds, where the newest run of a check of the inspector module wrote text above its block, and no line of it where none did or the prompt is given none (S2)", () => {
+    const line = `- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`;
+    expect(inspectionPrompt({ ...given, notes: true }).shown.split("\n")).toContain(line);
+    // The line says whose run wrote the text, so an inspector under a module of several checks reads each check's newest run.
+    expect(line).toContain("the newest run of a check of the work item's inspector module wrote above that run's block");
+    for (const none of [given, { ...given, notes: false }]) expect(inspectionPrompt(none).shown).not.toContain(NOTES_ABOVE_LINE);
+    // The prompt hands no path of the bundle: the lead's spelling is held to the definition by `role-bundle-review.test.ts`.
+    expect(line).not.toContain("role-bundle");
+  });
+
+  it("names each finding of the last round record fixed in the records alone, as `round-<N>#<n>`, with that record's target, and each commit after the target outside the work item's directory, and names neither where the lists are empty or no round record stands (S3, S4)", () => {
+    const last = { target: B, recordsOnly: ["round-2#1", "round-2#3"], unread: [A, HEAD] };
+    const lines = inspectionPrompt({ ...given, lastRound: last }).shown.split("\n");
+    expect(lines).toContain(`- ${RECORDS_ONLY_LINE} \`round-2#1\`, \`round-2#3\`. The last round record's target commit is \`${B}\``);
+    expect(lines).toContain(`- ${UNREAD_LINE} \`${A}\`, \`${HEAD}\`. The last round record's target commit is \`${B}\``);
+    // The two lines come after the findings owed a confirmation and are alone among the bullets that name a round's findings.
+    const owed = inspectionPrompt({ ...given, owed: ["round-2#2"], lastRound: last }).shown.split("\n");
+    expect(owed.findIndex((each) => each.startsWith(`- ${CONFIRMS_OWED_LINE}`))).toBeLessThan(owed.findIndex((each) => each.startsWith(`- ${RECORDS_ONLY_LINE}`)));
+    for (const none of [{ ...given, lastRound: undefined }, { ...given, lastRound: null }, { ...given, lastRound: { target: B, recordsOnly: [], unread: [] } }]) {
+      expect(inspectionPrompt(none).shown, JSON.stringify(none.lastRound ?? null)).not.toContain("Findings of the last round record");
+      expect(inspectionPrompt(none).shown).not.toContain("Commits after the last round record's target");
+    }
+    expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: ["round-2#1"], unread: [] } }).shown).not.toContain(UNREAD_LINE);
+    expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [A] } }).shown).not.toContain(RECORDS_ONLY_LINE);
+    // A record written before this prompt named them gives the prompt it gave.
+    expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [] } }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
     const lines = inspectionPrompt({ ...given, issue: true }).shown.split("\n");
     expect(lines).toContain(`- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${DIRECTORY}/issue.md\``);
@@ -365,6 +438,45 @@ describe("the inspection's prompt", () => {
     expect(bare.diff).toBe("");
     const long = inspectionPrompt({ ...given, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) });
     expect(long.diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+  });
+
+  it("names, after the paths the branch changed, each file of the work item's workflow the branch changed, with the workflow's name and why the inspector reads the change as a claim, and names none where it is given none (acceptance row 15 of #347, H8)", () => {
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/guide.md"] };
+    expect(inspectionPrompt({ ...given, changed }).shown.split("\n").slice(-8)).toEqual(["The branch changed these paths since it left its base:", "- `feature.txt`", `- \`${DIRECTORY}/routing.md\``, "", ...WORKFLOW_CHANGED_LINES]);
+    expect(inspectionPrompt({ ...given, changed: null }).shown).toBe(inspectionPrompt(given).shown);
+    expect(inspectionPrompt(given).shown).not.toContain("workflow");
+  });
+
+  it("names each check of the work item's inspector module beyond the broad gate below the gate's record, with the commit its newest run passed on where that is not the target, and, last, each value of config.json a check runs or reads that the branch changed, the check, the key and both values; and nothing of either where it is given none, as under the Owl Chain's module (acceptance row 8 and H5 of #768)", () => {
+    const lines = inspectionPrompt({ ...given, gate: HEAD, checks: [{ name: "lint", commit: HEAD }, { name: "types", commit: null }] }).shown.split("\n");
+    const at = lines.indexOf(`- The broad gate's record: \`${DIRECTORY}/trail/gate.md\``);
+    expect(lines.slice(at + 2, at + 5)).toEqual([
+      `- The check \`lint\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: lint\`: its newest run passed on \`${HEAD}\`, a commit before your target, and no path of its input differs between that commit and your target`,
+      "- The check `types` of the work item's inspector module, whose runs are the blocks of the gate's record with the line `check: types`",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+    const changes = [
+      { check: "lint", key: "`lint` of `Heavy commands`", before: '"eslint ."', after: null },
+      { check: "broad gate", key: "`Broad gate`", before: '"pnpm test"', after: '"true"' },
+    ];
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json", "agentory/workflows/mine/guide.md"] };
+    expect(inspectionPrompt({ ...given, changed, checkChanges: changes }).shown.split("\n").slice(-5 - WORKFLOW_CHANGED_LINES.length)).toEqual([
+      "",
+      ...WORKFLOW_CHANGED_LINES,
+      "The branch changed these values of `agentory/config.json` that a check of the work item's inspector module runs or reads, since the commit it last shared with its base. A check runs the command the branch's own `config.json` holds, so a branch can weaken its own checks with such a change: read each as a claim to check:",
+      '- The check `lint`, `lint` of `Heavy commands`: `"eslint ."` at that commit, absent at your target',
+      '- The check `broad gate`, `Broad gate`: `"pnpm test"` at that commit, `"true"` at your target',
+      "",
+    ]);
+    expect(inspectionPrompt({ ...given, checks: [], checkChanges: [] }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
+  it("says of a check whose newest run passed on a commit after the target that the commit differs from the target in the work item's closing records alone, and of one given no `after` that it is a commit before the target (#768 review round 1)", () => {
+    const lines = inspectionPrompt({ ...given, checks: [{ name: "lint", commit: HEAD, after: true }, { name: "types", commit: B, after: false }, { name: "fmt", commit: B }] }).shown.split("\n");
+    const head = (name: string): string => `- The check \`${name}\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: ${name}\``;
+    expect(lines).toContain(`${head("lint")}: its newest run passed on \`${HEAD}\`, a commit after your target that differs from it in the work item's closing records alone`);
+    expect(lines).toContain(`${head("types")}: its newest run passed on \`${B}\`, a commit before your target, and no path of its input differs between that commit and your target`);
+    expect(lines).toContain(`${head("fmt")}: its newest run passed on \`${B}\`, a commit before your target, and no path of its input differs between that commit and your target`);
   });
 
   it("names the inspection a later commit lapsed, by its run and its cleared commit, and says that the paths and the diff are what changed since that commit, while the target line stays the gate's commit against the base", () => {

@@ -7,22 +7,25 @@
 //
 // This file holds the check's reading of a work item's records: the routing
 // and its trailer, the rounds, the frame, the gate's record and the
-// inspection, and what it says where one is missing or not cleared; and the
-// folder `pr-check/` itself.
+// inspection, the base's list of accepted inspectors the inspection's module
+// is judged against, and what it says where one is missing or not cleared;
+// and the folder `pr-check/` itself.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { planRecords, setUpRecords } from "../src/daemon/records-place";
 import { recordFrame } from "../src/daemon/stages-before-build";
+import { acceptedInspectors } from "../src/daemon/accepted-inspectors";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
-import { roles, runSection } from "./chain-roles";
+import { givenInspection, roles, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
-import { commandOn, inspectThrough } from "./chain-command-run";
+import { commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-command-run";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bare, bytecode, check, cleanups, clearedBuild, commitAll, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, MARKER, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
+import { bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, MARKER, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
+import { configWith, LIST_INPUTS, type ListUnread } from "./accepted-inspectors-cases";
 
 const PR_CHECK = ownPath("pr-check", __filename);
 runsTheCheck(__filename);
@@ -243,7 +246,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const design = ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: docs/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by framer, before the build.", ""].join("\n");
     for (const [file, text] of [["design.md", design], ["plan.md", "# Implementation Plan: x (#1)\n"], ["questions.md", "# Questions for the planner: x (#1)\n"]] as const) write(made.repo, `agentory/threads/1-x/frame/${file}`, text);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false });
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false });
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the frame of the work item\nIADD-Routing: 1-x");
     const framed = check(made, "draft");
     for (const line of framed.output.split("\n").filter((said) => said.includes("frame/") || /rule changes|Rule changes/u.test(said))) expect(line).toBe("");
@@ -259,7 +262,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     commitAll(made.repo, "chore: record the frame of the work item", "1-x");
     write(made.repo, "agentory/threads/1-x/frame/design.md", `${design.replace("1. **x holds one line.**", "1. **x holds one line, which ends with a full stop.**")}Reframed 2026-12-01 by framer, after round 1.\n`);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], unruled: false, carried: [], built: false }, undefined, undefined, 1);
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false }, undefined, undefined, 1);
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the reframe after round 1\nIADD-Routing: 1-x");
     const reframed = check(made, "draft");
     for (const line of reframed.output.split("\n").filter((said) => said.includes("frame/"))) expect(line).toBe("");
@@ -472,6 +475,155 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     expect((await run(made, { body: null })).exit).toBe(1);
   });
 
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command under a workflow of the skeleton `inspection-alone`, whose routing reads `straight to the PR`, and reads no workflow (acceptance row 14)", async () => {
+    const on = await commandOn(cleanups, { env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' } });
+    writeAlone(on.repo);
+    commitAll(on.repo, "feat: run the workflow alone");
+    await on.said(["start"]);
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(readFileSync(inspection.prompt ?? "", "utf8")))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared", round: 0 });
+    const made = { base: on.folder, repo: on.repo };
+    const passed = await run(made, { body: null });
+    expect(passed.exit, passed.output).toBe(0);
+    // The same branch with its verdict taken off is refused, so the pass above read the command's records.
+    git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
+    expect((await run(made, { body: null })).exit).toBe(1);
+  });
+
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command under a workflow that names a repository's own inspector module, whose verdict block names the module on its `inspector:` line (acceptance row 10 of #348)", async () => {
+    const on = await commandOn(cleanups);
+    moduleOnMain(on);
+    await inspectThrough(on);
+    expect(readFileSync(join(on.repo, "agentory/threads/1795388700-greet/inspection.md"), "utf8")).toContain("\nworkflow: mine\ninspector: m\n");
+    const checked = await run({ base: on.folder, repo: on.repo }, { body: null });
+    expect(checked.exit, checked.output).toBe(0);
+  });
+
+  describe("the repository's list of accepted inspectors (#352)", () => {
+    const KEY = "Accepted inspectors";
+    /** The refusal of a verdict block whose `inspector:` line, the 13th line of `inspection.md` as `inspected` writes it, names a module the base's list leaves out. */
+    const leftOut = (module: string, accepts: string): string => `agentory/threads/1-x/inspection.md:13  \`inspector: ${module}\` names an inspector module that \`${KEY}\` of \`agentory/config.json\` at \`main\` leaves out, so this verdict block clears nothing. The base accepts ${accepts}\n`;
+    /** What each case of a list that does not read says, in the check's words. */
+    const UNREAD_SAYS: Record<ListUnread, string> = {
+      parse: "`config.json` does not parse as JSON (",
+      object: "`config.json` holds a JSON array where the config is one object of keys, so `Accepted inspectors` cannot be read",
+      twice: "`Accepted inspectors` appears 2 times — one value",
+      array: ", and its value is an array of module names",
+      member: " among its members, and each member is a module's name",
+      name: "which is no module's name: a name is lowercase letters and digits, in parts joined by `-`",
+    };
+    // The branches of row 7, whose work item's commit writes a list of the branch's own.
+    const addedWork = world(() => reviewedBuild({ "agentory/config.json": configWith({ [KEY]: ["owl-chain", "m"] }) }));
+    const writtenWork = world(() => reviewedBuild({ "agentory/config.json": configWith({ [KEY]: ["owl-chain"] }) }));
+
+    it("reads each input of the list as the daemon's reader reads it: no list, the names in their order each once, an empty array, and each case of a list that does not read, by its sentence, which names the JSON type the daemon's names (rows 1, 2, 6 and 14)", () => {
+      /** The JSON type a sentence of a list that does not read names, as `holds a JSON <type>`, or null where it names none. */
+      const typeNamed = (says: string): string | null => /holds a JSON (\w+)/u.exec(says)?.[1] ?? null;
+      const script = ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import config", "out = []", "for text in json.loads(sys.stdin.buffer.read().decode('utf-8')):", "    names, unread = config.accepted_inspectors(text)", "    out.append({'names': None if names is None else list(names), 'unread': unread})", "json.dump(out, sys.stdout)"].join("\n");
+      const read = spawnSync("python3", ["-B", "-I", "-c", script, join(PR_CHECK, "lib")], { input: JSON.stringify(LIST_INPUTS.map((input) => input.text)), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+      expect(read.status, read.stderr).toBe(0);
+      const answers = JSON.parse(read.stdout) as { names: string[] | null; unread: string | null }[];
+      LIST_INPUTS.forEach((input, index) => {
+        const answer = answers[index];
+        expect(answer?.names, input.is).toEqual(input.names);
+        if (input.unread === null) expect(answer?.unread, input.is).toBeNull();
+        else {
+          expect(answer?.unread, input.is).toContain(UNREAD_SAYS[input.unread]);
+          expect(answer?.unread, input.is).toContain(`\`${KEY}\``);
+          const daemons = acceptedInspectors(input.text);
+          expect(typeNamed(answer?.unread ?? ""), input.is).toBe(daemons.is === "unread" ? typeNamed(daemons.says) : "the daemon's reader reads it");
+        }
+      });
+      // A constant Python's `json` takes and JSON does not is named in the sentence of a text that does not parse.
+      expect(answers[LIST_INPUTS.findIndex((input) => input.is === "-Infinity beside the list")]?.unread).toContain("(-Infinity is no JSON value)");
+    });
+
+    it("passes a cleared block whose module the base's list names, fails one whose module it leaves out at its `inspector:` line, the Owl Chain's among them, and passes it as a draft, and passes every module where the base holds no list (rows 1 to 4)", async () => {
+      const made = await reviewed();
+      gated(made);
+      inspected(made, section(1, made.gate, ...moduleLines("m")));
+      const none = check(made, "ready", false, false);
+      expect(none.exit, none.output).toBe(0);
+      expect(none.output).not.toContain(KEY);
+
+      configOnMain(made.repo, configWith({ [KEY]: ["owl-chain", "m"] }));
+      const listed = check(made, "ready", false, false);
+      expect(listed.exit, listed.output).toBe(0);
+
+      configOnMain(made.repo, configWith({ [KEY]: ["owl-chain"] }));
+      const off = check(made, "ready", false, false);
+      expect(off.output).toContain(leftOut("m", "`owl-chain`"));
+      expect(off.exit).toBe(1);
+      const draft = check(made, "draft", false, false);
+      expect(draft.output).toContain(leftOut("m", "`owl-chain`"));
+      expect(draft.exit).toBe(0);
+
+      configOnMain(made.repo, configWith({ [KEY]: ["m"] }));
+      inspected(made, section(1, made.gate, ...DAEMONS_LINES));
+      const owlChain = check(made, "ready", false, false);
+      expect(owlChain.output).toContain(leftOut("owl-chain", "`m`"));
+      expect(owlChain.exit).toBe(1);
+
+      // An empty array accepts no module.
+      configOnMain(made.repo, configWith({ [KEY]: [] }));
+      expect(check(made, "ready", false, false).output).toContain(leftOut("owl-chain", "no module"));
+    });
+
+    it("leaves out, where a list stands, a newest block that names no module, at the block's opening line, and passes it where none stands (row 5)", async () => {
+      const made = await reviewed();
+      gated(made);
+      inspected(made, section(1, made.gate, ...moduleLines("m")), section(2, made.gate, ...moduleLines(null)));
+      expect(check(made, "ready", false, false).exit).toBe(0);
+      configOnMain(made.repo, configWith({ [KEY]: ["owl-chain", "m"] }));
+      const named = check(made, "ready", false, false);
+      // The second run's block opens at the 18th line, below the first run's block and its heading.
+      expect(named.output).toContain(`agentory/threads/1-x/inspection.md:18  the verdict block names no inspector module on an \`inspector:\` line, and \`${KEY}\` of \`agentory/config.json\` at \`main\` names the modules the repository accepts, so this verdict block clears nothing. The base accepts \`owl-chain\`, \`m\`\n`);
+      expect(named.exit).toBe(1);
+    });
+
+    it("refuses a base's list that does not read, naming the file, the key and why, never reads it as absent, reads it only where a newest verdict block is judged, and under --inspecting prints it and fails nothing (row 6, H2)", async () => {
+      const made = await clearedBranch();
+      configOnMain(made.repo, `{ "${KEY}": ["owl-chain"], "${KEY}": ["owl-chain"] }\n`);
+      const twice = check(made, "ready", false, false);
+      expect(twice.output).toContain(`agentory/config.json:0  the repository's list of accepted inspectors does not read: \`${KEY}\` appears 2 times — one value, in \`agentory/config.json\` at \`main\`. A list that does not read is refused and never read as absent, so no verdict block clears until the base's list reads\n`);
+      expect(twice.exit).toBe(1);
+      const inspecting = check(made, "ready", true, false);
+      expect(inspecting.output).toContain(": the repository's list of accepted inspectors does not read: ");
+      expect(inspecting.exit, inspecting.output).toBe(0);
+
+      configOnMain(made.repo, "{ not json\n");
+      const unparsed = check(made, "ready", false, false);
+      expect(unparsed.output).toContain("agentory/config.json:0  the repository's list of accepted inspectors does not read: `config.json` does not parse as JSON (");
+      expect(unparsed.exit).toBe(1);
+
+      // A branch whose inspection holds no verdict block judges no module, so the base's list is not read.
+      const uninspected = await reviewed();
+      configOnMain(uninspected.repo, "{ not json\n");
+      const unjudged = check(uninspected, "ready", false, false);
+      expect(unjudged.output).toContain("git carries no inspection file");
+      expect(unjudged.output).not.toContain("accepted inspectors");
+    });
+
+    it("reads the list as the base holds it, never as the branch's own commits do: a branch that adds its module to the list is still refused, and a branch that writes a list leaving its module out passes where the base holds none (row 7)", async () => {
+      const added = await addedWork.copy(cleanups);
+      gated(added);
+      inspected(added, section(1, added.gate, ...moduleLines("m")));
+      configOnMain(added.repo, configWith({ [KEY]: ["owl-chain"] }));
+      const refused = check(added, "ready", false, false);
+      expect(refused.output).toContain(leftOut("m", "`owl-chain`"));
+      expect(refused.exit).toBe(1);
+
+      const written = await writtenWork.copy(cleanups);
+      gated(written);
+      inspected(written, section(1, written.gate, ...moduleLines("m")));
+      const passed = check(written, "ready", false, false);
+      expect(passed.output).not.toContain(KEY);
+      expect(passed.exit, passed.output).toBe(0);
+    });
+  });
+
   it("says of a verdict that is not cleared what Owlery does next, at the verdict's line: the person fixes what a withheld reason names and the chain is started again, in the pane's session or by the daemon, an undecided question is decided by the pane's session or by the orchestrator agent, or answered by the person, and the gate and the inspector's stage then append their blocks", async () => {
     const next =
       ": a ready pull request needs `cleared`. Where the reason of a `withheld` verdict names something to fix, fix it and start the chain again, in the pane's session or by Owlery's daemon. The question of an `undecided` verdict is decided by the pane's session or by Owlery's orchestrator agent, or answered by the person. The chain then runs the broad gate and the inspector's stage on the new head, and each appends its block";
@@ -504,7 +656,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const empty = check(made, "ready", false, false);
     expect(empty.exit).toBe(1);
     expect(empty.output).toContain(
-      "agentory/threads/1-x/trail/gate.md:0  no run block: a passed run of the broad gate stands in an `iadd` block holding `run: <tree> against <base commit>`, which Owlery's daemon appends below the text already there",
+      "agentory/threads/1-x/trail/gate.md:0  no run block of the broad gate: a passed run of the broad gate stands in an `iadd` block holding `run: <tree> against <base commit>` and no `check:` line, which Owlery's daemon appends below the text already there",
     );
     expect(empty.output).toContain(
       "agentory/threads/1-x/inspection.md:0  no verdict block: the inspector's verdict stands in an `iadd` block holding `target: <sha> against <base>`, the `original:` line where one is owed and `Verdict:`, which the inspector's stage of Owlery's daemon appends below the text already there once the broad gate's newest run holds at the branch's head",

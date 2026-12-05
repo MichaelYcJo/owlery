@@ -14,11 +14,13 @@
 // refusal is thrown as a `ChainStop`, with nothing written, unless the
 // function says otherwise.
 import { existsSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, posix, relative } from "node:path";
 import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, REFUSALS_FILE, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
-import { type Fold, type Standing, inFolder, stepOwed } from "./chain/step";
+import { type Fold, type Standing, inFolder } from "./chain/step";
+import { stepUnder } from "./chain/skeletons";
+import { OWL_CHAIN_SKELETON, type SkeletonName } from "../shared/protocol-skeletons";
 import { earlierMusts } from "./chain/earlier-musts";
 import { type OrchestratorRoute, lookStep, routePrompt } from "./chain/judgments";
 import { type StagePrompt, framePrompt, issueRecordPath, reframePrompt } from "./chain/prompts";
@@ -34,10 +36,12 @@ import { gfmLines, stripped, walk } from "./markdown-walk";
 import { writeRecordFile } from "./record-writer";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
-import { routeRows } from "./routing-declaration";
+import { chosenModels, routeApplies, routeRows, withModels } from "./routing-declaration";
+import { type OpenStage, judgedModelsOf } from "./judged-models";
 import { AT_ONCE, type InTurn, type Place, commitRecords } from "./stage-commit";
 import { changedOutside, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
+import { smallChangeAt } from "./small-change";
 import { slugFor } from "./worktrees";
 
 // ---------------------------------------------------------------------------
@@ -139,18 +143,19 @@ function personRows(questions: string): { question: string; options: string; fal
  * empty, by `framer`, with one option, `Default`, which implies the `Default
  * until answered` cell and is the default. It then appends the route
  * question where the routing holds a judgment of a route left to the
- * orchestrator (`chain/routing.ts#routeQuestion`), and after it a question of a
+ * orchestrator (`chain/routing.ts#routeQuestion`, which offers the routes of
+ * `skeleton`, the work item's), and after it a question of a
  * model for each recommendation the judged block holds
  * (`chain/routing.ts#modelQuestions`), and where it appended none of them,
  * the block `batch: none` with `FRAMED_NO_BATCH`. It throws what
  * `personRows` throws, what `chain/routing.ts#modelQuestions` throws for a
  * `recommends:` line that does not read, and what the writers throw.
  */
-export function batchAtFrame(record: string, questions: string, routing: string): string | null {
+export function batchAtFrame(record: string, questions: string, routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON): string | null {
   if (holdsBatch(readDecisionRecord(record))) return null;
   let next = record;
   for (const row of personRows(questions)) next = withBatchQuestion(next, { asks: row.question, grounds: row.options === "" ? row.question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" });
-  const route = routeQuestion(routing);
+  const route = routeQuestion(routing, skeleton);
   if (route !== null) for (const question of [route, ...modelQuestions(routing)]) next = withBatchQuestion(next, question);
   return next === record ? withNoBatch(record, FRAMED_NO_BATCH) : next;
 }
@@ -171,9 +176,11 @@ export function batchAtFrame(record: string, questions: string, routing: string)
  * where the new directory's name is taken, and what the writer and the
  * commit throw. A directory whose routing does not read
  * as naming the branch, as for a branch's name with a `|` in it, is found by
- * no later step, and the chain then stops on the taken name.
+ * no later step, and the chain then stops on the taken name. Where `route`
+ * is null, the routing holds the route the work item's `skeleton` writes
+ * where nobody chose one (`chain/routing.ts#routingText`).
  */
-export async function declaredDirectory(worktree: string, branch: string, now: number, inTurn: InTurn = AT_ONCE, automation: "yes" | "no" | null = null, bounds: CommitBounds = {}, route: RouteAnswer | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null): Promise<string> {
+export async function declaredDirectory(worktree: string, branch: string, now: number, inTurn: InTurn = AT_ONCE, automation: "yes" | "no" | null = null, bounds: CommitBounds = {}, route: RouteAnswer | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null, skeleton: SkeletonName = OWL_CHAIN_SKELETON): Promise<string> {
   const directories = workItemDirectories(worktree, branch);
   const [found] = directories;
   if (directories.length > 1) throw new ChainStop(`two directories of the worktree's records name the branch ${branch}`);
@@ -183,7 +190,7 @@ export async function declaredDirectory(worktree: string, branch: string, now: n
   const { name, directory } = newDirectory(worktree, root, branch, now);
   const file = join(directory, ROUTING_FILE);
   // The day as the person's own clock has it, which is the day the chain first started.
-  const text = routingText(name, branch, dayOf(now), automation, route, null, models, grounds);
+  const text = routingText(name, branch, dayOf(now), automation, route, null, models, grounds, false, skeleton);
   await commitRecords({ worktree, branch, directory, bounds }, [file], "chore: declare the work item's routing", { write: () => writeRecordFile(worktree, file, text) }, inTurn);
   return directory;
 }
@@ -272,23 +279,37 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
  * (`chain/judgments.ts#routePrompt`): the record of the issue where the
  * directory holds one (`chain/prompts.ts#issueRecordPath`), and what the branch
  * changed outside the work item's directory since it left its base, each path
- * with its lines, and the diff, which is nothing where it holds no build, and
+ * with its lines, and the diff, which is nothing where it holds no build,
+ * where it holds one whether the commits from the base to the head are small
+ * by the count of `Small change` (`small-change.ts#smallChangeAt`), the base
+ * standing for both the commit and the base that reading leaves out, and
  * the routing's `Destination` and `Merge` as the head holds them
  * (`routing-declaration.ts#routeRows`). It throws a `ChainStop` where the
  * head's routing declares no route, which no step `route` is owed on.
  * `history` is the costs of the repository's earlier work items
  * (`chain/judgments.ts#routeHistory`), or null where the caller gives none, as the chain command does.
- * `models` is the stages' models in force and the record of the models they
- * ran on, which the prompt lists where the batch will ask a recommendation
- * (`modelsAsked`), and not otherwise.
+ * `models` is the stages' models in force, the stages open to the
+ * orchestrator's choice of a model with the person's range of each, and the
+ * record of the models they ran on, which the prompt lists where the
+ * judgment's choices are still to be applied or asked (`modelsAsked`), and
+ * not otherwise. It gives with the prompt `open`, the stages it listed as
+ * open, or null where it listed no model, which the reader of the answer
+ * takes (`chain/judgments.ts#routeJudgmentOf`), so the ranges the prompt
+ * listed decide whether each choice is applied or asked, whatever the person
+ * changes in Settings while the orchestrator judges. `skeleton` is the work
+ * item's, whose routes the prompt offers (`chain/judgments.ts#routePrompt`).
  */
-export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null, models: RouteModels): Promise<StagePrompt> {
+export async function routeStage(place: Place, standing: Standing, base: ChainBase, history: readonly string[] | null, models: RouteModels, skeleton: SkeletonName = OWL_CHAIN_SKELETON): Promise<StagePrompt & { open: readonly OpenStage[] | null }> {
   const rows = routeRows((await fileAt(place.worktree, standing.head, join(standing.directory, ROUTING_FILE))) ?? "");
   if (rows === null) throw new ChainStop("the routing at the head declares no route, so no judgment of the route is owed");
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
   const asked = await modelsAsked(place, standing);
   const musts = await earlierMusts(place.worktree, standing.head, standing.directory);
-  return routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null });
+  // The count runs from the base to the head, the base standing for the last round's commit, which a judgment of the route has none of; the key is read from the records root's `config.json` as the head holds it, as the order reads it (`chain/standing.ts#standingOf`). The prompt names it only where the branch holds a build.
+  const config = posix.join(posix.dirname(posix.dirname(standing.directory)), "config.json");
+  const count = await smallChangeAt(place.worktree, standing.head, config, standing.directory, base.reads, base.reads);
+  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, count, skeleton });
+  return { ...prompt, open: asked ? models.open : null };
 }
 
 /**
@@ -321,7 +342,8 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * computes the step before it writes the routing, so a record the step
  * cannot be written into stops the judgment with nothing written. It refuses, with nothing
  * written, where the worktree's head is no longer the one the standing was
- * read at, and where the standing owes another step than `route`, so a
+ * read at, and where the standing owes another step than `route` under
+ * `skeleton`, the work item's (`chain/skeletons.ts#stepUnder`), so a
  * second judgment that raced the first writes nothing, and where the
  * worktree's routing differs from the head's: the person steps in by an
  * edit of the routing (`docs/iadd.md` *A work item's route*), and an edit
@@ -349,35 +371,47 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * (`chain/judgments.ts#routeJudgedSays`).
  *
  * Where the judgment's prompt listed the stages' models (`modelsAsked`),
- * the judged block keeps each of the judgment's recommendations as a
+ * its choices come to what `judged-models.ts#judgedModelsOf` gives against
+ * the routing's `Models` row as the head holds it, each by the range the
+ * prompt listed for its stage. The judged block keeps each choice asked as a
  * `recommends:` line, and the commit that writes the route question also
  * writes after it a question of a model for each
  * (`chain/routing.ts#modelQuestions`), so a frame that writes the batch later
- * reads them from the block. Where it listed none, the recommendations are
- * written nowhere.
+ * reads them from the block. It keeps each choice applied as an `applies:`
+ * line, and writes its model into the `Models` row in the same commit, so
+ * the frame stage and every later stage launch on it. Where it listed none,
+ * the choices are written nowhere, and the block keeps the `applies:` lines
+ * of the judgment before it, as the judgment made again on the built diff
+ * does; the row stands as it is. A `Models` row that does not read refuses
+ * a judgment that holds a choice, with nothing written.
  */
-export async function recordRouteJudgment(place: Place, standing: Standing, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
+export async function recordRouteJudgment(place: Place, standing: Standing, skeleton: SkeletonName, judged: OrchestratorRoute, now: number, refused?: StageRefusals, inTurn: InTurn = AT_ONCE): Promise<boolean> {
   const { worktree, directory } = place;
   const file = join(directory, ROUTING_FILE);
   const head = await worktreeHead(worktree);
   if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the judgment of the route, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the judgment read another tree than the one it would be written on`);
-  const owed = stepOwed(standing);
+  const owed = stepUnder(skeleton, standing);
   if (owed.is !== "route") throw new ChainStop("the records owe another step than the orchestrator's judgment of the route, so its answer is not written");
   // The person steps in by an edit of the routing, so an edit no commit holds yet is neither written over nor committed with the judgment.
   const stood = (await fileAt(worktree, head, relative(worktree, file))) ?? "";
   if (repositoryFileText(file) !== stood) throw new ChainStop(`${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`);
-  const recommends = (await modelsAsked(place, standing)) ? judged.models : [];
+  const asksModels = await modelsAsked(place, standing);
   let text: string;
   let modelled: ReturnType<typeof modelQuestions>;
   try {
-    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now), recommends);
+    const routed = asksModels && judged.models.length > 0 ? chosenModels(routeRows(stood)?.models ?? { reads: true, choice: new Map() }) : new Map<StageName, ModelChoice>();
+    const chosen = asksModels ? judgedModelsOf(judged.models, routed) : { applies: [], asks: [] };
+    // The lines of the judgment before this one stand, but for a stage this one applies a model to.
+    const applies = [...routeApplies(stood).filter(({ stage }) => !chosen.applies.some((each) => each.stage === stage)), ...chosen.applies];
+    text = judgedRoutingText(stood, judged, owed.built ? head : null, dayOf(now), chosen.asks, applies);
+    if (chosen.applies.length > 0) text = withModels(text, new Map([...routed, ...chosen.applies.map(({ stage, model }): [StageName, ModelChoice] => [stage, model])]));
     modelled = modelQuestions(text);
   } catch (error) {
     throw new ChainStop(error instanceof Error ? error.message : String(error));
   }
   // The first judgment of a work item handed over from an issue asks its route in the batch, unless a frame writes that batch.
   const handedOver = standing.left?.judged === null && standing.planning !== "framer" && (await fileAt(worktree, head, issueRecordPath(standing.directory))) !== null;
-  const asked = handedOver ? routeQuestion(text) : null;
+  const asked = handedOver ? routeQuestion(text, skeleton) : null;
   // Whether the record took the question, read in the worktree's turn: a record that holds its batch by then takes none.
   let wrote = false;
   // The person's look is a step only where something stands to look at.
@@ -498,9 +532,10 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * under `chain/record-names.ts#reframeSubject` only where the design holds a
  * `Reframed <date> by framer, after round <after>.` line under its mark
  * (`chain/record-names.ts#frameFoot`), and otherwise refused as the checks
- * above are.
+ * above are. `skeleton` is the work item's, whose routes the batch's route
+ * question offers (`batchAtFrame`).
  */
-export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE, after: number | null = null): Promise<void> {
+export async function recordFrame(place: Place, standing: Standing, refused?: StageRefusals, inTurn: InTurn = AT_ONCE, after: number | null = null, skeleton: SkeletonName = OWL_CHAIN_SKELETON): Promise<void> {
   const { worktree } = place;
   const frame = frameFolder(standing);
   const head = await worktreeHead(worktree);
@@ -539,7 +574,7 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
   }
   const batch = (record: string): string => {
     try {
-      return batchAtFrame(record, texts[2] ?? "", routing) ?? record;
+      return batchAtFrame(record, texts[2] ?? "", routing, skeleton) ?? record;
     } catch (error) {
       throw new Error(`${frame}/${FRAME_FILES[2] ?? ""} does not give the batch its questions: ${error instanceof Error ? error.message : String(error)}`);
     }

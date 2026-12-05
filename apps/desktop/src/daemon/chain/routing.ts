@@ -5,10 +5,11 @@
 // the work item's view, and the route a pane's environment names
 // (`routeAnswerOf`).
 import { type DestinationChoice, type RouteName, DESTINATION_LABELS, JUDGED_LABEL, ROUTE_OPTIONS } from "../../shared/protocol-route";
+import { OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } from "../../shared/protocol-skeletons";
 import { AFTER_BATCH, MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type ModelRecommendation, STAGE_WORDS, type StageName, isModelChoice } from "../../shared/stage-models";
 import type { NewBatchQuestion } from "../decision-record-text";
 import { ROUTE_BLOCK, assemble } from "../record-blocks";
-import { type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../routing-declaration";
+import { type AppliesLine, type RouteRows, groundsSaid, modelsValue, routeRecommends, routeRows, withRoute, withRouteJudgment } from "../routing-declaration";
 import { listed as namesListed } from "../stage-models";
 import type { OrchestratorRoute } from "./judgments";
 import { OPEN_PULL_REQUEST } from "./pull-request";
@@ -71,20 +72,32 @@ export const APART_LABEL = "Review only, or direct";
  * chooses between. Where the run ends offers no merge: only the person's
  * answer in Owlery's window grants one, in the form or in the work item's
  * view.
+ *
+ * It offers the routes of `skeleton`, the work item's
+ * (`shared/protocol-skeletons.ts#SKELETONS`), and no other. A route left to
+ * the orchestrator is offered where the skeleton holds the whole Owl Chain,
+ * since its hint in `ROUTE_OPTIONS` names that chain's four routes. A skeleton
+ * that holds one route outside IADD offers it in the first call as its own
+ * option, and one that holds none leaves out the option and holds no `apart`,
+ * so the call has only the options the skeleton holds.
  */
-export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: { questions: RouteQuestion[] } } {
+export function routeQuestions(skeleton: SkeletonName = OWL_CHAIN_SKELETON): { ask: { questions: RouteQuestion[] }; apart?: { questions: RouteQuestion[] } } {
+  const held = SKELETONS[skeleton].routes;
   const offered = (routes: readonly RouteName[]) => ROUTE_OPTIONS.filter(({ value }) => routes.includes(value)).map(({ label, hint }) => ({ label, description: hint }));
+  const own = offered(["whole", "left", "inspection"].filter((route) => held.includes(route as RouteName) && (route !== "left" || held.includes("whole"))) as RouteName[]);
+  const outside = (["review", "direct"] as const).filter((route) => held.includes(route));
+  const grouped = outside.length > 1;
   return {
     ask: {
       questions: [
         {
           question: "Which route does this work take?",
           header: "Route",
-          options: [...offered(["whole", "left", "inspection"]), { label: APART_LABEL, description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
+          options: [...own, ...(grouped ? [{ label: APART_LABEL, description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }] : offered(outside))],
           multiSelect: false,
         },
         {
-          question: `Where does the run end? Owlery merges a pull request only where the person chose it in Owlery's window, so this pane offers no merge. The answer is not read under "${routeWords("review")}", which stops at the branch, or under "${routeWords("direct")}".`,
+          question: `Where does the run end? Owlery merges a pull request only where the person chose it in Owlery's window, so this pane offers no merge. The answer is not read under ${outside.includes("review") ? `"${routeWords("review")}", which stops at the branch, or under ` : ""}"${routeWords("direct")}".`,
           header: "Done",
           options: [
             { label: DESTINATION_LABELS["pull-request"], description: "This session opens the pull request once the inspection is cleared." },
@@ -94,7 +107,7 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
         },
       ],
     },
-    apart: { questions: [{ question: "Which route outside IADD does this work take?", header: "Route", options: offered(["review", "direct"]), multiSelect: false }] },
+    ...(grouped ? { apart: { questions: [{ question: "Which route outside IADD does this work take?", header: "Route", options: offered(outside), multiSelect: false as const }] } } : {}),
   };
 }
 
@@ -135,13 +148,17 @@ export function routeQuestions(): { ask: { questions: RouteQuestion[] }; apart: 
  * `Implementation` `crafter`, whether or not an answer is given, and *Why
  * this way* says the work was handed over on `date` in place of the
  * sentence that names the person's own session; every other routing holds
- * `the session` in both rows.
+ * `the session` in both rows. Where `answer` is null, `skeleton` is the work
+ * item's, and a skeleton whose route where nobody chose is the inspection
+ * alone writes that route's rows and says so in *Why this way*.
  */
-export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null, handedOver = false): string {
+export function routingText(workItem: string, branch: string, date: string, automation: "yes" | "no" | null = null, answer: RouteAnswer | null = null, issue: number | null = null, models: ReadonlyMap<StageName, ModelChoice> = new Map(), grounds: string | null = null, handedOver = false, skeleton: SkeletonName = OWL_CHAIN_SKELETON): string {
   const chosen = modelsValue(models);
   const left = answer?.route === "left";
   const automated = left ? "yes" : automation;
-  const route = answer === null ? null : ROUTES[answer.route];
+  // Where nobody chose a route, the routing holds the rows of the route the work item's skeleton writes then (`shared/protocol-skeletons.ts#Skeleton.unchosen`): the whole Owl Chain's, which this text writes with no `Inspection` row, or the inspection alone's.
+  const unchosen = answer === null && SKELETONS[skeleton].unchosen === "inspection";
+  const route = answer === null ? (unchosen ? ROUTES.inspection : null) : ROUTES[answer.route];
   const destination = answer === null ? null : DESTINATIONS[answer.destination];
   // A route left to the orchestrator says why it holds `Automation` `yes` in its own sentence.
   const gave = automation === null ? "" : " The session that started the chain gave the answer on `Automation`.";
@@ -154,13 +171,15 @@ export function routingText(workItem: string, branch: string, date: string, auto
   const reasons = grounds === null ? "" : ` ${groundsSaid(grounds)}`;
   // The issue `issue.md` holds, which closes the Why this way of a work item made from one.
   const picked = issue === null ? "" : ` The work item was made from issue #${String(issue)}, which \`issue.md\` beside this file holds as it stood then.`;
+  // The sentence of a routing written where nobody chose a route and the skeleton runs no review round.
+  const alone = `The work item's workflow runs the skeleton ${skeleton}, which runs no review round, so the routing holds the inspection alone.`;
   const why =
     answer === null
       ? issue === null
-        ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${gave}`
+        ? `The branch was built in the person's own session, and its chain was started for an inspection of it.${unchosen ? ` ${alone}` : ""}${gave}`
         : handedOver
-          ? `${picked.trimStart()}${handed} The work goes through the review chain to a pull request.`
-          : `${picked.trimStart()} The person's own session plans and builds the work, and the work goes through the review chain to a pull request.`
+          ? `${picked.trimStart()}${handed} ${unchosen ? `${alone} The work goes to a pull request once the inspection is cleared.` : "The work goes through the review chain to a pull request."}`
+          : `${picked.trimStart()} The person's own session plans and builds the work${unchosen ? `. ${alone} The work goes to a pull request once the inspection is cleared.` : ", and the work goes through the review chain to a pull request."}`
       : left
         ? `The person left the route to the orchestrator${pane} and chose "${destination?.words ?? ""}".${reasons} The run goes on without stopping for a question.${session} ${LEFT_SAYS}${picked}`
         : `The person chose the route "${route?.words ?? ""}" and "${destination?.words ?? ""}"${pane}${when}.${reasons}${session}${gave}${picked}`;
@@ -199,15 +218,17 @@ const LEFT_SAYS = "The orchestrator judges the route, and the block below holds 
  * (`routing-declaration.ts#withRouteJudgment`): the `Review` and `Inspection`
  * rows of the route judged, as `JUDGED_ROWS` holds them, and the block's four
  * lines, the day, the commit `read` or `nothing built` where it is null,
- * `orchestrator` and the grounds, and a line `recommends: <stage> <model>:
+ * `orchestrator` and the grounds, a line `recommends: <stage> <model>:
  * <grounds>` for each recommendation of `recommends`, which its caller gives
- * where the judgment's prompt listed the models
+ * where the judgment's prompt listed the models, and a line `applies:` for
+ * each model of `applies`, which its caller gives where the judgment applied
+ * a model inside a stage's range, or kept the lines of the judgment before it
  * (`stages-before-build.ts#recordRouteJudgment`). Every other row stays as it
  * stood, `Destination` and `Merge` among them. It throws what that writer
  * throws.
  */
-export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = []): string {
-  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends);
+export function judgedRoutingText(text: string, judged: Omit<OrchestratorRoute, "models">, read: string | null, day: string, recommends: readonly ModelRecommendation[] = [], applies: readonly Omit<AppliesLine, "line">[] = []): string {
+  return withRouteJudgment(text, JUDGED_ROWS[judged.route], { day, read, by: "orchestrator", grounds: judged.grounds }, recommends, applies);
 }
 
 /** The routes a person's answer in the batch rewrites a routing to: the four the orchestrator judges among, the whole Owl Chain, the inspection alone, the review alone and direct. */
@@ -218,7 +239,7 @@ export type BatchRoute = Exclude<RouteName, "left">;
  * in (`routing-declaration.ts#withRoute`): the rows of the route as
  * `JUDGED_ROWS` holds them, direct as `straight to the PR` with `none`, the
  * line that says the change on the day given in the route's words of
- * `shared/protocol-route.ts#JUDGED_LABEL`, and no `route` block. It throws for
+ * `shared/protocol-route.ts#JUDGED_LABEL`, no `route` block and, in the `Models` row, no model that block's `applies:` lines named. It throws for
  * a route that leaves the route to the orchestrator, and what that writer
  * throws.
  */
@@ -276,17 +297,23 @@ const ROUTE_ASKS = "Which route does this work item take?";
  * judgment made again on the built diff with it. Its grounds are the
  * judgment's, and it is asked by `orchestrator`. The answer is an option's
  * label: one that names another route than the rows hold rewrites the
- * routing and takes its `route` block out (`rerouted`), and one that names
+ * routing and takes its `route` block out with the models its `applies:` lines
+ * named (`rerouted`), and one that names
  * the route the rows hold leaves the routing as it stands
- * (`daemon-route.ts#RouteSubject.reroutingOf`).
+ * (`daemon-route.ts#RouteSubject.reroutingOf`). It offers only the routes
+ * the work item's `skeleton` holds (`shared/protocol-skeletons.ts#SKELETONS`),
+ * and asks nothing where the judged route is none of them.
  */
-export function routeQuestion(routing: string): NewBatchQuestion | null {
+export function routeQuestion(routing: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON): NewBatchQuestion | null {
   const rows = routeRows(routing);
   const judged = rows?.left?.judged ?? null;
   if (rows === null || judged === null) return null;
   const taken = routeChoiceOf(rows).route;
+  const held = SKELETONS[skeleton].routes;
+  // A route the skeleton does not hold is no option, so a routing whose judged route is none of them asks nothing: the step refuses that routing (`skeletons.ts#skeletonRefusesSays`).
+  if (!held.includes(taken)) return null;
   const kept: BatchRoute[] = rows.destination === "stop before the pull request" ? ["whole", "inspection", "review"] : ["whole", "inspection"];
-  const offered = (["whole", "inspection", "review", "direct"] as const).filter((route) => kept.includes(route) || route === taken);
+  const offered = (["whole", "inspection", "review", "direct"] as const).filter((route) => held.includes(route) && (kept.includes(route) || route === taken));
   const implies = (route: BatchRoute): string => (route === "direct" ? "No review round, broad gate or inspection: your look decides that the work is done, and the work ends at the branch." : (ROUTE_OPTIONS.find(({ value }) => value === route)?.hint ?? ""));
   return {
     asks: ROUTE_ASKS,

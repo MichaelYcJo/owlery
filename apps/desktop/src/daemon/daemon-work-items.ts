@@ -11,6 +11,7 @@ import { basename, join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Inspection, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
+import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
 import { type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, losesWork } from "../shared/protocol-work-item";
 import { ROUTING_TRAILER } from "./chain/record-names";
@@ -28,6 +29,8 @@ import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
+import type { Ledger } from "./ledger";
+import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
 import { readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
@@ -52,6 +55,8 @@ export interface BranchReading {
   route: WorkItemRoute | null;
   reviewed: string | null;
   roles: WorkItemRoles | null;
+  /** The skeleton of the workflow the work item runs at `head`, as `WorkItem.skeleton` carries it. */
+  skeleton: SkeletonName | null;
   took: TakenWork | null;
   /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
@@ -67,6 +72,8 @@ export interface WorkItemsOptions {
 export interface WorkItemsUses {
   /** The repositories and their work items. */
   store: RepositoryStore;
+  /** The cost ledger, which a pane's stage that ended gets one entry of. */
+  ledger: Pick<Ledger, "add">;
   /** The panes, by their ids. */
   sessions: Map<number, Session>;
   /** The headless sessions, by their ids. */
@@ -119,9 +126,10 @@ export interface WorkItemsUses {
 }
 
 export class WorkItemsSubject {
-  // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
-  private readonly paneStages = new Map<number, { paneId: number; kind: Exclude<PaneStage["kind"], "gate">; round: number; since: number }>();
+  // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`), which enters the ledger when the stage ends (`pane-stage-entries.ts`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
+  private readonly paneStages = new Map<number, HeldStage>();
   private readonly store: WorkItemsUses["store"];
+  private readonly ledger: WorkItemsUses["ledger"];
   private readonly sessions: WorkItemsUses["sessions"];
   private readonly headless: WorkItemsUses["headless"];
   private readonly archiving: WorkItemsUses["archiving"];
@@ -152,6 +160,7 @@ export class WorkItemsSubject {
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
+    this.ledger = uses.ledger;
     this.sessions = uses.sessions;
     this.headless = uses.headless;
     this.archiving = uses.archiving;
@@ -408,7 +417,7 @@ export class WorkItemsSubject {
     return `An archive of work item ${String(id)} is ending its sessions. Try again.`;
   }
 
-  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, their headless sessions, what was read of each branch and of each record, what each one's newest broad gate printed, with its file of the run folder, and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
+  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, their headless sessions, what was read of each branch and of each record, what each one's newest gate printed, with its file of the run folder, and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
   dropWorkItems(ids: ReadonlySet<number>): void {
     for (const [id, session] of this.sessions) {
       if (session.info.workItemId === null || !ids.has(session.info.workItemId)) continue;
@@ -533,7 +542,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles` and no `buildCommits`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; and with what the commits of the person's owed words and of the person's change of its route wait for. Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `took`, no `roles`, no `skeleton` and no `buildCommits`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -551,7 +560,7 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, buildCommits: read.buildCommits }),
+      ...(read === undefined ? {} : { inspection: read.inspection, took: read.took, roles: read.roles, skeleton: read.skeleton, buildCommits: read.buildCommits }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
@@ -586,7 +595,9 @@ export class WorkItemsSubject {
     if (held === undefined) return;
     const { id } = held.item;
     if (line.is === "stage-ended") {
+      const ended = this.paneStages.get(id);
       const dropped = this.paneStages.delete(id);
+      if (ended !== undefined) this.enter(held, ended);
       const read = this.record.readRecord(held);
       this.record.flushTimes();
       if (dropped || read) this.broadcastInbox();
@@ -595,9 +606,15 @@ export class WorkItemsSubject {
     const pane = this.sessions.get(line.pane);
     if (pane === undefined || !pane.info.alive || pane.ended || pane.info.workItemId !== id) return;
     const was = this.paneStages.get(id);
-    const same = was !== undefined && was.kind === line.kind && was.round === line.round;
-    this.paneStages.set(id, { paneId: line.pane, kind: line.kind, round: line.round, since: same ? was.since : (this.options.now ?? Date.now)() });
-    if (!same) this.broadcastInbox();
+    const { held: told, ended } = heldAfter(was, line, (this.options.now ?? Date.now)());
+    this.paneStages.set(id, told);
+    if (ended !== null) this.enter(held, ended);
+    if (ended !== null || was === undefined) this.broadcastInbox();
+  }
+
+  /** Adds the ledger's entry of a pane's stage the daemon was told ended, at the daemon's clock. */
+  private enter(held: Held, stage: HeldStage): void {
+    this.ledger.add(entryOfHeld(stage, { workItemId: held.item.id, repo: held.repository.folder, branch: held.item.branch }, (this.options.now ?? Date.now)()));
   }
 
   /** Drops the stage the pane told, where one stands, and says whether one stood. The caller sends the lists. */

@@ -1,7 +1,7 @@
 // The route, one subject of the daemon: the person's change of a work
 // item's route in its view and its commit, the models a routing names and
-// the person's default model of each stage, and what the chain command asks
-// and keeps of a route. The root (`daemon.ts#Daemon`) builds it once, and
+// the person's default model and range of each stage, and what the chain
+// command asks and keeps of a route. The root (`daemon.ts#Daemon`) builds it once, and
 // passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`RouteUses`). It keeps no state of its
 // own: the failed tries of its commits, which the pass over the person's
@@ -9,7 +9,7 @@
 import type { WebSocket } from "ws";
 import { readdirSync, rmdirSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageModels, type StageName } from "../shared/stage-models";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { JUDGED_LABEL, ROUTE_OPTIONS, isRouteChoice } from "../shared/protocol-route";
@@ -25,14 +25,19 @@ import { ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision
 import type { DecisionRecord } from "./decision-record-text";
 import { type RouteRows, chosenModels, routeRows, withModels } from "./routing-declaration";
 import type { Ledger } from "./ledger";
+import type { ModelOutcomes } from "./model-outcomes";
 import { onOwlChain } from "./records-place";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
-import { type RouteModels, type StageModelsStore, modelFor, modelRecord, noChoiceSays, noStageSays, routedModels, stageModelsOf, stagesInForce } from "./stage-models";
+import { type RouteModels, type StageModelsStore, modelFor, modelRecord, stageModelsOf, stagesInForce } from "./stage-models";
+import { type StageRangesStore, stageChangeOf } from "./stage-ranges";
+import { stagesOpen } from "./judged-models";
+import type { StageRange } from "../shared/stage-ranges";
 import { declaredDirectory } from "./stages-before-build";
 import type { RouteLine, RouteReply } from "./turn-socket";
-import { type Workflow, stageFor } from "./workflow";
+import { type Workflow, holdsStage, stageFor } from "./workflow";
+import type { WorkflowReader } from "./workflow-choice";
 import { type CommitBounds, commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
 import { type WordTries, owedWaits, triedAgain, tryHeld } from "./word-tries";
@@ -69,8 +74,12 @@ export interface RouteUses {
   store: RepositoryStore;
   /** The person's default model of each stage. */
   stageModels: StageModelsStore;
+  /** The person's range of each stage. */
+  stageRanges: StageRangesStore;
   /** The cost ledger, which says what models a repository's stages ran on. */
   ledger: Pick<Ledger, "ofRepository">;
+  /** The record of the work items that cleared, which says what a model's cleared work items took. */
+  outcomes: Pick<ModelOutcomes, "ofRepository">;
   /** The failed tries to commit each work item's change of the route in its view, by its id. */
   routeTries: Map<number, WordTries>;
   /** The work items whose change of the route waited for a session, a pane's stage, a gate or the chain at its last try, by their ids. */
@@ -109,8 +118,10 @@ export interface RouteUses {
   mergeBase: (repo: string, asked: string | null | undefined, naming: { title: string; name?: string } | null) => Promise<void>;
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
-  /** The bundle's workflow as it stands now, or null where the daemon loads none. */
+  /** The bundle's workflow as it stands now, the Owl Chain's, or null where the daemon loads none, which the Settings dialog shows beside each stage's default, since it knows no work item. */
   workflowNow: () => Workflow | null;
+  /** Reads a work item's workflow at a commit (`workflow-choice.ts#workflowReader`). */
+  workflowOf: WorkflowReader;
   /** The acts of the person's word the route calls. */
   armWordPass: WordSubject["armWordPass"];
   inWorktree: WordSubject["inWorktree"];
@@ -119,7 +130,9 @@ export interface RouteUses {
 export class RouteSubject {
   private readonly store: RepositoryStore;
   private readonly stageModels: StageModelsStore;
+  private readonly stageRanges: StageRangesStore;
   private readonly ledger: Pick<Ledger, "ofRepository">;
+  private readonly outcomes: Pick<ModelOutcomes, "ofRepository">;
   private readonly routeTries: Map<number, WordTries>;
   private readonly routeHeld: Set<number>;
   private readonly routeRunning: Set<number>;
@@ -140,13 +153,16 @@ export class RouteSubject {
   private readonly mergeBase: RouteUses["mergeBase"];
   private readonly commitBounds: () => CommitBounds;
   private readonly workflowNow: () => Workflow | null;
+  private readonly workflowOf: WorkflowReader;
   private readonly armWordPass: RouteUses["armWordPass"];
   private readonly inWorktree: RouteUses["inWorktree"];
 
   constructor(private readonly options: RouteOptions, uses: RouteUses) {
     this.store = uses.store;
     this.stageModels = uses.stageModels;
+    this.stageRanges = uses.stageRanges;
     this.ledger = uses.ledger;
+    this.outcomes = uses.outcomes;
     this.routeTries = uses.routeTries;
     this.routeHeld = uses.routeHeld;
     this.routeRunning = uses.routeRunning;
@@ -167,6 +183,7 @@ export class RouteSubject {
     this.mergeBase = uses.mergeBase;
     this.commitBounds = uses.commitBounds;
     this.workflowNow = uses.workflowNow;
+    this.workflowOf = uses.workflowOf;
     this.armWordPass = uses.armWordPass;
     this.inWorktree = uses.inWorktree;
   }
@@ -193,22 +210,28 @@ export class RouteSubject {
     void change();
   }
 
-  /** Sets the person's default model of a stage at a client's `setStageModel`, answers it, and sends every client the stages' models. */
+  /** Sets the person's default model and range of a stage at a client's `setStageModel` (`stage-ranges.ts#stageChangeOf`), answers it, and sends every client the stages' models. */
   setStageModel(socket: WebSocket, message: Extract<ClientMessage, { type: "setStageModel" }>): void {
-    // Both values are read before either is taken, so a refusal changes nothing.
-    if (!isStageName(message.stage)) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: noStageSays(message.stage) });
+    // Every value is read before any is taken, so a refusal changes nothing.
+    const workflow = this.workflowNow();
+    const change = stageChangeOf(message, (stage) => this.stageRanges.get(stage), (stage) => {
+      const pair = ROLE_STAGES.find((each) => each.stage === stage);
+      return workflow === null || pair === undefined ? null : stageFor(workflow, pair).model;
+    });
+    if ("refused" in change) {
+      this.send(socket, { type: "error", requestId: message.requestId, message: change.refused });
       return;
     }
-    if (message.model !== null && !isModelChoice(message.model)) {
-      this.send(socket, { type: "error", requestId: message.requestId, message: noChoiceSays(message.model) });
-      return;
-    }
-    try {
-      this.stageModels.set(message.stage, message.model);
-    } catch (error) {
-      // The default is held in memory whether or not it was written, so the request is carried out.
-      console.error(`the default model of a stage was not written: ${error instanceof Error ? error.message : String(error)}`);
+    for (const [what, write] of [
+      ["the default model", () => this.stageModels.set(change.stage, change.model)],
+      ["the range", () => this.stageRanges.set(change.stage, change.range)],
+    ] as const) {
+      try {
+        write();
+      } catch (error) {
+        // The value is held in memory whether or not it was written, so the request is carried out.
+        console.error(`${what} of a stage was not written: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
     this.send(socket, { type: "done", requestId: message.requestId });
     this.broadcast({ type: "stageModels", stageModels: this.stageModelsNow() });
@@ -508,21 +531,24 @@ export class RouteSubject {
    * an option's label, read back to its model through `MODEL_WORDS`. The
    * routing's choice, as the route's answer leaves it, takes each answered
    * stage on the answer's model where that differs from the model the stage
-   * runs on without a row, the person's default or the workflow's
-   * (`stage-models.ts#modelFor`), and leaves the stage out where it is that
+   * runs on without a row, the person's default or the model of the stage in
+   * the work item's workflow, read as the worktree's head holds it, inside
+   * the person's range (`stage-models.ts#modelFor`), and leaves the stage out where it is that
    * model, so the row holds only what the person moved
    * (`routing-declaration.ts#withModels`). It reads the routing of the
    * directory as its worktree holds it and rewrites it once here, so a
    * routing whose `Models` row does not read throws its sentence before
-   * anything is written, and so does one that declares no route.
+   * anything is written, and so does one that declares no route, and a
+   * workflow that does not read throws its refusal's sentence.
    */
-  modelsAnsweredOf(directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): (text: string) => string {
-    const workflow = this.workflowNow();
+  async modelsAnsweredOf(worktree: string, directory: string, before: ((text: string) => string) | undefined, answered: readonly { stage: StageName; label: string }[]): Promise<(text: string) => string> {
+    const workflow = await this.workflowOf(worktree, directory, await worktreeHead(worktree));
     const chosen = answered.map(({ stage, label }) => {
       const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
       const pair = ROLE_STAGES.find((each) => each.stage === stage);
       if (model === undefined || pair === undefined) throw new Error(`The answer ${label} names no model a stage runs on: ${MODEL_CHOICES.map((choice) => MODEL_WORDS[choice]).join(", ")}.`);
-      const fallback = modelFor(workflow === null ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage)).model;
+      // A stage the work item's skeleton does not run has no model in its workflow, and a choice of one reads as before and changes no launch (`stage-models.ts#stagesInForce`).
+      const fallback = modelFor(workflow === null || !holdsStage(workflow, pair) ? { model: null } : stageFor(workflow, pair), null, this.stageModels.get(stage), this.stageRanges.get(stage)).model;
       return { stage, model, kept: model === fallback };
     });
     const apply = (text: string): string => {
@@ -540,9 +566,10 @@ export class RouteSubject {
     return (now) => apply(before === undefined ? now : before(now));
   }
 
-  /** The stages' models in force without a work item's `Models` row, from the person's defaults and the bundle's workflow, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
-  routeModelsOf(repo: string): RouteModels {
-    return { stages: stagesInForce(this.workflowNow(), new Map(), (stage) => this.stageModels.get(stage)), ...modelRecord(this.ledger.ofRepository(repo)) };
+  /** The stages' models in force without a work item's `Models` row, from the person's defaults and ranges and the work item's `workflow`, the stages open to the judgment's choice of a model, and the record of the models the stages of the repository whose main checkout is `repo` ran on, from the ledger and the record of the work items that cleared, as the judgment of a route is given them (`stages-before-build.ts#routeStage`). */
+  routeModelsOf(repo: string, workflow: Workflow | null): RouteModels {
+    const ranges = (stage: StageName): StageRange | null => this.stageRanges.get(stage);
+    return { stages: stagesInForce(workflow, new Map(), (stage) => this.stageModels.get(stage), ranges), open: stagesOpen(ranges, workflow), ...modelRecord(this.ledger.ofRepository(repo), this.outcomes.ofRepository(repo)) };
   }
 
   /**
@@ -555,7 +582,8 @@ export class RouteSubject {
    * diff, and a judged direct leaves the step of the person's look there
    * (`frame/plan.md` *Alternatives considered* row 5h). An answer that names
    * another route is the person stepping in, and the rewrite takes the
-   * block out (`chain/routing.ts#rerouted`). It reads the routing of the directory as its
+   * block out, and the `Models` row's models its `applies:` lines named
+   * (`chain/routing.ts#rerouted`). It reads the routing of the directory as its
    * worktree holds it and rewrites it once here, so a routing that refuses
    * the route throws before anything is written. The answer is read back to
    * its route through the route's words of
@@ -573,13 +601,8 @@ export class RouteSubject {
     return (now) => rerouted(now, chosen, day);
   }
 
-  /** The stages with the person's default of each and its workflow's model, as a client is sent them. */
+  /** The stages with the person's default and range of each and its model in the Owl Chain's workflow, as a client is sent them. */
   stageModelsNow(): StageModels {
-    return stageModelsOf(this.stageModels, this.workflowNow());
-  }
-
-  /** The work item's choice of a model for the stage, from the `Models` row of the routing in `directory` as the worktree's head holds it (`stage-models.ts#routedModels`), or null where it names none. It throws a `ModelsRowRefusal` with the row's sentence where the row does not read. */
-  async routedModel(worktree: string, directory: string, stage: StageName): Promise<ModelChoice | null> {
-    return (await routedModels(worktree, directory, await worktreeHead(worktree))).get(stage) ?? null;
+    return stageModelsOf(this.stageModels, this.workflowNow(), (stage) => this.stageRanges.get(stage));
   }
 }

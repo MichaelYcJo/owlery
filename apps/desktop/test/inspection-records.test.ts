@@ -7,7 +7,7 @@
 // `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
 // `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { GATE_FILE, INSPECTION_FILE, gateText, inspectionText, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
+import { GATE_FILE, INSPECTION_FILE, gateText, holdsNotes, inspectionText, newestRunOf, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
 const F = "```";
 const HEAD = "0123abc0123abc0123abc0123abc0123abc01234";
@@ -18,7 +18,7 @@ const TARGET = `${HEAD} against main`;
 /** A run's section as an inspector answers it: the heading, a table, one verdict block of the lines given, and a line of prose below it. */
 const answered = (run: number, ...lines: string[]): string => [`## Run ${String(run)}`, "", "| Claim | Source | Result |", "|---|---|---|", "| The guard stands | `src/a.ts:3` | holds |", "", `${F}iadd`, ...lines, F, "", "Nothing else was read.", ""].join("\n");
 const SECTION = answered(1, `target: ${TARGET}`, "Verdict: cleared");
-const PARTIES: Parties = { builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2" };
+const PARTIES: Parties = { builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2", workflow: "owl-chain", inspector: "owl-chain" };
 
 describe("the files of the two records", () => {
   it("names each from the work item's directory", () => {
@@ -55,6 +55,51 @@ describe("the text of a gate record", () => {
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
   });
 
+  it("holds text above a run block where the earlier run's sentence or the command's notes stand there, as `gateText` writes them, and none in a record of a heading and run blocks, in one that holds no run block, or in text below the newest block (S2)", () => {
+    const first = gateText(null, "1-x", { head: HEAD, base: BASE });
+    expect(holdsNotes(first, [null])).toBe(false);
+    expect(holdsNotes(gateText(first, "1-x", { head: LATER, base: BASE }), [null])).toBe(false);
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, "An earlier run failed.", null), [null])).toBe(true);
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "The gate passed over a.test.ts."), [null])).toBe(true);
+    // A note above an older run is not above the newest: only what the newest run wrote counts, and a later run that wrote none lifts it.
+    const noted = gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.");
+    expect(holdsNotes(noted, [null])).toBe(true);
+    expect(holdsNotes(gateText(noted, "1-x", { head: LATER, base: BASE }), [null])).toBe(false);
+    // A note the newest run wrote still counts below older blocks, and the older run's note does not join it.
+    expect(holdsNotes(gateText(noted, "1-x", { head: LATER, base: BASE }, null, "Another note."), [null])).toBe(true);
+    expect(holdsNotes(gateText(gateText(noted, "1-x", { head: LATER, base: BASE }, null, "Another note."), "1-x", { head: "c".repeat(40), base: BASE }), [null])).toBe(false);
+    // A record with no run block, and a text that only follows the newest block, stand above no run block.
+    expect(holdsNotes("# Broad gate: 1-x\n\nA note.\n", [null])).toBe(false);
+    expect(holdsNotes("", [null])).toBe(false);
+    expect(holdsNotes(`${first}\nA line below the block.\n`, [null])).toBe(false);
+    // Only the first line of the record's start is the heading: the same words anywhere else above the newest block, a first line directly below an older block included, are text, and so is a note on the line directly above the newest block.
+    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    expect(holdsNotes(`# Broad gate: 1-x\n\n# Broad gate: 1-x\n\n${block}`, [null])).toBe(true);
+    expect(holdsNotes(`${first}# Broad gate: 1-x\n\n${block}`, [null])).toBe(true);
+    expect(holdsNotes(`# Broad gate: 1-x\n\nA note.\n${block}`, [null])).toBe(true);
+    // A first line that is no heading of the gate's is text.
+    expect(holdsNotes(`A record with no heading.\n\n${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`, [null])).toBe(true);
+  });
+
+  it("reads the text each check of the module wrote above its newest block: a note the broad gate's newest run wrote still counts below a later block of another check, a block of another check lifts no note, a later run of the same check that wrote none lifts it, and a note of a check the module does not name counts for none (S2)", () => {
+    const both = [null, "lint"] as const;
+    const noted = gateText(null, "1-x", { head: HEAD, base: BASE }, null, "The gate passed over a.test.ts.");
+    const linted = gateText(noted, "1-x", { head: HEAD, base: BASE, check: "lint" });
+    expect(holdsNotes(linted, both)).toBe(true);
+    expect(holdsNotes(linted, [null])).toBe(true);
+    // The broad gate's later run that wrote no note lifts it, though another check's block stands between the two.
+    expect(holdsNotes(gateText(linted, "1-x", { head: LATER, base: BASE }), both)).toBe(false);
+    // The text above the broad gate's newest block, below another check's block, is the broad gate's newest run's.
+    expect(holdsNotes(gateText(gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: HEAD, base: BASE, check: "lint" }), "1-x", { head: LATER, base: BASE }, null, "A later note."), both)).toBe(true);
+    // The second check's own note counts where the module names the check, and for no module that does not.
+    const lintNoted = gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: HEAD, base: BASE, check: "lint" }, null, "The lint passed over b.ts.");
+    expect(holdsNotes(lintNoted, both)).toBe(true);
+    expect(holdsNotes(lintNoted, [null])).toBe(false);
+    // A check of the module that has run no block wrote nothing.
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }), both)).toBe(false);
+    expect(holdsNotes(noted, ["lint"])).toBe(false);
+  });
+
   it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {
     const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
     const notes = "The file `a.test.ts` failed in the whole run and passed alone.\nThe file `b.test.ts` too.";
@@ -80,13 +125,34 @@ describe("the reader of a gate record", () => {
     const text = gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: LATER, base: BASE });
     expect(readGate(text)).toEqual({
       runs: [
-        { commit: HEAD, base: BASE, line: 3, end: 5 },
-        { commit: LATER, base: BASE, line: 7, end: 9 },
+        { commit: HEAD, base: BASE, check: null, line: 3, end: 5 },
+        { commit: LATER, base: BASE, check: null, line: 7, end: 9 },
       ],
       refusals: [],
       notices: [],
     });
     expect(readGate("# Broad gate: 1-x\n")).toEqual({ runs: [], refusals: [], notices: [] });
+  });
+
+  it("gives the check a run block's `check:` line names, and null for a block of the broad gate, which holds none; the newest run of a check is the newest block that names it, and the broad gate's the newest that names none, whichever ran last (H3 and acceptance row 7 of #768)", () => {
+    const broad = gateText(null, "1-x", { head: HEAD, base: BASE });
+    const linted = gateText(broad, "1-x", { head: LATER, base: BASE, check: "lint" });
+    // The writer adds the line for a check beyond the broad gate alone.
+    expect(linted).toBe(`${broad}\n${F}iadd\nrun: ${LATER} against ${BASE}\ncheck: lint\n${F}\n`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE, check: null })).toBe(broad);
+    const { runs } = readGate(linted);
+    expect(runs).toEqual([
+      { commit: HEAD, base: BASE, check: null, line: 3, end: 5 },
+      { commit: LATER, base: BASE, check: "lint", line: 7, end: 10 },
+    ]);
+    expect(newestRunOf(runs, null)?.commit).toBe(HEAD);
+    expect(newestRunOf(runs, "lint")?.commit).toBe(LATER);
+    expect(newestRunOf(runs, "types")).toBeUndefined();
+    const third = "abcdef0abcdef0abcdef0abcdef0abcdef0abcde";
+    const again = readGate(gateText(linted, "1-x", { head: third, base: BASE })).runs;
+    expect(newestRunOf(again, null)?.commit).toBe(third);
+    expect(newestRunOf(again, "lint")?.commit).toBe(LATER);
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE, check: "Lint" })).toThrow("does not read whole as `check: <value>`");
   });
 
   it("gives each line the reader refuses, and each fence it names as not read, and no run of a refused block", () => {
@@ -212,6 +278,11 @@ describe("the text of an inspection", () => {
     expect(inspectionText(null, "1-x", alone, PARTIES)).toBe(`# Inspection: 1-x\n\n## Run 1\r\r${F}iadd\rtarget: ${TARGET}\rVerdict: cleared\r${DAEMONS}${F}\r`);
   });
 
+  it("names on the `workflow:` line the workflow it is given and on the `inspector:` line the module it is given, a repository's own among each (acceptance row 11 of #347, H6; acceptance row 10 and H7 of #348)", () => {
+    expect(inspectionText(null, "1-x", SECTION, { ...PARTIES, workflow: "mine" })).toBe(`# Inspection: 1-x\n\n${written(SECTION, DAEMONS.replace("workflow: owl-chain", "workflow: mine"))}`);
+    expect(inspectionText(null, "1-x", SECTION, { ...PARTIES, workflow: "mine", inspector: "m" })).toBe(`# Inspection: 1-x\n\n${written(SECTION, DAEMONS.replace("workflow: owl-chain\ninspector: owl-chain", "workflow: mine\ninspector: m"))}`);
+  });
+
   it("names one builder alone, and each builder in the order given", () => {
     expect(inspectionText(null, "1-x", SECTION, { ...PARTIES, builtBy: ["the session"] })).toContain("\nbuilt-by: the session\ninspected-by: s-2\n");
     expect(inspectionText(null, "1-x", SECTION, { ...PARTIES, builtBy: ["s-9", "the session", "s-1"] })).toContain("\nbuilt-by: s-9, the session, s-1\n");
@@ -236,7 +307,7 @@ describe("the text of an inspection", () => {
     expect(() => inspectionText(null, "1-x", SECTION, { ...PARTIES, version: "0.0.2 beta" })).toThrow("`rules: owlery 0.0.2 beta` does not read whole as `rules: <value>`");
     // A value that ends with a carriage return reads back without it, as another value, and the reader refuses no line of it.
     expect(() => inspectionText(null, "1-x", SECTION, { ...PARTIES, builtBy: ["s-1\r"] })).toThrow("the building sessions do not read back as they were given");
-    for (const parties of [{ inspectedBy: "s-2\r" }, { model: "owl-large\r" }, { version: "0.0.2\r" }]) {
+    for (const parties of [{ inspectedBy: "s-2\r" }, { model: "owl-large\r" }, { version: "0.0.2\r" }, { workflow: "mine\r" }, { inspector: "m\r" }]) {
       expect(() => inspectionText(null, "1-x", SECTION, { ...PARTIES, ...parties }), JSON.stringify(parties)).toThrow("the inspecting session, its model, the rules, the workflow or the inspector module do not read back as they were given");
     }
   });

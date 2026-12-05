@@ -2,7 +2,9 @@
 // What a terminal pane and the window around it do for a person, read in the
 // built app: the window stays on its own page, the menu leaves the page its
 // keys, the Command key with W closes the pane in front, a pane whose
-// session is working asks before it closes, a file dropped on a pane types
+// session is working asks before it closes and gives the pane the keyboard
+// back at "Cancel" and at Escape, a failed read of the keyboard names where
+// it was (./keyboard-trail.ts), a file dropped on a pane types
 // its path, Shift+Enter sends a line feed, the Settings dialog keeps each
 // stage's default model in the daemon and closes at the answers of a Save
 // that the close event of its last opening came after, the left arrow, the
@@ -21,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, untilGone } from "./built-app";
+import { installKeyboardTrail, keyboardReport, readKeyboard } from "./keyboard-trail";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -189,12 +192,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await hasKeyboard("close-pane-cancel")).toBe(true);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
 
+    // The trail stands before the press, and a failed read of the keyboard names where it was (./keyboard-trail.ts).
+    await installKeyboardTrail(app, "close-pane-dialog");
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
-    expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
+    await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Cancel");
 
     await command("W");
     await app.until(DIALOG_OPEN, "the dialog again, at Command+W");
@@ -204,12 +209,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // A wait that measures time on purpose: its fact is that the form does not open, and the window opens it within this moment where it reads the key.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
+    await installKeyboardTrail(app, "close-pane-dialog");
     await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
     // A wait that measures time on purpose: its fact is that Escape closes no pane, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
+    await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Escape");
 
     await command("W");
     await app.until(DIALOG_OPEN, "the dialog a third time");
@@ -217,6 +224,54 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
+    await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
+  });
+
+  it("names where the keyboard was in the failure of a read of it, after a Cancel whose close event the page has not delivered (issue #653)", async () => {
+    await openPane("Claude Code");
+    await app.until(`document.getElementById("strip-state").textContent.startsWith("Working")`, "the new pane's session as working");
+    await command("W");
+    await app.until(DIALOG_OPEN, "the dialog that asks before the close");
+    // The hold stands before the trail, so that the trail sees the close event where it was delivered, and not where the hold keeps it.
+    await holdCloseUntilSent("close-pane-dialog", "never sent");
+    await installKeyboardTrail(app, "close-pane-dialog");
+    // The close event of another dialog is not the dialog's.
+    await app.evaluate(`void (() => { const other = document.createElement("dialog"); other.id = "other-dialog"; document.body.append(other); other.dispatchEvent(new Event("close")); other.remove(); })()`);
+    await app.click("#close-pane-cancel");
+    await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Cancel");
+    await app.until(`window.__heldClose === "held"`, "the close event of the dialog held in the page");
+    // The page's own close of a dialog gives the pane the keyboard before the close event arrives, as the trail of this run showed, so the case takes the keyboard off the pane by hand: a read that fails is what the report is for.
+    await app.evaluate(`void document.activeElement.blur()`);
+    const failure = await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Cancel").then(
+      () => "",
+      (error: Error) => error.message,
+    );
+    // Each field of the report, in the words of ./keyboard-trail.ts: the holder named as the harness names an element, the window's focus and visibility, the focus at the app's start, the close event, the press, and each move of the keyboard.
+    expect(failure).toMatch(/^the keyboard was not in the pane after Cancel; the keyboard is on body saying "[^"]*"; /);
+    expect(failure).toMatch(/; document\.hasFocus\(\) (?:true|false); visibilityState (?:visible|hidden); window had focus at start: (?:true|false); /);
+    expect(failure).toContain("; the dialog's close event had not reached the page; a press reached the page; focus moves since the press: ");
+    // The Cancel button gives the keyboard up and the pane takes it at the close, and the blur of the case takes it off the pane.
+    expect(failure).toMatch(/focus moves since the press: focusout button#close-pane-cancel\S* saying "Cancel" at -?\d+ ms; focusin textarea\.xterm-helper-textarea at -?\d+ ms; focusout textarea\.xterm-helper-textarea at -?\d+ ms$/);
+    expect(await keyboardReport(app)).toBe(failure.slice("the keyboard was not in the pane after Cancel; ".length));
+    // The event reaches the page: the trail answers when, and the pane has the keyboard that the close hands it.
+    await app.evaluate(`void document.getElementById("close-pane-dialog").dispatchEvent(new Event("close"))`);
+    expect(await keyboardReport(app)).toMatch(/; the dialog's close event reached the page at -?\d+ ms from the press; /);
+    await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane at the close event");
+    // A press of Escape counts as the press too, and a page with no trail says so.
+    await command("W");
+    await app.until(DIALOG_OPEN, "the dialog again, at Command+W");
+    await installKeyboardTrail(app, "close-pane-dialog");
+    expect(await keyboardReport(app)).toContain("; no press reached the page; ");
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
+    expect(await keyboardReport(app)).toContain("; a press reached the page; ");
+    await app.evaluate(`void (window.__keyboardTrail.stop(), delete window.__keyboardTrail)`);
+    expect(await keyboardReport(app)).toMatch(/^the keyboard is on .+; document\.hasFocus\(\) (?:true|false); visibilityState (?:visible|hidden); window had focus at start: (?:true|false); no keyboard trail stands in the page$/);
+    await command("W");
+    await app.until(DIALOG_OPEN, "the dialog a third time");
+    await app.click("#close-pane-confirm");
+    await app.until(`${TABS}.length === 1`, "one tab");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
 
@@ -401,7 +456,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       ["Inspection", "Opus", choices, false],
       ["Judgments between rounds", "Opus", choices, false],
     ]);
-    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A work item's routing can choose another model for any of its stages.");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and the orchestrator chooses inside them with no question. A work item's routing can still choose any model for any of its stages.");
     // A choice enables "Use the default" beside it at once, and a Save keeps it in the daemon and closes the dialog.
     await chooseModel("round", "sonnet");
     expect((await stageRows())[2]).toEqual(["Review rounds", "Sonnet", choices, true]);
@@ -458,6 +513,57 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at the Save sent before the late close event");
     expect(await late.delivered()).toBe("open");
     expect(keptModels()).toEqual({ inspection: "haiku" });
+  });
+
+  /** The menus of each stage's range as the page draws them: the option each stands on, by the stage's row. */
+  const rangeRows = (): Promise<[string, string, string][]> =>
+    app.evaluate(`[...document.querySelectorAll("#app-settings-stages .stage")].map((row) => { const end = (name) => { const menu = row.querySelector("#app-settings-" + row.dataset.stage + "-" + name); return menu === null ? "none" : menu.options[menu.selectedIndex]?.textContent ?? ""; }; return [row.dataset.stage, end("lowest"), end("highest")]; })`);
+  /** Chooses an option of a menu of a stage's range, by its value, as a person's choice does. */
+  const chooseEnd = (stage: string, end: "lowest" | "highest", value: string): Promise<void> =>
+    app.evaluate(`void (() => { const menu = document.getElementById("app-settings-${stage}-${end}"); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change")); })()`);
+  /** What `stage-ranges.json` of the daemon's run folder holds, or null where it stands nowhere. */
+  const keptRanges = (): unknown => {
+    const file = join(app.userData, "run", "stage-ranges.json");
+    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+  };
+
+  it("shows the menus of each stage's lowest and highest beside its default, refuses at Save a lowest above its highest and a range that leaves the row's default outside it, sending nothing, and keeps a range that holds the default in `stage-ranges.json`, which the menus stand on at the next opening, as it keeps a change of one end alone (scenario 4 of #699)", async () => {
+    // The case before left the inspection on Haiku, and no stage with a range: its Saves sent each stage's open range, so the file may hold an empty object.
+    const before = keptRanges();
+    await openStageModels();
+    expect(await rangeRows()).toEqual(ROLE_STAGES.map(({ stage }) => [stage, "No limit", "No limit"]));
+    expect(await app.evaluate<string[]>(`[...document.getElementById("app-settings-round-lowest").options].map((option) => option.textContent)`)).toEqual(["No limit", "Fable", "Opus", "Sonnet", "Haiku"]);
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and the orchestrator chooses inside them with no question. A work item's routing can still choose any model for any of its stages.");
+
+    // A lowest above the highest is refused in the dialog, which stays open and sends nothing.
+    await chooseEnd("round", "lowest", "opus");
+    await chooseEnd("round", "highest", "sonnet");
+    await app.click("#app-settings-submit");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-error").textContent`)).toBe('The lowest model of "Review rounds", Opus, stands above its highest, Sonnet.');
+    expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(true);
+    expect(await app.evaluate<boolean>(`document.getElementById("app-settings-submit").disabled`)).toBe(false);
+
+    // A range that leaves the row's default, the Owl Chain's Opus, outside it is refused the same way.
+    await chooseEnd("round", "lowest", "sonnet");
+    await app.click("#app-settings-submit");
+    expect(await app.evaluate<string>(`document.getElementById("app-settings-error").textContent`)).toBe('"Review rounds" runs on Opus, outside its range, Sonnet alone: choose its model inside the range, or widen the range.');
+    expect(await app.evaluate<boolean>(SETTINGS_OPEN)).toBe(true);
+    expect([keptRanges(), keptModels()]).toEqual([before, { inspection: "haiku" }]);
+
+    // A range that holds the default it is saved with is kept, and the dialog closes.
+    await chooseModel("round", "sonnet");
+    await chooseEnd("round", "highest", "opus");
+    await app.click("#app-settings-submit");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    expect([keptRanges(), keptModels()]).toEqual([{ round: { lowest: "sonnet", highest: "opus" } }, { round: "sonnet", inspection: "haiku" }]);
+    await openStageModels();
+    expect((await rangeRows())[2]).toEqual(["round", "Sonnet", "Opus"]);
+    expect((await stageRows())[2]?.[1]).toBe("Sonnet");
+    // A change of one end alone is a change of the stage, and the Save keeps it with the stage's default as it stands.
+    await chooseEnd("round", "highest", "");
+    await app.click("#app-settings-submit");
+    await untilSaveAnswers(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
+    expect([keptRanges(), keptModels()]).toEqual([{ round: { lowest: "sonnet" } }, { round: "sonnet", inspection: "haiku" }]);
   });
 
   it.runIf(process.platform === "darwin")("sends Control+A, Control+E and Control+U for the left arrow, the right arrow and Backspace with the Command key, and nothing else", async () => {

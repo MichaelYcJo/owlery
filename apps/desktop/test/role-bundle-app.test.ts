@@ -4,15 +4,18 @@
 // Claude Code pane on the Owl Chain with, and what the window's status line
 // says of an old CLI and of a repositories file the daemon kept. Each case
 // builds the app, or starts the built daemon or the built app. The bundle's
-// text in the tree stands in `role-bundle.test.ts`.
+// text in the tree stands in `role-bundle.test.ts`, `role-bundle-frame.test.ts`
+// and `role-bundle-review.test.ts`.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import { ACCEPTED_KEY, refusalSays } from "../src/daemon/accepted-inspectors";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
-import { rulesText } from "../src/daemon/adapters/claude-roles";
+import { rulesText, sessionRulesFileName, stageAgentName } from "../src/daemon/adapters/claude-roles";
+import { stageAgentText } from "../src/daemon/adapters/claude-stage-agents";
 import { paneHead } from "../src/daemon/pane-chain";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -47,7 +50,7 @@ describe("the built app's role bundle", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model", { timeout: 30_000 }, () => {
+  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model, and the stage agent of each pair of the protocol (acceptance rows 2 and 7 of #756)", { timeout: 30_000 }, () => {
     // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
     // The case makes two whole builds, so it carries a bound of its own: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
@@ -59,7 +62,11 @@ describe("the built app's role bundle", () => {
     writeFileSync(join(built, "hooks", "session-start.json"), "{}\n");
     buildInto(folder);
     const files = filesOf(BUNDLE);
-    expect(filesOf(built)).toEqual(files);
+    // The stage agents stand in the built bundle alone, one for each pair, beside the role definitions.
+    const stageAgents = ROLE_STAGES.map((pair) => join("agents", `${stageAgentName(pair)}.md`));
+    expect(filesOf(built)).toEqual([...files, ...stageAgents].sort());
+    expect(stageAgents.filter((file) => files.includes(file))).toEqual([]);
+    for (const pair of ROLE_STAGES) expect(readFileSync(join(built, "agents", `${stageAgentName(pair)}.md`), "utf8"), pair.stage).toBe(stageAgentText(pair));
     // A pane's session may start a stage's subagent with no model, so the built definition names the stage's model.
     const modelled = new Map(ROLE_STAGES.flatMap((pair) => {
       const stage = stageFor(loadWorkflow(BUNDLE), pair);
@@ -165,7 +172,7 @@ describe("the built app's role bundle", () => {
     expect([headless.state, headless.answer, headless.error, headless.role]).toEqual(["finished", "read", null, role]);
 
     const bundleDir = join(APP_DIR, "dist", "bundle");
-    const rulesFile = join(runDir, "roles", "proofer-round.md");
+    const rulesFile = join(runDir, "roles", sessionRulesFileName(role, rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role))));
     // The proofer's commands write in the scratch folder the daemon made for the session, the last folder of the launch, are refused the worktree, the repository's git folder and the bundle, and read nothing of the run folder but that scratch folder.
     const args = readFileSync(join(made.base, "args"), "utf8").split("\n").slice(0, -1);
     const scratch = args.at(-1) ?? "";
@@ -175,7 +182,34 @@ describe("the built app's role bundle", () => {
     expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir)], allowRead: [scratch] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
-    expect(readFileSync(rulesFile, "utf8")).toContain("the retired numbers are 8, 16 and 20");
+    expect(readFileSync(rulesFile, "utf8")).toContain("## 19 A change rewrites the text it amends in place, and writes nothing that goes stale\n");
+  }, 30_000);
+
+  it("is what the built daemon stops a work item's first step with, before any session starts, where the list of accepted inspectors on the base leaves out the module its workflow names (acceptance row 3 of #352, H5)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    // A repository whose base accepts the module `m` alone, and a work item on the Owl Chain stored parked on one question, whose answer has the daemon resume its chain at round 1.
+    for (const [path, text] of [
+      ["agentory/README.md", `${MARKER}\n`],
+      ["agentory/config.json", `${JSON.stringify({ "Broad gate": "true", [ACCEPTED_KEY]: ["m"] })}\n`],
+    ] as const) {
+      mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+      writeFileSync(join(made.repo, path), text);
+    }
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records place, which accepts the module m alone");
+    const { stored, questionId } = await parkedOnAQuestion({ repo: made.repo, root: made.root, id: 1, title: "Refused", workItem: "1795396361-refused", asks: "Which base does the work merge into?", at: Date.now() - 60_000 });
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60_000, groups: [], workItems: [stored] };
+    // Stands for the CLI: it answers the daemon's read of its version, and records any other start, which a session would be.
+    const cli = script(made, "cli", [`if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`, `printf 'started\\n' >> '${made.base}/sessions'`, "exit 1"].join("\n"));
+    const shell = script(made, "shell", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    const { message, send } = await builtDaemon(made, shell, (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] })));
+    send({ type: "answerQuestions", requestId: 1, workItemId: stored.id, answers: [{ questionId, answer: "main" }] });
+    const { workItems } = await message("inbox", (m) => m.workItems.some((item) => item.id === stored.id && item.chain?.state === "stopped"));
+    const base = stored.baseBranch ?? stored.baseCommit ?? "";
+    const commit = git(made.repo, "rev-parse", "--short=7", base).trim();
+    expect(workItems.find((item) => item.id === stored.id)?.chain?.says).toBe(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", stored.baseBranch === null ? commit : `${base} at ${commit}`));
+    expect(existsSync(join(made.base, "sessions"))).toBe(false);
   }, 30_000);
 
   it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {
