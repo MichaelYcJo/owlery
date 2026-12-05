@@ -243,9 +243,11 @@ export async function buildCommits(repo: string, baseCommit: string, head: strin
  */
 export async function changesFrom(repo: string, baseCommit: string, baseBranch: string | null, head: string): Promise<string> {
   const base = baseBranch === null ? null : await baseRef(repo, baseBranch);
+  // No ref, no `merge-base`: git would fail it, and the catch would give the same commit.
   if (base === null) return baseCommit;
   try {
-    return (await git(repo, ["merge-base", base, head])).trim() || baseCommit;
+    // Git exits 1 and prints nothing where the two share no commit.
+    return (await git(repo, ["merge-base", base, head])).trim();
   } catch {
     return baseCommit;
   }

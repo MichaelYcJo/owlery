@@ -62,6 +62,8 @@ describe("the list of a source's files", () => {
     expect(unbased.files.map(({ path }) => path)).toEqual(["base.txt", "own.txt"]);
     // A work item with no branch yet is read at its worktree's `HEAD`.
     expect((await sourceFiles({ ...place, branch: null }, BRANCH)).sides).toEqual({ from: { commit: shared }, to: { commit: head } });
+    await expect(sourceFiles({ ...place, baseCommit: null }, BRANCH)).rejects.toThrow("Owlery recorded no base commit for the work item, so it cannot read its branch's changes.");
+    await expect(sourceFiles({ ...place, branch: "owlery/never-cut" }, BRANCH)).rejects.toThrow("Owlery cannot read the head of the branch owlery/never-cut.");
   });
 
   it("lists the staged change alone as staged, the unstaged change and each untracked file as not staged, neither of them on the branch, and no file git ignores in any source (scenario 5)", async () => {

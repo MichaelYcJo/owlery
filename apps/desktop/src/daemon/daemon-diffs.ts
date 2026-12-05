@@ -23,7 +23,7 @@ export interface DiffsUses {
 
 /** The source a client named, as whatever arrived: one of `protocol-diff.ts#DiffSource`'s kinds with the fields that kind has and no other, or null for anything else. */
 function sourceOf(value: unknown): DiffSource | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  if (typeof value !== "object" || value === null) return null;
   const { kind, commit } = value as { kind?: unknown; commit?: unknown };
   if (kind === "branch" || kind === "staged" || kind === "unstaged") return { kind };
   if (kind === "commit" && typeof commit === "string") return { kind, commit };

@@ -5,14 +5,14 @@
 // each in the daemon's words. Every daemon runs on the fake adapter, on a copy
 // of one world whose work item's branch merged its base and whose worktree
 // holds a staged change, an unstaged one, an untracked file and an ignored
-// one, and no case starts an agent. What git gives each read is
-// `diff-reads.test.ts`'s.
+// one, and no case starts an agent. The daemon's close waits for a read
+// under way. What git gives each read is `diff-reads.test.ts`'s.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { DiffSource } from "../src/shared/protocol-diff";
-import { type Client, cleanups, client, daemon } from "./daemon-run";
+import { type Client, cleanups, client, daemon, heldGit } from "./daemon-run";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { world } from "./worlds";
 
@@ -49,10 +49,10 @@ const diffs = world(async () => {
 /** A daemon on a copy of the world, and a client of it once its `ready` came. */
 async function standing() {
   const copied = await diffs.copy(cleanups);
-  const { url } = await daemon({ runDir: copied.runDir, worktreesRoot: copied.root, commitPollMs: 20 });
+  const { daemon: d, url } = await daemon({ runDir: copied.runDir, worktreesRoot: copied.root, commitPollMs: 20 });
   const c = await client(url);
   const ready = await c.message("ready");
-  return { ...copied, c, ready };
+  return { ...copied, d, c, ready };
 }
 
 let nextRequest = 100;
@@ -122,5 +122,22 @@ describe("the reads of the Changes tab", () => {
     expect(await pathsOf(c, { kind: "branch" })).toBe(gone);
     expect(await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: { kind: "staged" }, path: "own.txt" })).toBe(gone);
     expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: "abcdef0", path: "own.txt" })).toBe(gone);
+  });
+
+  it("waits at its close for a read of the Changes tab whose git is still at work, so the close leaves no git of it running", async () => {
+    const { d, c, base } = await standing();
+    // The diff of the read is held, and nothing else: the reads of the branches run `git diff` with no option before it.
+    const held = heldGit(base, '[ "$1" = --literal-pathspecs ] && [ "$2" = diff ]');
+    c.send({ type: "readDiffFiles", requestId: nextRequest++, workItemId: 1, source: { kind: "staged" } });
+    await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+    let closed = false;
+    const closing = d.close().then(() => {
+      closed = true;
+    });
+    // A wait that measures time on purpose: a close that waited for no read would end within it.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
   });
 });
