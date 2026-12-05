@@ -64,7 +64,7 @@ function gitBounded(cwd: string, args: string[], bound: number): Promise<string 
   });
 }
 
-/** Runs git in a folder with paths read as they are, and gives what it printed as bytes. It throws git's words where git failed. */
+/** Runs git in a folder, with arguments that name no path, and gives what it printed as bytes. It throws git's words where git failed. */
 function gitBytes(cwd: string, args: string[], bound: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     execFile("git", args, { cwd, encoding: "buffer", maxBuffer: bound }, (error, stdout, stderr) => {
