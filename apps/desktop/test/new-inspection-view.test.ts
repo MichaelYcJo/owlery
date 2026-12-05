@@ -196,7 +196,15 @@ describe("the control of a new inspection at the view's foot in the built app", 
     }
     const head = git(twice, "rev-parse", "HEAD").trim();
     await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "New inspection in the bar's place again", 30_000);
+    // The inspector's answer is held, so the chain is seen running: the control stands in neither place, and the bar's place still says the lapse.
+    roles.hold();
     await app.click(`${BAR} .new-inspection button`);
+    for (let deadline = Date.now() + 60_000; roles.prompts.length === 0; ) {
+      if (Date.now() >= deadline) throw new Error("the inspector's session never started");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse", 10_000);
+    roles.release();
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot", 90_000);
     // The inspector's session alone ran, on the head the two commits by hand left.
     expect(roles.prompts.length).toBe(1);
