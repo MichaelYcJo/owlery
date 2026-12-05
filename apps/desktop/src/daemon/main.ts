@@ -94,8 +94,8 @@ async function main(): Promise<void> {
     paneKinds: PANE_KINDS,
     // A Claude Code pane carries the owl chain where the folder it opens in holds Owlery's workflow, read at each launch.
     commandFor: paneCommands(process.env, hookSettingsFile, hooks.socketPath, carriedIn(carried), runner),
-    // A setup pane's environment names the runner too, so a repository's setup can wait its turn.
-    setupCommandFor: (text, id) => setupPaneCommand(process.env, text, id, runner),
+    // A setup pane's environment names the runner too, so a repository's setup can wait its turn, and the work item's ports.
+    setupCommandFor: (text, id, ports) => setupPaneCommand(process.env, text, id, runner, ports),
     // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
     // role bundle the build put beside this script, and its rules file is written into the run folder.
     roleAdapter: claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles") }),

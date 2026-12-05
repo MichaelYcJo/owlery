@@ -129,6 +129,29 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).repositories()).toEqual([]);
   });
 
+  it("keeps the ports a creation hands a work item and the ports the daemon sets on it, writes them, reads a work item written before ports were kept with none, and refuses a file whose ports do not read (H2, S7)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const block = { first: 41000, count: 10 };
+    const { item } = store.addWorkItem(PLACE, null, null, block);
+    expect(item.ports).toEqual(block);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item).toEqual({ id: 1, ...OWN, createdAt: 1, ...UNSET, ports: block });
+    const other = store.addWorkItem({ ...PLACE, title: "Another" });
+    expect(other.item.ports).toBeNull();
+    expect(store.setWorkItem(other.item.id, { ports: { first: 41010, count: 10 } })).toBe(true);
+    expect(store.setWorkItem(other.item.id, { ports: store.workItem(other.item.id)?.item.ports ?? null })).toBe(false);
+    expect(new RepositoryStore(dir).workItem(other.item.id)?.item.ports).toEqual({ first: 41010, count: 10 });
+    // A change of another field keeps the block.
+    store.setWorkItem(other.item.id, { pinned: true });
+    expect(new RepositoryStore(dir).workItem(other.item.id)?.item.ports).toEqual({ first: 41010, count: 10 });
+    const { ports: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [before] }] }));
+    expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, ports: null });
+    // Ports that are no whole ports are no store's.
+    writeFileSync(join(dir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [{ ...before, ports: { first: "41000", count: 10 } }] }] }));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
+  });
+
   it("keeps the route a creation carried with the store's clock, writes it, reads a work item written before routes were offered with none, and refuses a file whose route does not read (scenario 6)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 7);

@@ -177,7 +177,12 @@ in your scratch folder with `git clone --no-local`. A probe commits nothing
 and runs none of the repository's checks. The answer goes into `## Grounding`,
 labelled `executed`, with the command that gave it. A row whose answer is a
 behaviour, a time or an output is written only where no probe can run in
-your session, and its reason says why.
+your session, and its reason says why. A commit, a pull request or a
+workflow's run that the frame names, in *Overlap with the release* and in a
+row of `frame/questions.md` among other places, is read as
+`skills/implement/SKILL.md` *A record names a commit only after `git` read
+it, and a pull request or a workflow's run only as the prompt gives it*
+states.
 
 **Replacing a structure is weighed with keeping it.** Where the work keeps or
 changes a structure in the tree, *Alternatives considered* carries the

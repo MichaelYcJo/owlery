@@ -13,7 +13,7 @@ import { accountFor } from "../shared/protocol-accounts";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
 import { type AgentEvent, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
-import type { WorktreeSetup } from "../shared/protocol-work-item";
+import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter } from "./agent-state";
@@ -76,13 +76,15 @@ export interface PaneStart {
   route?: (RouteChoice & { answered: string; in?: "pane" }) | null;
   /** The issue the work item was made from and the path of its record, `issue.md`, relative to the worktree the pane opens in (`paneIssue`). Present only where the daemon's last read of the record named an issue, so the start of a work item with no issue holds no such field. */
   issueRecord?: { number: number; path: string };
+  /** The ports the work item holds (`worktree-ports.ts`), or null where it holds none. Absent where the start names no work item's ports, which reads as null. */
+  ports?: WorkItemPorts | null;
 }
 
 /** The options of the daemon the panes read, each as `daemon.ts#DaemonOptions` states it. */
 export interface PanesOptions {
   paneKinds: readonly PaneKindInfo[];
   commandFor: (kind: PaneKind, id: number, start: PaneStart) => PaneCommand;
-  setupCommandFor?: (command: string, id: number) => PaneCommand;
+  setupCommandFor?: (command: string, id: number, ports: WorkItemPorts | null) => PaneCommand;
   now?: () => number;
   silentStartMs?: number;
   sessionLogWaitMs?: number;
@@ -513,9 +515,9 @@ export class PanesSubject {
     return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
   }
 
-  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike, under the folders of the pane's account as the launch reads them (`AccountsSubject.foldersOf`): the account's folder, and the config folder where it is known. */
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike, under the folders of the pane's account as the launch reads them (`AccountsSubject.foldersOf`): the account's folder, and the config folder where it is known; and the ports the work item holds. */
   private paneStart(workItemId: number, folder: string, continueLatest: boolean, folders: { accountDir: string | null; configDir: string | null }): PaneStart {
-    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId) };
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId), ports: this.store.workItem(workItemId)?.item.ports ?? null };
   }
 
   /**
@@ -563,7 +565,7 @@ export class PanesSubject {
     return session.info;
   }
 
-  /** Starts a pane's process with its command in its folder at its size, in the daemon's environment without the variables of a pane it was started from (`hooks.ts#PANE_VARIABLES`) and with the command's own over it, or, where it does not `inherit`, in the command's own alone. */
+  /** Starts a pane's process with its command in its folder at its size, in the daemon's environment without the variables and the ports of a pane it was started from (`hooks.ts#withoutPaneVariables`) and with the command's own over it, or, where it does not `inherit`, in the command's own alone. */
   private spawnPane({ command, args, env }: PaneCommand, cwd: string, size: { cols: number; rows: number }, inherit = true): TerminalSession {
     // A sign-in pane runs in the cleared environment its command names, as `auth status` and `auth logout` do; the terminal adds its own names.
     return TerminalSession.spawn({ command, args, cwd, cols: size.cols, rows: size.rows, env: inherit ? { ...withoutPaneVariables(process.env), ...env } : env });
@@ -634,7 +636,8 @@ export class PanesSubject {
   /**
    * Starts the pane of a setup that runs a command, in the work item's
    * worktree, of the kind `shell` and at the size the request gives, with the
-   * command `setupCommandFor` gives, and records the setup with its pane.
+   * command `setupCommandFor` gives for the ports the work item holds, and
+   * records the setup with its pane.
    * The client that asked receives the pane's output. Where the pane cannot
    * start, the setup has failed and says why. A setup that has ended already,
    * by its copy or because its command was not the one shown, and none at
@@ -644,9 +647,10 @@ export class PanesSubject {
     let recorded = setup;
     const { command } = setup ?? { command: null };
     if (setup?.state === "running" && command !== null) {
-      const commandFor = this.options.setupCommandFor ?? ((text: string, id: number) => setupPaneCommand(process.env, text, id));
+      const commandFor = this.options.setupCommandFor ?? ((text: string, id: number, ports: WorkItemPorts | null) => setupPaneCommand(process.env, text, id, null, ports));
+      const ports = this.store.workItem(workItemId)?.item.ports ?? null;
       try {
-        const info = this.startSession(socket, { kind: "shell", cols: size.cols, rows: size.rows }, cwd, workItemId, false, null, (id) => commandFor(command, id));
+        const info = this.startSession(socket, { kind: "shell", cols: size.cols, rows: size.rows }, cwd, workItemId, false, null, (id) => commandFor(command, id, ports));
         recorded = { ...setup, paneId: info.id };
       } catch (error) {
         recorded = endedSetup(setup, { exitCode: null, failure: `The setup pane could not start: ${error instanceof Error ? error.message : String(error)}` }, (this.options.now ?? Date.now)());
