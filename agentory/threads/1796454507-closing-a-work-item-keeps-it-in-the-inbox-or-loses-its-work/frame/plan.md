@@ -73,4 +73,4 @@ Read on 2026-12-05 after `git fetch --all --prune`: #59's frame stood on its bra
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | What did the orchestrator's reading of the frame against the issue propose? 2 proposals; 2 agree, 0 agree with a change, 0 reject | The frame at `4492b20c`, read against #60's *Done when* and #59's frame at `7bfb8c5d`: H6 stood on an assumption where #59's H3 is the handover written for this work, and phase 1 waited on #59's merge where only the ports' two calls need it; the framer folded both at `fb3cbccc` | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
