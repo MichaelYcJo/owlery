@@ -388,9 +388,9 @@ const MERGE_STATUSES: readonly MergeState["status"][] = ["DIRTY", "UNKNOWN", "BL
 /** One of the values given, or `UNKNOWN` for any other. */
 const oneOf = <T extends string>(values: readonly T[], value: unknown): T | "UNKNOWN" => (values.includes(value as T) ? (value as T) : "UNKNOWN");
 
-/** What GitHub says of a pull request's merge, from `gh pr view`'s `mergeable` and `mergeStateStatus`: undefined where `gh` sent neither field, and each value that is none GitHub's types name, or a field `gh` did not send beside the other, read as `UNKNOWN`. */
+/** What GitHub says of a pull request's merge, from `gh pr view`'s `mergeable` and `mergeStateStatus`: undefined where `gh` did not send either field, and each value that is none GitHub's types name read as `UNKNOWN`. */
 export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: unknown }): MergeState | undefined {
-  if (value.mergeable === undefined && value.mergeStateStatus === undefined) return undefined;
+  if (value.mergeable === undefined || value.mergeStateStatus === undefined) return undefined;
   return { mergeable: oneOf(MERGEABLE, value.mergeable), status: oneOf(MERGE_STATUSES, value.mergeStateStatus) };
 }
 
