@@ -13,8 +13,8 @@
 // port, and notes the kind of each message the page sends the daemon. It then
 // copies the daemon's state files out of the run folder, stops the app and its
 // daemon, and starts the app again on a run folder that holds them, as a quit
-// and a start of the app leave it. Last, it commits a line above lines it
-// commented on.
+// and a start of the app leave it. It then commits a line above lines it
+// commented on, and last a file of four hundred lines.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -386,5 +386,26 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await press(`${composer} .line-comment-save`);
     await app.until(`document.querySelectorAll(${JSON.stringify(cards)}).length === 1 && !document.querySelector("${composer}")`, "the card of the comment on the third line");
     await counted("2 comments");
+  });
+
+  it("keeps the gutter's one stop of Tab on the control that last held the keyboard after the editor drew its line again, as it does for a line scrolled away and back (acceptance row 1)", async () => {
+    // A file of four hundred lines, whose first lines the editor stops drawing once the tab is scrolled to its end.
+    await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
+    writeFileSync(join(shown.worktree, "long.txt"), Array.from({ length: 400 }, (_, at) => `line ${String(at + 1)}`).join("\n") + "\n");
+    git(shown.worktree, "add", "long.txt");
+    git(shown.worktree, "commit", "--quiet", "-m", "docs: add a long file");
+    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again");
+    await scrollTo("long.txt");
+    const long = (line: number): string => `${file("long.txt")} .line-comment-add[data-new="${String(line)}"]`;
+    const stops = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(`${file("long.txt")} .line-comment-add[data-at]`)})].filter((control) => control.tabIndex === 0).map((control) => control.dataset.new)`);
+    await app.evaluate(`document.querySelector(${JSON.stringify(long(1))}).focus()`);
+    for (let move = 0; move < 3; move += 1) await pressKey({ code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 }, 0);
+    expect(await stops()).toEqual(["4"]);
+    // The tab scrolled to the file's end and back: the editor drops the first lines' controls and draws them again.
+    await app.evaluate(`document.querySelector("#changes").scrollTop = document.querySelector("#changes").scrollHeight`);
+    await app.until(`!document.querySelector(${JSON.stringify(long(4))})`, "the fourth line's control no longer drawn");
+    await app.evaluate(`document.querySelector(${JSON.stringify(file("long.txt"))}).scrollIntoView({ block: "start" })`);
+    await app.until(`document.querySelector(${JSON.stringify(long(4))})`, "the fourth line's control drawn again");
+    expect(await stops()).toEqual(["4"]);
   });
 });
