@@ -3,7 +3,9 @@
 // (`src/renderer/merge-pull-request.ts`): on a work item whose chain was
 // cleared and whose pull request is open, "Merge" stands pressable, its press
 // merges through a stand-in for `gh` the case gives, the inbox's line says
-// "Merged" and the section offers "Archive", whose press opens the archive dialog. The
+// "Merged" and the section offers "Archive", whose press opens the archive dialog, and
+// GitHub's refusal of a press stands under the button of its own work item
+// though the view drew another work item while `gh` answered. The
 // app starts in the background, its login shell a stand-in that names the
 // stand-in for `gh` first on its `PATH`, so nothing reaches GitHub and no
 // shell of the person's or agent starts.
@@ -26,19 +28,20 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
   let at: string;
   const LINE = '#repositories button[data-work-item="1"]';
   const INBOX_LINE = '#inbox-lines button[data-work-item="1"]';
+  const OTHER_LINE = '#repositories button[data-work-item="2"]';
   const merges = (): string[][] => gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
 
-  /** Waits until the daemon called `gh pr merge`, 15 seconds at most. */
-  async function calledToMerge(): Promise<void> {
+  /** Waits until the daemon called `gh pr merge` more times than `before`, 15 seconds at most. */
+  async function calledToMerge(before: number): Promise<void> {
     const deadline = Date.now() + 15_000;
-    while (merges().length === 0) {
+    while (merges().length <= before) {
       if (Date.now() >= deadline) throw new Error(`gh pr merge was never called: ${JSON.stringify(gh.calls())}`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
 
   beforeAll(async () => {
-    built = await stageWorld("cleared");
+    built = await stageWorld("cleared", ["Cleared work", "Other work"]);
     const [a] = built.workItems;
     at = head(a!.worktree);
     gh = ghStandIn(cleanups, built.base);
@@ -52,8 +55,11 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
           writeStore(runDir, built.made.repo, built.workItems);
           const file = join(runDir, "repositories.json");
           const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-          const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
-          store.repositories[0]!.workItems[0] = { ...store.repositories[0]!.workItems[0], pullRequest };
+          // Each work item stores an open pull request at its head, so each view offers "Merge".
+          for (const [index, { worktree }] of built.workItems.entries()) {
+            const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: head(worktree), pushed: head(worktree), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+            store.repositories[0]!.workItems[index] = { ...store.repositories[0]!.workItems[index], pullRequest };
+          }
           writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
         },
       },
@@ -67,6 +73,30 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
 
+  it("keeps GitHub's refusal of a press under the button of its own work item, though the view drew another work item while gh answered (scenario 5)", async () => {
+    const said = "GitHub did not merge pull request #1: gh pr merge exited with code 1: GraphQL: Pull Request is not mergeable (mergePullRequest).";
+    await app.until(`document.querySelector('${LINE}')`, "the work item's line");
+    await app.click(LINE);
+    await app.until(`document.getElementById("pull-request-act").textContent === "Merge" && !document.getElementById("pull-request-act").disabled`, '"Merge", pressable');
+    gh.answer("merge", { held: true });
+    const before = merges().length;
+    await app.click("#pull-request-act");
+    await calledToMerge(before);
+    // The other work item's view is in front, with its own "Merge", when GitHub refuses.
+    await app.click(OTHER_LINE);
+    await app.until(`document.getElementById("view-title").textContent === "Other work" && document.getElementById("pull-request-act").textContent === "Merge"`, "the other work item's view with its Merge");
+    gh.answer("merge", { err: "GraphQL: Pull Request is not mergeable (mergePullRequest)", exit: 1 });
+    const pid = gh.heldBy(gh.calls().map(([group, call]) => `${group ?? ""} ${call ?? ""}`).lastIndexOf("pr merge") + 1);
+    gh.release("merge");
+    // The refusal reaches the window once the call of gh has ended.
+    while (pid !== null && (() => { try { process.kill(pid, 0); return true; } catch { return false; } })()) await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await app.evaluate<string>(`document.getElementById("pull-request-refused").textContent`)).toBe("");
+    await app.click(LINE);
+    await app.until(`document.getElementById("view-title").textContent === "Cleared work" && document.getElementById("pull-request-refused").textContent === ${JSON.stringify(said)}`, "GitHub's refusal under the first work item's button");
+    expect(await app.evaluate<[string, boolean]>(`[document.getElementById("pull-request-act").textContent, document.getElementById("pull-request-act").disabled]`)).toEqual(["Merge", false]);
+  });
+
   it("shows Merge on a cleared work item whose pull request is open, merges at its press through the person's gh, says Merged on the inbox's line and offers Archive, whose press opens the archive dialog (scenarios 1, 2 and 7)", async () => {
     await app.until(`document.querySelector('${LINE}')`, "the work item's line");
     await app.click(LINE);
@@ -75,15 +105,16 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
     // The press's read of the pull request waits, so no list the daemon sends draws the button before the press's own draw.
     gh.answer("view", { held: true });
     gh.answer("merge", { held: true });
+    const before = merges().length;
     await app.click("#pull-request-act");
     await app.until(`document.getElementById("pull-request-act").textContent === "Merging…" && document.getElementById("pull-request-act").disabled`, '"Merging…" at the press, while gh reads the pull request');
     gh.release("view");
     // GitHub merged it once the merge is called, and the read after the merge says so.
-    await calledToMerge();
+    await calledToMerge(before);
     gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "MERGED", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: "2026-12-06T10:00:00Z", statusCheckRollup: [] }) });
     gh.release("merge");
     await app.until(`document.getElementById("pull-request-act").textContent === "Archive" && document.getElementById("pull-request-act").dataset.pullRequestAct === "archive"`, '"Archive" in the place of "Merge"');
-    expect(merges()).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
+    expect(merges().slice(before)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
     await app.until(`document.getElementById("pull-request-state").textContent === "Merged" && document.querySelector('${LINE} .state-icon').getAttribute("aria-label") === "Finished"`, 'the section saying "Merged", and the sidebar\'s item "Finished"');
     // The inbox's line says so in its second row.
     await app.click("#nav-inbox");

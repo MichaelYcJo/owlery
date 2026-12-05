@@ -16,18 +16,19 @@ const refusedLine = byId("pull-request-refused");
 
 // The work item the button was last drawn for, and what its press does.
 let shownFor: { workItemId: number; act: MergeAct } | undefined;
-// The press the daemon has not answered yet.
-let pressed: { requestId: number; workItemId: number } | undefined;
-// The daemon's refusal of the last press, with the work item's pull request as it stood then: it stands until the next press, or until the daemon stores another pull request for the work item.
-let refusal: { workItemId: number; pullRequest: string; said: string } | undefined;
+// The presses the daemon has not answered yet: the work item of each, by the press's request.
+const pressed = new Map<number, number>();
+// The daemon's refusal of each work item's last press, with the work item's pull request as it stood then: it stands until that work item's next press, or until the daemon stores another pull request for the work item.
+const refusals = new Map<number, { pullRequest: string; said: string }>();
 
 /** The pull request of a work item, as text that changes where any of its facts the daemon stores changes. */
 const pullRequestKey = (workItem: WorkItem): string => JSON.stringify({ ...workItem.pullRequest, readAt: 0 });
 
 /** Draws the button for the work item the view shows (./view/merge-pull-request, `mergeShown`), or hides it where the merge offers nothing. The button is the same element at each draw, so the keyboard stays on it. */
 export function showMerge(workItem: WorkItem): void {
-  if (refusal !== undefined && (refusal.workItemId !== workItem.id || refusal.pullRequest !== pullRequestKey(workItem))) refusal = undefined;
-  const shown = mergeShown(workItem, { pressing: pressed?.workItemId === workItem.id, refusal: refusal?.said ?? null });
+  const refusal = refusals.get(workItem.id);
+  if (refusal !== undefined && refusal.pullRequest !== pullRequestKey(workItem)) refusals.delete(workItem.id);
+  const shown = mergeShown(workItem, { pressing: [...pressed.values()].includes(workItem.id), refusal: refusals.get(workItem.id)?.said ?? null });
   place.hidden = shown === null;
   shownFor = shown === null ? undefined : { workItemId: workItem.id, act: shown.act };
   if (shown === null) return;
@@ -47,19 +48,18 @@ function drawAgain(): void {
 
 /** Takes the daemon's `pullRequestMerged`, and answers whether it answered this button's press. The `inbox` that follows carries the merged pull request, which turns the button into "Archive". */
 export function takeMerged(requestId: number): boolean {
-  if (pressed?.requestId !== requestId) return false;
-  pressed = undefined;
+  if (!pressed.delete(requestId)) return false;
   drawAgain();
   return true;
 }
 
-/** Takes the daemon's refusal of a request, and answers whether it refused this button's press, which then stands under the button. */
+/** Takes the daemon's refusal of a request, and answers whether it refused a press of this button, which then stands under the button of that press's work item, whichever work item the view draws meanwhile. */
 export function takeMergeRefusal(requestId: number, said: string): boolean {
-  if (pressed?.requestId !== requestId) return false;
-  const { workItemId } = pressed;
-  pressed = undefined;
+  const workItemId = pressed.get(requestId);
+  if (workItemId === undefined) return false;
+  pressed.delete(requestId);
   const workItem = held.workItems.find((known) => known.id === workItemId);
-  refusal = { workItemId, pullRequest: workItem === undefined ? "" : pullRequestKey(workItem), said };
+  refusals.set(workItemId, { pullRequest: workItem === undefined ? "" : pullRequestKey(workItem), said });
   drawAgain();
   return true;
 }
@@ -74,8 +74,8 @@ export function initMerge(): void {
       return;
     }
     const requestId = request();
-    pressed = { requestId, workItemId };
-    refusal = undefined;
+    pressed.set(requestId, workItemId);
+    refusals.delete(workItemId);
     send({ type: "mergePullRequest", requestId, workItemId });
     drawAgain();
   });
