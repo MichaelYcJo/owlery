@@ -9,14 +9,17 @@
 // cleared it, the second line of `story.txt` changed, and a file of two Korean
 // lines. The case presses the page as a person does: the control in a line's
 // gutter, with the Shift key for a span, and the comment key over selected
-// lines. It then copies the daemon's state files out of the run folder, stops
-// the app and its daemon, and starts the app again on a run folder that holds
-// them, as a quit and a start of the app leave it.
+// lines. It reads the page's accessibility tree through the window's debugging
+// port, and notes the kind of each message the page sends the daemon. It then
+// copies the daemon's state files out of the run folder, stops the app and its
+// daemon, and starts the app again on a run folder that holds them, as a quit
+// and a start of the app leave it. Last, it commits a line above lines it
+// commented on.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { looseSays } from "../src/daemon/daemon-line-comments";
-import { sentSays } from "../src/renderer/view/line-comments";
+import { sentSays, spanSays } from "../src/renderer/view/line-comments";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -103,6 +106,14 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     }
   };
 
+  /** The kinds of the messages the window has sent the daemon since `tapSent`, in their order. */
+  const sentKinds = (): Promise<string[]> => app.evaluate(`window.__sentKinds`);
+  /** Notes the kind of each message the window sends the daemon from now on. */
+  const tapSent = (): Promise<unknown> =>
+    app.evaluate(`(() => { window.__sentKinds = []; const real = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { window.__sentKinds.push(JSON.parse(data).type); return real.call(this, data); }; })()`);
+  /** Presses a button twice in one turn of the page, as a double click or a held key does before the daemon answers the first press. */
+  const pressTwice = (selector: string): Promise<boolean> => app.evaluate(`(() => { const button = document.querySelector(${JSON.stringify(selector)}); button.click(); button.click(); return true; })()`);
+
   /** Waits for the bar's count to say `words`. */
   const counted = (words: string): Promise<void> => app.until(`document.querySelector("#changes .line-comments-count")?.textContent === ${JSON.stringify(words)}`, `the count "${words}"`);
 
@@ -161,6 +172,13 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await openChanges("story.txt");
     await counted("0 comments");
     expect(await app.evaluate(`document.querySelector("#changes .line-comments-send").disabled`)).toBe(true);
+    await tapSent();
+
+    // A screen reader reaches each line's control by its words: no control stands under an element hidden from it, the numbers' gutters are, and the page's accessibility tree holds the control as a button.
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .line-comment-add[data-new]")].filter((control) => control.closest('[aria-hidden="true"]') !== null).length`)).toBe(0);
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .cm-gutter.diff-old, #changes .cm-gutter.diff-new")].map((numbers) => numbers.getAttribute("aria-hidden")).filter((hidden, at, all) => all.indexOf(hidden) === at)`)).toEqual(["true"]);
+    const tree = await app.cdp<{ nodes: { ignored: boolean; role?: { value: string }; name?: { value: string } }[] }>("Accessibility.getFullAXTree");
+    expect(tree.nodes.filter((node) => !node.ignored && node.role?.value === "button" && node.name?.value === "Comment on new line 2").length).toBeGreaterThan(0);
 
     // A press of a line's control opens the composer under it, and an empty comment cannot be saved.
     await press(`${file("story.txt")} .line-comment-add[data-new="2"]`);
@@ -168,9 +186,11 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer .line-comment-save").disabled`)).toBe(true);
     expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer .line-comment-span").textContent`)).toBe("A comment on 1 line");
     await type(WORDS.line);
-    await press("#changes .line-comment-composer .line-comment-save");
+    // Two presses of Save before the daemon answers make one add.
+    await pressTwice("#changes .line-comment-composer .line-comment-save");
     await app.until(`!document.querySelector("#changes .line-comment-composer") && document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment[data-comment="1"] .line-comment-text`)})?.textContent === ${JSON.stringify(WORDS.line)}`, "the card of the comment on the line");
     await counted("1 comment");
+    expect((await sentKinds()).filter((kind) => kind === "addLineComment")).toHaveLength(1);
     expect(await app.evaluate(`document.querySelector('#changes .line-comment[data-comment="1"] .line-comment-where').textContent`)).toBe("line 2");
 
     // A press of the removed line's control, then the Shift key and a press of the third line's, makes one span of the three drawn lines.
@@ -219,8 +239,10 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.until(`document.activeElement === document.querySelector('#changes .line-comment[data-comment="1"] textarea')`, "the edit in the card");
     await app.evaluate(`document.querySelector('#changes .line-comment[data-comment="1"] textarea').select()`);
     await type("Say the second line in capitals.");
-    await press('#changes .line-comment[data-comment="1"] .line-comment-save');
+    // Two presses of Save before the daemon answers make one edit.
+    await pressTwice('#changes .line-comment[data-comment="1"] .line-comment-save');
     await app.until(`document.querySelector('#changes .line-comment[data-comment="1"] .line-comment-text')?.textContent === "Say the second line in capitals."`, "the card with the edited words");
+    expect((await sentKinds()).filter((kind) => kind === "editLineComment")).toHaveLength(1);
 
     // An edit another window of the daemon makes shows in this one's card.
     await editElsewhere(2, WORDS.elsewhere);
@@ -239,8 +261,11 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     expect(await app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)}) && document.activeElement.value`)).toBe(WORDS.korean);
     await pressKey({ code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 }, 0);
     await app.until(`!document.querySelector(${JSON.stringify(listEdit)})`, "the list's row with its edit closed");
-    await press('#changes .line-comments-list .line-comment-row[data-comment="4"] .line-comment-remove');
+    // Two presses of Remove before the daemon answers make one removal, and its button is held while it waits.
+    expect(await app.evaluate(`(() => { const remove = document.querySelector('#changes .line-comments-list .line-comment-row[data-comment="4"] .line-comment-remove'); remove.click(); remove.click(); return document.querySelector('#changes .line-comments-list .line-comment-row[data-comment="4"] .line-comment-remove').disabled; })()`)).toBe(true);
     await counted("3 comments");
+    expect((await sentKinds()).filter((kind) => kind === "removeLineComment")).toHaveLength(1);
+    expect(await app.evaluate(`document.querySelector("#changes .line-comments-said.failed")`)).toBeNull();
     expect(await textsIn("#changes .line-comments-list")).toEqual(["Say the second line in capitals.", WORDS.elsewhere, WORDS.korean]);
 
     // A send while the worktree holds a file no commit holds is refused with the daemon's sentence, and the comments stay.
@@ -269,5 +294,36 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.until(`document.querySelector("#changes .line-comments-said:not(.failed)")?.textContent === ${JSON.stringify(sentSays({ batch: 1, to: "pane", started: null }).replaceAll("`", ""))}`, "the sentence of the sent batch");
     await counted("0 comments");
     expect(git(shown.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's line comments, batch 1");
+  });
+
+  it("draws no card, and sets no span of the open composer apart, over lines a commit changed since, keeps the composer's words, and places them again at a press of a line (acceptance row 1)", async () => {
+    await scrollTo("story.txt");
+    const cards = `${file("story.txt")} .line-comment`;
+    // A comment on the second line, which the branch changed, and the composer open on the third with words in it.
+    await press(`${file("story.txt")} .line-comment-add[data-new="2"]`);
+    await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the second line");
+    await type(WORDS.line);
+    await press("#changes .line-comment-composer .line-comment-save");
+    await app.until(`document.querySelectorAll(${JSON.stringify(cards)}).length === 1`, "the card of the comment on the second line");
+    await press(`${file("story.txt")} .line-comment-add[data-new="3"]`);
+    await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the third line");
+    await type(WORDS.span);
+    // A commit puts another added line at the new number 2, and the third line at the new number 4.
+    await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
+    writeFileSync(join(shown.worktree, "story.txt"), "one\nNEW\nTWO\nthree\n");
+    git(shown.worktree, "commit", "--quiet", "--all", "-m", "docs: add a line above the commented ones");
+    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again");
+    // The tab draws a file whose lines changed once it comes into view again.
+    await scrollTo("story.txt");
+    await app.until(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-composer`)})`, "the composer in the file drawn again");
+    expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer .line-comment-span").textContent`)).toBe(spanSays(null));
+    expect(await app.evaluate(`[document.querySelector("#changes .line-comment-composer .line-comment-save").disabled, document.querySelector("#changes .line-comment-composer textarea").value, document.querySelectorAll("#changes .cm-line.comment-span").length, document.querySelectorAll(${JSON.stringify(cards)}).length]`)).toEqual([true, WORDS.span, 0, 0]);
+    await counted("1 comment");
+    // A press of the line the person meant places the composer there with its words, and it saves.
+    await press(`${file("story.txt")} .line-comment-add[data-new="4"]`);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line" && document.querySelector("#changes .line-comment-composer textarea").value === ${JSON.stringify(WORDS.span)}`, "the composer placed again under the third line, with its words");
+    await press("#changes .line-comment-composer .line-comment-save");
+    await app.until(`document.querySelectorAll(${JSON.stringify(cards)}).length === 1 && !document.querySelector("#changes .line-comment-composer")`, "the card of the comment on the third line");
+    await counted("2 comments");
   });
 });

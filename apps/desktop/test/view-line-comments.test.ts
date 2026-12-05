@@ -39,9 +39,15 @@ describe("the line comments apart from the page", () => {
     expect(commentsOn(all, { kind: "staged" }, "index", "feature.txt")).toEqual([]);
   });
 
-  it("puts a card under the last of its comment's lines, a removed line among them", () => {
-    expect(cardLine({ lines: [{ kind: "context", text: "a", old: 1, new: 1 }, { kind: "removed", text: "b", old: 2, new: null }] })).toEqual({ old: 2, new: null });
-    expect(cardLine({ lines: [] })).toBeNull();
+  it("puts a card under the last of its comment's lines, a removed line among them, only where the drawn line with its numbers still reads as it did at the add", () => {
+    const drawn = new Map([["1/1", "a"], ["2/null", "b"], ["null/2", "B"]]);
+    const at = (numbers: { old: number | null; new: number | null }): string | null => drawn.get(`${String(numbers.old)}/${String(numbers.new)}`) ?? null;
+    const lines = [{ kind: "context" as const, text: "a", old: 1, new: 1 }, { kind: "removed" as const, text: "b", old: 2, new: null }];
+    expect(cardLine({ lines }, at)).toEqual({ old: 2, new: null });
+    expect(cardLine({ lines: [] }, at)).toBeNull();
+    // A commit moved another line to the comment's numbers, or took them away: the card stands nowhere in the drawing.
+    expect(cardLine({ lines: [{ kind: "added", text: "C", old: null, new: 2 }] }, at)).toBeNull();
+    expect(cardLine({ lines: [{ kind: "added", text: "D", old: null, new: 4 }] }, at)).toBeNull();
   });
 
   it("comments on the selected lines at C with the Command and the Option keys on a Mac, and with the Control and the Alt keys elsewhere, and at no other key", () => {
@@ -68,7 +74,7 @@ describe("the line comments apart from the page", () => {
     expect(linesSay({ side: "new", first: 2, last: 2 })).toBe("line 2");
     expect(linesSay({ side: "new", first: 2, last: 3 })).toBe("lines 2–3");
     expect(linesSay({ side: "old", first: 5, last: 5 })).toBe("old line 5");
-    expect([spanSays(1), spanSays(2)]).toEqual(["A comment on 1 line", "A comment on 2 lines"]);
+    expect([spanSays(1), spanSays(2), spanSays(null)]).toEqual(["A comment on 1 line", "A comment on 2 lines", "These lines changed while you wrote. Press a line again to place the comment."]);
     expect(sentSays({ batch: 1, to: "chain", started: null })).toBe("Sent as batch 1. The crafter's pass on it has started.");
     expect(sentSays({ batch: 2, to: "chain", started: "The chain waits for the person." })).toBe("Sent as batch 2. The chain did not start: The chain waits for the person.");
     expect(sentSays({ batch: 1, to: "pane", started: null })).toBe("Sent as batch 1. It waits for the pane's chain, which runs it at its next `owed`.");

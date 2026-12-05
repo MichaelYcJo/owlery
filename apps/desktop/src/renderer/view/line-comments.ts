@@ -63,8 +63,9 @@ export function linesSay(comment: Pick<LineComment, "side" | "first" | "last">):
   return comment.first === comment.last ? `${side}line ${String(comment.first)}` : `${side}lines ${String(comment.first)}–${String(comment.last)}`;
 }
 
-/** What the composer says of the span it comments on: how many drawn lines it holds. */
-export function spanSays(lines: number): string {
+/** What the composer says of the span it comments on: how many drawn lines it holds, or, given null, that its lines no longer read in the drawing as they did when it was opened, so a press of a line places it again. */
+export function spanSays(lines: number | null): string {
+  if (lines === null) return "These lines changed while you wrote. Press a line again to place the comment.";
   return lines === 1 ? "A comment on 1 line" : `A comment on ${String(lines)} lines`;
 }
 
@@ -93,10 +94,12 @@ export function commentsOn(comments: readonly LineComment[], source: DiffSource,
   });
 }
 
-/** The drawn line a comment's card stands under: the last of its lines. */
-export function cardLine(comment: Pick<LineComment, "lines">): DrawnNumbers | null {
+/** The drawn line a comment's card stands under: the last of its lines, where the line `drawn` gives with its numbers still reads as it did at the add. A line whose text changed since is no longer the line the comment was left on, and the comment then stands in the list alone. */
+export function cardLine(comment: Pick<LineComment, "lines">, drawn: (numbers: DrawnNumbers) => string | null): DrawnNumbers | null {
   const last = comment.lines[comment.lines.length - 1];
-  return last === undefined ? null : { old: last.old, new: last.new };
+  if (last === undefined) return null;
+  const numbers = { old: last.old, new: last.new };
+  return drawn(numbers) === last.text ? numbers : null;
 }
 
 /** What the bar says once a send was taken: the batch, and where its pass runs or why it did not start. */

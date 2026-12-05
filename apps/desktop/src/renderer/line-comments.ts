@@ -23,14 +23,16 @@ interface DrawnFile {
   to: DiffSide;
 }
 
-/** The composer open under a span: its file, the line first pressed, the span's first and last lines, its element and its field, the add that waits, and the daemon's refusal of the last one. */
+/** The composer open under a span: its file, the line first pressed, the span's first and last lines, whether a drawing of the file no longer holds those lines as they read when it was opened, its element, its field and what sets its save ready, the add that waits, and the daemon's refusal of the last one. */
 interface Composing {
   path: string;
   anchor: DrawnLine;
   from: DrawnLine;
   to: DrawnLine;
+  moved: boolean;
   element: HTMLElement;
   field: HTMLTextAreaElement;
+  ready: () => void;
   asked: number | null;
   refusal: string | null;
 }
@@ -48,7 +50,8 @@ interface Editing {
  * What the tab holds of one work item's comments: the work item, its pending
  * comments as the daemon last answered them, the read that waits and its
  * refusal, whether the list is open, the send that waits, what the bar says
- * of the last send or removal, the composer and the edit.
+ * of the last send or removal, the removals that wait, each request's id
+ * with its comment's, the composer and the edit.
  */
 let shown:
   | {
@@ -59,6 +62,7 @@ let shown:
       listOpen: boolean;
       sending: number | null;
       said: { text: string; failed: boolean } | null;
+      removing: Map<number, number>;
       composing: Composing | null;
       editing: Editing | null;
     }
@@ -87,7 +91,7 @@ controls.className = "line-comments";
 /** Takes the work item whose tab is in front, reading its comments where it is not the one held. */
 function take(workItem: WorkItem): NonNullable<typeof shown> {
   if (shown?.workItemId === workItem.id) return shown;
-  shown = { workItemId: workItem.id, comments: null, read: null, readRefusal: null, listOpen: false, sending: null, said: null, composing: null, editing: null };
+  shown = { workItemId: workItem.id, comments: null, read: null, readRefusal: null, listOpen: false, sending: null, said: null, removing: new Map(), composing: null, editing: null };
   readComments();
   return shown;
 }
@@ -168,16 +172,21 @@ function list(now: NonNullable<typeof shown>): HTMLElement {
   return element;
 }
 
-/** A comment's words with its edit and its removal, or its edit where it is open in the place `where`. */
+/** A comment's words with its edit and its removal, or its edit where it is open in the place `where`. A removal that waits holds its button until the daemon answers, so a second press asks nothing. */
 function body(comment: LineComment, where: "card" | "list"): HTMLElement[] {
   const editing = shown?.editing;
   if (editing?.id === comment.id && editing.element.dataset.where === where) return [editing.element];
   const text = part("line-comment-text", comment.text);
   const edit = button(EDIT, "quiet line-comment-edit", () => openEdit(comment, where));
+  const removing = (): boolean => [...(shown?.removing.values() ?? [])].includes(comment.id);
   const remove = button(REMOVE, "quiet line-comment-remove", () => {
-    if (shown === undefined) return;
-    send({ type: "removeLineComment", requestId: ask("remove"), workItemId: shown.workItemId, commentId: comment.id });
+    if (shown === undefined || removing()) return;
+    const requestId = ask("remove");
+    shown.removing.set(requestId, comment.id);
+    send({ type: "removeLineComment", requestId, workItemId: shown.workItemId, commentId: comment.id });
+    redraw();
   });
+  remove.disabled = removing();
   const acts = document.createElement("div");
   acts.className = "line-comment-acts";
   acts.append(edit, remove);
@@ -194,8 +203,8 @@ function button(words: string, className: string, press: () => void): HTMLButton
   return made;
 }
 
-/** A field of a comment's words with its save and its cancel: the save is pressed by the button, and by Return with the Command key, and the cancel by Escape. An empty field cannot be saved. */
-function wordsField(className: string, value: string, label: string, save: (text: string) => void, cancel: () => void): { element: HTMLElement; field: HTMLTextAreaElement } {
+/** A field of a comment's words with its save and its cancel: the save is pressed by the button, and by Return with the Command key, and the cancel by Escape. An empty field cannot be saved, nor one `blocked` holds; `ready` sets the save again once what `blocked` reads changed. */
+function wordsField(className: string, value: string, label: string, save: (text: string) => void, cancel: () => void, blocked: () => boolean = () => false): { element: HTMLElement; field: HTMLTextAreaElement; ready: () => void } {
   const element = document.createElement("div");
   element.className = className;
   const field = document.createElement("textarea");
@@ -205,11 +214,11 @@ function wordsField(className: string, value: string, label: string, save: (text
   field.rows = 3;
   const saver = button(SAVE, "primary line-comment-save", () => save(field.value));
   const canceller = button(CANCEL, "quiet line-comment-cancel", cancel);
-  const empty = (): void => {
-    saver.disabled = field.value.trim() === "";
+  const ready = (): void => {
+    saver.disabled = field.value.trim() === "" || blocked();
   };
-  empty();
-  field.addEventListener("input", empty);
+  ready();
+  field.addEventListener("input", ready);
   field.addEventListener("focus", () => {
     typing = field;
   });
@@ -227,7 +236,7 @@ function wordsField(className: string, value: string, label: string, save: (text
   acts.className = "line-comment-acts";
   acts.append(saver, canceller);
   element.append(field, acts);
-  return { element, field };
+  return { element, field, ready };
 }
 
 /** Opens the edit of a comment in its card or its row of the list, in place of an edit open on another. */
@@ -235,7 +244,8 @@ function openEdit(comment: LineComment, where: "card" | "list"): void {
   if (shown === undefined) return;
   const now = shown;
   const made = wordsField("line-comment-editing", comment.text, "The comment's words", (text) => {
-    if (now.editing === null) return;
+    // One edit at a time: a second press while the first waits asks nothing.
+    if (now.editing === null || now.editing.asked !== null) return;
     now.editing.asked = ask("edit");
     send({ type: "editLineComment", requestId: now.editing.asked, workItemId: now.workItemId, commentId: comment.id, text });
   }, () => {
@@ -284,15 +294,16 @@ function compose(path: string, anchor: DrawnLine, from: DrawnLine, to: DrawnLine
   const made = wordsField("line-comment-composer", kept, "Your comment", (text) => {
     const composing = now.composing;
     const file = composing === null ? undefined : files.get(composing.path);
-    if (composing === null || file === undefined) return;
+    // One add at a time: a second press of Save, or of Return with the Command key, while the first waits asks nothing.
+    if (composing === null || composing.asked !== null || file === undefined) return;
     composing.asked = ask("add");
     send({ type: "addLineComment", requestId: composing.asked, workItemId: now.workItemId, source: file.source, path: composing.path, start: spanEnd(composing.from), end: spanEnd(composing.to), text });
   }, () => {
     now.composing = null;
     redraw();
-  });
+  }, () => now.composing?.moved === true);
   made.element.prepend(part("line-comment-span", spanSays(to.at - from.at + 1)));
-  now.composing = { path, anchor, from, to, element: made.element, field: made.field, asked: null, refusal: null };
+  now.composing = { path, anchor, from, to, moved: false, element: made.element, field: made.field, ready: made.ready, asked: null, refusal: null };
   redraw();
   takeKeyboard(made);
 }
@@ -309,7 +320,7 @@ function placeOn(path: string, file: DrawnFile): void {
   if (now === undefined) return;
   const under: { line: { old: number | null; new: number | null }; element: HTMLElement }[] = [];
   for (const comment of commentsOn(now.comments ?? [], file.source, file.to, path)) {
-    const line = cardLine(comment);
+    const line = cardLine(comment, (numbers) => file.drawing.lineAt(numbers)?.text ?? null);
     if (line === null) continue;
     const card = document.createElement("div");
     card.className = "line-comment";
@@ -319,11 +330,22 @@ function placeOn(path: string, file: DrawnFile): void {
   }
   const composing = now.composing?.path === path ? now.composing : null;
   if (composing !== null) {
+    // The composer's lines are found again in this drawing by their numbers and their text. Lines a commit changed since it was opened are not the lines the person chose, so the composer keeps the words, sets no span apart, says why and saves nothing until a line is pressed again.
+    const again = (line: DrawnLine): DrawnLine | null => {
+      const drawn = file.drawing.lineAt(line);
+      return drawn?.text === line.text ? drawn : null;
+    };
+    const [anchor, from, to] = [again(composing.anchor), again(composing.from), again(composing.to)];
+    if (anchor !== null && from !== null && to !== null) Object.assign(composing, { anchor, from, to, moved: false });
+    else composing.moved = true;
+    composing.ready();
+    const head = composing.element.querySelector(".line-comment-span");
+    if (head !== null) head.textContent = spanSays(composing.moved ? null : composing.to.at - composing.from.at + 1);
     composing.element.querySelector(".line-comment-refused")?.remove();
     if (composing.refusal !== null) composing.element.append(withCode("line-comment-refused", composing.refusal, "p"));
     under.push({ line: composing.to, element: composing.element });
   }
-  file.drawing.place(under, composing === null ? null : { from: composing.from.at, to: composing.to.at });
+  file.drawing.place(under, composing === null || composing.moved ? null : { from: composing.from.at, to: composing.to.at });
 }
 
 /** Draws the controls and every drawn file's places again. */
@@ -366,6 +388,7 @@ export function takeLineComments(message: Extract<ServerMessage, { type: "lineCo
   if (kind === "read") shown.readRefusal = null;
   if (kind === "add" && shown.composing?.asked === message.requestId) shown.composing = null;
   if (kind === "edit" && shown.editing?.asked === message.requestId) shown.editing = null;
+  shown.removing.delete(message.requestId);
   if (kind === "remove" || kind === "add") shown.said = null;
   redraw();
   return true;
@@ -406,6 +429,7 @@ export function takeLineCommentsRefusal(requestId: number, said: string): boolea
     now.sending = null;
     now.said = { text: said, failed: true };
   } else if (kind === "remove") now.said = { text: said, failed: true };
+  now.removing.delete(requestId);
   redraw();
   return true;
 }

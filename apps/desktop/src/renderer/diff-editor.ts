@@ -23,11 +23,12 @@ export interface Drawing {
   destroy(): void;
 }
 
-/** A drawn line of a file's diff: its place among the drawing's rows, from 0, and its number on each side, null on the side it does not stand on. */
+/** A drawn line of a file's diff: its place among the drawing's rows, from 0, its number on each side, null on the side it does not stand on, and its text. */
 export interface DrawnLine {
   at: number;
   old: number | null;
   new: number | null;
+  text: string;
 }
 
 /** What the controls of a drawing's lines are given: the words of a line's control, and the act of its press, `extend` where the Shift key was held. */
@@ -38,9 +39,9 @@ export interface LineHook {
 
 /** A drawing of a file's hunks with the places of the controls of its lines. */
 export interface HunksDrawing extends Drawing {
-  /** The drawn line a node of the page stands in, or null for a hunk's head and for a node outside the drawing's lines. */
-  lineAt(node: Node): DrawnLine | null;
-  /** Puts each element under the drawn line whose numbers it names and sets apart the lines whose places run from `span.from` to `span.to`, in place of what the last call put there. */
+  /** The drawn line a node of the page stands in, or the drawn line with the numbers `where` names, or null for a hunk's head, for a node outside the drawing's lines and for numbers no drawn line has. */
+  lineAt(where: Node | { old: number | null; new: number | null }): DrawnLine | null;
+  /** Puts each element under the drawn line whose numbers it names, and an element whose numbers no drawn line has under the drawing's last line, and sets apart the lines whose places run from `span.from` to `span.to`, in place of what the last call put there. */
   place(under: readonly { line: { old: number | null; new: number | null }; element: HTMLElement }[], span: { from: number; to: number } | null): void;
 }
 
@@ -179,28 +180,40 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], hook:
     });
   const drawnAt = (at: number): DrawnLine | null => {
     const row = rows[at];
-    return row === undefined || row.kind === "hunk" ? null : { at, old: row.old, new: row.new };
+    return row === undefined || row.kind === "hunk" ? null : { at, old: row.old, new: row.new, text: row.text };
   };
   const comments = hook === null ? [] : [gutter({ class: "diff-comment", lineMarker: (view, block) => {
     const line = drawnAt(view.state.doc.lineAt(block.from).number - 1);
     return line === null ? null : new CommentMarker(line, hook);
-  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null }, null) })];
+  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null) })];
   const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), ...comments, EditorView.decorations.of(rowMarks(rows, state)), placed] }) });
+  if (hook !== null) {
+    // The editor hides its gutters from a screen reader, and the line controls stand in one, so a drawing with controls shows the gutters and hides the numbers' two alone, which a control's words already say. The editor sets its gutters' `aria-hidden` once, as it builds them (`@codemirror/view` 6.44.2), and builds them once for a drawing whose gutters do not change.
+    view.dom.querySelector(".cm-gutters")?.removeAttribute("aria-hidden");
+    for (const numbers of view.dom.querySelectorAll(".cm-gutter.diff-old, .cm-gutter.diff-new")) numbers.setAttribute("aria-hidden", "true");
+  }
   return {
     ...drawingOf(view),
-    lineAt(node) {
-      if (!view.contentDOM.contains(node)) return null;
-      return drawnAt(view.state.doc.lineAt(view.posAtDOM(node)).number - 1);
+    lineAt(where) {
+      if (!(where instanceof Node)) return drawnAt(rows.findIndex((row) => row.kind !== "hunk" && row.old === where.old && row.new === where.new));
+      if (!view.contentDOM.contains(where)) return null;
+      return drawnAt(view.state.doc.lineAt(view.posAtDOM(where)).number - 1);
     },
     place(under, span) {
       const marks: Range<Decoration>[] = [];
+      const unplaced = new Set(under);
       rows.forEach((row, at) => {
         const line = view.state.doc.line(at + 1);
         if (span !== null && at >= span.from && at <= span.to && row.kind !== "hunk") marks.push(Decoration.line({ class: "comment-span" }).range(line.from));
-        for (const { line: numbers, element } of under) {
-          if (row.kind !== "hunk" && row.old === numbers.old && row.new === numbers.new) marks.push(Decoration.widget({ widget: new ElementWidget(element), block: true, side: 1 }).range(line.to));
+        for (const each of under) {
+          if (row.kind !== "hunk" && row.old === each.line.old && row.new === each.line.new) {
+            unplaced.delete(each);
+            marks.push(Decoration.widget({ widget: new ElementWidget(each.element), block: true, side: 1 }).range(line.to));
+          }
         }
       });
+      // An element is never lost from the page: one whose line the drawing no longer holds stands under its last line.
+      for (const { element } of unplaced) marks.push(Decoration.widget({ widget: new ElementWidget(element), block: true, side: 1 }).range(view.state.doc.length));
       view.dispatch({ effects: setPlaced.of(Decoration.set(marks, true)) });
     },
   };
