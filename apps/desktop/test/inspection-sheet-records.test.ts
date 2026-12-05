@@ -375,7 +375,9 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", { timeout:
 
   it("gives each verdict block before the newest that clears and names a commit the repository holds, the oldest first, with its run, its commit whole, the commit that lapsed it with its subject and whether git reads neither routing trailer in that commit, and the commits from that one on until the next inspection's lapse (acceptance rows 11 and 15)", async () => {
     const made = clearedBranch();
-    // A commit by hand, with no trailer, lapses run 1.
+    // A closing record committed by the chain, with its trailer, and then a commit by hand, with none, which lapses run 1: the trailers read are the lapsing commit's own.
+    write(made.repo, `${DIRECTORY}/trail/refusals.md`, refusalsText(null, NAME, { kind: "inspection", round: 1, role: "inspector", calls: [] }));
+    commitWith(made.repo, "chore: record the refused calls", `IADD-Routing: ${NAME}`);
     write(made.repo, "feature.txt", "A greeting.\n");
     const hand = commitWith(made.repo, "fix: end the greeting", null);
     const run2 = appendRun(made.repo, 2, hand, "withheld reason: The suite failed.");
