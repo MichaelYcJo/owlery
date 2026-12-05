@@ -263,7 +263,7 @@ function openEdit(comment: LineComment, where: "card" | "list"): void {
 /** Draws a file's hunks with a control on each line, and the control `control` makes for each hunk at its head where it is given, and puts the composer and the cards of the comments on it under their lines. */
 export function drawCommented(parent: HTMLElement, workItem: WorkItem, path: string, hunks: readonly DiffHunk[], source: DiffSource, to: DiffSide, control?: (hunk: DiffHunk) => HTMLElement): HunksDrawing {
   take(workItem);
-  const drawing = drawHunks(parent, hunks, { hook: { says: commentLineSays, press: (line, extend) => press(path, line, extend) }, control });
+  const drawing = drawHunks(parent, hunks, { hook: { says: commentLineSays, press: (line, extend, byArrow) => press(path, line, extend, byArrow) }, control });
   const file = { drawing, source, to };
   files.set(path, file);
   placeOn(path, file);
@@ -277,19 +277,19 @@ export function drawCommented(parent: HTMLElement, workItem: WorkItem, path: str
   };
 }
 
-/** Opens the composer under a pressed line, or, with the Shift key, stretches the open composer's span on the same file from the line first pressed to this one. */
-function press(path: string, line: DrawnLine, extend: boolean): void {
+/** Opens the composer under a pressed line, or, with the Shift key, stretches the open composer's span on the same file from the line first pressed to this one. A press by Shift and an arrow from the gutter leaves the keyboard on the gutter's control, so the next one stretches the span again. */
+function press(path: string, line: DrawnLine, extend: boolean, byArrow: boolean): void {
   const composing = shown?.composing;
   if (extend && composing?.path === path) {
     const [from, to] = composing.anchor.at <= line.at ? [composing.anchor, line] : [line, composing.anchor];
-    compose(path, composing.anchor, from, to);
+    compose(path, composing.anchor, from, to, byArrow);
     return;
   }
-  compose(path, line, line, line);
+  compose(path, line, line, line, byArrow);
 }
 
-/** Opens the composer on the span from `from` to `to` of a file, keeping the words of a composer open on the same file. */
-function compose(path: string, anchor: DrawnLine, from: DrawnLine, to: DrawnLine): void {
+/** Opens the composer on the span from `from` to `to` of a file, keeping the words of a composer open on the same file, and puts the keyboard in its field unless `keepKeyboard`. */
+function compose(path: string, anchor: DrawnLine, from: DrawnLine, to: DrawnLine, keepKeyboard = false): void {
   if (shown === undefined) return;
   const now = shown;
   const kept = now.composing?.path === path ? now.composing.field.value : "";
@@ -307,7 +307,7 @@ function compose(path: string, anchor: DrawnLine, from: DrawnLine, to: DrawnLine
   made.element.prepend(part("line-comment-span", spanSays(to.at - from.at + 1)));
   now.composing = { path, anchor, from, to, moved: false, element: made.element, field: made.field, ready: made.ready, asked: null, refusal: null };
   redraw();
-  takeKeyboard(made);
+  if (!keepKeyboard) takeKeyboard(made);
 }
 
 /** Puts the keyboard in a field just drawn, and scrolls its box whole into the tab, its buttons with it, where it stands past the tab's edge. */

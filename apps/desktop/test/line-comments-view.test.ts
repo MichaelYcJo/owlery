@@ -204,10 +204,17 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 });
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer under the removed line, opened by Enter");
-    await app.evaluate(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-add[data-old="2"]`)}).focus()`);
+    // Enter put the keyboard in the composer's field; Shift and Tab bring it back to the gutter's stop, as a person does, and each Shift with ArrowDown stretches the span by a line and leaves the keyboard on the gutter.
+    expect(await app.evaluate(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`)).toBe(true);
+    await pressKey({ code: "Tab", key: "Tab", windowsVirtualKeyCode: 9 }, 8);
+    expect(await focused()).toBe("2/undefined");
     await arrow("ArrowDown", 8);
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 2 lines" && document.querySelectorAll("#changes .cm-line.comment-span").length === 2`, "the span stretched to the added line by Shift and ArrowDown");
-    await pressKey({ code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 }, 0);
+    expect(await focused()).toBe("undefined/2");
+    await arrow("ArrowDown", 8);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 3 lines" && document.querySelectorAll("#changes .cm-line.comment-span").length === 3`, "the span stretched to the third line by a second Shift and ArrowDown");
+    expect(await focused()).toBe("3/3");
+    await press("#changes .line-comment-composer .line-comment-cancel");
     await app.until(`!document.querySelector("#changes .line-comment-composer")`, "the composer closed");
 
     // A press of a line's control opens the composer under it, and an empty comment cannot be saved.

@@ -34,10 +34,10 @@ export interface DrawnLine {
   text: string;
 }
 
-/** What the controls of a drawing's lines are given: the words of a line's control, and the act of its press, `extend` where the Shift key was held. */
+/** What the controls of a drawing's lines are given: the words of a line's control, and the act of its press, `extend` where the Shift key was held, and `byArrow` where Shift and an arrow pressed it from the gutter, which keeps the keyboard there. */
 export interface LineHook {
   says(line: DrawnLine): string;
-  press(line: DrawnLine, extend: boolean): void;
+  press(line: DrawnLine, extend: boolean, byArrow: boolean): void;
 }
 
 /** A drawing of a file's hunks with the places of the controls of its lines. */
@@ -139,13 +139,13 @@ class CommentMarker extends GutterMarker {
     button.setAttribute("aria-label", hook.says(line));
     button.title = hook.says(line);
     button.tabIndex = keys.stop() === line.at ? 0 : -1;
-    button.addEventListener("click", (event) => hook.press(line, event.shiftKey));
+    button.addEventListener("click", (event) => hook.press(line, event.shiftKey, false));
     button.addEventListener("focus", () => keys.took(line.at));
     button.addEventListener("keydown", (event) => {
       if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.altKey || event.metaKey || event.ctrlKey) return;
       event.preventDefault();
       const next = keys.move(line.at, event.key === "ArrowDown" ? 1 : -1);
-      if (next !== null && event.shiftKey) hook.press(next, true);
+      if (next !== null && event.shiftKey) hook.press(next, true, true);
     });
     return button;
   }
