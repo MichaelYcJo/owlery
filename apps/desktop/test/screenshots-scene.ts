@@ -302,6 +302,13 @@ export const LAPSED = "Cache the user avatars";
 export const LAPSED_RECORDS = "1795396354-cache-the-user-avatars";
 /** The file of the commit that lapses the inspection, which the inspection's sentence names. */
 export const AFTER_THE_INSPECTION = "avatars.ts";
+/** What the views `staging` and `staged` write in the lapsed work item's worktree, by path: the file whose commit lapsed its inspection, changed in one hunk, and an untracked file beside it. The view `staged` stages the first and its leave takes both away. */
+export const BY_HAND: Record<string, string> = {
+  [AFTER_THE_INSPECTION]: "export const AVATAR_SIZE = 64;\n\nexport function avatarUrl(user: { id: string }): string {\n  return `/avatars/${user.id}.png?size=${String(AVATAR_SIZE)}`;\n}\n",
+  "avatar-cache.ts": "const cached = new Map<string, string>();\n\nexport function cachedAvatar(id: string): string | undefined {\n  return cached.get(id);\n}\n",
+};
+/** The message the view `staged` types in the commit bar. */
+export const BY_HAND_MESSAGE = "Size the avatars at 64 pixels";
 /** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
 export const REVIEWED = "Trim the log's timestamps";
 export const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";

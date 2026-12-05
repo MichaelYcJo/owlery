@@ -61,6 +61,8 @@ import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
+import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
+import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
@@ -588,6 +590,10 @@ const HANDLERS: Handlers = {
   diffFiles: takeDiffFiles,
   diffFile: takeDiffFile,
   fileAt: takeFileAt,
+  // The answers to a staging control's act and to the commit bar's, after which the tab reads its source again or the bar says what was pushed.
+  indexChanged: takeIndexChanged,
+  committed: takeCommitted,
+  pushed: takePushed,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
@@ -629,6 +635,8 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
+    // So is a staging control's refused act, in the tab's bar, and a refused commit or push, in its commit bar.
+    if (takeIndexRefusal(message.requestId, said) || takeHandRefusal(message.requestId, said)) return;
     // A refused plan of the records place is its dialog's to show, and so is a refused read of the dialog of the shared workflows, where its answer would stand.
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;

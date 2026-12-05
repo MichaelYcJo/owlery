@@ -37,6 +37,7 @@ import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
 import { ReadsSubject } from "./daemon-reads";
 import { DiffsSubject } from "./daemon-diffs";
+import { HandGitSubject } from "./daemon-hand-git";
 import { TurnBounds } from "./turn-bounds";
 import { snapshotFolder, snapshotWorktree } from "./worktree-snapshot";
 import { PullRequestSubject } from "./daemon-pull-request";
@@ -204,6 +205,8 @@ export class Daemon {
   private readonly reads: ReadsSubject;
   // The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it.
   private readonly diffs: DiffsSubject;
+  // The person's own git acts in the Changes tab: a file or a hunk staged or unstaged, in the worktree's turn of the commits of a person's words (`wordCommits`), which the close waits for.
+  private readonly handGit: HandGitSubject;
   // The bounds of the panes' turns, from each prompt to the turn's end, and each work item's last turn, which the diffs read.
   private readonly turns: TurnBounds;
   // The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with.
@@ -586,6 +589,16 @@ export class Daemon {
       workflowOf,
     });
     this.diffs = new DiffsSubject({ store: this.store, turns: this.turns, isClosed: () => this.closed, send: (socket, message) => this.clientsSubject.send(socket, message) });
+    this.handGit = new HandGitSubject({
+      store: this.store,
+      turns: this.wordCommits,
+      whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
+      whatRuns: (item) => ({ chain: this.chains.has(item.id), works: this.workItems.works(item.id), paneStage: this.workItems.paneStageOf(item) }),
+      commitBounds: () => this.commitBounds(),
+      commandEnvironment: () => this.pullRequest.commandEnvironment(),
+      isClosed: () => this.closed,
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+    });
     this.pullRequest = new PullRequestSubject(options, {
       store: this.store,
       ledger: this.ledger,
@@ -662,7 +675,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, reads: this.reads, diffs: this.diffs, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, reads: this.reads, diffs: this.diffs, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,

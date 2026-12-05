@@ -85,10 +85,12 @@ export const COMMIT_END_GRACE_MS = 2000;
 /** How much of what a commit's git printed is kept. */
 const COMMIT_PRINTED_CHARS = 64 * 1024;
 
-/** The bounds of one commit: how long its commands may run together, `COMMIT_LIMIT_MS` where none is given, and a signal that ends it. */
+/** The bounds of one commit: how long its commands may run together, `COMMIT_LIMIT_MS` where none is given, and a signal that ends it; and the environment its git runs with, the daemon's own where none is given. */
 export interface CommitBounds {
   limitMs?: number;
   ended?: AbortSignal;
+  /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
+  env?: Record<string, string>;
 }
 
 /** What one git run under a commit's bounds gave: its exit code, null where a signal ended it or it was not started; what it printed; and why it was ended, or null where it was not. */
@@ -131,7 +133,7 @@ export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: 
         resolve({ code: null, said: "", ended: "the commit was ended" });
         return;
       }
-      const child = spawn("git", args, { cwd: folder, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn("git", args, { cwd: folder, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(bounds.env === undefined ? {} : { env: bounds.env }) });
       let stdout = "";
       let stderr = "";
       let why: string | null = null;
