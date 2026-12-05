@@ -1,9 +1,8 @@
 // What the messages of a work item's line comments carry: one pending
 // comment as the daemon keeps it, an end of the span an add names, and the
-// bound on its words. The messages
-// themselves stand in `protocol.ts`, the store in
-// `src/daemon/line-comments.ts`, and the daemon's handlers of the messages
-// and of the send in `src/daemon/daemon-line-comments.ts`.
+// bound on its words. The messages themselves stand in `protocol.ts`, the
+// store in `src/daemon/line-comments.ts`, and the daemon's handlers of the
+// messages and of the send in `src/daemon/daemon-line-comments.ts`.
 import type { DiffLine, DiffSide, DiffSource } from "./protocol-diff";
 
 /** How many characters a comment's words hold at most, a character outside the Basic Multilingual Plane counted as one. An add or an edit past it is refused. */
@@ -30,8 +29,9 @@ export interface SpanEnd {
  * has a new number, and the old side otherwise. `first` and `last` are the
  * first and the last number of `lines` on that side, as
  * `protocol-diff.ts#DiffLine` numbers them, so a removed line at an end of a
- * span addressed on the new side stands in `lines` alone. `text` is the person's words with the white space at both ends
- * taken off and each line end written as `\n`, never empty. `at` and
+ * span addressed on the new side stands in `lines` alone. `text` is the
+ * person's words with the white space at both ends taken off and each line
+ * end written as `\n`, never empty. `at` and
  * `edited` are the daemon's clock at the add and at the last edit, `edited`
  * null where none was made. `id` counts from 1 within a work item and is
  * never given again in it.
