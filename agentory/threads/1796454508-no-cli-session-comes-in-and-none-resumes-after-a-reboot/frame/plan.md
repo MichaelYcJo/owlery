@@ -88,4 +88,4 @@ Read on 2026-12-05 after `git fetch --all --prune`: each branch below held its `
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | What did the orchestrator's reading of the frame against the issue propose? 2 proposals; 1 agree, 1 agree with a change, 0 reject | The frame at `e4177de9`, read against #61's *Done when*: item 6 against a listing command the framer's probe saw write into an empty config folder, answered by running it only under a folder that holds `.claude.json`; items 5 and 7 against the pull request's closing line, answered by the part that names how each item is met and `Part of #61`; the framer folded both at `fa6c174c` | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
