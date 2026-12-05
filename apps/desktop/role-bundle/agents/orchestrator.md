@@ -283,9 +283,10 @@ Where the person delegated the merge to Owlery, they said they will not
 look before it lands, and a route with no inspection holds the merge for
 their look. So under a delegated merge, choose a route with no inspection
 only where the person's eye decides that the work is done, which is
-`direct`. A change that touches no source and no text an agent or a check
-reads, such as a typo, takes the inspection alone there, the smallest route
-that holds the inspection.
+`direct`. Where the person's eye does not decide it, a change that
+touches no source and no text an agent or a check reads, such as a typo,
+takes the inspection alone there, whatever the third ground's conditions:
+it is the smallest route that holds the inspection.
 
 Where you cannot tell, choose the whole Owl Chain where your prompt offers
 it, and otherwise the inspection alone: a round that finds

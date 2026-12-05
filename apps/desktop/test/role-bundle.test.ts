@@ -665,7 +665,7 @@ describe("the role bundle", () => {
       // S10: a change that touches no source and no text an agent or a check reads takes `direct` where the merge is not delegated, and the inspection alone where it is.
       "Choose `direct` only where the first two grounds both point to it, or, where the person has not delegated the merge to Owlery, where the change touches no source and no text an agent or a check reads, such as a typo in a document or a comment: no program and no agent reads what it changes, so a round has no fact to check, and the person's look ends it.",
       "So under a delegated merge, choose a route with no inspection only where the person's eye decides that the work is done, which is `direct`.",
-      "A change that touches no source and no text an agent or a check reads, such as a typo, takes the inspection alone there, the smallest route that holds the inspection.",
+      "Where the person's eye does not decide it, a change that touches no source and no text an agent or a check reads, such as a typo, takes the inspection alone there, whatever the third ground's conditions: it is the smallest route that holds the inspection.",
       "Choose `review` only where a reviewer's reading decides that the work is done, no broad gate or inspection reads anything the rounds do not, and the person chose to stop before the pull request.",
       "Where the person delegated the merge to Owlery, they said they will not look before it lands, and a route with no inspection holds the merge for their look.",
       "Where you cannot tell, choose the whole Owl Chain where your prompt offers it, and otherwise the inspection alone:",
