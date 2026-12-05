@@ -14,12 +14,14 @@
 // the daemon reads from GitHub in `protocol-github.ts`; a work item's chain
 // in `protocol-chain.ts`; the roles and their stages in `protocol-roles.ts`;
 // what a turn used and the cost ledger in `protocol-ledger.ts`; the records
-// of the inspection sheet in `protocol-back-records.ts`; the machine in
-// `protocol-machine.ts`; and a repository's shared workflows and inspector
-// modules in `protocol-adoption.ts`.
+// of the inspection sheet in `protocol-back-records.ts`; a work item's
+// Changes tab in `protocol-diff.ts`; the machine in `protocol-machine.ts`;
+// and a repository's shared workflows and inspector modules in
+// `protocol-adoption.ts`.
 import type { Account } from "./protocol-accounts";
 import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
+import type { DiffFileBody, DiffFileEntry, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
 import type { ListedIssue } from "./protocol-github";
 import type { LedgerEntry } from "./protocol-ledger";
 import type { HeavyRan, KeepAwake, KeepAwakeChoice, Machine, PlanDisk } from "./protocol-machine";
@@ -148,6 +150,12 @@ export type ClientMessage =
   | { type: "readBackRecords"; requestId: number; workItemId: number }
   // Asks for the text of one record a stage left, by its path from the work item's directory, as `protocol-back-records.ts#BackRecords.left` names it, read at the commit a `readBackRecords` reads at. The daemon answers with a `recordFile`, and with an `error` whose sentence says why for an id it lists no work item under, a path outside the directory or with a `..` part, a work item whose worktree holds no directory of its own, a head it cannot read and a path the head holds no file at. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | { type: "readRecordFile"; requestId: number; workItemId: number; path: string }
+  // Asks for the files one source of a work item's Changes tab changed (`protocol-diff.ts#DiffSource`), read from git in the work item's worktree when asked, with the two sides they were read between. The daemon reads no file and runs no git that writes. It answers with a `diffFiles`, and with an `error` whose sentence says why for an id it lists no work item under, a source that is none of the kinds, a worktree that is gone, a branch with no base commit recorded or whose head it cannot read, a commit's name that is no hash or a hash git reads no commit at, and a source that changed more files than `DIFF_FILES_LISTED` of `src/daemon/diff-reads.ts`. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "readDiffFiles"; requestId: number; workItemId: number; source: DiffSource }
+  // Asks for what one path of a source holds, read again from git when asked. The daemon answers with a `diffFile`, and with an `error` for each refusal of a `readDiffFiles` but the bound on the files, and for a path that is no path from the worktree's top: an empty one, one from the disk's top, and one with an empty, `.` or `..` part. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "readDiffFile"; requestId: number; workItemId: number; source: DiffSource; path: string }
+  // Asks for a file as a commit, named by its hash, whole or shortened, holds it, read in the work item's worktree. The daemon answers with a `fileAt`, and with an `error` for an id it lists no work item under, a worktree that is gone, a name that is no hash, a hash git reads no commit at, and a path refused as a `readDiffFile`'s is. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "readFileAt"; requestId: number; workItemId: number; commit: string; path: string }
   // Says that a person looked at what the client shows, now. The daemon records the look and answers nothing.
   | { type: "looked" }
   // Sets the daemon's choice of when to keep its machine awake. It has no answer of its own: the `keepAwake` message that follows a change is the answer. The daemon ignores a value that is none of the three, and a daemon that can hold nothing ignores them all.
@@ -193,6 +201,12 @@ export type ServerMessage =
   | { type: "backRecords"; requestId: number; workItemId: number; records: BackRecords }
   // Answers a `readRecordFile`: the record's text from its start, as many characters of it as the gate's output keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`), and whether the record is longer, so the text ends before the record does. The daemon keeps none of it.
   | { type: "recordFile"; requestId: number; workItemId: number; path: string; text: string; cut: boolean }
+  // Answers a `readDiffFiles`: the source the request named, with no field its kind does not have, the sides it was read between, its files in the order of their paths' bytes, as git orders them, and the turn the source names, null for every source but an agent's turn. The daemon keeps none of it.
+  | { type: "diffFiles"; requestId: number; workItemId: number; source: DiffSource; sides: { from: DiffSide; to: DiffSide }; files: DiffFileEntry[]; turn: TurnInfo | null }
+  // Answers a `readDiffFile` with what the path holds in the source (`protocol-diff.ts#DiffFileBody`): git's diff of one file is sent up to `DIFF_FILE_BYTES` of `src/daemon/diff-reads.ts`, and as too large past it. The daemon keeps none of it.
+  | { type: "diffFile"; requestId: number; workItemId: number; source: DiffSource; path: string; body: DiffFileBody }
+  // Answers a `readFileAt` with the commit's name as the request gave it: the file's text, or null where the commit holds no file at the path, a folder or a submodule among what is none, and where `binary` or `tooLarge` keeps the text out. A file is binary where a NUL stands in its first 8000 bytes, and too large past `DIFF_FILE_BYTES` of `src/daemon/diff-reads.ts`. The daemon keeps none of it.
+  | { type: "fileAt"; requestId: number; workItemId: number; commit: string; path: string; text: string | null; binary: boolean; tooLarge: boolean }
   // Answers a `readGateOutput`: the last characters of what the command of the work item's newest gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `planRecords` with what a setup of the repository `id` would do.

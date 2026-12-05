@@ -36,7 +36,7 @@ export interface FileChange {
   removed: number | null;
 }
 
-/** What a work item's branch changed since `baseCommit`: the count of the files and the sums of their lines, and the first of the files. */
+/** What a work item's branch changed since the commit its head last shares with `baseBranch`, or since `baseCommit` where no base branch is recorded, its name is no ref's or the two share no commit (`daemon/branch-since-base.ts#changesFrom`): the count of the files and the sums of their lines, and the first of the files. */
 export interface Changes {
   files: number;
   added: number;

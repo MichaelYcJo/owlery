@@ -2,7 +2,8 @@
 // after its base commit and how far it stands from its base branch, read for
 // each work item of a repository with one `for-each-ref` where git can
 // (`readBranches`), the commits and the files the branch changed, as the
-// daemon lists them, and how many of its commits are not the records' alone
+// daemon lists them, the commit the files are read from (`changesFrom`), and
+// how many of its commits are not the records' alone
 // (`buildCommits`).
 import { type Changes, type CommitInfo, type FileChange } from "../shared/protocol-work-item";
 import { worktreeHead } from "./commit-reads";
@@ -233,16 +234,34 @@ export async function buildCommits(repo: string, baseCommit: string, head: strin
 }
 
 /**
- * The files `head` changed since `baseCommit`: how many, the sums of the
- * lines git counts, and the first 50 by path. A moved file is one removed and
- * one added, so every entry is one path. Null where git gives no diff: the
- * repository or a commit is gone.
+ * The commit a branch's changed files are read from, whole: the commit `head`
+ * last shares with the base branch `baseBranch`, read as `worktree-bases.ts#baseRef`
+ * reads the name at every call, so a pull request against that base would
+ * show the same files, and a merge of the base brings none of the base's own.
+ * `baseCommit` where no base branch is recorded, the name is no ref's, the
+ * two share no commit or git cannot say.
  */
-export async function branchChanges(repo: string, baseCommit: string, head: string): Promise<Changes | null> {
+export async function changesFrom(repo: string, baseCommit: string, baseBranch: string | null, head: string): Promise<string> {
+  const base = baseBranch === null ? null : await baseRef(repo, baseBranch);
+  if (base === null) return baseCommit;
+  try {
+    return (await git(repo, ["merge-base", base, head])).trim() || baseCommit;
+  } catch {
+    return baseCommit;
+  }
+}
+
+/**
+ * The files `head` changed since `from`, the commit `changesFrom` gives: how
+ * many, the sums of the lines git counts, and the first 50 by path. A moved
+ * file is one removed and one added, so every entry is one path. Null where
+ * git gives no diff: the repository or a commit is gone.
+ */
+export async function branchChanges(repo: string, from: string, head: string): Promise<Changes | null> {
   let diff: string;
   try {
     // NUL ends each file, so a path is as it is on disk, with no quoting.
-    diff = await git(repo, ["diff", "--no-renames", "--numstat", "-z", baseCommit, head, "--"], BRANCH_OUTPUT_BYTES);
+    diff = await git(repo, ["diff", "--no-renames", "--numstat", "-z", from, head, "--"], BRANCH_OUTPUT_BYTES);
   } catch {
     return null;
   }

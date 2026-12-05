@@ -566,6 +566,10 @@ const HANDLERS: Handlers = {
     // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
     takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
   },
+  // The answers to the reads of a work item's Changes tab. No part of the window sends such a read yet, so the daemon sends this window none of them, and each is let go.
+  diffFiles() {},
+  diffFile() {},
+  fileAt() {},
   ledger(message) {
     // So is the ledger's part of that work item.
     takeLedger(message.requestId, { entries: message.entries, unread: message.unread });
