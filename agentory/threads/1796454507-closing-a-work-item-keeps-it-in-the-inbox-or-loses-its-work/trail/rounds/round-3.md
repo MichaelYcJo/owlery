@@ -73,6 +73,11 @@ it("blocks the restore where git still lists, at the folder of an archive whose 
 });
 ```
 
+```iadd
+verdict: deferred #898
+answer: The finding stands at the third finding of the chain `round-1#1`, `round-2#1`, `round-3#1`, which `chain_check.py --baseline origin/release/v0.5.0 --worktree` named at `10752411`, so under `CLAUDE.md` *Review* no fix pass takes this `should`: #898 carries it, with the round's proposed change to `planRestore` and its case. So that no record promises what the code does not do, `f8cba6c2` writes into *Scope* item 10 (`frame/design.md`), the row *Restore refused* and `changelog.md` that a worktree git lists at the folder whose folder is gone is not blocked and loses git's listing until #898 changes it; the judgment stands in `frame/plan.md` *Judgments of the run*.
+```
+
 ### 2. `gaps.md` keeps the screenshot run closed at `cfc4b131`, while the merge `f48c1ad8` changed paths the screenshot run reads
 
 ```iadd
@@ -95,6 +100,11 @@ The row stays closed, since a row of `## Not verified` is ended by its `closed` 
 
 ```markdown
 | The screenshot run after the merge of the base `f48c1ad8`, which brought #61's changes to `apps/desktop/src/renderer/`, `apps/desktop/src/shared/`, `apps/desktop/test/screenshots.ts`, `apps/desktop/test/screenshots-app.ts`, `apps/desktop/test/screenshots-views.ts` and `docs/design.md`, which the `screenshots` entry of `Check inputs` in `agentory/config.json` selects. The views whose shots the work item commits, `archive` and `restore`, are opened and compared with the kept ones, as `CLAUDE.md` *Work items across sessions and machines* states. | the orchestrator, which takes the run and closes this row |
+```
+
+```iadd
+verdict: fixed f8cba6c2
+answer: The screenshot run after the merge was already executed by the merge's builder on the resolved tree committed as `f48c1ad8` (`OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_DIR=<scratch>/merge/shots pnpm run screenshots` in `apps/desktop`, exit 0, 100 shots), with the `archive` and `restore` views compared pixel by pixel against the kept shots: only the fixture's commit hash line and the temporary folder's name differ. `f8cba6c2` writes it as a closed row of `gaps.md` `## Not verified`, naming the merge and the paths it changed, and the orchestrator opened the new `night-watch-dark-restore.png`. No kept shot changed in what it draws, so none is committed again. The change touches the work item's records alone, which the inspector reads.
 ```
 
 ## Confirmations
