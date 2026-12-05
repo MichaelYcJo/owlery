@@ -312,7 +312,8 @@ describe("the dialog's search of GitHub, its count of who uses a source, its not
 
   it("says, where the daemon is of another build and refuses or leaves unanswered a call of GitHub, that sentence in the search part, turns Search GitHub off, and shows no count and no mark, while the listing stands (row 10)", () => {
     for (const older of [UNKNOWN_REQUEST_SAYS, NOT_ANSWERED_SAYS]) {
-      const words = adoptionsDialog({ name: "p" }, { ...STATE, mark: { error: older }, listing: LISTING, listingAsked: true, users: { error: older } });
+      // The state askUsers leaves once a GitHub listing answered: the count was asked.
+      const words = adoptionsDialog({ name: "p" }, { ...STATE, mark: { error: older }, listing: LISTING, listingAsked: true, usersAsked: true, users: { error: older } });
       expect([words.search.refused, words.search.button.enabled]).toEqual([older, false]);
       expect(words.own.mark).toEqual({ says: "", refused: "", offer: null, confirm: null });
       expect(words.source.read).toBe(`Read \`${ADDRESS}\` at \`${C2}\`. Its owner on GitHub is \`octo-team\`.`);

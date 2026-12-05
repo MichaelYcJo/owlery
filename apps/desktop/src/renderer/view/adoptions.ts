@@ -375,6 +375,8 @@ export function adoptionsDialog(repository: Pick<Repository, "name">, state: Ado
   // A daemon of another build refuses every call of GitHub alike: its sentence stands in the search part, and no count and no mark is shown.
   const older = [state.mark, state.search, state.users].find(fromOlderBuild)?.error ?? null;
   const users = older === null ? state.users : null;
+  // A daemon of another build answers no count, so none is under way to say.
+  const usersAsked = older === null && state.usersAsked;
   const answered = adoptions !== null && !("error" in adoptions) ? adoptions : null;
   const copies = answered?.copies ?? [];
   const own = answered?.own ?? [];
@@ -385,7 +387,7 @@ export function adoptionsDialog(repository: Pick<Repository, "name">, state: Ado
       ? "Reading the source…"
       : listed === null
         ? ""
-        : `Read \`${listed.address}\` at \`${listed.commit}\`.${listed.owner === null ? "" : ` Its owner on GitHub is \`${listed.owner}\`.`}${listed.listed.length === 0 ? " It holds no workflow in `agentory/workflows/` and no inspector module in `agentory/inspectors/`." : countSays(listed, state.usersAsked, users)}`;
+        : `Read \`${listed.address}\` at \`${listed.commit}\`.${listed.owner === null ? "" : ` Its owner on GitHub is \`${listed.owner}\`.`}${listed.listed.length === 0 ? " It holds no workflow in `agentory/workflows/` and no inspector module in `agentory/inspectors/`." : countSays(listed, usersAsked, users)}`;
   return {
     head: `Shared workflows: ${repository.name}`,
     scope: "A shared workflow or inspector module is files in another repository. Owlery reads a source with your git at the commit its HEAD names, and writes nothing here until you read the commit and confirm it.",
