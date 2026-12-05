@@ -390,6 +390,9 @@ export const QUEUED_SESSIONS = [
   ["Sessions waiting for the machine that leave the queue", ["Proofer, round 1"]],
 ];
 /** The untracked file at a nested path and the ignored file the run writes into that work item's worktree once its stage waits, with what each holds, so its delete dialog lists the untracked files and the ignored files and folders. They are invented examples. */
+/** The work item an archive removed the folder of before the views, which the archived screen marks "Folder removed" and the restore dialog's view restores, and the untracked file the archive kept of it beside the ignored `.env`. It stands in no list a view before it draws: it is archived before the look. */
+export const ARCHIVED = "Draw the chart of the uploads";
+export const ARCHIVED_UNTRACKED = { path: "chart/uploads-chart.ts", text: "export const uploadsChart = [];\n" };
 export const QUEUED_UNTRACKED = { path: "notes/settings/keys-to-move.md", text: "theme, editor, proxy, channel\n" };
 export const QUEUED_IGNORED = { path: ".env", text: "SETTINGS_FILE=settings.json\n" };
 

@@ -20,7 +20,7 @@ import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { ALONE_ID, app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE } from "./screenshots-scene";
+import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE } from "./screenshots-scene";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
 const MODEL_CELLS = [["Round 1", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Broad gate", ""], ["Inspector", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "inspector", stage: "inspection" }).model))]];
@@ -178,6 +178,11 @@ const rightPress = async (selector: string, at: "middle" | "bottom left"): Promi
 };
 
 /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
+/** Presses the item of the open menu that says `label`. */
+const pressMenuItem = async (label: string): Promise<void> => {
+  await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(label)}); })()`);
+  await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
+};
 const openMenu = async (line: string): Promise<void> => {
   await rightPress(line, "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
@@ -481,6 +486,25 @@ export const show: Record<View, () => Promise<void>> = {
     if (commits < QUEUED_COMMITS.length) throw new Error(`the branch of ${QUEUED} holds ${String(commits)} commits no other branch holds, fewer than the run made`);
     await app.until(`document.getElementById("delete-dialog").open && ${JSON.stringify(queuedHeads(commits))}.every((wanted) => [...document.querySelectorAll("#delete-loss h3")].some((head) => head.textContent === wanted)) && JSON.stringify([...document.querySelectorAll("#delete-sessions section")].map((section) => [section.querySelector("h3").textContent, [...section.querySelectorAll("li")].map((item) => item.textContent)])) === ${JSON.stringify(JSON.stringify(QUEUED_SESSIONS))}`, `the delete dialog of ${QUEUED}, its heading counting its ${String(commits)} commits, the heads of its untracked file and its ignored file, its shell pane under "Running sessions that end", and its stage that waits for the machine under "Sessions waiting for the machine that leave the queue"`);
   },
+  archive: async () => {
+    // "Archive" of the shown work item's menu opens the archive dialog on "Remove the folder", once the plan of the archive answered: what it keeps, the ignored folders the setup copied from the main checkout, which it leaves out with their sizes, what it frees, and its running pane.
+    await show.inbox();
+    await openMenu(SIDEBAR_LINE);
+    await pressMenuItem("Archive");
+    await app.until(`document.getElementById("sessions-dialog").open && document.getElementById("archive-remove").checked && document.getElementById("archive-keeps").textContent.startsWith("Keeps ") && [...document.querySelectorAll("#archive-left-out .path")].some((path) => path.textContent === "node_modules/") && document.getElementById("archive-frees").textContent.startsWith("Frees about ") && document.querySelectorAll("#sessions-list li").length > 0`, `the archive dialog of ${SHOWN} on "Remove the folder", with what it keeps, node_modules/ left out with its size, what it frees and its running pane`);
+  },
+  restore: async () => {
+    // The archived screen of the repository lists the work item whose folder an archive removed, marked so, and its main button opens the restore dialog once the plan of the restore answered.
+    await show.inbox();
+    await app.click("#sidebar section[data-repository] .repository-menu");
+    await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
+    await pressMenuItem("Show archived work items");
+    const line = `#archived-lines button[data-work-item]`;
+    await app.until(`!document.getElementById("archived-screen").hidden && document.querySelector('${line} .title')?.textContent === ${JSON.stringify(ARCHIVED)} && document.querySelector('${line} .folder-removed')?.textContent === "Folder removed"`, `the archived screen with ${ARCHIVED} marked "Folder removed"`);
+    await app.click(line);
+    await app.click("#archived-open-work-item");
+    await app.until(`document.getElementById("restore-dialog").open && document.getElementById("restore-puts").textContent.startsWith("Puts back ") && !document.getElementById("restore-setup").hidden && !document.getElementById("restore-submit").disabled`, `the restore dialog of ${ARCHIVED}, with what it puts back and the setup it runs`);
+  },
   narrowed: async () => {
     // The work item of the view "parked" and the one whose setup failed hold decisions made without asking, and no title or branch of theirs holds "history", so the choice and the search together leave the scene's one repository unlisted, and the sentence takes the one-repository end.
     await show.inbox();
@@ -653,6 +677,16 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     // A cancel deletes nothing.
     await app.click("#delete-cancel");
     await dialogClosed("delete-dialog");
+  },
+  archive: async () => {
+    // A cancel archives nothing.
+    await app.click("#sessions-cancel");
+    await dialogClosed("sessions-dialog");
+  },
+  restore: async () => {
+    // A cancel restores nothing, and the work item stays archived with its folder removed for the next appearance.
+    await app.click("#restore-cancel");
+    await dialogClosed("restore-dialog");
   },
   narrowed: async () => {
     // The shots after this one click lines of the sidebar and count the inbox's lines, so the search is emptied and the filter shows every work item again.

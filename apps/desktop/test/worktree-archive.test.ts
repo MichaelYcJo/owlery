@@ -130,6 +130,15 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect(Math.abs((withLarge.freesKilobytes ?? 0) - (read.freesKilobytes ?? 0))).toBeLessThan(256);
   });
 
+  it("leaves out only a folder git lists whole: a folder holding no tracked file, whose ignored file git lists one by one, is no folder left out, and the file is kept", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    mkdirSync(join(place.worktree, "config", "local"), { recursive: true });
+    writeFileSync(join(place.worktree, "config", "local", ".env"), "SECRET=1\n");
+    const read = await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: false });
+    expect([read.leftOut.map((folder) => folder.path), read.leftOutCount, read.kept.ignored]).toEqual([["build/", "node_modules/"], 2, 2]);
+  });
+
   it("keeps the files, the staged state and the commits in the store with its manifest last, removes the folder with each left-out folder but those kept, and a restore gives back each kept file with its bytes, its mode and its link, and what `git status` and `git diff --cached` printed", async () => {
     const made = repository();
     const place = await worktreeWithWork(made);

@@ -153,7 +153,9 @@ async function contentOf(worktree: string, own: { folder: string; head: string |
   }
   const paths = sorted(status, index);
   const listedOthers = others.split("\0").filter((path) => path !== "");
-  const folders = listedOthers.filter((path) => path.endsWith("/"));
+  // Git lists a folder that holds no tracked file and whose ignored files it lists one by one, and each folder between: such a folder is no ignored folder, and its files are kept. A folder it lists whole has nothing of it listed under it.
+  const holding = new Set(listedOthers.flatMap((path) => bare(path).split("/").slice(0, -1).map((_, at, parts) => `${parts.slice(0, at + 1).join("/")}/`)));
+  const folders = listedOthers.filter((path) => path.endsWith("/") && !holding.has(path));
   paths.ignored = [...listedOthers.filter((path) => !path.endsWith("/")), ...folders.slice(LEFT_OUT_LISTED)];
   const copied = [...paths.changed, ...paths.untracked, ...paths.ignored];
   const head = own.head === null ? null : { branch: own.branch, commit: own.head };

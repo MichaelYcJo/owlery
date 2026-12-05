@@ -12,7 +12,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { app, clone, dialogClosed, dialogOpen, line, menuGone, menuShown, order, pressItem, repository, rightPress, says, SIDEBAR, startApp, value } from "./menus-app";
+import { app, clone, dialogClosed, dialogOpen, INBOX, line, menuGone, menuShown, order, pressItem, repository, rightPress, says, SIDEBAR, startApp, value } from "./menus-app";
 import { git } from "./repositories";
 
 describe("the archive that removes a work item's folder, in the built app", { timeout: 60_000 }, () => {
@@ -26,7 +26,7 @@ describe("the archive that removes a work item's folder, in the built app", { ti
   const leftOut = (): Promise<[string, string, boolean][]> => value(`[...document.querySelectorAll("#archive-left-out li")].map((item) => [item.querySelector(".path").textContent, item.querySelector(".size").textContent, item.querySelector("input").checked])`);
   const text = (id: string): Promise<string> => value(`document.getElementById(${JSON.stringify(id)}).textContent`);
 
-  it("removes the folder at Archive, keeping the untracked file and leaving out the ignored folder it names with its size, which a check of Keep keeps; marks the archived line Folder removed; names the archive's folder in the delete dialog and the repository's removal dialog; and at Restore puts the worktree back at its folder with the untracked file", async () => {
+  it("removes the folder at Archive, keeping the untracked file and leaving out the ignored folder it names with its size, which a check of Keep keeps; marks the archived line Folder removed; names the archive's folder in the delete dialog and the repository's removal dialog; and at Restore puts the worktree back at its folder with the untracked file, and the inbox lists it again", async () => {
     const worktree = join(clone.root, "project", "second-item");
     const store = join(app.userData, "run", "archives", "2");
     // An untracked file the archive keeps, and an ignored folder it leaves out, ignored through the repository's own exclude file, which every worktree of it reads.
@@ -59,6 +59,7 @@ describe("the archive that removes a work item's folder, in the built app", { ti
     await app.click("#sessions-submit");
     await dialogClosed("sessions-dialog");
     await app.until(`!document.querySelector('${line(SIDEBAR, 2)}')`, "the archived work item's line gone from the sidebar");
+    expect(await order(INBOX)).toEqual([1]);
     // The folder is gone, its branch stays, and the store holds the untracked file.
     expect([existsSync(worktree), git(clone.repo, "branch", "--list", "owlery/second-item").trim(), existsSync(join(store, "manifest.json"))]).toEqual([false, "owlery/second-item", true]);
 
@@ -111,5 +112,9 @@ describe("the archive that removes a work item's folder, in the built app", { ti
     // The worktree stands at its folder again with the kept file, the folder left out stays out, and the store is gone.
     expect([readFileSync(join(worktree, "notes.txt"), "utf8"), existsSync(join(worktree, "cache")), existsSync(store)]).toEqual(["kept by the archive\n", false, false]);
     expect(git(worktree, "branch", "--show-current").trim()).toBe("owlery/second-item");
+    // The inbox lists it again.
+    await app.click("#nav-inbox");
+    await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll('${INBOX} button[data-work-item]').length === 2`, "the inbox listing both work items");
+    expect(await order(INBOX)).toEqual([1, 2]);
   });
 });

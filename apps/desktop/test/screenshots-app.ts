@@ -34,7 +34,7 @@ import { chainEntry, commitInspection, commitClearedAfterAFix, parkedOnAQuestion
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
-import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub } from "./screenshots-scene";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -95,6 +95,55 @@ function nameSetup(setup: (typeof WORK_ITEMS)[number]["setup"]): void {
     if (setup === null) rmSync(join(made.repo, file), { force: true });
     else writeFileSync(join(made.repo, file), text);
   }
+}
+
+/** Hands the daemon one message as a second client of it, and gives the daemon's answer to it, the message that carries its `requestId`. */
+async function answerTo(told: ClientMessage & { requestId: number }): Promise<ServerMessage> {
+  const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+  try {
+    return await new Promise((resolve, reject) => {
+      socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "hello", token })));
+      socket.addEventListener("error", () => reject(new Error("the daemon refused a second client")));
+      socket.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as ServerMessage;
+        if (message.type === "ready") socket.send(JSON.stringify(told));
+        else if ("requestId" in message && message.requestId === told.requestId) resolve(message);
+      });
+    });
+  } finally {
+    socket.close();
+  }
+}
+
+/**
+ * Makes the work item `ARCHIVED` through the form with no setup, gives it its
+ * branch, an untracked file and the ignored `.env`, and archives it with its
+ * folder removed, as the archive dialog's "Remove the folder" sends it, from
+ * a second client of the daemon. The main checkout then names the setup the
+ * last work item of `WORK_ITEMS` left it naming, so the restore dialog says
+ * the setup a restore runs, and every view of the form says what it said.
+ */
+async function archiveWithItsFolderRemoved(): Promise<void> {
+  nameSetup(null);
+  await openForm(ARCHIVED);
+  await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
+  await app.click("#work-item-create");
+  await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(ARCHIVED)}`, `the view of ${ARCHIVED}`);
+  const created = (await listed()).workItems.find((item) => item.title === ARCHIVED);
+  if (!created) throw new Error(`the daemon lists no work item ${ARCHIVED}`);
+  await listed({ type: "renameWorkItem", requestId: 960, id: created.id, title: ARCHIVED, branch: true });
+  for (const deadline = Date.now() + 15_000; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    if (Date.now() >= deadline) throw new Error(`the rename gave ${ARCHIVED} no branch`);
+  }
+  write(created.worktree, ARCHIVED_UNTRACKED.path, ARCHIVED_UNTRACKED.text);
+  writeFileSync(join(created.worktree, ".env"), IGNORED[".env"] ?? "");
+  const plan = await answerTo({ type: "planArchive", requestId: 961, id: created.id });
+  if (plan.type !== "archivePlan" || plan.removable !== null) throw new Error(`the daemon answered the plan of the archive of ${ARCHIVED} with ${JSON.stringify(plan)}`);
+  const panes = (await listed()).sessions.filter((session) => session.workItemId === created.id && session.alive).map(({ id }) => id);
+  const archived = await answerTo({ type: "archiveWorkItem", requestId: 962, id: created.id, running: { panes, headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
+  if (archived.type !== "done" || existsSync(created.worktree)) throw new Error(`the archive of ${ARCHIVED} did not remove its folder: ${JSON.stringify(archived)}`);
+  nameSetup(WORK_ITEMS.at(-1)?.setup ?? null);
 }
 
 /** Hands the daemon a hook's event for a pane, as the hook's own command does: the pane's id on a line and the event's JSON after it, to the socket named from inside its folder. */
@@ -343,6 +392,7 @@ export function startApp(): void {
         if (Date.now() >= deadline) throw new Error(`the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}`);
       }
     }
+    await archiveWithItsFolderRemoved();
     // The shown work item's view is brought to the front, as a person brings it.
     await app.click(SIDEBAR_LINE);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(SHOWN)}`, `the view of ${SHOWN}`);
