@@ -153,10 +153,10 @@ export interface RoleAdapter {
    * them there: each by its id, with the time its file was last written, and,
    * where the adapter could read it, the folder and the branch its newest
    * line naming a folder names, and its title or else its first prompt. It
-   * reads a bounded part of each conversation and never one whole, writes no
-   * file of the folder, leaves out a subagent's conversation, and does not
-   * reject: a folder it cannot read keeps none. An adapter without it lists
-   * nothing.
+   * reads no more than a bounded part at each conversation's start and end,
+   * so a long one is never read whole, writes no file of the folder, leaves
+   * out a subagent's conversation, and does not reject: a folder it cannot
+   * read keeps none. An adapter without it lists nothing.
    */
   listConversations?(folder: string): Promise<KeptConversation[]>;
 }
