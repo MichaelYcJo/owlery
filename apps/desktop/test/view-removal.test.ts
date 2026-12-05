@@ -305,7 +305,7 @@ describe("the archive dialog", () => {
     expect(keptWords({ changed: 1, deleted: 2, staged: 0, untracked: 0, ignored: 0 })).toBe("1 changed file and 2 deleted files");
     expect(keptWords({ changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 1 })).toBe("1 ignored file");
     expect(keptWords({ changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 })).toBe("");
-    expect([sizeWords(12), sizeWords(4276), sizeWords(435_260), sizeWords(29_220_000)]).toEqual(["12 KB", "4.4 MB", "446 MB", "30 GB"]);
+    expect([sizeWords(12), sizeWords(500), sizeWords(4276), sizeWords(435_260), sizeWords(29_220_000)]).toEqual(["12 KB", "512 KB", "4.4 MB", "446 MB", "30 GB"]);
   });
 
   it("chooses Remove the folder at its opening, names what it keeps, each ignored folder it leaves out with its size, and what it frees; a folder kept counts among the ignored files and frees nothing", () => {
@@ -329,6 +329,7 @@ describe("the archive dialog", () => {
     expect(archiveDialog({ ...PLAN, kept: { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 }, freesKilobytes: null }, true, new Set(), NONE)).toMatchObject({ keeps: "Keeps no file: each one the folder holds is committed, or an ignored folder left out.", frees: "" });
     // The folders past the first 500 are kept.
     expect(archiveDialog({ ...PLAN, leftOutCount: 502 }, true, new Set(), NONE).more).toBe("and 500 more ignored folders, which the archive keeps");
+    expect(archiveDialog({ ...PLAN, leftOutCount: 3 }, true, new Set(), NONE).more).toBe("and 1 more ignored folder, which the archive keeps");
   });
 
   it("says, where Keep the folder is chosen or the folder cannot be removed, that the folder and the branch stay, and why the folder cannot be removed in the place of the first choice", () => {
