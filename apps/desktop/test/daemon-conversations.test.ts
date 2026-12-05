@@ -16,7 +16,7 @@ import type { RunningConversation } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { ServerMessage } from "../src/shared/protocol";
 import { logged } from "./daemon-run";
-import { answer, claudePane, type Client, place, recordsIn, resuming, stayingShell } from "./daemon-resume-cases";
+import { answer, claudePane, type Client, place, recordsIn, resuming, stayingShell, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
 
 /** Conversations' ids, as Claude Code names them. */
@@ -186,6 +186,28 @@ describe("bringing a conversation into a work item", () => {
     kept(handed, INTO, [{ cwd: at.made.repo }], minutesAgo(1));
     c.send({ type: "bringIn", requestId: 4, workItemId, conversation: INTO, cols: 80, rows: 24 });
     expect(await brought(c, 4)).toEqual({ type: "started", requestId: 4, session: expect.objectContaining({ workItemId, accountId: other }) });
+  });
+
+  it("reads an adapter that cannot say whether a folder keeps a conversation as keeping every one: it brings a conversation in under the work item's account, and resumes the pane on it (H6)", async () => {
+    const at = place([]);
+    const staying = stayingShell();
+    // The adapter has no `keepsConversation`, as the adapter of another CLI may have none.
+    const roleAdapter = fakeAdapter({ defaultLoginFolder: at.config });
+    delete roleAdapter.keepsConversation;
+    const { d, c } = await resuming(at, staying.shell, { roleAdapter });
+    const { workItemId } = await claudePane(c, at.made, 1);
+    c.send({ type: "bringIn", requestId: 3, workItemId, conversation: MAIN, cols: 80, rows: 24 });
+    const first = await brought(c, 3);
+    expect(first).toEqual({ type: "started", requestId: 3, session: expect.objectContaining({ kind: "claude", alive: true, workItemId, accountId: 0 }) });
+    const id = first.type === "started" ? first.session.id : -1;
+    await staying.launches(id, 1);
+    d.agentEvent(id, "UserPromptSubmit", { session_id: MAIN });
+    d.agentEvent(id, "Stop", { session_id: MAIN });
+    process.kill(staying.pidOf(id), "SIGTERM");
+    await until(c, id, (session) => session.resume?.can === true);
+    c.send({ type: "resume", requestId: 4, id });
+    expect(await answer(c, 4)).toEqual({ type: "done", requestId: 4 });
+    expect((await staying.launches(id, 3))[2]).toContain(`--resume '${MAIN}'`);
   });
 
   it("refuses, with a sentence and nothing started, a text that is no conversation's id, a conversation no kept account's folder keeps, one a live pane runs, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {

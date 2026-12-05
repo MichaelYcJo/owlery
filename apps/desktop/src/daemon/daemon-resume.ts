@@ -162,11 +162,12 @@ export class ResumeSubject {
     return own !== null && this.uses.accounts.holds(own) ? own : accountFor(null, held.item, held.repository, this.uses.accounts.defaultId());
   }
 
-  /** Whether the config folder of the account keeps the conversation, and `unknown` where the folder is not known yet or the adapter cannot say: a resume reads that as kept, and a bring-in as not. */
+  /** Whether the config folder of the account keeps the conversation. An adapter without `keepsConversation` is read as keeping every conversation, as `adapters/adapter.ts#RoleAdapter.keepsConversation` states. Where the folder is not known yet the answer is `unknown`: a resume reads that as kept, and a bring-in as not. */
   keeps(accountId: number | null, conversation: string, unknown = true): boolean {
-    const { configDir } = this.uses.accountsSubject.foldersOf(accountId);
     const keeps = this.options.roleAdapter.keepsConversation;
-    return configDir === null || keeps === undefined ? unknown : keeps(configDir, conversation);
+    if (keeps === undefined) return true;
+    const { configDir } = this.uses.accountsSubject.foldersOf(accountId);
+    return configDir === null ? unknown : keeps(configDir, conversation);
   }
 
   /** Whether the branch a work item names stands in its repository, true for a work item that names none. */
