@@ -1,0 +1,85 @@
+// The staging controls of a work item's Changes tab: a button in a file's
+// head and one on a hunk's head row, which stage it from the changes not
+// staged or unstage it from the staged changes, their presses, the daemon's
+// answers, and the read again of the tab's source after each answer. Each
+// control is a button in the tab order, so Tab reaches it and Enter or Space
+// presses it. The daemon decides each act in the worktree's turn, so a
+// control is never greyed from the window's lists: the daemon's refusal is
+// said in the tab's bar until the next act of the work item is answered.
+// The places are #62's: a file's head in ./diff-view and a hunk's head row
+// in ./diff-editor. The words are ./view/hand-git.
+import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
+import type { IndexAct } from "../shared/protocol-hand-git";
+import { request, send, withCode } from "./shared";
+import { indexActOf, indexControlSays } from "./view/hand-git";
+
+/** The acts sent and not answered yet, by their request's id: the work item, and what reads the tab's source again once the answer comes. */
+const pending = new Map<number, { workItemId: number; readAgain: () => void }>();
+
+/** The daemon's last refusal of an act of a work item, which the tab's bar says until an act of the work item is pressed again or answered. */
+let refused: { workItemId: number; said: string } | null = null;
+
+/** The controls of one source of a work item's tab. */
+export interface IndexControls {
+  /** The control of a file's whole change, for its head. */
+  file(entry: DiffFileEntry): HTMLButtonElement;
+  /** The maker of the control of each hunk of a file, for the hunk's head row. */
+  hunk(path: string): (hunk: DiffHunk) => HTMLButtonElement;
+}
+
+/** The controls a source offers on a work item's files and hunks, or null for a source that offers none (./view/hand-git, `indexActOf`). `readAgain` reads the tab's source again, as its "Refresh" does. */
+export function indexControls(workItemId: number, source: DiffSource, readAgain: () => void): IndexControls | null {
+  const act = indexActOf(source);
+  if (act === null) return null;
+  const control = (path: string, hunk: DiffHunk | null): HTMLButtonElement => {
+    const says = indexControlSays(act, path, hunk);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quiet index-act";
+    button.dataset.indexAct = act;
+    button.textContent = says.label;
+    button.title = says.name;
+    button.setAttribute("aria-label", says.name);
+    button.addEventListener("click", (event) => {
+      // A press on a hunk's head row is the control's alone, and selects nothing of the drawing around it.
+      event.stopPropagation();
+      button.disabled = true;
+      pressed(workItemId, act, path, hunk, readAgain);
+    });
+    return button;
+  };
+  return { file: (entry) => control(entry.path, null), hunk: (path) => (hunk) => control(path, hunk) };
+}
+
+/** Sends the act of a pressed control, and lets the work item's last refusal go. */
+function pressed(workItemId: number, act: IndexAct, path: string, hunk: DiffHunk | null, readAgain: () => void): void {
+  if (refused?.workItemId === workItemId) refused = null;
+  const requestId = request();
+  pending.set(requestId, { workItemId, readAgain });
+  send({ type: "changeIndex", requestId, workItemId, act, path, hunk });
+}
+
+/** Takes the daemon's `indexChanged`, and answers whether it answered a control of the tab: the tab's source is read again. */
+export function takeIndexChanged(message: { requestId: number }): boolean {
+  const sent = pending.get(message.requestId);
+  if (sent === undefined) return false;
+  pending.delete(message.requestId);
+  if (refused?.workItemId === sent.workItemId) refused = null;
+  sent.readAgain();
+  return true;
+}
+
+/** Takes the daemon's refusal of a control's act, which the tab's bar then says, and answers whether the request was a control's: the tab's source is read again, so a file that changed since the read shows as it stands. */
+export function takeIndexRefusal(requestId: number, said: string): boolean {
+  const sent = pending.get(requestId);
+  if (sent === undefined) return false;
+  pending.delete(requestId);
+  refused = { workItemId: sent.workItemId, said };
+  sent.readAgain();
+  return true;
+}
+
+/** What the tab's bar says of the work item's last refused act, or nothing. */
+export function indexSays(workItemId: number): HTMLElement | null {
+  return refused?.workItemId === workItemId ? withCode("index-refused", refused.said, "p") : null;
+}

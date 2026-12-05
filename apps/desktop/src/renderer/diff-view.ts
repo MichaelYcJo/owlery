@@ -8,7 +8,8 @@
 // everything go when the tab leaves the front. In place of a source it shows
 // a finding's file where a place of the inspection sheet opened one
 // (./finding-view). What it says is ./view/diff, and a file's lines are drawn
-// by ./diff-editor.
+// by ./diff-editor. The staging controls of a file's head and a hunk's head
+// row, and what the bar says of a refused act, are ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -16,6 +17,7 @@ import { type Drawing, drawHunks } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
 import { byId, held, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
+import { indexControls, indexSays } from "./stage-controls";
 import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
@@ -148,7 +150,17 @@ function bar(workItem: WorkItem, value: string, more: { value: string; label: st
   element.append(chooser, refresh);
   const answer = findingAsked() === undefined && asked?.workItemId === workItem.id ? asked.answer : null;
   if (answer !== null) element.append(withCode("changes-says", sourceSays(answer, workItem, Date.now()), "p"));
+  const refused = findingAsked() === undefined ? indexSays(workItem.id) : null;
+  if (refused !== null) element.append(refused);
   return element;
+}
+
+/** Reads the tab's source again where it is in front on the work item, and keeps its scroll, as its "Refresh" does: after a staging control's act was answered. */
+function readAgain(workItemId: number): void {
+  const workItem = held.workItems.find((item) => item.id === workItemId);
+  if (!changesFront || workItem === undefined || asked?.workItemId !== workItemId) return;
+  askList(workItem, asked.source, asked.commit, null, changes.scrollTop);
+  showView();
 }
 
 /** Draws the source's files: the count and the sums, then each file's place under its head, whose lines are asked for once the place comes near the screen. */
@@ -166,6 +178,7 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
       else letGo(place);
     }
   }, { root: changes, rootMargin: NEAR_SCREEN });
+  const controls = indexControls(workItem.id, current.source, () => readAgain(workItem.id));
   for (const entry of answer.files) {
     const head = fileHead(entry);
     const element = document.createElement("section");
@@ -174,6 +187,7 @@ function drawList(workItem: WorkItem, answer: Extract<ServerMessage, { type: "di
     const header = document.createElement("header");
     header.className = "file-head";
     header.append(part("path", head.path), part("status", head.status), part("counts", head.counts));
+    if (controls !== null) header.append(controls.file(entry));
     const body = document.createElement("div");
     body.className = "file-body";
     // Until its lines are drawn, the body keeps the room its counts give them, a hunk's head among them, so a file drawn above the screen moves little of what is on it.
@@ -216,7 +230,8 @@ function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): voi
   place.body.style.minHeight = "0";
   place.body.replaceChildren();
   if (body.kind === "text") {
-    place.drawing = drawHunks(place.body, body.hunks);
+    const controls = asked === undefined ? null : indexControls(workItem.id, asked.source, () => readAgain(workItem.id));
+    place.drawing = drawHunks(place.body, body.hunks, controls?.hunk(place.entry.path));
     return;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));

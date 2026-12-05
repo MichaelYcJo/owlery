@@ -15,7 +15,8 @@
 // in `protocol-chain.ts`; the roles and their stages in `protocol-roles.ts`;
 // what a turn used and the cost ledger in `protocol-ledger.ts`; the records
 // of the inspection sheet in `protocol-back-records.ts`; a work item's
-// Changes tab in `protocol-diff.ts`; the machine in `protocol-machine.ts`; a
+// Changes tab in `protocol-diff.ts`; a person's own git acts in that tab in
+// `protocol-hand-git.ts`; the machine in `protocol-machine.ts`; a
 // repository's shared workflows and inspector modules in
 // `protocol-adoption.ts`; and the conversations the agent's CLI keeps for a
 // repository's folders in `protocol-conversations.ts`.
@@ -23,8 +24,9 @@ import type { Account } from "./protocol-accounts";
 import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
 import type { ListedConversation } from "./protocol-conversations";
-import type { DiffFileBody, DiffFileEntry, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
+import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
 import type { ListedIssue } from "./protocol-github";
+import type { IndexAct } from "./protocol-hand-git";
 import type { LedgerEntry } from "./protocol-ledger";
 import type { HeavyRan, KeepAwake, KeepAwakeChoice, Machine, PlanDisk } from "./protocol-machine";
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
@@ -168,6 +170,8 @@ export type ClientMessage =
   | { type: "readDiffFile"; requestId: number; workItemId: number; source: DiffSource; path: string }
   // Asks for a file as a commit, named by its hash, whole or shortened, holds it, read in the work item's worktree. The daemon answers with a `fileAt`, and with an `error` for an id it lists no work item under, a worktree that is gone, a name that is no hash, a hash git reads no commit at, a name git reads as a branch's or a tag's, and a path refused as a `readDiffFile`'s is. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | { type: "readFileAt"; requestId: number; workItemId: number; commit: string; path: string }
+  // Puts a file or one hunk into git's index in the work item's worktree, or takes one out of it (`protocol-hand-git.ts#IndexAct`): `stage` reads the source `unstaged` and `unstage` the source `staged`, `path` is a path as a `diffFiles` lists it, and `hunk` is a hunk as a `diffFile` sends it, or null for the whole file. The daemon reads the path's hunks again in the worktree's turn, which the commits of a person's words take too, and acts only on the hunk with the same four numbers and the same lines. A hunk is applied to the index as git printed it, and an untracked file's one hunk adds the file. It answers with an `indexChanged`, and with an `error` whose sentence says why nothing changed for an act that is none of the two, a path refused as a `readDiffFile`'s is, a hunk of another shape, an id it lists no work item under, a work item that is archived, being deleted or lost its folder, one with no branch, one whose chain runs, a session of which works, or a pane's stage or the worktree's broad gate of which stands, a worktree not on the work item's branch or with a rebase, a merge, a cherry-pick, a revert or a `git am` under way, a stage of a path the ignore rules name, tracked or not, an unmerged path, a repository inside the worktree staged whole, a hunk the path no longer holds or a file the source no longer holds, and a hunk of a file whose diff passes `DIFF_FILE_BYTES` of `src/daemon/diff-reads.ts`; and with git's own words where git failed, as where another git holds the index's lock, which the daemon never removes. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "changeIndex"; requestId: number; workItemId: number; act: IndexAct; path: string; hunk: DiffHunk | null }
   // Says that a person looked at what the client shows, now. The daemon records the look and answers nothing.
   | { type: "looked" }
   // Sets the daemon's choice of when to keep its machine awake. It has no answer of its own: the `keepAwake` message that follows a change is the answer. The daemon ignores a value that is none of the three, and a daemon that can hold nothing ignores them all.
@@ -225,6 +229,8 @@ export type ServerMessage =
   | { type: "diffFile"; requestId: number; workItemId: number; source: DiffSource; path: string; body: DiffFileBody }
   // Answers a `readFileAt` with the commit's name as the request gave it: the file's text, or null where the commit holds no file at the path, a folder or a submodule among what is none, and where `binary` or `tooLarge` keeps the text out. A file is binary where a NUL stands in its first 8000 bytes, and too large past `DIFF_FILE_BYTES` of `src/daemon/diff-reads.ts`. The daemon keeps none of it.
   | { type: "fileAt"; requestId: number; workItemId: number; commit: string; path: string; text: string | null; binary: boolean; tooLarge: boolean }
+  // Answers a `changeIndex` once the index holds the act, with its act and path as the request gave them. No list changes with the index, so a client reads its source again.
+  | { type: "indexChanged"; requestId: number; workItemId: number; act: IndexAct; path: string }
   // Answers a `readGateOutput`: the last characters of what the command of the work item's newest gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `planRecords` with what a setup of the repository `id` would do.

@@ -536,7 +536,8 @@
       #changes .changes-says { flex-basis: 100%; color: var(--ink-muted); overflow-wrap: anywhere; }
       #changes .changes-sum { display: block; padding: var(--space-2) 0 var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
       #changes .changes-reading, #changes .file-reading, #changes .finding-reading { color: var(--ink-muted); }
-      #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed { color: var(--state-failed); overflow-wrap: anywhere; }
+      #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed, #changes .index-refused { color: var(--state-failed); overflow-wrap: anywhere; }
+      #changes .index-refused { flex-basis: 100%; }
       #changes .diff-file { margin-bottom: var(--space-6); }
       #changes .file-head { display: flex; align-items: center; gap: var(--space-4); min-height: var(--detail-line); background: var(--ground-raised); box-shadow: var(--line-edge); padding: 0 var(--space-3); }
       #changes .file-head .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
@@ -550,6 +551,8 @@
       #changes .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
       #changes .cm-content { caret-color: transparent; }
       #changes .cm-line.diff-hunk { color: var(--ink-muted); background: var(--hover); }
+      /* A hunk's staging control stands at the end of its head row, in the row's own height, so the drawing's lines keep their places. */
+      #changes .cm-line.diff-hunk .index-act { height: auto; margin-left: var(--space-5); padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--size-caption); line-height: inherit; vertical-align: baseline; }
       #changes .cm-line.diff-added { background: color-mix(in srgb, var(--added) 16%, transparent); }
       #changes .cm-line.diff-added::before { content: "+"; position: absolute; margin-left: -1ch; color: var(--added); }
       #changes .cm-line.diff-removed { background: var(--selected); color: var(--ink-muted); }
