@@ -10,6 +10,7 @@
 // `chain/step.ts#stepOwed`). The pull request check does not read the folder.
 //
 // It reads no file, so a test and the daemon read alike.
+import type { DiffLine, DiffSide, DiffSource } from "../shared/protocol-diff";
 import { findingSections, readFindings, type Close, type Finding } from "./round-record";
 import { gfmLines } from "./markdown-walk";
 import { CLOSE_BLOCK, COMMENT_BATCH_BLOCK, FINDING_BLOCK, type Kind, field, read } from "./record-blocks";
@@ -17,34 +18,24 @@ import { CLOSE_BLOCK, COMMENT_BATCH_BLOCK, FINDING_BLOCK, type Kind, field, read
 /** The kinds a batch's record holds. */
 const BATCH_RECORD: readonly Kind[] = [COMMENT_BATCH_BLOCK, FINDING_BLOCK, CLOSE_BLOCK];
 
-/** A source of the work item's Changes tab a comment was left on, in the shape the daemon's messages give one. */
-export type BatchSource = { kind: "branch" } | { kind: "staged" } | { kind: "unstaged" } | { kind: "turn" } | { kind: "commit"; commit: string };
-
-/** One side of a source: a commit, a tree, the index or the worktree. */
-export type BatchSide = { commit: string } | { tree: string } | "index" | "worktree";
-
-/** One line of a comment's span, as the source drew it: its kind and its text, with no line end. */
-export interface BatchLine {
-  kind: "context" | "added" | "removed";
-  text: string;
-}
-
 /**
- * One comment as the writer takes it: the source it was left on and the
- * source's sides when it was left, the path from the worktree's top, the
- * side its span is numbered on and the span's first and last line there, the
- * span's lines from its first to its last as the daemon read them, and the
+ * One comment as the writer takes it: the source of the Changes tab it was
+ * left on and the source's sides when it was left, the path from the
+ * worktree's top, the side its span is numbered on and the span's first and
+ * last line there, the span's lines from its first to its last as the daemon
+ * read them, of which the writer reads each line's kind and text, and the
  * person's words, which hold a character that is no white space. A pending
- * comment the daemon keeps carries each of these under the same names.
+ * comment the daemon keeps (`shared/protocol-line-comments.ts#LineComment`)
+ * carries each of these under the same names.
  */
 export interface BatchComment {
-  source: BatchSource;
-  sides: { from: BatchSide; to: BatchSide };
+  source: DiffSource;
+  sides: { from: DiffSide; to: DiffSide };
   path: string;
   side: "old" | "new";
   first: number;
   last: number;
-  lines: readonly BatchLine[];
+  lines: readonly Pick<DiffLine, "kind" | "text">[];
   text: string;
 }
 
@@ -55,7 +46,20 @@ export const HEADING_CHARS = 80;
 export const WORDS_LINE = "The person's words:";
 
 /** What a line's kind is written with in front of its text: `+`, `-` or a space. */
-const MARK: Record<BatchLine["kind"], string> = { added: "+", removed: "-", context: " " };
+const MARK: Record<DiffLine["kind"], string> = { added: "+", removed: "-", context: " " };
+
+/**
+ * A line of a span as its record holds it: its text with the carriage return
+ * at its end left out, which a file whose lines end in `\r\n` holds in each
+ * line #62's reader gives (`diff-text.ts#readDiff`), or null where the line
+ * holds a line end, or a carriage return before its end, which the record
+ * cannot keep as written. The add of a comment refuses such a line by this
+ * rule too (`daemon-line-comments.ts`).
+ */
+export function lineWritten(text: string): string | null {
+  const kept = text.endsWith("\r") ? text.slice(0, -1) : text;
+  return /[\r\n]/u.test(kept) ? null : kept;
+}
 
 /** A place a `location:` line takes: a path with no white space, colon, `#` or backtick in it, and no `/` at its start. */
 const LOCATED = /^[^`\s:/#][^`\s:#]*$/u;
@@ -66,14 +70,14 @@ export function batchHeading(batch: number, workItem: string): string {
 }
 
 /** A side of a source as a sentence names it. */
-function sideSaid(side: BatchSide): string {
+function sideSaid(side: DiffSide): string {
   if (side === "index") return "the index";
   if (side === "worktree") return "the worktree";
   return "commit" in side ? `commit \`${side.commit}\`` : `tree \`${side.tree}\``;
 }
 
 /** A source as a sentence names it. */
-function sourceSaid(source: BatchSource): string {
+function sourceSaid(source: DiffSource): string {
   if (source.kind === "branch") return "the branch against its base";
   if (source.kind === "staged") return "the staged changes";
   if (source.kind === "unstaged") return "the changes not staged";
@@ -108,7 +112,8 @@ function unwritable(comment: BatchComment, number: number): string | null {
   if (!Number.isSafeInteger(comment.first) || !Number.isSafeInteger(comment.last) || comment.first < 1 || comment.last < comment.first) return `${which} names the lines ${String(comment.first)} to ${String(comment.last)}, and a span runs from a line of 1 or more to one no lower`;
   if (comment.lines.length === 0) return `${which} holds no line of its span`;
   if (comment.text.trim() === "") return `${which} holds no words`;
-  if (/\r/u.test(comment.text) || comment.lines.some(({ text }) => /[\r\n]/u.test(text))) return `${which} holds a carriage return, or a line of its span holds a line end, which the record cannot keep as written`;
+  if (/\r/u.test(comment.text)) return `${which} holds a carriage return in its words, which the record cannot keep as written`;
+  if (comment.lines.some(({ text }) => lineWritten(text) === null)) return `${which} holds a line of its span with a line end, or with a carriage return before its end, which the record cannot keep as written`;
   return null;
 }
 
@@ -121,10 +126,11 @@ function unwritable(comment: BatchComment, number: number): string | null {
  * holds one finding block, `severity: must` and the `location:` of its span
  * on its side, then the sentence of its side, its span and its source
  * (`spanSaid`), a fenced block of the span's lines, each opened by `+`, `-`
- * or a space as its kind is, and the person's words in a fenced block of
- * their own under `WORDS_LINE`. Each fence is longer than every run of
- * backticks the block holds, so every character of the lines and the words
- * stands as given. It throws an error that names the first comment it
+ * or a space as its kind is and with the carriage return at its end left
+ * out (`lineWritten`), and the person's words in a fenced block of their own
+ * under `WORDS_LINE`. Each fence is longer than every run of backticks the
+ * block holds, so every other character of the lines and the words stands
+ * as given. It throws an error that names the first comment it
  * cannot write (`unwritable`), where it is given none, and where the reader
  * would refuse the record, as it refuses a day or a head that does not read.
  */
@@ -145,7 +151,7 @@ export function batchRecordText(given: { workItem: string; batch: number; sent: 
       "",
       spanSaid(comment),
       "",
-      ...fenced("diff", comment.lines.map(({ kind, text }) => `${MARK[kind]}${text}`)),
+      ...fenced("diff", comment.lines.map(({ kind, text }) => `${MARK[kind]}${lineWritten(text) ?? ""}`)),
       "",
       WORDS_LINE,
       "",

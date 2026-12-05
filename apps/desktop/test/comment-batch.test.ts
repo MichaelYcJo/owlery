@@ -129,10 +129,18 @@ describe("the record of a batch of line comments", () => {
       [{ first: 4, last: 3 }, "comment 2 names the lines 4 to 3"],
       [{ lines: [] }, "comment 2 holds no line of its span"],
       [{ text: " \n\t" }, "comment 2 holds no words"],
-      [{ text: "Fix it.\r\nNow." }, "comment 2 holds a carriage return, or a line of its span holds a line end"],
-      [{ lines: [{ kind: "added", text: "a\nb" }] }, "comment 2 holds a carriage return, or a line of its span holds a line end"],
+      [{ text: "Fix it.\r\nNow." }, "comment 2 holds a carriage return in its words"],
+      [{ lines: [{ kind: "added", text: "a\nb" }] }, "comment 2 holds a line of its span with a line end, or with a carriage return before its end"],
+      [{ lines: [{ kind: "added", text: "a\rb\r" }] }, "comment 2 holds a line of its span with a line end, or with a carriage return before its end"],
     ];
     for (const [change, says] of refused) expect(() => written([COMMENTS[0]!, { ...one, ...change }]), says).toThrow(says);
+  });
+
+  it("leaves out the carriage return at the end of a line of a file whose lines end in `\\r\\n`, and writes the rest of the line as given (design H4, acceptance row 14)", () => {
+    const crlf: BatchComment = { ...COMMENTS[1]!, side: "new", first: 2, last: 3, lines: [{ kind: "context", text: "first\r" }, { kind: "added", text: "둘째 줄\r" }] };
+    const text = written([crlf]);
+    expect(text).not.toContain("\r");
+    expect(text).toContain(`${F}diff\n first\n+둘째 줄\n${F}`);
   });
 
   it("refuses a record with no batch block, a second batch block, and a comment whose `location:` names two places or no line", () => {
