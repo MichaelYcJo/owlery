@@ -63,8 +63,9 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.click(selector);
   };
 
-  /** Presses an element with the Shift key held, as `press` presses one. */
+  /** A press with the Shift key held of a line's control below the open composer. The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control stands below it, and then presses it as `press` does. */
   const shiftClick = async (selector: string): Promise<void> => {
+    await app.until(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer").getBoundingClientRect().bottom - 1`, "the line's control under the composer");
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
@@ -76,6 +77,10 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", modifiers, ...key });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", modifiers, ...key });
   };
+
+  /** The controls of a file's lines that stand off the top of their drawn line, each by the numbers it comments on. The gutter draws one element beside each of the file's lines, in their order, after a hidden one that holds its width, and none beside a hunk's head. A press of a control comments on the line beside it only where the two stand together. A file the tab is drawing again is not drawn. */
+  const offLine = (path: string): Promise<string[]> =>
+    app.evaluate<string[]>(`(() => { const file = document.querySelector(${JSON.stringify(`#changes [data-path="${path}"]`)}); if (file === null) return ["the file is not drawn"]; const lines = [...file.querySelectorAll(".cm-line:not(.diff-hunk)")]; return [...file.querySelectorAll(".diff-comment .cm-gutterElement")].filter((element) => element.style.visibility !== "hidden").flatMap((element, at) => { const control = element.querySelector(".line-comment-add"); const line = lines[at]; return line !== undefined && Math.abs(line.getBoundingClientRect().top - element.getBoundingClientRect().top) <= 1 ? [] : [String(control?.dataset.old) + "/" + String(control?.dataset.new)]; }); })()`);
 
   /** Types words where the keyboard is, as an input method commits them. */
   const type = (text: string): Promise<unknown> => app.cdp("Input.insertText", { text });
@@ -173,8 +178,16 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.until(`document.querySelector("#changes .line-comment-composer")`, "the composer under the removed line");
     await shiftClick(`${file("story.txt")} .line-comment-add[data-new="3"]`);
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 3 lines" && document.querySelectorAll("#changes .cm-line.comment-span").length === 3`, "the composer over the span of three lines, each set apart");
-    await app.evaluate(`document.querySelector("#changes .line-comment-composer textarea").focus()`);
+    // Each control stands beside its line under the card of the first comment and the composer.
+    await app.until(`document.querySelector('#changes .line-comment[data-comment="1"]') && document.querySelector("#changes .line-comment-composer")`, "the card and the composer under their lines");
+    await expect.poll(() => offLine("story.txt"), { timeout: 5_000 }).toEqual([]);
+    await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer of the span with the keyboard in it");
     await type(WORDS.span);
+    // The tab reads its files again where the branch's head moves, as it does while a pane works, and the composer keeps the words and the keyboard.
+    await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
+    git(shown.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head under the open composer");
+    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading") && document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-composer`)})`, "the tab drawn again, with the composer under the span");
+    expect(await app.evaluate(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea") && document.activeElement.value`)).toBe(WORDS.span);
     await press("#changes .line-comment-composer .line-comment-save");
     await app.until(`document.querySelector('#changes .line-comment[data-comment="2"] .line-comment-where')?.textContent === "lines 2–3"`, "the card of the span, on the new side's lines 2 to 3");
     await counted("2 comments");

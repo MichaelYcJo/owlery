@@ -70,6 +70,16 @@ const asks = new Map<number, "read" | "add" | "edit" | "remove" | "send">();
 /** The files the tab draws now, by their paths. */
 const files = new Map<string, DrawnFile>();
 
+/** The field of a comment's words that last took the keyboard. A file the tab draws again takes the field out of the page and puts it back, which leaves the keyboard with the page itself, so the field takes it back once it stands in the page again. A field the person left for another element keeps nothing: that element holds the keyboard. */
+let typing: HTMLTextAreaElement | null = null;
+
+/** Gives the keyboard back to the field of a comment's words that last took it, where the field stands in the page and the keyboard is with the page itself. */
+function keepTyping(): void {
+  if (typing === null || !typing.isConnected || document.activeElement === typing) return;
+  if (document.activeElement !== null && document.activeElement !== document.body) return;
+  typing.focus({ preventScroll: true });
+}
+
 /** The element at the bar's end: the count and the send, the sentence of the last send, and the list where it is open. It stays one element while the work item is shown, so the bar takes it again at each draw. */
 const controls = document.createElement("div");
 controls.className = "line-comments";
@@ -200,6 +210,9 @@ function wordsField(className: string, value: string, label: string, save: (text
   };
   empty();
   field.addEventListener("input", empty);
+  field.addEventListener("focus", () => {
+    typing = field;
+  });
   field.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -310,6 +323,7 @@ function placeOn(path: string, file: DrawnFile): void {
     under.push({ line: composing.to, element: composing.element });
   }
   file.drawing.place(under, composing === null ? null : { from: composing.from.at, to: composing.to.at });
+  keepTyping();
 }
 
 /** Draws the controls and every drawn file's places again. */
@@ -322,6 +336,7 @@ function redraw(): void {
   }
   drawControls();
   for (const [path, file] of files) placeOn(path, file);
+  keepTyping();
 }
 
 /** Comments on the lines selected in a drawn file at the comment key (./view/line-comments, `commentKey`), and answers whether the key was taken. */
@@ -398,6 +413,7 @@ export function takeLineCommentsRefusal(requestId: number, said: string): boolea
 /** Lets the comments go as the tab leaves the front: their answers that still come are let go. */
 export function dropComments(): void {
   shown = undefined;
+  typing = null;
   files.clear();
   controls.replaceChildren();
 }

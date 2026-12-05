@@ -317,6 +317,8 @@ export const show: Record<View, () => Promise<void>> = {
     const lineControl = (line: number): string => `#changes [data-path="${KOREAN_PATH}"] .line-comment-add[data-new="${String(line)}"]`;
     await app.click(lineControl(3));
     await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the Korean file's line 3");
+    // The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control of line 4 stands below the composer.
+    await app.until(`document.querySelector(${JSON.stringify(lineControl(4))}).getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer").getBoundingClientRect().bottom - 1`, "the control of the Korean file's line 4 under the composer");
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(lineControl(4))}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
     await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 8 });

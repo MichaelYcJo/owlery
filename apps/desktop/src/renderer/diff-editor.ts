@@ -113,7 +113,12 @@ class CommentMarker extends GutterMarker {
   }
 }
 
-/** An element the line comments put under a line, which takes its own events. */
+/**
+ * An element the line comments put under a line, which takes its own events.
+ * It stands in a block of its own, `comment-place`, which the page spaces with
+ * padding: the editor counts a block's height without its margins, so a margin
+ * of the element would move every line of the gutter after it off its line.
+ */
 class ElementWidget extends WidgetType {
   constructor(private readonly element: HTMLElement) {
     super();
@@ -122,7 +127,10 @@ class ElementWidget extends WidgetType {
     return other instanceof ElementWidget && other.element === this.element;
   }
   override toDOM(): HTMLElement {
-    return this.element;
+    const place = document.createElement("div");
+    place.className = "comment-place";
+    place.append(this.element);
+    return place;
   }
   override ignoreEvent(): boolean {
     return true;
