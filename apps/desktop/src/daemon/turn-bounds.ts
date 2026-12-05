@@ -16,6 +16,14 @@ export type TurnEnd = NonNullable<TurnInfo["endedBy"]>;
 /** A snapshot as it came out: its tree, or git's words where it failed. */
 type Snapshot = { tree: string } | { failed: string };
 
+/** A snapshot being written, as it comes out. */
+function cameOut(writing: Promise<string>): Promise<Snapshot> {
+  return writing.then(
+    (tree): Snapshot => ({ tree }),
+    (error: unknown): Snapshot => ({ failed: error instanceof Error ? error.message : String(error) }),
+  );
+}
+
 export interface TurnBoundsOptions {
   /** Writes a snapshot of a worktree and gives its tree; it throws where it cannot. */
   snapshot: (worktree: string) => Promise<string>;
@@ -113,7 +121,7 @@ export class TurnBounds {
     turn ??= this.last.get(workItemId);
     if (turn === undefined) return null;
     const from = TurnBounds.treeOf(await turn.start, "started");
-    const to = turn.end === null ? await this.options.snapshot(turn.worktree) : TurnBounds.treeOf(await turn.end, "ended");
+    const to = turn.end === null ? TurnBounds.treeOf(await cameOut(this.options.snapshot(turn.worktree)), "read") : TurnBounds.treeOf(await turn.end, "ended");
     const info: TurnInfo = { paneId: turn.paneId, pane: this.options.nameOf(turn.paneId) ?? turn.pane, startedAt: turn.startedAt, endedAt: turn.endedAt, endedBy: turn.endedBy, lateStart: turn.lateStart, beside: turn.beside };
     return { info, from, to, running: turn.end === null };
   }
@@ -124,19 +132,17 @@ export class TurnBounds {
     return Promise.all([...this.queues.values()]).then(() => undefined);
   }
 
-  /** A snapshot's tree, or the sentence a turn whose snapshot failed is refused with. */
-  private static treeOf(snapshot: Snapshot, when: "started" | "ended"): string {
+  /** A snapshot's tree, or the sentence a turn whose snapshot failed is refused with, which names the snapshot: the start's, the end's, or the one a read of a running turn wrote. */
+  private static treeOf(snapshot: Snapshot, when: "started" | "ended" | "read"): string {
     if ("tree" in snapshot) return snapshot.tree;
-    throw new Error(`Owlery could not take the snapshot of the worktree when the turn ${when}, so it cannot read the turn: ${snapshot.failed}`);
+    const at = when === "read" ? "when the running turn was read" : `when the turn ${when}`;
+    throw new Error(`Owlery could not take the snapshot of the worktree ${at}, so it cannot read the turn: ${snapshot.failed}`);
   }
 
   /** Writes a snapshot of the worktree once the one before it has come out. */
   private write(worktree: string): Promise<Snapshot> {
     const before = this.queues.get(worktree) ?? Promise.resolve<Snapshot>({ tree: "" });
-    const written = before.then(() => this.options.snapshot(worktree)).then(
-      (tree): Snapshot => ({ tree }),
-      (error: unknown): Snapshot => ({ failed: error instanceof Error ? error.message : String(error) }),
-    );
+    const written = cameOut(before.then(() => this.options.snapshot(worktree)));
     this.queues.set(worktree, written);
     // The queue of a worktree whose last snapshot came out is let go, so the map holds only the worktrees with a snapshot under way.
     void written.then(() => {

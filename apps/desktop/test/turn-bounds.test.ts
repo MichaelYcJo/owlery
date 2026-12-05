@@ -201,7 +201,7 @@ describe("TurnBounds", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("refuses a turn whose start or end snapshot failed with a sentence that says which and git's words", async () => {
+  it("refuses a turn whose start or end snapshot failed, and a running turn whose snapshot at the read failed, with a sentence that says which and git's words", async () => {
     const { turns, next } = bounds();
     void turns.started(1, 1, "/a");
     await ticks();
@@ -215,6 +215,13 @@ describe("TurnBounds", () => {
     await ticks();
     next("/b").fail("fatal: out of space");
     await expect(turns.read(2)).rejects.toThrow("Owlery could not take the snapshot of the worktree when the turn ended, so it cannot read the turn: fatal: out of space");
+    void turns.started(3, 3, "/c");
+    await ticks();
+    next("/c").tree("s3");
+    const running = turns.read(3);
+    await ticks();
+    next("/c").fail("fatal: unable to write new index file");
+    await expect(running).rejects.toThrow("Owlery could not take the snapshot of the worktree when the running turn was read, so it cannot read the turn: fatal: unable to write new index file");
   });
 });
 
