@@ -198,6 +198,8 @@ describe("TurnBounds", () => {
       await vi.advanceTimersByTimeAsync(0);
       short.next("/b").tree("t1");
       await vi.advanceTimersByTimeAsync(0);
+      // A snapshot written within its bound leaves no timer behind it.
+      expect(vi.getTimerCount()).toBe(0);
       const reading = short.turns.read(2);
       const refused = expect(reading).rejects.toThrow(`Owlery could not take the snapshot of the worktree when the running turn was read, so it cannot read the turn: ${snapshotOverSays(50)}`);
       await vi.advanceTimersByTimeAsync(50);
