@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
+import { SNAPSHOT_END_GRACE_MS, snapshotWorktree } from "../src/daemon/worktree-snapshot";
 import { heldGit } from "./daemon-run";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
@@ -30,6 +30,41 @@ function pathsOf(repo: string, tree: string): string[] {
 function untouched(worktree: string, folder: string): unknown[] {
   const index = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index").trim();
   return [git(worktree, "status", "--porcelain=v1", "--untracked-files=all"), readFileSync(index, "base64"), git(worktree, "for-each-ref"), readdirSync(folder)];
+}
+
+/**
+ * A repository whose clean filter starts a process of its own and waits for
+ * it, each writing its id where the case reads it; `trapped` has both ignore
+ * SIGTERM. `ids` gives the ids written so far, and `alive` says of one
+ * whether it still runs. The cleanups end both.
+ */
+function hangingFilter(trapped: boolean) {
+  const { repo, base } = repository();
+  const folder = join(base, "snapshots");
+  mkdirSync(folder);
+  const filter = join(base, "hanging-filter.sh");
+  writeFileSync(filter, `${trapped ? "trap '' TERM\n" : ""}sleep 600 &\necho $! > '${join(base, "sleep.pid")}'\necho $$ > '${join(base, "filter.pid")}'\nwhile :; do wait; done\n`);
+  git(repo, "config", "filter.hang.clean", `/bin/sh '${filter}'`);
+  writeFileSync(join(repo, ".gitattributes"), "*.txt filter=hang\n");
+  writeFileSync(join(repo, "held.txt"), "held\n");
+  const ids = (): number[] => ["sleep.pid", "filter.pid"].filter((name) => existsSync(join(base, name))).map((name) => Number(readFileSync(join(base, name), "utf8").trim()));
+  const alive = (id: number): boolean => {
+    try {
+      process.kill(id, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  cleanups.push(() => {
+    for (const id of ids()) if (alive(id)) process.kill(id, "SIGKILL");
+  });
+  return { repo, folder, ids, alive };
+}
+
+/** Waits up to 5 s, in steps of 20 ms, until `done` holds. */
+async function until(done: () => boolean): Promise<void> {
+  for (let at = Date.now(); !done() && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 describe("snapshotWorktree", () => {
@@ -101,37 +136,33 @@ describe("snapshotWorktree", () => {
     expect(readdirSync(folder)).toEqual([]);
   });
 
-  it("ends with the git under way every process git started where the signal aborts, a clean filter that does not end and the process it started among them", async () => {
-    const { repo, base } = repository();
-    const folder = join(base, "snapshots");
-    mkdirSync(folder);
-    // A clean filter that starts a process of its own and waits for it, each writing its id where the case reads it.
-    const filter = join(base, "hanging-filter.sh");
-    writeFileSync(filter, `sleep 600 &\necho $! > '${join(base, "sleep.pid")}'\necho $$ > '${join(base, "filter.pid")}'\nwait\n`);
-    git(repo, "config", "filter.hang.clean", `/bin/sh '${filter}'`);
-    writeFileSync(join(repo, ".gitattributes"), "*.txt filter=hang\n");
-    writeFileSync(join(repo, "held.txt"), "held\n");
-    const ids = (): number[] => ["sleep.pid", "filter.pid"].filter((name) => existsSync(join(base, name))).map((name) => Number(readFileSync(join(base, name), "utf8").trim()));
-    const alive = (id: number): boolean => {
-      try {
-        process.kill(id, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    cleanups.push(() => {
-      for (const id of ids()) if (alive(id)) process.kill(id, "SIGKILL");
-    });
+  it("ends with the git under way every process git started where the signal aborts, a clean filter that does not end and the process it started among them, at SIGTERM", async () => {
+    const { repo, folder, ids, alive } = hangingFilter(false);
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
-    for (let at = Date.now(); ids().length < 2 && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    await until(() => ids().length === 2);
     expect(ids().map(alive)).toEqual([true, true]);
+    const abortedAt = Date.now();
     ended.abort();
     await expect(writing).rejects.toThrow("The operation was aborted");
-    for (let at = Date.now(); ids().some(alive) && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    // SIGTERM ended the group, before the SIGKILL that comes after the grace.
+    expect(Date.now() - abortedAt).toBeLessThan(SNAPSHOT_END_GRACE_MS);
+    await until(() => !ids().some(alive));
     expect(ids().map(alive)).toEqual([false, false]);
     expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("ends at SIGKILL, after the grace, the processes git started that ignore SIGTERM", async () => {
+    const { repo, folder, ids, alive } = hangingFilter(true);
+    const ended = new AbortController();
+    const writing = snapshotWorktree(repo, folder, ended.signal);
+    await until(() => ids().length === 2);
+    const abortedAt = Date.now();
+    ended.abort();
+    await expect(writing).rejects.toThrow("The operation was aborted");
+    expect(Date.now() - abortedAt).toBeGreaterThanOrEqual(SNAPSHOT_END_GRACE_MS - 100);
+    await until(() => !ids().some(alive));
+    expect(ids().map(alive)).toEqual([false, false]);
   });
 
   it("refuses a worktree that is gone with a sentence that names it, and leaves no file in the index folder", async () => {
