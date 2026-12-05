@@ -177,12 +177,12 @@ const rightPress = async (selector: string, at: "middle" | "bottom left"): Promi
   await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
 };
 
-/** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
 /** Presses the item of the open menu that says `label`. */
 const pressMenuItem = async (label: string): Promise<void> => {
   await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(label)}); })()`);
   await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
 };
+/** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
 const openMenu = async (line: string): Promise<void> => {
   await rightPress(line, "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
