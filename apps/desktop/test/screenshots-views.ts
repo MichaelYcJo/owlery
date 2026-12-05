@@ -358,6 +358,17 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click(`#tabs button.label[data-pressed-here]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying its turn was cut`);
   },
+  conversations: async () => {
+    // The queued work item's pane bar opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
+    await app.click(QUEUED_LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#pane-buttons button[data-list]") !== null`, `the view of ${QUEUED} with the pane bar's button of the conversations`);
+    await app.click("#pane-buttons button[data-list]");
+    await dialogOpen("conversations-dialog");
+    await app.until(`document.querySelectorAll("#conversations-list li").length === 4 && document.querySelector("#conversations-list li .title")?.textContent === "Read the settings file's keys" && !document.getElementById("conversations-unread").hidden && document.activeElement === document.getElementById("conversations-words")`, `the dialog of the conversations with its four rows, the queued work item's first, and the one it could not read counted`);
+    // The row of the main checkout is picked, so the shot shows a row selected and "Bring In" on.
+    await app.evaluate(`[...document.querySelectorAll("#conversations-list li")].find((row) => row.querySelector(".title")?.textContent === "Draft the notes of the next release")?.click()`);
+    await app.until(`document.querySelector('#conversations-list li[aria-selected="true"] .title')?.textContent === "Draft the notes of the next release" && !document.getElementById("conversations-submit").disabled`, "the main checkout's conversation picked");
+  },
   menu: async () => {
     await show.inbox();
     await openMenu(SIDEBAR_LINE);

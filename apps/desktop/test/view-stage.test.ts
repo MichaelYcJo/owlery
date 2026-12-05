@@ -35,10 +35,10 @@ describe("paneChoices", () => {
 });
 
 describe("conversationsChoice", () => {
-  it("offers the list of the repository's conversations for the first kind that resumes, named by its label, and nothing where no kind resumes, as from a daemon of an earlier build, which sends no `resumes` (S14)", () => {
+  it("offers the list of the repository's conversations for the first kind that resumes, its tooltip naming the kind's label, and nothing where no kind resumes, as from a daemon of an earlier build, which sends no `resumes` (S14)", () => {
     expect(conversationsChoice([...KINDS.map((kind) => ({ ...kind, resumes: kind.kind === "claude" })), { kind: "claude", label: "Other", reportsState: true, continues: false, resumes: true }])).toEqual({
       kind: "claude",
-      text: "Claude Code Conversations…",
+      text: "Conversations…",
       hint: "Bring a conversation Claude Code keeps for this repository into this work item",
     });
     expect(conversationsChoice(KINDS)).toBeNull();

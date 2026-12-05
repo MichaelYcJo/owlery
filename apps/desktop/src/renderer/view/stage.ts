@@ -23,11 +23,13 @@ export function tabSays(label: string, colour: TabColour | null): string {
  * conversations the agent's CLI keeps for the repository (#61), after the
  * kinds' own: for the first kind that declares `resumes`, which a
  * bring-in starts a pane of, and none where no kind does, as from a daemon
- * of an earlier build, which sends no `resumes` and answers no list.
+ * of an earlier build, which sends no `resumes` and answers no list. Its
+ * text, the name a screen reader says of the bar's icon's button, names no
+ * kind, and its tooltip names the kind.
  */
 export function conversationsChoice(paneKinds: readonly PaneKindInfo[]): { kind: PaneKind; text: string; hint: string } | null {
   const kind = paneKinds.find((offered) => offered.resumes === true);
-  return kind === undefined ? null : { kind: kind.kind, text: `${kind.label} Conversations…`, hint: `Bring a conversation ${kind.label} keeps for this repository into this work item` };
+  return kind === undefined ? null : { kind: kind.kind, text: "Conversations…", hint: `Bring a conversation ${kind.label} keeps for this repository into this work item` };
 }
 
 /** One choice of the pane bar of a work item's view: the button's text, its tooltip where it has one, and what its press starts. */

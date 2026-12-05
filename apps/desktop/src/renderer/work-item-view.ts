@@ -18,7 +18,7 @@ import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { openMenu as openItemMenu } from "./menu";
-import { byId, detail, entries, held, request, send, showState, stateClass } from "./shared";
+import { byId, detail, entries, held, icon, request, send, showState, stateClass } from "./shared";
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";
 import { viewFacts } from "./view/facts";
 import { hasBack, opensToBack } from "./view/inspection";
@@ -110,14 +110,17 @@ export function showPaneButtons(): void {
   );
 }
 
-/** The pane bar's button that opens the list of the repository's conversations, for a daemon whose kinds of pane resume one, and none for any other (./view/stage, `conversationsChoice`). */
+/** The pane bar's icon's button that opens the list of the repository's conversations, for a daemon whose kinds of pane resume one, and none for any other (./view/stage, `conversationsChoice`). An icon, so the tabs keep their room beside the buttons that open a pane; its words are its name to a screen reader and its tooltip says what it brings. */
 function conversationsButton(): HTMLButtonElement[] {
   const choice = conversationsChoice(held.paneKinds);
   if (choice === null) return [];
   const button = document.createElement("button");
-  button.textContent = choice.text;
+  button.className = "icon-button";
+  button.setAttribute("aria-label", choice.text);
   button.title = choice.hint;
   button.dataset.list = choice.kind;
+  // A clock with an arrow round it: what was said before, brought back.
+  button.append(icon(["M2.8 8a5.2 5.2 0 1 0 1.5-3.7M2.6 2.4v2.4H5M8 5.2V8l2 1.4"]));
   button.addEventListener("click", () => {
     if (held.viewing !== undefined) openConversations(held.viewing);
   });
