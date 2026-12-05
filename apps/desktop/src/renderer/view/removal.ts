@@ -1,13 +1,15 @@
 // The removals, apart from the page that draws them: the sessions a dialog
 // names before an act that ends them, what a repository's removal and a work
-// item's archive take and end, what the delete dialog says of a loss and
-// what a removal that deletes sends, and the words of the dialog before the
-// daemon ends. Like every module of this folder, it draws nothing.
+// item's archive take and end, what the archive dialog says of the plan of
+// an archive that removes the folder and what it sends, what the delete
+// dialog says of a loss and what a removal that deletes sends, and the words
+// of the dialog before the daemon ends. Like every module of this folder, it
+// draws nothing.
 import type { DaemonEnd } from "../../shared/ipc";
 import type { Repository } from "../../shared/protocol-repository";
 import { pairKey, type PairKey } from "../../shared/protocol-roles";
 import type { HeadlessInfo, PaneKindInfo, Running, SessionInfo } from "../../shared/protocol-sessions";
-import { losesWork, type WorkItem, type WorkItemLoss } from "../../shared/protocol-work-item";
+import { losesWork, type ArchiveKept, type ArchivePlan, type WorkItem, type WorkItemLoss } from "../../shared/protocol-work-item";
 import { STAGES } from "./stages";
 import { counted, tabLabel } from "./words";
 import { chainOf } from "../../shared/work-item-reads";
@@ -112,8 +114,8 @@ function runningIn(workItem: WorkItem, sessions: readonly SessionInfo[], headles
  * before the archive names them, a pane by its tab's label and a headless
  * session by its stage (`sessionName`). `running` is what the archive sends
  * the daemon, the ids of both kinds, so the daemon ends the sessions the
- * person was told of and no other. Where it names none, the archive asks
- * nothing first.
+ * person was told of and no other. Whether the archive asks first is
+ * `archiveAsks`'s.
  */
 export function archivalOf(workItem: WorkItem, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[], paneKinds: readonly PaneKindInfo[]): { sessions: SessionsNamed; running: Running } {
   const { panes, working, queued } = runningIn(workItem, sessions, headless, paneKinds);
@@ -121,6 +123,101 @@ export function archivalOf(workItem: WorkItem, sessions: readonly SessionInfo[],
     sessions: { running: [...panes.map(({ label }) => label), ...working.map(({ name }) => name)], queued: queued.map(({ name }) => name) },
     running: { panes: panes.map(({ id }) => id), headless: [...working, ...queued].map(({ id }) => id) },
   };
+}
+
+/** The line the archive dialog names a running chain by, after the running sessions: the archive stops it where it stands. */
+export const CHAIN_ENDS = "The work item's chain";
+
+/** The kinds an archive keeps and a restore puts back, each with its words for one and for several, in the order a line names them. */
+const KEPT_KINDS: readonly [keyof ArchiveKept, string, string][] = [
+  ["changed", "changed file", "changed files"],
+  ["deleted", "deleted file", "deleted files"],
+  ["staged", "staged change", "staged changes"],
+  ["untracked", "untracked file", "untracked files"],
+  ["ignored", "ignored file", "ignored files"],
+];
+
+/** How many files of each kind an archive keeps, as "3 changed files, 1 untracked file and 2 ignored files", each kind it keeps none of left out, and nothing where it keeps no file. The archive dialog and the restore dialog say it. */
+export function keptWords(kept: ArchiveKept): string {
+  const parts = KEPT_KINDS.filter(([kind]) => kept[kind] > 0).map(([kind, one, many]) => counted(kept[kind], one, many));
+  return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
+}
+
+/** A size `du -sk` measured, in kilobytes of 1,024 bytes, in the units a person reads: kilobytes under a megabyte, then megabytes, then gigabytes, each of 1,000 of the one before, to one place under 10 and whole above it. */
+export function sizeWords(kilobytes: number): string {
+  const bytes = kilobytes * 1024;
+  const shown = (value: number): string => String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
+  if (bytes < 1e6) return `${String(Math.round(bytes / 1e3))} KB`;
+  if (bytes < 1e9) return `${shown(bytes / 1e6)} MB`;
+  return `${shown(bytes / 1e9)} GB`;
+}
+
+/** What the archive dialog says and offers, from the plan the daemon answered with, or none while it is read (`archiveDialog`). */
+export interface ArchiveDialog {
+  /** What the archive does, for the choice that holds. */
+  lead: string;
+  /** Whether "Remove the folder" can be chosen: the daemon can remove the folder. */
+  removable: boolean;
+  /** Whether the archive removes the folder: the person chose it, and it can be. */
+  removes: boolean;
+  /** Why the folder cannot be removed, in the place of "Remove the folder", or null where it can. */
+  unremovable: string | null;
+  /** What the archive keeps, under "Remove the folder". */
+  keeps: string;
+  /** Each ignored folder the plan leaves out, with its size and whether the person chose to keep it. */
+  leftOut: { path: string; size: string; kept: boolean }[];
+  /** How many ignored folders more than the plan lists there are, which the archive keeps, or nothing. */
+  more: string;
+  /** What removing the folder frees, less each folder the person chose to keep, or nothing where it was not measured. */
+  frees: string;
+  /** The sessions the archive ends, and the running chain after those that run. */
+  sessions: SessionsNamed;
+  /** Whether "Archive" can be pressed: the plan has arrived. */
+  enabled: boolean;
+}
+
+const KEEPS_FOLDER = "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.";
+const REMOVES_FOLDER = "An archive ends the work item's running sessions and keeps its work in Owlery's run folder, then removes its folder to free the disk. Its branch stays, and a restore puts the folder back as it was and runs the setup again.";
+
+/**
+ * What the archive dialog says and offers, for the plan the daemon answered
+ * with, or for none while it is read, for whether "Remove the folder" is
+ * chosen, for the ignored folders whose "Keep" box is checked, and for the
+ * sessions `archivalOf` names. "Remove the folder" holds only where the
+ * folder can be removed; otherwise `unremovable` says why, and the folder is
+ * kept. A folder the person keeps counts among the ignored files kept, and
+ * its size among nothing the removal frees.
+ */
+export function archiveDialog(plan: ArchivePlan | null, removes: boolean, kept: ReadonlySet<string>, named: SessionsNamed): ArchiveDialog {
+  if (plan === null) return { lead: "Reading what the archive keeps.", removable: false, removes: false, unremovable: null, keeps: "", leftOut: [], more: "", frees: "", sessions: named, enabled: false };
+  const removable = plan.removable === null;
+  const keptFolders = plan.leftOut.filter(({ path }) => kept.has(path));
+  const keptWordsOf = keptWords({ ...plan.kept, ignored: plan.kept.ignored + keptFolders.length });
+  const freed = plan.freesKilobytes === null ? null : Math.max(0, plan.freesKilobytes - keptFolders.reduce((sum, { kilobytes }) => sum + (kilobytes ?? 0), 0));
+  const past = plan.leftOutCount - plan.leftOut.length;
+  return {
+    lead: removes && removable ? REMOVES_FOLDER : KEEPS_FOLDER,
+    removable,
+    removes: removes && removable,
+    unremovable: plan.removable,
+    keeps: keptWordsOf === "" ? "Keeps no file: each one the folder holds is committed, or an ignored folder left out." : `Keeps ${keptWordsOf}.`,
+    leftOut: plan.leftOut.map(({ path, kilobytes }) => ({ path, size: kilobytes === null ? "size not read" : sizeWords(kilobytes), kept: kept.has(path) })),
+    more: past > 0 ? `and ${counted(past, "more ignored folder, which the archive keeps", "more ignored folders, which the archive keeps")}` : "",
+    frees: freed === null ? "" : `Frees about ${sizeWords(freed)}.`,
+    sessions: { running: [...named.running, ...(plan.chain ? [CHAIN_ENDS] : [])], queued: named.queued },
+    enabled: true,
+  };
+}
+
+/** What an archive the dialog holds sends beside its work item: the running sessions it named, the removal of the folder with the stamp of the plan the person read and the left-out folders they chose to keep, where the folder is removed, and that the person was told of the running chain, where the plan names one. */
+export function archiveRequest(plan: ArchivePlan, removes: boolean, kept: ReadonlySet<string>, running: Running): { running: Running; removeFolder?: { stamp: string; keep: string[] }; chain?: true } {
+  const removal = removes && plan.removable === null ? { removeFolder: { stamp: plan.stamp, keep: plan.leftOut.filter(({ path }) => kept.has(path)).map(({ path }) => path) } } : {};
+  return { running, ...removal, ...(plan.chain ? { chain: true as const } : {}) };
+}
+
+/** Whether an archive asks first, in its dialog: where git lists the work item's folder as a linked worktree, which the archive can remove, where its chain runs, and where a session of it runs or waits. Otherwise it is sent at the menu's press, and a restore undoes it. */
+export function archiveAsks(plan: ArchivePlan, named: SessionsNamed): boolean {
+  return plan.linked || plan.chain || sessionSections(named).length > 0;
 }
 
 /** The words of the dialog that asks before the daemon ends, for a restart or for a complete quit: its head, what ends and what stays, and the button that ends it. */

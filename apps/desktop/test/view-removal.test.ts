@@ -1,7 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections } from "../src/renderer/view/removal";
-import type { WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
+import type { ArchivePlan, WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
 describe("removalOf", () => {
@@ -293,5 +293,63 @@ describe("runningSessions", () => {
   it("names none where no session runs or waits", () => {
     expect(runningSessions([LOGIN], [SHELVED], [session(6, { alive: false })], [headless(2, { state: "finished" })], KINDS)).toEqual({ running: [], queued: [] });
     expect(runningSessions([], [], [], [], KINDS)).toEqual({ running: [], queued: [] });
+  });
+});
+
+describe("the archive dialog", () => {
+  const PLAN: ArchivePlan = { linked: true, removable: null, kept: { changed: 3, deleted: 0, staged: 1, untracked: 1, ignored: 2 }, leftOut: [{ path: "node_modules/", kilobytes: 435_260 }, { path: "dist/", kilobytes: null }], leftOutCount: 2, freesKilobytes: 440_000, chain: false, stamp: "plan" };
+  const NONE = { running: [], queued: [] };
+
+  it("says how many files of each kind an archive keeps, each kind it keeps none of left out, and sizes in the units a person reads", () => {
+    expect(keptWords(PLAN.kept)).toBe("3 changed files, 1 staged change, 1 untracked file and 2 ignored files");
+    expect(keptWords({ changed: 1, deleted: 2, staged: 0, untracked: 0, ignored: 0 })).toBe("1 changed file and 2 deleted files");
+    expect(keptWords({ changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 1 })).toBe("1 ignored file");
+    expect(keptWords({ changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 })).toBe("");
+    expect([sizeWords(12), sizeWords(4276), sizeWords(435_260), sizeWords(29_220_000)]).toEqual(["12 KB", "4.4 MB", "446 MB", "30 GB"]);
+  });
+
+  it("chooses Remove the folder at its opening, names what it keeps, each ignored folder it leaves out with its size, and what it frees; a folder kept counts among the ignored files and frees nothing", () => {
+    expect(archiveDialog(PLAN, true, new Set(), NONE)).toEqual({
+      lead: "An archive ends the work item's running sessions and keeps its work in Owlery's run folder, then removes its folder to free the disk. Its branch stays, and a restore puts the folder back as it was and runs the setup again.",
+      removable: true,
+      removes: true,
+      unremovable: null,
+      keeps: "Keeps 3 changed files, 1 staged change, 1 untracked file and 2 ignored files.",
+      leftOut: [
+        { path: "node_modules/", size: "446 MB", kept: false },
+        { path: "dist/", size: "size not read", kept: false },
+      ],
+      more: "",
+      frees: "Frees about 451 MB.",
+      sessions: NONE,
+      enabled: true,
+    });
+    const keeping = archiveDialog(PLAN, true, new Set(["node_modules/"]), NONE);
+    expect([keeping.keeps, keeping.leftOut.map(({ kept }) => kept), keeping.frees]).toEqual(["Keeps 3 changed files, 1 staged change, 1 untracked file and 3 ignored files.", [true, false], "Frees about 4.9 MB."]);
+    expect(archiveDialog({ ...PLAN, kept: { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 }, freesKilobytes: null }, true, new Set(), NONE)).toMatchObject({ keeps: "Keeps no file: each one the folder holds is committed, or an ignored folder left out.", frees: "" });
+    // The folders past the first 500 are kept.
+    expect(archiveDialog({ ...PLAN, leftOutCount: 502 }, true, new Set(), NONE).more).toBe("and 500 more ignored folders, which the archive keeps");
+  });
+
+  it("says, where Keep the folder is chosen or the folder cannot be removed, that the folder and the branch stay, and why the folder cannot be removed in the place of the first choice", () => {
+    const keepsFolder = "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.";
+    expect(archiveDialog(PLAN, false, new Set(), NONE)).toMatchObject({ lead: keepsFolder, removable: true, removes: false, enabled: true });
+    const locked = archiveDialog({ ...PLAN, removable: "The worktree /w is locked, so git does not remove it." }, true, new Set(), NONE);
+    expect(locked).toMatchObject({ lead: keepsFolder, removable: false, removes: false, unremovable: "The worktree /w is locked, so git does not remove it.", enabled: true });
+    expect(archiveDialog(null, true, new Set(), NONE)).toMatchObject({ lead: "Reading what the archive keeps.", removable: false, removes: false, enabled: false });
+  });
+
+  it("names the running chain after the running sessions, and sends what the dialog named: the folders kept, the stamp, and that the person was told of the chain", () => {
+    const named = { running: ["Shell"], queued: ["Proofer, round 2"] };
+    expect(archiveDialog({ ...PLAN, chain: true }, true, new Set(), named).sessions).toEqual({ running: ["Shell", "The work item's chain"], queued: ["Proofer, round 2"] });
+    const running = { panes: [5], headless: [2] };
+    expect(archiveRequest({ ...PLAN, chain: true }, true, new Set(["dist/", "src/"]), running)).toEqual({ running, removeFolder: { stamp: "plan", keep: ["dist/"] }, chain: true });
+    expect(archiveRequest(PLAN, false, new Set(["dist/"]), running)).toEqual({ running });
+    expect(archiveRequest({ ...PLAN, removable: "locked" }, true, new Set(), running)).toEqual({ running });
+  });
+
+  it("opens where git lists the folder as a linked worktree, where the chain runs and where a session runs or waits, and archives at once otherwise", () => {
+    const unlisted = { ...PLAN, linked: false, removable: "/w is no worktree git lists, so the archive keeps the folder." };
+    expect([archiveAsks(PLAN, NONE), archiveAsks(unlisted, NONE), archiveAsks({ ...unlisted, chain: true }, NONE), archiveAsks(unlisted, { running: [], queued: ["Proofer, round"] })]).toEqual([true, false, true, true]);
   });
 });
