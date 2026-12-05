@@ -3,8 +3,9 @@
 // (`src/daemon/daemon-archive.ts`): an archive that removes the folder and
 // keeps the work in the run folder, the restore that puts the folder back
 // and runs the setup again, the refusals that keep either from losing work,
-// the path a removed folder keeps, and the stores a daemon finds at its
-// start. Every daemon runs on the fake adapter, on a temporary repository
+// the path a removed folder keeps, the delete and the repository's removal
+// of a work item whose folder an archive removed, and the stores a daemon
+// finds at its start. Every daemon runs on the fake adapter, on a temporary repository
 // it is sent over its WebSocket, and no case starts an agent. The archive
 // that keeps the folder stands in `daemon-work-items-archive.test.ts`.
 import { createHash } from "node:crypto";
@@ -16,7 +17,7 @@ import { readSetup } from "../src/daemon/worktree-setup";
 import { git } from "./repositories";
 import { NONE_RUNNING, cleanups, client, daemon, withDirectory } from "./daemon-run";
 import { standIn } from "./stand-ins";
-import { repository, withWorkItem } from "./daemon-work-items-cases";
+import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
 
 /** The app's setup command, with `/bin/sh` in place of the person's login shell. */
 const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
@@ -232,6 +233,41 @@ describe("the archive that removes a work item's folder and its restore", () => 
     const ended = await c.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id && w.setup?.paneId === paneId && w.setup.state !== "running"));
     expect(ended.workItems.find((w) => w.id === workItem.id)?.setup).toMatchObject({ state: "succeeded" });
     expect(readFileSync(join(workItem.worktree, "setup-runs.txt"), "utf8")).toBe("ran\n");
+  });
+
+  it("names in a delete's loss each file and commit the store of a removed folder keeps and the store's folder, refuses the delete without the force, and a forced delete removes the store and the branch Owlery made and no other ref, after which a creation takes the folder's path", async () => {
+    const made = repositoryWithSetup();
+    const { c, runDir, workItem, session } = await withWorkItem(made);
+    withWork(workItem.worktree);
+    git(made.repo, "branch", "keeper", "main");
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    const store = join(runDir, "archives", String(workItem.id));
+    const refs = (): string[] => git(made.repo, "for-each-ref", "--format=%(refname)").split("\n").filter((ref) => ref !== "");
+    const before = refs();
+
+    const loss = await lossOf(c, workItem.id);
+    expect(loss).toMatchObject({ branch: workItem.branch, worktree: null, archive: store, commitCount: 1, uncommitted: ["README.md", "gone.txt", "staged.txt"], untracked: ["link", "untracked.sh"], ignored: [".env"], blocked: null, unreachable: false });
+    expect(loss.commits.map((commit) => commit.subject)).toEqual(["work"]);
+    expect(await answerTo(c, { type: "deleteWorkItem", id: workItem.id, stamp: loss.stamp, force: false, running: NONE_RUNNING })).toMatchObject({ type: "error", message: "The work item holds work a delete would lose. Check Force delete to delete it anyway." });
+    expect([existsSync(join(store, "manifest.json")), refs()]).toEqual([true, before]);
+    expect(await answerTo(c, { type: "deleteWorkItem", id: workItem.id, stamp: loss.stamp, force: true, running: NONE_RUNNING })).toMatchObject({ type: "done" });
+    expect([existsSync(store), refs()]).toEqual([false, before.filter((ref) => ref !== `refs/heads/${String(workItem.branch)}`)]);
+
+    c.send({ type: "createWorkItem", requestId: 702, repo: made.repo, title: workItem.title, kind: "shell", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated", (m) => m.requestId === 702)).workItem.worktree).toBe(workItem.worktree);
+  });
+
+  it("leaves the store of a removed folder on disk at a repository's removal without its delete choice, and the loss the dialog reads names the store's folder", async () => {
+    const made = repositoryWithSetup();
+    const { c, runDir, workItem, session } = await withWorkItem(made);
+    withWork(workItem.worktree);
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    const store = join(runDir, "archives", String(workItem.id));
+    expect((await lossOf(c, workItem.id)).archive).toBe(store);
+    expect(await answerTo(c, { type: "removeRepository", id: workItem.repoId, workItems: [workItem.id], running: NONE_RUNNING })).toMatchObject({ type: "done" });
+    expect([existsSync(join(store, "manifest.json")), filesOf(join(store, "files"), [])]).toEqual([true, { ".env": expect.any(String), "README.md": expect.any(String), link: "link README.md", "staged.txt": expect.any(String), "untracked.sh": expect.any(String) }]);
   });
 
   it("lists, after its start, a work item whose store stands as archived with its folder removed, whatever an earlier build wrote, and restores it at a request with no stamp and no command, as a window of an earlier build sends, running no command and recording why", async () => {

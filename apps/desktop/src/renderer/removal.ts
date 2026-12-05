@@ -53,8 +53,9 @@ let ending: DaemonEnd | undefined;
  * ./view/removal's `removalChoice` has them. Where the
  * choice to delete the work items is taken, it asks the daemon for the loss
  * of each work item it holds none of, and names each loss under its work
- * item. It closes the dialog where the daemon no longer keeps the
- * repository.
+ * item; where it is not, it asks for the loss of each work item whose
+ * folder an archive removed, whose store `removalChoice` names. It closes
+ * the dialog where the daemon no longer keeps the repository.
  */
 export function showRemove(): void {
   const repository = repositoryOf(removing);
@@ -71,13 +72,13 @@ export function showRemove(): void {
   if (list) drawWhereChanged(list, listed, () => namedRows(listed));
   drawSessions("remove-sessions", removal.sessions);
   const deletes = removeDelete.checked && removal.workItems.length > 0;
-  if (deletes) {
-    for (const { id } of removal.workItems) {
-      if (removeLosses.has(id) || [...removeLossAsked.values()].includes(id)) continue;
-      const requestId = request();
-      removeLossAsked.set(requestId, id);
-      send({ type: "readLoss", requestId, id });
-    }
+  // Where the work items are not deleted, the loss of each whose folder an archive removed names the store that stays on disk.
+  const folderRemoved = (id: number): boolean => (held.archived.find((workItem) => workItem.id === id)?.folderRemoved ?? null) !== null;
+  for (const { id } of deletes ? removal.workItems : removal.workItems.filter((workItem) => folderRemoved(workItem.id))) {
+    if (removeLosses.has(id) || [...removeLossAsked.values()].includes(id)) continue;
+    const requestId = request();
+    removeLossAsked.set(requestId, id);
+    send({ type: "readLoss", requestId, id });
   }
   const losses = removal.workItems.map(({ id }) => removeLosses.get(id));
   // A choice that cannot be taken is not taken.
@@ -123,7 +124,8 @@ export function takeRemoveLoss(requestId: number, answered: { loss: WorkItemLoss
   const id = removeLossAsked.get(requestId);
   if (id === undefined) return false;
   removeLossAsked.delete(requestId);
-  if (!removeDialog.open || !removeDelete.checked || !removal?.workItems.some((workItem) => workItem.id === id)) return true;
+  // A read the choice to delete asked for, which was taken back since, left the reads asked when it was (`forgetRemoveLosses`), so the answer of every read still asked is one the dialog shows.
+  if (!removeDialog.open || !removal?.workItems.some((workItem) => workItem.id === id)) return true;
   if ("error" in answered) {
     REMOVE.error.textContent = answered.error;
     return true;

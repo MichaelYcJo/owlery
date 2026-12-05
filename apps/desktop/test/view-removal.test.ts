@@ -58,6 +58,17 @@ describe("what a delete dialog says of a loss", () => {
     expect(lossSections({ ...NOTHING, unreachable: true })).toEqual([]);
   });
 
+  it("names the archive's folder among what a delete removes, where an archive removed the work item's folder, and says that the delete removes it in the place of the worktree", () => {
+    const ARCHIVED: WorkItemLoss = { ...NOTHING, branch: "owlery/fix-the-login-bug", archive: "/run/archives/4", ignored: [".env"], ignoredCount: 1 };
+    expect(lossSections(ARCHIVED)[0]).toEqual({ caption: "The branch and the archive's folder removed from disk", rows: [{ path: "owlery/fix-the-login-bug" }, { path: "/run/archives/4" }], more: "" });
+    expect(lossSections({ ...ARCHIVED, branch: null })[0]?.caption).toBe("The archive's folder removed from disk");
+    // A restore the daemon's end cut left a worktree beside the store.
+    expect(lossSections({ ...ARCHIVED, worktree: "/w/project/fix-the-login-bug" })[0]?.caption).toBe("The branch, the folder and the archive's folder removed from disk");
+    expect(deleteSays(ARCHIVED)).toBe("A delete removes the folder its archive kept its files in and its local branch, and takes the work item off Owlery's lists.");
+    expect(deleteSays({ ...ARCHIVED, branch: null })).toBe("A delete removes the folder its archive kept its files in, and takes the work item off Owlery's lists.");
+    expect(deleteSays({ ...ARCHIVED, untracked: ["notes.txt"], untrackedCount: 1 })).toBe("A delete would lose the work named below. It runs only with Force delete checked.");
+  });
+
   it("counts in each heading what the loss counts, and not the entries it lists, and says how many more there are where a list is cut, of each kind by its own count", () => {
     const cut = lossSections({ ...HOLDS, commitCount: 501, uncommittedCount: 2, untrackedCount: 1, ignoredCount: 14 });
     expect(cut.map(({ caption }) => caption)).toEqual([
@@ -130,6 +141,12 @@ describe("what a delete dialog says of a loss", () => {
       expect(removalChoice(2, true, true, [], false).says).toBe("Owlery will no longer list the repository or its work items. Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below, and the repository's folder then moves to the Trash, whole. Nothing on a remote is removed.");
       // The Trash's choice counts only where it can be taken.
       expect(removalChoice(2, false, true, [], false).says).toBe(NEITHER);
+    });
+
+    it("names, where the work items are not deleted, the folder each archive that removed a work item's folder kept its files in, which stays on disk", () => {
+      const archived = (archive: string): WorkItemLoss => ({ ...CLEAN, worktree: null, archive });
+      expect(removalChoice(3, false, false, [archived("/run/archives/4"), undefined, archived("/run/archives/9")], false).says).toBe(`${NEITHER} The files an archive kept when it removed a work item's folder stay too, in /run/archives/4, /run/archives/9.`);
+      expect(removalChoice(2, false, false, [CLEAN, undefined], false).says).toBe(NEITHER);
     });
   });
 

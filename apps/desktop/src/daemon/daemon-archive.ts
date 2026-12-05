@@ -5,7 +5,8 @@
 // puts the worktree back at its folder and runs its setup again, and the
 // stores a daemon finds in its run folder at its start. The store itself
 // stands in `worktree-archive.ts`. The end of a work item's sessions, why
-// nothing runs in it and its delete stay in `daemon-work-items.ts`. The root
+// nothing runs in it and its delete stay in `daemon-work-items.ts`, which
+// reads here what a store keeps and has the store removed. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`ArchiveUses`). What it alone reads and writes stands here.
@@ -19,8 +20,8 @@ import { isRunning, type WorkItemsSubject } from "./daemon-work-items";
 import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
 import type { Held, RepositoryStore } from "./repositories";
-import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, recoverStores, removeArchived, restoreFromStore } from "./worktree-archive";
-import { placeOf } from "./worktree-loss";
+import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, storedWork } from "./worktree-archive";
+import { type StoredWork, placeOf } from "./worktree-loss";
 import { beginSetup } from "./worktree-setup";
 
 /** What an archive that removes the folder is refused with where what it would keep changed since the person read it. */
@@ -111,6 +112,25 @@ export class ArchiveSubject {
   /** When an archive removed the work item's folder, as its store's manifest says, or null where no store of it stands. */
   folderRemovedOf(id: number): number | null {
     return this.stores.get(id)?.archivedAt ?? null;
+  }
+
+  /** What the store of an archive that removed the work item's folder keeps, as a delete's loss names it, or null where no store of it stands. */
+  storedWorkOf(id: number): StoredWork | null {
+    const manifest = this.stores.get(id);
+    const store = this.storeOf(id);
+    return manifest === undefined || store === null ? null : storedWork(store, manifest);
+  }
+
+  /** Removes the work item's store, its manifest first, at a delete that named what it keeps, and frees the folder's path for a creation once no manifest stands. */
+  async removeStoreOf(id: number): Promise<void> {
+    const store = this.storeOf(id);
+    if (store === null) return;
+    try {
+      await removeStore(store);
+    } finally {
+      // A store whose removal stopped after its manifest went is an incomplete one, which the next start removes.
+      if (readManifest(store) === null) this.stores.delete(id);
+    }
   }
 
   /** Whether a store keeps the folder's path for a restore, so no creation takes it. */
@@ -242,7 +262,7 @@ export class ArchiveSubject {
     // The path is held for the restore from the moment the store stands.
     this.stores.set(id, manifest);
     try {
-      await removeArchived(store, manifest, plan.stamp);
+      await removeArchived(store, manifest, plan.held);
     } catch (error) {
       // A removal that changed nothing took the store with it, and the work item stays as it was. One that removed part of the folder left the store, which holds every kept file, so the work item is archived with its folder removed, as the next start lists it once it ends the removal.
       if (!existsSync(store)) this.stores.delete(id);

@@ -56,16 +56,18 @@ export interface WorkItemLoss {
   branch: string | null;
   /** The worktree's folder, where git lists a linked worktree there: a delete removes it with `git worktree remove`. A folder git lists none at stays on disk. */
   worktree: string | null;
-  /** The commits that the branch or the worktree's `HEAD` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. */
+  /** The folder of the daemon's run folder that keeps the work item's files and commits since an archive removed its folder: a delete removes it, its manifest first. Null where no archive removed the folder, and where git reads nothing in the repository's folder, since a delete then removes nothing on disk. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  archive?: string | null;
+  /** The commits that the branch, the worktree's `HEAD` or the archived commit of the store `archive` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. Where git no longer holds the archived commit and the store bundles commits, that commit alone, with a subject that says the bundle keeps it. */
   commits: { hash: string; subject: string }[];
   commitCount: number;
-  /** The tracked files of the worktree with a change that is not committed, by path. */
+  /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path. */
   uncommitted: string[];
   uncommittedCount: number;
-  /** The untracked files of the worktree, each by its own path. */
+  /** The untracked files of the worktree and of the store `archive`, each by its own path. */
   untracked: string[];
   untrackedCount: number;
-  /** The files and the folders of the worktree that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree removes them, and they make no delete a forced one. */
+  /** The files and the folders of the worktree and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
   ignored: string[];
   ignoredCount: number;
   /** Why the delete cannot run, as a sentence the window shows as it is: another worktree has the branch checked out, or the worktree is locked. Null where it can. */

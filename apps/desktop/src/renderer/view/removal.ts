@@ -178,19 +178,25 @@ export interface LossSection {
 
 /**
  * What a dialog names of a loss, a section for each kind the loss holds
- * something of, in this order: the branch and the folder a delete removes,
- * which its heading names; the commits nothing else holds, each by its hash
- * and its subject; the tracked files with a change that is not committed;
- * the untracked files; and the ignored files and folders, which a removal
- * of the folder takes with it. The heading of each of the four last kinds
+ * something of, in this order: the branch, the folder and the archive's
+ * folder a delete removes, which its heading names, the archive's folder
+ * being the one an archive that removed the work item's folder kept its
+ * work in; the commits nothing else holds, each by its hash and its
+ * subject; the tracked files with a change that is not committed; the
+ * untracked files; and the ignored files and folders, which a removal of
+ * the folder takes with it. The heading of each of the four last kinds
  * counts what the loss counts, the entries the daemon left out among them,
  * and counts one in the singular.
  */
 export function lossSections(loss: WorkItemLoss): LossSection[] {
   const section = (caption: string, rows: LossRow[], count: number): LossSection[] => (rows.length === 0 ? [] : [{ caption, rows, more: count > rows.length ? `and ${count - rows.length} more` : "" }]);
   const paths = (listed: readonly string[]): LossRow[] => listed.map((path) => ({ path }));
-  const removed = paths([...(loss.branch === null ? [] : [loss.branch]), ...(loss.worktree === null ? [] : [loss.worktree])]);
-  const removedHead = loss.branch === null ? "The folder removed from disk" : loss.worktree === null ? "The branch removed from disk" : "The branch and the folder removed from disk";
+  const archive = loss.archive ?? null;
+  const named = [...(loss.branch === null ? [] : [{ path: loss.branch, name: "the branch" }]), ...(loss.worktree === null ? [] : [{ path: loss.worktree, name: "the folder" }]), ...(archive === null ? [] : [{ path: archive, name: "the archive's folder" }])];
+  const removed = paths(named.map(({ path }) => path));
+  const names = named.map(({ name }) => name);
+  const joined = names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  const removedHead = `${joined.charAt(0).toUpperCase()}${joined.slice(1)} removed from disk`;
   return [
     ...section(removedHead, removed, removed.length),
     ...section(
@@ -209,9 +215,10 @@ export function lossSections(loss: WorkItemLoss): LossSection[] {
  * answered with, or of none while the answer is awaited: why the delete
  * cannot run, that work would be lost, that the folder stays where git reads
  * nothing in the repository's folder, or what the delete removes, the local
- * branch only where the loss names one. Where the delete can run, and the
- * work item's branch is one Owlery did not make (`keptBranch`), it then says
- * that the branch stays.
+ * branch only where the loss names one, and the archive's folder in the
+ * place of the worktree where an archive removed the work item's folder.
+ * Where the delete can run, and the work item's branch is one Owlery did not
+ * make (`keptBranch`), it then says that the branch stays.
  */
 export function deleteSays(loss: WorkItemLoss | null, workItem?: Pick<WorkItem, "branch" | "ownsBranch">): string {
   if (loss === null) return "Reading what a delete would remove.";
@@ -220,7 +227,8 @@ export function deleteSays(loss: WorkItemLoss | null, workItem?: Pick<WorkItem, 
   const kept = workItem === undefined ? null : keptBranch(workItem);
   const stays = kept === null ? "" : ` The branch ${kept} stays, since Owlery did not make it.`;
   if (losesWork(loss)) return `A delete would lose the work named below. It runs only with Force delete checked.${stays}`;
-  return `${loss.branch === null ? "A delete removes the work item's worktree" : "A delete removes the work item's worktree and its local branch"}, and takes the work item off Owlery's lists.${stays}`;
+  const folder = (loss.archive ?? null) !== null && loss.worktree === null ? "the folder its archive kept its files in" : "the work item's worktree";
+  return `A delete removes ${folder}${loss.branch === null ? "" : " and its local branch"}, and takes the work item off Owlery's lists.${stays}`;
 }
 
 /** The work item's branch where a delete leaves it, since Owlery did not make it, or null where the work item has none or Owlery made it. A daemon of an earlier build sends no `ownsBranch`, and made every work item's branch. */
@@ -254,20 +262,25 @@ export function deleteChoice(loss: WorkItemLoss | null, force: boolean): { force
  * Where the work items are deleted, "Force delete" is shown where one of
  * them would lose work, and "Remove" is off until every loss has arrived,
  * while one is blocked, and while one would lose work and the checkbox is
- * not checked.
+ * not checked. Where they are not deleted, it names the folder of the run
+ * folder that each loss that arrived names as its `archive`, which stays on
+ * disk: the dialog reads the loss of each work item whose folder an archive
+ * removed for it.
  */
 export function removalChoice(workItems: number, deletes: boolean, trash: boolean, losses: readonly (WorkItemLoss | undefined)[], force: boolean): { deleteShown: boolean; trashEnabled: boolean; forceShown: boolean; enabled: boolean; says: string } {
   const trashEnabled = workItems === 0 || deletes;
   const trashes = trash && trashEnabled;
   const loses = deletes && losses.some((loss) => loss !== undefined && losesWork(loss));
   const lists = workItems === 0 ? "Owlery will no longer list the repository." : "Owlery will no longer list the repository or its work items.";
+  const archives = losses.flatMap((loss) => loss?.archive ?? []);
+  const archivesStay = archives.length === 0 ? "" : ` The files an archive kept when it removed a work item's folder stay too, in ${archives.join(", ")}.`;
   const says = deletes
     ? trashes
       ? `${lists} Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below, and the repository's folder then moves to the Trash, whole. Nothing on a remote is removed.`
       : `${lists} Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below. The repository's folder stays, and nothing on a remote is removed.`
     : trashes
       ? `${lists} Its folder moves to the Trash, whole, and nothing in it is erased.`
-      : "Owlery will no longer list the repository or its work items. Nothing on disk is removed: the repository's folder, each worktree's folder and each branch stay where they are.";
+      : `Owlery will no longer list the repository or its work items. Nothing on disk is removed: the repository's folder, each worktree's folder and each branch stay where they are.${archivesStay}`;
   return {
     deleteShown: workItems > 0,
     trashEnabled,

@@ -452,6 +452,8 @@ export class Daemon {
       stopGate: (workItemId, by, why) => this.gate.stopGate(workItemId, by, why),
       commitBounds: () => this.commitBounds(),
       folderRemovedOf: (workItemId) => this.archive.folderRemovedOf(workItemId),
+      storedWorkOf: (workItemId) => this.archive.storedWorkOf(workItemId),
+      removeStoreOf: (workItemId) => this.archive.removeStoreOf(workItemId),
     });
     this.archive = new ArchiveSubject(options, {
       store: this.store,

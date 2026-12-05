@@ -2,7 +2,8 @@
 // rename and deletion, the end of its sessions, why nothing runs in it, the
 // stage a pane told of it, and a work item as the lists carry it. Its
 // creation stands in `daemon-creation.ts`, and its archive and restore in
-// `daemon-archive.ts`. The root
+// `daemon-archive.ts`, through which a delete reads and removes the store of
+// an archive that removed the work item's folder. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`WorkItemsUses`). What it alone reads and writes stands here.
@@ -33,7 +34,7 @@ import { withBranch } from "./routing-declaration";
 import type { Ledger } from "./ledger";
 import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
-import { readLoss, removeBranch, removeWorktree } from "./worktree-loss";
+import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 import { makeBranch, planBranchMaking, planBranchRename, renameBranch } from "./worktrees";
 
@@ -126,6 +127,10 @@ export interface WorkItemsUses {
   commitBounds: () => CommitBounds;
   /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemovedOf: (workItemId: number) => number | null;
+  /** What the store of an archive that removed the work item's folder keeps, as a loss names it, or null where none did (`daemon-archive.ts#ArchiveSubject.storedWorkOf`). */
+  storedWorkOf: (workItemId: number) => StoredWork | null;
+  /** Removes the store of an archive that removed the work item's folder, its manifest first, and frees the folder's path for a creation (`daemon-archive.ts#ArchiveSubject.removeStoreOf`). */
+  removeStoreOf: (workItemId: number) => Promise<void>;
 }
 
 export class WorkItemsSubject {
@@ -161,6 +166,8 @@ export class WorkItemsSubject {
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly commitBounds: WorkItemsUses["commitBounds"];
   private readonly folderRemovedOf: WorkItemsUses["folderRemovedOf"];
+  private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
+  private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
@@ -193,6 +200,8 @@ export class WorkItemsSubject {
     this.stopGate = uses.stopGate;
     this.commitBounds = uses.commitBounds;
     this.folderRemovedOf = uses.folderRemovedOf;
+    this.storedWorkOf = uses.storedWorkOf;
+    this.removeStoreOf = uses.removeStoreOf;
   }
 
   /** Whether the daemon closed (`WorkItemsUses.isClosed`). */
@@ -296,7 +305,7 @@ export class WorkItemsSubject {
       try {
         const held = this.store.workItem(message.id);
         if (!held) throw new Error(`no work item ${String(message.id)}`);
-        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree) });
+        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id)) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -407,8 +416,10 @@ export class WorkItemsSubject {
    * - It has git remove the worktree, with `--force` only for a forced
    *   delete, and then the branch where Owlery made it (`removedBranch`): a
    *   work item with no branch removes none, and a branch Owlery did not
-   *   make stays. Where git reads nothing in the
-   *   repository's folder, nothing on disk is removed.
+   *   make stays. Then it removes the store of an archive that removed the
+   *   work item's folder, whose kept files and commits the loss named, which
+   *   frees the folder's path for a creation. Where git reads nothing in the
+   *   repository's folder, nothing on disk is removed, the store neither.
    * - It takes the work item, its panes and its headless sessions off the
    *   lists and out of the store.
    */
@@ -419,8 +430,9 @@ export class WorkItemsSubject {
     const { folder } = held.repository;
     const { worktree } = held.item;
     const branch = removedBranch(held.item);
+    const stored = this.storedWorkOf(id);
     const read = async (): Promise<boolean> => {
-      const loss = await readLoss(folder, branch, worktree);
+      const loss = await readLoss(folder, branch, worktree, stored);
       if (loss.stamp !== stamp) throw new Error("What the delete would remove has changed. Read it again.");
       if (loss.blocked !== null) throw new Error(loss.blocked);
       if (losesWork(loss) && !force) throw new Error("The work item holds work a delete would lose. Check Force delete to delete it anyway.");
@@ -431,6 +443,7 @@ export class WorkItemsSubject {
     if (!(await read())) {
       await removeWorktree(folder, worktree, force);
       if (branch !== null) await removeBranch(folder, branch);
+      if (stored !== null) await this.removeStoreOf(id);
     }
     this.dropWorkItems(new Set([id]));
     this.store.removeWorkItem(id);
