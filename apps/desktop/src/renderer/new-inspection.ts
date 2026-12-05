@@ -8,7 +8,7 @@
 // chain, and the window's one press is drawn in both places. What it says is
 // a function of ./view/new-inspection.
 import type { WorkItem } from "../shared/protocol-work-item";
-import { held, part, request, send } from "./shared";
+import { part, request, send } from "./shared";
 import { type InspectionPress, newInspectionShown } from "./view/new-inspection";
 
 // The window's last press, which waits for the daemon's answer or holds its refusal, for the work item it was made for.
@@ -71,13 +71,9 @@ function drawn(drawing: Drawing, workItem: WorkItem): void {
   drawing.refusal.textContent = shown.refusal;
 }
 
-/** Draws every control again for the work item it was last drawn for, as the window's lists hold that work item now. */
+/** Draws every control again for the work item it was last drawn for: the press, the answer and the refusal change what a control shows, and the drawings of the foot and the bar give each control its work item as the window's lists hold it. */
 function drawAll(): void {
-  for (const drawing of drawings) {
-    if (drawing.workItem === null) continue;
-    const { id } = drawing.workItem;
-    drawn(drawing, held.workItems.find((item) => item.id === id) ?? drawing.workItem);
-  }
+  for (const drawing of drawings) if (drawing.workItem !== null) drawn(drawing, drawing.workItem);
 }
 
 /** The foot's control. */
