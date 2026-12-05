@@ -64,6 +64,11 @@ export function lineWritten(text: string): string | null {
 /** A place a `location:` line takes: a path with no white space, colon, `#` or backtick in it, and no `/` at its start. */
 const LOCATED = /^[^`\s:/#][^`\s:#]*$/u;
 
+/** Whether a `location:` line can name a path (`LOCATED`). The add of a comment refuses a path it cannot name by this rule too (`daemon-line-comments.ts`). */
+export function locatable(path: string): boolean {
+  return LOCATED.test(path);
+}
+
 /** The heading of a batch's record. */
 export function batchHeading(batch: number, workItem: string): string {
   return `# Line comments, batch ${String(batch)}: ${workItem}`;
@@ -108,7 +113,7 @@ function commentHeading(number: number, text: string): string {
 /** Why a comment cannot be written into a batch's record, or null where it can. */
 function unwritable(comment: BatchComment, number: number): string | null {
   const which = `comment ${String(number)}`;
-  if (!LOCATED.test(comment.path)) return `${which} is on \`${comment.path}\`, and a \`location:\` line takes no path that holds white space, a colon, a \`#\` or a backtick, or that opens with \`/\``;
+  if (!locatable(comment.path)) return `${which} is on \`${comment.path}\`, and a \`location:\` line takes no path that holds white space, a colon, a \`#\` or a backtick, or that opens with \`/\``;
   if (!Number.isSafeInteger(comment.first) || !Number.isSafeInteger(comment.last) || comment.first < 1 || comment.last < comment.first) return `${which} names the lines ${String(comment.first)} to ${String(comment.last)}, and a span runs from a line of 1 or more to one no lower`;
   if (comment.lines.length === 0) return `${which} holds no line of its span`;
   if (comment.text.trim() === "") return `${which} holds no words`;

@@ -1,0 +1,348 @@
+// layer: pty
+// The line comments as a `Daemon` answers them over its socket
+// (`src/daemon/daemon-line-comments.ts`): the add, which reads a comment's
+// lines again from git, the edit and the removal, the comments a second
+// daemon on the same run folder reads, the send that commits them as one
+// batch and starts the daemon's chain or leaves the batch for a pane's
+// chain, the send's refusals, and the comments a delete drops. Every daemon
+// runs on the fake adapter, on a copy of a world of real git whose work item
+// stands built or cleared, and no case starts an agent. Starting a `Daemon`
+// needs this layer.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { routingText } from "../src/daemon/chain/routing";
+import { reviewedSays } from "../src/daemon/chain/says";
+import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
+import { CARRIAGE_RETURN, CHAIN_RUNS, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
+import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import type { DiffSource } from "../src/shared/protocol-diff";
+import { LINE_COMMENT_CHARS, type LineComment } from "../src/shared/protocol-line-comments";
+import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
+import { writeAlone } from "./chain-command-run";
+import { client, stageWorld, standing } from "./chain-run";
+import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { BUNDLE } from "./daemon-role-sessions-cases";
+import { branchOf, git } from "./repositories";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The work item `Cleared work` built, with no record of its own, built once for the file. */
+const builtWork = world(() => stageWorld("built"));
+/** The work item `Cleared work` whose head the inspector cleared, built once for the file. */
+const clearedWork = world(() => stageWorld("cleared"));
+
+const BRANCH: DiffSource = { kind: "branch" };
+const RECORD = `${DIRECTORY}/trail/comments/batch-1.md`;
+const NONE_RUNNING = { panes: [], headless: [] };
+
+/** A client of `standing`'s, as its `asked` and `until` give it. */
+type Client = Awaited<ReturnType<typeof standing>>["c"];
+
+let nextRequest = 1000;
+
+/** Sends a request of the line comments and gives the daemon's answer: its kind's message, or the error's sentence. */
+async function asked(c: Client, request: Record<string, unknown> & { type: ClientMessage["type"] }): Promise<Exclude<Extract<ServerMessage, { requestId: number }>, { type: "error" }> | string> {
+  const got = await c.asked({ ...request, requestId: nextRequest++ } as Extract<ClientMessage, { requestId: number }>);
+  return got.type === "error" ? got.message : got;
+}
+
+/** The pending comments an answer of the line comments holds, or the error's sentence. */
+async function commentsOf(c: Client, request: Record<string, unknown> & { type: ClientMessage["type"] }): Promise<LineComment[] | string> {
+  const got = await asked(c, request);
+  return typeof got === "string" ? got : got.type === "lineComments" ? got.comments : `an answer of the kind ${got.type}`;
+}
+
+/** Adds a comment on the branch's changes, `first` to `last` of the new side of `path` where none other is given. */
+const add = (c: Client, id: number, path: string, first: number, last: number, text: string, more: Record<string, unknown> = {}) => commentsOf(c, { type: "addLineComment", workItemId: id, source: BRANCH, path, side: "new", first, last, text, ...more });
+
+/** The send's answer, or the error's sentence. */
+async function sent(c: Client, id: number): Promise<Extract<ServerMessage, { type: "lineCommentsSent" }> | string> {
+  const got = await asked(c, { type: "sendLineComments", workItemId: id });
+  return typeof got === "string" || got.type === "lineCommentsSent" ? got : `an answer of the kind ${got.type}`;
+}
+
+/** Commits on the work item's branch a second file of two lines, then the routing of the review alone, so the branch holds two files after its base and the work item's directory. */
+function withRecords(worktree: string, branch: string): void {
+  write(worktree, "docs/notes.md", "# Notes\nThe greeting greets.\n");
+  commitAll(worktree, "docs: note the greeting");
+  write(worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branch, TODAY, null, REVIEW_ALONE));
+  commitAll(worktree, "chore: declare the work item's routing");
+}
+
+/** A close block as the crafter appends one under a comment. */
+const close = (verdict: string, answer?: string): string => ["```iadd", `verdict: ${verdict}`, ...(answer === undefined ? [] : [`answer: ${answer}`]), "```", ""].join("\n");
+
+/** The record with a close block appended at the end of each comment's section the closes name. */
+function closed(text: string, closes: Record<number, string>): string {
+  let out = text;
+  for (const [number, block] of Object.entries(closes).sort(([a], [b]) => Number(b) - Number(a))) {
+    const next = `### ${String(Number(number) + 1)}. `;
+    out = out.includes(next) ? out.replace(next, `${block}\n${next}`) : `${out}\n${block}`;
+  }
+  return out;
+}
+
+describe("the pending line comments over the daemon's socket", { timeout: 60_000 }, () => {
+  it("adds a comment on a line and on a span with the lines git draws for it now, keeps a commit named by a short hash whole, edits and removes one, refuses what H2 refuses, counts them in the lists, and a second daemon on the same run folder reads the same comments in the same order (acceptance rows 3, 4, 5 and 16)", async () => {
+    const { c, d, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    write(a.worktree, "crlf.txt", "one\r\ntw\ro\r\n");
+    commitAll(a.worktree, "feat: write two lines that end in a carriage return");
+    const commit = head(a.worktree);
+
+    const one = await add(c, a.id, "feature.txt", 1, 1, "  End the greeting with a full stop.\r\nPlease.  ");
+    expect(one).toEqual([{ id: 1, source: BRANCH, path: "feature.txt", side: "new", first: 1, last: 1, sides: expect.any(Object) as unknown, lines: [{ kind: "added", text: "A greeting", old: null, new: 1 }], text: "End the greeting with a full stop.\nPlease.", at: expect.any(Number) as unknown, edited: null }]);
+    const base = git(a.worktree, "merge-base", "HEAD", "main").trim();
+    expect(typeof one === "string" ? one : one[0]?.sides).toEqual({ from: { commit: base }, to: { commit } });
+    const span = await add(c, a.id, "docs/notes.md", 1, 2, "이 두 줄을 합쳐 주세요.");
+    expect(typeof span === "string" ? span : span.map(({ id, lines }) => [id, lines.map(({ text }) => text)])).toEqual([
+      [1, ["A greeting"]],
+      [2, ["# Notes", "The greeting greets."]],
+    ]);
+    const short = await add(c, a.id, "crlf.txt", 1, 1, "Keep the line end.", { source: { kind: "commit", commit: commit.slice(0, 7) } });
+    const kept = typeof short === "string" ? short : short[2];
+    expect(kept).toMatchObject({ id: 3, source: { kind: "commit", commit }, lines: [{ kind: "added", text: "one\r", old: null, new: 1 }] });
+    await c.until(() => (c.workItem(a.id)?.lineComments === 3 ? true : undefined));
+
+    expect(await add(c, a.id, "crlf.txt", 2, 2, "No.", { source: { kind: "commit", commit } })).toBe(CARRIAGE_RETURN);
+    expect(await add(c, a.id, "feature.txt", 2, 2, "No.")).toBe(LINES_GONE);
+    expect(await add(c, a.id, "feature.txt", 1, 1, "No.", { side: "old" })).toBe(LINES_GONE);
+    expect(await add(c, a.id, "docs/a b.md", 1, 1, "No.")).toBe(unlocatableSays("docs/a b.md"));
+    expect(await add(c, a.id, "feature.txt", 1, 1, " \r\n\t")).toBe(NO_WORDS);
+    expect(await add(c, a.id, "feature.txt", 1, 1, "가".repeat(LINE_COMMENT_CHARS + 1))).toBe(tooManyChars(LINE_COMMENT_CHARS + 1));
+    expect(await add(c, a.id, "feature.txt", 1, 1, "가".repeat(LINE_COMMENT_CHARS))).toHaveLength(4);
+    expect(await commentsOf(c, { type: "removeLineComment", workItemId: a.id, commentId: 4 })).toHaveLength(3);
+
+    const edited = await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 2, text: "Merge the two lines." });
+    expect(typeof edited === "string" ? edited : edited[1]).toMatchObject({ id: 2, text: "Merge the two lines.", edited: expect.any(Number) as unknown });
+    expect(await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 2, text: "" })).toBe(NO_WORDS);
+    expect(await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 9, text: "Other." })).toBe(notPendingSays(9));
+    expect(await commentsOf(c, { type: "removeLineComment", workItemId: a.id, commentId: 1 })).toEqual(expect.arrayContaining([expect.objectContaining({ id: 2 })]));
+    expect(await commentsOf(c, { type: "removeLineComment", workItemId: a.id, commentId: 1 })).toBe(notPendingSays(1));
+    await c.until(() => (c.workItem(a.id)?.lineComments === 2 ? true : undefined));
+    const before = await commentsOf(c, { type: "readLineComments", workItemId: a.id });
+
+    await d.close();
+    const again = await start();
+    const second = await client(again, cleanups);
+    await second.message("ready");
+    expect(await commentsOf(second, { type: "readLineComments", workItemId: a.id })).toEqual(before);
+    expect(second.workItem(a.id)?.lineComments).toBe(2);
+    expect(await commentsOf(second, { type: "readLineComments", workItemId: 99 })).toBe("no work item 99");
+  });
+
+  it("sends three comments on two files as one batch: one commit of the record alone with the send's subject and trailer, the pending list empty, the daemon's chain started, one crafter given the three in one prompt, and the record the pass closed committed (acceptance rows 6 and 14)", async () => {
+    const closes = (commit: string): Record<number, string> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
+    const { adapter, started } = noted(
+      roles({
+        proofer: clean,
+        crafter: (cwd) => {
+          const commit = commitFix(cwd);
+          writeFileSync(join(cwd, RECORD), closed(readFileSync(join(cwd, RECORD), "utf8"), closes(commit)));
+        },
+      }),
+    );
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(1) ? true : undefined));
+    const before = head(a.worktree);
+
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    await add(c, a.id, "docs/notes.md", 1, 2, "Say who the greeting greets.");
+    await add(c, a.id, "docs/notes.md", 2, 2, "이 문장은 그대로 두어도 됩니다.\n고치지 않는다면 이유를 적어 주세요.");
+    const answer = await sent(c, a.id);
+    expect(answer).toMatchObject({ type: "lineCommentsSent", workItemId: a.id, batch: 1, to: "chain", started: null });
+    const commit = typeof answer === "string" ? answer : answer.commit;
+    expect(git(a.worktree, "rev-parse", `${commit}~1`).trim()).toBe(before);
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toEqual([]);
+
+    const sentRecord = git(a.worktree, "show", `${commit}:${RECORD}`);
+    const read = readBatchRecord(sentRecord);
+    expect(read.refusals).toEqual([]);
+    expect(read.batch).toEqual({ number: 1, sent: TODAY, head: before });
+    expect(read.comments.map(({ path, first, last, side }) => [path, first, last, side])).toEqual([
+      ["feature.txt", 1, 1, "new"],
+      ["docs/notes.md", 1, 2, "new"],
+      ["docs/notes.md", 2, 2, "new"],
+    ]);
+    expect(sentRecord).toContain("+# Notes\n+The greeting greets.\n");
+    expect(sentRecord).toContain("이 문장은 그대로 두어도 됩니다.\n고치지 않는다면 이유를 적어 주세요.");
+
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(2) ? true : undefined));
+    const crafters = started.filter(({ role }) => role?.role === "crafter");
+    expect(crafters).toHaveLength(1);
+    const prompt = crafters[0]?.prompt ?? "";
+    expect(prompt).toContain("- Its open comments: 1, 2 and 3");
+    for (const comment of read.comments) expect(prompt, String(comment.number)).toContain(comment.body);
+    const fix = git(a.worktree, "rev-list", "--reverse", `${commit}..HEAD`).split("\n")[0]?.trim() ?? "";
+    const commits = commitsAfterMain(a.worktree);
+    expect(commits.slice(-4)).toEqual([
+      { subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] },
+      { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
+      { subject: "chore: record the fix pass of line comments, batch 1", body: `${TRAILER}\nIADD-Built-By: fake-2`, paths: [RECORD] },
+      { subject: "chore: record review round 2", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-2.md`] },
+    ]);
+    expect(git(a.worktree, "show", `HEAD~1:${RECORD}`)).toBe(closed(sentRecord, closes(fix)));
+    expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("commits the batch of a work item the daemon ran no chain for, answers that it waits for the pane's chain, starts nothing, and the lists read the cleared inspection as lapsed while the batch's pass is owed (acceptance rows 7 and 15)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    await c.until(() => (c.workItem(a.id)?.inspection?.state === "cleared" ? true : undefined));
+    const before = head(a.worktree);
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    const answer = await sent(c, a.id);
+    expect(answer).toEqual({ type: "lineCommentsSent", requestId: expect.any(Number) as unknown, workItemId: a.id, batch: 1, commit: head(a.worktree), to: "pane", started: null });
+    expect(git(a.worktree, "rev-parse", "HEAD~1").trim()).toBe(before);
+    expect(commitsAfterMain(a.worktree).at(-1)).toEqual({ subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] });
+    const lapsed = await c.until(() => (c.workItem(a.id)?.inspection?.state === "lapsed" ? c.workItem(a.id)?.inspection : undefined));
+    expect(lapsed?.why).toContain(`\`${RECORD}\` changed after the cleared commit`);
+    expect(c.workItem(a.id)?.chain).toBeNull();
+    expect(c.workItem(a.id)?.lineComments).toBe(0);
+    expect(started).toEqual([]);
+    expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("refuses a send with the daemon's sentence and keeps the comments pending, for each cause the work item's state gives: no comment, no records, a change or an untracked file outside the directory, a worktree off its branch or in a merge, a broad gate that waits for its turn, and an open batch (acceptance row 9)", async () => {
+    const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const a = workItems[0]!;
+    const branch = branchOf(a);
+    expect(await sent(c, a.id)).toBe(NOTHING_PENDING);
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    expect(await sent(c, a.id)).toBe(NO_RECORDS);
+    withRecords(a.worktree, branch);
+
+    write(a.worktree, "stray.txt", "stray\n");
+    expect(await sent(c, a.id)).toBe(looseSays(["stray.txt"]));
+    rmSync(join(a.worktree, "stray.txt"));
+    write(a.worktree, "feature.txt", "A changed greeting\n");
+    write(a.worktree, `${DIRECTORY}/notes.txt`, "The directory's own.\n");
+    expect(await sent(c, a.id)).toBe(looseSays(["feature.txt"]));
+    git(a.worktree, "checkout", "--quiet", "--", "feature.txt");
+    rmSync(join(a.worktree, DIRECTORY, "notes.txt"));
+
+    git(a.worktree, "checkout", "--quiet", "--detach");
+    expect(await sent(c, a.id)).toBe(`Owlery cannot commit the batch in the worktree now: the worktree is not on the branch ${branch}.`);
+    git(a.worktree, "checkout", "--quiet", branch);
+    const marker = git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim();
+    writeFileSync(resolve(a.worktree, marker), `${head(a.worktree)}\n`);
+    expect(await sent(c, a.id)).toBe("Owlery cannot commit the batch in the worktree now: a merge is under way in the worktree.");
+    rmSync(resolve(a.worktree, marker));
+
+    const turn = await d.turnGiver().ask({ folder: a.worktree, name: "the broad gate", place: "gate", alone: false }).turn;
+    expect(await sent(c, a.id)).toBe(paneStageSays({ kind: "gate", round: 0, since: 0 }));
+    turn?.end();
+
+    const open = batchRecordText({ workItem: NAME, batch: 1, sent: TODAY, head: head(a.worktree), comments: [{ source: BRANCH, sides: { from: "index", to: "worktree" }, path: "feature.txt", side: "new", first: 1, last: 1, lines: [{ kind: "added", text: "A greeting" }], text: "Open." }] });
+    write(a.worktree, RECORD, open);
+    commitAll(a.worktree, "chore: record the person's line comments, batch 1");
+    expect(await sent(c, a.id)).toBe(batchOpenSays(1));
+    git(a.worktree, "rm", "--quiet", RECORD);
+    git(a.worktree, "commit", "--quiet", "-m", "chore: take batch 1 out");
+
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
+    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("chore: take batch 1 out");
+    // The head holds no batch once batch 1 was taken out, so the send writes batch 1 again (design H4).
+    expect(await sent(c, a.id)).toMatchObject({ batch: 1, to: "pane" });
+  });
+
+  it("refuses a send while the work item's chain runs and while a session of it works (acceptance row 9)", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const adapter = fakeAdapter({ pieces: (prompt, role) => (role?.role === "proofer" ? ["The round found nothing."] : ["The session ends."]), work: async (_cwd, _prompt, role) => (role === undefined || role.role === "proofer" ? held : undefined) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    cleanups.push(release);
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(await sent(c, a.id)).toBe(CHAIN_RUNS);
+    release();
+
+    let releaseSession = (): void => {};
+    const sessionHeld = new Promise<void>((resolve) => (releaseSession = resolve));
+    const working = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: fakeAdapter({ work: () => sessionHeld }) });
+    cleanups.push(releaseSession);
+    const b = working.workItems[0]!;
+    withRecords(b.worktree, branchOf(b));
+    await add(working.c, b.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    await working.d.startRoleSession(b.id, "Read the greeting.", { role: "crafter", stage: "fix-pass" });
+    expect(await sent(working.c, b.id)).toBe(SESSION_WORKS);
+    releaseSession();
+  });
+
+  it("refuses a send where the work item's workflow runs a skeleton that holds no fix pass (acceptance row 9)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, bundleDir: BUNDLE });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    writeAlone(a.worktree);
+    commitAll(a.worktree, "chore: run the work under the workflow alone");
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    expect(await sent(c, a.id)).toBe(noFixPassSays("inspection-alone"));
+  });
+
+  it("takes a send and an edit of one work item from two windows one after the other: the edit lands before the send and is in the batch, or comes after it and is refused as no longer pending (acceptance row 11)", async () => {
+    const { c, url, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    const other = await client(url, cleanups);
+    await other.message("ready");
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    const sending = sent(c, a.id);
+    const editing = commentsOf(other, { type: "editLineComment", workItemId: a.id, commentId: 1, text: "End it with an exclamation mark." });
+    const [answer, edit] = await Promise.all([sending, editing]);
+    const record = git(a.worktree, "show", `${typeof answer === "string" ? "HEAD" : answer.commit}:${RECORD}`);
+    if (typeof edit === "string") {
+      expect(edit).toBe(notPendingSays(1));
+      expect(record).toContain("End the greeting with a full stop.");
+    } else {
+      expect(edit[0]?.text).toBe("End it with an exclamation mark.");
+      expect(record).toContain("End it with an exclamation mark.");
+    }
+  });
+
+  it("keeps an archived work item's comments through its restore, and drops a deleted one's (acceptance row 12)", async () => {
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const a = workItems[0]!;
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    expect((await c.asked({ type: "archiveWorkItem", requestId: nextRequest++, id: a.id, running: NONE_RUNNING })).type).toBe("done");
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
+    expect((await c.asked({ type: "restoreWorkItem", requestId: nextRequest++, id: a.id })).type).toBe("done");
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
+    const loss = await c.asked({ type: "readLoss", requestId: nextRequest++, id: a.id });
+    const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
+    expect((await c.asked({ type: "deleteWorkItem", requestId: nextRequest++, id: a.id, stamp, force: true, running: NONE_RUNNING })).type).toBe("done");
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toBe(`no work item ${String(a.id)}`);
+  });
+});
+
+describe("the lines of a span", () => {
+  const body = {
+    kind: "text" as const,
+    hunks: [
+      { header: "@@ -1,3 +1,3 @@", oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [{ kind: "context" as const, text: "a", old: 1, new: 1 }, { kind: "removed" as const, text: "b", old: 2, new: null }, { kind: "added" as const, text: "B", old: null, new: 2 }, { kind: "context" as const, text: "c", old: 3, new: 3 }] },
+      { header: "@@ -9 +9 @@", oldStart: 9, oldLines: 1, newStart: 9, newLines: 1, lines: [{ kind: "context" as const, text: "i", old: 9, new: 9 }] },
+    ],
+  };
+
+  it("takes each drawn line from the first to the last of the span on its side, the other side's lines between them among it, and refuses a span a hunk does not draw whole (acceptance rows 2 and 3)", () => {
+    expect(spanLines(body, "new", 1, 2)?.map(({ text }) => text)).toEqual(["a", "b", "B"]);
+    expect(spanLines(body, "old", 2, 3)?.map(({ text }) => text)).toEqual(["b", "B", "c"]);
+    expect(spanLines(body, "new", 2, 2)?.map(({ text }) => text)).toEqual(["B"]);
+    expect(spanLines(body, "new", 3, 9)).toBeNull();
+    expect(spanLines(body, "new", 4, 4)).toBeNull();
+    expect(spanLines(body, "new", 2, 1)).toBeNull();
+    expect(spanLines({ kind: "binary" }, "new", 1, 1)).toBeNull();
+  });
+});
