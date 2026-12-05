@@ -3,16 +3,19 @@
 // view's foot and in the commit bar's place of the way back in the built app
 // (#66). It starts the app once, in the background, on a temporary
 // repository whose main branch holds the records root, with a broad gate
-// that passes. The run folder stores two work items, each on a branch of its
-// own whose records hold a chain's cleared inspection: after the first's,
-// one commit by hand, which lapses that inspection, and the second's
-// worktree holds a file of twelve lines changed in two hunks that no commit
-// holds. The login shell is a script that names a script CLI, so no real
+// that passes. The run folder stores three work items, each on a branch of
+// its own. The records of the first two hold a chain's cleared inspection:
+// after the first's, one commit by hand, which lapses that inspection, and
+// the second's worktree holds a file of twelve lines changed in two hunks
+// that no commit holds. The third's records hold a round and the broad
+// gate's run and no verdict, and the store holds its pull request as open;
+// no `gh` stands on the stand-in shell's `PATH`, so no read of that pull
+// request reaches GitHub. The login shell is a script that names a script CLI, so no real
 // `claude` runs: it answers the sessions of the second work item's worktree
 // as the fake roles do (`role-stand-in.ts`), and fails every other, so a
 // chain the press starts on the first stops at its first stage that starts
 // an agent.
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -30,6 +33,10 @@ const RECORDS = "1796490241-greet-again";
 /** The second work item's title and the folder of its records. */
 const TWICE = "Greet twice";
 const TWICE_RECORDS = "1796490242-greet-twice";
+
+/** The third work item's title and the folder of its records. */
+const FIRST = "Greet first";
+const FIRST_RECORDS = "1796490243-greet-first";
 
 /** Twelve lines, so a change of the second and of the eleventh are two hunks of three lines of context. */
 const LINES = Array.from({ length: 12 }, (_, at) => `line ${String(at + 1)}`);
@@ -88,12 +95,26 @@ describe("the control of a new inspection at the view's foot in the built app", 
     commitAll(twice, "feat: twelve lines");
     twiceCleared = commitInspection(twice, { workItem: TWICE_RECORDS, branch: second.branch, base: second.baseCommit ?? "" });
     writeFileSync(join(twice, "lines.txt"), `${LINES.map((line, at) => (at === 1 || at === 10 ? `${line}, changed` : line)).join("\n")}\n`);
+    // The third work item, with no verdict, whose pull request the store holds as open.
+    const third = await branchedWorktree({ folder: made.repo, title: FIRST, root: made.root });
+    write(third.worktree, "first.txt", "A first greeting\n");
+    commitAll(third.worktree, "feat: greet first");
+    const firstHead = commitInspection(third.worktree, { workItem: FIRST_RECORDS, branch: third.branch, base: third.baseCommit ?? "", inspection: false });
     // The daemon runs the CLI at its start, to read its version; it answers the second work item's sessions as the fake roles do, and every other call of it fails.
     roles = roleStandIn(made.base, twice);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${roles.cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
     const place = { id: 1, title: TITLE, createdAt: Date.now() - 60 * 60_000, worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch: at.branch, ownsBranch: true };
     const placeTwice = { id: 2, title: TWICE, createdAt: Date.now() - 30 * 60_000, worktree: twice, baseCommit: second.baseCommit, baseBranch: second.baseBranch, branch: second.branch, ownsBranch: true };
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeStore(runDir, made.repo, [place, placeTwice]) });
+    const placeFirst = { id: 3, title: FIRST, createdAt: Date.now() - 20 * 60_000, worktree: third.worktree, baseCommit: third.baseCommit, baseBranch: third.baseBranch, branch: third.branch, ownsBranch: true };
+    const pullRequest = { number: 3, url: "https://github.com/owner/project/pull/3", state: "open", head: firstHead, pushed: firstHead, checks: "none", list: [], listCount: 0, readAt: Date.now(), failure: null };
+    const writeRun = (runDir: string): void => {
+      writeStore(runDir, made.repo, [place, placeTwice, placeFirst]);
+      const file = join(runDir, "repositories.json");
+      const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: unknown }[] }[] };
+      for (const item of stored.repositories[0]?.workItems ?? []) if (item.id === 3) item.pullRequest = pullRequest;
+      writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
+    };
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.click(`#repositories button[data-work-item="1"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)}`, `the view of ${TITLE}`);
@@ -183,5 +204,16 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(git(twice, "show", `HEAD:agentory/threads/${TWICE_RECORDS}/inspection.md`)).toContain(`target: ${head} against`);
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-lines button[data-work-item="2"] .mark[data-inspection="cleared"]')`, "the inbox line of the second work item, cleared", 30_000);
+  });
+
+  it("stands the commit bar's place of the way back with First inspection alone where the work item offers a first inspection and no lapse is said (acceptance row 13, H2)", async () => {
+    const BAR = "#changes .commit-bar [data-way-back]";
+    await app.click(`#repositories button[data-work-item="3"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FIRST)} && !document.querySelector("#view-inspection .new-inspection").hidden`, `the view of ${FIRST}, with its control at the foot`, 30_000);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false`, "the bar's place of the way back", 30_000);
+    expect(
+      await app.evaluate(`(() => { const place = document.querySelector(${JSON.stringify(BAR)}); const button = place.querySelector(".new-inspection button"); return { says: place.querySelector(".way-back-says").hidden, words: button.textContent, offered: button.dataset.offered, shown: getComputedStyle(place.querySelector(".new-inspection")).display !== "none" }; })()`),
+    ).toEqual({ says: true, words: "First inspection", offered: "first", shown: true });
   });
 });
