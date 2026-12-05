@@ -37,6 +37,8 @@ describe("what the press offers for a work item's pull request", () => {
     for (const is of ["withheld", "undecided"] as const) {
       expect(pullRequestOffer(item({ commitMarks: [{ commit: CLEARED, by: "verdict", is }] }))).toEqual({ offers: "refused", says: `The newest verdict, \`${is}\` at \`ccccccc\`, clears nothing, so the pull request does not open. ${PANE}` });
     }
+    // A cleared verdict the records name at another commit than the head is no verdict that clears nothing: the head holds no inspection.
+    expect(pullRequestOffer(item({ commitMarks: [{ commit: CLEARED, by: "verdict", is: "cleared" }] }))).toEqual({ offers: "refused", says: `The head commit holds no inspection, so the pull request does not open. ${PANE}` });
     const why = "`x` changed after the cleared commit `ccccccc`.";
     const lapsed = item({ inspection: { state: "lapsed", commit: CLEARED, why }, commitMarks: [{ commit: CLEARED, by: "verdict", is: "cleared" }, { commit: LAPSED_BY, by: "lapse" }] });
     expect(pullRequestOffer(lapsed)).toEqual({ offers: "refused", says: `The inspection cleared at \`ccccccc\` lapsed at \`ddddddd\`, so the pull request does not open. ${why} ${PANE}` });

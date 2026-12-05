@@ -92,6 +92,8 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Check the columns of the export", kind: "shell", events: [], setup: null, route: "inspection" },
   { title: "Fix a typo in the README", kind: "shell", events: [], setup: null, route: "direct" },
   { title: "Reword the hero's two lines", kind: "shell", events: [], setup: null },
+  { title: "Group the history by week", kind: "shell", events: [], setup: null },
+  { title: "Stop the export dropping the last row", kind: "shell", events: [], setup: null },
   { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
 ];
 /**
@@ -311,11 +313,11 @@ export const INSPECTED_RECORDS = "1795396356-check-the-columns-of-the-export";
 /** The work item the run makes through the form on "Direct, no records": the run commits one file in its worktree and no records, so its view draws no approval line. Its view is the view "direct". */
 export const DIRECT = "Fix a typo in the README";
 /** The work item whose head holds a cleared inspection and which stores no pull request: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, before the look, so its view's pull request section offers "Open pull request" (H7 of #64). Its view is the view "pull-request-offered". */
-export const OFFERED = "Keep the inbox's filter between launches";
-export const OFFERED_RECORDS = "1795396362-keep-the-inboxs-filter-between-launches";
+export const OFFERED = "Group the history by week";
+export const OFFERED_RECORDS = "1795396362-group-the-history-by-week";
 /** The work item the run makes on a branch of the repository whose name starts with the default hotfix prefix, `hotfix/`, which holds no record, so its view's pull request section offers "Open pull request" under the hotfix exception (H3 and H7 of #64). Its view is the view "pull-request-hotfix". */
-export const HOTFIXED = "Show the dates in the person's time zone";
-export const HOTFIX_BRANCH = "hotfix/time-zone";
+export const HOTFIXED = "Stop the export dropping the last row";
+export const HOTFIX_BRANCH = "hotfix/export-last-row";
 /** The work item whose route was left to the orchestrator, which judged it direct on its built branch: the run commits one file in its worktree, then its routing, judged direct with the grounds and the look below, and the step that look leaves in its record of decisions, in one commit as the judgment commits them, in the folder of the records this name gives. So its approval line holds the crafter's place, its foot says that the person's look decides it is done, and its view lists the step. Its view is the view "judged-direct". */
 export const JUDGED_DIRECT = "Reword the hero's two lines";
 export const JUDGED_DIRECT_RECORDS = "1795396358-reword-the-heros-two-lines";

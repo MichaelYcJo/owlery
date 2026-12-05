@@ -412,6 +412,8 @@ describe("RepositoryStore", () => {
     expect(store.addHotfixPullRequest(1, { ...entry, at: 6 })).toBe(false);
     expect(store.addHotfixPullRequest(1, second)).toBe(true);
     expect(store.addHotfixPullRequest(9, entry)).toBeUndefined();
+    // Each entry is written as it is kept, before anything else writes the store.
+    expect(new RepositoryStore(dir).repository(1)?.hotfixPullRequests).toEqual([entry, second]);
     store.removeWorkItem(item.id);
     expect(new RepositoryStore(dir).repository(1)?.hotfixPullRequests).toEqual([entry, second]);
     const before = { id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [] };

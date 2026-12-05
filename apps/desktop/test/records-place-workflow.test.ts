@@ -128,6 +128,8 @@ describe("the records place", () => {
       return readRecordsPlace(repo, VERSION).hotfix;
     });
     expect(shown.map((hotfix) => (hotfix?.is === "unread" ? hotfix.says !== "" : hotfix?.is === "none" ? null : hotfix?.prefix))).toEqual(PREFIX_INPUTS.map(({ prefix, unread }) => (unread === null ? prefix : true)));
+    // The window is sent the sentence of a value that does not read, and not which case it is.
+    for (const hotfix of shown.filter((each) => each?.is === "unread")) expect(Object.keys(hotfix ?? {}).sort()).toEqual(["is", "says"]);
     for (const [pinned, readsPrefix] of [[FIRST_LIST_VERSION, false], [FIRST_PREFIX_VERSION, true]] as const) {
       const moved = repository();
       placed(moved, pinned);

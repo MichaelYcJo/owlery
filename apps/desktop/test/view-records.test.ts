@@ -221,14 +221,15 @@ describe("the dialog of the records place", () => {
       for (const plan of [{ ...MOVE, move: { from: "0.0.4", to: "0.1.0", readsList: true } }, MOVE]) expect(recordsDialog(declaring({ is: "listed", names: ["owl-chain"] }), plan, "", "").move).toBe(MOVED);
     });
 
-    it("says in one sentence that the check of the older version does not read the hotfix prefix where the daemon reads that check as older than the first that reads it and a prefix stands, and nothing of it where none stands or the check reads it (acceptance row 12 of #64)", () => {
+    it("says in one sentence that the check of the older version does not read the hotfix prefix where the daemon reads that check as older than the first that reads it and a prefix stands, and nothing of it where none stands, where the check reads it, and where the daemon does not say (acceptance row 12 of #64)", () => {
       const NO_PREFIX = " The check of Owlery 0.4.0 does not read `Hotfix prefix`, so it fails a hotfix branch's pull request with no cleared inspection until the move.";
       const MOVED = "`.github/workflows/owlery-inspection.yml` fetches the pull request check of Owlery 0.4.0, older than this app. The commit moves it to Owlery 0.5.0.";
       const prefixed = (hotfix?: Repository["records"]["hotfix"]): Repository => ({ ...HOLDING, records: { ...HOLDING.records, ...(hotfix === undefined ? {} : { hotfix }) } });
       const older = { ...MOVE, move: { from: "0.4.0", to: "0.5.0", readsList: true, readsPrefix: false } };
       for (const hotfix of [{ is: "unset" as const, prefix: "hotfix/" }, { is: "set" as const, prefix: "urgent/" }]) expect(recordsDialog(prefixed(hotfix), older, "", "").move).toBe(`${MOVED}${NO_PREFIX}`);
       for (const repository of [prefixed({ is: "none" }), prefixed({ is: "unread", says: "x" }), prefixed(null), prefixed()]) expect(recordsDialog(repository, older, "", "").move).toBe(MOVED);
-      expect(recordsDialog(prefixed({ is: "unset", prefix: "hotfix/" }), { ...MOVE, move: { from: "0.4.0", to: "0.5.0", readsList: true, readsPrefix: true } }, "", "").move).toBe(MOVED);
+      // A daemon of an earlier build does not say whether the check reads the prefix, and the dialog then says nothing of it.
+      for (const move of [{ from: "0.4.0", to: "0.5.0", readsList: true, readsPrefix: true }, { from: "0.4.0", to: "0.5.0", readsList: true }]) expect(recordsDialog(prefixed({ is: "unset", prefix: "hotfix/" }), { ...MOVE, move }, "", "").move).toBe(MOVED);
     });
 
     it("says nothing of a move, and no work item, for a plan that moves nothing and for one of a daemon of an earlier build", () => {

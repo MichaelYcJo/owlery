@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { hotfixBody } from "../src/daemon/pull-request-send";
+import { clean, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -178,6 +179,17 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     expect((await ignored.c.asked({ type: "archiveWorkItem", requestId: 7, id: b.id, running: { panes: [], headless: [] } })).type).toBe("done");
     expect(await press(ignored, b.id, 8)).toEqual({ type: "error", requestId: 8, message: `The pull request does not open: work item ${String(b.id)} is archived, restore it first.` });
     expect(ignored.gh.calls()).toEqual([]);
+  });
+
+  it("refuses while the daemon's chain of the work item runs, since its pull request stage opens the pull request, and calls nothing of its own (acceptance row 9)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
+    stood.gh.answer("create", { held: true });
+    expect(await stood.c.startChain(1)).toBe("done");
+    await stood.c.until(() => (stood.gh.heldBy(2) !== null ? true : undefined));
+    expect(await press(stood, 1)).toEqual({ type: "error", requestId: 90, message: "The pull request does not open: the chain of work item 1 runs, and its pull request stage opens the pull request." });
+    expect(stood.gh.calls()).toHaveLength(2);
+    stood.gh.release("create");
+    await stood.c.chain(1, "rested");
   });
 
   it("runs one press of a work item at a time, so two clients' presses open one pull request and the second is refused as open; and a press the daemon's close cuts ends its gh and stores nothing (acceptance rows 10 and 11)", async () => {
