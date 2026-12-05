@@ -1,5 +1,6 @@
 // What the committed records of a work item say for its inspection sheet:
-// the review rounds with their findings, and the inspection's record.
+// the review rounds with their findings, the inspection's record, and the
+// earlier inspections a later one followed.
 import type { ChainStageKind } from "./protocol-chain";
 
 /** One place a finding names: a path from the repository's top, and the line or the span of lines its record writes after the colon, or null. */
@@ -48,6 +49,18 @@ export interface InspectionRecord {
   rules: string | null;
 }
 
+/** An inspection before the newest that cleared, as the head's `inspection.md` holds its verdict block (#66, H3). */
+export interface EarlierInspection {
+  /** Its run's number, counted from 1 in the file's order of verdict blocks. */
+  run: number;
+  /** The commit it cleared, whole. */
+  commit: string;
+  /** The oldest commit on the head's own line after `commit` that changed a path other than the closing records, whole, with its subject and whether git reads neither an `IADD-Routing:` nor a `Seal-Routing:` trailer in its message, so that it was made outside the chain; or null where none stands or the head does not hold `commit`. */
+  lapsedBy: { commit: string; subject: string; outsideChain: boolean } | null;
+  /** The commits on the head's own line from `lapsedBy.commit` on, the oldest first, up to the one before the commit that lapsed the next inspection that cleared, or to the head where none did: the commits a stage of the way back from that lapse started at, which the sheet sums the ledger's entries over. None where `lapsedBy` is null. */
+  wayBack: string[];
+}
+
 /** What the committed records of a work item say for its inspection sheet, read at the branch's head commit. The daemon sends each string cut at 2,000 characters. */
 export interface BackRecords {
   /** The head commit the records were read at. */
@@ -56,6 +69,8 @@ export interface BackRecords {
   record: InspectionRecord | null;
   /** The commit that lapsed the inspection, or null where the inspection did not lapse or no commit is named. */
   lapsedBy: { commit: string; subject: string } | null;
+  /** The earlier inspections, the oldest first. A daemon of an earlier build sends none, and a client reads its absence as none. */
+  earlier?: EarlierInspection[];
   /** The rounds, the first first. */
   rounds: BackRound[];
   /** One for each call a stage's role was refused: the stage's kind and round, read from the row of `trail/refusals.md` that names it, as in `ruling 2`, and the rule's name. */

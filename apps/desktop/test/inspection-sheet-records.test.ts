@@ -1,7 +1,7 @@
 // layer: process
 // What the committed records of a work item say for the inspection sheet,
 // as the daemon reads them at the branch's head commit: the inspection's record,
-// the rounds with their findings, the commit that lapsed a lapsed inspection,
+// the earlier inspections, the rounds with their findings, the commit that lapsed a lapsed inspection,
 // the refused calls, and each stage the records say ran with the records it
 // left; and the commits those records name, which the work
 // item's commits mark. Each case commits the records to a temporary
@@ -13,7 +13,7 @@ import { refusalsText } from "../src/daemon/chain/answers";
 import { MARKER } from "../src/shared/protocol-repository";
 import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
 import type { Inspection } from "../src/shared/protocol-chain";
-import { commitClearedAfterAFix, commitInspection, roundRecord } from "./chain-roles";
+import { commitClearedAfterAFix, commitInspection, inspectionWith, roundRecord } from "./chain-roles";
 import { type Cleanups, commitAll, head, VERSION, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
@@ -357,5 +357,71 @@ describe("the records of the inspection sheet", { timeout: 30_000 }, () => {
     expect(await lapses(lapsed(gate))).toEqual([{ commit: changed, by: "lapse" }]);
     expect(await lapses({ state: "cleared", commit: gate, why: null })).toEqual([]);
     expect(await lapses(null)).toEqual([]);
+  });
+});
+
+describe("the earlier inspections of the inspection sheet (#66, H3)", { timeout: 30_000 }, () => {
+  /** Appends a run to the branch's `inspection.md` with the verdict given, naming the commit given, and commits it as a chain commits a verdict, with the work item's routing trailer. Gives the commit. */
+  const appendRun = (repo: string, run: number, target: string, verdict = "cleared"): string => {
+    write(repo, `${DIRECTORY}/inspection.md`, inspectionWith(git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`), NAME, run, `${target} against main`, verdict));
+    return commitWith(repo, "chore: record the inspector's verdict", `IADD-Routing: ${NAME}`);
+  };
+  /** Commits everything with the subject and the trailer lines given, none where none is, and gives the commit. */
+  const commitWith = (repo: string, subject: string, trailers: string | null): string => {
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", subject, ...(trailers === null ? [] : ["-m", trailers]));
+    return head(repo);
+  };
+
+  it("gives each verdict block before the newest that clears and names a commit the repository holds, the oldest first, with its run, its commit whole, the commit that lapsed it with its subject and whether git reads neither routing trailer in that commit, and the commits from that one on until the next inspection's lapse (acceptance rows 11 and 15)", async () => {
+    const made = clearedBranch();
+    // A commit by hand, with no trailer, lapses run 1.
+    write(made.repo, "feature.txt", "A greeting.\n");
+    const hand = commitWith(made.repo, "fix: end the greeting", null);
+    const run2 = appendRun(made.repo, 2, hand, "withheld reason: The suite failed.");
+    // A cleared block whose commit the repository does not hold counts its run and gives no entry.
+    const run3 = appendRun(made.repo, 3, "f".repeat(40));
+    const run4 = appendRun(made.repo, 4, hand);
+    // A commit of a pane's chain on the direct route lapses run 4: its trailer's value names no work item, and the key stands.
+    write(made.repo, "other.txt", "Another file\n");
+    const routed = commitWith(made.repo, "feat: another file", "IADD-Routing: no work item");
+    const run5 = appendRun(made.repo, 5, routed);
+    // A commit of an earlier build carries the trailer of its time.
+    write(made.repo, "feature.txt", "A greeting!\n");
+    const earlierBuild = commitWith(made.repo, "fix: greet louder", `Seal-Routing: ${NAME}`);
+    const run6 = appendRun(made.repo, 6, earlierBuild);
+    const got = await made.read({ state: "cleared", commit: earlierBuild, why: null });
+    expect(got.earlier).toEqual([
+      { run: 1, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, run2, run3, run4] },
+      { run: 4, commit: hand, lapsedBy: { commit: routed, subject: "feat: another file", outsideChain: false }, wayBack: [routed, run5] },
+      { run: 5, commit: routed, lapsedBy: { commit: earlierBuild, subject: "fix: greet louder", outsideChain: false }, wayBack: [earlierBuild, run6] },
+    ]);
+    // The newest block is no earlier inspection, whatever its word.
+    appendRun(made.repo, 7, earlierBuild, "withheld reason: The suite failed.");
+    expect((await made.read(null)).earlier?.map(({ run }) => run)).toEqual([1, 4, 5, 6]);
+  });
+
+  it("gives an earlier inspection no lapse and no commits of its way back where only closing records follow it or the head does not hold its commit, and gives none where one block stands, no `inspection.md` stands or the reader refuses a line of it (acceptance row 11)", async () => {
+    const again = clearedBranch();
+    appendRun(again.repo, 2, again.gate);
+    expect((await again.read(null)).earlier).toEqual([{ run: 1, commit: again.gate, lapsedBy: null, wayBack: [] }]);
+    // A cleared commit of the base after the branch left it, which the head's line does not hold.
+    const elsewhere = clearedBranch();
+    git(elsewhere.repo, "checkout", "--quiet", "main");
+    write(elsewhere.repo, "base.txt", "The base's file\n");
+    const based = commitAll(elsewhere.repo, "feat: the base's file");
+    git(elsewhere.repo, "checkout", "--quiet", BRANCH);
+    write(elsewhere.repo, `${DIRECTORY}/inspection.md`, inspectionWith(null, NAME, 1, `${based} against main`));
+    commitAll(elsewhere.repo, "chore: record a verdict of the base's commit");
+    appendRun(elsewhere.repo, 2, elsewhere.gate);
+    expect((await elsewhere.read(null)).earlier).toEqual([{ run: 1, commit: based, lapsedBy: null, wayBack: [] }]);
+
+    expect((await clearedBranch().read(null)).earlier).toEqual([]);
+    expect((await clearedBranch({ inspection: false }).read(null)).earlier).toEqual([]);
+    const refused = clearedBranch();
+    appendRun(refused.repo, 2, refused.gate);
+    write(refused.repo, `${DIRECTORY}/inspection.md`, `${git(refused.repo, "show", `HEAD:${DIRECTORY}/inspection.md`)}\n${F}iadd\nVerdict: cleared\n${F}\n`);
+    commitAll(refused.repo, "chore: add a block with no target");
+    expect((await refused.read(null)).earlier).toEqual([]);
   });
 });

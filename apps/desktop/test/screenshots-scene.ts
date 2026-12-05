@@ -92,6 +92,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Check the columns of the export", kind: "shell", events: [], setup: null, route: "inspection" },
   { title: "Fix a typo in the README", kind: "shell", events: [], setup: null, route: "direct" },
   { title: "Reword the hero's two lines", kind: "shell", events: [], setup: null },
+  { title: "Resize the avatars on upload", kind: "shell", events: [], setup: null },
   { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
 ];
 /**
@@ -302,6 +303,10 @@ export const LAPSED = "Cache the user avatars";
 export const LAPSED_RECORDS = "1795396354-cache-the-user-avatars";
 /** The file of the commit that lapses the inspection, which the inspection's sentence names. */
 export const AFTER_THE_INSPECTION = "avatars.ts";
+/** The work item whose inspection a commit by hand lapsed and the way back cleared again: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, a commit by hand of `RESIZED` after them, which carries no routing trailer, and the way back's records, round 2, the broad gate's run and a second run that clears round 2's commit. The ledger holds the way back's round, gate and inspection, each started at a commit of it. Its view is the view "cleared-again" (#66). */
+export const CLEARED_AGAIN = "Resize the avatars on upload";
+export const CLEARED_AGAIN_RECORDS = "1795396359-resize-the-avatars-on-upload";
+export const RESIZED = "resize.ts";
 /** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
 export const REVIEWED = "Trim the log's timestamps";
 export const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";

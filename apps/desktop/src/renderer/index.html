@@ -486,6 +486,12 @@
       #back .back-head .words { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
       #back .why, #back .lapsed-by { overflow-wrap: anywhere; }
       #back .lapsed-by .subject { color: var(--ink-muted); }
+      /* The earlier inspections stand above the record as rows of a list of records, each with the list's rule: the run and its commit in the face of a fact, the commit that lapsed it with its subject, and the words of a commit made outside the chain, in the muted ink. */
+      #back .earlier { margin: var(--space-7) 0 0; padding: 0; list-style: none; }
+      #back .earlier-run { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); }
+      #back .earlier-run .run { font-family: var(--font-fact); }
+      #back .earlier-run .lapse, #back .earlier-run .cost { overflow-wrap: anywhere; }
+      #back .earlier-run .subject, #back .earlier-run .made-outside { color: var(--ink-muted); }
       #back .back-record { display: grid; grid-template-columns: var(--fact-label) minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: var(--space-7) 0 0; }
       #back .back-record dt { color: var(--ink-muted); }
       #back .back-record dd { margin: 0; overflow-wrap: anywhere; }

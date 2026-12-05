@@ -259,6 +259,12 @@ export async function trailerValues(worktree: string, outside: readonly string[]
   return [...new Set(printed.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
 }
 
+/** Whether git's read of the commit's message finds a trailer of one of `keys`, whatever its value. It throws git's words where the name names no commit. */
+export async function carriesTrailer(worktree: string, commit: string, keys: readonly string[]): Promise<boolean> {
+  const printed = await git(worktree, ["log", "-1", `--format=%(trailers:${keys.map((key) => `key=${key}`).join(",")})`, commit, "--"]);
+  return printed.trim() !== "";
+}
+
 /** The value of a routing trailer that names no work item, which the pull request check prints and does not refuse (`pr-check/skills/code-review/scripts/chain_check.py#NO_WORK_ITEM`). */
 export const NO_WORK_ITEM = "no work item";
 

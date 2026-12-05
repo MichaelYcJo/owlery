@@ -55,6 +55,7 @@ function backRecordsOf(records: BackRecords): BackRecords {
     head: records.head,
     record: record === null ? null : { ...record, commit: cutText(record.commit), branch: cutText(record.branch), base: cutText(record.base), item: cutText(record.item), gate: cutText(record.gate), builtBy: record.builtBy.map(cutText), inspectedBy: cutText(record.inspectedBy), model: cutText(record.model), rules: cutText(record.rules) },
     lapsedBy: lapsedBy === null ? null : { commit: lapsedBy.commit, subject: cutText(lapsedBy.subject) },
+    ...(records.earlier === undefined ? {} : { earlier: records.earlier.map((earlier) => ({ ...earlier, lapsedBy: earlier.lapsedBy === null ? null : { ...earlier.lapsedBy, subject: cutText(earlier.lapsedBy.subject) } })) }),
     rounds: records.rounds.map((round) => ({
       ...round,
       findings: round.findings.map((finding) => ({
