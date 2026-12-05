@@ -20,7 +20,7 @@ import { sentSays } from "../src/renderer/view/line-comments";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -180,7 +180,12 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 3 lines" && document.querySelectorAll("#changes .cm-line.comment-span").length === 3`, "the composer over the span of three lines, each set apart");
     // Each control stands beside its line under the card of the first comment and the composer.
     await app.until(`document.querySelector('#changes .line-comment[data-comment="1"]') && document.querySelector("#changes .line-comment-composer")`, "the card and the composer under their lines");
-    await expect.poll(() => offLine("story.txt"), { timeout: 5_000 }).toEqual([]);
+    // The editor moves the gutter at its next measure, so the case reads it two frames on, then at each of five frames, and fails on the first control off its line.
+    await app.evaluate(FRAMES_PAST);
+    for (let frame = 0; frame < 5; frame += 1) {
+      expect(await offLine("story.txt"), `frame ${String(frame)}`).toEqual([]);
+      await app.evaluate(`new Promise((done) => requestAnimationFrame(() => done(true)))`);
+    }
     await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer of the span with the keyboard in it");
     await type(WORDS.span);
     // The tab reads its files again where the branch's head moves, as it does while a pane works, and the composer keeps the words and the keyboard.
