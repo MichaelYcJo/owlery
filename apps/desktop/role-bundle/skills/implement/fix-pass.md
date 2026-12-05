@@ -213,7 +213,8 @@ each `fixed <commit>` names a commit the branch holds and the round's
 target does not, and the worktree holds no change outside the work item's
 directory, so every fix is committed before the pass ends. In a chain the
 daemon runs, it also commits nothing where the head the pass left does not
-descend from the head before the pass.
+descend from the head before the pass; in a pane, the chain command reads
+the head only after the pass, and holds no head from before it.
 
 ## The changelog fragment comes along
 
