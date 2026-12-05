@@ -161,9 +161,11 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect(await sent()).toEqual(before);
   });
 
-  it("opens a commit pressed in the view's commits against its first parent, by pointer and by keyboard (scenario 4)", async () => {
+  it("opens a commit pressed in the view's commits against its first parent, with the sheet in front, by pointer and by keyboard, and a root commit against an empty tree (scenario 4)", async () => {
     await openView(shown);
-    await app.until(`document.querySelector("#view-detail section.commits .commit > .open")`, "the view's commits as buttons");
+    // The sheet stands in front when the commit is pressed, and the press puts the Changes tab in front of it.
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#view-detail section.commits .commit > .open")`, "the sheet in front and the view's commits as buttons");
     const fix = fixedIn.slice(0, 7);
     await app.click(`#view-detail section.commits .commit > .open[title*="${fix}"]`);
     await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit")`, "the fix's commit in the Changes tab", 30_000);
@@ -177,6 +179,22 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "branch" && document.querySelector('#changes [data-path="한국어.txt"]')`, "the branch's changes at the Korean file", 30_000);
+
+    // A root commit: the branch takes an unrelated history of one commit, so the view's commits hold a commit with no parent, whose press opens it against an empty tree.
+    const other = join(made.base, "unrelated");
+    mkdirSync(other);
+    git(other, "init", "--quiet", "--initial-branch=main");
+    writeFileSync(join(other, "unrelated.txt"), "an unrelated line\n");
+    git(other, "add", "unrelated.txt");
+    git(other, "commit", "--quiet", "-m", "chore: start an unrelated history");
+    const root = git(other, "rev-parse", "HEAD").trim().slice(0, 7);
+    git(shown.worktree, "fetch", "--quiet", other, "main");
+    git(shown.worktree, "merge", "--quiet", "--allow-unrelated-histories", "--no-edit", "FETCH_HEAD");
+    await app.until(`document.querySelector('#view-detail section.commits .commit > .open[title*="${root}"]')`, "the root commit among the view's commits", 30_000);
+    await app.click(`#view-detail section.commits .commit > .open[title*="${root}"]`);
+    await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit ${root}")`, "the root commit in the Changes tab", 30_000);
+    expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${root}, the first of its history, against an empty tree.`);
+    await app.until(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path).join() === "unrelated.txt"`, "the root commit's one file");
   });
 
   it("opens a finding's place, by pointer and by keyboard, at the file as its round read it, at its line, with the fix's diff beside it (scenarios 10 and 11)", async () => {
