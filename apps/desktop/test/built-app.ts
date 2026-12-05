@@ -33,6 +33,9 @@ const KILLED_MS = 5_000;
 /** The longest `stop` takes, and a margin: what a hook or a case that awaits it gives itself. Vitest gives a hook 10 s unless it names another time. */
 export const STOP_MS = APP_END_MS + KILLED_MS + 10_000;
 
+/** An expression for `evaluate` that settles two frames after it starts. An observer's callback, a `ResizeObserver`'s among them, runs at the frame after the layout that changed what it observes, after that frame's `requestAnimationFrame` callbacks: a case that awaits this before it acts, as a person would, acts after the window's own answer to a change it made or saw, and a case that awaits it after a drawing reads what that answer left. */
+export const FRAMES_PAST = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
+
 /**
  * The machine every start of the app reads in place of the one the suite runs
  * on, as `OWLERY_MACHINE` holds it: the owner's Mac as the framer's probe read

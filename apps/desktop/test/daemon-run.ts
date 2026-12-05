@@ -6,6 +6,7 @@
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
@@ -164,9 +165,10 @@ export const READ_OF_THE_BRANCHES = '[ "$1" = for-each-ref ] && case "$2" in *ah
  * `release`, and every other command runs at once, the commands that
  * read a folder's repository among them. `when` names another command
  * to hold, as a test of the shell over git's arguments. `waiting` says
- * whether a held command has arrived.
+ * whether a held command has arrived, and `running` whether a command of
+ * the stand-in still runs, as `pgrep -f` lists the processes at the call.
  */
-export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean } {
+export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean; running: () => boolean } {
   const bin = join(base, "held-bin");
   const released = join(base, "git-released");
   const arrived = join(base, "git-arrived");
@@ -175,12 +177,21 @@ export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = ad
   // A held command also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
   standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
+  // A folder a case of another file's cleanups removed first holds no command left to release.
   const release = (): void => {
-    writeFileSync(released, "");
+    if (existsSync(base)) writeFileSync(released, "");
     process.env.PATH = path;
   };
   cleanups.push(release);
-  return { release, waiting: () => existsSync(arrived) };
+  const running = (): boolean => {
+    try {
+      return execFileSync("pgrep", ["-f", join(bin, "git")], { encoding: "utf8" }).trim() !== "";
+    } catch {
+      // `pgrep` exits 1 where no process matches.
+      return false;
+    }
+  };
+  return { release, waiting: () => existsSync(arrived), running };
 }
 
 /**

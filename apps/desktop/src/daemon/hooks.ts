@@ -33,6 +33,17 @@ export interface HookEvent {
   payload: Record<string, unknown>;
 }
 
+/**
+ * How long a hook's command waits, at most, for Owlery to close the
+ * connection of its event, in whole seconds as `nc` counts its wait. The
+ * session waits for the command, so a listener that holds an event holds the
+ * session's step for this long at most.
+ */
+export const HOOK_WAIT_MS = 2000;
+
+/** What hears each event the hook socket receives. Where it gives a promise, the event's connection stays open until the promise settles, and the hook's command waits for that close for `HOOK_WAIT_MS` at most; whatever else it gives holds nothing. */
+export type HookListener = (event: HookEvent) => unknown;
+
 interface CommandHook {
   type: "command";
   command: string;
@@ -47,8 +58,11 @@ export interface HookSettings {
 // every pane. `nc` is given the socket's name from inside the socket's folder,
 // because macOS refuses a socket path over 104 bytes and a run folder can be
 // longer than that. Where the folder is gone `nc` does not run, so the event
-// reaches no socket of the same name in the session's own folder.
-const RELAY = `{ printf '%s\\n' "$OWLERY_PANE_ID"; cat; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w 2 "\${OWLERY_HOOK_SOCKET##*/}"; } >/dev/null 2>&1 || true`;
+// reaches no socket of the same name in the session's own folder. Once the
+// event is sent, `nc` waits for Owlery to close the connection, for
+// `HOOK_WAIT_MS` at most, and the session waits for the hook meanwhile
+// (`HookServer`).
+const RELAY = `{ printf '%s\\n' "$OWLERY_PANE_ID"; cat; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w ${String(HOOK_WAIT_MS / 1000)} "\${OWLERY_HOOK_SOCKET##*/}"; } >/dev/null 2>&1 || true`;
 
 /** The settings Owlery passes to the `claude` it launches. They add to the user's own settings and change none. */
 export function hookSettings(): HookSettings {
@@ -274,9 +288,32 @@ export function parseEvent(text: string): HookEvent | undefined {
   return { paneId, name, payload: record };
 }
 
-/** A Unix socket, readable by the user alone, that receives the hook events of the panes. */
+/**
+ * The listener the daemon's process gives its hook socket: it hands each
+ * event to the daemon (`daemon.ts#Daemon.agentEvent`) and gives back what
+ * the daemon gives, so the prompt's connection waits for its start
+ * snapshot. With `log`, it writes each event's pane, name and field names,
+ * and no value, since a hook's values carry the person's prompts.
+ */
+export function eventsTo(daemon: { agentEvent(paneId: number, name: string, payload: Record<string, unknown>): Promise<void> | undefined }, log?: (line: string) => void): HookListener {
+  return ({ paneId, name, payload }) => {
+    log?.(`hook pane=${String(paneId)} ${name} ${Object.keys(payload).sort().join(",")}`);
+    return daemon.agentEvent(paneId, name, payload);
+  };
+}
+
+/**
+ * A Unix socket, readable by the user alone, that receives the hook events of
+ * the panes. The connection of an event whose listener gives a promise stays
+ * open until the promise settles, so the hook's command, and the session's
+ * step it runs at, waits for it; `nc` stops waiting after `HOOK_WAIT_MS`, and
+ * the connection stays open on this side until the promise settles or the
+ * socket closes.
+ */
 export class HookServer {
-  private readonly listeners: ((event: HookEvent) => void)[] = [];
+  private readonly listeners: HookListener[] = [];
+  // The connections still open, which the close ends rather than waits for.
+  private readonly open = new Set<Socket>();
 
   private constructor(
     private readonly server: Server,
@@ -291,7 +328,8 @@ export class HookServer {
    */
   static listen(socketPath: string): Promise<HookServer> {
     if (existsSync(socketPath)) rmSync(socketPath);
-    const server = createServer();
+    // A connection stays open after the hook's side has ended, until the socket closes it.
+    const server = createServer({ allowHalfOpen: true });
     const hooks = new HookServer(server, socketPath);
     server.on("connection", (socket) => hooks.accept(socket));
     return new Promise((resolve, reject) => {
@@ -305,22 +343,25 @@ export class HookServer {
     });
   }
 
-  onEvent(listener: (event: HookEvent) => void): void {
+  onEvent(listener: HookListener): void {
     this.listeners.push(listener);
   }
 
   /**
-   * Stops listening and removes the socket file. Node removes it during the call of
-   * `close`, by the name the server was bound with, so the call is made from inside the
-   * socket's folder: made from anywhere else it would leave the socket and remove a file
-   * of that name from the working directory.
+   * Stops listening, ends each connection still held, and removes the socket file. Node
+   * removes it during the call of `close`, by the name the server was bound with, so the
+   * call is made from inside the socket's folder: made from anywhere else it would leave
+   * the socket and remove a file of that name from the working directory.
    */
   close(): Promise<void> {
+    for (const socket of this.open) socket.destroy();
     return new Promise((resolve) => inside(dirname(this.socketPath), () => this.server.close(() => resolve())));
   }
 
   private accept(socket: Socket): void {
-    // The hook's `nc` closes its side once the event is sent, so the event is read whole at the end.
+    this.open.add(socket);
+    socket.on("close", () => this.open.delete(socket));
+    // The hook's `nc` ends its side once the event is sent, so the event is read whole at the end.
     let buffer = "";
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => {
@@ -328,7 +369,9 @@ export class HookServer {
     });
     socket.on("end", () => {
       const event = parseEvent(buffer);
-      if (event) for (const listener of this.listeners) listener(event);
+      const given = event === undefined ? [] : this.listeners.map((listener) => listener(event));
+      // The connection closes once what each listener gave has settled; `nc` stops waiting for the close after the hook's wait.
+      void Promise.allSettled(given).then(() => socket.end());
     });
     socket.on("error", () => socket.destroy());
   }

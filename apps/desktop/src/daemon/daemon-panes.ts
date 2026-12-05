@@ -2,7 +2,8 @@
 // change of a running pane's account, which ends that process and starts
 // another, the start of an ended pane's agent again on its conversation, the
 // setup of a new worktree in a pane, the session log of a pane's agent, and
-// the events and the state of that agent. The root
+// the events and the state of that agent, whose turn's start and end it
+// hands the bounds of the turns (`turn-bounds.ts`). The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PanesUses`). What it alone reads and writes stands here.
@@ -12,7 +13,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { accountFor } from "../shared/protocol-accounts";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
-import { PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
+import { type AgentEvent, PANE_NAME_CHARS, type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../shared/protocol-sessions";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
 import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
@@ -31,6 +32,7 @@ import { ISSUE_FILE } from "./issue-record";
 import { TerminalSession } from "./pty";
 import type { RepositoryStore } from "./repositories";
 import { SessionLogWatch } from "./session-log";
+import type { TurnBounds } from "./turn-bounds";
 import { INCLUDE_FILE, PANE_ENDED, SETUP_FILE, beginSetup, endedSetup, signalEnded } from "./worktree-setup";
 
 /** The text of a session's state where the person interrupted its turn. */
@@ -126,6 +128,8 @@ export interface PanesUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Drops the stage a pane told, where it told one, and answers whether it dropped one. */
   dropStageOf: (paneId: number) => boolean;
+  /** The bounds of the panes' turns, which take each turn's start and end. */
+  turns: Pick<TurnBounds, "started" | "ended">;
   /** The acts of the resume the panes call, at each change of a pane its record follows. */
   resume: Pick<ResumeSubject, "note" | "forget" | "firstEvent">;
 }
@@ -183,6 +187,7 @@ export class PanesSubject {
   private readonly whyNoRun: (workItemId: number) => string | null;
   private readonly queueChange: (step: () => Promise<void>) => Promise<void>;
   private readonly dropStageOf: (paneId: number) => boolean;
+  private readonly turns: PanesUses["turns"];
   private readonly resume: PanesUses["resume"];
 
   constructor(private readonly options: PanesOptions, uses: PanesUses) {
@@ -202,6 +207,7 @@ export class PanesSubject {
     this.whyNoRun = uses.whyNoRun;
     this.queueChange = uses.queueChange;
     this.dropStageOf = uses.dropStageOf;
+    this.turns = uses.turns;
     this.resume = uses.resume;
   }
 
@@ -338,8 +344,8 @@ export class PanesSubject {
     if (session && typeof message.cols === "number" && typeof message.rows === "number") session.size = { cols: message.cols, rows: message.rows };
   }
 
-  /** Delivers an agent's event for a pane, and keeps the state it leaves the pane in (`daemon.ts#Daemon.agentEvent`). */
-  agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): void {
+  /** Delivers an agent's event for a pane, keeps the state it leaves the pane in, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot (`daemon.ts#Daemon.agentEvent`). */
+  agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
     const session = this.sessions.get(paneId);
     clearTimeout(session?.silentStart);
     if (session) {
@@ -348,23 +354,25 @@ export class PanesSubject {
       const subagent = typeof payload.agent_id === "string" && payload.agent_id !== "";
       if (!subagent && typeof payload.session_id === "string" && CONVERSATION_ID.test(payload.session_id)) session.conversation = payload.session_id;
     }
-    this.deliverEvent(session, paneId, hookName, payload);
+    const held = this.deliverEvent(session, paneId, hookName, payload);
     // The record follows the conversation and the state the event left.
     if (session && this.sessions.get(paneId) === session) this.resume.note(session);
+    return held;
   }
 
-  /** Tells every client an agent's event for a pane, and keeps the state it leaves the pane in. */
-  private deliverEvent(session: Session | undefined, paneId: number, hookName: string, payload: Record<string, unknown>): void {
+  /** Tells every client an agent's event for a pane, keeps the state it leaves the pane in, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot. */
+  private deliverEvent(session: Session | undefined, paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
     const event = agentEventFor(hookName, payload);
-    if (!event) return;
+    if (!event) return undefined;
     const tool = typeof payload.tool_name === "string" ? payload.tool_name : null;
     this.broadcast({ type: "agent", id: paneId, event, tool, at: Date.now() });
-    if (!session || !this.reportsState(session.info.kind)) return;
+    if (!session || !this.reportsState(session.info.kind)) return undefined;
+    const held = this.turnBound(session, event);
     const said = agentSaid(hookName, payload);
     const state = agentStateAfter(event, said.questions !== null, session.interrupted);
     if (state === "working") this.followLog(session, payload.transcript_path);
     else this.endLog(session);
-    if (state === session.info.state) return;
+    if (state === session.info.state) return held;
     session.interrupted = false;
     session.info.state = state;
     session.info.stateSince = state === null ? null : (this.options.now ?? Date.now)();
@@ -372,6 +380,24 @@ export class PanesSubject {
     session.info.stateTool = said.tool;
     session.info.stateQuestions = said.questions && said.questions.map(({ asks, options, multiple }) => ({ asks: cutText(asks), options: options.map(({ label, implies }) => ({ label: cutText(label), implies: cutText(implies) })), multiple }));
     this.broadcastInbox();
+    return held;
+  }
+
+  /** Hands the turns a pane's prompt, in the worktree of its work item, and its turn's end at `Stop` or at the session's own `StopFailure`, and gives the prompt's wait for the start snapshot. */
+  private turnBound(session: Session, event: AgentEvent): Promise<void> | undefined {
+    const { id, workItemId } = session.info;
+    if (event === "turn-end") this.turns.ended(id, "stop");
+    if (event === "turn-failed") this.turns.ended(id, "failure");
+    if (event !== "prompt" || workItemId === null) return undefined;
+    const worktree = this.store.workItem(workItemId)?.item.worktree;
+    return worktree === undefined ? undefined : this.turns.started(id, workItemId, worktree);
+  }
+
+  /** A pane's name as its turns name it: its tab's name, or its kind's label where the tab has none; null where the daemon lists no such pane. */
+  paneName(id: number): string | null {
+    const session = this.sessions.get(id);
+    if (!session) return null;
+    return session.info.name ?? this.options.paneKinds.find((offered) => offered.kind === session.info.kind)?.label ?? session.info.kind;
   }
 
   /**
@@ -657,6 +683,8 @@ export class PanesSubject {
     terminal.onData(print);
     terminal.onExit((exitCode, signal) => {
       session.info.alive = false;
+      // A turn the process ran ends with it, a process a change of the account ended among them.
+      this.turns.ended(id, "pane-ended");
       // The session that told a stage is gone with its process; the lists that follow the exit carry the drop.
       this.dropStageOf(id);
       // A change of the account waits on this exit, unless the pane's close, an archive or a removal ended the pane meanwhile: then the exit is the pane's end.
@@ -792,12 +820,14 @@ export class PanesSubject {
 
   /**
    * Lists as waiting a working pane whose session log gained the entry of an
-   * interrupted turn, with the interruption's text and no tool, and tells
-   * every client of the interruption as of an agent's event. The watch ends
+   * interrupted turn, with the interruption's text and no tool, tells every
+   * client of the interruption as of an agent's event, and ends the pane's
+   * turn as interrupted (`turn-bounds.ts#TurnBounds.ended`). The watch ends
    * with the working state, so the pane is working here.
    */
   private interruptedTurn(session: Session): void {
     this.endLog(session);
+    this.turns.ended(session.info.id, "interrupt");
     this.broadcast({ type: "agent", id: session.info.id, event: "interrupted", tool: null, at: Date.now() });
     session.interrupted = true;
     session.info.state = agentStateAfter("interrupted");

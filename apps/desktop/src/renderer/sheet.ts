@@ -12,6 +12,8 @@ import { backParts, byId, held, type RecordShown, request, send, stageKey } from
 import { BACK_READING, backKey, backShown, noStageSays, untakenSays } from "./view/inspection";
 import { type Role } from "./view/stages";
 import { viewed, showView } from "./screens";
+import { openFinding, setChangesFront } from "./diff-view";
+import { findingOpening } from "./view/diff";
 
 // Whether the inspection sheet is in front in the view on screen, in place of the panes. It is decided where the view is entered and by a press of a tab, and by no later list.
 export let backFront = false;
@@ -57,7 +59,7 @@ export function showBack(workItem: WorkItem): void {
     back.dataset.workItem = String(workItem.id);
     // A drawing keeps the keyboard on a line's "Show the record" where it stood there, as when the record's text arrives.
     const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches("#back .stage .show") ? document.activeElement.closest<HTMLElement>(".stage")?.dataset.line : undefined;
-    back.replaceChildren(...backParts(shown, workItem.inspection, untaken, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line) }));
+    back.replaceChildren(...backParts(shown, workItem.inspection, untaken, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line), openPlace: (round, finding, place) => openPlace(workItem.id, round, finding, place) }));
     if (focused !== undefined) back.querySelector<HTMLElement>(`.stage[data-line="${focused}"] .show`)?.focus({ preventScroll: true });
   }
   if (scrollOwed && typeof shown !== "string") {
@@ -110,10 +112,20 @@ export function takeRecordFile(requestId: number, answer: { text: string; cut: b
   return true;
 }
 
+/** A press of a finding's place on the sheet: the Changes tab comes in front on the finding's file, as the round's records the sheet holds name it (./view/diff, `findingOpening`). */
+function openPlace(workItemId: number, round: number, finding: number, place: number): void {
+  const records = backAsked?.workItemId === workItemId ? backAsked.records : null;
+  const opening = records === null ? null : findingOpening(records, round, finding, place);
+  if (opening === null) return;
+  backFront = false;
+  openFinding(workItemId, opening);
+}
+
 /** A press of a place of the view's approval line: the sheet comes in front, as the sheet's tab puts it there, with the place's role picked, and scrolls to the role's first stage once it is drawn. The keyboard stays on the place pressed, as `showView` keeps it on a place across each drawing. */
 export function pickPlace(role: Role): void {
   if (held.viewing === undefined) return;
   picked = role;
+  setChangesFront(false);
   backFront = true;
   scrollOwed = true;
   showView();

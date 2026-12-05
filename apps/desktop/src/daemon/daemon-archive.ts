@@ -22,6 +22,7 @@ import { isRunning, type WorkItemsSubject } from "./daemon-work-items";
 import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
 import type { Held, RepositoryStore } from "./repositories";
+import type { TurnBounds } from "./turn-bounds";
 import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, storedWork } from "./worktree-archive";
 import { type StoredWork, placeOf } from "./worktree-loss";
 import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
@@ -60,6 +61,7 @@ export interface ArchiveUses {
   workItems: Pick<WorkItemsSubject, "endSessions">;
   panes: Pick<PanesSubject, "startSetup">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  turns: Pick<TurnBounds, "written">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -83,6 +85,7 @@ export class ArchiveSubject {
   private readonly workItems: ArchiveUses["workItems"];
   private readonly panes: ArchiveUses["panes"];
   private readonly record: ArchiveUses["record"];
+  private readonly turns: ArchiveUses["turns"];
   private readonly send: ArchiveUses["send"];
   private readonly broadcastInbox: ArchiveUses["broadcastInbox"];
   private readonly queueChange: ArchiveUses["queueChange"];
@@ -99,6 +102,7 @@ export class ArchiveSubject {
     this.workItems = uses.workItems;
     this.panes = uses.panes;
     this.record = uses.record;
+    this.turns = uses.turns;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
@@ -280,6 +284,8 @@ export class ArchiveSubject {
     };
     await read();
     await this.workItems.endSessions(new Set([id]), running, "ended when the work item was archived", "A session did not end in time, so the folder was kept. Try again.");
+    // The turn each ended pane ran writes its end snapshot of the folder as the pane left it, before the store keeps the work and the folder goes (`turn-bounds.ts#TurnBounds.written`).
+    await this.turns.written(worktree);
     const plan = await read();
     if (store === null) throw new Error(plan.removable ?? ARCHIVE_CHANGED);
     const manifest = await keepInStore(store, plan, removal.keep, { id, repo: held.repository.folder, at: (this.options.now ?? Date.now)() });

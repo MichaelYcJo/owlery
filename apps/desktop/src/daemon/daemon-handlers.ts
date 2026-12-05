@@ -13,6 +13,7 @@ import type { ArchiveSubject } from "./daemon-archive";
 import type { ClientsSubject } from "./daemon-clients";
 import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
+import type { DiffsSubject } from "./daemon-diffs";
 import type { GateSubject } from "./daemon-gate";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
@@ -56,12 +57,13 @@ export interface Subjects {
   creation: CreationSubject;
   gate: GateSubject;
   reads: ReadsSubject;
+  diffs: DiffsSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
   clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, diffs, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -128,6 +130,9 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
+    readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
+    readDiffFile: (socket, message) => diffs.readDiffFile(socket, message),
+    readFileAt: (socket, message) => diffs.readFileAt(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };

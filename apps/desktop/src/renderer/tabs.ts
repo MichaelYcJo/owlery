@@ -1,7 +1,8 @@
 // The tabs of a work item's view and the dialogs of a pane: a pane's tab
-// with its menu and its close, the back's tab, the dialog that asks before
-// a close of panes that are working, and the dialogs that change a pane's
-// account and rename its tab, with their waits on the daemon's answer.
+// with its menu and its close, the back's tab, the Changes tab, the dialog
+// that asks before a close of panes that are working, and the dialogs that
+// change a pane's account and rename its tab, with their waits on the
+// daemon's answer.
 // What a tab and its menu say is ./view/stage and ./view/words, and what
 // a close and a change of account say is ./view/pane and ./view/accounts.
 import { PANE_NAME_CHARS, type SessionInfo } from "../shared/protocol-sessions";
@@ -15,6 +16,8 @@ import { tabLabel } from "./view/words";
 import { paneTabs } from "./view/work-item";
 import { front, viewed, screenOf, broughtToFront, showView } from "./screens";
 import { setBackFront } from "./sheet";
+import { setChangesFront } from "./diff-view";
+import { CHANGES_TAB } from "./view/diff";
 
 // The panes the dialog that asks before a close of panes asked about last, in the tabs' order, which its main button closes. Once that dialog has closed they decide nothing, since a close of a dialog that is not open does nothing.
 export let asking: number[] = [];
@@ -227,6 +230,7 @@ export function tabElement(session: SessionInfo, listed: readonly SessionInfo[],
   label.addEventListener("click", () => {
     if (held.viewing === undefined) return;
     setBackFront(false);
+    setChangesFront(false);
     broughtToFront(held.viewing, session.id);
     showView();
   });
@@ -240,7 +244,7 @@ export function tabElement(session: SessionInfo, listed: readonly SessionInfo[],
   return tab;
 }
 
-/** The back's tab, first in the strip and with no close mark, marked where the back is in front, `active`. A press puts the back in front. */
+/** The back's tab, first in the places' strip before the panes' tabs and with no close mark, marked where the back is in front, `active`. A press puts the back in front. */
 export function backTab(active: boolean): HTMLElement {
   const tab = document.createElement("span");
   tab.className = `tab back${active ? " active" : ""}`;
@@ -249,10 +253,30 @@ export function backTab(active: boolean): HTMLElement {
   label.textContent = BACK_TAB;
   label.addEventListener("click", () => {
     if (held.viewing === undefined) return;
+    setChangesFront(false);
     setBackFront(true);
     showView();
   });
   // The back has no pane, so a press of the right button on its tab opens no menu, and not the system's either.
+  tab.addEventListener("contextmenu", (event) => event.preventDefault());
+  tab.append(label);
+  return tab;
+}
+
+/** The Changes tab, after the back's tab and before the panes' tabs, with no close mark, marked where the Changes tab is in front, `active`. A press puts it in front. */
+export function changesTab(active: boolean): HTMLElement {
+  const tab = document.createElement("span");
+  tab.className = `tab changes${active ? " active" : ""}`;
+  const label = document.createElement("button");
+  label.className = "label";
+  label.textContent = CHANGES_TAB;
+  label.addEventListener("click", () => {
+    if (held.viewing === undefined) return;
+    setBackFront(false);
+    setChangesFront(true);
+    showView();
+  });
+  // The tab has no pane, so a press of the right button on it opens no menu, and not the system's either.
   tab.addEventListener("contextmenu", (event) => event.preventDefault());
   tab.append(label);
   return tab;

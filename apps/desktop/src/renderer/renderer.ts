@@ -60,6 +60,7 @@ import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
+import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
@@ -583,6 +584,10 @@ const HANDLERS: Handlers = {
     // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
     takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
   },
+  // The answers to the reads of a work item's Changes tab and of a finding's file there. An answer to a read the tab let go is let go.
+  diffFiles: takeDiffFiles,
+  diffFile: takeDiffFile,
+  fileAt: takeFileAt,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
@@ -622,6 +627,8 @@ const HANDLERS: Handlers = {
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
     if (takeRecordFile(message.requestId, { refusal: said })) return;
+    // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
+    if (takeChangesRefusal(message.requestId, said)) return;
     // A refused plan of the records place is its dialog's to show, and so is a refused read of the dialog of the shared workflows, where its answer would stand.
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;
