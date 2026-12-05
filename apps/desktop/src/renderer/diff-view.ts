@@ -17,6 +17,7 @@ import { type Drawing, drawHunks } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
 import { byId, held, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
+import { commitBar } from "./commit-bar";
 import { indexControls, indexSays } from "./stage-controls";
 import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
 
@@ -121,7 +122,7 @@ export function showChanges(workItem: WorkItem): void {
   }
 }
 
-/** The tab's bar: the chooser of the source, on `value`, with `more` choices after the sources, "Refresh", and the source's sentence where its list answered. */
+/** The tab's bar: the chooser of the source, on `value`, with `more` choices after the sources, "Refresh", the source's sentence where its list answered, and outside a finding's file the last refused staging act and the commit bar (./commit-bar). */
 function bar(workItem: WorkItem, value: string, more: { value: string; label: string }[]): HTMLElement {
   const element = document.createElement("div");
   element.className = "changes-bar";
@@ -150,12 +151,14 @@ function bar(workItem: WorkItem, value: string, more: { value: string; label: st
   element.append(chooser, refresh);
   const answer = findingAsked() === undefined && asked?.workItemId === workItem.id ? asked.answer : null;
   if (answer !== null) element.append(withCode("changes-says", sourceSays(answer, workItem, Date.now()), "p"));
-  const refused = findingAsked() === undefined ? indexSays(workItem.id) : null;
+  if (findingAsked() !== undefined) return element;
+  const refused = indexSays(workItem.id);
   if (refused !== null) element.append(refused);
+  element.append(commitBar(workItem, () => readAgain(workItem.id)));
   return element;
 }
 
-/** Reads the tab's source again where it is in front on the work item, and keeps its scroll, as its "Refresh" does: after a staging control's act was answered. */
+/** Reads the tab's source again where it is in front on the work item, and keeps its scroll, as its "Refresh" does: after a staging control's act or a commit was answered. */
 function readAgain(workItemId: number): void {
   const workItem = held.workItems.find((item) => item.id === workItemId);
   if (!changesFront || workItem === undefined || asked?.workItemId !== workItemId) return;

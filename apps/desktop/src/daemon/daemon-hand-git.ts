@@ -1,11 +1,16 @@
 // The person's own git acts in a work item's Changes tab, one subject of the
-// daemon: a file or one hunk staged or unstaged (`index-acts.ts`), each in the
-// worktree's turn that the daemon's commits of a person's words take, so the
-// acts and the commits of one worktree run git one at a time. An act is
-// refused where nothing runs in the work item (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`),
-// where it has no branch, where what holds a person's change of its route
-// holds (`word-tries.ts#owedWaits`), and where the worktree cannot now take a
-// commit on its branch (`worktree-stands.ts#whyNoCommit`). The root
+// daemon: a file or one hunk staged or unstaged (`index-acts.ts`), the index
+// committed (`hand-commit.ts`) and the branch pushed (`hand-push.ts`), each in
+// the worktree's turn that the daemon's commits of a person's words take, so
+// the acts and the commits of one worktree run git one at a time. Every act
+// is refused where nothing runs in the work item
+// (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) and where it has no
+// branch. An act that writes the index or commits is also refused where what
+// holds a person's change of its route holds (`word-tries.ts#owedWaits`), and
+// where the worktree cannot now take a commit on its branch
+// (`worktree-stands.ts#whyNoCommit`); a push sends commits that stand, so
+// neither holds it. The commit and the push run with the environment the pull
+// request stage's push runs with, the `PATH` of the person's login shell. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`HandGitUses`).
@@ -13,10 +18,12 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DiffHunk, DiffLine } from "../shared/protocol-diff";
 import type { IndexAct } from "../shared/protocol-hand-git";
+import { commitStaged } from "./hand-commit";
+import { pushWorkItem } from "./hand-push";
 import { changeIndex } from "./index-acts";
 import type { Held, RepositoryStore } from "./repositories";
 import { type WhatRuns, owedWaits } from "./word-tries";
-import { type CommitBounds, whyNoCommit } from "./worktree-stands";
+import { COMMIT_LIMIT_MS, type CommitBounds, whyNoCommit } from "./worktree-stands";
 
 /** The state of the daemon the person's git acts read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface HandGitUses {
@@ -28,8 +35,12 @@ export interface HandGitUses {
   whyNoRun: (workItemId: number) => string | null;
   /** What runs in the work item, as a try of a person's change of its route weighs it. */
   whatRuns: (item: Held["item"]) => WhatRuns;
-  /** The bounds of every commit the daemon makes, which the acts that write the index run under. */
+  /** The bounds of every commit the daemon makes, which the acts that write the index, the commit and the push run under. */
   commitBounds: () => CommitBounds;
+  /** The environment the pull request stage's push runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), which the commit and the push run with. */
+  commandEnvironment: () => Promise<Record<string, string>>;
+  /** Reads a work item's branch again now, so the lists carry its head and its inspection as the commit left them (`daemon-reads.ts#ReadsSubject.readBranchNow`). */
+  readBranchNow: (workItemId: number) => void;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Sends one client a message. */
@@ -75,6 +86,8 @@ export class HandGitSubject {
   private readonly whyNoRun: HandGitUses["whyNoRun"];
   private readonly whatRuns: HandGitUses["whatRuns"];
   private readonly commitBounds: HandGitUses["commitBounds"];
+  private readonly commandEnvironment: HandGitUses["commandEnvironment"];
+  private readonly readBranchNow: HandGitUses["readBranchNow"];
   private readonly isClosed: HandGitUses["isClosed"];
   private readonly send: HandGitUses["send"];
 
@@ -84,6 +97,8 @@ export class HandGitSubject {
     this.whyNoRun = uses.whyNoRun;
     this.whatRuns = uses.whatRuns;
     this.commitBounds = uses.commitBounds;
+    this.commandEnvironment = uses.commandEnvironment;
+    this.readBranchNow = uses.readBranchNow;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
   }
@@ -97,6 +112,66 @@ export class HandGitSubject {
    * and an answer after it is not sent.
    */
   changeIndex(socket: WebSocket, message: Extract<ClientMessage, { type: "changeIndex" }>): void {
+    this.inTurn(socket, message, async () => {
+      const { act, path } = await this.changed(message);
+      return { type: "indexChanged", requestId: message.requestId, workItemId: message.workItemId, act, path };
+    });
+  }
+
+  /**
+   * Commits the index at a client's `commitStaged`, in the worktree's turn,
+   * and answers `committed`, or an `error` whose message is why nothing was
+   * committed (`hand-commit.ts#commitStaged`). The work item, what holds it
+   * and where the worktree stands are read in that turn, as for
+   * `changeIndex`. Once a commit stands, the work item's branch is read
+   * again, so its inspection lapses on the lists where the commit's parent
+   * held it cleared.
+   */
+  commitStaged(socket: WebSocket, message: Extract<ClientMessage, { type: "commitStaged" }>): void {
+    this.inTurn(socket, message, async () => {
+      const text = message.message as unknown;
+      if (typeof text !== "string") throw new Error("Nothing was committed: the request carries no message.");
+      const { item } = await this.takes(message.workItemId, "Nothing was committed", "Commit");
+      let commit: string;
+      try {
+        commit = await commitStaged(item.worktree, text, { ...this.commitBounds(), env: await this.commandEnvironment() });
+      } finally {
+        // A hook that ran past the bound may have committed before git was ended, so the head is read either way.
+        this.readBranchNow(item.id);
+      }
+      return { type: "committed", requestId: message.requestId, workItemId: item.id, commit };
+    });
+  }
+
+  /**
+   * Pushes the branch at a client's `pushWorkItem`, in the worktree's turn,
+   * and answers `pushed`, or an `error` whose message is why nothing was
+   * pushed (`hand-push.ts#pushWorkItem`). The work item is read in that
+   * turn; what holds a change of its route does not hold the push, and
+   * neither does where the worktree's `HEAD` stands, since the push names
+   * the branch's tip by its commit.
+   */
+  pushWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "pushWorkItem" }>): void {
+    this.inTurn(socket, message, async () => {
+      const held = this.store.workItem(message.workItemId);
+      if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
+      const why = this.whyNoRun(held.item.id);
+      if (why !== null) throw new Error(`Nothing was pushed: ${why}.`);
+      const { branch, worktree, baseCommit, baseBranch } = held.item;
+      if (branch === null) throw new Error("Nothing was pushed: the work item has no branch yet.");
+      const { limitMs, ended } = this.commitBounds();
+      const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch }, { env: await this.commandEnvironment(), limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }) });
+      return { type: "pushed", requestId: message.requestId, workItemId: held.item.id, ...pushed };
+    });
+  }
+
+  /**
+   * Runs one act of a client's request in its work item's worktree's turn,
+   * and sends the client the act's answer, or an `error` with the sentence
+   * the act threw. A request that arrives after the daemon's close does
+   * nothing, and an answer after it is not sent.
+   */
+  private inTurn(socket: WebSocket, message: { requestId: number; workItemId: number }, act: () => Promise<ServerMessage>): void {
     if (this.isClosed()) return;
     const { requestId, workItemId } = message;
     const answer = (sent: ServerMessage): void => {
@@ -107,17 +182,37 @@ export class HandGitSubject {
       answer({ type: "error", requestId, message: `no work item ${String(workItemId)}` });
       return;
     }
-    const { worktree } = held.item;
-    const act = async (): Promise<void> => {
+    const run = async (): Promise<void> => {
       try {
-        const { act: done, path } = await this.changed(message);
-        answer({ type: "indexChanged", requestId, workItemId, act: done, path });
+        answer(await act());
       } catch (error) {
         answer({ type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
       }
     };
     // The act never rejects, so an act's failure holds back nothing queued after it in the worktree.
-    this.turns.set(worktree, (this.turns.get(worktree) ?? Promise.resolve()).then(act));
+    this.turns.set(held.item.worktree, (this.turns.get(held.item.worktree) ?? Promise.resolve()).then(run));
+  }
+
+  /**
+   * The work item of an act that writes the index or commits, read again in
+   * its worktree's turn, which came after every act and commit asked for
+   * there before it. It throws `notDone` and why, where nothing runs in the
+   * work item, where it has no branch, where what holds a change of its route
+   * holds, with `again` in a sentence that asks for the act once that has
+   * ended, and where the worktree cannot take a commit on its branch.
+   */
+  private async takes(workItemId: number, notDone: string, again: string): Promise<Held & { item: { branch: string } }> {
+    const held = this.store.workItem(workItemId);
+    if (!held) throw new Error(`no work item ${String(workItemId)}`);
+    const why = this.whyNoRun(held.item.id);
+    if (why !== null) throw new Error(`${notDone}: ${why}.`);
+    const { branch, worktree } = held.item;
+    if (branch === null) throw new Error(`${notDone}: the work item has no branch yet.`);
+    const holds = owedWaits("route", this.whatRuns(held.item), undefined);
+    if (holds !== null) throw new Error(`${notDone}: ${holds.why}. ${again} once that has ended.`);
+    const stands = await whyNoCommit(worktree, branch);
+    if (stands !== null) throw new Error(`${notDone}: ${stands}.`);
+    return held as Held & { item: { branch: string } };
   }
 
   /** The act of a `changeIndex`, in the worktree's turn. It throws the sentence the act is refused with. */
@@ -129,18 +224,8 @@ export class HandGitSubject {
     const hunk = hunkOf(message.hunk as unknown);
     if (hunk === undefined) throw new Error("The request names no hunk as the Changes tab reads one, nor null for the whole file.");
     const words = ACT_WORDS[act];
-    // The work item is read again: the turn came after every act and commit asked for in the worktree before it.
-    const held = this.store.workItem(message.workItemId);
-    if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
-    const why = this.whyNoRun(held.item.id);
-    if (why !== null) throw new Error(`${words.notDone}: ${why}.`);
-    const { branch, worktree } = held.item;
-    if (branch === null) throw new Error(`${words.notDone}: the work item has no branch yet.`);
-    const holds = owedWaits("route", this.whatRuns(held.item), undefined);
-    if (holds !== null) throw new Error(`${words.notDone}: ${holds.why}. ${words.again} once that has ended.`);
-    const stands = await whyNoCommit(worktree, branch);
-    if (stands !== null) throw new Error(`${words.notDone}: ${stands}.`);
-    await changeIndex(worktree, act, path, hunk, this.commitBounds());
+    const { item } = await this.takes(message.workItemId, words.notDone, words.again);
+    await changeIndex(item.worktree, act, path, hunk, this.commitBounds());
     return { act, path };
   }
 }

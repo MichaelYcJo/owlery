@@ -136,6 +136,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readDiffFile: (socket, message) => diffs.readDiffFile(socket, message),
     readFileAt: (socket, message) => diffs.readFileAt(socket, message),
     changeIndex: (socket, message) => handGit.changeIndex(socket, message),
+    commitStaged: (socket, message) => handGit.commitStaged(socket, message),
+    pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };

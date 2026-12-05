@@ -1,19 +1,23 @@
 // layer: app
-// The staging controls of the Changes tab in the built app, on the daemon it
-// starts and a world of real git. It starts the app once, in the background,
+// The staging controls and the commit bar of the Changes tab in the built
+// app, on the daemon it starts and a world of real git. It starts the app once, in the background,
 // on a temporary repository that holds the place for work records and
 // `two.txt`, a file of twelve lines. The login shell is a script that names a
 // script CLI, so no real `claude` runs and no chain starts. A second client
 // of the daemon makes one work item and gives it its branch. In its worktree
 // the case changes the second and the eleventh line of `two.txt`, two hunks,
 // and writes the untracked `fresh.txt`, and it reads the index with git after
-// each press, by pointer and by keyboard.
+// each press, by pointer and by keyboard. It then commits from the bar with
+// ⌘↩, pushes to a bare remote it gives the repository, and lapses the
+// inspection it commits on the branch, as the chain's records clear one, with
+// a commit by hand.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
+import { commitInspection } from "./chain-roles";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
@@ -32,7 +36,7 @@ const KEYS = {
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
 } as const;
 
-describe("the staging controls of the Changes tab in the built app", { timeout: 180_000 }, () => {
+describe("the staging controls and the commit bar of the Changes tab in the built app", { timeout: 180_000 }, () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let item: WorkItem;
@@ -139,8 +143,8 @@ describe("the staging controls of the Changes tab in the built app", { timeout: 
     await gitShows(stagedLines, ["-line 2", "+line 2, changed"]);
     await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["8,5,8,5"]'`, "the changes not staged read again with the second hunk alone", 30_000);
 
-    // By keyboard: Tab from the chooser reaches the untracked file's control, after "Refresh", and Space presses it.
-    expect(await tabTo('#changes [data-path="fresh.txt"] .file-head button')).toBe(2);
+    // By keyboard: Tab from the chooser reaches the untracked file's control, after "Refresh" and the commit bar's field and two buttons, and Space presses it.
+    expect(await tabTo('#changes [data-path="fresh.txt"] .file-head button')).toBe(5);
     await press("Space");
     await gitShows(staged, ["A\tfresh.txt", "M\ttwo.txt"]);
     await app.until(`!document.querySelector('#changes [data-path="fresh.txt"]') && document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk button')`, "the list read again without fresh.txt", 30_000);
@@ -190,5 +194,61 @@ describe("the staging controls of the Changes tab in the built app", { timeout: 
     await app.until(`document.querySelector("#changes .changes-bar .index-refused")`, "the refusal in the bar", 30_000);
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar .index-refused").textContent`)).toBe(UNKNOWN_REQUEST_SAYS);
     expect(git(item.worktree, "status", "--porcelain", "--", "later.txt")).toBe("?? later.txt\n");
+  });
+
+  /** What the commit bar said of its last act, or null where it said nothing. */
+  const barSaid = (): Promise<string | null> => app.evaluate(`document.querySelector("#changes .commit-bar .hand-said:not([hidden])")?.textContent ?? null`);
+
+  /** Types a message into the commit bar's field, as a person does, after emptying it. */
+  const typeMessage = async (text: string): Promise<void> => {
+    await app.evaluate(`(() => { const field = document.querySelector("#changes .commit-bar textarea[data-commit-message]"); field.value = ""; field.focus(); })()`);
+    await app.cdp("Input.insertText", { text });
+  };
+
+  it("commits what is staged with the message typed when ⌘↩ is pressed in the field, empties the field and says the commit, and pushes the branch to the remote with its button (Done when 2 and 3, rows 9 and 11)", async () => {
+    // The index holds two.txt whole, as the case before left it, and later.txt stands untracked.
+    const head = git(item.worktree, "rev-parse", "HEAD").trim();
+    await typeMessage("Change the second and the eleventh line\n\nTyped in the commit bar.");
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+    await gitShows(() => git(item.worktree, "rev-parse", "HEAD^").trim(), head);
+    const commit = git(item.worktree, "rev-parse", "HEAD").trim();
+    expect(git(item.worktree, "log", "-1", "--format=%B").trim()).toBe("Change the second and the eleventh line\n\nTyped in the commit bar.");
+    expect(git(item.worktree, "show", "--name-only", "--format=").trim()).toBe("two.txt");
+    expect(git(item.worktree, "status", "--porcelain")).toBe("?? later.txt\n");
+    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${commit.slice(0, 7)}.`)} && document.querySelector("#changes .commit-bar textarea").value === ""`, "the commit said and the field emptied", 30_000);
+
+    const bare = join(made.base, "origin.git");
+    git(made.base, "init", "--quiet", "--bare", bare);
+    git(made.repo, "remote", "add", "origin", bare);
+    await app.click('#changes .commit-bar button[data-hand-act="push"]');
+    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Pushed ${commit.slice(0, 7)} to ${item.branch ?? ""} on origin.`)}`, "the push said", 30_000);
+    expect(git(bare, "rev-parse", `refs/heads/${item.branch ?? ""}`).trim()).toBe(commit);
+  });
+
+  it("lapses a cleared inspection with a commit by hand, which the sidebar's item and the bar's place of the way back say (Done when 5, row 13, H3)", async () => {
+    const cleared = commitInspection(item.worktree, { workItem: "stage-by-hand", branch: item.branch ?? "", base: item.baseCommit ?? "" });
+    const ITEM = `#repositories button[data-work-item="${String(item.id)}"]`;
+    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="cleared"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === true`, "the work item cleared, and the place of the way back empty", 60_000);
+    writeFileSync(join(item.worktree, "two.txt"), `${LINES.join("\n")}\n`);
+    git(item.worktree, "add", "two.txt");
+    await typeMessage("Put the lines back by hand");
+    await app.click('#changes .commit-bar button[data-hand-act="commit"]');
+    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="lapsed"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === false`, "the work item lapsed, and the place of the way back holding its sentence", 60_000);
+    expect(await app.evaluate(`document.querySelector("#changes .commit-bar [data-way-back]").textContent`)).toBe(`A commit after the cleared commit ${cleared.slice(0, 7)} lapsed the inspection.`);
+    // The place stands after the push button, where #66 puts its control.
+    expect(await app.evaluate(`document.querySelector('#changes .commit-bar button[data-hand-act="push"]').nextElementSibling?.hasAttribute("data-way-back")`)).toBe(true);
+  });
+
+  it("says the window's sentence in the bar where the daemon does not know the commit, as a daemon of an earlier build answers it, and commits nothing (row 17)", async () => {
+    const head = git(item.worktree, "rev-parse", "HEAD").trim();
+    writeFileSync(join(item.worktree, "later.txt"), "a later file, staged\n");
+    git(item.worktree, "add", "later.txt");
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { send.call(this, String(data).replace('"type":"commitStaged"', '"type":"commitStagedOfALaterBuild"')); }; })()`);
+    await typeMessage("Never committed");
+    await app.click('#changes .commit-bar button[data-hand-act="commit"]');
+    await app.until(`document.querySelector("#changes .commit-bar .hand-refused")`, "the refusal in the bar", 30_000);
+    expect(await barSaid()).toBe(UNKNOWN_REQUEST_SAYS);
+    expect(git(item.worktree, "rev-parse", "HEAD").trim()).toBe(head);
   });
 });

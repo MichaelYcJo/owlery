@@ -1,7 +1,8 @@
 // What the messages of a person's own git acts in a work item's Changes tab
 // carry. The messages themselves stand in `protocol.ts`, the daemon answers
-// them in `src/daemon/daemon-hand-git.ts`, and the index acts run in
-// `src/daemon/index-acts.ts`.
+// them in `src/daemon/daemon-hand-git.ts`, the index acts run in
+// `src/daemon/index-acts.ts`, the commit in `src/daemon/hand-commit.ts` and
+// the push in `src/daemon/hand-push.ts`.
 
 /**
  * What an index act does. `stage` puts a file or one hunk of the source

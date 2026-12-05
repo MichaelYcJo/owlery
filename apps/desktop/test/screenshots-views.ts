@@ -22,7 +22,7 @@ import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-word
 import { paneOffer } from "../src/renderer/view/pane";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { ALONE_ID, app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE } from "./screenshots-scene";
+import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE, BY_HAND, BY_HAND_MESSAGE } from "./screenshots-scene";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
 const MODEL_CELLS = [["Round 1", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Broad gate", ""], ["Inspector", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "inspector", stage: "inspection" }).model))]];
@@ -328,6 +328,30 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-screen [data-part="preview-title"]')?.textContent === ${JSON.stringify(LAPSED)} && ${marksOf(lapsedRoundAt)} === "Round 1" && ${marksOf(lapsedClearedAt)} === "Gate passed|Cleared" && ${marksOf(lapsedBy)} === "Lapsed it" && ${ROWS}.filter(({ marks }) => marks !== "").length === 3 && document.querySelector('#inbox-preview-detail section.commits .commit-mark.verdict .mark[data-inspection="lapsed"]')`, `the inbox's preview of ${LAPSED}, its commits with round 1's mark on the commit it read, "Gate passed" and "Cleared" with the parted inspection's place on the cleared commit, and "Lapsed it" on the commit that changes ${AFTER_THE_INSPECTION}`);
     // The preview's body is scrolled until the commits are the last thing in it, which moves nothing where it holds all of them.
     await app.evaluate(`document.querySelector("#inbox-preview-detail section.commits").scrollIntoView({ block: "end" })`);
+  },
+  staging: async () => {
+    // The lapsed work item's view with its Changes tab in front on the changes not staged: the run changes the file whose commit lapsed the inspection and writes an untracked file in its worktree, and the view `staged` takes both away again, so each appearance starts from the worktree as the scene made it.
+    const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
+    if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
+    for (const [path, text] of Object.entries(BY_HAND)) writeFileSync(join(lapsedAt.worktree, path), text);
+    await show.lapsed();
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the lapsed work item's Changes tab", 30_000);
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); document.querySelector("#changes .commit-bar textarea").value = ""; })()`);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && document.querySelectorAll("#changes .diff-file .file-head button[data-index-act=\"stage\"]").length === 2 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]') && document.querySelector("#changes .commit-bar [data-way-back]:not([hidden])")?.textContent === ${JSON.stringify(`A commit after the cleared commit ${lapsedClearedAt.slice(0, 7)} lapsed the inspection.`)}`, "the changes not staged, each file with its staging controls, and the commit bar with the place of the way back", 30_000);
+  },
+  staged: async () => {
+    // The same tab once the changed file's one hunk was staged by its control, on the staged changes, with a message typed in the commit bar. The worktree and the index are then put back as the scene made them, and the field emptied.
+    const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
+    if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
+    if (!(await app.evaluate<boolean>(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && !!document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"]')`))) await show.staging();
+    await app.click(`#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]`);
+    for (let deadline = Date.now() + 10_000; git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim() !== AFTER_THE_INSPECTION; ) {
+      if (Date.now() >= deadline) throw new Error(`the hunk of ${AFTER_THE_INSPECTION} was never staged`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged", 30_000);
   },
   reviewed: async () => {
     await app.click(`#repositories button[data-work-item="${REVIEWED_ID}"]`);
@@ -649,6 +673,19 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
     await app.until(`!document.querySelector('${MENU}')`, "the menu closed");
+  },
+  // The worktree and the index of the lapsed work item are put back as the scene made them, the field emptied, the tab brought back to its branch and the sheet to the front, so the next appearance's views find them so.
+  staged: async () => {
+    const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
+    if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
+    git(lapsedAt.worktree, "reset", "--quiet");
+    git(lapsedAt.worktree, "checkout", "--quiet", "--", AFTER_THE_INSPECTION);
+    for (const path of Object.keys(BY_HAND)) if (path !== AFTER_THE_INSPECTION) rmSync(join(lapsedAt.worktree, path), { force: true });
+    await app.evaluate(`(() => { document.querySelector("#changes .commit-bar textarea").value = ""; const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "branch"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "branch"`, "the lapsed work item's Changes tab back on its branch");
+    // The view `lapsed` finds the sheet in front, as a view opened for the first time shows it.
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active")`, "the lapsed work item's sheet in front again");
   },
   // Cancel closes the list, which brings nothing in: the next view's click lands on the window, not on the dialog.
   conversations: async () => {

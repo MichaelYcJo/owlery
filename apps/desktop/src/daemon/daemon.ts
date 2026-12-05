@@ -595,6 +595,8 @@ export class Daemon {
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       whatRuns: (item) => ({ chain: this.chains.has(item.id), works: this.workItems.works(item.id), paneStage: this.workItems.paneStageOf(item) }),
       commitBounds: () => this.commitBounds(),
+      commandEnvironment: () => this.pullRequest.commandEnvironment(),
+      readBranchNow: (workItemId) => this.reads.readBranchNow(workItemId),
       isClosed: () => this.closed,
       send: (socket, message) => this.clientsSubject.send(socket, message),
     });

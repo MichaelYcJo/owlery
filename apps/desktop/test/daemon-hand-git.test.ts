@@ -1,12 +1,14 @@
 // layer: pty
 // The person's own git acts in a work item's Changes tab, as a `Daemon`
 // answers them over its socket (`src/daemon/daemon-hand-git.ts`): a file or a
-// hunk staged or unstaged in the worktree's turn, and each refusal in the
-// daemon's words, for what holds the work item and for a work item or a
-// worktree that cannot take the act. Every daemon runs on the fake adapter,
-// on a temporary repository, and no case starts an agent. What git does with
-// each act is `index-acts.test.ts`'s.
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+// hunk staged or unstaged, the index committed and the branch pushed, each in
+// the worktree's turn, and each refusal in the daemon's words, for what holds
+// the work item and for a work item or a worktree that cannot take the act.
+// Every daemon runs on the fake adapter, on a temporary repository, and no
+// case starts an agent. What git does with each act is `index-acts.test.ts`'s,
+// `hand-commit.test.ts`'s and `hand-push.test.ts`'s.
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -14,7 +16,7 @@ import type { Daemon } from "../src/daemon/daemon";
 import { dispatch, type Handlers } from "../src/daemon/daemon-handlers";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { DiffHunk } from "../src/shared/protocol-diff";
-import { standing } from "./chain-run";
+import { bareRemote, stageWorld, standing } from "./chain-run";
 import { type Client, client, daemonWithoutBranch, heldGit, noBranchWorld, PROOFER, withWorkItems } from "./daemon-run";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -74,6 +76,9 @@ afterEach(async () => {
 
 /** The world of a work item with no branch yet. */
 const noBranch = world(() => noBranchWorld());
+
+/** The world of a work item whose chain cleared it, with a bare remote `origin`. */
+const clearedWork = world(() => stageWorld("cleared"));
 
 /** A pane of the work item whose agent says it is working, and its session's id. */
 async function workingPane(d: Daemon, c: Client, workItemId: number): Promise<number> {
@@ -213,3 +218,150 @@ describe("the index acts over the daemon's socket", () => {
   });
 });
 
+
+/** Sends a `commitStaged`, and gives the daemon's answer or the error's sentence. */
+const committed = (c: Pick<Client, "send" | "until" | "messages">, workItemId: number, message: unknown): Promise<Answer<"committed"> | string> => asked(c, "committed", { type: "commitStaged", workItemId, message });
+
+/** Sends a `pushWorkItem`, and gives the daemon's answer or the error's sentence. */
+const pushed = (c: Pick<Client, "send" | "until" | "messages">, workItemId: number): Promise<Answer<"pushed"> | string> => asked(c, "pushed", { type: "pushWorkItem", workItemId });
+
+/** Writes a hook of the repository the worktree belongs to, as a `/bin/sh` script. */
+function hook(worktree: string, name: string, body: string): void {
+  const hooks = resolve(worktree, git(worktree, "rev-parse", "--git-path", "hooks").trim());
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(join(hooks, name), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(hooks, name), 0o755);
+}
+
+/** The environment of a world's login shell: the suite's, with a folder first on its `PATH`. */
+const loginEnvironment = (bin: string): Record<string, string> => ({ ...(process.env as Record<string, string>), PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}` });
+
+describe("the commit and the push over the daemon's socket", () => {
+  it("commits the first of two hunks staged through the socket, under the HOME's .gitconfig and with a pre-commit hook that finds a program on the login shell's PATH alone, and leaves the second unstaged (rows 9 and 13)", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "owlery-login-")));
+    cleanupsAfter.push([() => rmSync(base, { recursive: true, force: true })]);
+    const home = join(base, "home");
+    const bin = join(base, "login-bin");
+    mkdirSync(home);
+    mkdirSync(bin);
+    writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = A Person\n\temail = person@example.invalid\n");
+    writeFileSync(join(bin, "owlery-hook-probe"), `#!/bin/sh\necho ran > "${join(base, "probed")}"\n`);
+    chmodSync(join(bin, "owlery-hook-probe"), 0o755);
+    const env = loginEnvironment(bin);
+    delete env.GIT_CONFIG_GLOBAL;
+    const { c, a, first } = await withTwoHunks({ gateEnv: { ...env, HOME: home } });
+    git(a.worktree, "config", "--unset", "user.name");
+    git(a.worktree, "config", "--unset", "user.email");
+    hook(a.worktree, "pre-commit", "owlery-hook-probe");
+    expect(await changed(c, a.id, "stage", "two.txt", first)).toMatchObject({ type: "indexChanged" });
+    const answer = await committed(c, a.id, "Commit the second line\n\n\n");
+    const head = git(a.worktree, "rev-parse", "HEAD").trim();
+    expect(answer).toEqual({ type: "committed", requestId: expect.any(Number), workItemId: a.id, commit: head });
+    expect(git(a.worktree, "log", "-1", "--format=%an <%ae>|%cn <%ce>|%B").trim()).toBe("A Person <person@example.invalid>|A Person <person@example.invalid>|Commit the second line");
+    const shown = git(a.worktree, "show", "--format=", "--unified=0", "HEAD");
+    expect(shown).toContain("+line 2, changed\n");
+    expect(shown).not.toContain("line 11");
+    expect(git(a.worktree, "diff", "--unified=0")).toContain("+line 11, changed\n");
+    expect(existsSync(join(base, "probed"))).toBe(true);
+  });
+
+  it("pushes the branch to the clone's remote and says it is up to date the second time, then gives git's whole output, its hint lines among it, where another clone pushed first (rows 11 and 12)", async () => {
+    const { c, a, made } = await withTwoHunks();
+    const bare = bareRemote(made.base, made.repo);
+    const tip = git(a.worktree, "rev-parse", "HEAD").trim();
+    expect(await pushed(c, a.id)).toEqual({ type: "pushed", requestId: expect.any(Number), workItemId: a.id, remote: "origin", branch: a.branch, commit: tip, upToDate: false });
+    expect(git(bare, "rev-parse", `refs/heads/${a.branch ?? ""}`).trim()).toBe(tip);
+    expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: tip, upToDate: true });
+    const other = join(made.base, "other");
+    git(made.base, "clone", "--quiet", "--branch", a.branch ?? "", bare, other);
+    git(other, "-c", "user.name=Another", "-c", "user.email=another@owlery.invalid", "commit", "--quiet", "--allow-empty", "-m", "first there");
+    git(other, "push", "--quiet", "origin", "HEAD");
+    const theirs = git(bare, "rev-parse", `refs/heads/${a.branch ?? ""}`).trim();
+    git(a.worktree, "commit", "--quiet", "--allow-empty", "-m", "here");
+    const refusal = String(await pushed(c, a.id));
+    expect(refusal).toContain("[rejected]");
+    expect(refusal).toMatch(/^hint: /mu);
+    expect(git(bare, "rev-parse", `refs/heads/${a.branch ?? ""}`).trim()).toBe(theirs);
+  });
+
+  it("refuses a commit of an index that holds a path the ignore rules name and a push of a branch that commits one, naming it (row 6)", async () => {
+    const { c, a, made } = await withTwoHunks();
+    const bare = bareRemote(made.base, made.repo);
+    git(a.worktree, "add", "--force", ".env");
+    expect(await committed(c, a.id, "With a secret")).toBe("Nothing was committed: the index holds `.env`, which the repository's ignore rules name, and Owlery commits no path they name. Unstage it first.");
+    git(a.worktree, "commit", "--quiet", "-m", "a secret, from a shell");
+    expect(await pushed(c, a.id)).toBe("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
+    expect(git(bare, "for-each-ref", "refs/heads").trim()).toBe("");
+  });
+
+  it("refuses a commit while a pane of the work item works and while the worktree's broad gate holds its turn, naming which, and pushes under both (rows 4 and 7)", async () => {
+    const { d, c, a, made, first } = await withTwoHunks();
+    bareRemote(made.base, made.repo);
+    expect(await changed(c, a.id, "stage", "two.txt", first)).toMatchObject({ type: "indexChanged" });
+    const head = git(a.worktree, "rev-parse", "HEAD").trim();
+    const pane = await workingPane(d, c, a.id);
+    expect(await committed(c, a.id, "Held")).toBe("Nothing was committed: a session of the work item is working. Commit once that has ended.");
+    expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: head, upToDate: false });
+    d.agentEvent(pane, "Stop", {});
+    const gate = await d.turnGiver().ask({ folder: a.worktree, name: "the broad gate", place: "gate", alone: true }).turn;
+    expect(await committed(c, a.id, "Held")).toBe("Nothing was committed: the worktree's broad gate is running or waits for its turn. Commit once that has ended.");
+    expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: head, upToDate: true });
+    gate?.end();
+    expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(head);
+    expect(inIndex(a.worktree)).toContain("+line 2, changed\n");
+  });
+
+  it("refuses a commit of an empty message and of nothing staged, a commit where the worktree is not on the branch, both acts in a work item that is archived or has no branch, and a commit of no message at all, with the sentence why (rows 8 and 9)", async () => {
+    const { c, a, sessions } = await withTwoHunks();
+    expect(await committed(c, a.id, " \n")).toBe("Nothing was committed: the message is empty.");
+    expect(await committed(c, a.id, "Nothing staged")).toBe("Nothing was committed: nothing is staged.");
+    expect(await committed(c, a.id, 7)).toBe("Nothing was committed: the request carries no message.");
+    git(a.worktree, "checkout", "--quiet", "-b", "elsewhere");
+    expect(await committed(c, a.id, "Elsewhere")).toBe(`Nothing was committed: the worktree is not on the branch ${a.branch ?? ""}.`);
+    git(a.worktree, "checkout", "--quiet", "-");
+    expect(await asked(c, "done", { type: "archiveWorkItem", id: a.id, running: { panes: sessions.map(({ id }) => id), headless: [] } })).toMatchObject({ type: "done" });
+    expect(await committed(c, a.id, "Archived")).toBe(`Nothing was committed: work item ${String(a.id)} is archived, restore it first.`);
+    expect(await pushed(c, a.id)).toBe(`Nothing was pushed: work item ${String(a.id)} is archived, restore it first.`);
+    expect(await pushed(c, 42)).toBe("no work item 42");
+    const branchless = await daemonWithoutBranch(noBranch);
+    expect(await committed(branchless.c, 1, "No branch")).toBe("Nothing was committed: the work item has no branch yet.");
+    expect(await pushed(branchless.c, 1)).toBe("Nothing was pushed: the work item has no branch yet.");
+  });
+
+  it("ends git where the daemon closes during a held hook, so nothing is committed, the index keeps what was staged and no answer is sent (row 16)", async () => {
+    const { d, c, a, made, first } = await withTwoHunks();
+    const holding = join(made.base, "holding");
+    hook(a.worktree, "pre-commit", `touch "${holding}"; sleep 30`);
+    expect(await changed(c, a.id, "stage", "two.txt", first)).toMatchObject({ type: "indexChanged" });
+    const [head, index] = [git(a.worktree, "rev-parse", "HEAD").trim(), inIndex(a.worktree)];
+    const requestId = nextRequest++;
+    c.send({ type: "commitStaged", requestId, workItemId: a.id, message: "Ended by the close" });
+    await c.until(() => (existsSync(holding) ? true : undefined));
+    await d.close();
+    expect([git(a.worktree, "rev-parse", "HEAD").trim(), inIndex(a.worktree)]).toEqual([head, index]);
+    expect(c.messages.filter((m) => "requestId" in m && m.requestId === requestId)).toEqual([]);
+  });
+
+  it("keeps a cleared work item cleared where an ignored .env changes, and lapses it on the lists once a commit by hand stands (row 6 and row 13)", async () => {
+    const chainCleanups: (() => Promise<void> | void)[] = [];
+    cleanupsAfter.push(chainCleanups);
+    const { c, workItems } = await standing(chainCleanups, ["Cleared work"], { world: clearedWork });
+    const { id, worktree } = workItems[0]!;
+    const cleared = await c.until(() => (c.workItem(id)?.inspection?.state === "cleared" ? c.workItem(id)?.inspection : undefined));
+    appendFileSync(resolve(worktree, git(worktree, "rev-parse", "--git-path", "info/exclude").trim()), ".env\n");
+    writeFileSync(join(worktree, ".env"), "SECRET=2\n");
+    expect(await asked(c, "done", { type: "readLists" })).toMatchObject({ type: "done" });
+    expect(c.workItem(id)?.inspection).toEqual(cleared);
+    writeFileSync(join(worktree, "feature.txt"), "A greeting, by hand\n");
+    git(worktree, "add", "feature.txt");
+    const answer = await committed(c, id, "Change the greeting by hand");
+    expect(answer).toMatchObject({ type: "committed", commit: git(worktree, "rev-parse", "HEAD").trim() });
+    expect(await c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined))).toMatchObject({ state: "lapsed", commit: cleared?.commit });
+  });
+
+  it.each(["commitStaged", "pushWorkItem"])("is refused as %s by a daemon whose table holds no handler of it, as a daemon of an earlier build refuses a request it does not know (row 17)", (type) => {
+    const sent: ServerMessage[] = [];
+    dispatch({} as Handlers, {} as never, { type, requestId: 7, workItemId: 1, message: "m" } as ClientMessage, (_socket, answer) => sent.push(answer));
+    expect(sent).toEqual([{ type: "error", requestId: 7, unknown: true, message: `This daemon does not know the request "${type}".` }]);
+  });
+});

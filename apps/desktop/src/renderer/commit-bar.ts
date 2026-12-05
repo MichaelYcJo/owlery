@@ -1,0 +1,153 @@
+// The commit bar of a work item's Changes tab, at the end of the tab's bar:
+// the message field, "Commit" and "Push", what the daemon answered of the
+// last of them, and the place of the way back, which holds a sentence while
+// the work item's inspection is lapsed and which #66 puts its control into
+// (`data-way-back`). ⌘↩ in the field commits. The daemon decides each act in
+// the worktree's turn, so neither button is greyed from the window's lists:
+// a button waits only while its own act is on its way.
+// The bar of each work item is one element the window keeps, so a redraw of
+// the tab's bar, at each read of its list, keeps what was typed, where the
+// caret stood and what the daemon last said. The words are ./view/hand-git.
+import type { WorkItem } from "../shared/protocol-work-item";
+import { held, request, send, withCode } from "./shared";
+import { COMMIT_BAR, committedSays, pushedSays, wayBackSays } from "./view/hand-git";
+
+/** What the window keeps of one work item's bar. */
+interface Kept {
+  element: HTMLElement;
+  field: HTMLTextAreaElement;
+  buttons: Record<HandAct, HTMLButtonElement>;
+  wayBack: HTMLElement;
+  said: HTMLElement;
+}
+
+type HandAct = "commit" | "push";
+
+/** Each work item's bar, by its id. */
+const kept = new Map<number, Kept>();
+
+/** What reads each work item's tab again, as the last drawing of its bar gave it. */
+const barReads = new Map<number, () => void>();
+
+/** The acts sent and not answered yet, by their request's id: the work item, the act, and what reads the tab's source again once the answer comes. */
+const pending = new Map<number, { workItemId: number; act: HandAct; readAgain: () => void }>();
+
+/** Says `text` under the bar's controls, as an answer in `--ink-muted` or as a refusal in the failed state's colour, git's lines as git printed them. */
+function say(bar: Kept, text: string, refused: boolean): void {
+  const said = withCode(refused ? "hand-said hand-refused" : "hand-said", text, "p");
+  bar.said.replaceWith(said);
+  bar.said = said;
+}
+
+/** Makes the bar of a work item, once. */
+function made(workItemId: number): Kept {
+  const element = document.createElement("div");
+  element.className = "commit-bar";
+  const field = document.createElement("textarea");
+  field.dataset.commitMessage = "";
+  field.rows = 2;
+  field.placeholder = COMMIT_BAR.field.asks;
+  field.setAttribute("aria-label", COMMIT_BAR.field.name);
+  const button = (act: HandAct): HTMLButtonElement => {
+    const each = document.createElement("button");
+    each.type = "button";
+    each.className = "quiet";
+    each.dataset.handAct = act;
+    each.textContent = COMMIT_BAR[act].label;
+    each.title = COMMIT_BAR[act].name;
+    each.setAttribute("aria-label", COMMIT_BAR[act].name);
+    each.addEventListener("click", () => pressed(workItemId, act));
+    return each;
+  };
+  const buttons = { commit: button("commit"), push: button("push") };
+  field.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+    event.preventDefault();
+    if (!buttons.commit.disabled) pressed(workItemId, "commit");
+  });
+  const wayBack = document.createElement("p");
+  wayBack.className = "way-back";
+  wayBack.dataset.wayBack = "";
+  const said = document.createElement("p");
+  said.className = "hand-said";
+  said.hidden = true;
+  element.append(field, buttons.commit, buttons.push, wayBack, said);
+  const bar = { element, field, buttons, wayBack, said };
+  kept.set(workItemId, bar);
+  return bar;
+}
+
+/**
+ * The commit bar of the work item, for the end of the tab's bar: the one
+ * the window keeps for it, with the place of the way back saying what the
+ * work item's inspection now holds. `readAgain` reads the tab's source
+ * again, as its "Refresh" does, once an act is answered. Where the field
+ * held the keyboard, it holds it again once the bar stands in the new
+ * drawing, with the caret where it stood.
+ */
+export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElement {
+  const bar = kept.get(workItem.id) ?? made(workItem.id);
+  barReads.set(workItem.id, readAgain);
+  const wayBack = wayBackSays(workItem.inspection);
+  bar.wayBack.hidden = wayBack === null;
+  bar.wayBack.textContent = wayBack ?? "";
+  if (document.activeElement === bar.field) {
+    const { selectionStart, selectionEnd } = bar.field;
+    // The bar moves into the new drawing after this call, which takes the keyboard from the field.
+    queueMicrotask(() => {
+      bar.field.focus();
+      bar.field.setSelectionRange(selectionStart, selectionEnd);
+    });
+  }
+  return bar.element;
+}
+
+/** Sends the act of a pressed button, its button waiting until it is answered. */
+function pressed(workItemId: number, act: HandAct): void {
+  const bar = kept.get(workItemId);
+  if (bar === undefined) return;
+  const requestId = request();
+  pending.set(requestId, { workItemId, act, readAgain: barReads.get(workItemId) ?? (() => undefined) });
+  bar.buttons[act].disabled = true;
+  if (act === "commit") send({ type: "commitStaged", requestId, workItemId, message: bar.field.value });
+  else send({ type: "pushWorkItem", requestId, workItemId });
+}
+
+/** The act a request of the bar sent, taken off the acts on their way, with its button let go, or undefined where the request was not the bar's. */
+function answered(requestId: number): { bar: Kept; act: HandAct; readAgain: () => void } | undefined {
+  const sent = pending.get(requestId);
+  if (sent === undefined) return undefined;
+  pending.delete(requestId);
+  const bar = kept.get(sent.workItemId);
+  if (bar === undefined) return undefined;
+  bar.buttons[sent.act].disabled = false;
+  return { bar, act: sent.act, readAgain: sent.readAgain };
+}
+
+/** Takes the daemon's `committed`, and answers whether it answered the bar: the field is emptied, the bar says the commit, and the tab's source is read again. */
+export function takeCommitted(message: { requestId: number; commit: string }): boolean {
+  const sent = answered(message.requestId);
+  if (sent === undefined) return false;
+  sent.bar.field.value = "";
+  say(sent.bar, committedSays(message.commit), false);
+  sent.readAgain();
+  return true;
+}
+
+/** Takes the daemon's `pushed`, and answers whether it answered the bar, which then says what was pushed, read against the work item as the window's lists hold it. */
+export function takePushed(message: { requestId: number; workItemId: number; remote: string; branch: string; commit: string; upToDate: boolean }): boolean {
+  const sent = answered(message.requestId);
+  if (sent === undefined) return false;
+  const workItem = held.workItems.find((item) => item.id === message.workItemId);
+  say(sent.bar, pushedSays(message, { inspection: workItem?.inspection ?? null, pullRequest: workItem?.pullRequest ?? null }), false);
+  return true;
+}
+
+/** Takes the daemon's refusal of a commit or a push, which the bar then says, and answers whether the request was the bar's: after a refused commit the tab's source is read again, so the index shows as git holds it. */
+export function takeHandRefusal(requestId: number, said: string): boolean {
+  const sent = answered(requestId);
+  if (sent === undefined) return false;
+  say(sent.bar, said, true);
+  if (sent.act === "commit") sent.readAgain();
+  return true;
+}
