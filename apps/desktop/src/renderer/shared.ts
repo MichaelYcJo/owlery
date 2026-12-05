@@ -726,8 +726,9 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
  * a sentence, as before the answers come and where one was refused, the
  * place holds that sentence alone. Every text is plain, never markup. A
  * view's `acts` mark the picked role's stages, put the sentence of a
- * picked role with no stage first, and give each line that names a record
- * its "Show the record".
+ * picked role with no stage first, give each line that names a record its
+ * "Show the record", and make each place of a finding a button that opens
+ * it in the Changes tab.
  */
 export function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null, acts?: SheetActs): HTMLElement[] {
   if (typeof back === "string") return [part("back-waits", back)];

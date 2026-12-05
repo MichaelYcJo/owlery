@@ -1,7 +1,8 @@
 // The tabs of a work item's view and the dialogs of a pane: a pane's tab
-// with its menu and its close, the back's tab, the dialog that asks before
-// a close of panes that are working, and the dialogs that change a pane's
-// account and rename its tab, with their waits on the daemon's answer.
+// with its menu and its close, the back's tab, the Changes tab, the dialog
+// that asks before a close of panes that are working, and the dialogs that
+// change a pane's account and rename its tab, with their waits on the
+// daemon's answer.
 // What a tab and its menu say is ./view/stage and ./view/words, and what
 // a close and a change of account say is ./view/pane and ./view/accounts.
 import { PANE_NAME_CHARS, type SessionInfo } from "../shared/protocol-sessions";

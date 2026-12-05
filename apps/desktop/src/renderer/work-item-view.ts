@@ -1,8 +1,9 @@
 // A work item's view: its header, its tabs with the terminals of the panes
 // on the stage, or the inspection sheet or the Changes tab in the stage's
-// place, each behind a tab of its own, and the strip under them, and its right column, which says what the
-// daemon sends of the work item, the questions it is parked with, which it
-// answers there, and the decisions made for it without asking among it,
+// place, each behind a tab of its own, and the strip under them, and its
+// right column, which says what the daemon sends of the work item, the
+// questions it is parked with, which it answers there, and the decisions
+// made for it without asking among it,
 // above the list of the daemon's chain and the inspection's place with the
 // sentence of the work item's chain, with the work item's pull request
 // under it. This module shows the view, enters it and leaves it, draws its

@@ -63,7 +63,7 @@ function rowMarks(rows: readonly Row[], state: EditorState): DecorationSet {
   return marks.finish();
 }
 
-/** What every drawing shares: read-only, and the page's theme over CodeMirror's own. */
+/** What every drawing shares: it is read-only, and the person can select its text but not change it. Its colours are the page's, in ./index.html. */
 const READ_ONLY = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
 
 /** A drawing of the view, which scrolls its lines through the page's scroll. */
