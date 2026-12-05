@@ -27,7 +27,8 @@ framer as you.
    - the list of the policy root's documents, for the documents that govern
      the work's subject and for each `file:` of `## Rule changes`
      (`agents/framer.md` *A design states its rule changes, and what it
-     removes*). The policy root holds no index, so `ls` lists them;
+     removes*): the root's index where it holds one, and otherwise `ls` of
+     the root and of each group folder in it;
    - each other work item your prompt names, for `frame/plan.md` *Overlap
      with the release*: its issue's record where its directory holds one,
      and its frame where one stands, each read on its branch with

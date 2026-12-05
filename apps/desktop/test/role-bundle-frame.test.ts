@@ -163,7 +163,7 @@ describe("the role bundle", () => {
       "Each structural assumption is a row of its own in `## Grounding`,",
       "A question whose answers would not change what gets built, such as one whose answers differ only in how the code is written, is the build's, and gets no probe and no row of `frame/questions.md`.",
       "Each row of `frame/questions.md` whose `Who can answer` cell reads `a person`, in full,",
-      "The policy root holds no index, so `ls` lists them;",
+      "the root's index where it holds one, and otherwise `ls` of the root and of each group folder in it;",
     ])
       expect(flatMethod, said).toContain(said);
     const framer = read("agents/framer.md").replace(/\s+/gu, " ");

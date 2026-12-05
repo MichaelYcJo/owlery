@@ -266,11 +266,11 @@ Weigh three grounds, in this order:
     stands.
   - Where nothing is built, the issue names that change and no more.
 
-Choose `direct` only where the first two grounds both point to it, or
-where the change touches no source and no text an agent or a check reads,
-such as a typo in a document or a comment: no program and no agent reads
-what it changes, so a round has no fact to check, and the person's look
-ends it. Where the person's eye decides that the work is done and the
+Choose `direct` only where the first two grounds both point to it, or,
+where the person has not delegated the merge to Owlery, where the change
+touches no source and no text an agent or a check reads, such as a typo in
+a document or a comment: no program and no agent reads what it changes, so
+a round has no fact to check, and the person's look ends it. Where the person's eye decides that the work is done and the
 change also touches a contract, choose the whole Owl Chain: the person
 looks at the pull request anyway.
 
@@ -281,8 +281,11 @@ destination opens a pull request, prefer a route with the inspection.
 
 Where the person delegated the merge to Owlery, they said they will not
 look before it lands, and a route with no inspection holds the merge for
-their look. So under a delegated merge, choose no route with no inspection
-but `direct`.
+their look. So under a delegated merge, choose a route with no inspection
+only where the person's eye decides that the work is done, which is
+`direct`. A change that touches no source and no text an agent or a check
+reads, such as a typo, takes the inspection alone there, the smallest route
+that holds the inspection.
 
 Where you cannot tell, choose the whole Owl Chain where your prompt offers
 it, and otherwise the inspection alone: a round that finds
