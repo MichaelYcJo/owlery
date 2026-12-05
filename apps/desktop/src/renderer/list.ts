@@ -149,8 +149,9 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     const first = part("first", "");
     // The issue's number, then a pin and a mute, each stand after the title.
     // The account stands after the age where the work item's, or a running session's, is another than the one its repository gives.
+    // On the archived screen, the line of a work item whose folder an archive removed ends in "Folder removed".
     const account = lineAccount(workItem, held.repositories.find((repository) => repository.id === workItem.repoId), held.sessions, held.headless, held.accounts);
-    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...issuePart(workItem), ...lineMarkIcons(workItem), part("age", ageOf(line.since, Date.now())), ...(account === "" ? [] : [part("account", account)]));
+    first.append(stateIcon(line.state, changedSince(workItem.id)), marked(titleClass(workItem.id), line.title, markRanges(line.title, held.query)), ...issuePart(workItem), ...lineMarkIcons(workItem), part("age", ageOf(line.since, Date.now())), ...(account === "" ? [] : [part("account", account)]), ...(name === "archived" && (workItem.folderRemoved ?? null) !== null ? [part("folder-removed", "Folder removed")] : []));
     // The second row's text is the branch while a search is typed, with the letters that match marked, and otherwise the words of the row of the rule that gave the line its state, where a session of it waits for the machine that wait after the rows that wait for the person.
     const said = lineText(workItem, line, session, held.query !== "", machineAhead(workItem, held.headless, held.machine));
     const second = part("second", "");

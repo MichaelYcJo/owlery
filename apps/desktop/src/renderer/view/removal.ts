@@ -1,13 +1,15 @@
 // The removals, apart from the page that draws them: the sessions a dialog
 // names before an act that ends them, what a repository's removal and a work
-// item's archive take and end, what the delete dialog says of a loss and
-// what a removal that deletes sends, and the words of the dialog before the
-// daemon ends. Like every module of this folder, it draws nothing.
+// item's archive take and end, what the archive dialog says of the plan of
+// an archive that removes the folder and what it sends, what the delete
+// dialog says of a loss and what a removal that deletes sends, and the words
+// of the dialog before the daemon ends. Like every module of this folder, it
+// draws nothing.
 import type { DaemonEnd } from "../../shared/ipc";
 import type { Repository } from "../../shared/protocol-repository";
 import { pairKey, type PairKey } from "../../shared/protocol-roles";
 import type { HeadlessInfo, PaneKindInfo, Running, SessionInfo } from "../../shared/protocol-sessions";
-import { losesWork, type WorkItem, type WorkItemLoss } from "../../shared/protocol-work-item";
+import { losesWork, type ArchiveKept, type ArchivePlan, type WorkItem, type WorkItemLoss } from "../../shared/protocol-work-item";
 import { STAGES } from "./stages";
 import { counted, tabLabel } from "./words";
 import { chainOf } from "../../shared/work-item-reads";
@@ -112,8 +114,8 @@ function runningIn(workItem: WorkItem, sessions: readonly SessionInfo[], headles
  * before the archive names them, a pane by its tab's label and a headless
  * session by its stage (`sessionName`). `running` is what the archive sends
  * the daemon, the ids of both kinds, so the daemon ends the sessions the
- * person was told of and no other. Where it names none, the archive asks
- * nothing first.
+ * person was told of and no other. Whether the archive asks first is
+ * `archiveAsks`'s.
  */
 export function archivalOf(workItem: WorkItem, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[], paneKinds: readonly PaneKindInfo[]): { sessions: SessionsNamed; running: Running } {
   const { panes, working, queued } = runningIn(workItem, sessions, headless, paneKinds);
@@ -121,6 +123,106 @@ export function archivalOf(workItem: WorkItem, sessions: readonly SessionInfo[],
     sessions: { running: [...panes.map(({ label }) => label), ...working.map(({ name }) => name)], queued: queued.map(({ name }) => name) },
     running: { panes: panes.map(({ id }) => id), headless: [...working, ...queued].map(({ id }) => id) },
   };
+}
+
+/** The line the archive dialog names a running chain by, after the running sessions: the archive stops it where it stands. */
+export const CHAIN_ENDS = "The work item's chain";
+
+/** The kinds an archive keeps and a restore puts back, each with its words for one and for several, in the order a line names them. */
+const KEPT_KINDS: readonly [keyof ArchiveKept, string, string][] = [
+  ["changed", "changed file", "changed files"],
+  ["deleted", "deleted file", "deleted files"],
+  ["staged", "staged change", "staged changes"],
+  ["untracked", "untracked file", "untracked files"],
+  ["ignored", "ignored file", "ignored files"],
+];
+
+/** How many files of each kind an archive keeps, as "3 changed files, 1 untracked file and 2 ignored files", each kind it keeps none of left out, and nothing where it keeps no file. The archive dialog and the restore dialog say it. */
+export function keptWords(kept: ArchiveKept): string {
+  const parts = KEPT_KINDS.filter(([kind]) => kept[kind] > 0).map(([kind, one, many]) => counted(kept[kind], one, many));
+  return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
+}
+
+/** A size `du -sk` measured, in kilobytes of 1,024 bytes, in the units a person reads: kilobytes under a megabyte, then megabytes, then gigabytes, each of 1,000 of the one before, to one place under 10 and whole above it. */
+export function sizeWords(kilobytes: number): string {
+  const bytes = kilobytes * 1024;
+  const shown = (value: number): string => String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
+  if (bytes < 1e6) return `${String(Math.round(bytes / 1e3))} KB`;
+  if (bytes < 1e9) return `${shown(bytes / 1e6)} MB`;
+  return `${shown(bytes / 1e9)} GB`;
+}
+
+/** What the archive dialog says and offers, from the plan the daemon answered with, or none while it is read (`archiveDialog`). */
+export interface ArchiveDialog {
+  /** What the archive does, for the choice that holds. */
+  lead: string;
+  /** Whether "Remove the folder" can be chosen: the daemon can remove the folder. */
+  removable: boolean;
+  /** Whether the archive removes the folder: the person chose it, and it can be. */
+  removes: boolean;
+  /** Why the folder cannot be removed, in the place of "Remove the folder", or null where it can. */
+  unremovable: string | null;
+  /** What the archive keeps, under "Remove the folder". */
+  keeps: string;
+  /** Each ignored folder the plan leaves out, with its size and whether the person chose to keep it. */
+  leftOut: { path: string; size: string; kept: boolean }[];
+  /** How many ignored folders more than the plan lists there are, which the archive keeps, or nothing. */
+  more: string;
+  /** What removing the folder frees, less each folder the person chose to keep, or nothing where it was not measured. */
+  frees: string;
+  /** The sessions the archive ends, and the running chain after those that run. */
+  sessions: SessionsNamed;
+  /** Whether "Archive" can be pressed: the plan has arrived. */
+  enabled: boolean;
+}
+
+const KEEPS_FOLDER = "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.";
+const REMOVES_FOLDER = "An archive ends the work item's running sessions and keeps its work in Owlery's run folder, then removes its folder to free the disk. Its branch stays, and a restore puts the folder back as it was and runs the setup again.";
+
+/**
+ * What the archive dialog says and offers, for the plan the daemon answered
+ * with, or for none while it is read, for whether "Remove the folder" is
+ * chosen, for the ignored folders whose "Keep" box is checked, and for the
+ * sessions `archivalOf` names. "Remove the folder" holds only where the
+ * folder can be removed; otherwise `unremovable` says why, and the folder is
+ * kept. A folder the person keeps counts among the ignored files kept, and
+ * its size among nothing the removal frees.
+ */
+export function archiveDialog(plan: ArchivePlan | null, removes: boolean, kept: ReadonlySet<string>, named: SessionsNamed): ArchiveDialog {
+  if (plan === null) return { lead: "Reading what the archive keeps.", removable: false, removes: false, unremovable: null, keeps: "", leftOut: [], more: "", frees: "", sessions: named, enabled: false };
+  const removable = plan.removable === null;
+  const keptFolders = plan.leftOut.filter(({ path }) => kept.has(path));
+  const keptWordsOf = keptWords({ ...plan.kept, ignored: plan.kept.ignored + keptFolders.length });
+  const freed = plan.freesKilobytes === null ? null : Math.max(0, plan.freesKilobytes - keptFolders.reduce((sum, { kilobytes }) => sum + (kilobytes ?? 0), 0));
+  const past = plan.leftOutCount - plan.leftOut.length;
+  return {
+    lead: removes && removable ? REMOVES_FOLDER : KEEPS_FOLDER,
+    removable,
+    removes: removes && removable,
+    unremovable: plan.removable,
+    keeps: keptWordsOf === "" ? "Keeps no file: each one the folder holds is committed, or an ignored folder left out." : `Keeps ${keptWordsOf}.`,
+    leftOut: plan.leftOut.map(({ path, kilobytes }) => ({ path, size: kilobytes === null ? "size not read" : sizeWords(kilobytes), kept: kept.has(path) })),
+    more: past > 0 ? `and ${counted(past, "more ignored folder, which the archive keeps", "more ignored folders, which the archive keeps")}` : "",
+    frees: freed === null ? "" : `Frees about ${sizeWords(freed)}.`,
+    sessions: { running: [...named.running, ...(plan.chain ? [CHAIN_ENDS] : [])], queued: named.queued },
+    enabled: true,
+  };
+}
+
+/** What an archive the dialog holds sends beside its work item: the running sessions it named, the removal of the folder with the stamp of the plan the person read and the left-out folders they chose to keep, where the folder is removed, and that the person was told of the running chain, where the plan names one. */
+export function archiveRequest(plan: ArchivePlan, removes: boolean, kept: ReadonlySet<string>, running: Running): { running: Running; removeFolder?: { stamp: string; keep: string[] }; chain?: true } {
+  const removal = removes && plan.removable === null ? { removeFolder: { stamp: plan.stamp, keep: plan.leftOut.filter(({ path }) => kept.has(path)).map(({ path }) => path) } } : {};
+  return { running, ...removal, ...(plan.chain ? { chain: true as const } : {}) };
+}
+
+/** The plan a window reads where its daemon, of an earlier build, does not know the read of an archive's plan: the folder cannot be removed, for the sentence `why`, nothing is counted and no chain is named, so the archive keeps the folder as that daemon archives, at once where nothing of the work item runs and after the dialog that names its sessions otherwise. */
+export function keptFolderPlan(why: string): ArchivePlan {
+  return { linked: false, removable: why, kept: { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 }, leftOut: [], leftOutCount: 0, freesKilobytes: null, chain: false, stamp: "" };
+}
+
+/** Whether an archive asks first, in its dialog: where git lists the work item's folder as a linked worktree, which the archive can remove, where its chain runs, and where a session of it runs or waits. Otherwise it is sent at the menu's press, and a restore undoes it. */
+export function archiveAsks(plan: ArchivePlan, named: SessionsNamed): boolean {
+  return plan.linked || plan.chain || sessionSections(named).length > 0;
 }
 
 /** The words of the dialog that asks before the daemon ends, for a restart or for a complete quit: its head, what ends and what stays, and the button that ends it. */
@@ -178,19 +280,26 @@ export interface LossSection {
 
 /**
  * What a dialog names of a loss, a section for each kind the loss holds
- * something of, in this order: the branch and the folder a delete removes,
- * which its heading names; the commits nothing else holds, each by its hash
- * and its subject; the tracked files with a change that is not committed;
- * the untracked files; and the ignored files and folders, which a removal
- * of the folder takes with it. The heading of each of the four last kinds
+ * something of, in this order: the branch, the folder and the archive's
+ * folder a delete removes, which its heading names, the archive's folder
+ * being the one an archive that removed the work item's folder kept its
+ * work in; the commits nothing else holds, each by its hash and its
+ * subject; the tracked files with a change that is not committed; the
+ * untracked files; and the ignored files and folders, which a removal of
+ * the folder takes with it. The heading of each of the four last kinds
  * counts what the loss counts, the entries the daemon left out among them,
  * and counts one in the singular.
  */
 export function lossSections(loss: WorkItemLoss): LossSection[] {
   const section = (caption: string, rows: LossRow[], count: number): LossSection[] => (rows.length === 0 ? [] : [{ caption, rows, more: count > rows.length ? `and ${count - rows.length} more` : "" }]);
   const paths = (listed: readonly string[]): LossRow[] => listed.map((path) => ({ path }));
-  const removed = paths([...(loss.branch === null ? [] : [loss.branch]), ...(loss.worktree === null ? [] : [loss.worktree])]);
-  const removedHead = loss.branch === null ? "The folder removed from disk" : loss.worktree === null ? "The branch removed from disk" : "The branch and the folder removed from disk";
+  // Where git reads nothing in the repository's folder, a delete removes nothing on disk, and the archive's folder it names stays (`deleteSays`).
+  const archive = loss.unreachable ? null : (loss.archive ?? null);
+  const named = [...(loss.branch === null ? [] : [{ path: loss.branch, name: "the branch" }]), ...(loss.worktree === null ? [] : [{ path: loss.worktree, name: "the folder" }]), ...(archive === null ? [] : [{ path: archive, name: "the archive's folder" }])];
+  const removed = paths(named.map(({ path }) => path));
+  const names = named.map(({ name }) => name);
+  const joined = names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  const removedHead = `${joined.charAt(0).toUpperCase()}${joined.slice(1)} removed from disk`;
   return [
     ...section(removedHead, removed, removed.length),
     ...section(
@@ -208,19 +317,23 @@ export function lossSections(loss: WorkItemLoss): LossSection[] {
  * What the delete dialog says before its lists, of the loss the daemon
  * answered with, or of none while the answer is awaited: why the delete
  * cannot run, that work would be lost, that the folder stays where git reads
- * nothing in the repository's folder, or what the delete removes, the local
- * branch only where the loss names one. Where the delete can run, and the
- * work item's branch is one Owlery did not make (`keptBranch`), it then says
- * that the branch stays.
+ * nothing in the repository's folder, and in the folder's place the
+ * archive's folder, named, where an archive removed the work item's folder,
+ * or what the delete removes, the local
+ * branch only where the loss names one, and the archive's folder in the
+ * place of the worktree where an archive removed the work item's folder.
+ * Where the delete can run, and the work item's branch is one Owlery did not
+ * make (`keptBranch`), it then says that the branch stays.
  */
 export function deleteSays(loss: WorkItemLoss | null, workItem?: Pick<WorkItem, "branch" | "ownsBranch">): string {
   if (loss === null) return "Reading what a delete would remove.";
   if (loss.blocked !== null) return loss.blocked;
-  if (loss.unreachable) return "Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and its folder stays on disk.";
+  if (loss.unreachable) return `Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and ${(loss.archive ?? null) === null ? "its folder stays on disk" : `the files its archive kept stay on disk, in ${loss.archive ?? ""}`}.`;
   const kept = workItem === undefined ? null : keptBranch(workItem);
   const stays = kept === null ? "" : ` The branch ${kept} stays, since Owlery did not make it.`;
   if (losesWork(loss)) return `A delete would lose the work named below. It runs only with Force delete checked.${stays}`;
-  return `${loss.branch === null ? "A delete removes the work item's worktree" : "A delete removes the work item's worktree and its local branch"}, and takes the work item off Owlery's lists.${stays}`;
+  const folder = (loss.archive ?? null) !== null && loss.worktree === null ? "the folder its archive kept its files in" : "the work item's worktree";
+  return `A delete removes ${folder}${loss.branch === null ? "" : " and its local branch"}, and takes the work item off Owlery's lists.${stays}`;
 }
 
 /** The work item's branch where a delete leaves it, since Owlery did not make it, or null where the work item has none or Owlery made it. A daemon of an earlier build sends no `ownsBranch`, and made every work item's branch. */
@@ -254,20 +367,25 @@ export function deleteChoice(loss: WorkItemLoss | null, force: boolean): { force
  * Where the work items are deleted, "Force delete" is shown where one of
  * them would lose work, and "Remove" is off until every loss has arrived,
  * while one is blocked, and while one would lose work and the checkbox is
- * not checked.
+ * not checked. Where they are not deleted, it names the folder of the run
+ * folder that each loss that arrived names as its `archive`, which stays on
+ * disk: the dialog reads the loss of each work item whose folder an archive
+ * removed for it.
  */
 export function removalChoice(workItems: number, deletes: boolean, trash: boolean, losses: readonly (WorkItemLoss | undefined)[], force: boolean): { deleteShown: boolean; trashEnabled: boolean; forceShown: boolean; enabled: boolean; says: string } {
   const trashEnabled = workItems === 0 || deletes;
   const trashes = trash && trashEnabled;
   const loses = deletes && losses.some((loss) => loss !== undefined && losesWork(loss));
   const lists = workItems === 0 ? "Owlery will no longer list the repository." : "Owlery will no longer list the repository or its work items.";
+  const archives = losses.flatMap((loss) => loss?.archive ?? []);
+  const archivesStay = archives.length === 0 ? "" : ` The files an archive kept when it removed a work item's folder stay too, in ${archives.join(", ")}.`;
   const says = deletes
     ? trashes
       ? `${lists} Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below, and the repository's folder then moves to the Trash, whole. Nothing on a remote is removed.`
       : `${lists} Each work item's worktree, and the local branch Owlery made for it, are deleted, as named below. The repository's folder stays, and nothing on a remote is removed.`
     : trashes
       ? `${lists} Its folder moves to the Trash, whole, and nothing in it is erased.`
-      : "Owlery will no longer list the repository or its work items. Nothing on disk is removed: the repository's folder, each worktree's folder and each branch stay where they are.";
+      : `Owlery will no longer list the repository or its work items. Nothing on disk is removed: the repository's folder, each worktree's folder and each branch stay where they are.${archivesStay}`;
   return {
     deleteShown: workItems > 0,
     trashEnabled,

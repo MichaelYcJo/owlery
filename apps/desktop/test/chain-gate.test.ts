@@ -611,7 +611,7 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
     expect(await c.startChain(a.id)).toBe("done");
     await gateRuns(c, a.id);
     const pids = await pidsIn(out);
-    expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] } })).type).toBe("done");
+    expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command was ended when the work item was archived.");
     expect(await untilGone(pids, 5_000)).toEqual([]);
 

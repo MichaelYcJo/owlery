@@ -186,7 +186,7 @@ export class RepositoriesSubject {
         if ([...ids].some((id) => !workItems.includes(id))) throw new Error("A work item was added since you looked. Read it again.");
         if (chosen === undefined) {
           await this.endSessions(ids, running, "ended when a removal of its repository began", "A session did not end in time, so nothing was removed. Try again.");
-          // Nothing on disk is touched: the repository, each worktree's folder and each branch stay.
+          // Nothing on disk is touched: the repository, each worktree's folder, each branch and the store of each archive that removed a work item's folder stay. Such a store keeps its folder's path from every creation, after a start too, whose log names it as one of no work item the daemon lists.
           this.dropWorkItems(ids);
         } else {
           // Every work item that is deleted is one whose loss the person read, so each has its stamp before the first is touched.

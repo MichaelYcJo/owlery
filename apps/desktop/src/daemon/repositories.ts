@@ -50,7 +50,7 @@ export interface StoredWorkItem {
   routeChange: RouteChange | null;
   /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. It changes once more where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or at the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`). It changes at no other write. */
   request: number | null;
-  /** The ports it holds (`worktree-ports.ts`): the block its creation chose, or the daemon's start chose where it held none, kept until it leaves the store; null where every block was held or had a port in use when the daemon chose. */
+  /** The ports it holds (`worktree-ports.ts`): the block its creation chose, the daemon's start chose where it held none, or its restore chose where an archive removed its folder, kept until it leaves the store or an archive removes its folder (`daemon-archive.ts`); null where every block was held or had a port in use when the daemon chose, and while an archive's store holds its folder's work. */
   ports: WorkItemPorts | null;
 }
 
@@ -544,8 +544,9 @@ export class RepositoryStore {
    * Owlery made its branch, its request where its chain stops before its
    * batch (`daemon-chain-start.ts#ChainStartSubject.chainSet`, and the leave of the constructor of `daemon-chain-start.ts#ChainStartSubject` at the
    * start), and its ports where the daemon's start chose them
-   * (`daemon-creation.ts#CreationSubject.portsAtStart`), which the daemon
-   * sets. It answers whether
+   * (`daemon-creation.ts#CreationSubject.portsAtStart`), or an archive that
+   * removed its folder freed them or its restore chose them
+   * (`daemon-archive.ts`), which the daemon sets. It answers whether
    * the work item is another than it was, and writes the store only where
    * it is. Undefined where no work item has the id. Whether a group is one
    * of the work item's repository is the caller's to hold.

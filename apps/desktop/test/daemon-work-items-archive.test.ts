@@ -1,7 +1,9 @@
 // layer: pty
-// The archive, the restore and the delete of a work item
+// The archive that keeps the folder, the restore of such a work item
+// (`src/daemon/daemon-archive.ts`) and the delete of a work item
 // (`src/daemon/daemon-work-items.ts`): the sessions each ends, what a delete
-// would lose, and the refusals that keep a delete from losing work. Every
+// would lose, and the refusals that keep a delete from losing work. The
+// archive that removes the folder stands in `daemon-archive.test.ts`. Every
 // daemon runs on the fake adapter, on a temporary repository, and no case
 // starts an agent. The other cases of the group "what a person sets on a
 // work item" stand in `daemon-work-items.test.ts`.

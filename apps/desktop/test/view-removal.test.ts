@@ -1,7 +1,8 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { archivalOf, daemonEnding, deleteChoice, deleteSays, deletionOf, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections } from "../src/renderer/view/removal";
-import type { WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
+import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
+import type { ArchivePlan, WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
 describe("removalOf", () => {
@@ -56,6 +57,24 @@ describe("what a delete dialog says of a loss", () => {
     expect(lossSections({ ...NOTHING, branch: "owlery/gone-folder" })).toEqual([{ caption: "The branch removed from disk", rows: [{ path: "owlery/gone-folder" }], more: "" }]);
     expect(lossSections({ ...NOTHING, worktree: "/w/project/detached" })).toEqual([{ caption: "The folder removed from disk", rows: [{ path: "/w/project/detached" }], more: "" }]);
     expect(lossSections({ ...NOTHING, unreachable: true })).toEqual([]);
+  });
+
+  it("names the archive's folder among what a delete removes, where an archive removed the work item's folder, and says that the delete removes it in the place of the worktree", () => {
+    const ARCHIVED: WorkItemLoss = { ...NOTHING, branch: "owlery/fix-the-login-bug", archive: "/run/archives/4", ignored: [".env"], ignoredCount: 1 };
+    expect(lossSections(ARCHIVED)[0]).toEqual({ caption: "The branch and the archive's folder removed from disk", rows: [{ path: "owlery/fix-the-login-bug" }, { path: "/run/archives/4" }], more: "" });
+    expect(lossSections({ ...ARCHIVED, branch: null })[0]?.caption).toBe("The archive's folder removed from disk");
+    // A restore the daemon's end cut left a worktree beside the store.
+    expect(lossSections({ ...ARCHIVED, worktree: "/w/project/fix-the-login-bug" })[0]?.caption).toBe("The branch, the folder and the archive's folder removed from disk");
+    expect(deleteSays({ ...ARCHIVED, worktree: "/w/project/fix-the-login-bug" })).toBe("A delete removes the work item's worktree and its local branch, and takes the work item off Owlery's lists.");
+    expect(deleteSays(ARCHIVED)).toBe("A delete removes the folder its archive kept its files in and its local branch, and takes the work item off Owlery's lists.");
+    expect(deleteSays({ ...ARCHIVED, branch: null })).toBe("A delete removes the folder its archive kept its files in, and takes the work item off Owlery's lists.");
+    expect(deleteSays({ ...ARCHIVED, untracked: ["notes.txt"], untrackedCount: 1 })).toBe("A delete would lose the work named below. It runs only with Force delete checked.");
+  });
+
+  it("names the archive's folder as staying on disk, and among nothing a delete removes, where git reads nothing in the repository's folder", () => {
+    const UNREACHABLE: WorkItemLoss = { ...NOTHING, archive: "/run/archives/4", unreachable: true };
+    expect(lossSections(UNREACHABLE)).toEqual([]);
+    expect(deleteSays(UNREACHABLE, { branch: "feature", ownsBranch: false })).toBe("Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and the files its archive kept stay on disk, in /run/archives/4.");
   });
 
   it("counts in each heading what the loss counts, and not the entries it lists, and says how many more there are where a list is cut, of each kind by its own count", () => {
@@ -131,6 +150,12 @@ describe("what a delete dialog says of a loss", () => {
       // The Trash's choice counts only where it can be taken.
       expect(removalChoice(2, false, true, [], false).says).toBe(NEITHER);
     });
+
+    it("names, where the work items are not deleted, the folder each archive that removed a work item's folder kept its files in, which stays on disk", () => {
+      const archived = (archive: string): WorkItemLoss => ({ ...CLEAN, worktree: null, archive });
+      expect(removalChoice(3, false, false, [archived("/run/archives/4"), undefined, archived("/run/archives/9")], false).says).toBe(`${NEITHER} The files an archive kept when it removed a work item's folder stay too, in /run/archives/4, /run/archives/9.`);
+      expect(removalChoice(2, false, false, [CLEAN, undefined], false).says).toBe(NEITHER);
+    });
   });
 
   it("gives a removal that deletes the stamp of each work item's loss, by the work item's id, and whether it is forced", () => {
@@ -164,7 +189,7 @@ describe("archivalOf", () => {
     expect(removalOf(PROJECT, [setting], [], [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup in Fix the login bug", "Shell in Fix the login bug"]);
   });
 
-  it("names none where no session of the work item runs or waits, so its archive asks nothing first", () => {
+  it("names none where no session of the work item runs or waits, so its sessions give its archive no cause to ask first", () => {
     expect(archivalOf(LOGIN, [session(6, { alive: false }), session(8, { workItemId: 2 })], [headless(2, { state: "finished" })], KINDS)).toEqual({ sessions: { running: [], queued: [] }, running: { panes: [], headless: [] } });
   });
 });
@@ -269,5 +294,73 @@ describe("runningSessions", () => {
   it("names none where no session runs or waits", () => {
     expect(runningSessions([LOGIN], [SHELVED], [session(6, { alive: false })], [headless(2, { state: "finished" })], KINDS)).toEqual({ running: [], queued: [] });
     expect(runningSessions([], [], [], [], KINDS)).toEqual({ running: [], queued: [] });
+  });
+});
+
+describe("the archive dialog", () => {
+  const PLAN: ArchivePlan = { linked: true, removable: null, kept: { changed: 3, deleted: 0, staged: 1, untracked: 1, ignored: 2 }, leftOut: [{ path: "node_modules/", kilobytes: 435_260 }, { path: "dist/", kilobytes: null }], leftOutCount: 2, freesKilobytes: 440_000, chain: false, stamp: "plan" };
+  const NONE = { running: [], queued: [] };
+
+  it("says how many files of each kind an archive keeps, each kind it keeps none of left out, and sizes in the units a person reads", () => {
+    expect(keptWords(PLAN.kept)).toBe("3 changed files, 1 staged change, 1 untracked file and 2 ignored files");
+    expect(keptWords({ changed: 1, deleted: 2, staged: 0, untracked: 0, ignored: 0 })).toBe("1 changed file and 2 deleted files");
+    expect(keptWords({ changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 1 })).toBe("1 ignored file");
+    expect(keptWords({ changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 })).toBe("");
+    expect([sizeWords(12), sizeWords(500), sizeWords(4276), sizeWords(435_260), sizeWords(29_220_000)]).toEqual(["12 KB", "512 KB", "4.4 MB", "446 MB", "30 GB"]);
+  });
+
+  it("chooses Remove the folder at its opening, names what it keeps, each ignored folder it leaves out with its size, and what it frees; a folder kept counts among the ignored files and frees nothing", () => {
+    expect(archiveDialog(PLAN, true, new Set(), NONE)).toEqual({
+      lead: "An archive ends the work item's running sessions and keeps its work in Owlery's run folder, then removes its folder to free the disk. Its branch stays, and a restore puts the folder back as it was and runs the setup again.",
+      removable: true,
+      removes: true,
+      unremovable: null,
+      keeps: "Keeps 3 changed files, 1 staged change, 1 untracked file and 2 ignored files.",
+      leftOut: [
+        { path: "node_modules/", size: "446 MB", kept: false },
+        { path: "dist/", size: "size not read", kept: false },
+      ],
+      more: "",
+      frees: "Frees about 451 MB.",
+      sessions: NONE,
+      enabled: true,
+    });
+    const keeping = archiveDialog(PLAN, true, new Set(["node_modules/"]), NONE);
+    expect([keeping.keeps, keeping.leftOut.map(({ kept }) => kept), keeping.frees]).toEqual(["Keeps 3 changed files, 1 staged change, 1 untracked file and 3 ignored files.", [true, false], "Frees about 4.9 MB."]);
+    expect(archiveDialog({ ...PLAN, kept: { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 }, freesKilobytes: null }, true, new Set(), NONE)).toMatchObject({ keeps: "Keeps no file: each one the folder holds is committed, or an ignored folder left out.", frees: "" });
+    // The folders past the first 500 are kept.
+    expect(archiveDialog({ ...PLAN, leftOutCount: 502 }, true, new Set(), NONE).more).toBe("and 500 more ignored folders, which the archive keeps");
+    expect(archiveDialog({ ...PLAN, leftOutCount: 3 }, true, new Set(), NONE).more).toBe("and 1 more ignored folder, which the archive keeps");
+  });
+
+  it("says, where Keep the folder is chosen or the folder cannot be removed, that the folder and the branch stay, and why the folder cannot be removed in the place of the first choice", () => {
+    const keepsFolder = "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.";
+    expect(archiveDialog(PLAN, false, new Set(), NONE)).toMatchObject({ lead: keepsFolder, removable: true, removes: false, enabled: true });
+    const locked = archiveDialog({ ...PLAN, removable: "The worktree /w is locked, so git does not remove it." }, true, new Set(), NONE);
+    expect(locked).toMatchObject({ lead: keepsFolder, removable: false, removes: false, unremovable: "The worktree /w is locked, so git does not remove it.", enabled: true });
+    expect(archiveDialog(null, true, new Set(), NONE)).toMatchObject({ lead: "Reading what the archive keeps.", removable: false, removes: false, enabled: false });
+  });
+
+  it("names the running chain after the running sessions, and sends what the dialog named: the folders kept, the stamp, and that the person was told of the chain", () => {
+    const named = { running: ["Shell"], queued: ["Proofer, round 2"] };
+    expect(archiveDialog({ ...PLAN, chain: true }, true, new Set(), named).sessions).toEqual({ running: ["Shell", "The work item's chain"], queued: ["Proofer, round 2"] });
+    const running = { panes: [5], headless: [2] };
+    expect(archiveRequest({ ...PLAN, chain: true }, true, new Set(["dist/", "src/"]), running)).toEqual({ running, removeFolder: { stamp: "plan", keep: ["dist/"] }, chain: true });
+    expect(archiveRequest(PLAN, false, new Set(["dist/"]), running)).toEqual({ running });
+    expect(archiveRequest({ ...PLAN, removable: "locked" }, true, new Set(), running)).toEqual({ running });
+  });
+
+  it("opens where git lists the folder as a linked worktree, where the chain runs and where a session runs or waits, and archives at once otherwise", () => {
+    const unlisted = { ...PLAN, linked: false, removable: "/w is no worktree git lists, so the archive keeps the folder." };
+    expect([archiveAsks(PLAN, NONE), archiveAsks(unlisted, NONE), archiveAsks({ ...unlisted, chain: true }, NONE), archiveAsks(unlisted, { running: [], queued: ["Proofer, round"] })]).toEqual([true, false, true, true]);
+  });
+
+  it("reads, where a daemon of an earlier build does not know the plan, one that keeps the folder for the window's sentence: it archives at once where nothing runs, asks where a session runs, and sends no removal and no chain, as that daemon archives", () => {
+    const plan = keptFolderPlan(UNKNOWN_REQUEST_SAYS);
+    const shell = { running: ["Shell"], queued: [] };
+    expect([archiveAsks(plan, NONE), archiveAsks(plan, shell)]).toEqual([false, true]);
+    const running = { panes: [5], headless: [] };
+    expect(archiveRequest(plan, true, new Set(["node_modules/"]), running)).toEqual({ running });
+    expect(archiveDialog(plan, true, new Set(), shell)).toMatchObject({ lead: "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.", removable: false, removes: false, unremovable: UNKNOWN_REQUEST_SAYS, leftOut: [], frees: "", sessions: shell, enabled: true });
   });
 });

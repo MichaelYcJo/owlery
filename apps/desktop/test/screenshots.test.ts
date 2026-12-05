@@ -19,7 +19,8 @@
 // decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
 // base does not hold, so its line waits and says how to take that work, and
 // two handed over together from two invented issues as one request, whose
-// questions wait for the person's answers,
+// questions wait for the person's answers, beside one more made through
+// the form and archived with its folder removed before the look,
 // and writes one PNG file for each view (the summary,
 // the inbox, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
@@ -33,7 +34,10 @@
 // repository's settings, the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
-// the delete dialog of a work item with many commits, the sidebar where a
+// the delete dialog of a work item with many commits, the archive dialog
+// on "Remove the folder", the restore dialog of a work item an archive
+// removed the folder of before the views, which stands archived in no
+// list another view draws, the sidebar where a
 // filter and a search leave no repository, the dialog of the records place
 // of a repository that holds every part and declares a list of accepted
 // inspectors, and the dialog of the records place moving the check under
