@@ -426,4 +426,19 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", { timeout:
     commitAll(refused.repo, "chore: add a block with no target");
     expect((await refused.read(null)).earlier).toEqual([]);
   });
+
+  it("gives an earlier inspection that a later run cleared again before anything lapsed it no lapse and no commits of its way back, so the lapse and its way back are the later run's alone (round 1, finding 2)", async () => {
+    const made = clearedBranch();
+    // Run 2 clears the commit run 1 cleared, as an inspector run again at a head its records alone moved.
+    appendRun(made.repo, 2, made.gate);
+    write(made.repo, "feature.txt", "A greeting.\n");
+    const hand = commitWith(made.repo, "fix: end the greeting", null);
+    write(made.repo, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(HEADING(2), `${hand} against main`));
+    const round2 = commitWith(made.repo, "chore: record review round 2", `IADD-Routing: ${NAME}`);
+    const run3 = appendRun(made.repo, 3, round2);
+    expect((await made.read({ state: "cleared", commit: round2, why: null })).earlier).toEqual([
+      { run: 1, commit: made.gate, lapsedBy: null, wayBack: [] },
+      { run: 2, commit: made.gate, lapsedBy: { commit: hand, subject: "fix: end the greeting", outsideChain: true }, wayBack: [hand, round2, run3] },
+    ]);
+  });
 });

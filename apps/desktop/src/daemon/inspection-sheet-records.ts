@@ -117,9 +117,11 @@ async function lapsedByOf(worktree: string, place: string, head: string, inspect
  * `lapsedByOf` takes, whether git reads neither routing trailer in that
  * commit's message (`commit-reads.ts#carriesTrailer`), and the commits of its
  * way back: those on the head's own line from that commit on, up to the one
- * before the next later lapse on that line, or to the head. None where no
- * inspection stands and where the reader refuses a line of it, as no record
- * is given there (`recordOf`). It throws what git throws.
+ * before the next later lapse on that line, or to the head. A block that the
+ * next later block clearing a commit the head holds cleared again before its
+ * lapse has no lapse and no way back: that lapse is the later block's. None
+ * where no inspection stands and where the reader refuses a line of it, as
+ * no record is given there (`recordOf`). It throws what git throws.
  */
 async function earlierOf(worktree: string, place: string, head: string, text: string | null): Promise<EarlierInspection[]> {
   const inspection = text === null ? null : readInspection(text);
@@ -127,16 +129,20 @@ async function earlierOf(worktree: string, place: string, head: string, text: st
   const named = await commitsNamed(worktree, inspection.verdicts.map(({ commit }) => commit));
   const closing = CLOSING_RECORDS.map((file) => gitPath(place, file));
   // Each block that clears a commit the repository holds, the newest among them, with the commit that lapsed it where the head holds the cleared commit.
-  const cleared: { run: number; commit: string; lapse: { commit: string; subject: string } | null }[] = [];
+  const cleared: { run: number; commit: string; held: boolean; lapse: { commit: string; subject: string } | null }[] = [];
   for (const [at, verdict] of inspection.verdicts.entries()) {
     const commit = verdict.is === "cleared" ? (named.get(verdict.commit) ?? null) : null;
     if (commit === null) continue;
-    cleared.push({ run: at + 1, commit, lapse: (await holdsCommit(worktree, head, commit)) ? await firstCommitOutside(worktree, commit, head, closing) : null });
+    const held = await holdsCommit(worktree, head, commit);
+    cleared.push({ run: at + 1, commit, held, lapse: held ? await firstCommitOutside(worktree, commit, head, closing) : null });
   }
   const earlier: EarlierInspection[] = [];
   for (const [at, { run, commit, lapse }] of cleared.entries()) {
     if (run === inspection.verdicts.length) break;
-    if (lapse === null) {
+    // A later block that cleared a commit the lapse does not stand in cleared the branch again before anything lapsed this one: the lapse, and its way back, are that block's.
+    const again = cleared.slice(at + 1).find((later) => later.held);
+    const superseded = lapse !== null && again !== undefined && !(await holdsCommit(worktree, again.commit, lapse.commit));
+    if (lapse === null || superseded) {
       earlier.push({ run, commit, lapsedBy: null, wayBack: [] });
       continue;
     }

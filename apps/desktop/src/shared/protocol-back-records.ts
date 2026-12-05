@@ -55,7 +55,7 @@ export interface EarlierInspection {
   run: number;
   /** The commit it cleared, whole. */
   commit: string;
-  /** The oldest commit on the head's own line after `commit` that changed a path other than the closing records, whole, with its subject and whether git reads neither an `IADD-Routing:` nor a `Seal-Routing:` trailer in its message, so that it was made outside the chain; or null where none stands or the head does not hold `commit`. */
+  /** The oldest commit on the head's own line after `commit` that changed a path other than the closing records, whole, with its subject and whether git reads neither an `IADD-Routing:` nor a `Seal-Routing:` trailer in its message, so that it was made outside the chain; or null where none stands, where the head does not hold `commit`, or where the next later block that clears a commit the head holds cleared a commit before that one, so that the lapse is that block's. */
   lapsedBy: { commit: string; subject: string; outsideChain: boolean } | null;
   /** The commits on the head's own line from `lapsedBy.commit` on, the oldest first, up to the one before the commit that lapsed the next inspection that cleared, or to the head where none did: the commits a stage of the way back from that lapse started at, which the sheet sums the ledger's entries over. None where `lapsedBy` is null. */
   wayBack: string[];
