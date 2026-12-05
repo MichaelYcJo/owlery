@@ -32,12 +32,14 @@ function untouched(worktree: string, folder: string): unknown[] {
 }
 
 describe("snapshotWorktree", () => {
-  it("writes the tree of every file of a linked worktree that git does not ignore, staged, changed, untracked or deleted, and leaves the worktree's status, its index, the refs and the index folder as they were", async () => {
+  it("writes the tree of every file of a linked worktree that git does not ignore, staged, changed, untracked or deleted, and each file its index tracks, and leaves the worktree's status, its index, the refs and the index folder as they were", async () => {
     const { repo, base } = repository();
     const worktree = join(base, "linked");
     git(repo, "worktree", "add", "--quiet", "-b", "work", worktree);
-    written(worktree, { "kept.txt": "kept\n", "staged.txt": "one\n", "changed.txt": "one\n", ".gitignore": "*.log\n" });
+    written(worktree, { "kept.txt": "kept\n", "staged.txt": "one\n", "changed.txt": "one\n", ".gitignore": "*.log\n", "tracked.log": "tracked\n" });
     git(worktree, "add", "--all");
+    // A file the index tracks stays in the tree though an ignore pattern names it, as it stays in a commit.
+    git(worktree, "add", "--force", "tracked.log");
     git(worktree, "commit", "--quiet", "-m", "files");
     written(worktree, { "staged.txt": "two\n", "changed.txt": "two\n", "new.txt": "새 파일\n", "owl.log": "ignored\n" });
     git(worktree, "add", "staged.txt");
@@ -48,7 +50,7 @@ describe("snapshotWorktree", () => {
     const tree = await snapshotWorktree(worktree, folder);
     expect(untouched(worktree, folder)).toEqual(before);
     // `kept.txt` left the index and stands on disk, so the tree holds it as the worktree does.
-    expect(pathsOf(repo, tree)).toEqual([".gitignore", "README.md", "changed.txt", "kept.txt", "new.txt", "staged.txt"]);
+    expect(pathsOf(repo, tree)).toEqual([".gitignore", "README.md", "changed.txt", "kept.txt", "new.txt", "staged.txt", "tracked.log"]);
     expect(git(repo, "show", `${tree}:changed.txt`)).toBe("two\n");
     expect(git(repo, "show", `${tree}:new.txt`)).toBe("새 파일\n");
   });

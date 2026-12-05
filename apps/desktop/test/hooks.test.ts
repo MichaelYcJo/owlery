@@ -96,7 +96,7 @@ describe("HookServer", () => {
       last_assistant_message: "끝났습니다",
     });
     expect(result.status).toBe(0);
-    // A hook that holds the session would slow every turn of `claude`.
+    // A hook whose listener gives no promise holds the session for nothing; only the prompt's waits, for its turn's start snapshot.
     expect(result.ms).toBeLessThan(1000);
     const event = await received;
     expect(event.paneId).toBe(7);

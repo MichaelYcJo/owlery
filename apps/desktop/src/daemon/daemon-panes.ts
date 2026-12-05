@@ -341,14 +341,15 @@ export class PanesSubject {
     const state = agentStateAfter(event, said.questions !== null, session.interrupted);
     if (state === "working") this.followLog(session, payload.transcript_path);
     else this.endLog(session);
-    if (state === session.info.state) return held;
-    session.interrupted = false;
-    session.info.state = state;
-    session.info.stateSince = state === null ? null : (this.options.now ?? Date.now)();
-    session.info.stateText = cutText(said.text);
-    session.info.stateTool = said.tool;
-    session.info.stateQuestions = said.questions && said.questions.map(({ asks, options, multiple }) => ({ asks: cutText(asks), options: options.map(({ label, implies }) => ({ label: cutText(label), implies: cutText(implies) })), multiple }));
-    this.broadcastInbox();
+    if (state !== session.info.state) {
+      session.interrupted = false;
+      session.info.state = state;
+      session.info.stateSince = state === null ? null : (this.options.now ?? Date.now)();
+      session.info.stateText = cutText(said.text);
+      session.info.stateTool = said.tool;
+      session.info.stateQuestions = said.questions && said.questions.map(({ asks, options, multiple }) => ({ asks: cutText(asks), options: options.map(({ label, implies }) => ({ label: cutText(label), implies: cutText(implies) })), multiple }));
+      this.broadcastInbox();
+    }
     return held;
   }
 

@@ -68,8 +68,10 @@ describe("TurnBounds", () => {
     next("/a").tree("t1");
     await ticks();
     expect(calls.map(({ worktree }) => worktree)).toEqual(["/a", "/b", "/a"]);
-    // A failed snapshot holds back none after it.
+    // The end waits for the snapshot before it, and a failed snapshot holds back none after it.
     turns.ended(1, "stop");
+    await ticks();
+    expect(calls).toHaveLength(3);
     next("/a").fail("git failed");
     await ticks();
     expect(calls.map(({ worktree }) => worktree)).toEqual(["/a", "/b", "/a", "/a"]);
@@ -184,8 +186,13 @@ describe("TurnBounds", () => {
     turns.ended(9, "stop");
     await ticks();
     expect(calls).toHaveLength(1);
+    // The close waits for the snapshot under way.
+    let closed = false;
+    const closing = turns.close().then(() => (closed = true));
+    await ticks();
+    expect(closed).toBe(false);
     next("/a").tree("s1");
-    await turns.close();
+    await closing;
     let after = false;
     void turns.started(2, 1, "/a").then(() => (after = true));
     turns.ended(1, "stop");
@@ -348,6 +355,22 @@ describe("the source turn on the real path", () => {
     expect(await run.turn()).toMatchObject({ turn: { paneId: pane, endedAt: null, lateStart: true } });
   });
 
+  it("closes the daemon only once the snapshot under way is written", async () => {
+    const run = await hooked();
+    const pane = await run.open();
+    mkdirSync(join(run.base, "held"));
+    const held = heldGit(join(run.base, "held"), '[ "$1" = write-tree ]');
+    run.send(pane, PROMPT);
+    await run.c.until(() => (held.waiting() ? true : undefined));
+    let closed = false;
+    const closing = run.d.close().then(() => (closed = true));
+    // A wait that measures time on purpose: the fact is that the close does not resolve while the snapshot's git runs.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(closed).toBe(false);
+    held.release();
+    await closing;
+  });
+
   it("ends a turn at the session's own StopFailure, at an interruption its session log names, and at the end of the pane's process, and names which, while a StopFailure of a subagent ends nothing (scenario 8)", async () => {
     const run = await hooked();
     const pane = await run.open();
@@ -366,17 +389,22 @@ describe("the source turn on the real path", () => {
     await run.ended(run.send(pane, PROMPT));
     run.exit(pane);
     await run.c.message("exit", (m) => m.id === pane);
-    expect(await run.turn()).toMatchObject({ turn: { paneId: pane, endedBy: "pane-ended" } });
+    expect(await run.turn()).toMatchObject({ turn: { paneId: pane, pane: "Claude Code", endedBy: "pane-ended" } });
+    // A pane closed since keeps the name its turn started under.
+    run.c.send({ type: "close", id: pane });
+    await run.c.message("inbox", (m) => !m.sessions.some((s) => s.id === pane));
+    expect(await run.turn()).toMatchObject({ turn: { paneId: pane, pane: "Claude Code", endedBy: "pane-ended" } });
   });
 
-  it("gives as the last turn of two panes whose turns overlap the one that ended last, with its pane's name, beside the other (scenario 9)", async () => {
+  it("gives as the last turn of two panes whose turns overlap the one that ended last, with its pane's name as the tab holds it now, beside the other (scenario 9)", async () => {
     const run = await hooked();
     const one = await run.open();
     const two = await run.open();
-    run.c.send({ type: "setPane", requestId: 90, id: two, name: "Second" });
-    await run.c.message("done", (m) => m.requestId === 90);
     await run.ended(run.send(one, PROMPT));
     await run.ended(run.send(two, PROMPT));
+    // The tab is named after its turn started.
+    run.c.send({ type: "setPane", requestId: 90, id: two, name: "Second" });
+    await run.c.message("done", (m) => m.requestId === 90);
     writeFileSync(join(run.worktree, "one.txt"), "one\n");
     await run.ended(run.send(one, STOP));
     writeFileSync(join(run.worktree, "two.txt"), "two\n");
@@ -404,5 +432,9 @@ describe("the source turn on the real path", () => {
     expect(await run.turn()).toBe("The snapshot of the worktree when the turn started is gone from the repository, so Owlery can no longer read the turn.");
     await run.restarted();
     expect(await run.turn()).toMatchObject({ files: [], turn: null });
+    expect(await run.file("before.txt")).toEqual({ kind: "gone" });
+    // A worktree that is gone refuses the source, though no turn was seen.
+    rmSync(run.worktree, { recursive: true, force: true });
+    expect(await run.turn()).toBe(`The worktree ${run.worktree} is gone, so Owlery cannot read its changes.`);
   });
 });

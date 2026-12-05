@@ -39,7 +39,7 @@ export interface HookEvent {
  */
 export const HOOK_WAIT_MS = 2000;
 
-/** What hears each event the hook socket receives. Where it gives a promise, the event's connection stays open until the promise settles, or until the hook's command stopped waiting (`HOOK_WAIT_MS`); whatever else it gives holds nothing. */
+/** What hears each event the hook socket receives. Where it gives a promise, the event's connection stays open until the promise settles, and the hook's command waits for that close for `HOOK_WAIT_MS` at most; whatever else it gives holds nothing. */
 export type HookListener = (event: HookEvent) => unknown;
 
 interface CommandHook {
@@ -296,7 +296,8 @@ export function eventsTo(daemon: { agentEvent(paneId: number, name: string, payl
  * the panes. The connection of an event whose listener gives a promise stays
  * open until the promise settles, so the hook's command, and the session's
  * step it runs at, waits for it; `nc` stops waiting after `HOOK_WAIT_MS`, and
- * the socket closes the connection then too.
+ * the connection stays open on this side until the promise settles or the
+ * socket closes.
  */
 export class HookServer {
   private readonly listeners: HookListener[] = [];
@@ -358,18 +359,8 @@ export class HookServer {
     socket.on("end", () => {
       const event = parseEvent(buffer);
       const given = event === undefined ? [] : this.listeners.map((listener) => listener(event));
-      const held = given.filter((value): value is PromiseLike<unknown> => typeof (value as PromiseLike<unknown> | undefined)?.then === "function");
-      if (held.length === 0) {
-        socket.end();
-        return;
-      }
-      // `nc` stops waiting after the hook's wait, so the connection is held no longer than that.
-      let timer: NodeJS.Timeout | undefined;
-      const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, HOOK_WAIT_MS)));
-      void Promise.race([Promise.allSettled(held), waited]).then(() => {
-        clearTimeout(timer);
-        socket.end();
-      });
+      // The connection closes once what each listener gave has settled; `nc` stops waiting for the close after the hook's wait.
+      void Promise.allSettled(given).then(() => socket.end());
     });
     socket.on("error", () => socket.destroy());
   }
