@@ -95,8 +95,9 @@ function made(workItemId: number): Kept {
  * The commit bar of the work item, for the end of the tab's bar: the one
  * the window keeps for it, with the place of the way back saying what the
  * work item's inspection now holds and holding the control where the work
- * item offers an inspection, and standing where it holds either. `readAgain` reads the tab's source
- * again, as its "Refresh" does, once an act is answered. Where the field or
+ * item offers an inspection, and standing only where it holds the sentence
+ * or the control. `readAgain` reads the tab's source again, as its
+ * "Refresh" does, once an act is answered. Where the field or
  * a button of the bar held the keyboard, it holds it again once the bar
  * stands in the new drawing, the field with the caret where it stood.
  */

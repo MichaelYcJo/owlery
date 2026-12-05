@@ -67,7 +67,7 @@
 - **`src/renderer/new-inspection.ts`** at `0b6654d8`, hash `b09fb1b8`: 3 mutants, 2 red, 1 SURVIVED.
   - The red ones drew the foot alone again after a press, and dropped the button's press.
   - The survivor drew each control again from the work item it was last drawn for, in place of the copy the window's lists held at that moment.
-  - Two cases were written to watch that lookup. One held the inspector's answer (`5be64ae0`); the other watched the gate's run (`1fa370a4`). The mutant survived both runs, with the same hash before and after each.
+  - Two cases were written in turn to watch that lookup. The first held the inspector's answer (`5be64ae0`). The second, which watches the gate's run, replaced it and took the hold out of `test/role-stand-in.ts` (`1fa370a4`). The mutant survived three runs, the first before either case and one over each case, with the same hash before and after each.
   - The reason: the tab's key (`src/renderer/view/diff.ts#changesKey`) moves with the head and with the work item's sessions, and something draws the bar again from the lists while the gate runs.
   - The lookup did nothing the next drawing does not do, so commit `edc3abae` takes it out.
 - **`src/renderer/new-inspection.ts`** at `edc3abae`, hash `d9eae957`: 3 mutants, 3 red.
@@ -90,3 +90,10 @@
   - Each shows the lapse's sentence in the commit bar with "New inspection" after it, and the same control at the view's foot.
   - The run ran every view, since the command takes no view.
 - **The promise of *Done when* 7.** The case of row 13 ran in the built app with the stand-in CLI in place of `claude`: one hunk of two staged and committed in the Changes tab, the lapse, the press and `cleared` again, with the inbox line reading `cleared`.
+
+**The range read before the phase closed.** Run from the top of the worktree, with `A` the plugin's `agentic` binary of AgenticSeal 0.51.0:
+
+- `"$A" range agentory/threads/1796490241-after-a-hand-commit-or-a-line-comment-the-only-way-back-is-the-whole-chain --from 8bffcc0b --out <scratch>/range.txt` wrote 6,807 lines. That range carries all of #63 through the merge, so it was not read whole.
+- `git show --cc --format="%H %s" 00cb71ea > <scratch>/merge-cc.txt` wrote 207 lines, the merge's resolutions, read whole.
+- `"$A" range agentory/threads/1796490241-after-a-hand-commit-or-a-line-comment-the-only-way-back-is-the-whole-chain --from 00cb71ea --out <scratch>/range-phase.txt` wrote 1,472 lines, the phase's own commits with `routing.md`, `frame/` and `gaps.md` whole, read whole at `ac0cbb88`.
+- The read found two things, each fixed in the commit that adds this paragraph: the doc comment of `src/renderer/commit-bar.ts#commitBar` said the place stands "where it holds either" in one overlong line, and now says it stands only where it holds the sentence or the control; and this record said two cases watched the lookup of `src/renderer/new-inspection.ts`, where the second replaced the first.
