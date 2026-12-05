@@ -42,7 +42,8 @@ function under(folder: string, root: string): string | null {
  */
 export function conversationRows(listed: readonly ListedConversation[], places: readonly { folder: string; name: string }[], words: string, names: ReadonlyMap<number, string>, now: number): ConversationRow[] {
   const own = places[0]?.folder;
-  const wanted = words.toLowerCase().split(/\s+/u).filter((word) => word !== "");
+  // An empty word, which the split leaves at the ends, stands in every text.
+  const wanted = words.toLowerCase().split(/\s+/u);
   return listed
     .map((conversation) => {
       const at = places

@@ -12,10 +12,13 @@ const NOW = Date.UTC(2026, 11, 5, 10, 0);
 const REPO = "/r/project";
 const HERE = "/r/worktrees/fix-the-build";
 const THERE = "/r/worktrees/new-docs";
+/** A work item's worktree inside the main checkout, as a worktrees root under the repository puts one. */
+const INSIDE = "/r/project/.worktrees/inside";
 const PLACES = [
   { folder: HERE, name: "This work item" },
   { folder: REPO, name: "Main checkout" },
   { folder: THERE, name: "New docs" },
+  { folder: INSIDE, name: "Inside" },
 ];
 const NAMES = new Map([
   [0, "System default"],
@@ -28,14 +31,16 @@ function listed(conversation: string, minutesAgo: number, more: Partial<ListedCo
 }
 
 describe("conversationRows", () => {
-  it("puts the conversations of the work item's own folder first, then the repository's other folders, each newest first, and names each place by the work item, the main checkout or the other work item it stands in, with the folder under it", () => {
-    const rows = conversationRows([listed("a", 1), listed("b", 2, { folder: `${HERE}/src` }), listed("c", 30, { folder: HERE }), listed("d", 5, { folder: `${THERE}` }), listed("e", 3, { folder: `${REPO}/docs` })], PLACES, "", NAMES, NOW);
+  it("puts the conversations of the work item's own folder first, then the repository's other folders, each newest first, and names each place by the deepest of the work item, the main checkout and the other work items it stands in, with the folder under it, and a folder in none by its path", () => {
+    const rows = conversationRows([listed("a", 1), listed("b", 2, { folder: `${HERE}/src` }), listed("c", 30, { folder: HERE }), listed("d", 5, { folder: `${THERE}` }), listed("e", 3, { folder: `${REPO}/docs` }), listed("f", 6, { folder: `${INSIDE}/lib` }), listed("g", 7, { folder: "/r/project-two" })], PLACES, "", NAMES, NOW);
     expect(rows.map(({ conversation, place, here }) => [conversation, place, here])).toEqual([
       ["b", "This work item, src", true],
       ["c", "This work item", true],
       ["a", "Main checkout", false],
       ["e", "Main checkout, docs", false],
       ["d", "New docs", false],
+      ["f", "Inside, lib", false],
+      ["g", "/r/project-two", false],
     ]);
   });
 
@@ -51,6 +56,7 @@ describe("conversationRows", () => {
     const rows = [listed("a", 1, { title: "Fix the build" }), listed("b", 2, { title: "Write the docs", branch: "docs-pass" }), listed("c", 3, { title: "Plan", accountIds: [3] })];
     expect(conversationRows(rows, PLACES, "  BUILD ", NAMES, NOW).map((row) => row.conversation)).toEqual(["a"]);
     expect(conversationRows(rows, PLACES, "docs write", NAMES, NOW).map((row) => row.conversation)).toEqual(["b"]);
+    expect(conversationRows(rows, PLACES, "build docs", NAMES, NOW)).toEqual([]);
     expect(conversationRows(rows, PLACES, "work", NAMES, NOW).map((row) => row.conversation)).toEqual(["c"]);
     expect(conversationRows(rows, PLACES, "main checkout", NAMES, NOW).map((row) => row.conversation)).toEqual(["a", "b", "c"]);
     expect(conversationRows(rows, PLACES, "nothing-like-this", NAMES, NOW)).toEqual([]);
