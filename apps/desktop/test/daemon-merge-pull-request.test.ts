@@ -14,7 +14,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
-import { writeStore } from "./repositories";
+import { git, writeStore } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -34,11 +34,12 @@ const merges = (calls: string[][]): string[][] => calls.filter(([group, call]) =
 /**
  * The cleared work item, stored by a daemon with an open pull request at
  * its branch's head into `main`, the repository's default branch, with the
- * fields `stored` gives, and a client connected to that daemon once the
+ * fields `stored` gives and the work item's fields `item` gives, after
+ * `before` changed its worktree, and a client connected to that daemon once the
  * watch's read at the client's hello has called `gh`. The watch reads again
  * after a minute alone.
  */
-async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}), more: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}) {
+async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}), more: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, before: (worktree: string) => void = () => undefined) {
   // The watch reads no pull request of an archived work item, nor reaches a gh where none stands.
   const watched = item.archivedAt === undefined && !("gh" in more);
   const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
@@ -53,6 +54,7 @@ async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}
   const [repository] = store.repositories;
   repository!.workItems[0] = { ...repository!.workItems[0], pullRequest, ...item };
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  before(a.worktree);
   const started = await stood.start({ prPollMs: 60_000, prRestPollMs: 60_000, ...more });
   const c = await client(started, cleanups);
   await c.message("ready");
@@ -159,6 +161,25 @@ describe("the press of Merge", () => {
     expect(await archived.press(1)).toEqual({ type: "error", requestId: 1, message: `Owlery does not merge the pull request: work item ${String(archived.a.id)} is archived, restore it first.` });
     const bare = await pressing(() => ({}), { gh: undefined, gateEnv: { PATH: "/bin" } });
     expect(await bare.press(1)).toEqual({ type: "error", requestId: 1, message: "No gh stands on the PATH of the login shell, so Owlery cannot merge the pull request; GitHub's CLI is at https://cli.github.com." });
+  });
+
+  it("refuses, with the daemon's sentence and no gh, a work item for which a pane's stage stands (scenario 8)", async () => {
+    const p = await pressing(() => ({}), { commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }) });
+    p.c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 50, workItemId: p.a.id });
+    const pane = (await p.c.message("started", (m) => m.requestId === 50)).session.id;
+    p.d.stageTold({ is: "stage", folder: p.a.worktree, pane, kind: "round", round: 1, model: null });
+    await p.c.until(() => (p.c.workItem(p.a.id)?.paneStage ? true : undefined));
+    const from = p.gh.calls().length;
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: `A pane of work item ${String(p.a.id)} runs a stage, so Owlery does not merge its pull request until the stage ends.` });
+    expect(p.gh.calls().slice(from)).toEqual([]);
+  });
+
+  it("refuses, with the daemon's sentence and no gh, a work item with no branch (scenario 8)", async () => {
+    // The worktree stands detached, so no read of the daemon's gives the work item a branch.
+    const p = await pressing(() => ({}), {}, { branch: null }, (worktree) => git(worktree, "checkout", "--quiet", "--detach"));
+    const from = p.gh.calls().length;
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: `Work item ${String(p.a.id)} has no branch, so it has no pull request to merge.` });
+    expect(p.gh.calls().slice(from)).toEqual([]);
   });
 
   it("refuses while the daemon's chain runs in the work item", async () => {
