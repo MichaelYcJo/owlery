@@ -80,6 +80,8 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     const a = stood.workItems[0]!;
     expect(stood.c.workItem(a.id)?.hotfix).toBeNull();
     prefixOnMain(stood, PREFIX);
+    // The base moved while the branch's head stood, and the daemon reads the prefix again at that move.
+    expect(await stood.c.until(() => stood.c.workItem(a.id)?.hotfix ?? undefined)).toEqual({ prefix: PREFIX });
     // A daemon started on the base that names the prefix reads the branch as a hotfix branch.
     await stood.d.close();
     const again = await stood.start();
