@@ -520,6 +520,7 @@ export class Daemon {
       queueChange: (step) => this.queueChange(step),
       readBranch: (held) => this.reads.readBranch(held),
       dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
+      dropPaneRecords: (ids) => this.resume.dropWorkItems(ids),
       commandEnvironment: () => this.pullRequest.commandEnvironment(),
       githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does),
       commitBounds: () => this.commitBounds(),

@@ -126,7 +126,7 @@ export class ResumeSubject {
     session.record = undefined;
   }
 
-  /** Takes out the records of the work items given, at a delete of each or a removal of its repository. */
+  /** Takes out the records of the work items given: at a delete of each or a removal of its repository, and at a creation that gives the id again, where the records are an earlier work item's. */
   dropWorkItems(ids: ReadonlySet<number>): void {
     this.uses.records.removeWorkItems(ids);
   }

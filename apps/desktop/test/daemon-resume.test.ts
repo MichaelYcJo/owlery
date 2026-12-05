@@ -15,6 +15,7 @@ import type { Daemon } from "../src/daemon/daemon";
 import { CUT_TURN_LINE } from "../src/daemon/daemon-resume";
 import { HookServer } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { PANES_FILE } from "../src/daemon/pane-records";
 import { readLoss } from "../src/daemon/worktree-loss";
 import type { ServerMessage } from "../src/shared/protocol";
 import { cleanups, logged } from "./daemon-run";
@@ -365,6 +366,20 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "removeRepository", requestId: 10, id: 1, workItems: [closed.workItemId, archived.workItemId], running: { panes: [closed.shell, archived.pane.id], headless: [] } });
     expect(await answer(c, 10)).toEqual({ type: "done", requestId: 10 });
     expect(recordsIn(at.runDir)).toEqual([]);
+  });
+
+  it("takes out, as a creation gives a work item's id, the records an earlier work item left under that id, where the run folder lost `repositories.json` and its ids began again, so the next daemon lists no pane of another work item in it (S9)", async () => {
+    const at = place();
+    // The record of a pane of work item 1, whose `repositories.json` is gone with every count it held.
+    writeFileSync(join(at.runDir, PANES_FILE), `${JSON.stringify({ records: [{ id: 1, workItemId: 1, kind: "claude", conversation: CONVERSATION, accountId: 0, name: "review", colour: "pink", working: false, endedAt: 1 }], nextId: 2 })}\n`);
+    const first = await resuming(at, stayingShell().shell);
+    first.c.send({ type: "createWorkItem", requestId: 1, repo: at.made.repo, title: "Given the id again", kind: "shell", cols: 80, rows: 24 });
+    const { workItem } = await first.c.message("workItemCreated", (m) => m.requestId === 1);
+    expect(workItem.id).toBe(1);
+    expect(recordsIn(at.runDir)).toEqual([]);
+    await first.d.close();
+    const second = await resuming(at, stayingShell().shell);
+    expect(second.c.messages.find((m): m is Extract<ServerMessage, { type: "ready" }> => m.type === "ready")?.sessions.filter((session) => session.kind === "claude")).toEqual([]);
   });
 
   it("lists no pane from a record of a kind the daemon's pane kinds do not declare `resumes` for, and keeps the record in the file (S10, S15)", async () => {
