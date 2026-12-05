@@ -70,6 +70,12 @@ describe("what a delete dialog says of a loss", () => {
     expect(deleteSays({ ...ARCHIVED, untracked: ["notes.txt"], untrackedCount: 1 })).toBe("A delete would lose the work named below. It runs only with Force delete checked.");
   });
 
+  it("names the archive's folder as staying on disk, and among nothing a delete removes, where git reads nothing in the repository's folder", () => {
+    const UNREACHABLE: WorkItemLoss = { ...NOTHING, archive: "/run/archives/4", unreachable: true };
+    expect(lossSections(UNREACHABLE)).toEqual([]);
+    expect(deleteSays(UNREACHABLE, { branch: "feature", ownsBranch: false })).toBe("Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and the files its archive kept stay on disk, in /run/archives/4.");
+  });
+
   it("counts in each heading what the loss counts, and not the entries it lists, and says how many more there are where a list is cut, of each kind by its own count", () => {
     const cut = lossSections({ ...HOLDS, commitCount: 501, uncommittedCount: 2, untrackedCount: 1, ignoredCount: 14 });
     expect(cut.map(({ caption }) => caption)).toEqual([

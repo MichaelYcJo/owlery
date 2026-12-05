@@ -191,7 +191,8 @@ export interface LossSection {
 export function lossSections(loss: WorkItemLoss): LossSection[] {
   const section = (caption: string, rows: LossRow[], count: number): LossSection[] => (rows.length === 0 ? [] : [{ caption, rows, more: count > rows.length ? `and ${count - rows.length} more` : "" }]);
   const paths = (listed: readonly string[]): LossRow[] => listed.map((path) => ({ path }));
-  const archive = loss.archive ?? null;
+  // Where git reads nothing in the repository's folder, a delete removes nothing on disk, and the archive's folder it names stays (`deleteSays`).
+  const archive = loss.unreachable ? null : (loss.archive ?? null);
   const named = [...(loss.branch === null ? [] : [{ path: loss.branch, name: "the branch" }]), ...(loss.worktree === null ? [] : [{ path: loss.worktree, name: "the folder" }]), ...(archive === null ? [] : [{ path: archive, name: "the archive's folder" }])];
   const removed = paths(named.map(({ path }) => path));
   const names = named.map(({ name }) => name);
@@ -214,7 +215,9 @@ export function lossSections(loss: WorkItemLoss): LossSection[] {
  * What the delete dialog says before its lists, of the loss the daemon
  * answered with, or of none while the answer is awaited: why the delete
  * cannot run, that work would be lost, that the folder stays where git reads
- * nothing in the repository's folder, or what the delete removes, the local
+ * nothing in the repository's folder, and in the folder's place the
+ * archive's folder, named, where an archive removed the work item's folder,
+ * or what the delete removes, the local
  * branch only where the loss names one, and the archive's folder in the
  * place of the worktree where an archive removed the work item's folder.
  * Where the delete can run, and the work item's branch is one Owlery did not
@@ -223,7 +226,7 @@ export function lossSections(loss: WorkItemLoss): LossSection[] {
 export function deleteSays(loss: WorkItemLoss | null, workItem?: Pick<WorkItem, "branch" | "ownsBranch">): string {
   if (loss === null) return "Reading what a delete would remove.";
   if (loss.blocked !== null) return loss.blocked;
-  if (loss.unreachable) return "Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and its folder stays on disk.";
+  if (loss.unreachable) return `Git reads nothing in the repository's folder. A delete takes the work item off Owlery's lists, and ${(loss.archive ?? null) === null ? "its folder stays on disk" : `the files its archive kept stay on disk, in ${loss.archive ?? ""}`}.`;
   const kept = workItem === undefined ? null : keptBranch(workItem);
   const stays = kept === null ? "" : ` The branch ${kept} stays, since Owlery did not make it.`;
   if (losesWork(loss)) return `A delete would lose the work named below. It runs only with Force delete checked.${stays}`;

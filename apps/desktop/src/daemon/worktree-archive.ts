@@ -184,9 +184,12 @@ async function heldIn(repo: string, worktree: string): Promise<string | null> {
 /**
  * Reads what an archive of the worktree at `worktree`, of the repository
  * `repo`, that removes its folder would keep in the store `store` and leave
- * out. Nothing is changed. `removable` says why the folder cannot be removed:
- * the daemon keeps no run folder (`store` is null), git reads nothing in the
- * repository, the folder is gone, is the main checkout or is no worktree git
+ * out. Nothing is changed. `linked` says whether git lists the folder as a
+ * linked worktree of the repository. `removable` says why the folder cannot
+ * be removed: the daemon keeps no run folder (`store` is null), git reads
+ * nothing in the repository, a store stands at `store` already, which can
+ * only be one of no work item the daemon lists, since a work item that has a
+ * store is archived, the folder is gone, is the main checkout or is no worktree git
  * lists, the worktree is locked, a rebase, a merge, a cherry-pick, a revert
  * or a `git am` is under way in it, it holds a conflict git has not
  * resolved, or it holds an initialized submodule, which `git worktree
@@ -201,19 +204,23 @@ async function heldIn(repo: string, worktree: string): Promise<string | null> {
  */
 export async function readArchive(repo: string, worktree: string, options: { store: string | null; sizes: boolean }): Promise<ArchiveRead> {
   const empty = { worktree, head: null, paths: { changed: [], deleted: [], staged: [], untracked: [], ignored: [] }, folders: [], kept: NO_KEPT, leftOut: [], leftOutCount: 0, freesKilobytes: null };
-  const refused = (removable: string): ArchiveRead => {
-    const stamp = createHash("sha256").update(removable).digest("hex");
-    return { ...empty, removable, stamp, held: stamp };
-  };
-  if (options.store === null) return refused("The daemon keeps no run folder, so it has nowhere to keep the files, and the archive keeps the folder.");
-  let listed: string;
+  let listed: string | null;
   try {
     listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
   } catch {
-    return refused(`Git reads nothing in ${repo}, so the archive keeps the folder.`);
+    listed = null;
   }
+  const own = listed === null ? undefined : linkedAt(listed, worktree);
+  const linked = own !== undefined;
+  const refused = (removable: string): ArchiveRead => {
+    const stamp = createHash("sha256").update(removable).digest("hex");
+    return { ...empty, linked, removable, stamp, held: stamp };
+  };
+  if (options.store === null) return refused("The daemon keeps no run folder, so it has nowhere to keep the files, and the archive keeps the folder.");
+  if (listed === null) return refused(`Git reads nothing in ${repo}, so the archive keeps the folder.`);
+  // A work item that is not archived has no store of its own, so a store at its store's folder is one of no work item the daemon lists, which the archive does not take the place of.
+  if (existsSync(options.store)) return refused(`${options.store} holds an archive of no work item Owlery lists, so the archive keeps the folder.`);
   if (!existsSync(worktree)) return refused(`The folder ${worktree} is gone.`);
-  const own = linkedAt(listed, worktree);
   if (own === undefined) {
     const main = listedWorktrees(listed)[0];
     return refused(main !== undefined && placeOf(main.folder) === placeOf(worktree) ? `${worktree} is the repository's main checkout, so the archive keeps the folder.` : `${worktree} is no worktree git lists, so the archive keeps the folder.`);
@@ -237,6 +244,7 @@ export async function readArchive(repo: string, worktree: string, options: { sto
     head,
     paths: { changed, deleted, staged: paths.staged, untracked, ignored },
     folders,
+    linked,
     removable,
     kept: { changed: changed.length, deleted: deleted.length, staged: paths.staged.length, untracked: untracked.length, ignored: ignored.length },
     leftOut: listedFolders.map((path) => ({ path, kilobytes: sizes.get(path) ?? null })),

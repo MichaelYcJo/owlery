@@ -69,6 +69,8 @@ export interface ArchiveUses {
 export class ArchiveSubject {
   // The manifest of each store in the run folder, by the work item's id: a work item whose folder an archive removed, or whose restore the daemon's end cut. The stores on disk are the record, read at the daemon's start.
   private readonly stores = new Map<number, Manifest>();
+  // The manifest of each store the daemon found at its start that belongs to no work item it lists (`recover`): it stays on disk, and no creation takes its folder's path.
+  private readonly left: Manifest[] = [];
   private readonly store: ArchiveUses["store"];
   private readonly archiving: ArchiveUses["archiving"];
   private readonly deleting: ArchiveUses["deleting"];
@@ -133,20 +135,23 @@ export class ArchiveSubject {
     }
   }
 
-  /** Whether a store keeps the folder's path for a restore, so no creation takes it. */
+  /** Whether a store keeps the folder's path for a restore, so no creation takes it: a work item's store, or one of no work item the daemon lists. */
   holdsPath(folder: string): boolean {
     const place = placeOf(folder);
-    return [...this.stores.values()].some((manifest) => placeOf(manifest.worktree) === place);
+    return [...this.stores.values(), ...this.left].some((manifest) => placeOf(manifest.worktree) === place);
   }
 
   /**
    * Reads the stores of the run folder at the daemon's start, ending in one
    * of two places each archive and each restore the daemon before it cut
-   * (`worktree-archive.ts#recoverStores`). A work item whose store stands is
-   * archived, whatever `repositories.json` says, as after a daemon of an
-   * earlier build restored it, which put no folder back. A store whose work
-   * item the daemon does not list, and one whose manifest does not read, are
-   * left on disk, and the log names them.
+   * (`worktree-archive.ts#recoverStores`). A store belongs to the work item
+   * whose id, repository folder and worktree folder its manifest names, and
+   * that work item is archived, whatever `repositories.json` says, as after a
+   * daemon of an earlier build restored it, which put no folder back. Any
+   * other store, as one whose id a work item made after the daemon set
+   * `repositories.json` aside took, belongs to no work item the daemon lists:
+   * it is left on disk, keeps its folder's path from a creation, and the log
+   * names it. So is a store whose manifest does not read.
    */
   private async recover(): Promise<void> {
     const { archives } = this;
@@ -154,14 +159,20 @@ export class ArchiveSubject {
     try {
       const { stores, unread } = await recoverStores(archives);
       for (const store of unread) console.error(`the archive's store ${store} does not read as this build's, so it was left as it is`);
+      let owned = 0;
       for (const manifest of stores) {
-        this.stores.set(manifest.id, manifest);
         const held = this.store.workItem(manifest.id);
-        if (held === undefined) console.error(`the archive's store of work item ${String(manifest.id)} names no work item the daemon lists, so it was left as it is`);
-        else if (held.item.archivedAt === null) this.store.setWorkItem(manifest.id, { archivedAt: manifest.archivedAt });
+        if (held === undefined || held.repository.folder !== manifest.repo || held.item.worktree !== manifest.worktree) {
+          this.left.push(manifest);
+          console.error(`the archive's store ${join(archives, String(manifest.id))} belongs to no work item the daemon lists, so it was left as it is`);
+          continue;
+        }
+        this.stores.set(manifest.id, manifest);
+        owned += 1;
+        if (held.item.archivedAt === null) this.store.setWorkItem(manifest.id, { archivedAt: manifest.archivedAt });
       }
-      // Each work item a store names is listed with its folder removed from now on.
-      if (stores.length > 0) this.broadcastInbox();
+      // Each work item a store belongs to is listed with its folder removed from now on.
+      if (owned > 0) this.broadcastInbox();
     } catch (error) {
       console.error(`the archives' stores were not read: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -181,8 +192,8 @@ export class ArchiveSubject {
         const held = this.heldOf(message.id);
         if (held.item.archivedAt !== null) throw new Error(`work item ${String(held.item.id)} is archived`);
         const read = await readArchive(held.repository.folder, held.item.worktree, { store: this.storeOf(held.item.id), sizes: true });
-        const { removable, kept, leftOut, leftOutCount, freesKilobytes, stamp } = read;
-        this.send(socket, { type: "archivePlan", requestId: message.requestId, id: held.item.id, removable, kept, leftOut, leftOutCount, freesKilobytes, chain: this.chains.has(held.item.id), stamp });
+        const { linked, removable, kept, leftOut, leftOutCount, freesKilobytes, stamp } = read;
+        this.send(socket, { type: "archivePlan", requestId: message.requestId, id: held.item.id, linked, removable, kept, leftOut, leftOutCount, freesKilobytes, chain: this.chains.has(held.item.id), stamp });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }

@@ -56,7 +56,7 @@ export interface WorkItemLoss {
   branch: string | null;
   /** The worktree's folder, where git lists a linked worktree there: a delete removes it with `git worktree remove`. A folder git lists none at stays on disk. */
   worktree: string | null;
-  /** The folder of the daemon's run folder that keeps the work item's files and commits since an archive removed its folder: a delete removes it, its manifest first. Null where no archive removed the folder, and where git reads nothing in the repository's folder, since a delete then removes nothing on disk. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** The folder of the daemon's run folder that keeps the work item's files and commits since an archive removed its folder: a delete removes it, its manifest first. Where git reads nothing in the repository's folder, a delete removes nothing on disk, so it names the folder that stays. Null where no archive removed the folder. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   archive?: string | null;
   /** The commits that the branch, the worktree's `HEAD` or the archived commit of the store `archive` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. Where git no longer holds the archived commit and the store bundles commits, that commit alone, with a subject that says the bundle keeps it. */
   commits: { hash: string; subject: string }[];
@@ -94,6 +94,8 @@ export interface ArchiveKept {
 
 /** What an archive of a work item that removes its folder would keep and leave out, as the daemon reads it (`planArchive`); nothing is changed by the read. */
 export interface ArchivePlan {
+  /** Whether git lists the work item's folder as a linked worktree of its repository: the window then opens the archive's dialog, where the folder can be removed or the dialog says why not. */
+  linked: boolean;
   /** Null where the folder can be removed, and otherwise why it cannot, as a sentence the window shows as it is. */
   removable: string | null;
   kept: ArchiveKept;

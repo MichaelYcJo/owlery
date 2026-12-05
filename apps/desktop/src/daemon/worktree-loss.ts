@@ -99,16 +99,17 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * tip the commits are read from, where git holds it. Where git no longer
  * holds it and the store bundles commits, the archived commit is listed
  * alone, as one the bundle keeps. Where git reads nothing in the
- * repository's folder, a delete removes nothing on disk, so the loss names
- * no store either.
+ * repository's folder, a delete removes nothing on disk, the store neither,
+ * so the lists stay empty and `archive` names the store that stays.
  */
 export async function readLoss(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null): Promise<WorkItemLoss> {
-  const nothing = { branch: null, worktree: null, archive: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null };
+  const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null };
   let listed: string;
   try {
     listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
   } catch {
-    return { ...nothing, unreachable: true, stamp: createHash("sha256").update("unreachable").digest("hex") };
+    const archive = stored?.folder ?? null;
+    return { ...nothing, archive, unreachable: true, stamp: createHash("sha256").update(JSON.stringify(["unreachable", archive])).digest("hex") };
   }
   const own = linkedAt(listed, worktree);
   const tip = branch === null ? null : await branchHead(repo, branch);

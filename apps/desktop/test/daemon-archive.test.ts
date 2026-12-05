@@ -9,15 +9,15 @@
 // it is sent over its WebSocket, and no case starts an agent. The archive
 // that keeps the folder stands in `daemon-work-items-archive.test.ts`.
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { git } from "./repositories";
-import { NONE_RUNNING, cleanups, client, daemon, withDirectory } from "./daemon-run";
+import { NONE_RUNNING, cleanups, client, daemon, logged, withDirectory } from "./daemon-run";
 import { standIn } from "./stand-ins";
-import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
+import { lossOf, repository, silent, withWorkItem } from "./daemon-work-items-cases";
 
 /** The app's setup command, with `/bin/sh` in place of the person's login shell. */
 const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
@@ -99,7 +99,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
     const atArchive = [filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)];
 
     const plan = await archivePlanOf(c, workItem.id);
-    expect(plan).toMatchObject({ id: workItem.id, removable: null, kept: { changed: 2, deleted: 1, staged: 1, untracked: 2, ignored: 1 }, leftOut: [{ path: "node_modules/" }], leftOutCount: 1, chain: false });
+    expect(plan).toMatchObject({ id: workItem.id, linked: true, removable: null, kept: { changed: 2, deleted: 1, staged: 1, untracked: 2, ignored: 1 }, leftOut: [{ path: "node_modules/" }], leftOutCount: 1, chain: false });
     expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
     const archived = await c.message("inbox", (m) => m.archived.some((w) => w.id === workItem.id));
     expect(archived.archived.find((w) => w.id === workItem.id)).toMatchObject({ archivedAt: 4321, folderRemoved: 4321 });
@@ -268,6 +268,56 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect((await lossOf(c, workItem.id)).archive).toBe(store);
     expect(await answerTo(c, { type: "removeRepository", id: workItem.repoId, workItems: [workItem.id], running: NONE_RUNNING })).toMatchObject({ type: "done" });
     expect([existsSync(join(store, "manifest.json")), filesOf(join(store, "files"), [])]).toEqual([true, { ".env": expect.any(String), "README.md": expect.any(String), link: "link README.md", "staged.txt": expect.any(String), "untracked.sh": expect.any(String) }]);
+  });
+
+  it("names in the loss of a work item whose repository git reads nothing in the store's folder, which its delete leaves on disk with every file", async () => {
+    const made = repositoryWithSetup();
+    const { c, runDir, workItem, session } = await withWorkItem(made);
+    withWork(workItem.worktree);
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    const store = join(runDir, "archives", String(workItem.id));
+    renameSync(made.repo, `${made.repo}-moved`);
+    const loss = await lossOf(c, workItem.id);
+    expect(loss).toMatchObject({ unreachable: true, archive: store, commitCount: 0, uncommitted: [], untracked: [], ignored: [] });
+    expect(await answerTo(c, { type: "deleteWorkItem", id: workItem.id, stamp: loss.stamp, force: false, running: NONE_RUNNING })).toMatchObject({ type: "done" });
+    expect([existsSync(join(store, "manifest.json")), Object.keys(filesOf(join(store, "files"), [])).sort()]).toEqual([true, [".env", "README.md", "link", "staged.txt", "untracked.sh"]]);
+  });
+
+  it("gives a store whose manifest names a listed work item's id and another worktree to no work item: the work item is not archived, its loss names no store, its plan says the store stands and offers the kept folder alone, its delete leaves the store, no creation takes the store's folder's path, and the log names the store", async () => {
+    const made = repositoryWithSetup();
+    const said = logged();
+    const { daemon: d, c, runDir, workItem, session } = await withWorkItem(made);
+    withWork(workItem.worktree);
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    await d.close();
+    const store = join(runDir, "archives", String(workItem.id));
+    // The daemon set `repositories.json` aside, as it does with one it cannot read, so the ids start again at 1.
+    renameSync(join(runDir, "repositories.json"), join(runDir, "repositories.json.aside"));
+    /** A daemon over the run folder, once it has read the stores: a creation waits behind that read, so its answer comes after it. */
+    const started = async (title: string, requestId: number) => {
+      const { daemon: started, url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+      const sc = await client(url);
+      await sc.message("ready");
+      sc.send({ type: "createWorkItem", requestId, repo: made.repo, title, kind: "shell", cols: 80, rows: 24 });
+      return { daemon: started, url, c: sc, created: (await sc.message("workItemCreated", (m) => m.requestId === requestId)).workItem };
+    };
+    const first = await started("Another name", 710);
+    expect([first.created.id, first.created.folderRemoved, first.created.archivedAt]).toEqual([workItem.id, null, null]);
+    await first.daemon.close();
+    const again = await started(workItem.title, 711);
+    expect(again.created.worktree).toBe(`${workItem.worktree}-2`);
+    const ready = await (await client(again.url)).message("ready");
+    expect(ready.workItems.find((w) => w.id === workItem.id)).toMatchObject({ title: "Another name", archivedAt: null, folderRemoved: null });
+    expect(ready.archived).toEqual([]);
+    const other = await archivePlanOf(again.c, workItem.id);
+    expect([other.linked, other.removable]).toEqual([true, `${store} holds an archive of no work item Owlery lists, so the archive keeps the folder.`]);
+    const loss = await lossOf(again.c, workItem.id);
+    expect(loss.archive).toBeNull();
+    expect(await answerTo(again.c, { type: "deleteWorkItem", id: workItem.id, stamp: loss.stamp, force: false, running: { panes: ready.sessions.filter((s) => s.alive && s.workItemId === workItem.id).map((s) => s.id), headless: [] } })).toMatchObject({ type: "done" });
+    expect([existsSync(join(store, "manifest.json")), Object.keys(filesOf(join(store, "files"), [])).sort()]).toEqual([true, [".env", "README.md", "link", "staged.txt", "untracked.sh"]]);
+    expect(said.filter((line) => line.includes(store))).toEqual([`the archive's store ${store} belongs to no work item the daemon lists, so it was left as it is`, `the archive's store ${store} belongs to no work item the daemon lists, so it was left as it is`]);
   });
 
   it("lists, after its start, a work item whose store stands as archived with its folder removed, whatever an earlier build wrote, and restores it at a request with no stamp and no command, as a window of an earlier build sends, running no command and recording why", async () => {

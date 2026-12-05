@@ -154,18 +154,26 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect([existsSync(join(place.worktree, "build")), existsSync(store)]).toEqual([false, false]);
   });
 
-  it("says why a folder cannot be removed: the main checkout, a folder git lists no worktree at, a locked worktree, a merge under way, a conflict, a submodule, a folder that is gone, and no run folder", async () => {
+  it("says why a folder cannot be removed: the main checkout, a folder git lists no worktree at, a locked worktree, a merge under way, a conflict, a submodule, a folder that is gone, no run folder, and a store that stands at the store's folder; and says whether git lists the folder as a linked worktree", async () => {
     const made = repository();
     const store = join(made.archives, "7");
-    const removable = async (worktree: string, at: string | null = store) => (await readArchive(made.repo, worktree, { store: at, sizes: false })).removable;
+    const read = (worktree: string, at: string | null = store) => readArchive(made.repo, worktree, { store: at, sizes: false });
+    const removable = async (worktree: string, at: string | null = store) => (await read(worktree, at)).removable;
+    const linked = async (worktree: string, at: string | null = store) => (await read(worktree, at)).linked;
     expect(await removable(made.repo)).toBe(`${made.repo} is the repository's main checkout, so the archive keeps the folder.`);
     mkdirSync(join(made.base, "elsewhere"));
     expect(await removable(join(made.base, "elsewhere"))).toBe(`${join(made.base, "elsewhere")} is no worktree git lists, so the archive keeps the folder.`);
     expect(await removable(join(made.base, "gone"))).toBe(`The folder ${join(made.base, "gone")} is gone.`);
+    expect([await linked(made.repo), await linked(join(made.base, "elsewhere")), await linked(join(made.base, "gone"))]).toEqual([false, false, false]);
     const place = await branchedWorktree({ folder: made.repo, title: "Work", root: made.root });
+    expect([await linked(place.worktree), await linked(place.worktree, null)]).toEqual([true, true]);
     expect(await removable(place.worktree, null)).toBe("The daemon keeps no run folder, so it has nowhere to keep the files, and the archive keeps the folder.");
+    // A store of no work item the daemon lists, as one left at a repository's removal, stands where this work item's would.
+    mkdirSync(store, { recursive: true });
+    expect([await removable(place.worktree), await linked(place.worktree)]).toEqual([`${store} holds an archive of no work item Owlery lists, so the archive keeps the folder.`, true]);
+    rmSync(store, { recursive: true });
     git(made.repo, "worktree", "lock", place.worktree);
-    expect(await removable(place.worktree)).toBe(`The worktree ${place.worktree} is locked, so git does not remove it.`);
+    expect([await removable(place.worktree), await linked(place.worktree)]).toEqual([`The worktree ${place.worktree} is locked, so git does not remove it.`, true]);
     git(made.repo, "worktree", "unlock", place.worktree);
     // Two branches that change one line of README.md each.
     writeFileSync(join(place.worktree, "README.md"), "mine\n");
@@ -346,7 +354,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect([existsSync(store), filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual([false, ...atArchive]);
   });
 
-  it("names in a delete's loss what a store keeps: each kept path by its kind, the store's folder, the commits of the archived commit no other ref holds, and that commit alone where git no longer holds it and the bundle does; and no store where git reads nothing in the repository", async () => {
+  it("names in a delete's loss what a store keeps: each kept path by its kind, the store's folder, the commits of the archived commit no other ref holds, and that commit alone where git no longer holds it and the bundle does; and, where git reads nothing in the repository, the store's folder alone, which a delete leaves", async () => {
     const made = repository();
     const place = await worktreeWithWork(made);
     const store = join(made.archives, "7");
@@ -369,7 +377,9 @@ describe("the store of an archive that removes a work item's folder", () => {
     git(made.repo, "reflog", "expire", "--expire=now", "--all");
     git(made.repo, "gc", "--quiet", "--prune=now");
     expect(await readLoss(made.repo, place.branch, place.worktree, stored)).toMatchObject({ branch: null, archive: store, commits: [{ hash: manifest.head.commit.slice(0, 7), subject: "Git no longer holds this commit, and the archive's bundle keeps it." }], commitCount: 1 });
-    expect(await readLoss(join(made.base, "gone"), place.branch, place.worktree, stored)).toMatchObject({ archive: null, commitCount: 0, uncommittedCount: 0, unreachable: true });
+    const unreachable = await readLoss(join(made.base, "gone"), place.branch, place.worktree, stored);
+    expect(unreachable).toMatchObject({ archive: store, commitCount: 0, uncommittedCount: 0, untrackedCount: 0, ignoredCount: 0, unreachable: true });
+    expect(unreachable.stamp).not.toBe((await readLoss(join(made.base, "gone"), place.branch, place.worktree)).stamp);
   });
 
   it("keeps the store of a restore that failed once git put the worktree back, and a restore asked again ends the work", async () => {
