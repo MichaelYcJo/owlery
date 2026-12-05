@@ -178,12 +178,12 @@ The daemon outlives the window and sees every work item, record, hook event, cos
 - add
   file: docs/architecture.md
   section: Records are committed to the repository
-  to: **A repository's hotfix prefix lives in the key `Hotfix prefix` of the records root's `config.json`, and the daemon and the pull request check each read it as the base holds it.** The check runs on GitHub without the app, so a setting the daemon kept would reach no check. Each has a reader of its own, `apps/desktop/src/daemon/hotfix-prefix.ts` and `pr-check/lib/config.py`, held to one reading by the same inputs, as the list of accepted inspectors is. Without the key the prefix is `hotfix/`, a JSON `null` names none, and a value that does not read names none. The dialog "Records and check" says what the key holds, and that a workflow which fetches the check of an earlier release reads no prefix.
+  to: **A repository's hotfix prefix lives in the key `Hotfix prefix` of the records root's `config.json`, and the daemon and the pull request check each read it as the base holds it.** The check runs on GitHub without the app, so a setting the daemon kept would reach no check. Each has a reader of its own, `apps/desktop/src/daemon/hotfix-prefix.ts` and `pr-check/lib/config.py`, held to one reading by the same inputs, as the list of accepted inspectors is. What the key's value holds is [The inspection and its check](iadd.md#the-inspection-and-its-check)'s. The dialog "Records and check" says what the key holds, and that a workflow which fetches the check of an earlier release reads no prefix.
     check: apps/desktop/test/hotfix-prefix.test.ts apps/desktop/test/view-records.test.ts
 - add
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
-  to: **저장소의 hotfix 접두사는 기록 루트의 `config.json` 키 `Hotfix prefix`에 있고, 데몬과 PR 검사는 저마다 그것을 base가 가진 그대로 읽습니다.** 검사는 앱 없이 GitHub에서 돌므로, 데몬이 간직한 설정은 어떤 검사에도 닿지 않습니다. 둘은 저마다 읽는 코드 `apps/desktop/src/daemon/hotfix-prefix.ts`와 `pr-check/lib/config.py`를 가지며, 받아들이는 검수자 목록처럼 같은 입력으로 한 가지로 읽히게 묶여 있습니다. 키가 없으면 접두사는 `hotfix/`이고, JSON `null`은 접두사가 없다는 뜻이며, 읽히지 않는 값도 접두사가 없는 것으로 읽습니다. "Records and check" 대화 상자는 키가 무엇을 담았는지와, 앞선 릴리스의 검사를 가져오는 워크플로는 접두사를 읽지 않는다는 것을 말합니다.
+  to: **저장소의 hotfix 접두사는 기록 루트의 `config.json` 키 `Hotfix prefix`에 있고, 데몬과 PR 검사는 저마다 그것을 base가 가진 그대로 읽습니다.** 검사는 앱 없이 GitHub에서 돌므로, 데몬이 간직한 설정은 어떤 검사에도 닿지 않습니다. 둘은 저마다 읽는 코드 `apps/desktop/src/daemon/hotfix-prefix.ts`와 `pr-check/lib/config.py`를 가지며, 받아들이는 검수자 목록처럼 같은 입력으로 한 가지로 읽히게 묶여 있습니다. 키의 값이 무엇을 뜻하는지는 [검수와 그 검사](iadd.ko.md#검수와-그-검사)가 말합니다. "Records and check" 대화 상자는 키가 무엇을 담았는지와, 앞선 릴리스의 검사를 가져오는 워크플로는 접두사를 읽지 않는다는 것을 말합니다.
     check: apps/desktop/test/hotfix-prefix.test.ts apps/desktop/test/view-records.test.ts
 - add
   file: docs/architecture.md
