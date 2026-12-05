@@ -173,6 +173,19 @@ describe("bringing a conversation into a work item", () => {
     expect(await brought(c, 7)).toEqual({ type: "started", requestId: 7, session: expect.objectContaining({ workItemId, accountId: other }) });
   });
 
+  it("brings a conversation in under the first account whose folder keeps it where System default's folder is not known yet, which keeps none for a bring-in (Scope item 5)", async () => {
+    const at = place([]);
+    const handed = join(at.made.base, "Handed");
+    const staying = stayingShell();
+    // The adapter names no default login's folder, as one that has found none yet.
+    const { c } = await resuming(at, staying.shell, { roleAdapter: fakeAdapter({}) });
+    const other = await secondAccount(c, handed, 1);
+    const { workItemId } = await claudePane(c, at.made, 2);
+    kept(handed, INTO, [{ cwd: at.made.repo }], minutesAgo(1));
+    c.send({ type: "bringIn", requestId: 4, workItemId, conversation: INTO, cols: 80, rows: 24 });
+    expect(await brought(c, 4)).toEqual({ type: "started", requestId: 4, session: expect.objectContaining({ workItemId, accountId: other }) });
+  });
+
   it("refuses, with a sentence and nothing started, a text that is no conversation's id, a conversation no kept account's folder keeps, one a live pane runs, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
     const at = place([]);
     const staying = stayingShell();

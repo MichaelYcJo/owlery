@@ -170,33 +170,65 @@ describe("a Claude Code pane after its daemon", () => {
   it("names in the pane, at the refusal of its resume, a place gone since the pane's end offered the resume: a removed worktree folder, a deleted branch, and a conversation the account's folder no longer keeps (S6; plan rows 43 and 44)", async () => {
     const at = place([CONVERSATION, LATER, SUBAGENT]);
     const staying = stayingShell();
-    const { d, c } = await resuming(at, staying.shell, { commitPollMs: 50 });
-    const folderGone = await claudePane(c, at.made, 1);
-    const branchGone = await claudePane(c, at.made, 3);
-    const conversationGone = await claudePane(c, at.made, 5);
+    const first = await resuming(at, staying.shell, { commitPollMs: 50 });
+    const folderGone = await claudePane(first.c, at.made, 1);
+    const branchGone = await claudePane(first.c, at.made, 3);
+    const conversationGone = await claudePane(first.c, at.made, 5);
     // The work item names the branch its worktree took, once the daemon read it.
     git(branchGone.worktree, "checkout", "--quiet", "-b", "taken-by-hand");
-    await c.until(() => (c.messages.findLast((m) => m.type === "inbox")?.workItems.find((w) => w.id === branchGone.workItemId)?.branch === "taken-by-hand" ? true : undefined));
+    await first.c.until(() => (first.c.messages.findLast((m) => m.type === "inbox")?.workItems.find((w) => w.id === branchGone.workItemId)?.branch === "taken-by-hand" ? true : undefined));
     for (const [made, id] of [[folderGone, CONVERSATION], [branchGone, LATER], [conversationGone, SUBAGENT]] as const) {
       await staying.launches(made.pane.id, 1);
-      d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: id });
-      d.agentEvent(made.pane.id, "Stop", { session_id: id });
-      process.kill(staying.pidOf(made.pane.id), "SIGTERM");
-      expect((await until(c, made.pane.id, (session) => !session.alive && session.resume?.can === true)).resume).toEqual({ can: true, cut: false });
+      first.d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: id });
     }
-    // Each place goes after the pane's end read it. The branch and the conversation, read at that end, are offered until a press of the resume finds them gone.
+    await first.d.close();
+    // The next daemon reads no commit in the case's time, so only a refusal sends the lists that name a gone place.
+    const { c } = await resuming(at, stayingShell().shell, { commitPollMs: 3_600_000 });
+    const ready = c.messages.find((m): m is Extract<ServerMessage, { type: "ready" }> => m.type === "ready");
+    const idOf = (workItemId: number): number => ready?.sessions.find((session) => session.workItemId === workItemId && session.kind === "claude")?.id ?? -1;
+    for (const made of [folderGone, branchGone, conversationGone]) await until(c, idOf(made.workItemId), (session) => session.resume?.can === true);
+    // Each place goes after the daemon's start read it, so each pane still offers the resume until a press of it.
     rmSync(folderGone.worktree, { recursive: true, force: true });
     git(at.made.repo, "update-ref", "-d", "refs/heads/taken-by-hand");
     rmSync(join(at.config, "projects", "-a-project", `${SUBAGENT}.jsonl`));
-    const offered = (paneId: number) => c.messages.findLast((m) => m.type === "inbox")?.sessions.find((session) => session.id === paneId)?.resume;
-    expect([branchGone, conversationGone].map(({ pane }) => offered(pane.id))).toEqual([{ can: true, cut: false }, { can: true, cut: false }]);
+    const offered = (paneId: number) => c.messages.findLast((m) => m.type === "inbox" || m.type === "ready")?.sessions.find((session) => session.id === paneId)?.resume;
     for (const [made, requestId, why] of [[folderGone, 7, "folder-gone"], [branchGone, 8, "branch-gone"], [conversationGone, 9, "conversation-gone"]] as const) {
       const from = c.messages.length;
-      c.send({ type: "resume", requestId, id: made.pane.id });
+      c.send({ type: "resume", requestId, id: idOf(made.workItemId) });
       expect((await answer(c, requestId)).type).toBe("error");
-      await c.until(() => (c.messages.slice(from).some((m) => m.type === "inbox" && m.sessions.find((session) => session.id === made.pane.id)?.resume?.can === false) ? true : undefined));
-      expect(offered(made.pane.id)).toEqual({ can: false, why });
+      await c.until(() => (c.messages.slice(from).some((m) => m.type === "inbox" && m.sessions.find((session) => session.id === idOf(made.workItemId))?.resume?.can === false) ? true : undefined));
+      expect(offered(idOf(made.workItemId))).toEqual({ can: false, why });
     }
+  });
+
+  it("refuses a resume where a pane of the daemon started on the conversation while the live listing ran (S7)", async () => {
+    const at = place();
+    const staying = stayingShell();
+    let release: () => void = () => {};
+    let asked = 0;
+    const { d, c } = await resuming(at, staying.shell, {
+      roleAdapter: fakeAdapter({
+        defaultLoginFolder: at.config,
+        running: () => {
+          asked += 1;
+          return new Promise((resolve) => (release = () => resolve([])));
+        },
+      }),
+    });
+    const ended = await claudePane(c, at.made, 1);
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 3, workItemId: ended.workItemId });
+    const { session: other } = await c.message("started", (m) => m.requestId === 3);
+    await staying.launches(ended.pane.id, 1);
+    await staying.launches(other.id, 1);
+    d.agentEvent(ended.pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    d.agentEvent(ended.pane.id, "Stop", { session_id: CONVERSATION });
+    process.kill(staying.pidOf(ended.pane.id), "SIGTERM");
+    await until(c, ended.pane.id, (session) => session.resume?.can === true);
+    c.send({ type: "resume", requestId: 4, id: ended.pane.id });
+    await c.until(() => (asked > 0 ? true : undefined));
+    d.agentEvent(other.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    release();
+    expect(await answer(c, 4)).toEqual({ type: "error", requestId: 4, message: `Pane ${String(other.id)} runs the conversation already, so it is not resumed in a second.` });
   });
 
   it("starts one process on a conversation: it refuses a resume of one a live pane of the daemon runs, or that the live listing names under a folder that keeps the same conversations, naming the pane or the process, and of two resumes of one pane sent at once starts one (S7)", async () => {
