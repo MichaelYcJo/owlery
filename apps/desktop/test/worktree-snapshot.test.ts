@@ -34,16 +34,19 @@ function untouched(worktree: string, folder: string): unknown[] {
 
 /**
  * A repository whose clean filter starts a process of its own and waits for
- * it, each writing its id where the case reads it; `trapped` has both ignore
- * SIGTERM. `ids` gives the ids written so far, and `alive` says of one
+ * it, each writing its id where the case reads it, the started one's first:
+ * under `trapped` both ignore SIGTERM, and under `escaped` the started one
+ * leads a session of its own, out of git's process group, and holds git's
+ * error pipe. `ids` gives the ids written so far, and `alive` says of one
  * whether it still runs. The cleanups end both.
  */
-function hangingFilter(trapped: boolean) {
+function hangingFilter(mode: "plain" | "trapped" | "escaped") {
   const { repo, base } = repository();
   const folder = join(base, "snapshots");
   mkdirSync(folder);
   const filter = join(base, "hanging-filter.sh");
-  writeFileSync(filter, `${trapped ? "trap '' TERM\n" : ""}sleep 600 &\necho $! > '${join(base, "sleep.pid")}'\necho $$ > '${join(base, "filter.pid")}'\nwhile :; do wait; done\n`);
+  const started = mode === "escaped" ? "/usr/bin/perl -MPOSIX -e 'setsid(); sleep 600'" : "sleep 600";
+  writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started} &\necho $! > '${join(base, "sleep.pid")}'\necho $$ > '${join(base, "filter.pid")}'\nwhile :; do wait; done\n`);
   git(repo, "config", "filter.hang.clean", `/bin/sh '${filter}'`);
   writeFileSync(join(repo, ".gitattributes"), "*.txt filter=hang\n");
   writeFileSync(join(repo, "held.txt"), "held\n");
@@ -137,7 +140,7 @@ describe("snapshotWorktree", () => {
   });
 
   it("ends with the git under way every process git started where the signal aborts, a clean filter that does not end and the process it started among them, at SIGTERM", async () => {
-    const { repo, folder, ids, alive } = hangingFilter(false);
+    const { repo, folder, ids, alive } = hangingFilter("plain");
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
     await until(() => ids().length === 2);
@@ -153,7 +156,7 @@ describe("snapshotWorktree", () => {
   });
 
   it("ends at SIGKILL, after the grace, the processes git started that ignore SIGTERM", async () => {
-    const { repo, folder, ids, alive } = hangingFilter(true);
+    const { repo, folder, ids, alive } = hangingFilter("trapped");
     const ended = new AbortController();
     const writing = snapshotWorktree(repo, folder, ended.signal);
     await until(() => ids().length === 2);
@@ -163,6 +166,30 @@ describe("snapshotWorktree", () => {
     expect(Date.now() - abortedAt).toBeGreaterThanOrEqual(SNAPSHOT_END_GRACE_MS - 100);
     await until(() => !ids().some(alive));
     expect(ids().map(alive)).toEqual([false, false]);
+  });
+
+  it("refuses once git exited where a process git started out of git's group holds a pipe, at the SIGKILL after the grace, and leaves that process to its own", async () => {
+    const { repo, folder, ids, alive } = hangingFilter("escaped");
+    const ended = new AbortController();
+    const writing = snapshotWorktree(repo, folder, ended.signal);
+    await until(() => ids().length === 2);
+    const abortedAt = Date.now();
+    ended.abort();
+    await expect(writing).rejects.toThrow("The operation was aborted");
+    const took = Date.now() - abortedAt;
+    expect([took >= SNAPSHOT_END_GRACE_MS - 100, took < SNAPSHOT_END_GRACE_MS + 2000]).toEqual([true, true]);
+    await until(() => !alive(ids()[1] ?? 0));
+    // The filter in git's group ended; the process that left the group is out of the signal's reach, and the cleanups end it.
+    expect(ids().map(alive)).toEqual([true, false]);
+  });
+
+  it("starts no git where the signal has aborted before the snapshot began", async () => {
+    const { repo, base } = repository();
+    const held = heldGit(base, "true");
+    const ended = new AbortController();
+    ended.abort();
+    await expect(snapshotWorktree(repo, join(base, "snapshots"), ended.signal)).rejects.toThrow("The operation was aborted");
+    expect(held.waiting()).toBe(false);
   });
 
   it("refuses a worktree that is gone with a sentence that names it, and leaves no file in the index folder", async () => {
