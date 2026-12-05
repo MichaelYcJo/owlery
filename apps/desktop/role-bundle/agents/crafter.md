@@ -96,6 +96,14 @@ A write not named here is a write you do not make.
    write the promise `unverified` in a row of `gaps.md` `## Not verified`
    whose `Who must answer` cell names the person, and give the run as one
    `leaves:` block of step 10, which Owlery leaves to the person as a step.
+   Nor do you take a run the cell gives to a later act, an act that runs
+   only after the pull request merges, as `skills/implement/framing.md` *A
+   phase is verified by its suites, and each promise by a run on the real
+   path* states: give it no `leaves:` block, since the act is no step the
+   person takes for this work item, and write the promise `unverified` in a
+   row of the same section whose `Item` cell says that the act first
+   applies the promise and whose `Who must answer` cell names the act and
+   its party, as the cell does.
    A run the cell gives you that you cannot take is no run you excuse: its
    promise goes `unverified` in a row of the same section, which says why
    the run was not taken and names who takes it.
