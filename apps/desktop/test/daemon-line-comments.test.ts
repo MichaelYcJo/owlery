@@ -22,7 +22,7 @@ import type { DiffSource } from "../src/shared/protocol-diff";
 import { LINE_COMMENT_CHARS, type LineComment } from "../src/shared/protocol-line-comments";
 import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
 import { writeAlone } from "./chain-command-run";
-import { client, stageWorld, standing } from "./chain-run";
+import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { branchOf, git } from "./repositories";
@@ -350,6 +350,32 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     await working.d.startRoleSession(b.id, "Read the greeting.", { role: "crafter", stage: "fix-pass" });
     expect(await sent(working.c, b.id)).toBe(SESSION_WORKS);
     releaseSession();
+  });
+
+  it("commits a send that waits in the worktree's turn behind the commit of a person's word before a chain started meanwhile is stored running, so the chain's first stage is the batch's pass and no stage runs under the batch's commit (acceptance row 9)", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const adapter = fakeAdapter({ pieces: (prompt, role) => (role?.role === "proofer" ? ["The round found nothing."] : ["The session ends."]), work: async (_cwd, _prompt, role) => (role === undefined || role.role === "proofer" ? held : undefined) });
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    cleanups.push(release);
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
+    // The commit of the person's word waits until the case lets it go, holding the worktree's turn, and the send waits behind it there.
+    const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');
+    c.send({ type: "reverseDecision", requestId: nextRequest++, workItemId: a.id, decisionId: 1, message: "Not from main." });
+    await c.until(() => (commit.waiting() ? true : undefined));
+    const sending = sent(c, a.id);
+    const starting = c.startChain(a.id);
+    // A start that did not wait for the worktree's turn has its chain stored running by now; one that waits has not, and the wait ends without it.
+    await c.until(() => (c.workItem(a.id)?.chain?.state === "running" ? true : undefined), 1_500).catch(() => undefined);
+    commit.release();
+    expect(await sending).toMatchObject({ type: "lineCommentsSent", batch: 1 });
+    expect(await starting).toBe("done");
+    const first = await c.until(() => c.workItem(a.id)?.chain?.stages[0]);
+    expect([first.kind, first.round]).toEqual(["fix-pass", 0]);
+    release();
   });
 
   it("refuses a send of a work item on the direct route, which keeps no records, with the route's own sentence (acceptance row 9)", async () => {
