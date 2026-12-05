@@ -40,7 +40,8 @@ export function stayingShell(): { shell: string; base: string; launches: (pane: 
   cleanups.push(async () => {
     const pids = readdirSync(base)
       .filter((name) => /^pid-\d+\.txt$/u.test(name))
-      .flatMap((name) => readFileSync(join(base, name), "utf8").trim().split("\n").map(Number));
+      // A shell ended between the open of its file and the write of its id leaves the file empty, and an empty line is no process.
+      .flatMap((name) => readFileSync(join(base, name), "utf8").split("\n").filter((line) => /^\d+$/u.test(line)).map(Number));
     // The 5 seconds is a give-up, not a wait: the poll returns once every shell is gone.
     const left = await untilGone(pids, 5000);
     if (left.length > 0) throw new Error(`the stand-in shells ${left.join(", ")} still run after the daemon closed`);
