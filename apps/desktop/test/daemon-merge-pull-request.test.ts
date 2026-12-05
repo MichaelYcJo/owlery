@@ -195,4 +195,20 @@ describe("the press of Merge", () => {
     expect(stored.repositories[0]?.workItems[0]?.pullRequest?.state).toBe("open");
     expect(p.c.messages.some((m) => m.type === "pullRequestMerged")).toBe(false);
   });
+
+  it("stores nothing where the daemon closes after GitHub merged and before the read after the merge answered, so the watch's next read stores the merge (scenario 10)", async () => {
+    const p = await pressing();
+    p.gh.answer("merge", { held: true });
+    p.c.send({ type: "mergePullRequest", requestId: 1, workItemId: p.a.id });
+    await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    // The read after the merge waits, and the close comes while it waits.
+    p.gh.answer("view", { held: true });
+    p.gh.release("merge");
+    const after = (): string[][] => p.gh.calls().slice(p.gh.calls().findIndex(([group, call]) => group === "pr" && call === "merge") + 1);
+    await p.c.until(() => (after().some(([group, call]) => group === "pr" && call === "view") ? true : undefined));
+    await p.d.close();
+    const stored = JSON.parse(readFileSync(p.file, "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] };
+    expect(stored.repositories[0]?.workItems[0]?.pullRequest?.state).toBe("open");
+    expect(p.c.messages.some((m) => m.type === "pullRequestMerged")).toBe(false);
+  });
 });
