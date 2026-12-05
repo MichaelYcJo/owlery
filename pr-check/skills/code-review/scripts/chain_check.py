@@ -2666,7 +2666,7 @@ def declared_for_this_branch(root, routing, work_items):
 
     The branch is `GITHUB_HEAD_REF` in a workflow and the checked-out branch
     elsewhere."""
-    branch = os.environ.get("GITHUB_HEAD_REF") or routing.current_branch(root)
+    branch = pull_request_branch(routing, root)
     if not branch:
         return [], (
             "the branch could not be read — a detached HEAD with no "
@@ -2911,15 +2911,65 @@ def retired(reader, root, fork, records):
 # refusals, whether the base's list of accepted inspectors did not read where
 # a newest verdict block was judged, and each module that list leaves out,
 # once, in the order the work items were judged, `NO_NAMED_MODULE` for a
-# block that names none (`module_judged`). An inspection lapsed where
+# block that names none (`module_judged`), and where the pull request's branch
+# is a hotfix branch, the sentence that says so (`hotfix_branch`). An
+# inspection lapsed where
 # the newest verdict block reads `cleared` and the rounds arm, the gate arm
 # or the inspection arm found its record behind HEAD, off it, or naming a
 # commit the repository cannot resolve: a fact the arms' comparisons
 # answered, and no sentence read back.
 Judged = collections.namedtuple(
     "Judged",
-    "ran judged problems strict uncleared lapsed verdicts why shots unlisted unaccepted",
+    "ran judged problems strict uncleared lapsed verdicts why shots unlisted unaccepted hotfix",
+    defaults=(None,),
 )
+
+
+# The repository's hotfix prefix, `Hotfix prefix` of the records root's
+# `config.json`, read as the base holds it (`lib/config.py#hotfix_prefix`), so
+# a branch cannot make itself a hotfix branch. On a branch whose name starts
+# with it, a ready pull request the check would refuse, or would pass as
+# declaring no work item, concludes neutral (`outcome`), and the summary opens
+# with the sentence `hotfix_branch` gives.
+HOTFIX_WRITTEN = "which `{key}` of `{config}` names at `{baseline}`"
+HOTFIX_UNWRITTEN = "the prefix where `{config}` at `{baseline}` names no `{key}`"
+HOTFIX_SAYS = (
+    "The branch `{branch}` starts with the hotfix prefix `{prefix}`, {source}, "
+    "so the check concludes neutral where it would otherwise refuse the pull "
+    "request. Another branch would be refused for what follows."
+)
+HOTFIX_UNREAD = (
+    "the repository's hotfix prefix does not read: {why}, in `{config}` at "
+    "`{baseline}`, so no branch is a hotfix branch"
+)
+
+
+def pull_request_branch(routing, root):
+    """The pull request's branch: `GITHUB_HEAD_REF` in a workflow and the
+    checked-out branch elsewhere, "" where neither reads."""
+    return os.environ.get("GITHUB_HEAD_REF") or routing.current_branch(root)
+
+
+def hotfix_branch(root, home, baseline, branch):
+    """`(said, notice)` for BRANCH under the hotfix prefix of HOME's
+    `config.json` as the commit BASELINE names holds it: SAID is
+    `HOTFIX_SAYS` where BRANCH starts with the prefix, character for
+    character, and None otherwise; NOTICE is `(config, 0, sentence)` where
+    the key does not read, which names no prefix, and None otherwise."""
+    config = sibling.load("lib/config.py")
+    rel = f"{home}/{config.CONFIG}"
+    text = git(root, "show", f"{baseline}:{rel}")
+    prefix, unread = config.hotfix_prefix(text)
+    if unread is not None:
+        return None, (rel, 0, HOTFIX_UNREAD.format(why=unread, config=rel, baseline=baseline))
+    if prefix is None or not branch or not branch.startswith(prefix):
+        return None, None
+    parsed = None if text is None else config.as_the_daemon_parses(text)[0]
+    written = parsed is not None and any(key == config.HOTFIX_KEY for key, _value in parsed)
+    source = (HOTFIX_WRITTEN if written else HOTFIX_UNWRITTEN).format(
+        key=config.HOTFIX_KEY, config=rel, baseline=baseline
+    )
+    return HOTFIX_SAYS.format(branch=branch, prefix=prefix, source=source), None
 COULD_NOT_RUN = Judged(
     False,
     False,
@@ -3020,6 +3070,11 @@ def judge(args):
     problems, notices = trailer_findings(
         trailers, judged_ids, local=bool(local_root(root, routing))
     )
+    hotfix, unread_prefix = hotfix_branch(
+        root, home, args.baseline, pull_request_branch(routing, root)
+    )
+    if unread_prefix is not None:
+        notices.append(unread_prefix)
     kind = "error" if strict else "notice"
     if not declarations:
         print(CONSOLE.annotate("notice", "", 0, why))
@@ -3027,7 +3082,7 @@ def judge(args):
             print(CONSOLE.annotate("notice", rel, line, message))
         for rel, line, message in problems:
             print(CONSOLE.annotate(kind, rel, line, message))
-        return Judged(True, False, problems, strict, [], [], [], why, [], False, [])
+        return Judged(True, False, problems, strict, [], [], [], why, [], False, [], hotfix)
 
     # A declared work item's commit can write another work item's section
     # without touching its `routing.md`, so the diff's designs are read too.
@@ -3163,7 +3218,18 @@ def judge(args):
         print(CONSOLE.annotate(kind, rel, line, message))
     verdicts = [v for v in (newest_verdict(root, item) for item in bodied) if v]
     return Judged(
-        True, True, problems, strict, uncleared, lapsed, verdicts, "", shots, unlisted, unaccepted
+        True,
+        True,
+        problems,
+        strict,
+        uncleared,
+        lapsed,
+        verdicts,
+        "",
+        shots,
+        unlisted,
+        unaccepted,
+        hotfix,
     )
 
 
@@ -3198,6 +3264,10 @@ REFUSED_TITLE = "The records are refused"
 # sends the person to the body and not to the records.
 SHOTS_TITLE = "The body lacks a screenshot's link"
 DRAFT_TITLE = "Draft: judged when it is ready"
+# The title of a ready pull request on a hotfix branch (`hotfix_branch`) that
+# the check would refuse, or pass as declaring no work item: neutral, which a
+# required check lets through and Owlery's own merge does not.
+HOTFIX_TITLE = "Skipped for a hotfix branch: no cleared inspection at the head commit"
 # GitHub keeps a check's summary up to 65,535 characters, and the cut stays
 # below it.
 SUMMARY_LIMIT = 60000
@@ -3210,7 +3280,20 @@ Outcome = collections.namedtuple("Outcome", "exit conclusion title")
 def outcome(judged):
     """`Outcome(exit, conclusion, title)` of what `judge` found: the one
     reading of the check's result, whose exit code `main` returns and which
-    `post` sends. The exit code is 2 where the check could not run, 1 where a
+    `post` sends. It is `judged_outcome`'s, except on a hotfix branch
+    (`hotfix_branch`), where a ready pull request that outcome fails with
+    exit 1, or passes as not judged, concludes `neutral` with exit 0, titled
+    `HOTFIX_TITLE`. A draft, a check that could not run and a pass with
+    cleared commits conclude as on any branch."""
+    found = judged_outcome(judged)
+    if judged.hotfix and judged.strict and (found.exit == 1 or found.title == NOT_JUDGED_TITLE):
+        return Outcome(0, NEUTRAL, HOTFIX_TITLE)
+    return found
+
+
+def judged_outcome(judged):
+    """`Outcome(exit, conclusion, title)` of what `judge` found, on any
+    branch. The exit code is 2 where the check could not run, 1 where a
     refusal fails the pull request, and 0 otherwise. A refusal in a draft is
     `neutral`. One in a ready pull request is a `failure`, titled as the
     base's list of accepted inspectors that does not read where it did not
@@ -3286,18 +3369,23 @@ def plain(path, line, message):
     return f"{path}:{line}  {message}" if path else message
 
 
-def summary(judged):
-    """The posted check's summary: the newest verdict block of each judged
-    work item as its record holds it, then each line the check refused, cut
-    at `SUMMARY_LIMIT` characters. Where it holds neither, the sentence that
-    says why nothing was judged."""
+def summary(judged, result):
+    """The posted check's summary for RESULT, `outcome`'s: the newest
+    verdict block of each judged work item as its record holds it, then each
+    line the check refused, cut at `SUMMARY_LIMIT` characters. Where it
+    holds neither, the sentence that says why nothing was judged. Where
+    RESULT is the hotfix branch's, the sentence `hotfix_branch` gives opens
+    it."""
     lines = []
     for rel, _block, held in judged.verdicts:
         lines += [f"The newest verdict block of `{rel}` at the head commit:", "", *held, ""]
     if judged.problems:
         lines += ["What the check refuses:", ""]
         lines += [f"- {plain(path, line, said)}" for path, line, said in judged.problems]
-    return ("\n".join(lines).strip() or judged.why)[:SUMMARY_LIMIT]
+    text = "\n".join(lines).strip() or judged.why
+    if result.title == HOTFIX_TITLE:
+        text = f"{judged.hotfix}\n\n{text}"
+    return text[:SUMMARY_LIMIT]
 
 
 def head_commit():
@@ -3342,7 +3430,7 @@ def post(result, judged, environ=None, opener=None):
         "head_sha": sha,
         "status": "completed",
         "conclusion": result.conclusion,
-        "output": {"title": result.title, "summary": summary(judged)},
+        "output": {"title": result.title, "summary": summary(judged, result)},
     }
     request = urllib.request.Request(
         f"{api}/repos/{repository}/check-runs",
@@ -3382,6 +3470,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     judged = judge(args)
     result = outcome(judged)
+    if result.title == HOTFIX_TITLE:
+        print(CONSOLE.annotate("notice", "", 0, judged.hotfix))
     if args.post:
         if args.worktree:
             said = NOT_POSTED.format(

@@ -666,6 +666,28 @@ ACCEPTED_KEY = "Accepted inspectors"
 MODULE_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
+def as_the_daemon_parses(text):
+    """`(parsed, why)` for TEXT, a records root's `config.json`, parsed as
+    the daemon's `JSON.parse` parses it, past a byte order mark an editor
+    wrote, every object into `Members`: `NaN`, `Infinity` and `-Infinity`,
+    which Python's reader takes and JSON does not, do not parse, and an
+    integer of more digits than Python turns into an `int` parses as a
+    number. WHY is None where TEXT parses, and says why where it does not."""
+    constants = []
+    try:
+        parsed = json.loads(
+            text.removeprefix(BOM),
+            object_pairs_hook=Members,
+            parse_constant=constants.append,
+            parse_int=float,
+        )
+    except ValueError as exc:
+        return None, str(exc)
+    if constants:
+        return None, f"{constants[0]} is no JSON value"
+    return parsed, None
+
+
 def accepted_inspectors(text):
     """`(names, unread)` for the inspector modules TEXT, a records root's
     `config.json`, accepts under `Accepted inspectors`.
@@ -686,26 +708,10 @@ def accepted_inspectors(text):
     the first in the order above, members read in their order. A byte order
     mark an editor wrote reads, as it does in `config.json`.
 
-    TEXT is read as the daemon's `JSON.parse` reads it: `NaN`, `Infinity`
-    and `-Infinity`, which Python's reader takes and JSON does not, do not
-    parse, and an integer of more digits than Python turns into an `int`
-    parses as a number."""
+    TEXT is read as the daemon's `JSON.parse` reads it (`as_the_daemon_parses`)."""
     if text is None:
         return None, None
-    constants = []
-    why = None
-    try:
-        parsed = json.loads(
-            text.removeprefix(BOM),
-            object_pairs_hook=Members,
-            parse_constant=constants.append,
-            parse_int=float,
-        )
-    except ValueError as exc:
-        why = str(exc)
-    else:
-        if constants:
-            why = f"{constants[0]} is no JSON value"
+    parsed, why = as_the_daemon_parses(text)
     if why is not None:
         return None, f"`{CONFIG}` does not parse as JSON ({why}), so `{ACCEPTED_KEY}` cannot be read"
     if not isinstance(parsed, Members):
@@ -741,3 +747,59 @@ def accepted_inspectors(text):
         if member not in names:
             names.append(member)
     return tuple(names), None
+
+
+# -- Hotfix prefix ------------------------------------------------------------
+#
+# The start of a branch's name that makes it a hotfix branch, on which the
+# check concludes neutral where no inspection is cleared at the head. The pull
+# request check reads it as the work item's base holds it, so a branch cannot
+# make itself a hotfix branch, and Owlery's daemon reads the same key through
+# a reader of its own, held to this one by the same inputs in the cases of
+# both (`apps/desktop/test/hotfix-prefix-cases.ts`).
+
+HOTFIX_KEY = "Hotfix prefix"
+HOTFIX_DEFAULT = "hotfix/"
+HOTFIX_VALUE = "and its value is the start of a branch's name, or null for none"
+
+
+def hotfix_prefix(text):
+    """`(prefix, unread)` for the hotfix prefix TEXT, a records root's
+    `config.json`, names under `Hotfix prefix`.
+
+      (HOTFIX_DEFAULT, None)  TEXT is None, or the object holds no such key
+      (prefix, None)          the key's string, which is not empty
+      (None, None)            the key's JSON `null`: no branch is a hotfix
+                              branch
+      (None, unread)          TEXT is no JSON object, the key is written
+                              twice, or its value is an empty string or
+                              neither a string nor `null`; UNREAD says
+                              which, and names the key
+
+    **A value that does not read names no prefix, never the default**: a
+    typo would otherwise let `hotfix/` branches through in a repository
+    that meant to turn the exception off. TEXT is read as the daemon's
+    `JSON.parse` reads it (`as_the_daemon_parses`)."""
+    if text is None:
+        return HOTFIX_DEFAULT, None
+    parsed, why = as_the_daemon_parses(text)
+    if why is not None:
+        return None, f"`{CONFIG}` does not parse as JSON ({why}), so `{HOTFIX_KEY}` cannot be read"
+    if not isinstance(parsed, Members):
+        return None, (
+            f"`{CONFIG}` holds a JSON {json_type(parsed)} where the config is one "
+            f"object of keys, so `{HOTFIX_KEY}` cannot be read"
+        )
+    found = [value for key, value in parsed if key == HOTFIX_KEY]
+    if not found:
+        return HOTFIX_DEFAULT, None
+    if len(found) > 1:
+        return None, doubled_row(HOTFIX_KEY, len(found))
+    value = found[0]
+    if value is None:
+        return None, None
+    if value == "":
+        return None, f"`{HOTFIX_KEY}` holds an empty string, {HOTFIX_VALUE}"
+    if not isinstance(value, str):
+        return None, f"`{HOTFIX_KEY}` holds a JSON {json_type(value)}, {HOTFIX_VALUE}"
+    return value, None

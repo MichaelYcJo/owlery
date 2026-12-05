@@ -30,9 +30,9 @@ export const SUITE_READERS = {
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow.test.ts"],
-  // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives, and the names of the files of a worktree's setup and of the variables of its ports.
-  "README.md": ["apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],
-  "README.ko.md": ["apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],
+  // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives and the title of a hotfix branch, and the names of the files of a worktree's setup and of the variables of its ports.
+  "README.md": ["apps/desktop/test/pr-check-hotfix.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],
+  "README.ko.md": ["apps/desktop/test/pr-check-hotfix.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],
 };
 
 /** The documents the suite reads, from the repository's top. */
@@ -108,9 +108,11 @@ export const PATH_READERS = {
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole.
   "pr-check": [
+    "apps/desktop/test/hotfix-prefix.test.ts",
     "apps/desktop/test/pr-check.test.ts",
     "apps/desktop/test/pr-check-body.test.ts",
     "apps/desktop/test/pr-check-gate.test.ts",
+    "apps/desktop/test/pr-check-hotfix.test.ts",
     "apps/desktop/test/pr-check-post.test.ts",
     "apps/desktop/test/pr-check-shots.test.ts",
     "apps/desktop/test/pr-check-small-change.test.ts",
