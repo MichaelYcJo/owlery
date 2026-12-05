@@ -112,6 +112,11 @@ stay on the branch after its squash merge. Read that work with
 Where the branch already took such a commit, `owed` refuses with a sentence
 that names the commit that took it, the commit it took and that commit's
 work item, and says to rebuild the branch without the commit that took it.
+That rebuild rewrites the branch, which is the person's to decide, as
+`skills/implement/SKILL.md` *A work item's branch is never rewritten, and a
+correction is a new commit* states: tell the person what `owed` said,
+rewrite nothing on your own, and rebuild the branch only on the person's
+word.
 
 ## The models of the stages
 

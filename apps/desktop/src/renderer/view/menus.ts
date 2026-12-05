@@ -160,7 +160,9 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
     ...groups.filter((group) => group !== own).map((group) => ({ label: `Move to ${group.name}`, description: `List the work item under the heading ${group.name} of its repository in the sidebar.`, action: { do: "set" as const, id, groupId: group.id }, divides: false })),
     ...(own ? [{ label: `Move out of ${own.name}`, description: "List the work item among its repository's ungrouped work items again.", action: { do: "set" as const, id, groupId: null }, divides: false }] : []),
   ].map((entry, at) => ({ ...entry, divides: at === 0 }));
-  if (workItem.archivedAt !== null) return [{ label: "Restore", description: "Put the work item back among the repository's work items, with the panes it had.", action: { do: "restore", id }, divides: false }, ...open, ...copies, remove(true)];
+  // A restore of a work item whose folder an archive removed opens the restore dialog (../restore).
+  const restores = (workItem.folderRemoved ?? null) === null ? "Put the work item back among the repository's work items, with the panes it had." : "Put the work item's folder back as it was, run its setup again, and put the work item back among the repository's work items, after a dialog names what comes back.";
+  if (workItem.archivedAt !== null) return [{ label: "Restore", description: restores, action: { do: "restore", id }, divides: false }, ...open, ...copies, remove(true)];
   return [
     { label: "Rename", description: renames, action: { do: "rename", id }, divides: false },
     { label: "Route…", description: "Change the stages that run for this work item and where its run ends, with why.", action: { do: "route", id }, divides: false },
@@ -174,7 +176,7 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
       ? { label: "Unmute notifications", description: "Let this work item's sessions notify you again.", action: { do: "set", id, muted: false }, divides: false }
       : { label: "Mute notifications", description: "Raise no notification for this work item's sessions. Its line still shows its state.", action: { do: "set", id, muted: true }, divides: false },
     ...moves,
-    { label: "Archive", description: "Take the work item off the lists and end its sessions. Its folder and its branch stay on disk, and a restore brings it back.", action: { do: "archive", id }, divides: true },
+    { label: "Archive", description: "Take the work item off the lists and end its sessions. Its dialog can remove its folder to free the disk, with its work kept for a restore, or keep the folder. Its branch stays on disk.", action: { do: "archive", id }, divides: true },
     remove(false),
   ];
 }

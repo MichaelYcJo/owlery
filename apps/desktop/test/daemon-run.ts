@@ -6,6 +6,7 @@
 // A work item that no case's options change at its build stands in a world
 // the file builds once (`paneWorkWorld`, `noBranchWorld`), and a case starts
 // its daemon on a copy of it (`worlds.ts#world`).
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach } from "vitest";
@@ -35,7 +36,7 @@ export const NO_MARKS = { name: null, colour: null };
 /** What a work item just made holds since its base. */
 export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
 export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
-export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "buildCommits", "chain", "changes", "commits", "createdAt", "decisions", "groupId", "id", "inspection", "issue", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "wordOwed", "worktree"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "buildCommits", "chain", "changes", "commits", "createdAt", "decisions", "folderRemoved", "groupId", "id", "inspection", "issue", "machineWait", "muted", "newCommits", "ownsBranch", "paneStage", "pinned", "ports", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "wordOwed", "worktree"];
 export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
 export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
@@ -62,6 +63,18 @@ afterEach(async () => {
  */
 export const NO_GH: readonly [string, ...string[]] = ["/bin/sh", "-c", 'echo "the daemon cases\' stand-in for gh answers no call: gh $*" >&2; exit 97', "gh"];
 
+/**
+ * The ports of a daemon whose case names none: the pool's blocks, with a
+ * probe that refuses no port, so a work item's block follows from the blocks
+ * the daemon's work items hold alone, and no case's block moves with a port
+ * another file's daemon or a program of the machine listens on. The probe
+ * itself is the case of `worktree-ports.test.ts`.
+ */
+export const PORTS_FREE = { refused: async (): Promise<boolean> => false };
+/** The block the first work item of a daemon on `PORTS_FREE` holds, and the next block after it. */
+export const FIRST_BLOCK = { first: 41000, count: 10 };
+export const SECOND_BLOCK = { first: 41010, count: 10 };
+
 export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ daemon: Daemon; url: string }> {
   const d = new Daemon({
     token: TOKEN,
@@ -70,6 +83,7 @@ export async function daemon(options: Partial<DaemonOptions> = {}): Promise<{ da
     // The fake command of a pane: prints, waits, prints again, and stays alive.
     commandFor: () => ({ command: "/bin/sh", args: ["-c", "echo first; sleep 0.3; echo second; sleep 30"], env: {} }),
     gh: NO_GH,
+    ports: PORTS_FREE,
     ...options,
   });
   const port = await d.listen(0);
@@ -151,9 +165,10 @@ export const READ_OF_THE_BRANCHES = '[ "$1" = for-each-ref ] && case "$2" in *ah
  * `release`, and every other command runs at once, the commands that
  * read a folder's repository among them. `when` names another command
  * to hold, as a test of the shell over git's arguments. `waiting` says
- * whether a held command has arrived.
+ * whether a held command has arrived, and `running` whether a command of
+ * the stand-in still runs, as `pgrep -f` lists the processes at the call.
  */
-export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean } {
+export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = add ]'): { release: () => void; waiting: () => boolean; running: () => boolean } {
   const bin = join(base, "held-bin");
   const released = join(base, "git-released");
   const arrived = join(base, "git-arrived");
@@ -162,12 +177,21 @@ export function heldGit(base: string, when = '[ "$1" = worktree ] && [ "$2" = ad
   // A held command also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
   standIn(join(bin, "git"), `if ${when}; then touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done; fi\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
+  // A folder a case of another file's cleanups removed first holds no command left to release.
   const release = (): void => {
-    writeFileSync(released, "");
+    if (existsSync(base)) writeFileSync(released, "");
     process.env.PATH = path;
   };
   cleanups.push(release);
-  return { release, waiting: () => existsSync(arrived) };
+  const running = (): boolean => {
+    try {
+      return execFileSync("pgrep", ["-f", join(bin, "git")], { encoding: "utf8" }).trim() !== "";
+    } catch {
+      // `pgrep` exits 1 where no process matches.
+      return false;
+    }
+  };
+  return { release, waiting: () => existsSync(arrived), running };
 }
 
 /**

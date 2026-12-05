@@ -407,7 +407,7 @@ describe("the commit of a person's word", () => {
     await rests(c, a.id, null);
   });
 
-  it("makes no commit of a word left for a working pane where a commit made in the worktree meanwhile carried it: once the pane has stopped working, `wordOwed` is null, no `git add` runs at the turns of the pass, and the branch holds the worktree's commit alone", async () => {
+  it("makes no commit of a word left for a working pane where a commit made in the worktree meanwhile carried it: once the pane has stopped working, `wordOwed` is null, no `git add` of a path runs at the turns of the pass, and the branch holds the worktree's commit alone", async () => {
     const { d, c, made, workItems } = await withWorkItems(["Carried"], QUICK);
     const a = workItems[0]!;
     withDirectory(a);
@@ -420,12 +420,14 @@ describe("the commit of a person's word", () => {
     // The session's own commit carries the record.
     git(a.worktree, "add", RECORD);
     git(a.worktree, "commit", "--quiet", "-m", "the session's commit");
-    const adds = watched.calls("add");
+    // The word's commit adds its paths by name; the snapshot that ends the pane's turn adds the whole worktree to the daemon's own index (`worktree-snapshot.ts`), which commits nothing.
+    const addsOfPaths = (): number => watched.noted().filter((line) => line.startsWith("add -- ")).length;
+    const adds = addsOfPaths();
     d.agentEvent(pane, "Stop", {});
     await rests(c, a.id, null);
     // A wait that measures time on purpose: each turn of the pass within it would try a word still owed.
     await new Promise((resolve) => setTimeout(resolve, 20 * QUICK.wordPassMs));
-    expect(watched.calls("add")).toBe(adds);
+    expect(addsOfPaths()).toBe(adds);
     expect(git(a.worktree, "log", "--format=%s").trim().split("\n")).toEqual(["the session's commit", "first"]);
   });
 

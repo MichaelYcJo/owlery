@@ -1,0 +1,184 @@
+// The finding's file, drawn in the Changes tab's place where a press of a
+// finding's place on the inspection sheet opened it: the file as the
+// finding's round read it, at the commit its `target:` names, scrolled to the
+// finding's line with the line or the span marked, and under it the diff of
+// the commit that fixed it for that file, each in a half of its own that
+// scrolls on its own. A round that names no commit is read at the records'
+// head and says so. Where the fix did not change the file, a sentence says so
+// and lists the files it changed, and a finding not fixed says so in the
+// fix's place. What it says is ./view/diff, and the lines are drawn by
+// ./diff-editor.
+import type { ServerMessage } from "../shared/protocol";
+import type { DiffFileBody, DiffFileEntry } from "../shared/protocol-diff";
+import type { WorkItem } from "../shared/protocol-work-item";
+import { type Drawing, drawHunks, drawText } from "./diff-editor";
+import { held, part, request, send, withCode } from "./shared";
+import { showView } from "./screens";
+import { fileNotDrawnSays, findingFileNotDrawnSays, findingFileSays, type FindingOpening, fixElsewhereSays, fixHeadSays, fixSays, OPEN_IN_EDITOR } from "./view/diff";
+
+/** A file as a commit holds it, as the daemon's `fileAt` gives it. */
+type FileAt = { text: string | null; binary: boolean; tooLarge: boolean };
+
+/** What the finding's file asked the daemon, and the answers: the file at the round's commit, and the fix's files and its diff of the finding's file, each with its refusal. */
+interface FindingAsk {
+  workItemId: number;
+  opening: FindingOpening;
+  fileRequest: number;
+  file: FileAt | { refusal: string } | null;
+  fixFilesRequest: number | null;
+  fixFileRequest: number | null;
+  fixFiles: DiffFileEntry[] | { refusal: string } | null;
+  fixBody: DiffFileBody | { refusal: string } | null;
+}
+
+let asked: FindingAsk | undefined;
+// The requests of a finding's file let go while they waited, whose answers and refusals are let go and said nowhere.
+const letGoAsks = new Set<number>();
+// The drawings of the file and of the fix, which go with the place's drawing.
+let drawings: Drawing[] = [];
+// What the place last drew, so a list that changes nothing of it draws nothing again.
+let drawn: string | undefined;
+
+/** The finding's file the tab holds, or none. */
+export function findingAsked(): Pick<FindingAsk, "workItemId" | "opening"> | undefined {
+  return asked;
+}
+
+/** Asks the daemon for the finding's file at its round's commit, and for the fix's files and its diff of that file where a commit fixed the finding. */
+export function askFinding(workItemId: number, opening: FindingOpening): void {
+  dropFinding();
+  const fix = opening.close === "fixed" ? opening.fixedIn : null;
+  asked = { workItemId, opening, fileRequest: request(), file: null, fixFilesRequest: fix === null ? null : request(), fixFileRequest: fix === null ? null : request(), fixFiles: null, fixBody: null };
+  send({ type: "readFileAt", requestId: asked.fileRequest, workItemId, commit: opening.commit, path: opening.path });
+  if (fix === null || asked.fixFilesRequest === null || asked.fixFileRequest === null) return;
+  send({ type: "readDiffFiles", requestId: asked.fixFilesRequest, workItemId, source: { kind: "commit", commit: fix } });
+  send({ type: "readDiffFile", requestId: asked.fixFileRequest, workItemId, source: { kind: "commit", commit: fix }, path: opening.path });
+}
+
+/** Lets the finding's file and its answers go. */
+export function dropFinding(): void {
+  if (asked !== undefined) {
+    if (asked.file === null) letGoAsks.add(asked.fileRequest);
+    if (asked.fixFiles === null && asked.fixFilesRequest !== null) letGoAsks.add(asked.fixFilesRequest);
+    if (asked.fixBody === null && asked.fixFileRequest !== null) letGoAsks.add(asked.fixFileRequest);
+  }
+  for (const drawing of drawings) drawing.destroy();
+  drawings = [];
+  asked = undefined;
+  drawn = undefined;
+}
+
+/** "Open in editor" for a file of the worktree, whose press opens it in the editor the person chose in Settings at `line` where one is given, and says under it why where it could not. */
+export function editorButton(path: string, under: HTMLElement, line?: number): HTMLElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quiet";
+  button.textContent = OPEN_IN_EDITOR;
+  button.title = "Open the worktree's file in the editor chosen in Settings";
+  button.addEventListener("click", () => {
+    void window.owlery.openInEditor(path, line, undefined).then((failure) => {
+      under.querySelector(".editor-failed")?.remove();
+      if (failure !== null) under.append(part("editor-failed", failure));
+    });
+  });
+  return button;
+}
+
+/** Draws the finding's file in `place` under `bar`: the file's half, then the fix's. It draws nothing again where nothing it draws changed. */
+export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLElement): void {
+  if (asked === undefined) return;
+  const key = JSON.stringify([asked.workItemId, asked.opening, asked.file !== null, asked.fixFiles !== null, asked.fixBody !== null]);
+  if (key === drawn) return;
+  drawn = key;
+  for (const drawing of drawings) drawing.destroy();
+  drawings = [];
+  const { opening } = asked;
+  const file = document.createElement("section");
+  file.className = "finding-file";
+  file.append(withCode("finding-says", findingFileSays(opening), "p"));
+  const text = document.createElement("div");
+  text.className = "finding-text";
+  file.append(text);
+  const fix = document.createElement("section");
+  fix.className = "finding-fix";
+  const split = document.createElement("div");
+  split.className = "finding-split";
+  split.append(file, fix);
+  place.replaceChildren(bar, split);
+  drawFile(workItem, text, asked.file);
+  drawFix(fix, asked);
+}
+
+/** Draws the file's text in its half, scrolled to the finding's line, or why it draws none. */
+function drawFile(workItem: WorkItem, under: HTMLElement, file: FindingAsk["file"]): void {
+  if (asked === undefined) return;
+  const { opening } = asked;
+  if (file === null) under.append(part("finding-reading", "Reading the file."));
+  else if ("refusal" in file) under.append(withCode("finding-refused", file.refusal, "p"));
+  else {
+    const says = findingFileNotDrawnSays(opening, file);
+    if (says !== null || file.text === null) {
+      under.append(withCode("finding-not-drawn", says ?? "", "p"));
+      if (file.tooLarge) under.append(editorButton(`${workItem.worktree}/${opening.path}`, under, opening.lines?.first));
+      return;
+    }
+    const drawing = drawText(under, file.text, opening.lines);
+    drawings.push(drawing);
+    drawing.scrollToLine(opening.lines?.first ?? 1);
+  }
+}
+
+/** Draws the fix's half: its diff of the finding's file, the files it changed where it did not change that one, or why no fix stands there. */
+function drawFix(under: HTMLElement, ask: FindingAsk): void {
+  const { opening } = ask;
+  const not = fixSays(opening);
+  if (not !== null || opening.fixedIn === null) {
+    under.append(withCode("fix-says", not ?? "", "p"));
+    return;
+  }
+  const fixedIn = opening.fixedIn;
+  const refused = [ask.fixFiles, ask.fixBody].find((answer): answer is { refusal: string } => answer !== null && "refusal" in answer);
+  if (refused !== undefined) {
+    under.append(withCode("fix-refused", refused.refusal, "p"));
+    return;
+  }
+  if (ask.fixFiles === null || ask.fixBody === null || "refusal" in ask.fixBody || "refusal" in ask.fixFiles) {
+    under.append(part("finding-reading", "Reading the fix."));
+    return;
+  }
+  if (!ask.fixFiles.some((entry) => entry.path === opening.path)) {
+    under.append(withCode("fix-says", fixElsewhereSays(opening, fixedIn, ask.fixFiles), "p"));
+    return;
+  }
+  under.append(withCode("fix-says", fixHeadSays(fixedIn), "p"));
+  const body = ask.fixBody;
+  const lines = document.createElement("div");
+  lines.className = "finding-diff";
+  under.append(lines);
+  if (body.kind === "text") drawings.push(drawHunks(lines, body.hunks));
+  else lines.append(part("file-not-drawn", fileNotDrawnSays(body)));
+}
+
+/** Takes an answer of the daemon the finding's file asked for, draws the place again where it is in front, and answers whether the request was the finding's. */
+export function takeFindingAnswer(message: Extract<ServerMessage, { type: "diffFiles" | "diffFile" | "fileAt" }>): boolean {
+  if (letGoAsks.delete(message.requestId)) return true;
+  if (asked === undefined) return false;
+  if (message.type === "fileAt" && message.requestId === asked.fileRequest) asked.file = { text: message.text, binary: message.binary, tooLarge: message.tooLarge };
+  else if (message.type === "diffFiles" && message.requestId === asked.fixFilesRequest) asked.fixFiles = message.files;
+  else if (message.type === "diffFile" && message.requestId === asked.fixFileRequest) asked.fixBody = message.body;
+  else return false;
+  if (held.viewing === asked.workItemId) showView();
+  return true;
+}
+
+/** Takes the daemon's refusal of one of the finding's requests, which its half then says, and answers whether the request was the finding's. */
+export function takeFindingRefusal(requestId: number, said: string): boolean {
+  if (letGoAsks.delete(requestId)) return true;
+  if (asked === undefined) return false;
+  if (requestId === asked.fileRequest) asked.file = { refusal: said };
+  else if (requestId === asked.fixFilesRequest) asked.fixFiles = { refusal: said };
+  else if (requestId === asked.fixFileRequest) asked.fixBody = { refusal: said };
+  else return false;
+  if (held.viewing === asked.workItemId) showView();
+  return true;
+}

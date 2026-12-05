@@ -3,7 +3,8 @@
 // that prints nothing, a daemon with a work item on a branch of its own,
 // and the requests a case waits on, whose ids come from one count so that
 // no two of them in one daemon take the same id. The group's cases stand in
-// `daemon-work-items.test.ts` and `daemon-work-items-archive.test.ts`.
+// `daemon-work-items.test.ts` and `daemon-work-items-archive.test.ts`, and
+// those of the archive that removes the folder in `daemon-archive.test.ts`.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type DaemonOptions } from "../src/daemon/daemon";

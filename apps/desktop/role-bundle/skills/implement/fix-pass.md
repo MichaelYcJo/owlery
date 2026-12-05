@@ -134,7 +134,11 @@ holds it. A finding the pass closes `rejected` or `deferred` owes no list.
 
 ## The narrow set, then the read of the range
 
-Once the fixes are committed, the fix pass runs the set the *Review rounds
+Each fix is a new commit, and none rewrites a commit of the branch, the one
+the round record's `target:` line names and the one that holds the round
+record among them, as `skills/implement/SKILL.md` *A work item's branch is
+never rewritten, and a correction is a new commit* states. Once the fixes
+are committed, the fix pass runs the set the *Review rounds
 1..n* row of `skills/verify/SKILL.md` *Scope: cheap and often, broad and
 once* names, as one command through the repository's runner.
 
@@ -207,7 +211,10 @@ Owlery commits the round record as the pass left it. It commits the
 record only where it differs from the committed one by close blocks alone,
 each `fixed <commit>` names a commit the branch holds and the round's
 target does not, and the worktree holds no change outside the work item's
-directory, so every fix is committed before the pass ends.
+directory, so every fix is committed before the pass ends. In a chain the
+daemon runs, it also commits nothing where the head the pass left does not
+descend from the head before the pass; in a pane, the chain command reads
+the head only after the pass, and holds no head from before it.
 
 ## The changelog fragment comes along
 

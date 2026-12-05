@@ -4,10 +4,12 @@
 // scenario. `memory.test.ts` holds the cases of the functions and, under its
 // variable, the measurement.
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { loadavg } from "node:os";
+import { basename, join } from "node:path";
 import { startsInBackground } from "../src/main/background";
 import { BuiltApp, endNow, formPlanOf, untilGone } from "./built-app";
-import { temporaryRepository } from "./repositories";
+import { git, temporaryRepository } from "./repositories";
 
 /** The pane's process: `SHELL` for the app the measurement starts. */
 export const PRINTER = join(__dirname, "fixtures", "printer.sh");
@@ -38,9 +40,16 @@ export type Start = "agent" | "person";
  * canvases, so that the app's own fallback keeps the DOM renderer.
  * `four-after-eight`: the panes of `eight-in-turn` each shown once, then the
  * four of the second work item side by side. `inbox-after-four`: `four`,
- * then the inbox screen in front.
+ * then the inbox screen in front. The four scenarios of the Changes tab
+ * stand on one work item with one pane, whose branch changes the files of
+ * `CHANGED`: `changes-before`, its view with the pane in front and the tab
+ * never opened; `changes-open`, the tab in front on the branch, its list
+ * scrolled to its end and back to its top; `changes-after`, `changes-open`,
+ * then the pane in front again; `changes-press`, each row of `OPENED` in the
+ * view's changed files pressed with the pane in front, the pane put in front
+ * again after each, and timed.
  */
-export const SCENARIOS = ["inbox", "one", "eight-in-turn", "four", "four-dom", "four-after-eight", "inbox-after-four"] as const;
+export const SCENARIOS = ["inbox", "one", "eight-in-turn", "four", "four-dom", "four-after-eight", "inbox-after-four", "changes-before", "changes-open", "changes-after", "changes-press"] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 export interface ProcessRow {
@@ -137,6 +146,8 @@ export interface PageRead {
 export interface Sample extends Sums, PageRead {
   /** The seconds after the scenario's last step. */
   at: number;
+  /** The machine's load average over the last minute when the sample was taken, as `os.loadavg` gives it. */
+  load: number;
 }
 
 /**
@@ -188,6 +199,18 @@ export interface Layout {
   scale: number;
 }
 
+/** What a scenario of the Changes tab read of the tab. */
+export interface ChangesRead {
+  /** At the last sample: the files the tab lists, those it holds a drawing of, and the lines those drawings hold. */
+  files: number;
+  drawings: number;
+  lines: number;
+  /** The longest task of the page's thread while the tab opened and was scrolled, in ms; 0 where none took 50 ms or more, and null where the scenario did not open the tab so. */
+  longestTask: number | null;
+  /** Each file whose row was pressed, by its changed lines, with the ms from the press to its first drawn lines. */
+  opened: { lines: number; ms: number }[];
+}
+
 /** One launch of the app for one scenario, and what was read of it. */
 export interface Run {
   scenario: Scenario;
@@ -195,6 +218,8 @@ export interface Run {
   start: Start;
   samples: Sample[];
   layout: Layout;
+  /** What a scenario of the Changes tab read of it; no other scenario reads it. */
+  changes?: ChangesRead;
 }
 
 /** The line over the tables: the day, the versions, and the commit of the tree the app was built from. */
@@ -209,10 +234,11 @@ export function treeNow(): { commit: string; changed: boolean } {
 }
 
 /**
- * What the measurement prints: one row per run with its samples, one row per
- * run with its last sample by the kind of its processes, one row per run
- * with the sizes of the window and of the terminals on its stage, and what
- * the words of the tables mean. A run that is thrown away has one row, which
+ * What the measurement prints: one row per run with its samples and the
+ * machine's load average at each, one row per run with its last sample by
+ * the kind of its processes, one row per run with the sizes of the window
+ * and of the terminals on its stage, one row per run of the Changes tab with
+ * what it read of the tab, and what the words of the tables mean. A run that is thrown away has one row, which
  * says why and holds no number.
  */
 export function tables(runs: readonly Run[]): string {
@@ -222,11 +248,11 @@ export function tables(runs: readonly Run[]): string {
   const kept = runs.filter((run) => thrownAway(run.samples, run.start) === null);
   const last = SAMPLE_SECONDS[SAMPLE_SECONDS.length - 1];
   return [
-    row(["Scenario", "Run", "Start", `App itself, MB, at ${SAMPLE_SECONDS.map((seconds) => `${seconds} s`).join(" / ")}`, "Highest, MB", "Panes' processes, MB", "Terminals", "Displayed", "Canvases", "Frames a second"]),
-    "|---|---|---|---|---|---|---|---|---|---|",
+    row(["Scenario", "Run", "Start", `App itself, MB, at ${SAMPLE_SECONDS.map((seconds) => `${seconds} s`).join(" / ")}`, "Highest, MB", "Panes' processes, MB", "Terminals", "Displayed", "Canvases", "Frames a second", "Load average, 1 min"]),
+    "|---|---|---|---|---|---|---|---|---|---|---|",
     ...runs.map(({ scenario, run, start, samples }) => {
       const why = thrownAway(samples, start);
-      if (why !== null) return `| ${scenario} | ${run} | ${start} | thrown away: ${why} | | | | | | |`;
+      if (why !== null) return `| ${scenario} | ${run} | ${start} | thrown away: ${why} | | | | | | | |`;
       return row([
         scenario,
         run,
@@ -238,6 +264,7 @@ export function tables(runs: readonly Run[]): string {
         each(samples, (sample) => sample.displayed),
         each(samples, (sample) => sample.canvases),
         each(samples, (sample) => sample.frames),
+        each(samples, (sample) => sample.load.toFixed(2)),
       ]);
     }),
     "",
@@ -254,11 +281,28 @@ export function tables(runs: readonly Run[]): string {
       const by = ([width, height]: [number, number]): string => `${width} by ${height}`;
       return row([scenario, run, by(layout.window), by(layout.stage), layout.terminals.map(by).join(", ") || "none", layout.size || "none", layout.scale]);
     }),
+    ...changesTable(kept),
     "",
     "A start `agent` is made under `OWLERY_BACKGROUND=1`, with the page told that it has the focus. A start `person` is the app as it ships, with the system's focus.",
     "1 MB is 1,048,576 bytes. The app itself is the main process, every process below it and the daemon. The panes' processes are the ones below the daemon.",
     "A px is a pixel of the page's layout. A terminal's size is that of the element it is fitted to.",
   ].join("\n");
+}
+
+/** The table of the Changes tab's runs among the kept ones, with what its words mean under it and a blank line before it, or nothing where no kept run is the tab's. */
+function changesTable(kept: readonly Run[]): string[] {
+  const read = kept.flatMap(({ scenario, run, changes }) => (changes === undefined ? [] : [{ scenario, run, changes }]));
+  if (read.length === 0) return [];
+  const task = (ms: number | null): string => (ms === null ? "not read" : ms === 0 ? "none of 50 or more" : ms.toFixed(0));
+  const opened = (files: ChangesRead["opened"]): string => files.map((file) => `${file.lines.toLocaleString("en-US")} lines: ${file.ms.toFixed(0)}`).join("; ") || "none pressed";
+  return [
+    "",
+    "| Scenario | Run | Files in the tab | Files drawn | Lines drawn | Longest task of the page, ms | From the press of a file's row to its first drawn lines, ms |",
+    "|---|---|---|---|---|---|---|",
+    ...read.map(({ scenario, run, changes }) => `| ${[scenario, run, changes.files, changes.drawings, changes.lines, task(changes.longestTask), opened(changes.opened)].join(" | ")} |`),
+    "",
+    "The longest task is the longest the page's thread ran without a break while the tab opened and was scrolled to its end and back, as the page's `longtask` entries give it, which name a task of 50 ms or more. A file's time runs from the press of its row in the view's changed files to the frame in which its first lines stand in the page.",
+  ];
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -388,7 +432,10 @@ async function addPane(app: BuiltApp, tabs: number): Promise<void> {
   await untilInFront(app, tabs);
 }
 
-type Step = (app: BuiltApp, repo: string, started: (panes: number) => Promise<void>) => Promise<number>;
+/** The repository a launch makes its work items from, and the folder their worktrees stand in. */
+type Repository = Pick<ReturnType<typeof temporaryRepository>, "repo" | "root">;
+
+type Step = (app: BuiltApp, repository: Repository, started: (panes: number) => Promise<void>) => Promise<number>;
 
 /** Makes `items` work items of four shell panes each, every pane in front once, as it starts. The last one is left on the stage. */
 async function fourPanesEach(app: BuiltApp, repo: string, started: (panes: number) => Promise<void>, items: number): Promise<number> {
@@ -412,7 +459,7 @@ async function sideBySide(app: BuiltApp): Promise<void> {
   );
 }
 
-const four: Step = async (app, repo, started) => {
+const four: Step = async (app, { repo }, started) => {
   const panes = await fourPanesEach(app, repo, started, 1);
   await sideBySide(app);
   return panes;
@@ -421,30 +468,141 @@ const four: Step = async (app, repo, started) => {
 /** A scenario's steps on the window as it opened, answered with the count of panes they leave running. */
 const STEPS: Record<Scenario, Step> = {
   inbox: async () => 0,
-  one: async (app, repo, started) => {
+  one: async (app, { repo }, started) => {
     await openWorkItem(app, repo, "Memory 1");
     await started(1);
     return 1;
   },
-  "eight-in-turn": (app, repo, started) => fourPanesEach(app, repo, started, 2),
+  "eight-in-turn": (app, { repo }, started) => fourPanesEach(app, repo, started, 2),
   four,
   "four-dom": async (app, repo, started) => {
     // No terminal is made before a pane comes onto the stage, so every terminal of the run is made after this.
     await app.evaluate(REFUSE_WEBGL);
     return four(app, repo, started);
   },
-  "four-after-eight": async (app, repo, started) => {
+  "four-after-eight": async (app, { repo }, started) => {
     const panes = await fourPanesEach(app, repo, started, 2);
     await sideBySide(app);
     return panes;
   },
-  "inbox-after-four": async (app, repo, started) => {
-    const panes = await four(app, repo, started);
+  "inbox-after-four": async (app, repository, started) => {
+    const panes = await four(app, repository, started);
     await app.click("#nav-inbox");
     await app.until(`document.getElementById("inbox-screen").hidden === false && document.getElementById("work-item-view").hidden`, "the inbox screen in front");
     return panes;
   },
+  "changes-before": async (app, repository, started) => {
+    await changedWorkItem(app, repository, started);
+    return 1;
+  },
+  "changes-open": async (app, repository, started) => {
+    await changedWorkItem(app, repository, started);
+    await openAndScroll(app);
+    return 1;
+  },
+  "changes-after": async (app, repository, started) => {
+    await changedWorkItem(app, repository, started);
+    await openAndScroll(app);
+    await paneInFront(app);
+    return 1;
+  },
+  "changes-press": async (app, repository, started) => {
+    await changedWorkItem(app, repository, started);
+    const opened: ChangesRead["opened"] = [];
+    for (const lines of OPENED) {
+      opened.push({ lines, ms: await pressed(app, openedPath(lines)) });
+      await paneInFront(app);
+    }
+    await app.evaluate(`window.owleryChanges = { longestTask: null, ...window.owleryChanges, opened: ${JSON.stringify(opened)} }`);
+    return 1;
+  },
 };
+
+/** How many small files the branch of the Changes tab's scenarios adds, as acceptance row 12 of #62 has a branch of 2,000 files. */
+const MANY = 2000;
+/** The file of that branch whose diff passes the daemon's bound on a file's diff, of 2 MiB: 22,000 lines of 100 bytes. */
+const BIG = "zz-big.txt";
+/** The changed lines of the files whose rows `changes-press` presses, as acceptance row 15 of #62 names them. */
+export const OPENED = [1000, 10000] as const;
+/** A pressed file's path: it stands before the small files by its bytes, so the view's changed files, which list the first 50 by path, hold its row. */
+const openedPath = (lines: number): string => `a-${String(lines)}.txt`;
+/** The files the branch of the Changes tab's scenarios changes: the pressed ones, the small ones under `many/`, and the one too large to draw. */
+export const CHANGED = OPENED.length + MANY + 1;
+
+/** The row of a file in the view's changed files, which opens the Changes tab on the branch at that file. */
+const fileRow = (path: string): string => `button.open[title=${JSON.stringify(`Show ${path} in the Changes tab, in the branch's changes`)}]`;
+
+/**
+ * Makes the work item of the Changes tab's scenarios through the form, with
+ * its one pane in front, and commits in its worktree the files of `CHANGED`,
+ * so the daemon makes its branch at that commit. It returns once the view's
+ * changed files hold the rows of `OPENED`.
+ */
+async function changedWorkItem(app: BuiltApp, { repo, root }: Repository, started: (panes: number) => Promise<void>): Promise<void> {
+  await openWorkItem(app, repo, "Memory changes");
+  await started(1);
+  const folder = join(root, basename(repo));
+  const [worktree] = readdirSync(folder);
+  if (worktree === undefined || readdirSync(folder).length !== 1) throw new Error(`${folder} holds ${readdirSync(folder).length} worktrees, and the scenario made one`);
+  const at = join(folder, worktree);
+  for (const lines of OPENED) writeFileSync(join(at, openedPath(lines)), Array.from({ length: lines }, (_, line) => `line ${String(line + 1)} of a file the scenario presses\n`).join(""));
+  mkdirSync(join(at, "many"));
+  for (let file = 0; file < MANY; file += 1) writeFileSync(join(at, "many", `file-${String(file).padStart(4, "0")}.txt`), `line one of ${String(file)}\nline two\nline three\n`);
+  writeFileSync(join(at, BIG), `${"x".repeat(99)}\n`.repeat(22_000));
+  git(at, "add", "--all");
+  git(at, "commit", "--quiet", "-m", "feat: add the files the Changes tab's scenarios read");
+  await app.until(OPENED.map((lines) => `document.querySelector(${JSON.stringify(fileRow(openedPath(lines)))})`).join(" && "), "the rows of the pressed files in the view's changed files", 60_000);
+}
+
+/** Puts the pane's tab in front, which lets the Changes tab go, and waits until the tab's place is empty. */
+async function paneInFront(app: BuiltApp): Promise<void> {
+  await app.click("#tabs .tab .label");
+  await app.until(`document.getElementById("changes").hidden && document.getElementById("changes").childElementCount === 0 && !document.getElementById("stage").hidden`, "the pane in front, with the Changes tab let go");
+}
+
+/**
+ * Puts the Changes tab in front on the branch, scrolls its list to its end
+ * and back to its top a screen at a time, two frames after each step, as a
+ * person scrolls it, and waits until the first file's lines are drawn again.
+ * The page notes the longest task of its thread from before the press to
+ * that last wait.
+ */
+async function openAndScroll(app: BuiltApp): Promise<void> {
+  await app.evaluate(`(() => { window.owleryChanges = { longestTask: 0, opened: [] }; window.owleryLongTasks = new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.owleryChanges.longestTask = Math.max(window.owleryChanges.longestTask, entry.duration); }); window.owleryLongTasks.observe({ type: "longtask" }); })()`);
+  await app.click("#place-tabs .tab.changes .label");
+  const first = `document.querySelector('#changes [data-path="${openedPath(OPENED[0])}"] .cm-line')`;
+  await app.until(`document.querySelectorAll("#changes .file-head").length === ${String(CHANGED)} && ${first}`, "the Changes tab with its list and its first file drawn", 60_000);
+  await app.evaluate(`(async () => {
+    const changes = document.getElementById("changes");
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    while (changes.scrollTop + changes.clientHeight < changes.scrollHeight - 1) { changes.scrollTop += changes.clientHeight; await frame(); await frame(); }
+    while (changes.scrollTop > 0) { changes.scrollTop -= changes.clientHeight; await frame(); await frame(); }
+  })()`);
+  await app.until(first, "the first file drawn again at the top", 30_000);
+  await app.evaluate(`(() => { for (const entry of window.owleryLongTasks.takeRecords()) window.owleryChanges.longestTask = Math.max(window.owleryChanges.longestTask, entry.duration); window.owleryLongTasks.disconnect(); })()`);
+}
+
+/** Presses the row of `path` in the view's changed files with the pane in front, and answers the ms from the press to the frame in which the file's first lines stand in the Changes tab. */
+async function pressed(app: BuiltApp, path: string): Promise<number> {
+  await app.evaluate(`(() => {
+    const row = ${JSON.stringify(fileRow(path))};
+    const lines = ${JSON.stringify(`#changes [data-path="${path}"] .cm-line`)};
+    window.owleryOpen = { began: null, drawn: null };
+    const press = (event) => { if (event.target.closest(row)) { window.owleryOpen.began = performance.now(); document.removeEventListener("click", press, true); requestAnimationFrame(look); } };
+    const look = () => { if (document.querySelector(lines)) window.owleryOpen.drawn = performance.now(); else requestAnimationFrame(look); };
+    document.addEventListener("click", press, true);
+  })()`);
+  await app.click(fileRow(path));
+  await app.until(`window.owleryOpen.drawn !== null`, `the first lines of ${path} in the Changes tab`, 60_000);
+  return app.evaluate<number>(`window.owleryOpen.drawn - window.owleryOpen.began`);
+}
+
+/** Read in the page at a run's last sample of a scenario of the Changes tab: what the tab holds, and what its steps noted. */
+const CHANGES_READ = `(() => {
+  const changes = document.getElementById("changes");
+  const noted = window.owleryChanges ?? { longestTask: null, opened: [] };
+  return { files: changes.querySelectorAll(".file-head").length, drawings: changes.querySelectorAll(".cm-editor").length, lines: changes.querySelectorAll(".cm-line").length, longestTask: noted.longestTask, opened: noted.opened };
+})()`;
 
 /** What a launch came to: the run, and the processes that were still there after the app was stopped, which were then killed. */
 export interface Measured extends Run {
@@ -477,6 +635,7 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
   const samples: Sample[] = [];
   let layout: Layout = { window: [0, 0], stage: [0, 0], terminals: [], size: "", scale: 0 };
   let left: number[] = [];
+  let changes: ChangesRead | undefined;
   try {
     app = await BuiltApp.start({ SHELL: PRINTER, OWLERY_WORKTREES: repository.root }, { keepBackground: start === "person" });
     const started = app;
@@ -486,7 +645,7 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
     const serving = started.daemonPid();
     if (serving === undefined) throw new Error("the daemon wrote no process id");
     daemon = serving;
-    const count = await STEPS[scenario](started, repository.repo, (running) => untilPrinters(started.pid, serving, running));
+    const count = await STEPS[scenario](started, repository, (running) => untilPrinters(started.pid, serving, running));
     const began = Date.now();
     for (const at of SAMPLE_SECONDS) {
       await sleep(Math.max(0, began + at * 1000 - Date.now()));
@@ -497,9 +656,10 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
       const bytes = footprintsOf([...split.app.map((process) => process.pid), ...split.panes]);
       const missing = unread(split, bytes);
       if (missing !== null) throw new Error(missing);
-      samples.push({ at, ...sums(split, bytes), ...(await page) });
+      samples.push({ at, load: loadavg()[0] ?? 0, ...sums(split, bytes), ...(await page) });
     }
     layout = await started.evaluate<Layout>(LAYOUT_READ);
+    if (scenario.startsWith("changes-")) changes = await started.evaluate<ChangesRead>(CHANGES_READ);
     const running = printers(started.pid, serving).length;
     if (running !== count) throw new Error(`${running} of the scenario's ${count} panes still printed at the last sample`);
   } finally {
@@ -511,5 +671,5 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
     endNow(left, 2_000);
     repository.remove();
   }
-  return { scenario, run, start, samples, layout, left };
+  return { scenario, run, start, samples, layout, left, ...(changes === undefined ? {} : { changes }) };
 }

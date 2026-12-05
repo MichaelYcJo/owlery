@@ -20,6 +20,7 @@ import { type Handlers, dispatch } from "./daemon-handlers";
 import type { MachineSubject } from "./daemon-machine";
 import type { Session } from "./daemon-panes";
 import type { PullRequestSubject } from "./daemon-pull-request";
+import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { HeadlessSession } from "./daemon-role-sessions";
@@ -75,6 +76,7 @@ export interface ClientsUses {
   workItems: Pick<WorkItemsSubject, "workItemOf">;
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
   pullRequest: Pick<PullRequestSubject, "scheduleWatch">;
+  resume: Pick<ResumeSubject, "offerOf">;
 }
 
 export class ClientsSubject {
@@ -108,6 +110,7 @@ export class ClientsSubject {
   private readonly workItems: ClientsUses["workItems"];
   private readonly reads: ClientsUses["reads"];
   private readonly pullRequest: ClientsUses["pullRequest"];
+  private readonly resume: ClientsUses["resume"];
 
   constructor(private readonly options: ClientsOptions, uses: ClientsUses) {
     this.store = uses.store;
@@ -128,6 +131,7 @@ export class ClientsSubject {
     this.workItems = uses.workItems;
     this.reads = uses.reads;
     this.pullRequest = uses.pullRequest;
+    this.resume = uses.resume;
     const setAside = this.store.setAside();
     this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
   }
@@ -277,8 +281,12 @@ export class ClientsSubject {
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
+  /** The panes as the lists carry them: each with what it offers where its process ended (`daemon-resume.ts#ResumeSubject.offerOf`), and with no such field where it offers nothing. */
   sessionList(): SessionInfo[] {
-    return [...this.sessions.values()].map((s) => s.info);
+    return [...this.sessions.values()].map((session) => {
+      const offer = this.resume.offerOf(session);
+      return offer === null ? session.info : { ...session.info, resume: offer };
+    });
   }
 
   headlessList(): HeadlessInfo[] {

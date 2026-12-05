@@ -296,7 +296,8 @@ the change merges and answers no deferral made before that.
 
 An answerer that exists still answers nothing if nobody returns to the row.
 Close an item by opening its row with the word `closed` and saying what
-closed it; the row stays.
+closed it, as `skills/implement/SKILL.md` *The second cell of a closed row
+names exactly what closed the item* states; the row stays.
 
 A row or a memo deleted rather than closed is the proofer's to read, in the
 closing memo's diff (`skills/implement/SKILL.md` *4. The closing memo — only

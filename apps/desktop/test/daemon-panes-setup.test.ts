@@ -8,10 +8,13 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
+import { setupPaneCommand } from "../src/daemon/hooks";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { readLoss } from "../src/daemon/worktree-loss";
+import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { git, temporaryRepository } from "./repositories";
-import { SETUP_FIELDS, cleanups, daemon, client, heldGit } from "./daemon-run";
+import { standIn } from "./stand-ins";
+import { FIRST_BLOCK, SETUP_FIELDS, cleanups, daemon, client, heldGit } from "./daemon-run";
 
 describe("the setup of a new worktree", () => {
   /** The app's setup command, with `/bin/sh` in place of the person's login shell. */
@@ -83,6 +86,35 @@ describe("the setup of a new worktree", () => {
     const ended = await setupEnded(c);
     expect(ended.workItems[0]!.setup).toMatchObject({ copied: [".env"], copiedCount: 1, failedCopies: [{ path: ".env.secret", why: expect.stringContaining("EACCES") }], state: "failed", exitCode: 0, failure: null });
     expect(readFileSync(join(answer.workItem.worktree, "ran.txt"), "utf8")).toBe("ran\n");
+  });
+
+  it("runs the setup's command with the work item's block in OWLERY_PORT, OWLERY_PORT_COUNT and PORT, at the creation and at a run again (S4)", async () => {
+    const command = 'echo "ports=$OWLERY_PORT/$OWLERY_PORT_COUNT/$PORT"';
+    // The app's environment of a setup pane, with `/bin/sh` in place of the person's login shell.
+    const withPorts = (text: string, id: number, ports: WorkItemPorts | null) => ({ ...setupPaneCommand({}, text, id, null, ports), command: "/bin/sh", args: ["-c", text] });
+    const { c, answer } = await createdIn(repositoryNaming({ command }), { setupCommandFor: withPorts });
+    expect(answer.workItem.ports).toEqual(FIRST_BLOCK);
+    const printed = (pane: number) => c.until(() => (c.messages.some((m) => m.type === "output" && m.id === pane && m.data.includes("ports=41000/10/41000")) ? true : undefined));
+    await printed(answer.workItem.setup!.paneId!);
+    await setupEnded(c);
+    c.send({ type: "runSetup", requestId: 2, workItemId: answer.workItem.id, cols: 80, rows: 24, setupCommand: command });
+    const again = await c.message("started", (m) => m.requestId === 2);
+    await printed(again.session.id);
+  });
+
+  it("runs the setup's command with the work item's block where the daemon's options name no setup command, under the shell `SHELL` names (S4)", async () => {
+    const made = repositoryNaming({ command: 'echo "ports=$OWLERY_PORT/$OWLERY_PORT_COUNT/$PORT"' });
+    // A stand-in for the person's login shell: it takes the command after `-l -i -c` and runs it in `/bin/sh`.
+    const shell = standIn(join(made.base, "login-shell"), 'exec /bin/sh -c "$4"');
+    const before = process.env.SHELL;
+    process.env.SHELL = shell;
+    cleanups.push(() => {
+      if (before === undefined) delete process.env.SHELL;
+      else process.env.SHELL = before;
+    });
+    const { c, answer } = await createdIn(made, { setupCommandFor: undefined });
+    const pane = answer.workItem.setup!.paneId!;
+    await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === pane && m.data.includes("ports=41000/10/41000")) ? true : undefined));
   });
 
   it("gives a work item in a repository that names neither file no setup, the one pane the creation named, and a worktree that holds no ignored file", async () => {

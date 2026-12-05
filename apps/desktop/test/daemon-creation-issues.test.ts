@@ -2,7 +2,8 @@
 // A work item made from an issue (`src/daemon/daemon-creation.ts`): the
 // issues listed, searched and read through a stand-in for `gh`, the
 // creation that commits its routing and its issue, the hand-over of
-// several issues, and the judgment of a route right after a creation. Every
+// several issues, the pane records a hand-over takes out under the id it
+// gives, and the judgment of a route right after a creation. Every
 // daemon runs on the fake adapter, on a temporary repository, and no case
 // starts an agent.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,12 +14,13 @@ import { type DaemonOptions } from "../src/daemon/daemon";
 import { dayOf, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { routingAnswer } from "../src/daemon/routing-declaration";
+import { PANES_FILE } from "../src/daemon/pane-records";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { PaneStart } from "../src/daemon/daemon-panes";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { judges, roles } from "./chain-roles";
-import { cleanups, daemon, client } from "./daemon-run";
+import { FIRST_BLOCK, SECOND_BLOCK, cleanups, daemon, client } from "./daemon-run";
 
 describe("a work item made from an issue", () => {
   const NOW = Date.UTC(2026, 10, 29, 10, 0, 0);
@@ -416,6 +418,9 @@ describe("a work item made from an issue", () => {
     expect(existsSync(join(root, "project", "start-from-an-issue"))).toBe(false);
     expect(git(repo, "branch", "--list", "owlery/*").trim()).toBe("");
     expect((await (await client(url)).message("ready")).workItems).toEqual([]);
+    // The block the undone creation chose is held by no work item, so the next creation takes it (S10).
+    c.send({ type: "createWorkItem", requestId: 2, repo, title: "Made after", kind: "shell", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated", (m) => m.requestId === 2)).workItem.ports).toEqual(FIRST_BLOCK);
   });
 
   it("undoes a creation from an issue whose branch's switch a post-checkout hook refuses after git made the branch: it says the hook's words, and the worktree's folder, the branch and the work item are gone", async () => {
@@ -450,6 +455,8 @@ describe("a work item made from an issue", () => {
     const [first, second] = (listed?.type === "inbox" ? listed.workItems : []).map((item) => item.request);
     expect(first).toEqual(expect.any(Number));
     expect(second).toBe(first);
+    // Each work item of the one request holds a block of its own (S2).
+    expect(ready.workItems.map((item) => item.ports)).toEqual([FIRST_BLOCK, SECOND_BLOCK]);
     // No pane of the creation's kind started, and no setup ran.
     expect(ready.sessions).toEqual([]);
     for (const slug of ["start-from-an-issue", "hand-over-a-second-issue"]) {
@@ -487,6 +494,18 @@ describe("a work item made from an issue", () => {
     const [id] = ready.workItems.map((item) => item.id);
     const started = await c.until(() => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems : [])).find((item) => item.id === id && (item.chain?.stages.length ?? 0) > 0)?.chain ?? undefined, 20_000);
     expect(started.stages[0]?.kind).toBe("frame");
+  });
+
+  it("takes out, as a hand-over gives a work item's id, the pane records an earlier work item left under that id, where the run folder lost `repositories.json` and its ids began again (#61)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-run-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    // The record of a pane of work item 1, whose `repositories.json` is gone with every count it held.
+    writeFileSync(join(runDir, PANES_FILE), `${JSON.stringify({ records: [{ id: 1, workItemId: 1, kind: "claude", conversation: "a99099b6-accd-47d0-853b-547820b31e6d", accountId: 0, name: null, colour: null, working: false, endedAt: 1 }], nextId: 2 })}\n`);
+    const { repo, c } = await picking(true, { runDir }, { "Broad gate": "true" });
+    c.send(create(repo, 1, { handOver: true, route: { route: "whole", destination: "pull-request" } }));
+    await c.message("done", (m) => m.requestId === 1);
+    expect(c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems : [])).map((item) => item.id)).toContain(1);
+    expect((JSON.parse(readFileSync(join(runDir, PANES_FILE), "utf8")) as { records: unknown[] }).records).toEqual([]);
   });
 
   it("undoes a hand-over of two issues whose second commit a hook refuses: it names the issue it failed at with the hook's words, and both worktrees, both branches and every work item are gone (scenario 11)", async () => {

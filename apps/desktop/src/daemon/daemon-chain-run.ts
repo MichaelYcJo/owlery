@@ -534,8 +534,9 @@ export class ChainRunSubject {
    * the pass owes, read as a build's are (`chain/prompts.ts#fixPassPrompt`,
    * `build-stages.ts#fixPassStage`). The crafter commits its fixes and appends
    * the close blocks, and the daemon then reads the record in the worktree
-   * and commits it, where it differs from the one committed before the pass
-   * by close blocks alone, the reader refuses no line, each `fixed <commit>`
+   * and commits it, where the worktree's head descends from the head the
+   * chain read before the pass, the record differs from the one committed
+   * before the pass by close blocks alone, the reader refuses no line, each `fixed <commit>`
    * names a commit the branch's head holds and the round's target does not,
    * which changed a path its finding's `location:` or its close block's names,
    * and the worktree holds no change outside the work item's directory.

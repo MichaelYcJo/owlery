@@ -476,7 +476,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
       const box = back.getBoundingClientRect();
       const at = first?.getBoundingClientRect();
       return {
-        front: !back.hidden && document.querySelector("#tabs .tab.back")?.classList.contains("active") === true,
+        front: !back.hidden && document.querySelector("#place-tabs .tab.back")?.classList.contains("active") === true,
         marked: [...back.querySelectorAll(".stage.marked > .name")].map((name) => name.textContent),
         rounds: back.querySelectorAll(".round.marked").length,
         none: back.querySelector(".no-stage")?.textContent ?? null,
@@ -496,15 +496,15 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     ]);
     // The lapsed work item's view, with its pane in front.
     await openView(gamma);
-    await app.until(`document.querySelector("#tabs .tab:not(.back) .label")`, "the lapsed work item's pane tab");
-    await app.click("#tabs .tab:not(.back) .label");
+    await app.until(`document.querySelector("#tabs .tab .label")`, "the lapsed work item's pane tab");
+    await app.click("#tabs .tab .label");
     await app.until(`document.getElementById("back").hidden`, "the pane in front");
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
     await app.until(`document.querySelector("#back .round.marked")`, "the sheet with the proofer's round marked");
     expect(await picked()).toEqual({ front: true, marked: ["Round 1"], rounds: 1, none: null, lit: ["Round 1"], inView: true });
     expect((await buttons("#view-detail")).find(([role]) => role === "proofer")).toEqual(["proofer", true, true]);
     // The picked place, the lit mark, the marked line and the marked round's title take the ground of the sheet's tab in front, the selected ground, with its edge.
-    const selected = await app.evaluate<string[]>(`(() => { const style = getComputedStyle(document.querySelector("#tabs .tab.back.active")); return [style.backgroundColor, style.boxShadow]; })()`);
+    const selected = await app.evaluate<string[]>(`(() => { const style = getComputedStyle(document.querySelector("#place-tabs .tab.back.active")); return [style.backgroundColor, style.boxShadow]; })()`);
     expect(
       await app.evaluate(`["#view-detail .place.picked > .press", "#view-detail .commit-mark.lit", "#back .stage.marked", "#back .round.marked > .caption"].map((selector) => { const style = getComputedStyle(document.querySelector(selector)); return [style.backgroundColor, style.boxShadow]; })`),
     ).toEqual([selected, selected, selected, selected]);
@@ -535,7 +535,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
       expect(await app.evaluate(`document.activeElement?.closest("#view-detail section.approval .place")?.dataset.role ?? null`)).toBe("proofer");
     }
     // A pane in front lets the picked role go: no place is picked and no mark lit.
-    await app.click("#tabs .tab:not(.back) .label");
+    await app.click("#tabs .tab .label");
     await app.until(`document.getElementById("back").hidden`, "the pane in front again");
     expect([...(await buttons("#view-detail")).map(([, , current]) => current), await app.evaluate(`document.querySelectorAll("#view-detail .commit-mark.lit").length`)]).toEqual([false, false, false, 0]);
     // The preview holds no button and lights no mark.

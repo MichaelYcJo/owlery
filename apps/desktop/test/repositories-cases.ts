@@ -19,8 +19,8 @@ export function runDir(): string {
 /** What a creation hands the store: the repository's folder, and the work item's own fields. */
 export const PLACE = { title: "Fix the login bug", repo: "/r/project", branch: "owlery/fix-the-login-bug", ownsBranch: true, worktree: "/w/project/fix-the-login-bug", baseCommit: "c".repeat(40), baseBranch: "main" };
 export const { repo: _repo, ...OWN } = PLACE;
-/** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set, and of the route and the request of a creation that carried none. */
-export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: null, routeChange: null };
+/** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set, and of the route, the request and the ports of a creation that carried none. */
+export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null, accountId: null, worktreeSize: null, route: null, request: null, routeChange: null, ports: null };
 /** What a repository holds of the fields a person sets, before any is set. */
 export const PLAIN = { name: null, icon: null, defaultBase: null, hidden: false, groups: [], accountId: null, personMerges: null };
 /** The setup of a work item's worktree, as the daemon records one that ended. */

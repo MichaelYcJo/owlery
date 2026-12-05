@@ -153,16 +153,31 @@ file of the tree states, its run on the real path is a case that reads
 that file in the tree and no copy of it; where a promise is what a party
 or a program does under that file, the run starts that party or program. A
 case that uses a stand-in holds the mechanism's details, and only the run
-on the real path holds the promise. Two causes alone excuse the build from
-a run: it starts an agent, or it needs a platform the build's machine
-lacks. Where one holds, the cell names the run, says which cause holds,
-and says that the run is the person's. The crafter then writes the promise
-`unverified` in a row of `gaps.md` `## Not verified` whose
-`Who must answer` cell names the person, and gives the run as one
+on the real path holds the promise. Two causes give a run to the person
+and excuse the build from it: it starts an agent, or it needs a platform
+the build's machine lacks. Where one holds, the cell names the run, says
+which cause holds, and says that the run is the person's. The crafter then
+writes the promise `unverified` in a row of `gaps.md` `## Not verified`
+whose `Who must answer` cell names the person, and gives the run as one
 `leaves:` block, which Owlery leaves to the person as a step. No row of
 `frame/questions.md` holds such a run: Owlery asks the person the rows
 that only a person answers in the batch before the build, where nothing
 built can be run yet.
+A promise that a later act first applies excuses the build from its run
+too. A later act runs only after the pull request merges, such as the
+settle of the release that carries the work, so no stage of the work item
+can take it. For such a promise the cell names three things: the reading
+that holds the rule before the merge, which is a case that reads the
+rule's file in the tree, or, where the rule stands only as an operation of
+the design's `## Rule changes`, the round that reads that operation; the
+later act that first applies the promise; and the party that takes that
+act. The frame holds it in no row of `frame/questions.md`, since no answer
+of the person's and no measurement closes it before the pull request. The
+crafter gives it no `leaves:` block, since the act is no step the person
+takes for this work item, and writes the promise `unverified` in a row of
+`gaps.md` `## Not verified` whose `Item` cell says that the act first
+applies the promise and whose `Who must answer` cell names the act and its
+party, as the cell does.
 
 **Each fact of the checklist is stated, or left to the build in so many words.**
 The facts below are the kinds of gap that builders filled most often. A

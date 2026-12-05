@@ -42,6 +42,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-batch.png",
       "night-watch-dark-finished.png",
       "night-watch-dark-picked.png",
+      "night-watch-dark-changes.png",
+      "night-watch-dark-finding.png",
       "night-watch-dark-lapsed.png",
       "night-watch-dark-commits.png",
       "night-watch-dark-reviewed.png",
@@ -53,6 +55,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-build.png",
       "night-watch-dark-took.png",
       "night-watch-dark-setup-failed.png",
+      "night-watch-dark-resume.png",
+      "night-watch-dark-conversations.png",
       "night-watch-dark-menu.png",
       "night-watch-dark-route.png",
       "night-watch-dark-tabs.png",
@@ -70,6 +74,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-machine.png",
       "night-watch-dark-app-settings.png",
       "night-watch-dark-delete.png",
+      "night-watch-dark-archive.png",
+      "night-watch-dark-restore.png",
       "night-watch-dark-narrowed.png",
       "night-watch-dark-records.png",
       "night-watch-dark-check-move.png",
@@ -88,6 +94,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-batch.png",
       "night-watch-light-finished.png",
       "night-watch-light-picked.png",
+      "night-watch-light-changes.png",
+      "night-watch-light-finding.png",
       "night-watch-light-lapsed.png",
       "night-watch-light-commits.png",
       "night-watch-light-reviewed.png",
@@ -99,6 +107,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-build.png",
       "night-watch-light-took.png",
       "night-watch-light-setup-failed.png",
+      "night-watch-light-resume.png",
+      "night-watch-light-conversations.png",
       "night-watch-light-menu.png",
       "night-watch-light-route.png",
       "night-watch-light-tabs.png",
@@ -116,6 +126,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-machine.png",
       "night-watch-light-app-settings.png",
       "night-watch-light-delete.png",
+      "night-watch-light-archive.png",
+      "night-watch-light-restore.png",
       "night-watch-light-narrowed.png",
       "night-watch-light-records.png",
       "night-watch-light-check-move.png",
@@ -127,9 +139,9 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-adoptions-mark.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(276);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(276);
-    expect(all[275]).toEqual({ theme: "desk", appearance: "light", view: "adoptions-mark", file: "desk-light-adoptions-mark.png" });
+    expect(all).toHaveLength(312);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(312);
+    expect(all[311]).toEqual({ theme: "desk", appearance: "light", view: "adoptions-mark", file: "desk-light-adoptions-mark.png" });
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

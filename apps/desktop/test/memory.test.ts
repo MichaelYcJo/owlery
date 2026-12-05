@@ -153,7 +153,7 @@ describe.skipIf(MEASURE)("the memory measurement, without the app", () => {
     expect(sums(split, new Map([[1, 10], [2, 4], [3, 5]])).byKind.utility).toBe(9);
   });
 
-  const drawn: Sample = { at: 20, app: 100 * 1_048_576, panes: 1_048_576, byKind: { main: 0, renderer: 0, gpu: 0, utility: 0, daemon: 0, other: 0 }, visibility: "visible", focused: true, frames: 60, terminals: 1, displayed: 1, canvases: 3 };
+  const drawn: Sample = { at: 20, app: 100 * 1_048_576, panes: 1_048_576, byKind: { main: 0, renderer: 0, gpu: 0, utility: 0, daemon: 0, other: 0 }, visibility: "visible", focused: true, frames: 60, terminals: 1, displayed: 1, canvases: 3, load: 4.5 };
   const at = (seconds: number, changed: Partial<Sample> = {}): Sample => ({ ...drawn, at: seconds, ...changed });
 
   it("keeps a run whose every sample was taken of a page that was visible and drew", () => {
@@ -182,7 +182,7 @@ describe.skipIf(MEASURE)("the memory measurement, without the app", () => {
   });
 
   it("measures every scenario three times where the environment names neither", () => {
-    expect(planOf({})).toEqual({ scenarios: ["inbox", "one", "eight-in-turn", "four", "four-dom", "four-after-eight", "inbox-after-four"], runs: 3 });
+    expect(planOf({})).toEqual({ scenarios: ["inbox", "one", "eight-in-turn", "four", "four-dom", "four-after-eight", "inbox-after-four", "changes-before", "changes-open", "changes-after", "changes-press"], runs: 3 });
   });
 
   it("measures the scenarios and the count of runs the environment names, in the order it names them", () => {
@@ -190,7 +190,7 @@ describe.skipIf(MEASURE)("the memory measurement, without the app", () => {
   });
 
   it("refuses a scenario it does not have, and names the ones it has", () => {
-    expect(() => planOf({ OWLERY_MEMORY_SCENARIOS: "one,nine" })).toThrow('OWLERY_MEMORY_SCENARIOS names "nine". The scenarios are inbox, one, eight-in-turn, four, four-dom, four-after-eight, inbox-after-four.');
+    expect(() => planOf({ OWLERY_MEMORY_SCENARIOS: "one,nine" })).toThrow('OWLERY_MEMORY_SCENARIOS names "nine". The scenarios are inbox, one, eight-in-turn, four, four-dom, four-after-eight, inbox-after-four, changes-before, changes-open, changes-after, changes-press.');
   });
 
   it("refuses a count of runs that is no whole number above zero", () => {
@@ -211,7 +211,7 @@ describe.skipIf(MEASURE)("the memory measurement, without the app", () => {
     layout: { window: [1440, 900], stage: [764, 789], terminals: [[728, 767]], size: "102 \u00d7 54", scale: 2 },
     samples: [
       at(20, { app: mb(457.04), panes: mb(1.3) }),
-      at(25, { app: mb(462.26), panes: mb(1.34), frames: 62 }),
+      at(25, { app: mb(462.26), panes: mb(1.34), frames: 62, load: 12.25 }),
       at(30, { app: mb(461), panes: mb(1.3), byKind: { main: mb(64), renderer: mb(65), gpu: mb(306), utility: mb(8), daemon: mb(18), other: 0 } }),
     ],
   };
@@ -225,9 +225,9 @@ describe.skipIf(MEASURE)("the memory measurement, without the app", () => {
 
   it("prints one row for a run, its three samples in one cell and its highest beside them", () => {
     expect(tables([kept]).split("\n").slice(0, 3)).toEqual([
-      "| Scenario | Run | Start | App itself, MB, at 20 s / 25 s / 30 s | Highest, MB | Panes' processes, MB | Terminals | Displayed | Canvases | Frames a second |",
-      "|---|---|---|---|---|---|---|---|---|---|",
-      "| one | 2 | agent | 457.0 / 462.3 / 461.0 | 462.3 | 1.3 / 1.3 / 1.3 | 1 / 1 / 1 | 1 / 1 / 1 | 3 / 3 / 3 | 60 / 62 / 60 |",
+      "| Scenario | Run | Start | App itself, MB, at 20 s / 25 s / 30 s | Highest, MB | Panes' processes, MB | Terminals | Displayed | Canvases | Frames a second | Load average, 1 min |",
+      "|---|---|---|---|---|---|---|---|---|---|---|",
+      "| one | 2 | agent | 457.0 / 462.3 / 461.0 | 462.3 | 1.3 / 1.3 / 1.3 | 1 / 1 / 1 | 1 / 1 / 1 | 3 / 3 / 3 | 60 / 62 / 60 | 4.50 / 12.25 / 4.50 |",
     ]);
   });
 
@@ -241,7 +241,7 @@ describe.skipIf(MEASURE)("the memory measurement, without the app", () => {
 
   it("prints no number of a run that is thrown away, and says why in its row", () => {
     const lines = tables([hidden, kept]).split("\n");
-    expect(lines[2]).toBe("| inbox | 1 | person | thrown away: the page was hidden at 25 s | | | | | | |");
+    expect(lines[2]).toBe("| inbox | 1 | person | thrown away: the page was hidden at 25 s | | | | | | | |");
     expect(lines.filter((line) => line.startsWith("| inbox |"))).toHaveLength(1);
     // A kept run has a row in each of the three tables.
     expect(lines.filter((line) => line.startsWith("| one |"))).toHaveLength(3);
@@ -260,6 +260,29 @@ describe.skipIf(MEASURE)("the memory measurement, without the app", () => {
   it("prints for a run with no terminal on the stage that it has none", () => {
     const inbox: Run = { ...hidden, samples: kept.samples };
     expect(tables([inbox]).split("\n")[10]).toBe("| inbox | 1 | 1440 by 900 | 0 by 0 | none | none | 2 |");
+  });
+
+  const opened: Run = { ...kept, scenario: "changes-open", run: 1, changes: { files: 2003, drawings: 6, lines: 412, longestTask: 87.4, opened: [] } };
+  const pressed: Run = { ...kept, scenario: "changes-press", run: 2, changes: { files: 3, drawings: 0, lines: 0, longestTask: null, opened: [{ lines: 1000, ms: 143.25 }, { lines: 10000, ms: 388 }] } };
+  const before: Run = { ...kept, scenario: "changes-before", run: 1, changes: { files: 0, drawings: 0, lines: 0, longestTask: 0, opened: [] } };
+
+  it("prints for each kept run of the Changes tab what the tab held at its last sample, the longest task of the page, and the time from each press of a file's row to its first drawn lines, after the table of sizes", () => {
+    const lines = tables([kept, opened, pressed, before]).split("\n");
+    const head = lines.indexOf("| Scenario | Run | Files in the tab | Files drawn | Lines drawn | Longest task of the page, ms | From the press of a file's row to its first drawn lines, ms |");
+    expect(head).toBeGreaterThan(lines.indexOf("| Scenario | Run | Window, px | Stage, px | Each terminal on the stage, px | Columns \u00d7 rows of the terminal in front | Device pixels to a px |"));
+    expect(lines.slice(head + 1, head + 5)).toEqual([
+      "|---|---|---|---|---|---|---|",
+      "| changes-open | 1 | 2003 | 6 | 412 | 87 | none pressed |",
+      "| changes-press | 2 | 3 | 0 | 0 | not read | 1,000 lines: 143; 10,000 lines: 388 |",
+      "| changes-before | 1 | 0 | 0 | 0 | none of 50 or more | none pressed |",
+    ]);
+    // A run of a scenario that is not the tab's has no row in it.
+    expect(lines.slice(head).filter((line) => line.startsWith("| one |"))).toEqual([]);
+    expect(lines[head + 6]).toBe("The longest task is the longest the page's thread ran without a break while the tab opened and was scrolled to its end and back, as the page's `longtask` entries give it, which name a task of 50 ms or more. A file's time runs from the press of its row in the view's changed files to the frame in which its first lines stand in the page.");
+  });
+
+  it("prints no table of the Changes tab where no run is the tab's", () => {
+    expect(tables([kept, tiles]).split("\n").some((line) => line.includes("Files in the tab"))).toBe(false);
   });
 
   it("says over the tables the day, the versions and the commit of the tree it built, and whether that tree held changes the commit does not", () => {

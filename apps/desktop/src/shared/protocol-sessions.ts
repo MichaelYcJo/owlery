@@ -34,7 +34,15 @@ export interface PaneKindInfo {
   continues: boolean;
   /** Whether a pane of the kind is launched under an account, with that account's config folder. A daemon of an earlier build sends no such field, and a client reads its absence as false. */
   accounts?: boolean;
+  /** Whether a pane of the kind can start again on its conversation by the conversation's id once its process has ended, and so whether its account can change while it runs, and whether a conversation the agent's CLI keeps can be brought into a work item in a new pane of the kind (`protocol.ts`, `bringIn`). A daemon of an earlier build sends no such field, and a client reads its absence as false. */
+  resumes?: boolean;
 }
+
+/** Why a pane whose process ended offers no resume: its work item's worktree folder is gone, the branch its work item names is gone, the agent no longer keeps its conversation, or its work item is archived. */
+export type ResumeRefusal = "folder-gone" | "branch-gone" | "conversation-gone" | "archived";
+
+/** What a pane whose process ended offers: a resume, with whether a turn was under way at the pane's end and is cut, or why it offers none. */
+export type PaneResume = { can: true; cut: boolean } | { can: false; why: ResumeRefusal };
 
 /** The sessions a person was told of before a request that ends them: the panes whose process is alive and the headless sessions that work or wait for the machine, each by its id. */
 export interface Running {
@@ -73,6 +81,8 @@ export interface SessionInfo {
   name?: string | null;
   /** The colour a person marked the pane's tab with, or null where it has none. It lasts as the name does, and a daemon of an earlier build sends no such field either. */
   colour?: TabColour | null;
+  /** What a pane whose process ended offers, for a kind that declares `resumes` and whose agent's hook events named the pane's conversation. Absent where the pane offers nothing: its process runs, its kind resumes nothing, or no conversation of it is known. A daemon of an earlier build sends no such field. The pane's conversation itself stays in the daemon. */
+  resume?: PaneResume | null;
 }
 
 /** One question an agent asks the person in its own pane, with the choices it offers. */

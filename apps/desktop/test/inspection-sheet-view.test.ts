@@ -18,7 +18,9 @@
 // messages the daemon receives from the page. A second case presses a work
 // item's line of the sidebar and holds the button while the window takes an
 // `inbox`, which the second client asks for by pinning another work item,
-// and then releases at the same point.
+// and then releases at the same point. A third goes from one view whose
+// sheet is in front to another's, with the first view's strip scrolled, and
+// there puts the tab "Changes" in front by a press of a commit.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,7 +29,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -75,9 +77,9 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   /** The back's place as the page draws it: whether it shows, its text, and how many parts it holds. */
   const backShown = (): Promise<{ shown: boolean; text: string; parts: number }> => app.evaluate(`(() => { const back = document.getElementById("back"); return { shown: !back.hidden, text: back.textContent, parts: back.childElementCount }; })()`);
 
-  /** The tabs of the strip: each one's label, whether it is in front, and whether it has a close mark. */
+  /** The tabs of the places' strip and of the panes' strip, in their order: each one's label, whether it is in front, and whether it has a close mark. */
   const tabs = (): Promise<{ label: string; active: boolean; closes: boolean }[]> =>
-    app.evaluate(`[...document.querySelectorAll("#tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
+    app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => ({ label: tab.querySelector(".label").textContent, active: tab.classList.contains("active"), closes: tab.querySelector(".close") !== null }))`);
 
   beforeAll(async () => {
     made = temporaryRepository();
@@ -178,6 +180,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     await app.until(`document.querySelector("#back .round")`, "the inspection sheeted work item drawn");
     expect(await tabs()).toEqual([
       { label: "Inspection sheet", active: true, closes: false },
+      { label: "Changes", active: false, closes: false },
       { label: "Shell", active: false, closes: true },
     ]);
     expect(await app.evaluate<boolean>(`document.getElementById("stage").hidden`)).toBe(true);
@@ -206,16 +209,17 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
 
     // A pane's tab comes in front: the back's place is emptied, and nothing more is asked.
-    await app.click("#tabs .tab:not(.back) .label");
+    await app.click("#tabs .tab .label");
     await app.until(`!document.getElementById("stage").hidden`, "the stage with the pane in front");
     expect(await tabs()).toEqual([
       { label: "Inspection sheet", active: false, closes: false },
+      { label: "Changes", active: false, closes: false },
       { label: "Shell", active: true, closes: true },
     ]);
     expect(await backShown()).toEqual({ shown: false, text: "", parts: 0 });
     expect(await sent()).toEqual({ readBackRecords: 1, readLedger: 1 });
     // The back's tab comes in front again, and the back is asked for again.
-    await app.click("#tabs .tab.back .label");
+    await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .round")`, "the back drawn again");
     expect(await sent()).toEqual({ readBackRecords: 2, readLedger: 2 });
     // A commit after the inspection lapses it while the back is in front: the inspection the next list carries differs from the one the window asked at, so the back is asked for again and drawn as lapsed, the commit's subject with its code in the fixed-width face.
@@ -239,7 +243,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(lapsedBack.text).toContain("The review rounds caught nothing.");
 
     await openView(plain);
-    expect(await tabs()).toEqual([{ label: "Shell", active: true, closes: true }]);
+    expect(await tabs()).toEqual([{ label: "Changes", active: false, closes: false }, { label: "Shell", active: true, closes: true }]);
     expect((await backShown()).shown).toBe(false);
   });
 
@@ -359,5 +363,38 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(drawnWhilePressed).toBe(false);
     // The release drew what the `inbox` carried, and no message came after it.
     await app.until(pinDrawn, "the pin on the lapsed work item's sidebar line");
+  });
+
+  it("scrolls the sheet's tab of a view entered into the strip's view, where the view before it had its own sheet in front and its strip scrolled past that tab, and the tab \"Changes\" a press of a commit puts in front (docs/design.md, \"A pane's tab\")", async () => {
+    const STRIP = `document.getElementById("tab-strip")`;
+    // The strip's scroll width is a whole number of pixels, so a tab's edge can stand a fraction of a pixel past the strip's: a pixel of slack.
+    const FRONT_IN_VIEW = `(() => { const strip = ${STRIP}.getBoundingClientRect(); const tab = document.querySelector("#tab-strip .tab.active").getBoundingClientRect(); return tab.left >= strip.left - 1 && tab.right <= strip.right + 1; })()`;
+    // The cleared work item's view stands in front, opened to its sheet, and at the app's window size its three tabs are wider than the strip.
+    expect(await app.evaluate<boolean>(viewOf(CLEARED.title))).toBe(true);
+    expect((await tabs()).map(({ label, active }) => [label, active])).toEqual([["Inspection sheet", true], ["Changes", false], ["Shell", false]]);
+    expect(await app.evaluate<boolean>(`${STRIP}.scrollWidth > ${STRIP}.clientWidth`)).toBe(true);
+    // The window scrolls the strip itself where its size changes, here where the view the case before this one opened filled it, and a person scrolls it after that: past the sheet's tab.
+    await app.evaluate(FRAMES_PAST);
+    await app.until(`(${STRIP}.scrollLeft = ${STRIP}.scrollWidth, !${FRONT_IN_VIEW})`, "the strip scrolled past the sheet's tab");
+
+    await openView(lapsed);
+    expect((await tabs()).map(({ label, active }) => [label, active])).toEqual([["Inspection sheet", true], ["Changes", false], ["Shell", false]]);
+    await app.until(FRONT_IN_VIEW, "the sheet's tab of the view entered inside the strip");
+
+    // In a narrower window, with the strip scrolled past the tab "Changes", a press of a commit of the right column puts that tab in front, and it comes into the strip's view.
+    const wide = await app.evaluate<number>(`${STRIP}.clientWidth`);
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1340, height: 900, deviceScaleFactor: 0, mobile: false });
+    try {
+      await app.until(`${STRIP}.clientWidth < ${wide}`, "the strip narrower");
+      await app.until(`document.querySelector("#view-detail section.commits .commit > .open")`, "the view's commits as buttons");
+      // The window has scrolled the narrower strip's tab in front into view, and a person scrolls it after that: past the tab "Changes".
+      await app.evaluate(FRAMES_PAST);
+      await app.until(`(${STRIP}.scrollLeft = ${STRIP}.scrollWidth, document.querySelector("#tab-strip .tab.changes").getBoundingClientRect().left < ${STRIP}.getBoundingClientRect().left - 1)`, "the strip scrolled past the tab Changes");
+      await app.click("#view-detail section.commits .commit > .open");
+      await app.until(`document.querySelector("#place-tabs .tab.changes.active") !== null`, "the tab Changes in front");
+      await app.until(FRONT_IN_VIEW, "the tab Changes inside the strip");
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride");
+    }
   });
 });
