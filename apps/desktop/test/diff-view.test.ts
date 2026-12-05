@@ -10,8 +10,9 @@
 // commits a file of Korean lines, a file whose first line holds a carriage
 // return, and `ending.txt` with no newline at its end, and then, with git,
 // the records of a chain that cleared it after one fix of `feature.txt:1`,
-// whose round 1 read the commit that holds the file as it was. In the second one's worktree it
-// commits 2,000 small files and one whose diff passes the daemon's bound.
+// whose round 1 read the commit that holds the file as it was. In the
+// second one's worktree it commits 2,000 small files and one whose diff
+// passes the daemon's bound.
 // The third's worktree is removed. The page's socket's `send` is wrapped, so
 // the case counts the reads the page sends the daemon. The start names a
 // program that notes each file it is handed in the place of the editor, and
