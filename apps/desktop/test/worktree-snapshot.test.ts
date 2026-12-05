@@ -214,11 +214,30 @@ describe("snapshotWorktree", () => {
     expect(held.waiting()).toBe(false);
   });
 
-  it("refuses a git that a signal ended with nothing on its error stream with a sentence that names the signal", async () => {
+  // The stand-in ends itself as a git that crashed, that a process of the machine ended, or that failed in silence would, printing nothing.
+  it.each([
+    ["a signal ended", "kill -KILL $$", "SIGKILL"],
+    ["exited with a code", "exit 3", "3"],
+  ])("refuses a git that %s with nothing on its error stream with a sentence that names the signal or the code", async (_, end, named) => {
     const { repo, base } = repository();
-    // The stand-in ends itself as a git that crashed or that a process of the machine ended would, printing nothing.
-    heldGit(base, '[ "$1" = rev-parse ] && kill -KILL $$');
-    await expect(snapshotWorktree(repo, join(base, "snapshots"))).rejects.toThrow(/^git rev-parse ended with SIGKILL$/u);
+    heldGit(base, `[ "$1" = rev-parse ] && ${end}`);
+    await expect(snapshotWorktree(repo, join(base, "snapshots"))).rejects.toThrow(new RegExp(`^git rev-parse ended with ${named}$`, "u"));
+  });
+
+  it("refuses with the system's words where git cannot start, and leaves no file in the index folder", async () => {
+    const { repo, base } = repository();
+    const folder = join(base, "snapshots");
+    const path = process.env.PATH;
+    // A `PATH` of one empty folder names no git.
+    const empty = join(base, "no-git");
+    mkdirSync(empty);
+    process.env.PATH = empty;
+    try {
+      await expect(snapshotWorktree(repo, folder)).rejects.toThrow("spawn git ENOENT");
+    } finally {
+      process.env.PATH = path;
+    }
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   it("refuses a worktree that is gone with a sentence that names it, and leaves no file in the index folder", async () => {
