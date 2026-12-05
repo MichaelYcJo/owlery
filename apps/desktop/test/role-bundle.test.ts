@@ -662,7 +662,7 @@ describe("the role bundle", () => {
       "A test holds the changed behaviour: a case that fails with the change taken out.",
       "The change alters no format another program reads, such as a message between processes, a stored file or a field a check reads, and no other contract the second ground names.",
       "Read what your prompt names: the issue's record, what the branch changed with the count of its build, or that nothing is built yet,",
-      // S10: a change that touches no source and no text an agent or a check reads takes `direct` where the merge is not delegated, and the inspection alone where it is.
+      // S10: a change that touches no source and no text an agent or a check reads takes `direct` where the merge is not delegated; where it is delegated, `direct` stays only where the person's eye decides that the work is done, and the inspection alone takes such a change whose done the eye does not decide.
       "Choose `direct` only where the first two grounds both point to it, or, where the person has not delegated the merge to Owlery, where the change touches no source and no text an agent or a check reads, such as a typo in a document or a comment: no program and no agent reads what it changes, so a round has no fact to check, and the person's look ends it.",
       "So under a delegated merge, choose a route with no inspection only where the person's eye decides that the work is done, which is `direct`.",
       "Where the person's eye does not decide it, a change that touches no source and no text an agent or a check reads, such as a typo, takes the inspection alone there, whatever the third ground's conditions: it is the smallest route that holds the inspection.",
