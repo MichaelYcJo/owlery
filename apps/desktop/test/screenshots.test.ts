@@ -1,8 +1,9 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with sixteen work items, one in each state a work item has, one
-// parked with questions, a finished one whose inspection holds, one whose inspection
+// repository with nineteen work items, one in each state a work item has, one
+// parked with questions, a finished one whose inspection holds, one whose
+// pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
 // decisions, its failed setup and its badge beside its agent's words,
 // one made through the form on "Review only" whose rounds hold, so its line
@@ -173,7 +174,7 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the sixteen
+// daemon resumes waits for the machine. Once the nineteen
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held

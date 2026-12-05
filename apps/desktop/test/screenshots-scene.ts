@@ -47,6 +47,8 @@ export const UPLOADS_SAYS = "A failed upload now retries with a growing wait bet
  * The eleventh is the one whose workflow is the repository's own, of the
  * skeleton `inspection-alone`, and whose chain stopped on its routing
  * (`ALONE`).
+ * The twelfth is the one whose pull request merged before the app started
+ * (`MERGED`), so its view offers "Archive".
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -86,6 +88,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Show the dates in the person's time zone", kind: "shell", events: [], setup: null },
   { title: "Keep the inbox's filter between launches", kind: "shell", events: [], setup: null },
   { title: "Rename the export's columns", kind: "shell", events: [], setup: null },
+  { title: "Show the export's progress", kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -269,8 +272,13 @@ export function aloneWorkflowText(): string {
 }
 /** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
+/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place. */
+export const MERGED = "Show the export's progress";
+export const MERGED_RECORDS = "1795396362-show-the-exports-progress";
+export const MERGED_PULL_REQUEST_NUMBER = 13;
+export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/13";
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
