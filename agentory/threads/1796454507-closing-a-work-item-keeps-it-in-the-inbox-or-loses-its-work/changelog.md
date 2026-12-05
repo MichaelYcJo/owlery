@@ -3,9 +3,10 @@
 Issue #60. Before this change, an archive left a work item's folder on disk, so the folder still took up space. A delete removed the folder with every uncommitted and ignored file in it. A person who wanted to free the disk had no way to do it without losing work.
 
 - **An archive can remove the work item's folder and keep its work.**
-  - "Archive" opens a dialog wherever git lists the work item's folder as a linked worktree. The dialog offers "Remove the folder", chosen when it opens, and "Keep the folder", which changes nothing on disk.
+  - "Archive" opens a dialog wherever git lists the work item's folder as a linked worktree, or a session or the chain of the work item runs. The dialog offers "Remove the folder", chosen when it opens, and "Keep the folder", which changes nothing on disk.
   - Before an archive removes the folder, it keeps the following in the daemon's run folder, under `archives/<work item id>/`:
-    - the changed, deleted, staged, untracked and ignored files, with their bytes, their modes and their links;
+    - the changed, untracked and ignored files, with their bytes, their modes and their links;
+    - the tracked paths the folder no longer held;
     - what the index staged;
     - a git bundle of each commit that no other branch, no remote and no tag holds.
   - Nothing is written into the person's repository, and the branch stays.
@@ -15,7 +16,7 @@ Issue #60. Before this change, an archive left a work item's folder on disk, so 
   - Where the folder cannot be removed, the dialog says why in place of the first choice. The causes are:
     - the folder is the main checkout, or no worktree git lists;
     - the worktree is locked, holds a submodule, holds an unresolved conflict, or has a rebase, merge, cherry-pick, revert or `git am` under way;
-    - the folder is gone;
+    - the folder is gone, or git reads nothing in the repository;
     - the daemon keeps no run folder;
     - a store of no listed work item stands where this work item's store would.
   - The dialog names the work item's running chain among what the archive ends. The daemon refuses an archive whose request does not say the person was told of the chain.
@@ -28,7 +29,7 @@ Issue #60. Before this change, an archive left a work item's folder on disk, so 
   - No creation takes the path of a folder an archive removed.
   - A restore of a work item whose folder stands is one press, as before.
 - **The archived screen marks the line of a work item whose folder was removed** with "Folder removed".
-- **A delete names the archive's folder and what it keeps.** It names the archive's folder in place of the worktree, the kept files by kind and by name, and the commits only the archive holds. It needs "Force delete" where those would be lost.
+- **A delete names the archive's folder and what it keeps.** It names the archive's folder in place of the worktree, the kept files by kind and by name, and the commits only the archive holds. It needs "Force delete" checked where those would be lost.
   - Where git reads nothing in the repository, a delete removes nothing on disk and its dialog says where the kept files stay.
   - A repository's removal without its delete choice leaves the archive's folder on disk and names it.
 - **A daemon that starts reads the archives in its run folder.**
@@ -41,5 +42,5 @@ Issue #60. Before this change, an archive left a work item's folder on disk, so 
   - A daemon's start gives no block to a work item whose folder an archive removed.
 - **A window or a daemon of an earlier build:**
   - A window of an earlier build archives with the folder kept, as before. It is refused where the work item's chain runs.
-  - It restores a removed folder only where the branch stands at the archived commit, and runs no command.
+  - It restores a removed folder only where the branch stands at the archived commit or the work item has no branch, and runs no command.
   - A daemon of an earlier build lists such a work item as archived. After it ran, this build's daemon lists the work item again with its folder removed.
