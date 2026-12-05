@@ -95,6 +95,15 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
     await app.click(LINE);
     await app.until(`document.getElementById("view-title").textContent === "Cleared work" && document.getElementById("pull-request-refused").textContent === ${JSON.stringify(said)}`, "GitHub's refusal under the first work item's button");
     expect(await app.evaluate<[string, boolean]>(`[document.getElementById("pull-request-act").textContent, document.getElementById("pull-request-act").disabled]`)).toEqual(["Merge", false]);
+    // The work item's next press takes its refusal back while it waits for gh.
+    gh.answer("merge", { held: true });
+    const again = merges().length;
+    await app.click("#pull-request-act");
+    await calledToMerge(again);
+    expect(await app.evaluate<[string, string]>(`[document.getElementById("pull-request-act").textContent, document.getElementById("pull-request-refused").textContent]`)).toEqual(["Merging…", ""]);
+    gh.answer("merge", { err: "GraphQL: Pull Request is not mergeable (mergePullRequest)", exit: 1 });
+    gh.release("merge");
+    await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(said)}`, "GitHub's refusal of the second press");
   });
 
   it("shows Merge on a cleared work item whose pull request is open, merges at its press through the person's gh, says Merged on the inbox's line and offers Archive, whose press opens the archive dialog (scenarios 1, 2 and 7)", async () => {
