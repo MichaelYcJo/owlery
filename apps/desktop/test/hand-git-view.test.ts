@@ -183,9 +183,16 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   it("unstages a hunk by pointer and a file by keyboard from the staged changes, an added file back to untracked (scenarios 2 and 3)", async () => {
     await show("staged");
     await app.until(`document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk button[data-index-act="unstage"]').length === 2`, "the staged hunks' controls", 30_000);
+    // The page's socket holds each ask of a file's lines back a second and a half, so the keyboard can move before two.txt's lines are drawn again.
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; window.sendBeforeTheHold = send; WebSocket.prototype.send = function (data) { if (String(data).includes('"type":"readDiffFile"')) setTimeout(() => send.call(this, data), 1500); else send.call(this, data); }; })()`);
     await app.click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button`);
     await gitShows(stagedLines, ["+a fresh file", "-line 2", "+line 2, changed"]);
+    // The pressed control held the keyboard, which waits on its file's own control for the hunk now nearest its place; moved to the field first, it stays there once the lines are drawn.
+    await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control while its lines are read");
+    await app.evaluate(`document.querySelector("#changes .commit-bar textarea").focus()`);
     await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["1,5,1,5"]'`, "the staged changes read again with the first hunk alone", 30_000);
+    expect(await app.evaluate<boolean>(`document.activeElement === document.querySelector("#changes .commit-bar textarea")`)).toBe(true);
+    await app.evaluate(`WebSocket.prototype.send = window.sendBeforeTheHold`);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="fresh.txt"] .file-head button').textContent`)).toBe("Unstage file");
     await tabTo('#changes [data-path="fresh.txt"] .file-head button');
     await press("Enter");

@@ -78,7 +78,7 @@ const letGoAsks = new Set<number>();
 function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
   let focus: NonNullable<typeof asked>["focus"] = null;
   const holding = document.activeElement;
-  const file = keep !== null && holding instanceof HTMLElement && holding.dataset.indexAct !== undefined ? holding.closest<HTMLElement>("#changes .diff-file") : null;
+  const file = holding instanceof HTMLElement && holding.dataset.indexAct !== undefined ? holding.closest<HTMLElement>("#changes .diff-file") : null;
   if (file !== null && holding !== null) {
     const sibling = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
     focus = { path: file.dataset.path ?? "", place: [...file.querySelectorAll("button[data-index-act]")].indexOf(holding), next: sibling(file.nextElementSibling), previous: sibling(file.previousElementSibling) };
