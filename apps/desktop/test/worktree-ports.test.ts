@@ -6,7 +6,7 @@
 // loopback and wildcard addresses of this machine, in this process, and start
 // no process.
 import { readFileSync } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { createServer, type AddressInfo, type Server } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { BLOCK_SIZE, PORT_POOL, PORT_VARIABLES, PROBED_ADDRESSES, chooseBlock, isPorts, listenRefused, noBlockSaid, portRefused, portsEnv, withoutPorts } from "../src/daemon/worktree-ports";
 import { ownFile } from "./own-repository";
@@ -69,9 +69,13 @@ describe("chooseBlock", () => {
 
   for (const host of ["127.0.0.1", "::1", "0.0.0.0", "::"]) {
     it(`skips the block of a port another program listens on at ${host}, and takes the next (S3)`, async () => {
-      await listening(41003, host);
-      expect(await portRefused(41003)).toBe(true);
-      expect(await chooseBlock([])).toEqual({ first: 41010, count: 10 });
+      // A port the system gives this listen, so no server of this machine, a work item's under Owlery among them, and no other run of this file holds it.
+      const port = ((await listening(0, host)).address() as AddressInfo).port;
+      const first = port - (port % BLOCK_SIZE);
+      expect(await portRefused(port)).toBe(true);
+      // The real probe reads the block that holds the port; the next block's ports are the machine's, and no fact of this case.
+      const refused = (probed: number): Promise<boolean> => (probed < first + BLOCK_SIZE ? portRefused(probed) : Promise.resolve(false));
+      expect(await chooseBlock([], { pool: { first, last: first + BLOCK_SIZE }, refused })).toEqual({ first: first + BLOCK_SIZE, count: BLOCK_SIZE });
     });
   }
 });

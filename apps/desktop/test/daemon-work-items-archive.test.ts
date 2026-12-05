@@ -290,6 +290,22 @@ describe("what a person sets on a work item", () => {
     expect(ready.workItems.map((w) => [w.title, w.ports])).toEqual([["Second", SECOND_BLOCK], ["Third", FIRST_BLOCK]]);
   });
 
+  it("keeps the block of an archived work item, which no creation takes, and frees the blocks of a removed repository's work items, the archived among them, for the next creation (Scope item 2)", async () => {
+    const made = repository();
+    const { c, workItem, session } = await withWorkItem(made);
+    expect(workItem.ports).toEqual(FIRST_BLOCK);
+    c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
+    await c.message("done", (m) => m.requestId === 1);
+    c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Second", kind: "shell", cols: 80, rows: 24 });
+    const second = await c.message("workItemCreated", (m) => m.requestId === 2);
+    expect(second.workItem.ports).toEqual(SECOND_BLOCK);
+    // A removal that deletes nothing: the worktrees and their branches stay on disk, and the store holds neither work item after.
+    c.send({ type: "removeRepository", requestId: 3, id: second.workItem.repoId, workItems: [workItem.id, second.workItem.id], running: { panes: [second.session.id], headless: [] } });
+    await c.message("done", (m) => m.requestId === 3);
+    c.send({ type: "createWorkItem", requestId: 4, repo: made.repo, title: "Third", kind: "shell", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated", (m) => m.requestId === 4)).workItem.ports).toEqual(FIRST_BLOCK);
+  });
+
   it("refuses a delete of a work item that holds work without the force and leaves everything as it was, the pane running; and with the force removes the folder and the branch and nothing else: no ref of the remote, no remote's branch or tag of the clone, no other branch, no file of another work item or of the repository's own checkout, no path the loss did not name and no commit the loss did not name", async () => {
     const seed = temporaryRepository("seed");
     cleanups.push(seed.remove);
