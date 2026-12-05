@@ -148,7 +148,21 @@ export interface RoleAdapter {
    * as keeping every conversation it is asked of.
    */
   keepsConversation?(folder: string, conversation: string): boolean;
+  /**
+   * The conversations the config folder `folder` keeps, as the agent keeps
+   * them there: each by its id, with the time its file was last written, and,
+   * where the adapter could read it, the folder and the branch its newest
+   * line naming a folder names, and its title or else its first prompt. It
+   * reads a bounded part of each conversation and never one whole, writes no
+   * file of the folder, leaves out a subagent's conversation, and does not
+   * reject: a folder it cannot read keeps none. An adapter without it lists
+   * nothing.
+   */
+  listConversations?(folder: string): Promise<KeptConversation[]>;
 }
+
+/** A conversation a config folder keeps (`RoleAdapter.listConversations`): its id and the daemon's clock when its file was last written; where the adapter read it, the folder and the branch it last named, null where it named none, and its title or else its first prompt, null where it holds neither; and where it could not, `read` false alone. */
+export type KeptConversation = { conversation: string; lastAt: number } & ({ read: true; folder: string; branch: string | null; title: string | null } | { read: false });
 
 /** A conversation that runs now under a config folder (`RoleAdapter.runningConversations`): its id, and the id of the process that runs it, or null where the agent names none. */
 export interface RunningConversation {

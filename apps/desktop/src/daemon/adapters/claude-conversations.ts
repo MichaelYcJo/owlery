@@ -1,15 +1,18 @@
-// What is Claude Code's alone in the panes the daemon resumes: which
-// conversations run now under a config folder, as the CLI's own live listing
-// `claude agents --json` names them, run only under a folder that holds the
-// CLI's state file, and whether a config folder keeps a conversation, read
-// from whether its transcript stands in the folder's `projects`. The daemon
-// reaches it through `RoleAdapter.runningConversations` and
-// `RoleAdapter.keepsConversation`, which name no vendor (docs/architecture.md,
+// What is Claude Code's alone in the panes the daemon resumes and the
+// conversations it brings in: which conversations run now under a config
+// folder, as the CLI's own live listing `claude agents --json` names them,
+// run only under a folder that holds the CLI's state file; whether a config
+// folder keeps a conversation, read from whether its transcript stands in
+// the folder's `projects`; and the conversations a config folder keeps, each
+// read from a bounded part of its transcript. The daemon reaches them through
+// `RoleAdapter.runningConversations`, `RoleAdapter.keepsConversation` and
+// `RoleAdapter.listConversations`, which name no vendor (docs/architecture.md,
 // "What a session survives"). It opens every file of the CLI for reading
 // alone and writes none.
 import { existsSync, readdirSync } from "node:fs";
+import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { RunningConversation } from "./adapter";
+import type { KeptConversation, RunningConversation } from "./adapter";
 import { failed, run } from "./claude-accounts";
 import { stateFileOf } from "./claude-first-start";
 
@@ -96,4 +99,117 @@ export function keepsIn(folder: string, conversation: string): boolean {
     return false;
   }
   return names.some((name) => existsSync(join(projects, name, `${conversation}.jsonl`)));
+}
+
+/** The bytes read at a transcript's start and at its end, where it holds more than both (`keptIn`). A person's transcripts held 611 MB, the largest 57 MB (2026-12-05), and a line of a request's text that Claude Code 2.1.335 writes held up to 39 KB, so the end's bound holds several of them and a folder line among them. */
+export const HEAD_BYTES = 64 * 1024;
+export const TAIL_BYTES = 256 * 1024;
+
+/** The most characters of a title or a first prompt the list keeps, its white space made one space each. */
+const TITLE_CHARS = 200;
+
+/** The lines a bounded part of a transcript holds whole, each read as JSON where it is an object, in the file's order: the start drops its last line where the part ends inside it, and the end its first. */
+function linesOf(text: string, cutStart: boolean, cutEnd: boolean): Record<string, unknown>[] {
+  const lines = text.split("\n");
+  if (cutStart) lines.shift();
+  if (cutEnd) lines.pop();
+  return lines.flatMap((line) => {
+    try {
+      const read: unknown = JSON.parse(line);
+      return typeof read === "object" && read !== null && !Array.isArray(read) ? [read as Record<string, unknown>] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** A text with its white space made one space each and its ends trimmed, cut to `TITLE_CHARS`, or null where none is left. */
+function titleOf(text: string): string | null {
+  const said = text.replace(/\s+/gu, " ").trim();
+  return said === "" ? null : said.length > TITLE_CHARS ? `${said.slice(0, TITLE_CHARS - 1)}…` : said;
+}
+
+/** What a person typed in a line of type `user`: its text, where it is no note of the CLI's (`isMeta`), no subagent's, no tool's result and no command the CLI records in tags, and null otherwise. */
+function promptOf(line: Record<string, unknown>): string | null {
+  if (line.type !== "user" || line.isMeta === true || line.isSidechain === true) return null;
+  const { content } = (typeof line.message === "object" && line.message !== null ? line.message : {}) as { content?: unknown };
+  const text = typeof content === "string" ? content : Array.isArray(content) ? (content as { type?: unknown; text?: unknown }[]).find((block) => block.type === "text" && typeof block.text === "string")?.text : undefined;
+  if (typeof text !== "string" || text.trimStart().startsWith("<")) return null;
+  return titleOf(text);
+}
+
+/**
+ * One transcript, read from the `head` bytes at its start and the `tail`
+ * bytes at its end, or whole where it holds no more than both: the folder
+ * and the branch of its newest line that names a folder, in the end's part
+ * where one stands whole there and else in the start's, a branch that names
+ * no branch (`HEAD`) read as none; its newest title (`ai-title`), and else
+ * its first prompt in the start's part; and its file's modified time. A
+ * subagent's line (`isSidechain`) names nothing. Where no line names a
+ * folder, or the file cannot be opened, it is listed as not read.
+ */
+async function readTranscript(path: string, conversation: string, bounds: { head: number; tail: number }): Promise<KeptConversation> {
+  let handle;
+  try {
+    handle = await open(path, "r");
+  } catch {
+    return { conversation, lastAt: 0, read: false };
+  }
+  try {
+    const { size, mtimeMs } = await handle.stat();
+    const part = async (from: number, length: number): Promise<string> => {
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, from);
+      return buffer.subarray(0, bytesRead).toString("utf8");
+    };
+    const whole = size <= bounds.head + bounds.tail;
+    const start = linesOf(await part(0, whole ? size : bounds.head), false, !whole);
+    const end = whole ? [] : linesOf(await part(size - bounds.tail, bounds.tail), true, false);
+    const placed = (lines: Record<string, unknown>[]) => lines.findLast((line) => typeof line.cwd === "string" && line.cwd !== "" && line.isSidechain !== true);
+    const place = placed(end) ?? placed(start);
+    if (place === undefined) return { conversation, lastAt: mtimeMs, read: false };
+    const branch = typeof place.gitBranch === "string" && place.gitBranch !== "" && place.gitBranch !== "HEAD" ? place.gitBranch : null;
+    const titled = (lines: Record<string, unknown>[]) => lines.findLast((line) => line.type === "ai-title" && typeof line.aiTitle === "string");
+    const title = titled(end) ?? titled(start);
+    const named = title === undefined ? null : titleOf(title.aiTitle as string);
+    return { conversation, lastAt: mtimeMs, read: true, folder: place.cwd as string, branch, title: named ?? start.map(promptOf).find((prompt) => prompt !== null) ?? null };
+  } catch {
+    return { conversation, lastAt: 0, read: false };
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * The adapter's `listConversations`: the conversations the config folder
+ * `folder` keeps, each a transcript `<id>.jsonl` named for a conversation's
+ * id in a project folder of its `projects`, which a folder Owlery made links
+ * into the person's. A subagent's transcript stands in a folder of its
+ * parent's (`<id>/subagents/`), and a file named for no conversation is no
+ * conversation, so neither is listed. Each is read as `readTranscript`
+ * reads it, from a bounded part at its start and its end, and opened for
+ * reading alone. A folder whose `projects` cannot be read keeps none.
+ */
+export async function keptIn(folder: string, bounds: { head: number; tail: number } = { head: HEAD_BYTES, tail: TAIL_BYTES }): Promise<KeptConversation[]> {
+  const projects = join(folder, "projects");
+  let names: string[];
+  try {
+    names = await readdir(projects);
+  } catch {
+    return [];
+  }
+  const kept: KeptConversation[] = [];
+  for (const name of names) {
+    let files: string[];
+    try {
+      files = await readdir(join(projects, name));
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      const conversation = file.endsWith(".jsonl") ? file.slice(0, -".jsonl".length) : "";
+      if (CONVERSATION_ID.test(conversation)) kept.push(await readTranscript(join(projects, name, file), conversation, bounds));
+    }
+  }
+  return kept;
 }

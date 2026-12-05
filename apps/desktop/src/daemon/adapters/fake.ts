@@ -2,11 +2,11 @@
 // nothing, so the daemon's cases run a role session's whole flow, and the
 // connector's shape is held by two adapters from the start
 // (docs/architecture.md, "Rules that keep it portable", rule 3).
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Usage } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
-import type { AccountLogins, PermissionAction, RoleAdapter, RoleEvent, RoleFeature, RoleStart, RunningConversation } from "./adapter";
+import type { AccountLogins, KeptConversation, PermissionAction, RoleAdapter, RoleEvent, RoleFeature, RoleStart, RunningConversation } from "./adapter";
 
 /** One request a fake session raises. With `withdraw` the session withdraws it, and waits for no answer to it. */
 export interface FakeAsk {
@@ -78,6 +78,8 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
       }
     },
     ...(options.running === null ? {} : { runningConversations: async (folder: string) => [...((await options.running?.(folder)) ?? [])] }),
+    // The conversations are the stand-in transcripts `<id>.jsonl` of the folder's `projects`, each read whole, a stand-in being short: its last line that names a `cwd` gives the folder and the `gitBranch`, and its last line that names a `title` the title. A transcript with no such line is one the fake could not read, and a subagent's, which stands in a folder of its parent's, is none.
+    listConversations: (folder) => Promise.resolve(fakeKept(folder)),
     start(given, listener) {
       starts.push({ ...given });
       const { prompt, cwd, role, accountDir, refresh } = given;
@@ -148,4 +150,38 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
       });
     },
   };
+}
+
+/** The conversations of a config folder's stand-in transcripts, as the fake adapter's `listConversations` gives them. */
+function fakeKept(folder: string): KeptConversation[] {
+  const projects = join(folder, "projects");
+  const names = (path: string): string[] => {
+    try {
+      return readdirSync(path);
+    } catch {
+      return [];
+    }
+  };
+  return names(projects).flatMap((project) =>
+    names(join(projects, project))
+      .filter((file) => /^[0-9a-f-]{36}\.jsonl$/u.test(file))
+      .map((file): KeptConversation => {
+        const path = join(projects, project, file);
+        const conversation = file.slice(0, -".jsonl".length);
+        const lines = readFileSync(path, "utf8")
+          .split("\n")
+          .flatMap((line) => {
+            try {
+              return [JSON.parse(line) as Record<string, unknown>];
+            } catch {
+              return [];
+            }
+          });
+        const place = lines.findLast((line) => typeof line.cwd === "string");
+        const lastAt = statSync(path).mtimeMs;
+        if (place === undefined) return { conversation, lastAt, read: false };
+        const title = lines.findLast((line) => typeof line.title === "string")?.title as string | undefined;
+        return { conversation, lastAt, read: true, folder: place.cwd as string, branch: typeof place.gitBranch === "string" ? place.gitBranch : null, title: title ?? null };
+      }),
+  );
 }

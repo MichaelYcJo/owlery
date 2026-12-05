@@ -4,13 +4,15 @@
 // `claude agents --json` read for the conversations that run under a config
 // folder, run through a stand-in for the CLI that notes each run and the
 // folder `CLAUDE_CONFIG_DIR` named, only under a folder that holds the CLI's
-// state file; and whether a config folder keeps a conversation. No case
-// starts a real `claude`.
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+// state file; whether a config folder keeps a conversation; and the list of
+// the conversations a config folder keeps, read from a bounded part of each
+// transcript, on stand-in transcripts and on transcripts Claude Code 2.1.335
+// wrote (`test/fixtures/claude-transcripts/`). No case starts a real `claude`.
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudeAdapter, claudeEnv } from "../src/daemon/adapters/claude";
-import { AGENTS_ARGS, claudeRunning, keepsIn, runningOf } from "../src/daemon/adapters/claude-conversations";
+import { AGENTS_ARGS, claudeRunning, keepsIn, keptIn, runningOf } from "../src/daemon/adapters/claude-conversations";
 import { STATE_FILE } from "../src/daemon/adapters/claude-first-start";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
 
@@ -21,6 +23,9 @@ afterEach(() => {
 /** A conversation's id, as Claude Code names one. */
 const CONVERSATION = "a99099b6-accd-47d0-853b-547820b31e6d";
 const OTHER = "0f3c2a51-5b7e-4d0e-9c1a-2b8d7e6f5a40";
+/** The conversations of `test/fixtures/claude-transcripts/`: one Claude Code 2.1.335 started in the probe's folder `A` with `claude -p "say hi"`, and one written by hand in `A` that it resumed in the folder `B` with `claude -p --resume <id> "say ok"`, each with no login and its endpoint on a loopback port that refuses, so no request left the machine (2026-12-05). The lines of the types `attachment`, `api-request-shape`, `api-request-blob` and `api-request`, which hold the CLI's own text of its requests, were left out of each file; every other line stands as the CLI wrote it. */
+const STARTED = "31b85a24-c099-4edf-a2a9-e0e66adeee69";
+const RESUMED = "7c1e4a2b-3d5f-4e60-9a8b-1c2d3e4f5a6b";
 
 /**
  * A stand-in for the CLI in a folder of its own: it notes each run as its
@@ -158,5 +163,104 @@ describe("whether a config folder keeps a conversation", () => {
     mkdirSync(bare);
     expect(keepsIn(bare, CONVERSATION)).toBe(false);
     expect(claudeAdapter({}).keepsConversation?.(own, CONVERSATION)).toBe(true);
+  });
+});
+
+/** A transcript's line as Claude Code 2.1.335 writes one of a turn: its type, the conversation's id, and the fields given. */
+function turn(type: string, conversation: string, fields: Record<string, unknown>): string {
+  return JSON.stringify({ parentUuid: null, isSidechain: false, userType: "external", sessionId: conversation, version: "2.1.335", type, ...fields });
+}
+
+/** Writes a stand-in transcript of the conversation into the project folder `project` of the config folder's `projects`, its lines each closed by a new line, last written at `at` where given, and gives its path. */
+function transcript(config: string, project: string, conversation: string, lines: readonly string[], at?: number): string {
+  mkdirSync(join(config, "projects", project), { recursive: true });
+  const path = join(config, "projects", project, `${conversation}.jsonl`);
+  writeFileSync(path, lines.map((line) => `${line}\n`).join(""));
+  if (at !== undefined) utimesSync(path, at / 1000, at / 1000);
+  return path;
+}
+
+describe("the conversations a config folder keeps (H6, the first member; S11, S13)", () => {
+  const THIRD = "5d1e7c3b-9a24-4f60-8b1d-2c3e4f5a6b7c";
+  const AT = Date.UTC(2026, 11, 5, 9, 30);
+
+  it("lists each conversation by its id and its file's time, with the folder and the branch its newest line naming a folder names, and its newest title or else its first prompt that is no command and no note of the CLI's, and leaves out a subagent's transcript and a file named for no conversation", async () => {
+    const config = temporaryFolder();
+    transcript(config, "-w-a", CONVERSATION, [
+      turn("user", CONVERSATION, { cwd: "/w/a", gitBranch: "first", message: { role: "user", content: "Make the build pass" } }),
+      turn("assistant", CONVERSATION, { cwd: "/w/a", gitBranch: "first", message: { role: "assistant", content: [{ type: "text", text: "Done." }] } }),
+      JSON.stringify({ type: "ai-title", sessionId: CONVERSATION, aiTitle: "An older title" }),
+      JSON.stringify({ type: "ai-title", sessionId: CONVERSATION, aiTitle: "Fix the build" }),
+      turn("user", CONVERSATION, { cwd: "/w/b", gitBranch: "second", message: { role: "user", content: "And the tests" } }),
+      JSON.stringify({ type: "last-prompt", sessionId: CONVERSATION, lastPrompt: "And the tests" }),
+    ], AT);
+    transcript(config, "-w-c", OTHER, [
+      turn("user", OTHER, { cwd: "/w/c", gitBranch: "HEAD", isMeta: true, message: { role: "user", content: "Caveat: the messages below were generated by the user while running local commands." } }),
+      turn("user", OTHER, { cwd: "/w/c", gitBranch: "HEAD", message: { role: "user", content: "<command-name>/model</command-name>" } }),
+      turn("user", OTHER, { cwd: "/w/c", gitBranch: "HEAD", message: { role: "user", content: [{ type: "text", text: "  Name the files\nof this folder  " }] } }),
+    ], AT - 60_000);
+    // A subagent's transcript stands in a folder named for its parent, and its lines carry the parent's id.
+    mkdirSync(join(config, "projects", "-w-a", CONVERSATION, "subagents"), { recursive: true });
+    writeFileSync(join(config, "projects", "-w-a", CONVERSATION, "subagents", "agent-a1b2.jsonl"), `${turn("user", CONVERSATION, { cwd: "/w/a", agentId: "a1b2", isSidechain: true, message: { role: "user", content: "Look" } })}\n`);
+    writeFileSync(join(config, "projects", "-w-a", "notes.jsonl"), `${turn("user", THIRD, { cwd: "/w/a", message: { role: "user", content: "x" } })}\n`);
+    const listed = await keptIn(config);
+    expect(listed.toSorted((a, b) => a.conversation.localeCompare(b.conversation))).toEqual([
+      { conversation: OTHER, lastAt: AT - 60_000, read: true, folder: "/w/c", branch: null, title: "Name the files of this folder" },
+      { conversation: CONVERSATION, lastAt: AT, read: true, folder: "/w/b", branch: "second", title: "Fix the build" },
+    ]);
+    expect(await claudeAdapter({}).listConversations?.(config)).toEqual(listed);
+  });
+
+  it("lists a transcript it cannot place as one it could not read, and a config folder with no projects as keeping none", async () => {
+    const config = temporaryFolder();
+    transcript(config, "-w-a", CONVERSATION, ["{not json", JSON.stringify({ type: "last-prompt", sessionId: CONVERSATION, lastPrompt: "x" })], AT);
+    transcript(config, "-w-a", OTHER, [turn("user", OTHER, { cwd: "/w/a", message: { role: "user", content: "Go" } })], AT);
+    expect((await keptIn(config)).toSorted((a, b) => a.conversation.localeCompare(b.conversation))).toEqual([
+      { conversation: OTHER, lastAt: AT, read: true, folder: "/w/a", branch: null, title: "Go" },
+      { conversation: CONVERSATION, lastAt: AT, read: false },
+    ]);
+    expect(await keptIn(temporaryFolder())).toEqual([]);
+  });
+
+  it("reads no transcript whole: it places a conversation by the newest folder line inside the bound at the file's end, and else by the newest inside the bound at its start, never by one between them, and leaves every file as it was, byte for byte and in its time (S13; plan rows 13 and 29)", async () => {
+    const config = temporaryFolder();
+    const bounds = { head: 2048, tail: 2048 };
+    const filler = (conversation: string): string => JSON.stringify({ type: "api-request-blob", sessionId: conversation, message: "x".repeat(3000) });
+    // The newest folder line stands between the two bounds, and the end holds a line longer than its bound: the start's line places it.
+    transcript(config, "-w", CONVERSATION, [
+      turn("user", CONVERSATION, { cwd: "/w/start", gitBranch: "at-start", message: { role: "user", content: "Begin" } }),
+      filler(CONVERSATION),
+      turn("user", CONVERSATION, { cwd: "/w/middle", gitBranch: "in-the-middle", message: { role: "user", content: "Later" } }),
+      filler(CONVERSATION),
+    ], AT);
+    // The end holds a whole folder line inside its bound: it places it.
+    transcript(config, "-w", OTHER, [
+      turn("user", OTHER, { cwd: "/w/start", gitBranch: "at-start", message: { role: "user", content: "Begin" } }),
+      filler(OTHER),
+      turn("user", OTHER, { cwd: "/w/end", gitBranch: "at-end", message: { role: "user", content: "Last" } }),
+    ], AT);
+    const before = held(config);
+    expect((await keptIn(config, bounds)).toSorted((a, b) => a.conversation.localeCompare(b.conversation))).toEqual([
+      { conversation: OTHER, lastAt: AT, read: true, folder: "/w/end", branch: "at-end", title: "Begin" },
+      { conversation: CONVERSATION, lastAt: AT, read: true, folder: "/w/start", branch: "at-start", title: "Begin" },
+    ]);
+    expect(held(config)).toEqual(before);
+  });
+
+  it("reads the transcripts Claude Code 2.1.335 wrote with no login and its endpoint on the loopback, one it started and one it resumed in another folder, and leaves each as it was, byte for byte and in its time (Done when 6 on the real path)", async () => {
+    const config = temporaryFolder();
+    const fixtures = join(__dirname, "fixtures", "claude-transcripts");
+    // The two folders the probe ran Claude Code in, each a repository on a branch of its own, as the transcripts name them.
+    const probe = "/private/tmp/claude-501/s/176091547912/scratchpad/1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot/phase-2/probe";
+    mkdirSync(join(config, "projects", "-probe-A"), { recursive: true });
+    for (const name of readdirSync(fixtures)) copyFileSync(join(fixtures, name), join(config, "projects", "-probe-A", name));
+    const before = held(config);
+    const listed = await keptIn(config);
+    const at = (id: string): number => statSync(join(config, "projects", "-probe-A", `${id}.jsonl`)).mtimeMs;
+    expect(listed.toSorted((a, b) => a.conversation.localeCompare(b.conversation))).toEqual([
+      { conversation: STARTED, lastAt: at(STARTED), read: true, folder: `${probe}/A`, branch: "topic-a", title: "say hi" },
+      { conversation: RESUMED, lastAt: at(RESUMED), read: true, folder: `${probe}/B`, branch: "topic-b", title: "Name the files of this folder" },
+    ]);
+    expect(held(config)).toEqual(before);
   });
 });
