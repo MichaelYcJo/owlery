@@ -240,6 +240,14 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     expect(await app.evaluate(`document.querySelector('#changes .commit-bar button[data-hand-act="push"]').nextElementSibling?.hasAttribute("data-way-back")`)).toBe(true);
   });
 
+  it("keeps what was typed, the keyboard and the caret in the message field while the tab draws its bar again, as after a commit from a shell moves the head", async () => {
+    await typeMessage("Half a message");
+    await app.evaluate(`(() => { document.querySelector("#changes .commit-bar textarea").setSelectionRange(4, 4); document.querySelector("#changes .changes-bar").dataset.drawnBefore = ""; })()`);
+    git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", "from a shell");
+    await app.until(`document.querySelector("#changes .changes-bar") && !document.querySelector("#changes .changes-bar[data-drawn-before]")`, "the tab's bar drawn again after the head moved", 30_000);
+    await app.until(`(() => { const field = document.querySelector("#changes .commit-bar textarea"); return document.activeElement === field && field.value === "Half a message" && field.selectionStart === 4 && field.selectionEnd === 4; })()`, "the field holding the keyboard, what was typed and the caret where it stood");
+  });
+
   it("says the window's sentence in the bar where the daemon does not know the commit, as a daemon of an earlier build answers it, and commits nothing (row 17)", async () => {
     const head = git(item.worktree, "rev-parse", "HEAD").trim();
     writeFileSync(join(item.worktree, "later.txt"), "a later file, staged\n");
