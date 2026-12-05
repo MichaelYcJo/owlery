@@ -340,12 +340,17 @@ export function initAdoptions(): void {
   wordsField.addEventListener("input", () => {
     state = { ...state, words: wordsField.value };
   });
+  wordsField.addEventListener("keydown", (event) => {
+    // Return in the field of words presses "Search GitHub", whatever the state of "List", the form's one submit button; the Return that ends an input method's composition is the input method's.
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    if (state.plan === null) askSearch();
+  });
   byId<HTMLFormElement>("adoptions-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    // The keyboard's Return in the field of words searches GitHub, and in the field of an address lists the source; the plan's button commits.
+    // The keyboard's Return in the field of an address lists the source; the plan's button commits.
     if (state.plan !== null) return;
-    if (document.activeElement === wordsField) askSearch();
-    else askListing();
+    askListing();
   });
   byId("adoptions-search").addEventListener("click", askSearch);
   byId("adoptions-lists").addEventListener("click", (event) => {

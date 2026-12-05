@@ -166,15 +166,20 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     for (const at = Date.now(); gh.held().length === 0; await new Promise((resolve) => setTimeout(resolve, 100))) if (Date.now() - at > 40_000) throw new Error("the first search never reached gh");
     expect(await text("adoptions-search-says")).toBe("Searching GitHub…");
 
-    // The search pressed while the first runs finds the source by the words typed, and replaces the first (row 9).
+    // Return in the field of words searches while the first runs, with "Source address" empty and "List" off, and finds the source by the words typed, and replaces the first (row 9).
     gh.answer("search repos", { out: FOUND });
     await type("review");
-    await app.click("#adoptions-search");
+    await value(`document.getElementById("adoptions-words").focus()`);
+    expect(await value<boolean>(`document.getElementById("adoptions-list").disabled`)).toBe(true);
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await app.until(`document.querySelectorAll("#adoptions-found li").length === 1`, "the result of the search", 40_000);
     expect(await text("adoptions-search-says")).toBe(`GitHub's search finds 1 repository that carries the topic owlery-workflow and matches "review", the last pushed first.`);
     expect(await entries("adoptions-found")).toEqual([{ title: "flows-owner/flows", lines: ["Review workflows for small teams", "4 stars. Last pushed 2026-12-04."], failed: null, offer: "List" }]);
     const searched = (words: string): string => `search repos --topic owlery-workflow --sort updated --order desc --limit 32 --json fullName,description,stargazersCount,pushedAt,isArchived -- ${words}`;
     expect(calls().filter((call) => call.startsWith("search repos"))).toEqual([searched("flows"), searched("review")]);
+    // The Return that ends an input method's composition is the input method's: it searches nothing and is not taken from it.
+    expect(await value<boolean[]>(`(() => { const field = document.getElementById("adoptions-words"); const event = new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }); field.dispatchEvent(event); return [document.getElementById("adoptions-search-says").textContent === "Searching GitHub…", event.defaultPrevented]; })()`)).toEqual([false, false]);
 
     // The first search then ends with no answer: the daemon refuses it, and the dialog lets that refusal go and keeps the later answer. The window's status line says it, as it says every refusal no part of the window takes.
     for (const held of gh.held()) process.kill(held, "SIGTERM");
