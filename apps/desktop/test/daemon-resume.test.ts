@@ -232,6 +232,47 @@ describe("a Claude Code pane after its daemon", () => {
     expect(await answer(c, 4)).toEqual({ type: "error", requestId: 4, message: `Pane ${String(other.id)} runs the conversation already, so it is not resumed in a second.` });
   });
 
+  it("refuses a resume whose account was removed while the live listing ran, and starts the pane under no other account's folder", async () => {
+    const at = place([]);
+    const handed = join(at.made.base, "Handed");
+    // Only the second account's folder keeps the pane's conversation.
+    mkdirSync(join(handed, "projects", "-a-project"), { recursive: true });
+    writeFileSync(join(handed, "projects", "-a-project", `${CONVERSATION}.jsonl`), "");
+    const staying = stayingShell();
+    const gate = { asked: 0, release: () => {} };
+    const { d, c } = await resuming(at, staying.shell, {
+      roleAdapter: fakeAdapter({
+        defaultLoginFolder: at.config,
+        running: () => {
+          gate.asked += 1;
+          return new Promise((resolve) => (gate.release = () => resolve([])));
+        },
+      }),
+    });
+    c.send({ type: "addAccount", requestId: 1, folder: handed });
+    const { accounts } = await c.message("accounts", (m) => m.accounts.length === 2);
+    const other = accounts.find((account) => account.folder === handed)?.id ?? -1;
+    c.send({ type: "createWorkItem", requestId: 2, repo: at.made.repo, title: "Under the second account", kind: "shell", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 2);
+    c.send({ type: "setWorkItem", requestId: 3, id: workItem.id, accountId: other });
+    expect(await answer(c, 3)).toEqual({ type: "done", requestId: 3 });
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 4, workItemId: workItem.id });
+    const { session: pane } = await c.message("started", (m) => m.requestId === 4);
+    expect(pane.accountId).toBe(other);
+    await staying.launches(pane.id, 1);
+    d.agentEvent(pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    d.agentEvent(pane.id, "Stop", { session_id: CONVERSATION });
+    process.kill(staying.pidOf(pane.id), "SIGTERM");
+    await until(c, pane.id, (session) => session.resume?.can === true);
+    c.send({ type: "resume", requestId: 5, id: pane.id });
+    await c.until(() => (gate.asked > 0 ? true : undefined));
+    c.send({ type: "removeAccount", requestId: 6, id: other });
+    expect(await answer(c, 6)).toEqual({ type: "done", requestId: 6 });
+    gate.release();
+    expect(await answer(c, 5)).toEqual({ type: "error", requestId: 5, message: `No account ${String(other)} is kept, so the pane's conversation is not resumed.` });
+    expect(await staying.launches(pane.id, 2)).toEqual([expect.stringMatching(/claude --settings /u), "end"]);
+  });
+
   it("starts one process on a conversation: it refuses a resume of one a live pane of the daemon runs, or that the live listing names under a folder that keeps the same conversations, naming the pane or the process, and of two resumes of one pane sent at once starts one (S7)", async () => {
     const at = place();
     const staying = stayingShell();

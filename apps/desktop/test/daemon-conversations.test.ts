@@ -210,6 +210,32 @@ describe("bringing a conversation into a work item", () => {
     expect((await staying.launches(id, 3))[2]).toContain(`--resume '${MAIN}'`);
   });
 
+  it("refuses a bring-in whose account was removed while the live listing ran, and starts nothing under another account's folder", async () => {
+    const at = place([]);
+    const handed = join(at.made.base, "Handed");
+    const staying = stayingShell();
+    const gate = { asked: 0, release: () => {} };
+    const { c } = await resuming(at, staying.shell, {
+      roleAdapter: fakeAdapter({
+        defaultLoginFolder: at.config,
+        running: () => {
+          gate.asked += 1;
+          return new Promise((resolve) => (gate.release = () => resolve([])));
+        },
+      }),
+    });
+    const other = await secondAccount(c, handed, 1);
+    const { workItemId } = await claudePane(c, at.made, 2);
+    // Only the second account's folder keeps the conversation, so the bring-in takes that account.
+    kept(handed, INTO, [{ cwd: at.made.repo }], minutesAgo(1));
+    c.send({ type: "bringIn", requestId: 4, workItemId, conversation: INTO, cols: 80, rows: 24 });
+    await c.until(() => (gate.asked > 0 ? true : undefined));
+    c.send({ type: "removeAccount", requestId: 5, id: other });
+    expect(await answer(c, 5)).toEqual({ type: "done", requestId: 5 });
+    gate.release();
+    expect(await brought(c, 4)).toEqual({ type: "error", requestId: 4, message: `No account ${String(other)} is kept, so the conversation is not brought in.` });
+  });
+
   it("refuses, with a sentence and nothing started, a text that is no conversation's id, a conversation no kept account's folder keeps, one a live pane runs, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
     const at = place([]);
     const staying = stayingShell();

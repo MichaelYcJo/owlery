@@ -209,6 +209,8 @@ export class ConversationsSubject {
       if (late !== null) throw new Error(late);
       const started = this.runningPane(conversation);
       if (started !== undefined) throw new Error(`Pane ${String(started.info.id)} runs the conversation already, so it is not brought in a second.`);
+      // An account removed while the listing ran names no folder, and the pane would start under the default login's.
+      if (!this.uses.accounts.holds(account)) throw new Error(`No account ${String(account)} is kept, so the conversation is not brought in.`);
       const info = this.uses.panes.startSession(socket, { kind: kind.kind, cols, rows }, work.item.worktree, workItemId, false, account, undefined, null, conversation);
       // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
       this.uses.send(socket, { type: "started", requestId: message.requestId, session: info });

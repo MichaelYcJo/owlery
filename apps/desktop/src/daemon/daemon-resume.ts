@@ -250,6 +250,8 @@ export class ResumeSubject {
       if (late !== null) throw new Error(late);
       const started = [...this.uses.sessions.values()].find((other) => other !== session && other.info.alive && other.conversation === conversation);
       if (started !== undefined) throw new Error(`Pane ${String(started.info.id)} runs the conversation already, so it is not resumed in a second.`);
+      // An account removed while the listing ran names no folder, and the pane would start under the default login's, as a change of account refuses after its wait.
+      if (account !== null && !this.uses.accounts.holds(account)) throw new Error(`No account ${String(account)} is kept, so the pane's conversation is not resumed.`);
       const record = session.record === undefined ? undefined : this.uses.records.record(session.record);
       const from: ResumedFrom = session.restored ? "resumed from its pane record" : "resumed from its ended pane";
       session.cwd = work.item.worktree;
