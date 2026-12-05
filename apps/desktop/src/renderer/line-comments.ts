@@ -50,8 +50,10 @@ interface Editing {
  * What the tab holds of one work item's comments: the work item, its pending
  * comments as the daemon last answered them, the read that waits and its
  * refusal, whether the list is open, the send that waits, what the bar says
- * of the last send or removal, the removals that wait, each request's id
- * with its comment's, the composer and the edit.
+ * of the last send or removal, the removals asked, each request's id with
+ * its comment's, the composer and the edit. A removal the daemon took leaves
+ * its comment out of every list after, and the store gives no id twice, so
+ * only a refusal lets an entry go.
  */
 let shown:
   | {
@@ -388,7 +390,6 @@ export function takeLineComments(message: Extract<ServerMessage, { type: "lineCo
   if (kind === "read") shown.readRefusal = null;
   if (kind === "add" && shown.composing?.asked === message.requestId) shown.composing = null;
   if (kind === "edit" && shown.editing?.asked === message.requestId) shown.editing = null;
-  shown.removing.delete(message.requestId);
   if (kind === "remove" || kind === "add") shown.said = null;
   redraw();
   return true;
