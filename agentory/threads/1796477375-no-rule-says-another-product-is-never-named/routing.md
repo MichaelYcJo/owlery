@@ -21,7 +21,7 @@ The owner's words that delegate the work, each given in this session on 2026-12-
 
 - **The issue:** #888, in the milestone `release: 0.5.0` (number 25) as its fourth track.
 - **Planning: the session**, which writes `frame/plan.md` alone: the issue states the rule word for word and names each file; what is left is wording each name out by the job a person does there, which the crafter does and the review chain reads.
-- **Implementation: a crafter**: the rewording spans both editions of three policy documents, the role bundle's texts and a fixture.
+- **Implementation: a crafter**: the rewording spans both editions of three policy documents and a fixture, and a read of the role bundle's texts, which name no product (phase 1).
 - **Review: the review chain**: it changes `CLAUDE.md` and policy documents every party reads, so it is not small by *A small change*.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answer above.
 - **Branch:** cut from `origin/release/v0.5.0` at `0f038009` on 2026-12-05.
