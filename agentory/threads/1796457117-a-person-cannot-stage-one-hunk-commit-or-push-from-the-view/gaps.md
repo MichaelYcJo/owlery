@@ -10,5 +10,4 @@
 
 ## Not done
 
-- Acceptance row 6's last sentence, "Given `.env` edited on a cleared work item, its `inspection` reads `cleared` at the same commit after the daemon reads the work item again", has no phase. Phase 1's cell gives row 6 for staging, and phase 2's gives it for the commit and the push. That sentence is neither, and phase 1 adds nothing that reads the inspection. The orchestrator gives it a phase, phase 2's cell most likely, since its case belongs in `apps/desktop/test/daemon-hand-git.test.ts`, which phase 2 extends.
 - The screenshot run. Phase 1 changes paths the `screenshots` entry of `Check inputs` in `agentory/config.json` selects, but the work item commits no shot yet, and `frame/plan.md` gives the scene and the run to phase 2 (acceptance row 18).
