@@ -147,6 +147,26 @@ export async function closeFromElsewhere(...asked: number[]): Promise<number[]> 
   return held;
 }
 
+/** Sends the daemon a request as a client other than the window, as a second window of the app would, and answers with the first message of the type `answer` that follows it. */
+export async function asSecondClient(message: Record<string, unknown>, answer: string): Promise<Record<string, unknown>> {
+  const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+  try {
+    return await new Promise<Record<string, unknown>>((resolve, reject) => {
+      socket.addEventListener("error", () => reject(new Error("the daemon refused a second client")), { once: true });
+      socket.addEventListener("message", (event) => {
+        const got = JSON.parse(String(event.data)) as Record<string, unknown>;
+        // The daemon answers a hello it takes with `ready`, and the request is sent after it.
+        if (got.type === "ready") socket.send(JSON.stringify(message));
+        else if (got.type === answer || got.type === "error") resolve(got);
+      });
+      socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "hello", token })), { once: true });
+    });
+  } finally {
+    socket.close();
+  }
+}
+
 /** The middle of a cell of the screen of a tile, the first tile not hidden where none is named, by its column and its row, each from 0. The strip says how many of each the screen of the pane in front holds, and two tiles side by side are of one size. */
 export function cell(column: number, row: number, tile = FIRST_TILE): Promise<{ x: number; y: number }> {
   return app.evaluate(`(() => {

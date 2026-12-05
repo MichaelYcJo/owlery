@@ -208,6 +208,10 @@ describe("accounts in the window", () => {
     expect(paneAccountChange(running, "Claude Code", KINDS, shared)).toBeNull();
     expect(paneAccountChange(session(5), "Claude Code", kinds, shared)).toBeNull();
     expect(paneAccountChange(running, "Claude Code", kinds, { accounts: [SYSTEM], defaultId: 0 })).toBeNull();
+    // A daemon that sends `resumes` is read by it alone, and one of an earlier build that sends none by `continues` (#61, Scope item 8).
+    const claudeKind = kinds[1] as PaneKindInfo;
+    expect(paneAccountChange(running, "Claude Code", [kinds[0] as PaneKindInfo, { ...claudeKind, resumes: false }], shared)).toBeNull();
+    expect(paneAccountChange(running, "Claude Code", [kinds[0] as PaneKindInfo, { ...claudeKind, continues: false, resumes: true }], shared)?.choices).toEqual([{ value: "2", label: "B" }]);
     expect(paneAccountChange(running, "Claude Code", kinds, null)).toBeNull();
     // The pane's menu offers it before "Close Pane", only for such a pane.
     expect(paneMenu(true, false, true).flatMap((item) => (item === null ? ["-"] : [`${item.text}${item.keys === "" ? "" : ` ${item.keys}`}`])).slice(-3)).toEqual(["-", "Change Account\u2026", "Close Pane \u2318W"]);

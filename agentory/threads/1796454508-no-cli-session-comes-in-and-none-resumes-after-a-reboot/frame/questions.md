@@ -1,0 +1,17 @@
+# Questions for the planner: 1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot
+
+The judgments the issue left open that the tree and the probes answered, each with where its grounds stand.
+
+- How the daemon keeps a pane's id past its own end: `frame/plan.md` *Alternatives considered*, rows 1 to 3, and `frame/design.md` H1.
+- What the work item's view offers after a reboot, and on whose word it resumes: `frame/plan.md` *Alternatives considered*, rows 4, 5, 25 and 26.
+- How the daemon tells that no other process runs a conversation: `frame/plan.md` *Alternatives considered*, rows 6 to 8, and the live listing's fact in `frame/design.md` *Grounding*.
+- How the CLI's conversations are listed for a repository's folders, and which are left out: `frame/plan.md` *Alternatives considered*, rows 13 to 17.
+- Whether a conversation of another folder can be brought into a work item's worktree: `frame/plan.md` *Alternatives considered*, rows 18 to 20, and the resume probe in `frame/design.md` *Grounding*.
+- What "a branch or folder no longer exists" is read against: `frame/plan.md` *Alternatives considered*, rows 9 and 10.
+- Whether the protocol carries a conversation's id, which the issue asks and `docs/architecture.md` *What a session survives* kept in the daemon: `frame/plan.md` *Alternatives considered*, rows 11 and 12.
+- Whether a Claude Code pane's process ends when its daemon stops, a row the settle of release 0.0.2 carried here: the hangup probe in `frame/design.md` *Grounding*, and `frame/design.md` *Scope*, the out item on the three carried rows.
+
+| # | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|
+| Q1 | Do the issue's *Done when* 2 and 3 hold on a real Claude Code login: after "Restart Daemon…" and after a restart of the Mac, does the work item's view offer the Claude Code pane from before, and does resuming it open the pane with the conversation back; and does a conversation chosen from the list of the repository's conversations open in the work item's pane with its turns? The run starts a real `claude` login session, which no agent of this release runs, so neither the tree nor a probe of the run can answer it. | a person | Yes: the cases on stand-ins and the probes of `frame/design.md` *Grounding* stood for the real path. No: the owner's run names the step that failed, and a fix follows in a work item of its own. | The cases of `test/daemon-resume.test.ts` and `test/daemon-conversations.test.ts` on stand-in shells, and the probe that Claude Code 2.1.335 resumes a conversation of another folder in a terminal with no login, stand for the real path; the pull request quotes this row for the owner. | open |
+| Q2 | What are the time to take input and the tokens of a resume, for a conversation stopped within 5 minutes and for an older one, to be written into `docs/architecture.md` *Measure before building*? It needs a real `claude` login session and a model's bill or usage, which no agent of this release runs or reads. | a person | Measured: the numbers replace the row of *Measure before building* and weigh the row "Holding the terminals apart from the daemon" of *Open decisions*. Not measured: both rows stay open. | The row of *Measure before building* stays unmeasured, and the daemon's log line at each resume's first event (`frame/design.md` H7) gives the time half on every real resume the owner makes. | open |

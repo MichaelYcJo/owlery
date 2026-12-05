@@ -21,6 +21,9 @@ import { type Handlers, handlerTable } from "./daemon-handlers";
 import { AccountStore } from "./accounts";
 import { AccountsSubject } from "./daemon-accounts";
 import { type PaneCommand, type PaneStart, PanesSubject, type Session } from "./daemon-panes";
+import { ResumeSubject } from "./daemon-resume";
+import { ConversationsSubject } from "./daemon-conversations";
+import { PaneRecords } from "./pane-records";
 import { type HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import { type RecordRead, RecordSubject } from "./daemon-record";
 import { COMMIT_CLOSE_WAIT_MS, WordSubject } from "./daemon-word";
@@ -60,7 +63,7 @@ export interface DaemonOptions {
   ports?: PortsOptions;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first ten are in memory alone, no heavy command's run is kept, each scratch folder is made under the system's temporary folder, and no archive removes a folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, and the store of each work item whose folder an archive removed, in `archives/`; without it the first eleven are in memory alone, no heavy command's run is kept, each scratch folder is made under the system's temporary folder, and no archive removes a folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -168,6 +171,10 @@ export class Daemon {
   private readonly machine: MachineSubject;
   // The panes: a pane's start and its process, the change of a running pane's account, the setup of a new worktree in a pane, the session log of a pane's agent, and the events and the state of that agent.
   private readonly panes: PanesSubject;
+  // The resume: the pane records that outlive the daemon, the ended panes listed again from them, and the start of an ended pane's agent again on its conversation.
+  private readonly resume: ResumeSubject;
+  // The conversations of a repository: the list of the conversations the agent's CLI keeps for its folders, and the bring-in of one into a work item.
+  private readonly conversations: ConversationsSubject;
   // The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue for a place under the cap on agents, and its entry of the ledger.
   private readonly roleSessions: RoleSessionsSubject;
   // The record: the decisions, the questions and the steps of a work item's record, its read for the lists, and the times of its blocks.
@@ -341,6 +348,32 @@ export class Daemon {
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       queueChange: (step) => this.queueChange(step),
       dropStageOf: (paneId) => this.workItems.dropStageOf(paneId),
+      resume: { note: (session, endedAt) => this.resume.note(session, endedAt), forget: (session) => this.resume.forget(session), firstEvent: (session) => this.resume.firstEvent(session) },
+    });
+    this.resume = new ResumeSubject(options, {
+      records: new PaneRecords(options.runDir, options.now),
+      store: this.store,
+      accounts: this.accounts,
+      sessions: this.sessions,
+      accountsSubject: this.accountsSubject,
+      panes: this.panes,
+      isClosed: () => this.closed,
+      whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+    });
+    this.conversations = new ConversationsSubject(options, {
+      store: this.store,
+      accounts: this.accounts,
+      ledger: this.ledger,
+      sessions: this.sessions,
+      accountsSubject: this.accountsSubject,
+      panes: this.panes,
+      resume: this.resume,
+      isClosed: () => this.closed,
+      whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
     });
     this.roleSessions = new RoleSessionsSubject(options, {
       store: this.store,
@@ -454,6 +487,7 @@ export class Daemon {
       dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
       stopGate: (workItemId, by, why) => this.gate.stopGate(workItemId, by, why),
       commitBounds: () => this.commitBounds(),
+      dropPaneRecords: (ids) => this.resume.dropWorkItems(ids),
       folderRemovedOf: (workItemId) => this.archive.folderRemovedOf(workItemId),
       storedWorkOf: (workItemId) => this.archive.storedWorkOf(workItemId),
       removeStoreOf: (workItemId) => this.archive.removeStoreOf(workItemId),
@@ -506,6 +540,7 @@ export class Daemon {
       queueChange: (step) => this.queueChange(step),
       readBranch: (held) => this.reads.readBranch(held),
       dropGateOutput: (workItemId) => this.gate.dropGateOutput(workItemId),
+      dropPaneRecords: (ids) => this.resume.dropWorkItems(ids),
       commandEnvironment: () => this.pullRequest.commandEnvironment(),
       githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does),
       commitBounds: () => this.commitBounds(),
@@ -614,7 +649,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -635,8 +670,10 @@ export class Daemon {
       workItems: this.workItems,
       reads: this.reads,
       pullRequest: this.pullRequest,
+      resume: this.resume,
     });
     this.chainStart.resumeCuts();
+    this.resume.restore();
   }
 
   async listen(port: number): Promise<number> {
@@ -655,7 +692,7 @@ export class Daemon {
         this.clientsSubject.checkIdle();
         // Read in the background: the adapter may take seconds to find its agent, and no client waits for it.
         void this.clientsSubject.readAgentNotice();
-        // No pane outlives a daemon, so a folder whose first sign-in had not ended when the last one stopped is decided now.
+        // A sign-in pane keeps no record, so no later daemon lists it again, and a folder whose first sign-in had not ended when the last one stopped is decided now.
         for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
         // A merge the person delegated is read whether or not a client ever connects.
         this.pullRequest.scheduleWatch();
@@ -739,7 +776,7 @@ export class Daemon {
     for (const session of this.sessions.values()) {
       clearTimeout(session.silentStart);
       this.panes.endLog(session);
-      if (session.info.alive) session.terminal.kill();
+      if (session.info.alive) session.terminal?.kill();
     }
     // A run whose adapter is still starting is stopped once it has started, and the close does not wait for it.
     const stops: Promise<void>[] = [];

@@ -135,6 +135,8 @@ export interface CreationUses {
   readBranch: (held: Held) => Promise<boolean>;
   /** Removes what is kept of a work item's broad gate. */
   dropGateOutput: (workItemId: number) => void;
+  /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
+  dropPaneRecords: (ids: ReadonlySet<number>) => void;
   /** The environment the person's `gh` runs with. */
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, run with the environment given. */
@@ -174,6 +176,7 @@ export class CreationSubject {
   private readonly queueChange: CreationUses["queueChange"];
   private readonly readBranch: CreationUses["readBranch"];
   private readonly dropGateOutput: CreationUses["dropGateOutput"];
+  private readonly dropPaneRecords: CreationUses["dropPaneRecords"];
   private readonly commandEnvironment: CreationUses["commandEnvironment"];
   private readonly githubCli: CreationUses["githubCli"];
   private readonly commitBounds: CreationUses["commitBounds"];
@@ -203,6 +206,7 @@ export class CreationSubject {
     this.queueChange = uses.queueChange;
     this.readBranch = uses.readBranch;
     this.dropGateOutput = uses.dropGateOutput;
+    this.dropPaneRecords = uses.dropPaneRecords;
     this.commandEnvironment = uses.commandEnvironment;
     this.githubCli = uses.githubCli;
     this.commitBounds = uses.commitBounds;
@@ -257,8 +261,9 @@ export class CreationSubject {
         // The times of the records are keyed by a work item's id, which `repositories.json` gives. Where that file was lost, or was refused and stated no counts, its ids begin again, so what the store holds under the id given now was an earlier work item's. It is dropped here, as the id is given, and not at the daemon's start. A refused file that states its counts keeps them (`repositories.ts#RepositoryStore`), so no id given after it is one of that file's.
         this.times.drop([stored.item.id]);
         this.record.flushTimes();
-        // What an earlier work item's broad gate printed is kept under its id too, and is none of this one's.
+        // What an earlier work item's broad gate printed, and the records of its panes, are kept under its id too, and are none of this one's: a record left would list another work item's pane in this one at the daemon's next start.
         this.dropGateOutput(stored.item.id);
+        this.dropPaneRecords(new Set([stored.item.id]));
         // A creation is also how a repository is added, so the inbox below says what it holds of the records place.
         this.readRecords(stored.repository);
         // The issue's record was committed a moment ago, so the answer carries the issue.
@@ -515,6 +520,7 @@ export class CreationSubject {
       if (ports === null) console.error(noBlockSaid(held.item.id, this.options.ports?.pool));
       this.times.drop([held.item.id]);
       this.dropGateOutput(held.item.id);
+      this.dropPaneRecords(new Set([held.item.id]));
       stored.push(held);
       this.readRecords(held.repository);
       this.record.readRecord(held);

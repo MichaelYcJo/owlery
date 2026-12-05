@@ -220,14 +220,18 @@ export function paneButtonTitle(hint: string | null, offersMenu: boolean): strin
  * change does, a turn under way cut among it, and each account the pane can
  * change to, in the daemon's order: each but its own whose conversations
  * (`Account.conversations`) are the pane's account's and not null. Nothing
- * for a pane whose kind resumes no conversation, as a shell's, or is launched
+ * for a pane whose kind resumes no conversation, as a shell's, read from the
+ * kind's `resumes`, or from its `continues` where the daemon sends no
+ * `resumes`, as one of an earlier build sends none, or is launched
  * under no account, for a sign-in pane, a pane whose process ended, a pane of
  * a daemon of an earlier build, which names no account, and where no account
  * keeps the pane's conversations, System default alone among them.
  */
 export function paneAccountChange(session: SessionInfo, label: string, paneKinds: readonly PaneKindInfo[], held: HeldAccounts | null): { heading: string; says: string; choices: { value: string; label: string }[] } | null {
   const kind = paneKinds.find((offered) => offered.kind === session.kind);
-  if (held === null || !offersAccounts(held) || kind?.continues !== true || kind.accounts !== true) return null;
+  // A kind resumes where the daemon says so, and a daemon of an earlier build, which sends no `resumes`, is read by `continues`.
+  const resumes = kind?.resumes ?? kind?.continues;
+  if (held === null || !offersAccounts(held) || resumes !== true || kind?.accounts !== true) return null;
   // A sign-in pane is a shell, so its kind offers it nothing.
   if (!session.alive || session.accountId === null || session.accountId === undefined) return null;
   // Only an account that keeps the pane's conversations can resume it, and the daemon refuses every other.

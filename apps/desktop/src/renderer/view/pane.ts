@@ -1,8 +1,9 @@
 // A pane of a work item's view, apart from the page that draws it: the find
 // bar, the close that asks first, what a drop or a paste hands the pane's
 // program, the keys the window reads, the pane's menu, and the links of its
-// lines with their card. Like every module of this folder, it draws nothing.
-import type { SessionInfo } from "../../shared/protocol-sessions";
+// lines with their card, and what a pane whose process ended offers. Like
+// every module of this folder, it draws nothing.
+import type { PaneKindInfo, ResumeRefusal, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 
 /** The most matches the find bar counts. The search add-on is let count one more, so the bar tells 1,000 matches from more (../find-bar, `searchOf`). */
@@ -52,6 +53,30 @@ export function findCount(results: { resultIndex: number; resultCount: number })
   if (results.resultCount === 0) return "No match";
   if (results.resultCount > FIND_LIMIT || results.resultIndex < 0) return `More than ${FIND_LIMIT.toLocaleString("en-US")} matches`;
   return `${(results.resultCount - results.resultIndex).toLocaleString("en-US")} of ${results.resultCount.toLocaleString("en-US")}`;
+}
+
+/** What a pane says in place of its resume where the daemon offers none, by why. */
+const REFUSED: Record<ResumeRefusal, string> = {
+  "folder-gone": "The work item's folder is gone, so the conversation is not resumed here.",
+  "branch-gone": "The work item's branch is gone, so the conversation is not resumed here.",
+  "conversation-gone": "The agent no longer keeps this conversation, so it cannot be resumed.",
+  archived: "The work item is archived. Restore it to resume the conversation.",
+};
+
+/**
+ * What the screen of a pane whose process ended shows over it (#61): the
+ * sentence it says and whether it holds the control that resumes the pane,
+ * from what the daemon offers (`SessionInfo.resume`). A turn that was under
+ * way at the pane's end is said to be cut, and a gone place is named in the
+ * control's stead. Null, and nothing shown, for a pane whose process runs,
+ * one the daemon offers nothing on, and one whose kind declares no
+ * `resumes`, as every kind of a daemon of an earlier build.
+ */
+export function paneOffer(session: SessionInfo, paneKinds: readonly PaneKindInfo[]): { says: string; resumes: boolean } | null {
+  const offer = session.resume ?? null;
+  if (session.alive || offer === null || paneKinds.find((kind) => kind.kind === session.kind)?.resumes !== true) return null;
+  if (!offer.can) return { says: REFUSED[offer.why], resumes: false };
+  return { says: offer.cut ? "The pane's process ended in the middle of a turn. Its conversation can go on in this pane; the cut turn does not start again by itself." : "The pane's process ended. Its conversation can go on in this pane.", resumes: true };
 }
 
 /**

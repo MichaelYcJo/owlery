@@ -64,6 +64,7 @@ import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
+import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
@@ -345,6 +346,7 @@ function drawLists(): void {
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
   if (recordsPlaceDialog.open) showRecords();
+  if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
@@ -508,6 +510,8 @@ const HANDLERS: Handlers = {
     }
     takeStarted(message.session);
     detachUnshown(message.session.id);
+    // A bring-in's answer closes the dialog of the conversations, and the new pane stands in front.
+    answered(message.requestId, null);
   },
   workItemCreated(message) {
     // The view is drawn from the list, and the `inbox` that carries the new work item comes after this answer.
@@ -579,6 +583,9 @@ const HANDLERS: Handlers = {
     // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
     takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
   },
+  conversations(message) {
+    takeConversations(message.requestId, message.conversations, message.unread);
+  },
   ledger(message) {
     // So is the ledger's part of that work item.
     takeLedger(message.requestId, { entries: message.entries, unread: message.unread });
@@ -617,6 +624,7 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // A refused plan of the records place is its dialog's to show, and so is a refused read of the dialog of the shared workflows, where its answer would stand.
     if (takeRecordsPlan(message.requestId, { error: said })) return;
+    if (takeConversationsRefusal(message.requestId, said)) return;
     if (takeAdoptionsRefusal(message.requestId, said)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
@@ -774,6 +782,7 @@ initMachine((caps) => ask(MACHINE, (requestId) => ({ type: "setCaps", requestId,
 initRemoval();
 initRestore();
 initRecords();
+initConversations();
 initAdoptions();
 
 void connect();

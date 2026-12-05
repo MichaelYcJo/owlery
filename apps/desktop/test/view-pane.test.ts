@@ -1,7 +1,28 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { cardStaysAt, closeAsks, closeSays, droppedText, fileOpener, type FileOpener, FIND_LIMIT, findCount, findQuery, linkCard, linkClick, type LinkTarget, paneKey, paneMenu, pasteAct, pathCandidates, pathTarget, webTarget } from "../src/renderer/view/pane";
-import { LOGIN, SEARCH, session } from "./view-fixtures";
+import { cardStaysAt, closeAsks, paneOffer, closeSays, droppedText, fileOpener, type FileOpener, FIND_LIMIT, findCount, findQuery, linkCard, linkClick, type LinkTarget, paneKey, paneMenu, pasteAct, pathCandidates, pathTarget, webTarget } from "../src/renderer/view/pane";
+import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
+
+describe("paneOffer (#61, S14)", () => {
+  const kinds = KINDS.map((kind) => (kind.kind === "claude" ? { ...kind, resumes: true } : kind));
+
+  it("offers the resume of an ended pane the daemon offers it on, saying where a turn was cut, and names a gone place in the control's stead", () => {
+    expect(paneOffer(session(3, { alive: false, resume: { can: true, cut: false } }), kinds)).toEqual({ says: "The pane's process ended. Its conversation can go on in this pane.", resumes: true });
+    expect(paneOffer(session(3, { alive: false, resume: { can: true, cut: true } }), kinds)).toEqual({ says: "The pane's process ended in the middle of a turn. Its conversation can go on in this pane; the cut turn does not start again by itself.", resumes: true });
+    expect(paneOffer(session(3, { alive: false, resume: { can: false, why: "folder-gone" } }), kinds)).toEqual({ says: "The work item's folder is gone, so the conversation is not resumed here.", resumes: false });
+    expect(paneOffer(session(3, { alive: false, resume: { can: false, why: "branch-gone" } }), kinds)).toEqual({ says: "The work item's branch is gone, so the conversation is not resumed here.", resumes: false });
+    expect(paneOffer(session(3, { alive: false, resume: { can: false, why: "conversation-gone" } }), kinds)).toEqual({ says: "The agent no longer keeps this conversation, so it cannot be resumed.", resumes: false });
+    expect(paneOffer(session(3, { alive: false, resume: { can: false, why: "archived" } }), kinds)).toEqual({ says: "The work item is archived. Restore it to resume the conversation.", resumes: false });
+  });
+
+  it("offers nothing on a pane whose process runs, one the daemon offers nothing on, and against a daemon of an earlier build whose kinds declare no resume", () => {
+    expect(paneOffer(session(3, { alive: true, resume: { can: true, cut: false } }), kinds)).toBeNull();
+    expect(paneOffer(session(3, { alive: false }), kinds)).toBeNull();
+    expect(paneOffer(session(3, { alive: false, resume: null }), kinds)).toBeNull();
+    expect(paneOffer(session(3, { alive: false, resume: { can: true, cut: false } }), KINDS)).toBeNull();
+    expect(paneOffer(session(3, { kind: "shell", alive: false, resume: { can: true, cut: false } }), kinds)).toBeNull();
+  });
+});
 
 describe("closeAsks", () => {
   it("asks before a pane whose session runs and is working closes", () => {

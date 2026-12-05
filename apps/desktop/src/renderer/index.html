@@ -428,6 +428,8 @@
       #pane-buttons { flex: none; display: flex; align-items: center; gap: var(--space-2); }
       #pane-bar button { color: var(--ink-muted); font-size: var(--size-second); }
       #pane-buttons button, #side-by-side { height: var(--icon-button); padding: 0 var(--space-4); border-radius: var(--radius-control); }
+      /* The icon's button that opens the list of the repository's conversations stands last, at an icon's width, so the tabs keep their room beside the buttons with words. */
+      #pane-buttons .icon-button { padding: 0 var(--space-2); }
       /* "Side by side" stands at the right, before the buttons that open a pane, and stays pressed while the stage shows tiles. */
       #side-by-side { flex: none; align-self: center; margin-left: auto; }
       #pane-bar button:hover { color: var(--ink); transition: color var(--motion); }
@@ -461,6 +463,9 @@
       /* A tab with a colour carries a bar of it 2px high along its bottom edge, across its width, the same shape for every colour, and its tooltip and its name to a screen reader say the colour's word. */
       #tabs .tab[data-colour]::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--colour); pointer-events: none; }
       #no-panes { padding: var(--space-7) 18px; color: var(--ink-muted); }
+      /* What a pane whose process ended offers, over the foot of its screen on the terminal's ground: its sentence in the terminal's ink, and "Resume" where the pane can go on, or the sentence alone where its place is gone. It stands above the terminal's layers. */
+      .pane .pane-offer { position: absolute; right: 0; bottom: 0; left: 0; z-index: 10; display: flex; align-items: center; gap: var(--space-5); padding: var(--space-4) 0; border-top: 1px solid var(--rule); background: var(--terminal-ground); color: var(--terminal-ink); font-size: var(--size-text); }
+      .pane .pane-offer p { flex: 1; min-width: 0; margin: 0; }
       /* The stage keeps its terminals' own levels to itself: a terminal stacks some of its layers above its text, and without this they stand over a menu that opens across the stage and take the press meant for its item. */
       #stage { position: relative; isolation: isolate; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--terminal-ground); }
       .pane { position: absolute; inset: var(--space-5) 18px 10px; }
@@ -671,6 +676,19 @@
       dialog h3.work-item { margin-bottom: var(--space-3); }
       /* The dialog of the records place: a file the setup would write is read whole, in the letters a file is read in, and a long one scrolls inside its own box. */
       #records-dialog { width: min(720px, 92vw); }
+      /* The list of a repository's conversations: each row its title over its facts, the place, the branch, the age and the accounts, with a gone place and a running pane marked in the ink of what is read and in no state's colour, since neither fails the work item. A row a pane runs takes no pick. */
+      #conversations-dialog { width: min(720px, 92vw); }
+      #conversations-list { max-height: calc(8 * (var(--detail-line) + 18px)); overflow-y: auto; margin-bottom: var(--space-4); }
+      #conversations-list li { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-line); box-shadow: var(--line-edge); }
+      #conversations-list li:hover { background: var(--hover); transition: background-color var(--motion); }
+      #conversations-list li:active { background: var(--pressed); }
+      #conversations-list li[aria-selected="true"] { background: var(--selected); box-shadow: var(--line-edge-selected); }
+      #conversations-list li[aria-disabled="true"]:hover, #conversations-list li[aria-disabled="true"]:active { background: none; }
+      #conversations-list .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink); }
+      #conversations-list .facts { display: flex; flex-wrap: wrap; column-gap: var(--space-4); min-width: 0; font-size: var(--size-caption); color: var(--ink-muted); }
+      #conversations-list .facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* Its own class, not `.mark`, which draws an inspection's round icon at that icon's width. */
+      #conversations-list .flag { flex: none; color: var(--ink); }
       /* Its buttons stay at its foot while a plan longer than the window scrolls above them. The row reaches into the dialog's padding under it, on the dialog's own ground, so what scrolls shows above the row and not under it, and the buttons keep the padding's distance from the dialog's edge. */
       #records-dialog .row.end { position: sticky; bottom: calc(-1 * var(--space-7)); margin-bottom: calc(-1 * var(--space-7)); padding: var(--space-4) 0 var(--space-7); background: var(--ground-raised); }
       #records-files pre { max-height: 180px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); background: var(--ground-raised); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
@@ -1470,6 +1488,24 @@
           <button type="button" id="adoptions-back" class="quiet" hidden>Back</button>
           <button type="button" id="adoptions-close" class="quiet">Close</button>
           <button type="button" id="adoptions-submit" class="primary" hidden>Adopt and commit</button>
+        </div>
+      </form>
+    </dialog>
+    <!-- The conversations the agent's CLI keeps for the repository's folders, and the bring-in of one into the work item (./conversations-dialog.ts). -->
+    <dialog id="conversations-dialog">
+      <form id="conversations-form">
+        <h2 id="conversations-head" class="head"></h2>
+        <label id="conversations-words-label">
+          <span>Words of its title, place, branch or account</span>
+          <span class="row"><input id="conversations-words" spellcheck="false" autocomplete="off" /></span>
+        </label>
+        <ul id="conversations-list" role="listbox" aria-label="Conversations"></ul>
+        <p id="conversations-empty" class="says" aria-live="polite" hidden></p>
+        <p id="conversations-unread" class="says" hidden></p>
+        <p id="conversations-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="conversations-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="conversations-submit" class="primary">Bring in</button>
         </div>
       </form>
     </dialog>

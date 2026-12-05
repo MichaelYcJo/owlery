@@ -125,6 +125,8 @@ export interface WorkItemsUses {
   stopGate: (workItemId: number, by: "limit" | "request" | "daemon", why: string) => Promise<void> | undefined;
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
+  /** Takes out the pane records of the work items given (`daemon-resume.ts#ResumeSubject.dropWorkItems`). */
+  dropPaneRecords: (ids: ReadonlySet<number>) => void;
   /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemovedOf: (workItemId: number) => number | null;
   /** What the store of an archive that removed the work item's folder keeps, as a loss names it, or null where none did (`daemon-archive.ts#ArchiveSubject.storedWorkOf`). */
@@ -165,6 +167,7 @@ export class WorkItemsSubject {
   private readonly dropGateOutput: WorkItemsUses["dropGateOutput"];
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly commitBounds: WorkItemsUses["commitBounds"];
+  private readonly dropPaneRecords: WorkItemsUses["dropPaneRecords"];
   private readonly folderRemovedOf: WorkItemsUses["folderRemovedOf"];
   private readonly storedWorkOf: WorkItemsUses["storedWorkOf"];
   private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
@@ -199,6 +202,7 @@ export class WorkItemsSubject {
     this.dropGateOutput = uses.dropGateOutput;
     this.stopGate = uses.stopGate;
     this.commitBounds = uses.commitBounds;
+    this.dropPaneRecords = uses.dropPaneRecords;
     this.folderRemovedOf = uses.folderRemovedOf;
     this.storedWorkOf = uses.storedWorkOf;
     this.removeStoreOf = uses.removeStoreOf;
@@ -372,13 +376,14 @@ export class WorkItemsSubject {
     return `An archive of work item ${String(id)} is ending its sessions. Try again.`;
   }
 
-  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, their headless sessions, what was read of each branch and of each record, what each one's newest gate printed, with its file of the run folder, and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
+  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, with their records (`pane-records.ts`), their headless sessions, what was read of each branch and of each record, what each one's newest gate printed, with its file of the run folder, and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
   dropWorkItems(ids: ReadonlySet<number>): void {
     for (const [id, session] of this.sessions) {
       if (session.info.workItemId === null || !ids.has(session.info.workItemId)) continue;
       clearTimeout(session.silentStart);
       this.sessions.delete(id);
     }
+    this.dropPaneRecords(ids);
     for (const [id, session] of this.headless) {
       if (!ids.has(session.info.workItemId)) continue;
       this.headless.delete(id);
@@ -481,7 +486,7 @@ export class WorkItemsSubject {
     let dropped = false;
     for (const session of panes) {
       session.ended = true;
-      session.terminal.kill();
+      session.terminal?.kill();
       dropped = this.dropStageOf(session.info.id) || dropped;
     }
     if (dropped) this.broadcastInbox();
