@@ -39,8 +39,6 @@ export interface HandGitUses {
   commitBounds: () => CommitBounds;
   /** The environment the pull request stage's push runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), which the commit and the push run with. */
   commandEnvironment: () => Promise<Record<string, string>>;
-  /** Reads a work item's branch again now, so the lists carry its head and its inspection as the commit left them (`daemon-reads.ts#ReadsSubject.readBranchNow`). */
-  readBranchNow: (workItemId: number) => void;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Sends one client a message. */
@@ -87,7 +85,6 @@ export class HandGitSubject {
   private readonly whatRuns: HandGitUses["whatRuns"];
   private readonly commitBounds: HandGitUses["commitBounds"];
   private readonly commandEnvironment: HandGitUses["commandEnvironment"];
-  private readonly readBranchNow: HandGitUses["readBranchNow"];
   private readonly isClosed: HandGitUses["isClosed"];
   private readonly send: HandGitUses["send"];
 
@@ -98,7 +95,6 @@ export class HandGitSubject {
     this.whatRuns = uses.whatRuns;
     this.commitBounds = uses.commitBounds;
     this.commandEnvironment = uses.commandEnvironment;
-    this.readBranchNow = uses.readBranchNow;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
   }
@@ -108,8 +104,7 @@ export class HandGitSubject {
    * worktree's turn, and answers `indexChanged`, or an `error` whose sentence
    * is why nothing changed: the request's shape, the work item, what holds
    * it and where the worktree stands are read in that turn, before git
-   * writes. A request that arrives after the daemon's close changes nothing,
-   * and an answer after it is not sent.
+   * writes. A request that arrives after the daemon's close changes nothing.
    */
   changeIndex(socket: WebSocket, message: Extract<ClientMessage, { type: "changeIndex" }>): void {
     this.inTurn(socket, message, async () => {
@@ -123,22 +118,16 @@ export class HandGitSubject {
    * and answers `committed`, or an `error` whose message is why nothing was
    * committed (`hand-commit.ts#commitStaged`). The work item, what holds it
    * and where the worktree stands are read in that turn, as for
-   * `changeIndex`. Once a commit stands, the work item's branch is read
-   * again, so its inspection lapses on the lists where the commit's parent
-   * held it cleared.
+   * `changeIndex`. The daemon reads the new head as it reads every move of
+   * a branch's head, so the work item's inspection lapses on the lists where
+   * the commit's parent held it cleared.
    */
   commitStaged(socket: WebSocket, message: Extract<ClientMessage, { type: "commitStaged" }>): void {
     this.inTurn(socket, message, async () => {
       const text = message.message as unknown;
       if (typeof text !== "string") throw new Error("Nothing was committed: the request carries no message.");
       const { item } = await this.takes(message.workItemId, "Nothing was committed", "Commit");
-      let commit: string;
-      try {
-        commit = await commitStaged(item.worktree, text, { ...this.commitBounds(), env: await this.commandEnvironment() });
-      } finally {
-        // A hook that ran past the bound may have committed before git was ended, so the head is read either way.
-        this.readBranchNow(item.id);
-      }
+      const commit = await commitStaged(item.worktree, text, { ...this.commitBounds(), env: await this.commandEnvironment() });
       return { type: "committed", requestId: message.requestId, workItemId: item.id, commit };
     });
   }
@@ -153,15 +142,11 @@ export class HandGitSubject {
    */
   pushWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "pushWorkItem" }>): void {
     this.inTurn(socket, message, async () => {
-      const held = this.store.workItem(message.workItemId);
-      if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
-      const why = this.whyNoRun(held.item.id);
-      if (why !== null) throw new Error(`Nothing was pushed: ${why}.`);
-      const { branch, worktree, baseCommit, baseBranch } = held.item;
-      if (branch === null) throw new Error("Nothing was pushed: the work item has no branch yet.");
+      const { item } = this.readAgain(message.workItemId, "Nothing was pushed");
+      const { branch, worktree, baseCommit, baseBranch } = item;
       const { limitMs, ended } = this.commitBounds();
       const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch }, { env: await this.commandEnvironment(), limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }) });
-      return { type: "pushed", requestId: message.requestId, workItemId: held.item.id, ...pushed };
+      return { type: "pushed", requestId: message.requestId, workItemId: item.id, ...pushed };
     });
   }
 
@@ -169,14 +154,13 @@ export class HandGitSubject {
    * Runs one act of a client's request in its work item's worktree's turn,
    * and sends the client the act's answer, or an `error` with the sentence
    * the act threw. A request that arrives after the daemon's close does
-   * nothing, and an answer after it is not sent.
+   * nothing; the close ends each client's socket, so an act it ended answers
+   * no one.
    */
   private inTurn(socket: WebSocket, message: { requestId: number; workItemId: number }, act: () => Promise<ServerMessage>): void {
     if (this.isClosed()) return;
     const { requestId, workItemId } = message;
-    const answer = (sent: ServerMessage): void => {
-      if (!this.isClosed()) this.send(socket, sent);
-    };
+    const answer = (sent: ServerMessage): void => this.send(socket, sent);
     const held = this.store.workItem(workItemId);
     if (!held) {
       answer({ type: "error", requestId, message: `no work item ${String(workItemId)}` });
@@ -194,25 +178,35 @@ export class HandGitSubject {
   }
 
   /**
+   * The work item of an act, read again in its worktree's turn, which came
+   * after every act and commit asked for there before it. It throws
+   * `notDone` and why, where nothing runs in the work item, an id the store
+   * no longer lists among it, and where it has no branch.
+   */
+  private readAgain(workItemId: number, notDone: string): Held & { item: { branch: string } } {
+    const why = this.whyNoRun(workItemId);
+    if (why !== null) throw new Error(`${notDone}: ${why}.`);
+    const held = this.store.workItem(workItemId);
+    // `whyNoRun` names an id the store does not list, so only a work item with no branch is left here.
+    if (held?.item.branch == null) throw new Error(`${notDone}: the work item has no branch yet.`);
+    return held as Held & { item: { branch: string } };
+  }
+
+  /**
    * The work item of an act that writes the index or commits, read again in
-   * its worktree's turn, which came after every act and commit asked for
-   * there before it. It throws `notDone` and why, where nothing runs in the
-   * work item, where it has no branch, where what holds a change of its route
-   * holds, with `again` in a sentence that asks for the act once that has
-   * ended, and where the worktree cannot take a commit on its branch.
+   * its worktree's turn (`readAgain`). It also throws `notDone` and why where
+   * what holds a change of its route holds, with `again` in a sentence that
+   * asks for the act once that has ended, and where the worktree cannot take
+   * a commit on its branch.
    */
   private async takes(workItemId: number, notDone: string, again: string): Promise<Held & { item: { branch: string } }> {
-    const held = this.store.workItem(workItemId);
-    if (!held) throw new Error(`no work item ${String(workItemId)}`);
-    const why = this.whyNoRun(held.item.id);
-    if (why !== null) throw new Error(`${notDone}: ${why}.`);
+    const held = this.readAgain(workItemId, notDone);
     const { branch, worktree } = held.item;
-    if (branch === null) throw new Error(`${notDone}: the work item has no branch yet.`);
     const holds = owedWaits("route", this.whatRuns(held.item), undefined);
     if (holds !== null) throw new Error(`${notDone}: ${holds.why}. ${again} once that has ended.`);
     const stands = await whyNoCommit(worktree, branch);
     if (stands !== null) throw new Error(`${notDone}: ${stands}.`);
-    return held as Held & { item: { branch: string } };
+    return held;
   }
 
   /** The act of a `changeIndex`, in the worktree's turn. It throws the sentence the act is refused with. */

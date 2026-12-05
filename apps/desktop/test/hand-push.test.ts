@@ -132,7 +132,7 @@ describe("the person's own push of a work item's branch", () => {
     );
     while (!existsSync(holding)) await new Promise((done) => setTimeout(done, 20));
     ending.abort();
-    expect(await pushing).toMatch(/^(Nothing was pushed: the signal SIGTERM ended git push\.|error: failed to push some refs)/u);
+    expect(await pushing).toBe("Nothing was pushed: the signal SIGTERM ended git push.");
     await expect(pushWorkItem(place, { ...BOUNDS, ended: ending.signal })).rejects.toThrow("Nothing was pushed: git push did not start: it was ended before it started.");
     hook(worktree, "pre-push", `head -c ${String(PUSH_OUTPUT_CHARS + 4096)} /dev/zero | tr '\\0' x >&2; exit 1`);
     const refusal = await pushWorkItem(place, BOUNDS).then(

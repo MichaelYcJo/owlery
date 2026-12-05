@@ -237,7 +237,7 @@ function hook(worktree: string, name: string, body: string): void {
 const loginEnvironment = (bin: string): Record<string, string> => ({ ...(process.env as Record<string, string>), PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}` });
 
 describe("the commit and the push over the daemon's socket", () => {
-  it("commits the first of two hunks staged through the socket, under the HOME's .gitconfig and with a pre-commit hook that finds a program on the login shell's PATH alone, and leaves the second unstaged (rows 9 and 13)", async () => {
+  it("commits the first of two hunks staged through the socket, under the HOME's .gitconfig and with a pre-commit hook that finds a program on the login shell's PATH alone, leaves the second unstaged, and pushes with a pre-push hook that finds it too (rows 9, 11 and 13)", async () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), "owlery-login-")));
     cleanupsAfter.push([() => rmSync(base, { recursive: true, force: true })]);
     const home = join(base, "home");
@@ -249,7 +249,7 @@ describe("the commit and the push over the daemon's socket", () => {
     chmodSync(join(bin, "owlery-hook-probe"), 0o755);
     const env = loginEnvironment(bin);
     delete env.GIT_CONFIG_GLOBAL;
-    const { c, a, first } = await withTwoHunks({ gateEnv: { ...env, HOME: home } });
+    const { c, a, first, made } = await withTwoHunks({ gateEnv: { ...env, HOME: home } });
     git(a.worktree, "config", "--unset", "user.name");
     git(a.worktree, "config", "--unset", "user.email");
     hook(a.worktree, "pre-commit", "owlery-hook-probe");
@@ -262,6 +262,11 @@ describe("the commit and the push over the daemon's socket", () => {
     expect(shown).toContain("+line 2, changed\n");
     expect(shown).not.toContain("line 11");
     expect(git(a.worktree, "diff", "--unified=0")).toContain("+line 11, changed\n");
+    expect(existsSync(join(base, "probed"))).toBe(true);
+    rmSync(join(base, "probed"));
+    bareRemote(made.base, made.repo);
+    hook(a.worktree, "pre-push", "owlery-hook-probe");
+    expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: head, upToDate: false });
     expect(existsSync(join(base, "probed"))).toBe(true);
   });
 
