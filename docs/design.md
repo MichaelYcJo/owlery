@@ -67,7 +67,7 @@ What the names say.
 - `--hover`, `--pressed`, `--selected*`, `--line-edge*` and `--group-*`: the grounds of a line, a sidebar's item and a tab under the pointer, pressed and selected; the edge of a selected item of the sidebar; the edges of a line of the inbox at rest and selected, the first of which a row of a list of records carries too; and the ground and edge of a group's head.
 - `--control*`, `--main*` and `--on-main`: a button, the main button, and the words on it.
 - `--focus`, `--mark*`, `--badge*`: the ring of the keyboard's focus, the letters a search matched, and the count of new commits.
-- `--state-*`, `--added`, `--removed`: a state's colour, which its mark and its words take, with the fill of the mark of a wait and of a failure, the counts of lines added and removed, and the lines of a file that a plan of the dialog of a repository's shared workflows adds and removes.
+- `--state-*`, `--added`, `--removed`: a state's colour, which its mark and its words take, with the fill of the mark of a wait and of a failure, the counts of lines added and removed, the lines of a file that a plan of the dialog of a repository's shared workflows adds and removes, and in a file's diff the `+` and the `−` before an added and a removed line and, at 16%, an added line's ground.
 - `--terminal-*`: the terminal's ground and ink, and the label of the tab in front.
 - `--tab-green`, `--tab-blue` and `--tab-pink`: the colours a person marks a pane's tab with, in the order of its menu's row, which the tab's bar and the row's swatches are drawn in.
 - `--inspection-*`: the tones of the blank place of the inspection's mark, the light on a cleared inspection, and the light on a lapsed inspection, which takes the wax's red out. No other token holds a red.

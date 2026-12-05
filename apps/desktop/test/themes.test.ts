@@ -174,9 +174,16 @@ function over(top: Colour, under: Colour): Colour {
   return [mixed(0), mixed(1), mixed(2), 1];
 }
 
-/** The colour a person sees on a ground: its tokens laid over one another, the first at the bottom. */
+/** The colour of one layer of a ground: a token, or a token at a share, written `--token 16%`, as `color-mix(in srgb, var(--token) 16%, transparent)` draws it, the token's colour at that share of its alpha. */
+function layer(properties: [string, string][], written: string): Colour {
+  const [name = "", share] = written.split(" ");
+  const colour = colourOf(held(properties, name));
+  return share === undefined ? colour : [colour[0], colour[1], colour[2], (colour[3] * Number.parseFloat(share)) / 100];
+}
+
+/** The colour a person sees on a ground: its layers laid over one another, the first at the bottom. */
 function laid(properties: [string, string][], ground: string[]): Colour {
-  return ground.map((name) => colourOf(held(properties, name))).reduce((under, top) => over(top, under));
+  return ground.map((written) => layer(properties, written)).reduce((under, top) => over(top, under));
 }
 
 /** The relative luminance of a colour, as WCAG 2 defines it. */
@@ -215,12 +222,25 @@ const SELECTED = [[WINDOW, "--selected"], [SIDE, "--selected"]];
 const PICKED_IN_THE_COLUMN = [[COLUMN, "--hover"], [COLUMN, "--selected"]];
 /** The grounds under the letters a search matched, in a line and in a sidebar's item. */
 const MATCHED = [[WINDOW], [SIDE], [WINDOW, "--hover"], [SIDE, "--hover"], ...SELECTED].map((ground) => [...ground, "--mark"]);
+/** The layer of an added line of a file's diff in the Changes tab, which no token holds: the token and the share the page's rule mixes with nothing, read from the rule. */
+const ADDED_LINE = ((): string => {
+  const [rule] = ruled("#changes .cm-line.diff-added");
+  const mixed = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+%), transparent\)$/.exec(rule?.[0] === "background" ? rule[1] : "");
+  if (!mixed) throw new Error(`an added line's ground is in no form this file reads: ${String(rule?.[1])}`);
+  return `${mixed[1]} ${mixed[2]}`;
+})();
+/** The grounds of a file's diff in the Changes tab that are not the field's alone, over the field's ground: a hunk's head on `--hover`, a removed line on `--selected`, an added line on its own mix, and a marked line of a finding's file and the selected text on `--mark`. */
+const HUNK_HEAD = [FIELD, "--hover"];
+const REMOVED_LINE = [FIELD, "--selected"];
+const ADDED_IN_A_DIFF = [FIELD, ADDED_LINE];
+const MARKED_IN_A_DIFF = [FIELD, "--mark"];
 /** Each token that sets words, with the grounds its words stand on. A ground under a press lasts as long as the press, and is in no list. */
 const WORDS: Record<string, string[][]> = {
   "--ink-strong": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...MATCHED, ...PICKED_IN_THE_COLUMN],
-  "--ink": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...PICKED_IN_THE_COLUMN],
-  // The key that puts the keyboard in the search field is in the muted ink on a badge, over the field.
-  "--ink-muted": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...PICKED_IN_THE_COLUMN, [FIELD, "--badge"]],
+  // A file's diff sets an added line's words, and a marked line's and the selected text's, in the page's ink.
+  "--ink": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...PICKED_IN_THE_COLUMN, ADDED_IN_A_DIFF, MARKED_IN_A_DIFF],
+  // The key that puts the keyboard in the search field is in the muted ink on a badge, over the field. A file's diff sets a hunk's head and a removed line in it, and the words after a line with no newline at the file's end, on any line's ground.
+  "--ink-muted": [...AT_REST, ...UNDER_THE_POINTER, ...SELECTED, ...PICKED_IN_THE_COLUMN, [FIELD, "--badge"], HUNK_HEAD, REMOVED_LINE, ADDED_IN_A_DIFF],
   // On a selected ground an age and a count are in the muted ink, which the first case below holds, so the faint ink sets no word there.
   "--ink-faint": [...AT_REST, ...UNDER_THE_POINTER],
   // A state's words stand in the preview and under a view's panes, on the window's ground, and in a view's right column.
@@ -230,9 +250,9 @@ const WORDS: Record<string, string[][]> = {
   "--state-no-agent": [[WINDOW], [COLUMN]],
   // A failure's colour also sets the sidebar's notice, what a dialog refuses, and a line's "Setup failed", on a line at rest, under the pointer and selected.
   "--state-failed": [[WINDOW], [COLUMN], [SIDE], [CARD], [WINDOW, "--hover"], [WINDOW, "--selected"]],
-  // The counts of lines added and removed stand on these, and the lines a plan of the shared workflows' dialog adds and removes stand on the dialog's raised ground.
-  "--added": [[WINDOW], [COLUMN], [CARD]],
-  "--removed": [[WINDOW], [COLUMN], [CARD]],
+  // The counts of lines added and removed stand on these, the lines a plan of the shared workflows' dialog adds and removes stand on the dialog's raised ground, and the `+` and the `−` before an added and a removed line of a file's diff on that line's ground.
+  "--added": [[WINDOW], [COLUMN], [CARD], ADDED_IN_A_DIFF],
+  "--removed": [[WINDOW], [COLUMN], [CARD], REMOVED_LINE],
   "--on-main": [
     [WINDOW, "--main"],
     [WINDOW, "--main-hover"],
