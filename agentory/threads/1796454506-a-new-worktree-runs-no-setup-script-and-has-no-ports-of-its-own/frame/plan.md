@@ -78,4 +78,4 @@ The release's other items as the spawn named them on 2026-12-05, read on their b
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | What did the orchestrator's reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `7bfb8c5d`, read against #59's *Done when*: items 1, 3 and 4 stand as #97 built them and phase 2's run takes them again; item 2 is *Scope* items 1 to 3, with the block freed when the worktree goes as H3 states for #60's archive; items 5 and 6 are row S15 and *Scope* item 6 | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
