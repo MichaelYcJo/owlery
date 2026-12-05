@@ -148,8 +148,12 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     expect(await text("adoptions-own-says")).toBe("This repository holds no workflow or inspector module of its own.");
 
     await value(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(address)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    // The window sends each message through the socket's `send`: note the types it sends, from the press of "List" on.
+    await value(`(() => { window.__sentTypes = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { window.__sentTypes.push(JSON.parse(data).type); return send.call(this, data); }; })()`);
     await app.click("#adoptions-list");
     await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing", 40_000);
+    // The window sends its count of who uses a source as it takes the listing, so it has sent it by now where it sends it at all: a source at a `file://` address is asked nothing of GitHub.
+    expect(await value<string[]>(`window.__sentTypes`)).toEqual(["listSource"]);
     // A source at a `file://` address is counted on no host, so the dialog asks GitHub nothing of it and says so.
     expect(await text("adoptions-read")).toBe(said(`Read \`${address}\` at \`${first}\`. Who uses a source is counted on GitHub alone.`));
     const listed = await entries("adoptions-listed");
