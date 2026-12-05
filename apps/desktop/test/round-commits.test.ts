@@ -3,12 +3,13 @@
 // when a merge stands among them (`src/daemon/round-commits.ts`): the merges
 // with their resolutions, the merges that owe a round, and the paths and the
 // diff of the branch's own commits and each resolution with none of the
-// content the base alone brought. Each case runs git in a temporary
-// repository.
+// content the base alone brought; and the cleared inspection a later commit
+// lapsed, which the round's prompt names (`build-stages.ts#lapseOf`). Each
+// case runs git in a temporary repository.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { roundStage } from "../src/daemon/build-stages";
+import { lapseOf, roundStage } from "../src/daemon/build-stages";
 import type { Standing, Step } from "../src/daemon/chain/step";
 import { mergesAfter, owingRound, roundChanges } from "../src/daemon/round-commits";
 import { git } from "./repositories";
@@ -133,5 +134,39 @@ describe("a verifying round's prompt", () => {
     expect(given.shown).not.toContain("merge");
     expect(given.shown).toContain("The reviewed commits changed these paths:\n- `own.txt`\n");
     expect(given.diff).toBe(`Their diff:\n\n${git(repo, "diff", `${base}..HEAD`)}`);
+  });
+});
+
+describe("the lapsed inspection a verifying round's prompt names", () => {
+  /** Writes the files and commits them on the repository's branch, and gives the commit. */
+  const commit = (repo: string, files: Record<string, string>, subject: string): string => {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(repo, path, ".."), { recursive: true });
+      writeFileSync(join(repo, path), text);
+    }
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", subject);
+    return commitOf(repo, "HEAD");
+  };
+  /** The standing of the work item at `head`, whose inspection holds `verdicts` verdict blocks, the newest clearing `cleared`. */
+  const standingAt = (head: string, cleared: string | null, verdicts: number): Standing => ({ head, directory: DIRECTORY, clearedCommit: cleared, verdicts: Array.from({ length: verdicts }, () => ({})) }) as unknown as Standing;
+
+  it("names the run of the newest verdict block, its cleared commit and each commit after it on the head's own line that changed more than the closing records, the oldest first, and nothing where only closing records follow it or the head does not hold it (#66, Scope item 5)", async () => {
+    const { repo } = repository();
+    commit(repo, { "a.txt": "a\n" }, "a file");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    const cleared = commit(repo, { "a.txt": "a, on the branch\n" }, "the branch's line");
+    const closing = commit(repo, { [`${DIRECTORY}/inspection.md`]: "# Inspection\n", [`${DIRECTORY}/trail/gate.md`]: "# Gate\n" }, "chore: record the inspector's verdict");
+    expect(await lapseOf(repo, standingAt(closing, cleared, 2))).toBeNull();
+    const first = commit(repo, { "b.txt": "b\n" }, "feat: say b");
+    commit(repo, { [`${DIRECTORY}/trail/refusals.md`]: "# Refusals\n" }, "chore: record the refused calls");
+    const second = commit(repo, { "a.txt": "a, again\n", [`${DIRECTORY}/inspection.md`]: "# Inspection, again\n" }, "fix: say a again");
+    expect(await lapseOf(repo, standingAt(second, cleared, 2))).toEqual({ run: 2, commit: cleared, commits: [{ commit: first, subject: "feat: say b" }, { commit: second, subject: "fix: say a again" }] });
+    expect(await lapseOf(repo, standingAt(second, null, 1))).toBeNull();
+    // A cleared commit the head's line does not hold, as one of the base after the branch left it.
+    git(repo, "checkout", "--quiet", "main");
+    const elsewhere = commit(repo, { "c.txt": "c\n" }, "the base's file");
+    git(repo, "checkout", "--quiet", "work");
+    expect(await lapseOf(repo, standingAt(second, elsewhere, 1))).toBeNull();
   });
 });

@@ -95,10 +95,10 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(await app.evaluate<string>(`document.getElementById("inspection-says").textContent`)).toBe("");
     expect(await app.evaluate(`getComputedStyle(document.querySelector("#view-inspection .new-inspection .refusal")).display`)).not.toBe("none");
 
-    // With the change gone, the press starts the chain, which stops at its first stage that starts an agent.
+    // With the change gone, the press starts the chain, which stops at its first stage that starts an agent. The stopped chain leaves the inspection lapsed, so the button stands again, on, with no sentence under it.
     rmSync(join(worktree, "notes.txt"));
     await app.click("#view-inspection .new-inspection button");
-    await app.until(`document.getElementById("inspection-says").textContent !== ""`, "the chain's sentence at the view's foot", 60_000);
-    expect((await drawn()).refusal).toBe("");
+    await app.until(`document.getElementById("inspection-says").textContent !== "" && !document.querySelector("#view-inspection .new-inspection").hidden`, "the stopped chain's sentence and the control at the view's foot", 60_000);
+    expect(await drawn()).toMatchObject({ shown: true, words: "New inspection", off: false, refusal: "" });
   });
 });

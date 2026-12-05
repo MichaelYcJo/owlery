@@ -6,7 +6,7 @@
 // with nothing started, where it offers nothing or the chain cannot start.
 // Every session runs on the fake adapter, on a temporary repository, and no
 // case starts an agent or reaches GitHub.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DIRECT_NO_INSPECTION } from "../src/daemon/daemon-chain-start";
@@ -104,6 +104,20 @@ describe("the press of the way back to a cleared inspection", { timeout: 90_000 
     expect(started[0]?.prompt).toContain(`\n- ${UNREAD_LINE} \`${hand}\`. The last round record's target commit is \`${routed}\`\n`);
     // The gate's run names the hand commit, which the verdict names too.
     expect(await c.until(() => (c.workItem(a.id)?.inspection?.commit === hand ? c.workItem(a.id)?.inspection : undefined))).toEqual({ state: "cleared", commit: hand, why: null });
+  });
+
+  it("refuses a press on a lapsed inspection whose worktree's folder is gone, with the sentence of a work item nothing runs in, and starts nothing (acceptance row 9)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedSmall, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    write(a.worktree, "feature.txt", "A greeting.\n");
+    commitAll(a.worktree, "fix: end the greeting");
+    await c.until(() => (c.workItem(a.id)?.inspection?.state === "lapsed" ? true : undefined));
+    // A person moved the folder away by hand; the case puts it back for its cleanup.
+    renameSync(a.worktree, `${a.worktree}-moved`);
+    cleanups.push(() => renameSync(`${a.worktree}-moved`, a.worktree));
+    expect(await press(c, 1, a.id)).toEqual({ type: "error", requestId: 1, message: `the folder of work item ${String(a.id)} is gone: ${a.worktree}` });
+    expect(started).toEqual([]);
   });
 
   it("runs a fix pass and a later round where the round of the way back leaves a finding open, and the inspection once the rounds hold (acceptance row 4)", async () => {
