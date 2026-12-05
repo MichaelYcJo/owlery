@@ -255,6 +255,7 @@ export function drawCommented(parent: HTMLElement, workItem: WorkItem, path: str
   const file = { drawing, source, to };
   files.set(path, file);
   placeOn(path, file);
+  keepTyping();
   return {
     ...drawing,
     destroy() {
@@ -323,7 +324,6 @@ function placeOn(path: string, file: DrawnFile): void {
     under.push({ line: composing.to, element: composing.element });
   }
   file.drawing.place(under, composing === null ? null : { from: composing.from.at, to: composing.to.at });
-  keepTyping();
 }
 
 /** Draws the controls and every drawn file's places again. */
