@@ -1,0 +1,13 @@
+# Closing memo: 1796454508-no-cli-session-comes-in-and-none-resumes-after-a-reboot
+
+## Not verified
+
+| Item | Who must answer |
+|---|---|
+| Phase 1: the issue's *Done when* 2 and 4 on a real Claude Code login. After "Restart Daemon…" and after a restart of the Mac, the work item's view offers the Claude Code pane from before, its resume opens the pane with the conversation back, and a pane whose folder or branch is gone names it and does not resume. No agent of this release runs a real `claude` login session, so the cases of `apps/desktop/test/daemon-resume.test.ts` stood in for it on stand-in shells. | The owner, as `frame/questions.md` Q1 names. |
+| Phase 1: the time to take input and the tokens of a resume, for a conversation stopped within 5 minutes and for an older one (the issue's *Done when* 5). The daemon's log line at a resumed pane's first hook event gives the time half on each real resume. | The owner, as `frame/questions.md` Q2 names. |
+| Phase 1: the whole suite, the broad gate. The phase ran the files that read its paths, the built-app files, the screenshots and the typecheck, and no whole run. | The orchestrator, which takes the broad gate and closes this row, as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states. |
+
+## Not done
+
+Nothing within phase 1's reach was left out. The list of a repository's conversations, the bring-in, and the adapter's member that lists a config folder's conversations are phase 2's, as `frame/plan.md` *Phases* gives them.
