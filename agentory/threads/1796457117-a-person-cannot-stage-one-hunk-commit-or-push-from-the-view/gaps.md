@@ -16,12 +16,3 @@
 
 - Design *Done when* 5's way back: a new inspection from the Owl Chain offered in the view after a commit by hand is #66's, which puts its control into the commit bar's place of the way back (`data-way-back`). This work's `pr.md` carries `Part of #63`, and #63 stays open naming it.
 - Round 1's finding 3, one edge: where a second read again of the tab's list starts while the tab shows its reading state after a staging control's answer, as where the work item's key moves then, the keyboard is not given back. `apps/desktop/src/renderer/diff-view.ts#askList` keeps the place only of a control that holds the keyboard when it asks, and the fix pass removed the carry of the place across such a read, because no case could put the two reads in that order (the close block of round 1's finding 3). Filed as #952 in milestone 7.
-
-The screenshots of the views this work changes, at the commit that holds them:
-
-![The Changes tab, dark](../blob/26b5af60f803223e0a3c45da8e6f4b7a457b4576/agentory/threads/1796457117-a-person-cannot-stage-one-hunk-commit-or-push-from-the-view/screenshots/night-watch-dark-changes.png?raw=true)
-![The Changes tab, light](../blob/26b5af60f803223e0a3c45da8e6f4b7a457b4576/agentory/threads/1796457117-a-person-cannot-stage-one-hunk-commit-or-push-from-the-view/screenshots/night-watch-light-changes.png?raw=true)
-![The source not staged, with the staging controls and the commit bar after a commit by hand lapsed the inspection, dark](../blob/26b5af60f803223e0a3c45da8e6f4b7a457b4576/agentory/threads/1796457117-a-person-cannot-stage-one-hunk-commit-or-push-from-the-view/screenshots/night-watch-dark-staging.png?raw=true)
-![The source not staged, with the staging controls and the commit bar after a commit by hand lapsed the inspection, light](../blob/26b5af60f803223e0a3c45da8e6f4b7a457b4576/agentory/threads/1796457117-a-person-cannot-stage-one-hunk-commit-or-push-from-the-view/screenshots/night-watch-light-staging.png?raw=true)
-![The staged source with the commit bar, dark](../blob/26b5af60f803223e0a3c45da8e6f4b7a457b4576/agentory/threads/1796457117-a-person-cannot-stage-one-hunk-commit-or-push-from-the-view/screenshots/night-watch-dark-staged.png?raw=true)
-![The staged source with the commit bar, light](../blob/26b5af60f803223e0a3c45da8e6f4b7a457b4576/agentory/threads/1796457117-a-person-cannot-stage-one-hunk-commit-or-push-from-the-view/screenshots/night-watch-light-staged.png?raw=true)
