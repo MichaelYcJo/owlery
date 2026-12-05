@@ -204,7 +204,7 @@ If the review catches nothing on the first work item, the evidence is weak. So t
 ## What an inspection guarantees and what it doesn't
 
 A product that sells trust is shaken hard by a single failure. So before the first release we write down the scope of the inspection.
-- **Guarantees, for an inspection of the Owl Chain:** that the broad gate passed on a commit whose tree, at the paths the repository names as the gate's input, is the inspected commit's, and that an inspector that built none of the work checked the tree against the issue. The broad gate is the Owl Chain's inspector module's own check, so an inspection of another workflow guarantees the checks its module names, which its verdict block states ([docs/iadd.md](iadd.md#what-is-the-owl-chains-alone)).
+- **Guarantees, for an inspection under any inspector module:** that the broad gate passed on a commit whose tree, at the paths the repository names as the gate's input, is the inspected commit's, and that an inspector that built none of the work checked the tree against the issue. Every inspector module names the broad gate, and a repository's own module may name other checks beside it. The daemon runs each of them before the inspection, a failed one stops it, and the inspection says which checks ran ([docs/iadd.md](iadd.md#what-is-the-owl-chains-alone)).
 - **Does not guarantee:** that there are no bugs.
 
 The exact wording of this section is not settled yet.

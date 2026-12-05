@@ -26,7 +26,7 @@ The bundle holds one hook, a `PreToolUse` hook on the tool `AskUserQuestion`. It
 
 The files under `agents/`, `skills/`, `docs/` and `templates/` that were taken from AgenticSeal (https://github.com/MichaelYcJo/AgenticSeal) are listed in `taken.json` at the top of this folder, and AgenticSeal is under the MIT License, whose text is `LICENSE` in this folder. For each taken file `taken.json` names the AgenticSeal paths it was taken from and the AgenticSeal release up to which AgenticSeal's changes to those paths have been weighed, and the files that started in Owlery stand in its `own`. `node scripts/agenticseal-changes.mjs` at the top of Owlery's repository lists the changes AgenticSeal made since.
 
-The files are Owlery's own from the day they were taken, and Owlery changes them for its own chain's two launches. Owlery follows no release of AgenticSeal, and nothing holds a file here to AgenticSeal's bytes. What Owlery changed is in git.
+The files are Owlery's own from the day they were taken, and Owlery changes them for its own chain's two launches. The bundle takes a later AgenticSeal change only as a work item weighs it for the daemon's code, a prompt the daemon writes or a role's definition, and moves the text's release in `taken.json` once it has weighed it. Nothing holds a file here to AgenticSeal's bytes. What Owlery changed is in git.
 
 The manifest `.claude-plugin/plugin.json` states no version: the bundle ships inside the app, so its version is the app's.
 
