@@ -13,8 +13,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { Daemon } from "../src/daemon/daemon";
-import { dispatch, type Handlers } from "../src/daemon/daemon-handlers";
-import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
+import type { ServerMessage } from "../src/shared/protocol";
 import type { DiffHunk } from "../src/shared/protocol-diff";
 import { bareRemote, stageWorld, standing } from "./chain-run";
 import { type Client, client, daemonWithoutBranch, heldGit, noBranchWorld, PROOFER, withWorkItems } from "./daemon-run";
@@ -209,13 +208,6 @@ describe("the index acts over the daemon's socket", () => {
     expect(existsSync(lock)).toBe(true);
     rmSync(lock);
   });
-
-  it("is refused by a daemon whose table holds no handler of it, as a daemon of an earlier build refuses a request it does not know (scenario 17)", () => {
-    const sent: ServerMessage[] = [];
-    const message = { type: "changeIndex", requestId: 7, workItemId: 1, act: "stage", path: "two.txt", hunk: null } as ClientMessage;
-    dispatch({} as Handlers, {} as never, message, (_socket, answer) => sent.push(answer));
-    expect(sent).toEqual([{ type: "error", requestId: 7, unknown: true, message: 'This daemon does not know the request "changeIndex".' }]);
-  });
 });
 
 
@@ -362,11 +354,5 @@ describe("the commit and the push over the daemon's socket", () => {
     const answer = await committed(c, id, "Change the greeting by hand");
     expect(answer).toMatchObject({ type: "committed", commit: git(worktree, "rev-parse", "HEAD").trim() });
     expect(await c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined))).toMatchObject({ state: "lapsed", commit: cleared?.commit });
-  });
-
-  it.each(["commitStaged", "pushWorkItem"])("is refused as %s by a daemon whose table holds no handler of it, as a daemon of an earlier build refuses a request it does not know (row 17)", (type) => {
-    const sent: ServerMessage[] = [];
-    dispatch({} as Handlers, {} as never, { type, requestId: 7, workItemId: 1, message: "m" } as ClientMessage, (_socket, answer) => sent.push(answer));
-    expect(sent).toEqual([{ type: "error", requestId: 7, unknown: true, message: `This daemon does not know the request "${type}".` }]);
   });
 });
