@@ -216,6 +216,19 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     expect(await focused()).toBe("3/3");
     await press("#changes .line-comment-composer .line-comment-cancel");
     await app.until(`!document.querySelector("#changes .line-comment-composer")`, "the composer closed");
+    // The press of "Cancel" took the keyboard from the gutter, and the composer's close leaves it on the page: the editor's drawing without the composer does not give it back to the gutter.
+    await app.evaluate(FRAMES_PAST);
+    expect(await app.evaluate(`document.activeElement === document.body`)).toBe(true);
+    // With no composer open, Shift with ArrowDown opens one under the next line and keeps the keyboard on the gutter, so a second stretches it.
+    await app.evaluate(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-add[data-old="1"]`)}).focus()`);
+    await arrow("ArrowDown", 8);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer under the removed line, opened by Shift and ArrowDown");
+    expect(await focused()).toBe("2/undefined");
+    await arrow("ArrowDown", 8);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 2 lines"`, "the span stretched by a second Shift and ArrowDown");
+    expect(await focused()).toBe("undefined/2");
+    await press("#changes .line-comment-composer .line-comment-cancel");
+    await app.until(`!document.querySelector("#changes .line-comment-composer")`, "the composer closed");
 
     // A press of a line's control opens the composer under it, and an empty comment cannot be saved.
     await press(`${file("story.txt")} .line-comment-add[data-new="2"]`);

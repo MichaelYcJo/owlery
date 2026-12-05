@@ -249,9 +249,9 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
     },
   };
   const onPage = (): boolean => document.activeElement === null || document.activeElement === document.body;
-  // At the end of each of the editor's updates, the stop's control takes back the keyboard the update left on the page, once the update has ended. The turn's work that clears `held` runs before that, so the take reads the page alone.
+  // At the end of each of the editor's updates, the stop's control takes back the keyboard the update left on the page, once the update has ended and the editor has drawn the control again. The turn's work that clears `held` runs before that take, which reads `held` at the update's end.
   const giveBack = EditorView.updateListener.of(() => {
-    if (held && onPage()) queueMicrotask(() => onPage() && controlAt(stop)?.focus({ preventScroll: true }));
+    if (held && onPage()) queueMicrotask(() => controlAt(stop)?.focus({ preventScroll: true }));
   });
   const comments = hook === null ? [] : [gutter({ class: "diff-comment", lineMarker: (view, block) => {
     const line = drawnAt(view.state.doc.lineAt(block.from).number - 1);
