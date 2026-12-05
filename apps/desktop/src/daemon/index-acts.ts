@@ -117,9 +117,11 @@ function sourceDiff(worktree: string, act: IndexAct, path: string): Promise<stri
  *
  * It throws a sentence, with the index as it stood, for a stage of a path the
  * ignore rules name, for an unmerged path, for a repository inside the
- * worktree staged whole, for a hunk the file no longer holds, for a file the
- * source no longer holds, and for a hunk of a file whose diff passes
- * `DIFF_FILE_BYTES`. Where git fails, as where another git holds the index's
+ * worktree that no submodule registers staged whole, for a hunk the file no
+ * longer holds, for a file the source no longer holds, and for a hunk of a
+ * file whose diff passes `DIFF_FILE_BYTES`. A registered submodule staged
+ * whole moves its link to the commit its folder holds, and a tracked file
+ * whose place a folder took stages its removal alone. Where git fails, as where another git holds the index's
  * lock, it throws git's words, and where the bounds end git, why they did.
  */
 export async function changeIndex(worktree: string, act: IndexAct, path: string, hunk: DiffHunk | null, bounds: CommitBounds = {}): Promise<void> {
@@ -137,8 +139,15 @@ export async function changeIndex(worktree: string, act: IndexAct, path: string,
     const body = await sourceFile(place, { kind: ACT_SOURCE[act] }, path);
     if (body.kind === "gone") throw refused(`${SOURCE_WORDS[act]} no longer hold \`${path}\`.`);
     if (act === "unstage") return run(["reset", "--quiet", "--", path]);
-    // The changes not staged list a repository inside the worktree as its folder, and `git add` would make it a link to that repository's commit.
-    if ((await lstat(join(worktree, path)).catch(() => null))?.isDirectory() === true) throw refused(`\`${path}\` is a repository of its own inside the worktree, which Owlery does not stage.`);
+    if ((await lstat(join(worktree, path)).catch(() => null))?.isDirectory() === true) {
+      // What the index holds at the folder's path, as `<mode> <object> <stage>\t<path>`: nothing for a repository inside the worktree that no submodule registers, a link (mode 160000) for a registered submodule, and a file's entry where a folder now stands in the file's place.
+      const indexed = ((await gitRead(worktree, ["ls-files", "--stage", "-z", "--", path])) ?? "").split("\0").find((entry) => entry.slice(entry.indexOf("\t") + 1) === path);
+      // `git add` of a repository no submodule registers would make it a link to that repository's commit.
+      if (indexed === undefined) throw refused(`\`${path}\` is a repository of its own inside the worktree, which Owlery does not stage.`);
+      // The changes not staged list a file whose place a folder took as deleted: its removal is staged, and nothing of the folder.
+      if (!indexed.startsWith("160000 ")) return run(["rm", "--cached", "--quiet", "--", path]);
+    }
+    // A registered submodule's link moves to the commit its folder holds, as its hunk's act moves it.
     return run(["add", "--all", "--", path]);
   }
   const printed = await sourceDiff(worktree, act, path);

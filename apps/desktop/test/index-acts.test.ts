@@ -3,11 +3,14 @@
 // file or one hunk of the changes not staged put into git's index, and one of
 // the staged changes taken out of it, each after the file's hunks are read
 // again, with a stale hunk, a path the ignore rules name, an unmerged path and
-// a repository inside the worktree refused. Each case runs git in a temporary
+// a repository inside the worktree that no submodule registers refused, and a
+// registered submodule's link and a folder in a tracked file's place each
+// staged as git's diff lists them. Each case runs git in a temporary
 // repository's worktree and reads the index with git; the answers a `Daemon`
 // sends of them over its socket are `daemon-hand-git.test.ts`'s.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sourceFile } from "../src/daemon/diff-reads";
@@ -151,5 +154,36 @@ describe("the index acts of the Changes tab", () => {
     written(worktree, { "inner/file.txt": "inner\n" });
     await expect(changeIndex(worktree, "stage", "inner", null)).rejects.toThrow("Nothing was staged: `inner` is a repository of its own inside the worktree, which Owlery does not stage.");
     expect(git(worktree, "ls-files", "--stage")).toBe(before);
+  });
+
+  it("stages a registered submodule whole by moving its link to the commit its folder holds, as its hunk's act does, and unstages it whole back to the link it had", async () => {
+    const worktree = await workItem();
+    const origin = mkdtempSync(join(tmpdir(), "owlery-submodule-"));
+    cleanups.push(() => rmSync(origin, { recursive: true, force: true }));
+    const identity = ["-c", "user.name=A Person", "-c", "user.email=person@example.invalid"];
+    git(origin, "init", "--quiet");
+    git(origin, ...identity, "commit", "--quiet", "--allow-empty", "-m", "first");
+    git(worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", origin, "sub");
+    git(worktree, "commit", "--quiet", "-m", "a submodule");
+    const first = git(worktree, "rev-parse", "HEAD:sub").trim();
+    git(join(worktree, "sub"), ...identity, "commit", "--quiet", "--allow-empty", "-m", "moved");
+    const moved = git(join(worktree, "sub"), "rev-parse", "HEAD").trim();
+    await changeIndex(worktree, "stage", "sub", null);
+    expect(git(worktree, "ls-files", "--stage", "--", "sub")).toBe(`160000 ${moved} 0\tsub\n`);
+    await changeIndex(worktree, "unstage", "sub", null);
+    expect(git(worktree, "ls-files", "--stage", "--", "sub")).toBe(`160000 ${first} 0\tsub\n`);
+    // git's diff of the moved link is one hunk, `-Subproject commit` and `+Subproject commit`, whose act moves the link the same way.
+    const [hunk] = await hunksOf(worktree, "unstaged", "sub");
+    await changeIndex(worktree, "stage", "sub", hunk!);
+    expect(git(worktree, "ls-files", "--stage", "--", "sub")).toBe(`160000 ${moved} 0\tsub\n`);
+  });
+
+  it("stages the removal alone of a tracked file whose place a folder took, as the changes not staged list it, and nothing of the folder", async () => {
+    const worktree = await workItem();
+    rmSync(join(worktree, "two.txt"));
+    written(worktree, { "two.txt/inner.txt": "inner\n" });
+    await changeIndex(worktree, "stage", "two.txt", null);
+    expect(git(worktree, "diff", "--cached", "--name-status")).toBe("D\ttwo.txt\n");
+    expect(status(worktree)).toEqual(["?? two.txt/inner.txt", "D  two.txt"]);
   });
 });
