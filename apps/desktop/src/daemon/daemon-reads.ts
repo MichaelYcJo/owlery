@@ -247,7 +247,8 @@ export class ReadsSubject {
    * commits, the changed files, the inspection the head holds
    * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
    * commit than the one they were last read at, and so once for each branch
-   * after the daemon starts; the changed files are read again too where the
+   * after the daemon starts, and so is the base's hotfix prefix
+   * (`hotfix-prefix.ts#basePrefix`); the changed files and that prefix are read again too where the
    * distance from the base changed while the head stayed (`changesOf`). Where the head moved, the count of every commit
    * at the new head is kept only once those facts are read at it, beside
    * them, so no client is sent the count of one head beside the facts of

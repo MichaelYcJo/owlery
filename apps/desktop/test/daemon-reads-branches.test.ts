@@ -287,6 +287,18 @@ describe("the inbox", () => {
     expect(branches()).toBe("feature\nfix/x\nmain\n");
   });
 
+  it("reads the base's hotfix prefix at the creation of a work item with no branch, so a hotfix branch its worktree's HEAD takes up at the base commit carries its hotfix reading, though the head did not move (H3 of #64)", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Urgent", kind: "shell", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated");
+    expect([workItem.branch, workItem.hotfix]).toEqual([null, null]);
+    git(workItem.worktree, "switch", "--quiet", "-c", "hotfix/x");
+    expect(await branched(c)).toMatchObject({ branch: "hotfix/x", aheadOfBase: 0, hotfix: { prefix: "hotfix/" } });
+  });
+
   it("makes no branch at the base commit of a work item whose base branch was deleted, though no ref holds that commit then, and makes it at a commit made in the worktree after", async () => {
     const { c, made, worktree, branches } = await daemonAtBase(true);
     expect(branches()).toBe("main\n");

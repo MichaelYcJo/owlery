@@ -17,6 +17,7 @@ import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import type { GitHubCli } from "./github";
+import { basePrefix } from "./hotfix-prefix";
 import { type PickedIssue, listIssues, readIssue, readPickedIssue, searchIssues } from "./issues";
 import type { RecordTimes } from "./record-times";
 import { onOwlChain, rootOf } from "./records-place";
@@ -269,10 +270,11 @@ export class CreationSubject {
         // The issue's record was committed a moment ago, so the answer carries the issue.
         if (picked !== null) this.record.readRecord(stored);
         if (place.branch === null) {
-          // The worktree was checked out at its base commit a moment ago, so it holds nothing new and git is not asked.
+          // The worktree was checked out at its base commit a moment ago, so it holds nothing new, and git is asked only for the base's hotfix prefix: a branch the worktree takes up at that commit is read under it, and no read asks again while the head and the base stand.
           this.commitCounts.set(stored.item.id, 0);
           if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
-          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, skeleton: null, took: null, buildCommits: 0, prefix: { is: "none" } });
+          const prefix = await basePrefix(place.worktree, place.baseBranch);
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], route: null, reviewed: null, roles: null, skeleton: null, took: null, buildCommits: 0, prefix });
         } else {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);

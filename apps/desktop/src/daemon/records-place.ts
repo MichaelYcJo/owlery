@@ -204,7 +204,7 @@ export function onOwlChain(folder: string): boolean {
 /**
  * What the repository's main checkout holds of the records place, read from
  * its working tree, committed or not. Git is not asked, and a folder that
- * holds none of it, or does not stand, gives null five times. The older
+ * holds none of it, or does not stand, gives null six times. The older
  * check is the version `pinnedVersion` reads in Owlery's workflow where it
  * is older than `version`, the daemon's own, and null where no version is
  * given and for a workflow whose version is not read. The inspectors are
