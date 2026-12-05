@@ -1,6 +1,5 @@
 // The menus of a work item and of a repository: their opening on a line or
-// a row, and what the press of each item does, a work item's restore among
-// them. The root reads the menu's key and opens them through this module,
+// a row, and what the press of each item does. The root reads the menu's key and opens them through this module,
 // and puts in front the screen of a repository's archived work items that
 // an item asks for. How a menu is drawn is ./menu, and what each menu holds
 // is ./view/menus.
@@ -15,6 +14,7 @@ import { openSettings, openIcon, openGroup } from "./repository-dialogs";
 import { openRecords } from "./records";
 import { openAdoptions } from "./adoptions";
 import { openRemove, archive, openDelete } from "./removal";
+import { restore } from "./restore";
 
 /** Puts the screen of a repository's archived work items in front, as the root does it (`initMenus`). */
 let openArchived: (repositoryId: number) => void;
@@ -136,11 +136,6 @@ function onContextMenu(event: MouseEvent): void {
   if (!row) return;
   event.preventDefault();
   openRepositoryMenu(row.repositoryId, at, () => rowButton(row.repositoryId, row.button));
-}
-
-/** Restores an archived work item. A refusal is said in the status line. */
-export function restore(workItemId: number): void {
-  send({ type: "restoreWorkItem", requestId: request(), id: workItemId });
 }
 
 /** Wires the opening of a menu at a press of the right button, and takes the root's opening of a repository's archived work items, which the menu's item `archived` asks for. */

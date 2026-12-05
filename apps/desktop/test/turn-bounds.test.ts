@@ -380,6 +380,38 @@ describe("the source turn on the real path", () => {
     await closing;
   });
 
+  it("writes the end snapshot of the turn an archive cuts before the archive removes the folder, refuses the Changes tab of the work item whose folder the archive removed as a worktree that is gone, and reads the cut turn again once the restore puts the folder back", async () => {
+    const run = await hooked();
+    const pane = await run.open();
+    await run.ended(run.send(pane, PROMPT));
+    writeFileSync(join(run.worktree, "b.txt"), "left\n");
+    const answerTo = async (message: Record<string, unknown>, requestId: number) => {
+      run.c.send({ ...message, requestId });
+      return run.c.until(() => run.c.messages.find((m) => (m.type === "done" || m.type === "started" || m.type === "error") && "requestId" in m && m.requestId === requestId));
+    };
+    run.c.send({ type: "planArchive", requestId: 70, id: 1 });
+    const plan = await run.c.message("archivePlan", (m) => m.requestId === 70);
+    mkdirSync(join(run.base, "held"));
+    const held = heldGit(join(run.base, "held"), '[ "$1" = write-tree ]');
+    const archived = answerTo({ type: "archiveWorkItem", id: 1, running: { panes: [pane], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } }, 71);
+    // The archive ends the pane, whose turn ends with it, and its end snapshot's git is held.
+    await run.c.until(() => (held.waiting() ? true : undefined));
+    // A wait that measures time on purpose: the fact is that the folder stands while the end snapshot is under way.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(existsSync(run.worktree)).toBe(true);
+    held.release();
+    expect(await archived).toMatchObject({ type: "done" });
+    expect(existsSync(run.worktree)).toBe(false);
+    expect(await run.turn()).toBe(`The worktree ${run.worktree} is gone, so Owlery cannot read its changes.`);
+    run.c.send({ type: "planRestore", requestId: 72, id: 1 });
+    const restore = await run.c.message("restorePlan", (m) => m.requestId === 72);
+    expect(await answerTo({ type: "restoreWorkItem", id: 1, stamp: restore.stamp, setupCommand: restore.setupCommand, cols: 80, rows: 24 }, 73)).toMatchObject({ type: expect.stringMatching(/^(done|started)$/u) });
+    await run.c.until(() => (existsSync(join(run.worktree, "b.txt")) ? true : undefined));
+    const cut = await run.turn();
+    expect(cut).toMatchObject({ turn: { paneId: pane, endedBy: "pane-ended" } });
+    expect(pathsOf(cut)).toEqual(["added b.txt"]);
+  });
+
   it("ends a turn at the session's own StopFailure, at an interruption its session log names, and at the end of the pane's process, and names which, while a StopFailure of a subagent ends nothing (scenario 8)", async () => {
     const run = await hooked();
     const pane = await run.open();

@@ -132,6 +132,11 @@ export class TurnBounds {
     return Promise.all([...this.queues.values()]).then(() => undefined);
   }
 
+  /** The end of every snapshot of the worktree under way or waiting, written or failed. An act that removes the worktree after it ended the panes waits for it, so the turn a pane's end cut is bounded by the worktree as the pane left it (`daemon-archive.ts#ArchiveSubject`). */
+  written(worktree: string): Promise<void> {
+    return (this.queues.get(worktree) ?? Promise.resolve()).then(() => undefined);
+  }
+
   /** A snapshot's tree, or the sentence a turn whose snapshot failed is refused with, which names the snapshot: the start's, the end's, or the one a read of a running turn wrote. */
   private static treeOf(snapshot: Snapshot, when: "started" | "ended" | "read"): string {
     if ("tree" in snapshot) return snapshot.tree;

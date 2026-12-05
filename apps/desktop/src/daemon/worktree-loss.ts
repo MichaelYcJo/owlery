@@ -1,13 +1,16 @@
-// What deleting a work item would remove, read in its repository and in its
-// worktree (`readLoss`), and the removal of its worktree and of its branch,
+// What deleting a work item would remove, read in its repository, in its
+// worktree and in the store of an archive that removed its folder
+// (`readLoss`), and the removal of its worktree and of its branch,
 // each through the one git command that removes it. The worktrees git lists
-// (`listedWorktrees`) are read here and by the making of a worktree.
+// (`listedWorktrees`) are read here and by the making of a worktree, and the
+// linked worktree at a folder (`linkedAt`) here and by an archive's store
+// (`worktree-archive.ts`).
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { type WorkItemLoss } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
-import { BRANCH_OUTPUT_BYTES, branchExists, git } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
 /** How many entries each list of a loss carries. */
@@ -34,7 +37,7 @@ export function listedWorktrees(listed: string): ListedWorktree[] {
 }
 
 /** A folder's path with every link in it followed, so two spellings of one folder compare equal. A folder that is gone is spelt by its parent's path, and one whose parent is gone too as it was given. */
-function placeOf(folder: string): string {
+export function placeOf(folder: string): string {
   try {
     return realpathSync(folder);
   } catch {
@@ -47,12 +50,25 @@ function placeOf(folder: string): string {
 }
 
 /** The linked worktree git lists at a folder, or undefined where it lists none there. The main checkout is none, whatever folder is asked for. */
-function linkedAt(listed: string, folder: string): ListedWorktree | undefined {
+export function linkedAt(listed: string, folder: string): ListedWorktree | undefined {
   const place = placeOf(folder);
   return listedWorktrees(listed)
     .slice(1)
     .find((known) => placeOf(known.folder) === place);
 }
+
+/** What the store of an archive that removed a work item's folder keeps, as a delete's loss names it (`worktree-archive.ts#storedWork`): the store's folder, the archived commit, whether the store bundles commits, and the kept paths by the kinds a loss names. */
+export interface StoredWork {
+  folder: string;
+  commit: string;
+  bundle: boolean;
+  uncommitted: string[];
+  untracked: string[];
+  ignored: string[];
+}
+
+/** The subject a loss gives the archived commit where git no longer holds it and the store's bundle does. */
+export const BUNDLED_ONLY = "Git no longer holds this commit, and the archive's bundle keeps it.";
 
 /** The first `LOSS_LISTED` of the entries, and how many there are. */
 function cut<T>(entries: T[]): { listed: T[]; count: number } {
@@ -76,20 +92,31 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * folder git would answer for whichever repository the folder is inside.
  * The untracked files are listed each by its own path, and the ignored ones
  * with a folder as one name, which takes two reads.
+ *
+ * `stored` is what the store of an archive that removed the work item's
+ * folder keeps, or null where no archive did. Its kept paths join the lists
+ * by kind, its folder is the loss's `archive`, and its archived commit is a
+ * tip the commits are read from, where git holds it. Where git no longer
+ * holds it and the store bundles commits, the archived commit is listed
+ * alone, as one the bundle keeps. Where git reads nothing in the
+ * repository's folder, a delete removes nothing on disk, the store neither,
+ * so the lists stay empty and `archive` names the store that stays.
  */
-export async function readLoss(repo: string, branch: string | null, worktree: string): Promise<WorkItemLoss> {
+export async function readLoss(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null): Promise<WorkItemLoss> {
   const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null };
   let listed: string;
   try {
     listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
   } catch {
-    return { ...nothing, unreachable: true, stamp: createHash("sha256").update("unreachable").digest("hex") };
+    const archive = stored?.folder ?? null;
+    return { ...nothing, archive, unreachable: true, stamp: createHash("sha256").update(JSON.stringify(["unreachable", archive])).digest("hex") };
   }
   const own = linkedAt(listed, worktree);
   const tip = branch === null ? null : await branchHead(repo, branch);
   const elsewhere = branch === null ? undefined : listedWorktrees(listed).find((known) => known.branch === branch && known.folder !== own?.folder);
   const blocked = elsewhere ? `The branch ${branch} is checked out in ${elsewhere.folder}, so it cannot be deleted.` : own?.locked ? `The worktree ${own.folder} is locked, so git does not remove it.` : null;
-  const tips = [...new Set([tip, own?.head ?? null].filter((commit): commit is string => commit !== null))];
+  const archived = stored === null || (await gitIn(repo, ["cat-file", "-e", `${stored.commit}^{commit}`])).failed ? null : stored.commit;
+  const tips = [...new Set([tip, own?.head ?? null, archived].filter((commit): commit is string => commit !== null))];
   // Every commit is read, so the stamp differs for one the list leaves out. The names of the refs reach git as patterns under their kinds, and a branch's name holds none of a pattern's characters.
   const log = tips.length === 0 ? "" : await git(repo, ["log", "--format=%H%x1f%h%x1f%s", ...tips, "--not", ...(branch === null ? [] : [`--exclude=${branch}`]), "--branches", "--remotes", "--tags", "--"], BRANCH_OUTPUT_BYTES);
   let status = "";
@@ -100,11 +127,14 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
     others = await git(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES);
   }
   const entries = status.split("\0").filter((entry) => entry.length > 3);
-  const commits = cut(log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }));
-  const uncommitted = cut(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)));
-  const untracked = cut(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)));
-  const ignored = cut(others.split("\0").filter((path) => path !== ""));
-  const held = { branch: tip === null ? null : branch, worktree: own?.folder ?? null, blocked, unreachable: false };
+  const bundled = stored !== null && archived === null && stored.bundle ? [{ hash: stored.commit.slice(0, 7), subject: BUNDLED_ONLY }] : [];
+  const commits = cut([...log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }), ...bundled]);
+  // A path a cut restore put back and the store keeps too is named once.
+  const joined = (read: string[], kept: string[] | undefined): string[] => [...new Set([...read, ...(kept ?? [])])];
+  const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), stored?.uncommitted));
+  const untracked = cut(joined(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)), stored?.untracked));
+  const ignored = cut(joined(others.split("\0").filter((path) => path !== ""), stored?.ignored));
+  const held = { branch: tip === null ? null : branch, worktree: own?.folder ?? null, archive: stored?.folder ?? null, blocked, unreachable: false };
   return {
     ...held,
     commits: commits.listed,
@@ -115,7 +145,7 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
     untrackedCount: untracked.count,
     ignored: ignored.listed,
     ignoredCount: ignored.count,
-    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others])).digest("hex"),
+    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others, stored])).digest("hex"),
   };
 }
 

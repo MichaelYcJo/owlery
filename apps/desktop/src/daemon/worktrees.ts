@@ -78,11 +78,12 @@ export interface WorktreePlan {
   defaultBranch: string | null;
 }
 
-/** What names a work item: its title, the name its client made for it, and the source of randomness a name is drawn from where neither leaves a slug. */
+/** What names a work item: its title, the name its client made for it, the source of randomness a name is drawn from where neither leaves a slug, and whether a folder that does not stand is taken all the same, as the folder an archive removed is held for its restore. */
 interface Naming {
   title: string;
   name?: string;
   random?: () => number;
+  taken?: (folder: string) => boolean;
 }
 
 /** The base a person chose for a repository's new work items, given the repository's top-level folder, or null where they chose none. */
@@ -91,15 +92,16 @@ type ChosenBase = (repo: string) => string | null;
 /**
  * The folder a work item gets: `<root>/<repository's folder name>/<name>`.
  * The name is the first of these that is not empty: the slug of the title,
- * the slug of the name sent, a generated name. Where the folder exists, -2,
- * -3 and so on are appended until it does not.
+ * the slug of the name sent, a generated name. Where the folder exists, or
+ * `taken` says it is taken, -2, -3 and so on are appended until it is
+ * neither.
  */
 function folderFor(repo: string, root: string, naming: Naming): string {
   const name = slugFor(naming.title) || slugFor(naming.name ?? "") || generateName(naming.random);
   const parent = join(root, basename(repo));
   for (let n = 1; ; n++) {
     const worktree = join(parent, n === 1 ? name : `${name}-${n}`);
-    if (!existsSync(worktree)) return worktree;
+    if (!existsSync(worktree) && !(naming.taken?.(worktree) ?? false)) return worktree;
   }
 }
 
