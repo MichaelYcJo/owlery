@@ -11,9 +11,12 @@
 // of `pr-check/`, and the cases of both readers read the same inputs. The
 // daemon's chain (`daemon-chain-stage.ts#ChainStageSubject.inspectorAccepted`)
 // and the chain command (`chain-command-here.ts#acceptedHere`) refuse a step
-// with `acceptedRefusal`'s sentence, and the dialog of the records place
+// with `acceptedRefusal`'s sentence, the dialog of the records place
 // shows the list the main checkout's working tree holds
-// (`records-place.ts#readRecordsPlace`).
+// (`records-place.ts#readRecordsPlace`), and the listing of a shared
+// workflow's source notes each entry whose module the list at the checkout's
+// commit leaves out (`daemon-adoptions.ts#AdoptionsSubject.listSource`).
+import type { AcceptedNote } from "../shared/protocol-adoption";
 import { ROOT } from "../shared/protocol-repository";
 import { blobAt } from "./commit-reads";
 import { WORKFLOW_NAME } from "./workflow-repository";
@@ -111,6 +114,25 @@ export function refusalSays(list: AcceptedList, module: string, at: string): str
   if (list.names.includes(module)) return null;
   const accepted = list.names.length === 0 ? "which accepts no module" : `which accepts ${list.names.join(", ")}`;
   return `The inspector module ${module} the work item's workflow names is not on the list \`${ACCEPTED_KEY}\` of ${CONFIG_FILE}, as ${at} holds it, ${accepted}. Owlery starts no stage of the work item until the list on the base names ${module}, or the workflow names a module the list accepts.`;
+}
+
+/**
+ * The note the dialog of a repository's shared workflows shows on an entry
+ * of a source's listing whose module is `module`, under `list`: that the
+ * list leaves the module out, so a work item that runs it is refused until
+ * the list names it, or that the list does not read, with its sentence.
+ * Null where no list stands, where it names the module, and where `module`
+ * is null, an entry whose module does not read.
+ */
+export function acceptedNote(list: AcceptedList, module: string | null): AcceptedNote | null {
+  if (list.is === "unset") return null;
+  if (list.is === "unread") return { is: "unread", says: list.says };
+  return module === null || list.names.includes(module) ? null : { is: "left-out", module };
+}
+
+/** The list as the commit `commit` of the repository at `folder` holds it, and no list where `commit` is null, a checkout with no commit. */
+export async function acceptedAt(folder: string, commit: string | null): Promise<AcceptedList> {
+  return commit === null ? { is: "unset" } : acceptedInspectors(await blobAt(folder, commit, CONFIG_FILE));
 }
 
 /**

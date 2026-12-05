@@ -18,7 +18,7 @@
 // `protocol-machine.ts`; and a repository's shared workflows and inspector
 // modules in `protocol-adoption.ts`.
 import type { Account } from "./protocol-accounts";
-import type { AdoptionPlan, Adoptions, SharedKind, SourceListing } from "./protocol-adoption";
+import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
 import type { ListedIssue } from "./protocol-github";
 import type { LedgerEntry } from "./protocol-ledger";
@@ -90,6 +90,14 @@ export type ClientMessage =
   | { type: "planAdoption"; requestId: number; id: number; address: string; kind: SharedKind; name: string }
   // Makes the commit a `planAdoption` planned: the daemon plans again, and refuses where its stamp is not `stamp` or it is blocked. It writes and removes those paths alone, stages and commits those paths alone on the branch the main checkout stands on, with the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails, it takes those paths out of the index, removes each file and folder it created, writes back each file it changed or removed as it stood, and answers with git's words. It waits behind the creations, the renames of a branch and the deletes. The daemon answers with `done`.
   | { type: "adopt"; requestId: number; id: number; address: string; kind: SharedKind; name: string; stamp: string }
+  // Asks GitHub's search of repositories, through the person's `gh` in the repository `id`'s main checkout, for the repositories that carry the mark (`src/daemon/publish-mark.ts#MARK_TOPIC`) and match `words`, which reach `gh` as GitHub's search syntax beside the mark, in the order of the last push, newest first (`src/daemon/shared-search.ts`). The repository `id`, where its `origin` stands at a result's address, is left out. A search of the same words less than a minute after GitHub answered them is answered from that answer, and calls no `gh` (`src/daemon/github-answers.ts`). The daemon answers with a `sharedFound`, and with an `error` whose sentence says why where `gh` is missing, is not logged in, is held at GitHub's limit of searches, ran past its time limit or failed otherwise.
+  | { type: "searchShared"; requestId: number; id: number; words: string }
+  // Asks how many copies of each file of the source at `address`, an address on `github.com`, GitHub's search of code finds in other repositories, with the repositories that hold them (`src/daemon/shared-users.ts`). A count of the same address less than a minute after GitHub answered it is answered from that answer. The daemon answers with a `sourceUsers`, and with an `error` for an address on another host, before `gh` runs, and where `gh` failed as for `searchShared`.
+  | { type: "countUsers"; requestId: number; id: number; address: string }
+  // Asks whether the repository `id` carries the mark, read through `gh repo view` where its `origin` stands at a GitHub address and its checkout's commit holds a workflow or module of its own; otherwise no `gh` runs. The daemon answers with a `publishMark`, and with an `error` where `gh` failed as for `searchShared`.
+  | { type: "readMark"; requestId: number; id: number }
+  // Sets the mark on the repository `id`, after the person confirmed it in the dialog, with `gh repo edit <owner>/<repo> --add-topic` and the mark, then reads it again; only where `readMark` would read it. The daemon answers with a `publishMark`, and with an `error` where no mark is offered or `gh` failed as for `searchShared`.
+  | { type: "setMark"; requestId: number; id: number }
   // Adds a group to a repository, after the groups it has, under `name` without the white space at its ends. An empty name is refused. The daemon answers with `done`.
   | { type: "addGroup"; requestId: number; repoId: number; name: string }
   // Sets a work item's pin, its mute, its group, or several of them: a field that is absent is left as it is. `groupId` is the id of a group of the work item's repository, or null, which takes the work item out of its group. A group of another repository, or one no repository holds, is refused, and nothing of the message is then set. `accountId` is the id of an account the daemon keeps, `protocol-accounts.ts#SYSTEM_DEFAULT_ID` among them, or null, which leaves the work item's sessions to its repository's account; an id the daemon keeps no account under is refused in the same way. The daemon answers with `done`.
@@ -195,6 +203,12 @@ export type ServerMessage =
   | { type: "adoptions"; requestId: number; id: number; adoptions: Adoptions }
   // Answers a `planAdoption` with what the commit would write.
   | { type: "adoptionPlan"; requestId: number; id: number; plan: AdoptionPlan }
+  // Answers a `searchShared` with the repositories GitHub's search gives, and when GitHub gave them.
+  | { type: "sharedFound"; requestId: number; id: number; search: SharedSearch }
+  // Answers a `countUsers` with the copies of each file of the source, and when GitHub gave them.
+  | { type: "sourceUsers"; requestId: number; id: number; users: SourceUsers }
+  // Answers a `readMark` or a `setMark` with whether the repository carries the mark, or null where it offers none: its `origin` stands at no GitHub address, or its checkout's commit holds no workflow or module of its own.
+  | { type: "publishMark"; requestId: number; id: number; mark: PublishMark | null }
   // One headless session whole, sent to every client whenever it changes.
   | { type: "headless"; headless: HeadlessInfo }
   // A headless session that ended left the daemon's list, which keeps the sessions that ended last and every one still working. Sent to every client.

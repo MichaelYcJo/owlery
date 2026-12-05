@@ -3,7 +3,9 @@
 // the repository's own files with the address another person adopts them
 // by, its copies with each one's state against its source, and the plan of
 // the commit that adopts or updates a copy (docs/iadd.md, *Where a workflow
-// is stored, and how one is shared*).
+// is stored, and how one is shared*); and what the person's `gh` gives of
+// GitHub for the same dialog: the repositories a search finds by their mark,
+// who holds a copy of a source, and whether the repository carries the mark.
 
 /** Which of a repository's two kinds of shared file a name is: a workflow, `agentory/workflows/<name>.json`, or an inspector module, `agentory/inspectors/<name>.json`. */
 export type SharedKind = "workflow" | "inspector";
@@ -33,6 +35,59 @@ export interface SharedListed {
   offer: "adopt" | "update" | null;
   /** The inspector module a workflow names that the adoption takes with it, from the same commit, or null for `owl-chain` and for a module. */
   module: string | null;
+  /** What the repository's `Accepted inspectors`, read at the checkout's commit, says of the module the entry brings: a module, or a workflow's module, `owl-chain` among them. Null where no list stands, where the list names the module, and where the entry names no module that reads. A daemon of an earlier build sends none. */
+  accepted?: AcceptedNote | null;
+}
+
+/** The note of an entry whose module the repository's list of accepted inspectors does not accept: the list leaves the module out, or the list does not read, with the reader's sentence. */
+export type AcceptedNote = { is: "left-out"; module: string } | { is: "unread"; says: string };
+
+/** One repository GitHub's search of repositories gives for the mark and the person's words. */
+export interface FoundSource {
+  /** Its `<owner>/<repo>`, as GitHub names it. */
+  repository: string;
+  /** Its stated address, `https://github.com/<owner>/<repo>`, at which the dialog lists it. */
+  address: string;
+  description: string | null;
+  stars: number;
+  /** When it was last pushed to, as GitHub gives the time. */
+  pushedAt: string;
+  archived: boolean;
+}
+
+/** When GitHub gave an answer, in milliseconds since the epoch, and whether the daemon gave it from the answer it kept, with no call of `gh`. */
+export interface GivenAt {
+  at: number;
+  kept: boolean;
+}
+
+/** What a search of GitHub for repositories that carry the mark gives, in GitHub's order of the last push, newest first: at most a bound of them, with whether GitHub holds more. */
+export interface SharedSearch extends GivenAt {
+  words: string;
+  /** The GitHub topic the search found them by, which the dialog names where GitHub gives none. */
+  topic: string;
+  found: FoundSource[];
+  cut: boolean;
+}
+
+/** One file of a source that GitHub's search of code finds copies of: its path, and each repository that holds a counted copy, once, as `<owner>/<repo>`. */
+export interface FileUsers {
+  file: string;
+  repositories: string[];
+}
+
+/** Who uses a source at a GitHub address, as GitHub's search of code finds the copies that name it: each file with a copy, and whether the hits filled the bound, so each count is that number or more. A file with none is not listed. */
+export interface SourceUsers extends GivenAt {
+  address: string;
+  users: FileUsers[];
+  cut: boolean;
+}
+
+/** Whether a repository at a GitHub address carries the mark it publishes by: its `<owner>/<repo>`, the topic, and whether GitHub gives the topic among the repository's. */
+export interface PublishMark {
+  repository: string;
+  topic: string;
+  marked: boolean;
 }
 
 /** What a source holds at the commit its `HEAD` names. */

@@ -64,7 +64,7 @@ import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
-import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takeSourceListing, initAdoptions } from "./adoptions";
+import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { restore, lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
@@ -634,6 +634,16 @@ const HANDLERS: Handlers = {
   },
   adoptionPlan(message) {
     takeAdoptionPlan(message.requestId, message.plan);
+  },
+  // The answers of the dialog's calls of GitHub: its search, the count of who uses the source it lists, and the repository's mark.
+  sharedFound(message) {
+    takeSharedFound(message.requestId, message.search);
+  },
+  sourceUsers(message) {
+    takeSourceUsers(message.requestId, message.users);
+  },
+  publishMark(message) {
+    takePublishMark(message.requestId, { mark: message.mark });
   },
 };
 

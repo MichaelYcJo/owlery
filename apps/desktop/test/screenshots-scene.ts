@@ -436,3 +436,28 @@ export function sharedSource(folder: string, run: (cwd: string, ...args: string[
   const copy = { [SHARED_MODULE_FILE]: copyText(sharedModule("sonnet"), { repository: address, commit: first }) ?? "", [SHARED_GUIDE_FILE]: SHARED_GUIDES[0] ?? "" };
   return { address, first, newer, copy };
 }
+
+/**
+ * The scene's source at a GitHub address, an invented example, which the
+ * views of the dialog's search and count list: the app's git reads it from
+ * the folder `SHARED_ON_GITHUB_FOLDER` names under the scene's folder, made
+ * as `sharedSource` makes a source, and takes no transport but a file's, so
+ * no git of the run reaches GitHub. The
+ * stand-in for `gh` (fixtures/sample-gh/gh) finds it by the words
+ * `SHARED_WORDS` among the repositories that carry the mark, and counts two
+ * copies of its workflow and one of its module in other repositories.
+ */
+export const SHARED_ON_GITHUB = "https://github.com/team-flows/review-kit";
+export const SHARED_ON_GITHUB_FOLDER = "flows-on-github";
+export const SHARED_WORDS = "review";
+/** What the app's git is given, through its environment, so it reads `SHARED_ON_GITHUB` from the folder `SHARED_ON_GITHUB_FOLDER` names under `base` and takes no transport but a file's. Every other address stands as written, since `git remote get-url` gives an address the mapping rewrote, and the view of the mark reads the repository's own `origin` as its GitHub address. */
+export function sharedOnGitHub(base: string): Record<string, string> {
+  return { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.file://${join(base, SHARED_ON_GITHUB_FOLDER)}.insteadOf`, GIT_CONFIG_VALUE_0: SHARED_ON_GITHUB, GIT_ALLOW_PROTOCOL: "file" };
+}
+
+/** The scene repository's own address on GitHub, which the view of the mark gives it as its remote `origin`, and the files of the module of its own that view commits, an invented example, so the dialog offers the mark. The stand-in for `gh` reads the repository's topics as none. */
+export const OWN_ORIGIN = "https://github.com/owner/project";
+export const OWN_MODULE = {
+  "agentory/inspectors/release-check.json": sharedModule("sonnet").replace(`"inspector": "${SHARED_MODULE}"`, '"inspector": "release-check"'),
+  "agentory/inspectors/release-check/guide.md": "# Release check\n\nRead the changelog against the diff.\n",
+};

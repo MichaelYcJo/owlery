@@ -20,7 +20,7 @@ import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { ALONE_ID, app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource } from "./screenshots-scene";
+import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE } from "./screenshots-scene";
 
 /** The finished work item's agent stages and the cell of the sheet's model column each holds, which the broad gate's line leaves empty: the bundle's workflow gives a round and the inspection their models, and the pane that ran the fix pass was handed `PANE_MODEL`. */
 const MODEL_CELLS = [["Round 1", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Broad gate", ""], ["Inspector", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "inspector", stage: "inspection" }).model))]];
@@ -128,6 +128,25 @@ afterAll(() => {
 const closeShared = async (): Promise<void> => {
   await app.click("#adoptions-close");
   await dialogClosed("adoptions-dialog");
+};
+/** Opens the dialog of the scene repository's shared workflows from its menu, as the branch stands, and waits until it has read the repository. */
+const openSharedAsItStands = async (): Promise<void> => {
+  await show.inbox();
+  await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+  await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
+  await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
+  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows", 20_000);
+};
+/** Whether the scene's source at its GitHub address stands: the view of the count makes it at its first appearance, and every later one reads it. */
+let sharedOnGitHubMade = false;
+/** Commits each file to the scene repository's branch, as one commit the view's leave takes back. */
+const commitToScene = (files: Record<string, string>, subject: string): void => {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+    writeFileSync(join(made.repo, path), text);
+  }
+  git(made.repo, "add", ...Object.keys(files));
+  git(made.repo, "commit", "--quiet", "-m", subject);
 };
 
 /**
@@ -505,6 +524,47 @@ export const show: Record<View, () => Promise<void>> = {
     // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },
+  "adoptions-search": async () => {
+    // The same words searched twice: the second answer is the one the daemon kept, whichever appearance came before it, so every shot says the time GitHub gave it.
+    await openSharedAsItStands();
+    await app.evaluate(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(SHARED_WORDS)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    for (const _ of [0, 1]) {
+      await app.click("#adoptions-search");
+      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found", 20_000);
+    }
+    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept", 20_000);
+    await app.evaluate(`document.getElementById("adoptions-words-label").scrollIntoView({ block: "start" })`);
+  },
+  "adoptions-counted": async () => {
+    // The scene's source at its GitHub address, listed twice under a list of accepted inspectors that leaves its module out: the second count is the one the daemon kept, so the shot says the time GitHub counted the copies.
+    if (!sharedOnGitHubMade) {
+      sharedSource(join(made.base, SHARED_ON_GITHUB_FOLDER), git, (path, text) => {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      });
+      sharedOnGitHubMade = true;
+    }
+    writeAccepted();
+    git(made.repo, "commit", "--quiet", "-m", "chore: name the inspector modules the repository accepts");
+    await openSharedAsItStands();
+    await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(SHARED_ON_GITHUB)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    for (const _ of [0, 1]) {
+      await app.click("#adoptions-list");
+      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out", 20_000);
+    }
+    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept", 20_000);
+    await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
+  },
+  "adoptions-mark": async () => {
+    // The repository at a GitHub address with a module of its own, whose topics the stand-in for gh reads as none, so the dialog offers the mark; the press shows what the setting does, and nothing is set.
+    git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
+    commitToScene(OWN_MODULE, "feat: an inspector module of our own");
+    await openSharedAsItStands();
+    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark", 20_000);
+    await app.click("#adoptions-mark-offer");
+    await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "what the setting of the mark does");
+    await app.evaluate(`document.getElementById("adoptions-own-head").scrollIntoView({ block: "start" })`);
+  },
 };
 
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
@@ -619,5 +679,17 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     // The commit of the copy is taken back, so the next appearance's first view of the dialog makes it again and every other view draws the branch as before.
     await closeShared();
     if (git(made.repo, "log", "-1", "--format=%s").trim() === SHARED_COPY_SUBJECT) git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+  },
+  "adoptions-search": closeShared,
+  "adoptions-counted": async () => {
+    // The list of accepted inspectors is taken back with its commit.
+    await closeShared();
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+  },
+  "adoptions-mark": async () => {
+    // The module of the repository's own is taken back with its commit, and so is its remote `origin`, which no other view draws.
+    await closeShared();
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+    git(made.repo, "remote", "remove", "origin");
   },
 };

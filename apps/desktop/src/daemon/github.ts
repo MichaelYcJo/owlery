@@ -10,7 +10,10 @@
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
-// are `issues.ts`'s: it writes no review, and it merges a pull request only
+// are `issues.ts`'s, and the calls of the dialog of a repository's shared
+// workflows, which search repositories by their mark, count a source's
+// copies and read or set the mark, and which are `github-search.ts`'s: it
+// writes no review, and it merges a pull request only
 // where `chain/pull-request.ts#mergeOwed` owes the merge, naming the head it
 // read so that GitHub refuses a head that moved (docs/iadd.md, "What holds for
 // every workflow" 7).
@@ -96,10 +99,10 @@ export interface GitHubCli {
   gh: readonly [string, ...string[]];
   /** The environment `gh` and the push run with. */
   env: Record<string, string>;
-  /** The work item's worktree, where `gh` resolves the repository. */
+  /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, and the repository's folder for the calls of its issues and of its dialog of shared workflows. */
   cwd: string;
   limitMs: number;
-  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, and `issues.ts` for `gh issue`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
+  /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
 }
 
@@ -118,7 +121,9 @@ export interface Ended {
  * ends its process group where it passes `limitMs` or `ended` fires: SIGTERM
  * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
  * after `ended` fired is not started, and its end says so in `error`. It
- * never rejects. The calls of `gh issue` run through it too (`issues.ts`).
+ * never rejects. The calls of `gh issue` run through it too (`issues.ts`), and
+ * so do the calls of the dialog of a repository's shared workflows
+ * (`github-search.ts#callGh`).
  */
 export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal }): Promise<Ended> {
   return new Promise((resolve) => {

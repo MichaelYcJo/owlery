@@ -27,6 +27,7 @@ import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { owedWords } from "./decision-record-text";
 import { routeRows } from "./routing-declaration";
+import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, bodyRecords, createPullRequest, editPullRequest, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, inspectionSection, repositoryFacts, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
 import { backRecords } from "./inspection-sheet-records";
@@ -282,7 +283,7 @@ export class PullRequestSubject {
   }
 
   /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "search the issues" | "read the issue"): GitHubCli {
+  githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "list the issues" | "search the issues" | "read the issue" | SharedGitHubDoes): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", env.PATH);
     if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };

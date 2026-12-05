@@ -1,6 +1,8 @@
 // The daemon's handling of a repository's shared workflows and inspector
 // modules (docs/iadd.md, *Where a workflow is stored, and how one is
-// shared*): the listing of a source by its address, the listing of the
+// shared*): the listing of a source by its address, with what the
+// repository's list of accepted inspectors says of each entry's module
+// (`accepted-inspectors.ts#acceptedNote`), the listing of the
 // repository's own files and copies with each copy's state against its
 // source, the plan of an adoption or an update, and its commit, which the
 // person reads before it is made. A source is read with the person's git
@@ -14,6 +16,7 @@ import { dirname, join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AdoptionPlan, CopyState, ListedCopy, SharedKind, StatedSource } from "../shared/protocol-adoption";
+import { acceptedAt, acceptedNote } from "./accepted-inspectors";
 import { type PlannedFile, copyStateOf, holdingsOf, listingOf, planOf, stampOf, subjectOf } from "./adoption";
 import { addressOf, ownerOf, publishedAddressOf } from "./copy-source";
 import { git } from "./records-place";
@@ -83,15 +86,17 @@ export class AdoptionsSubject {
     private readonly uses: AdoptionsUses,
   ) {}
 
-  /** Answers a client's `listSource` with what the source holds at the commit its `HEAD` names. */
+  /** Answers a client's `listSource` with what the source holds at the commit its `HEAD` names, each entry with what the repository's list of accepted inspectors, at the checkout's commit, says of the module it brings. */
   listSource(socket: WebSocket, message: Extract<ClientMessage, { type: "listSource" }>): void {
     this.answer(socket, message.requestId, async () => {
       const folder = this.folderOf(message.id);
       const address = givenAddress(message);
       const bundleDir = this.bundleDir();
-      const checkout = await this.uses.reads.checkoutTree(folder, (await this.checkoutAt(folder)).head);
+      const { head } = await this.checkoutAt(folder);
+      const [checkout, list] = await Promise.all([this.uses.reads.checkoutTree(folder, head), acceptedAt(folder, head)]);
       const { commit, source } = await this.sourceAtHead(address);
-      const listed = listingOf(source, checkout, { repository: address, commit }, bundleDir);
+      // A module's entry brings that module, and a workflow's the module it names, which its read gives where the loaders read it.
+      const listed = listingOf(source, checkout, { repository: address, commit }, bundleDir).map((entry) => ({ ...entry, accepted: acceptedNote(list, entry.kind === "inspector" ? entry.name : entry.read?.kind === "workflow" ? entry.read.inspector : entry.module) }));
       this.uses.send(socket, { type: "sourceListing", requestId: message.requestId, id: message.id, listing: { address, owner: ownerOf(address), commit, listed } });
     });
   }

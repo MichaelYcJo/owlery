@@ -148,9 +148,17 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     expect(await text("adoptions-own-says")).toBe("This repository holds no workflow or inspector module of its own.");
 
     await value(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(address)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    await app.click("#adoptions-list");
+    // The window sends each message through the socket's `send`: note the types it sends, from the press of "List" on.
+    await value(`(() => { window.__sentTypes = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { window.__sentTypes.push(JSON.parse(data).type); return send.call(this, data); }; })()`);
+    // Return in the field of an address lists the source, as the press of "List" does.
+    await value(`document.getElementById("adoptions-address").focus()`);
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing", 40_000);
-    expect(await text("adoptions-read")).toBe(said(`Read \`${address}\` at \`${first}\`.`));
+    // The window sends its count of who uses a source as it takes the listing, so it has sent it by now where it sends it at all: a source at a `file://` address is asked nothing of GitHub.
+    expect(await value<string[]>(`window.__sentTypes`)).toEqual(["listSource"]);
+    // A source at a `file://` address is counted on no host, so the dialog asks GitHub nothing of it and says so.
+    expect(await text("adoptions-read")).toBe(said(`Read \`${address}\` at \`${first}\`. Who uses a source is counted on GitHub alone.`));
     const listed = await entries("adoptions-listed");
     expect(listed.map(({ title, says, offer: button }) => [title, says, button])).toEqual([
       ["Workflow w", null, "Adopt…"],
@@ -165,6 +173,9 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     const before = git(made.repo, "rev-parse", "HEAD").trim();
     await offer("adoptions-listed", "Workflow w");
     await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the adoption", 40_000);
+    // Return in the field of words asks no search, and a submit of the form lists no source, while the plan stands in place of the four parts.
+    await value(`(() => { document.getElementById("adoptions-words").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); document.getElementById("adoptions-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); })()`);
+    expect(await value<string[]>(`window.__sentTypes`)).toEqual(["listSource", "planAdoption"]);
     const subject = subjectOf("adopt", "workflow", "w", "m", address);
     expect(await text("adoptions-plan-head")).toBe("Adopt the workflow w");
     expect(await text("adoptions-plan-source")).toBe(said(`From \`${address}\` at \`${first}\`.`));
