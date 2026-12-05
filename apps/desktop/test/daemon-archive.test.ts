@@ -144,7 +144,10 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp })).toMatchObject({ type: "error", message: "What the restore puts back has changed since you read it. Read it again." });
     expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id })).toMatchObject({ type: "error", message: "What the restore puts back has changed since you read it. Read it again." });
     mkdirSync(workItem.worktree);
-    expect((await restorePlanOf(c, workItem.id)).blocked).toBe(`${workItem.worktree} holds a file or folder now, so the worktree cannot come back there.`);
+    const blocked = await restorePlanOf(c, workItem.id);
+    expect(blocked.blocked).toBe(`${workItem.worktree} holds a file or folder now, so the worktree cannot come back there.`);
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: blocked.stamp })).toMatchObject({ type: "error", message: `${workItem.worktree} holds a file or folder now, so the worktree cannot come back there.` });
+    expect(readdirSync(workItem.worktree)).toEqual([]);
     const still = await (await client(url)).message("ready");
     expect(still.archived.map((w) => [w.id, w.folderRemoved !== null])).toEqual([[workItem.id, true]]);
   });
