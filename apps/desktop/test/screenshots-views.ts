@@ -19,6 +19,8 @@ import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice"
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { DIRECT_ROUTE_LINE } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
+import { paneOffer } from "../src/renderer/view/pane";
+import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { ALONE_ID, app, BUILDING_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
 import { ALONE, ALONE_SAYS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_WORKFLOW, sharedSource, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, OWN_ORIGIN, OWN_MODULE } from "./screenshots-scene";
 
@@ -55,6 +57,8 @@ const dialogOpen = (id: string): Promise<void> => app.until(`document.getElement
 const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElementById(${JSON.stringify(id)}).open`, `the dialog ${id} closed`);
 const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
 const AT_REVIEW_ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
+/** What the queued work item's pane, listed again from its record with its turn cut, says over its screen. */
+const RESUME_SAYS = paneOffer({ id: 1, kind: "claude", alive: false, workItemId: QUEUED_ID, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null, resume: { can: true, cut: true } }, PANE_KINDS)?.says;
 /** The marks of the panes' tabs of the view on screen, in the tabs' order: each tab's colour, or nothing for a tab with none, with commas between them. */
 const TAB_COLOURS_DRAWN = `[...document.querySelectorAll("#tabs .tab")].map((tab) => tab.dataset.colour ?? "").join()`;
 /** What the narrowed view types into the sidebar's search field: a word only the titles of work items that hold no decision made without asking hold. */
@@ -368,6 +372,26 @@ export const show: Record<View, () => Promise<void>> = {
     // The setup stands last in the right column, under the decisions, the commits and the changes, so the column is scrolled until the setup is the last thing in it.
     await app.evaluate(`document.querySelector("#view-detail section.setup").scrollIntoView({ block: "end" })`);
   },
+  resume: async () => {
+    await app.click(QUEUED_LINE);
+    // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage. The strip scrolls where its tabs overflow it, as they do behind the inspection sheet's and the Changes tab here, so the tab is first scrolled into the strip's view, as a person scrolls to it.
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
+    await app.evaluate(`(() => { for (const label of document.querySelectorAll("#tabs .tab:not(.back) button.label")) label.toggleAttribute("data-pressed-here", label.textContent === "Claude Code"); })()`);
+    await app.evaluate(`document.querySelector("#tabs button.label[data-pressed-here]").scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    await app.click(`#tabs button.label[data-pressed-here]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying its turn was cut`);
+  },
+  conversations: async () => {
+    // The queued work item's pane bar opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
+    await app.click(QUEUED_LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#pane-buttons button[data-list]") !== null`, `the view of ${QUEUED} with the pane bar's button of the conversations`);
+    await app.click("#pane-buttons button[data-list]");
+    await dialogOpen("conversations-dialog");
+    await app.until(`document.querySelectorAll("#conversations-list li").length === 4 && document.querySelector("#conversations-list li .title")?.textContent === "Read the settings file's keys" && !document.getElementById("conversations-unread").hidden && document.activeElement === document.getElementById("conversations-words") && [...document.querySelectorAll("#conversations-list li")].at(-1).querySelector(".facts").textContent.endsWith("Folder goneBranch gone") && [...document.querySelectorAll("#conversations-list .facts > span")].every((fact) => fact.scrollWidth <= fact.clientWidth)`, `the dialog of the conversations with its four rows, the queued work item's first, the last row's marks of its gone folder and branch, every fact of each row whole, and the one it could not read counted`);
+    // The row of the main checkout is picked, so the shot shows a row selected and "Bring in" on.
+    await app.evaluate(`[...document.querySelectorAll("#conversations-list li")].find((row) => row.querySelector(".title")?.textContent === "Draft the notes of the next release")?.click()`);
+    await app.until(`document.querySelector('#conversations-list li[aria-selected="true"] .title')?.textContent === "Draft the notes of the next release" && !document.getElementById("conversations-submit").disabled`, "the main checkout's conversation picked");
+  },
   menu: async () => {
     await show.inbox();
     await openMenu(SIDEBAR_LINE);
@@ -601,6 +625,11 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
     await app.until(`!document.querySelector('${MENU}')`, "the menu closed");
+  },
+  // Cancel closes the list, which brings nothing in: the next view's click lands on the window, not on the dialog.
+  conversations: async () => {
+    await app.click("#conversations-cancel");
+    await dialogClosed("conversations-dialog");
   },
   tabs: async () => {
     await leave.menu?.();

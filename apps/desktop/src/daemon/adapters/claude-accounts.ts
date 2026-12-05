@@ -126,13 +126,14 @@ export function loginStatusOf(exitCode: number, printed: string): LoginStatus | 
 }
 
 /** How one run of a command ended: its exit code, or null where it did not start, was killed or ran past its time, and what it printed on each stream. */
-interface Ran {
+export interface Ran {
   exitCode: number | null;
   stdout: string;
   stderr: string;
 }
 
-function run(command: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<Ran> {
+/** Runs one of the CLI's own commands with its input closed, and answers how it ended (`Ran`). It does not reject. The live listing of `claude-conversations.ts` runs through it too. */
+export function run(command: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<Ran> {
   return new Promise((resolve) => {
     execFile(command, args, { env, encoding: "utf8", timeout: timeoutMs }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === "number" && !error.killed ? error.code : null;
@@ -142,7 +143,7 @@ function run(command: string, args: string[], env: Record<string, string>, timeo
 }
 
 /** What a person is told of a command that failed: its words and how it ended, with the last line it printed on its error stream where it printed one. */
-function failed(words: string, ran: Ran): Error {
+export function failed(words: string, ran: Ran): Error {
   const said = ran.stderr.trim().split("\n").pop() ?? "";
   const how = ran.exitCode === null ? "did not finish" : `exited with ${String(ran.exitCode)}`;
   return new Error(`claude ${words} ${how}${said === "" ? "." : `: ${said}`}`);

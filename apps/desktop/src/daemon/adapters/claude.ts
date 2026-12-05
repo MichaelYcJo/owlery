@@ -14,6 +14,7 @@ import type { RoleStage } from "../../shared/protocol-roles";
 import type { Usage } from "../../shared/protocol-ledger";
 import type { PermissionAction, RoleAdapter, RoleEvent, RoleRun, RoleStart } from "./adapter";
 import { CONFIG_DIR_VARIABLE, claudeLogins, conversationsIn } from "./claude-accounts";
+import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { agentOf, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { loadWorkflow, stageFor } from "../workflow";
@@ -711,5 +712,9 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     conversationsOf: conversationsIn,
     // The CLI the lookup finds signs a folder in and out, under the environment a role session is given, so no variable of the daemon's reaches it.
     logins: claudeLogins({ locate: located, envOf: (path, folder) => claudeEnv(env, path, folder), ownFolder: defaultLoginFolder, ownStateFile }),
+    // The live listing runs as the sign-in does. The default login's folder the login shell names none for is read as a pane under System default reads it, with no config folder named.
+    runningConversations: claudeRunning({ locate: located, envOf: (path, folder) => claudeEnv(env, path, folder), named: (folder) => answered?.configDir !== null || folder !== defaultLoginFolder(), home: env.HOME || homedir() }),
+    keepsConversation: keepsIn,
+    listConversations: (folder) => keptIn(folder),
   };
 }

@@ -21,12 +21,13 @@ import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { DiffSource } from "../shared/protocol-diff";
 import { openMenu as openItemMenu } from "./menu";
-import { byId, detail, entries, held, request, send, showState, stateClass } from "./shared";
+import { byId, detail, entries, held, icon, request, send, showState, stateClass } from "./shared";
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";
 import { viewFacts } from "./view/facts";
 import { hasBack, opensToBack } from "./view/inspection";
 import { branchPlace, stateWithAge } from "./view/line";
-import { paneCap, paneChoices, sideBySideTitle, stageOf } from "./view/stage";
+import { conversationsChoice, paneCap, paneChoices, sideBySideTitle, stageOf } from "./view/stage";
+import { openConversations } from "./conversations-dialog";
 import { paneTabs, repoNameOf } from "./view/work-item";
 import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens } from "./screens";
 import { setBackFront, backFront, setPicked, pickPlace, picked, back, showBack, dropBack, backAsked } from "./sheet";
@@ -35,7 +36,7 @@ import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
 import { backTab, changesTab, tabElement, initTabs } from "./tabs";
 import { changes, changesFront, dropChanges, openChanges, setChangesFront, showChanges } from "./diff-view";
-import { startSize, stage, stageShows, showSize, initStage } from "./stage";
+import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 
 // Whether "Side by side" is pressed: the window's own state, one for every view, off at each load.
 let sideBySide = false;
@@ -111,7 +112,25 @@ export function showPaneButtons(): void {
       });
       return button;
     }),
+    ...conversationsButton(),
   );
+}
+
+/** The pane bar's icon's button that opens the list of the repository's conversations, for a daemon whose kinds of pane resume one, and none for any other (./view/stage, `conversationsChoice`). An icon, so the tabs keep their room beside the buttons that open a pane; its words are its name to a screen reader and its tooltip says what it brings. */
+function conversationsButton(): HTMLButtonElement[] {
+  const choice = conversationsChoice(held.paneKinds);
+  if (choice === null) return [];
+  const button = document.createElement("button");
+  button.className = "icon-button";
+  button.setAttribute("aria-label", choice.text);
+  button.title = choice.hint;
+  button.dataset.list = choice.kind;
+  // A clock with an arrow round it: what was said before, brought back.
+  button.append(icon(["M2.8 8a5.2 5.2 0 1 0 1.5-3.7M2.6 2.4v2.4H5M8 5.2V8l2 1.4"]));
+  button.addEventListener("click", () => {
+    if (held.viewing !== undefined) openConversations(held.viewing);
+  });
+  return [button];
 }
 
 /**
@@ -191,6 +210,7 @@ export function showView(): void {
   if (changesFront) showChanges(workItem);
   else dropChanges();
   stageShows(shown);
+  showOffers();
   if (target !== front) {
     setFront(target);
     if (target !== undefined) {
