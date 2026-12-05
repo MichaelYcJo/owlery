@@ -12,5 +12,5 @@
 
 ## Not done
 
-- An intent-to-add entry whose file was deleted after it was added does not come back: `git status` prints ` D` for it at the archive and nothing at the restore (round 2's finding 1, its third kind). H5 names as intent-to-add only what `git status` marks ` A`, and `sorted` reads a ` D` entry as a deleted path. The entry holds no bytes, so no work is lost. Giving it back needs the archive to tell it from a tracked file deleted in the worktree and the restore to add an entry for a file that is absent, a unit the frame does not name. The orchestrator files the issue.
+- An intent-to-add entry whose file was deleted after it was added does not come back: `git status` prints ` D` for it at the archive and nothing at the restore (round 2's finding 1, its third kind). H5 names as intent-to-add only what `git status` marks ` A`, and `sorted` reads a ` D` entry as a deleted path. The entry holds no bytes, so no work is lost. Giving it back needs the archive to tell it from a tracked file deleted in the worktree and the restore to add an entry for a file that is absent, a unit the frame does not name. #897 carries it.
 - An empty untracked folder should not come back; this is read from the code and no case ran it. `git status --untracked-files=all` lists no empty folder, so the archive neither sees nor keeps it, and git keeps none in a commit either.
