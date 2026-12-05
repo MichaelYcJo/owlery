@@ -61,6 +61,7 @@ import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
+import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
@@ -588,10 +589,10 @@ const HANDLERS: Handlers = {
   diffFiles: takeDiffFiles,
   diffFile: takeDiffFile,
   fileAt: takeFileAt,
-  // The answers to a work item's line comments. No request of this window asks for them, so each is let go.
-  lineComments() {},
-  lineCommentsSent() {},
-  lineCommentsChanged() {},
+  // The answers to the line comments of the Changes tab, and the daemon's word that a work item's comments changed, which reads them again. An answer to a request the tab let go is let go.
+  lineComments: takeLineComments,
+  lineCommentsSent: takeLineCommentsSent,
+  lineCommentsChanged: takeLineCommentsChanged,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
@@ -633,6 +634,8 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
+    // So is the refusal of a comment's request, in the composer, the edit or the bar.
+    if (takeLineCommentsRefusal(message.requestId, said)) return;
     // A refused plan of the records place is its dialog's to show, and so is a refused read of the dialog of the shared workflows, where its answer would stand.
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;
@@ -770,6 +773,8 @@ document.addEventListener("keydown", onCommandKey, { capture: true });
 // The menu's key is read before a list's keys, which a menu that just opened no longer lets through.
 document.addEventListener("keydown", onMenuKey);
 document.addEventListener("keydown", onKey);
+// The key that comments on the lines selected in the Changes tab (./line-comments).
+document.addEventListener("keydown", (event) => void takeCommentKey(event, MAC));
 initMenus(openArchived);
 window.addEventListener("blur", looked);
 window.addEventListener("pagehide", looked);

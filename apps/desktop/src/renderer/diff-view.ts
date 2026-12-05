@@ -8,12 +8,13 @@
 // everything go when the tab leaves the front. In place of a source it shows
 // a finding's file where a place of the inspection sheet opened one
 // (./finding-view). What it says is ./view/diff, and a file's lines are drawn
-// by ./diff-editor.
+// by ./diff-editor, with the line comments' controls (./line-comments).
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type Drawing, drawHunks } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
+import { commentControls, drawCommented, dropComments } from "./line-comments";
 import { byId, held, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
 import { CHANGES_READING, changesKey, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
@@ -146,6 +147,8 @@ function bar(workItem: WorkItem, value: string, more: { value: string; label: st
     showView();
   });
   element.append(chooser, refresh);
+  // A finding's file takes no comments (`frame/design.md` of #65, *Scope* item 18).
+  if (findingAsked() === undefined) element.append(commentControls(workItem));
   const answer = findingAsked() === undefined && asked?.workItemId === workItem.id ? asked.answer : null;
   if (answer !== null) element.append(withCode("changes-says", sourceSays(answer, workItem, Date.now()), "p"));
   return element;
@@ -216,7 +219,9 @@ function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): voi
   place.body.style.minHeight = "0";
   place.body.replaceChildren();
   if (body.kind === "text") {
-    place.drawing = drawHunks(place.body, body.hunks);
+    // A file's place stands only in a list the daemon answered, whose source and sides its comments are matched against.
+    const answer = asked?.answer;
+    place.drawing = asked === undefined || answer == null ? drawHunks(place.body, body.hunks) : drawCommented(place.body, workItem, place.entry.path, body.hunks, asked.source, answer.sides.to);
     return;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
@@ -291,6 +296,7 @@ export function openFinding(workItemId: number, opening: FindingOpening): void {
 /** Lets the tab's answers go and empties its place, as when a pane comes in front or the view is left. */
 export function dropChanges(): void {
   dropFiles();
+  dropComments();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
   dropFinding();
   asked = undefined;

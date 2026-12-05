@@ -1,0 +1,245 @@
+// layer: app
+// The line comments of the Changes tab in the built app, on the daemon it
+// starts and a world of real git. It starts the app in the background on a
+// temporary repository that holds the place for work records and a file of
+// three lines, `story.txt`. The login shell is a script that names a script
+// CLI, so no real `claude` runs and no chain starts: the pane it starts ends
+// at once. A second client of the daemon makes one work item and gives it its
+// branch, on which the case commits, with git, the records of a chain that
+// cleared it, the second line of `story.txt` changed, and a file of two Korean
+// lines. The case presses the page as a person does: the control in a line's
+// gutter, with the Shift key for a span, and the comment key over selected
+// lines. It then copies the daemon's state files out of the run folder, stops
+// the app and its daemon, and starts the app again on a run folder that holds
+// them, as a quit and a start of the app leave it.
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { looseSays } from "../src/daemon/daemon-line-comments";
+import { sentSays } from "../src/renderer/view/line-comments";
+import type { ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { commitClearedAfterAFix } from "./chain-roles";
+import { branchOf, git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+
+const SHOWN = { title: "Comment on the story", records: "1796500000-comment-on-the-story" };
+/** The Korean file's lines, as the work item's branch adds them. */
+const KOREAN = ["첫 줄은 인사입니다.", "둘째 줄은 이름입니다."];
+/** The words of the comments, in the order the case leaves them. */
+const WORDS = { line: "Say the second line as it was.", span: "Keep the old words of these lines.", korean: "이 두 줄을 한 줄로 합쳐 주세요.", gone: "Remove this one.", elsewhere: "Keep the old words of these three lines." };
+
+describe("the line comments of the Changes tab in the built app", { timeout: 240_000 }, () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let shown: WorkItem;
+  let env: Record<string, string> = {};
+
+  const file = (path: string): string => `#changes [data-path="${path}"]`;
+  /** The page's value of a card's or a row's words, by the comment's id, in the place `under` selects. */
+  const textsIn = (under: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(`${under} .line-comment-text`)})].map((text) => text.textContent)`);
+
+  /** Opens the work item's view and its Changes tab, and waits for a file's lines. */
+  const openChanges = async (path: string): Promise<void> => {
+    await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"]')`, "the work item's line", 30_000);
+    await app.click(`#repositories button[data-work-item="${String(shown.id)}"]`);
+    await app.until(`document.querySelector("#place-tabs .tab.changes")`, "the Changes tab");
+    await app.click("#place-tabs .tab.changes .label");
+    await scrollTo(path);
+  };
+
+  /** Scrolls a file of the list into view and waits for its lines. */
+  const scrollTo = async (path: string): Promise<void> => {
+    await app.until(`document.querySelector(${JSON.stringify(file(path))})`, `${path} in the list`, 30_000);
+    await app.evaluate(`document.querySelector(${JSON.stringify(file(path))}).scrollIntoView({ block: "start" })`);
+    await app.until(`document.querySelector(${JSON.stringify(`${file(path)} .line-comment-add[data-new]`)})`, `the lines of ${path} with their controls`, 30_000);
+  };
+
+  /** Presses an element of the tab once it is scrolled into the tab's middle, as a person scrolls to what they press. */
+  const press = async (selector: string): Promise<void> => {
+    await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
+    await app.click(selector);
+  };
+
+  /** Presses an element with the Shift key held, as `press` presses one. */
+  const shiftClick = async (selector: string): Promise<void> => {
+    await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
+    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
+    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 8 });
+  };
+
+  /** Presses a key with the modifiers CDP numbers: 1 for Alt, 2 for Control, 4 for Command and 8 for Shift. */
+  const pressKey = async (key: { code: string; key: string; windowsVirtualKeyCode: number }, modifiers: number): Promise<void> => {
+    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", modifiers, ...key });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", modifiers, ...key });
+  };
+
+  /** Types words where the keyboard is, as an input method commits them. */
+  const type = (text: string): Promise<unknown> => app.cdp("Input.insertText", { text });
+
+  /** Edits a comment's words from a second client of the daemon, as another window does, and waits for its answer. */
+  const editElsewhere = async (commentId: number, text: string): Promise<void> => {
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const other = new WebSocket(`ws://127.0.0.1:${String(port)}`);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        other.addEventListener("open", () => other.send(JSON.stringify({ type: "hello", token })));
+        other.addEventListener("message", (event) => {
+          const message = JSON.parse(String(event.data)) as ServerMessage;
+          if (message.type === "ready") other.send(JSON.stringify({ type: "editLineComment", requestId: 7, workItemId: shown.id, commentId, text }));
+          if ("requestId" in message && message.requestId === 7) (message.type === "lineComments" ? resolve : () => reject(new Error(JSON.stringify(message))))();
+        });
+      });
+    } finally {
+      other.close();
+    }
+  };
+
+  /** Waits for the bar's count to say `words`. */
+  const counted = (words: string): Promise<void> => app.until(`document.querySelector("#changes .line-comments-count")?.textContent === ${JSON.stringify(words)}`, `the count "${words}"`);
+
+  /** Starts the app, with `files` written into its run folder before its daemon starts where they are given. */
+  const start = async (files: Map<string, string> | null): Promise<void> => {
+    app = await BuiltApp.start(env, files === null ? {} : { writeRun: (runDir) => { for (const [name, text] of files) writeFileSync(join(runDir, name), text); } });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+  };
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "feature.txt"), "A greeting\n");
+    writeFileSync(join(made.repo, "story.txt"), "one\ntwo\nthree\n");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records, the feature and the story");
+    const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
+    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
+    env = { SHELL: shell, OWLERY_WORKTREES: made.root };
+    await start(null);
+
+    // A second client of the daemon makes the work item and gives it its branch.
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const opened = new WebSocket(`ws://127.0.0.1:${String(port)}`);
+    shown = await new Promise<WorkItem>((resolve) => {
+      let created: WorkItem | undefined;
+      opened.addEventListener("open", () => opened.send(JSON.stringify({ type: "hello", token })));
+      opened.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as ServerMessage;
+        if (message.type === "ready") opened.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo: made.repo, title: SHOWN.title, kind: "shell", cols: 80, rows: 24 }));
+        if (message.type === "workItemCreated") {
+          created = message.workItem;
+          opened.send(JSON.stringify({ type: "renameWorkItem", requestId: 2, id: created.id, title: created.title, branch: true }));
+        }
+        const found = message.type === "inbox" && created !== undefined ? message.workItems.find((each) => each.id === created?.id && each.branch !== null) : undefined;
+        if (found !== undefined) resolve(found);
+      });
+    });
+    opened.close();
+
+    const base = git(made.repo, "rev-parse", "HEAD").trim();
+    writeFileSync(join(shown.worktree, "story.txt"), "one\nTWO\nthree\n");
+    writeFileSync(join(shown.worktree, "notes.txt"), `${KOREAN.join("\n")}\n`);
+    git(shown.worktree, "add", "story.txt", "notes.txt");
+    git(shown.worktree, "commit", "--quiet", "-m", "docs: change the story's second line and add the Korean notes");
+    commitClearedAfterAFix(shown.worktree, { workItem: SHOWN.records, branch: branchOf(shown), base });
+  }, 180_000);
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("comments on a line and on a span by pointer, a removed line at the span's start among it, and on a line and a span by keyboard, draws each under its last line and counts it, edits one from its card, shows another window's edit in its card, and removes one from the list, and shows the daemon's sentence where a send meets uncommitted work (acceptance rows 1, 2, 4 and 9)", async () => {
+    await openChanges("story.txt");
+    await counted("0 comments");
+    expect(await app.evaluate(`document.querySelector("#changes .line-comments-send").disabled`)).toBe(true);
+
+    // A press of a line's control opens the composer under it, and an empty comment cannot be saved.
+    await press(`${file("story.txt")} .line-comment-add[data-new="2"]`);
+    await app.until(`document.activeElement === document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-composer textarea`)})`, "the composer under the line, with the keyboard in it");
+    expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer .line-comment-save").disabled`)).toBe(true);
+    expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer .line-comment-span").textContent`)).toBe("A comment on 1 line");
+    await type(WORDS.line);
+    await press("#changes .line-comment-composer .line-comment-save");
+    await app.until(`!document.querySelector("#changes .line-comment-composer") && document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment[data-comment="1"] .line-comment-text`)})?.textContent === ${JSON.stringify(WORDS.line)}`, "the card of the comment on the line");
+    await counted("1 comment");
+    expect(await app.evaluate(`document.querySelector('#changes .line-comment[data-comment="1"] .line-comment-where').textContent`)).toBe("line 2");
+
+    // A press of the removed line's control, then the Shift key and a press of the third line's, makes one span of the three drawn lines.
+    await press(`${file("story.txt")} .line-comment-add[data-old="2"]`);
+    await app.until(`document.querySelector("#changes .line-comment-composer")`, "the composer under the removed line");
+    await shiftClick(`${file("story.txt")} .line-comment-add[data-new="3"]`);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 3 lines" && document.querySelectorAll("#changes .cm-line.comment-span").length === 3`, "the composer over the span of three lines, each set apart");
+    await app.evaluate(`document.querySelector("#changes .line-comment-composer textarea").focus()`);
+    await type(WORDS.span);
+    await press("#changes .line-comment-composer .line-comment-save");
+    await app.until(`document.querySelector('#changes .line-comment[data-comment="2"] .line-comment-where')?.textContent === "lines 2–3"`, "the card of the span, on the new side's lines 2 to 3");
+    await counted("2 comments");
+
+    // The Korean lines selected and the comment key: the composer over both, saved by Return with the Command key.
+    await scrollTo("notes.txt");
+    await app.evaluate(`(() => { const lines = document.querySelectorAll(${JSON.stringify(`${file("notes.txt")} .cm-line.diff-added`)}); const range = document.createRange(); range.setStart(lines[0].firstChild, 0); range.setEnd(lines[1].firstChild, 2); getSelection().removeAllRanges(); getSelection().addRange(range); })()`);
+    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 2 lines" && document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer over the selected Korean lines");
+    await type(WORDS.korean);
+    await pressKey({ code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 }, 4);
+    await app.until(`document.querySelector(${JSON.stringify(`${file("notes.txt")} .line-comment[data-comment="3"] .line-comment-text`)})?.textContent === ${JSON.stringify(WORDS.korean)}`, "the card of the Korean span");
+    // One line selected and the comment key.
+    await app.evaluate(`(() => { const line = document.querySelector(${JSON.stringify(`${file("notes.txt")} .cm-line.diff-added`)}); const range = document.createRange(); range.setStart(line.firstChild, 0); range.setEnd(line.firstChild, 3); getSelection().removeAllRanges(); getSelection().addRange(range); })()`);
+    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer over the selected line");
+    await type(WORDS.gone);
+    await pressKey({ code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 }, 4);
+    await counted("4 comments");
+
+    // An edit from the card.
+    await scrollTo("story.txt");
+    await press('#changes .line-comment[data-comment="1"] .line-comment-edit');
+    await app.until(`document.activeElement === document.querySelector('#changes .line-comment[data-comment="1"] textarea')`, "the edit in the card");
+    await app.evaluate(`document.querySelector('#changes .line-comment[data-comment="1"] textarea').select()`);
+    await type("Say the second line in capitals.");
+    await press('#changes .line-comment[data-comment="1"] .line-comment-save');
+    await app.until(`document.querySelector('#changes .line-comment[data-comment="1"] .line-comment-text')?.textContent === "Say the second line in capitals."`, "the card with the edited words");
+
+    // An edit another window of the daemon makes shows in this one's card.
+    await editElsewhere(2, WORDS.elsewhere);
+    await app.until(`document.querySelector('#changes .line-comment[data-comment="2"] .line-comment-text')?.textContent === ${JSON.stringify(WORDS.elsewhere)}`, "the card with the words another window gave it");
+
+    // A removal from the list.
+    await press("#changes .line-comments-count");
+    await app.until(`document.querySelectorAll("#changes .line-comments-list .line-comment-row").length === 4`, "the list of the four comments");
+    await press('#changes .line-comments-list .line-comment-row[data-comment="4"] .line-comment-remove');
+    await counted("3 comments");
+    expect(await textsIn("#changes .line-comments-list")).toEqual(["Say the second line in capitals.", WORDS.elsewhere, WORDS.korean]);
+
+    // A send while the worktree holds a file no commit holds is refused with the daemon's sentence, and the comments stay.
+    writeFileSync(join(shown.worktree, "loose.txt"), "not committed\n");
+    await press("#changes .line-comments-send");
+    await app.until(`document.querySelector("#changes .line-comments-said.failed")?.textContent === ${JSON.stringify(looseSays(["loose.txt"]))}`, "the send's refusal in the bar");
+    await counted("3 comments");
+  });
+
+  it("shows the same pending comments in the same order after a quit and a start of the app, and sends them as one batch that waits for the pane's chain (acceptance rows 5 and 7)", async () => {
+    const runDir = join(app.userData, "run");
+    const kept = new Map(readdirSync(runDir).filter((name) => /\.jsonl?$/.test(name) && name !== "daemon.json").map((name) => [name, readFileSync(join(runDir, name), "utf8")]));
+    expect(kept.has("line-comments.json")).toBe(true);
+    await app.stop();
+    await start(kept);
+
+    await openChanges("story.txt");
+    await counted("3 comments");
+    await app.until(`document.querySelectorAll("#changes .line-comment").length >= 2`, "the cards of the story's comments");
+    await press("#changes .line-comments-count");
+    await app.until(`document.querySelectorAll("#changes .line-comments-list .line-comment-row").length === 3`, "the list of the three comments");
+    expect(await textsIn("#changes .line-comments-list")).toEqual(["Say the second line in capitals.", WORDS.elsewhere, WORDS.korean]);
+
+    rmSync(join(shown.worktree, "loose.txt"));
+    await press("#changes .line-comments-send");
+    await app.until(`document.querySelector("#changes .line-comments-said:not(.failed)")?.textContent === ${JSON.stringify(sentSays({ batch: 1, to: "pane", started: null }).replaceAll("`", ""))}`, "the sentence of the sent batch");
+    await counted("0 comments");
+    expect(git(shown.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's line comments, batch 1");
+  });
+});
