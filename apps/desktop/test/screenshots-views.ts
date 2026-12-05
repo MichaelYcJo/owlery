@@ -352,6 +352,10 @@ export const show: Record<View, () => Promise<void>> = {
   },
   resume: async () => {
     await app.click(QUEUED_LINE);
+    // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage.
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
+    await app.evaluate(`(() => { for (const label of document.querySelectorAll("#tabs .tab:not(.back) button.label")) label.toggleAttribute("data-pressed-here", label.textContent === "Claude Code"); })()`);
+    await app.click(`#tabs button.label[data-pressed-here]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying its turn was cut`);
   },
   menu: async () => {
