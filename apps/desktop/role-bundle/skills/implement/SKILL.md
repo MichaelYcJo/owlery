@@ -109,6 +109,24 @@ does not contradict. A sentence there that says what the work does or
 concludes is no claim about that commit: a fold rewrites it with the fact
 of the decision it takes in, and a reader holds it against HEAD.
 
+**A record names a commit only after `git` read it, and a pull request or a
+workflow's run only as the prompt gives it.** The session that writes the
+record reads a commit through `git show` or `git log`, and that the work
+item's branch holds it through `git merge-base --is-ancestor <commit> HEAD`
+in the work item's worktree, whose exit 0 says the branch holds it, since
+`git show` and `git log` still print a commit a rewrite took out of the
+branch. A fact the record states of the commit, such as that it exists,
+that the branch holds it or what it changed, is one that output printed. A
+role session reaches no host but the loopback, so it names a pull request or
+a workflow's run only as its prompt gives one, and otherwise labels the
+claim `unverified` and names the person as its answerer. A commit taken from
+memory, from another record or from a summary is read by `git` again before
+it is named, and a pull request or a run so taken is named only as the
+prompt gives it, since a mention in a file is no reading of it. The records
+this binds are the frame's files, `frame/plan.md` *Overlap with the release*
+among them, a phase record, a close block's `answer:`, and the rows of
+`gaps.md` and `frame/questions.md`.
+
 **Judgment precedence is policy > SDD > code where policy exists, and
 SDD > code where it does not.** Most repositories are the second kind. Do not
 manufacture the first by writing policy documents nobody asked for: the SDD set
@@ -192,6 +210,31 @@ whatever follows a `;` or a new line after that `cd` also runs where a
 failed `cd` leaves the shell: the session's own directory. A commit written with its path out lands where it
 says whichever way the `cd` went, and a person reading the transcript can
 see where that is.
+
+**A work item's branch is never rewritten, and a correction is a new
+commit.** No commit the branch holds leaves its history: none is amended,
+the branch is neither rebased nor reset to an earlier commit, and no push of
+it is forced. The rule binds the crafter at a build and at a fix pass, and a
+pane's session that builds or makes a fix pass, for a commit pushed or not,
+since a round record's `target:` line, a close block's `fixed` verdict and a
+phase's Status cell name a commit before any push, and the party that
+commits cannot tell from its own context whether the commit it is about to
+correct was pushed. A correction is a new commit on top, and the base comes
+in by a merge. Owlery commits each record as a new commit and pushes with no
+force. The reason is one for all four acts: the records name a commit by its
+hash, a round's `target:` line, a `fixed` close, a phase's Status cell and an
+inspection's verdict block among them, and a rewritten commit leaves each
+naming a commit the branch no longer holds. In a chain the daemon runs, it
+commits no record of a build or a fix pass whose head does not descend from
+the head it read before the stage, and the pull request's check refuses a
+record whose `target:` line or `fixed` verdict names a commit the head does
+not descend from. The rule's edge is the work item's branch in the
+repository and its worktrees: a clone a probe makes in a scratch folder is
+not that branch. Where only a rewrite repairs a commit, such as one that
+holds a secret's value or one that took another work item's unmerged commit,
+no stage rewrites it: the crafter gives the rewrite as one `leaves:` block,
+which Owlery leaves to the person as a step, and a pane's session tells the
+person and rewrites nothing without the person's word.
 
 **Before each commit, lint and format the files it changes**, with the
 tools the repository configures; the repository-wide run of each is the
@@ -305,11 +348,13 @@ item handed to issue #N. A commit and an issue each name something someone
 can open, so a tick and the word `done` are refused where neither is named.
 The party that builds a phase fills its cell as the phase closes, not at the
 end. Where feature branches squash, those commits stop resolving at the merge.
-Nothing measures from the column, which is why that is tolerable. A rebase
+Nothing measures from the column, which is why that is tolerable. A rewrite
 during the work would orphan them earlier and more quietly, because the
 orphaned object still answers `git cat-file` in the worktree that wrote it,
-and it would orphan the commits the round records name as well. So a work
-item's branch is never rebased.
+and it would orphan the commits the round records name as well, which is why
+a work item's branch is never rewritten, as `skills/implement/SKILL.md` *A
+work item's branch is never rewritten, and a correction is a new commit*
+states.
 
 **`frame/design.md` ends with its frame's mark**, `Framed <date> by <who>, before the
 build.`, where `<who>` is the `Planning` row's answer in `routing.md`,
@@ -371,9 +416,16 @@ without the word `closed` shows, and so does a memo that left whole. That
 reading is what keeps "I verified it" and "I tidied it away" from being the
 same edit.
 
-No check judges whether the second cell of a closed row says what closed
-the item. Leaving the original answerer in place beside the word is how a
-closing goes out unproven, and only a reader catches it.
+**The second cell of a closed row names exactly what closed the item.** For
+a run, it names the command as it ran, the commit it ran at, read as
+`skills/implement/SKILL.md` *A record names a commit only after `git` read
+it, and a pull request or a workflow's run only as the prompt gives it*
+states, and what the run showed of the item, in the terms its output gave.
+It claims no part of the item that the run did not show: each such part, a
+scenario, a case or a platform the run did not reach, stays open in a row of
+its own. No check judges the cell. A cell that says more than its run
+showed, or that leaves the original answerer in place beside the word, is
+how a closing goes out unproven, and only a reader catches it.
 
 Nothing is recorded as passing that was not run. Findings from reading and
 findings from execution are labeled separately.

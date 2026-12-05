@@ -108,6 +108,12 @@ export interface WorktreeSetup {
   endedAt: number | null;
 }
 
+/** The ports a work item holds: `count` consecutive ports from `first`, which no other work item of the daemon holds (`daemon/worktree-ports.ts`). */
+export interface WorkItemPorts {
+  first: number;
+  count: number;
+}
+
 /**
  * One piece of work, in a worktree of its own, of one repository: `repoId` is
  * that repository's id and `repo` its main checkout's top-level folder, `branch` the work
@@ -182,6 +188,8 @@ export interface WorkItem {
   commitMarks?: CommitMark[];
   /** The setup of its worktree, the last one run, or null where its repository named neither file. */
   setup: WorktreeSetup | null;
+  /** The ports it holds, which its setup and its panes receive, or null where it holds none, as where every block was held or had a port in use when the daemon chose. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  ports?: WorkItemPorts | null;
   /** Its chain: where the run the daemon started for it stands, with the stages of every start, or null where none ran for it. A daemon of an earlier build sends no such field, and a client reads its absence as no chain. */
   chain: Chain | null;
   /** Its pull request, as GitHub last answered, or null where the daemon opened none for it. The daemon keeps it, and no record of the repository holds it. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
