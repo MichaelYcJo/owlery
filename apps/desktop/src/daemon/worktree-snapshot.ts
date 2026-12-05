@@ -28,7 +28,8 @@ const ABORTED = "The operation was aborted";
 /**
  * Runs git in a folder with `GIT_INDEX_FILE` set where `index` is given, as
  * the leader of a process group of its own, and gives what it printed. It
- * throws git's words where git failed. Where `ended` aborts, it ends the
+ * throws git's words where git failed, and where it printed none, the code
+ * it exited with or the signal that ended it. Where `ended` aborts, it ends the
  * group, so git and every process git started in it, a clean filter among
  * them: SIGTERM, then SIGKILL `SNAPSHOT_END_GRACE_MS` later to whatever of
  * the group is left. It throws once git's pipes close, or at that SIGKILL
@@ -45,6 +46,8 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
     let stdout = "";
     let stderr = "";
     let code: number | null = null;
+    // The signal that ended git, where one did; its code is then null.
+    let by: NodeJS.Signals | null = null;
     let exited = false;
     let killed = false;
     let settled = false;
@@ -66,7 +69,7 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
       if (ended.aborted) reject(new Error(ABORTED));
       else if (error !== undefined) reject(new Error(error));
       else if (code === 0) resolve(stdout);
-      else reject(new Error(stderr.trim() || `git ${args[0] ?? ""} ended with ${String(code)}`));
+      else reject(new Error(stderr.trim() || `git ${args[0] ?? ""} ended with ${String(code ?? by)}`));
     };
     function end(): void {
       signal("SIGTERM");
@@ -79,13 +82,15 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
     }
     ended.addEventListener("abort", end, { once: true });
     child.on("error", (error) => settle(error.message));
-    child.on("exit", (exitCode) => {
+    child.on("exit", (exitCode, exitSignal) => {
       exited = true;
       code = exitCode;
+      by = exitSignal;
       if (killed) settle();
     });
-    child.on("close", (exitCode) => {
+    child.on("close", (exitCode, exitSignal) => {
       code ??= exitCode;
+      by ??= exitSignal;
       settle();
     });
   });

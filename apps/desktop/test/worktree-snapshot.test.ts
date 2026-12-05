@@ -214,6 +214,13 @@ describe("snapshotWorktree", () => {
     expect(held.waiting()).toBe(false);
   });
 
+  it("refuses a git that a signal ended with nothing on its error stream with a sentence that names the signal", async () => {
+    const { repo, base } = repository();
+    // The stand-in ends itself as a git that crashed or that a process of the machine ended would, printing nothing.
+    heldGit(base, '[ "$1" = rev-parse ] && kill -KILL $$');
+    await expect(snapshotWorktree(repo, join(base, "snapshots"))).rejects.toThrow(/^git rev-parse ended with SIGKILL$/u);
+  });
+
   it("refuses a worktree that is gone with a sentence that names it, and leaves no file in the index folder", async () => {
     const { base } = repository();
     const folder = join(base, "snapshots");
