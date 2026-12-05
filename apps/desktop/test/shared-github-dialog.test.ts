@@ -169,7 +169,7 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     // Return in the field of words searches while the first runs, with "Source address" empty and "List" off, and finds the source by the words typed, and replaces the first (row 9).
     gh.answer("search repos", { out: FOUND });
     await type("review");
-    await value(`document.getElementById("adoptions-words").focus()`);
+    await value(`(() => { window.__taken = []; document.addEventListener("keydown", (event) => window.__taken.push(event.defaultPrevented)); document.getElementById("adoptions-words").focus(); })()`);
     expect(await value<boolean>(`document.getElementById("adoptions-list").disabled`)).toBe(true);
     await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
@@ -178,6 +178,8 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     expect(await entries("adoptions-found")).toEqual([{ title: "flows-owner/flows", lines: ["Review workflows for small teams", "4 stars. Last pushed 2026-12-04."], failed: null, offer: "List" }]);
     const searched = (words: string): string => `search repos --topic owlery-workflow --sort updated --order desc --limit 32 --json fullName,description,stargazersCount,pushedAt,isArchived -- ${words}`;
     expect(calls().filter((call) => call.startsWith("search repos"))).toEqual([searched("flows"), searched("review")]);
+    // The Return took the key from the field, so the form's submit never lists a source on it.
+    expect(await value<boolean[]>(`window.__taken`)).toEqual([true]);
     // The Return that ends an input method's composition is the input method's, and so is every key but Return: each searches nothing and is not taken from the field.
     expect(await value<boolean[][]>(`[{ key: "Enter", isComposing: true }, { key: "a", isComposing: false }].map((init) => { const field = document.getElementById("adoptions-words"); const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }); field.dispatchEvent(event); return [document.getElementById("adoptions-search-says").textContent === "Searching GitHub…", event.defaultPrevented]; })`)).toEqual([[false, false], [false, false]]);
 
