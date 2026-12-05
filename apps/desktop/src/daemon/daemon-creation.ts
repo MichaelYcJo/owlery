@@ -143,6 +143,8 @@ export interface CreationUses {
   commitBounds: () => CommitBounds;
   /** Whether a store keeps the folder's path for the restore of the work item whose folder an archive removed (`daemon-archive.ts#ArchiveSubject.holdsPath`), so no creation takes it. */
   takenPath: (folder: string) => boolean;
+  /** Whether an archive removed the work item's folder (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`): such a work item holds no block until its restore takes one. */
+  folderRemoved: (workItemId: number) => boolean;
   /** Starts the judgment of the route a creation from an issue left to the orchestrator. */
   judgeRoute: (workItemId: number) => void;
   /** Starts the chain of a work item a hand-over made. */
@@ -176,6 +178,7 @@ export class CreationSubject {
   private readonly githubCli: CreationUses["githubCli"];
   private readonly commitBounds: CreationUses["commitBounds"];
   private readonly takenPath: CreationUses["takenPath"];
+  private readonly folderRemoved: CreationUses["folderRemoved"];
   private readonly judgeRoute: CreationUses["judgeRoute"];
   private readonly startHandedOver: CreationUses["startHandedOver"];
   private readonly chosenBase: CreationUses["chosenBase"];
@@ -204,6 +207,7 @@ export class CreationSubject {
     this.githubCli = uses.githubCli;
     this.commitBounds = uses.commitBounds;
     this.takenPath = uses.takenPath;
+    this.folderRemoved = uses.folderRemoved;
     this.judgeRoute = uses.judgeRoute;
     this.startHandedOver = uses.startHandedOver;
     this.chosenBase = uses.chosenBase;
@@ -373,7 +377,9 @@ export class CreationSubject {
    * (`worktree-ports.ts#chooseBlock`), in the store's order, as at the
    * daemon's start, where a work item an earlier build stored holds none and
    * one made while no block was free holds none. A block a work item holds is
-   * kept and not probed. Where no block is free, the work item keeps none and
+   * kept and not probed. A work item whose folder an archive removed is given
+   * none: its restore takes one, so the daemon's root calls this once it has
+   * read the archives' stores. Where no block is free, the work item keeps none and
    * the daemon's log says so for it and for each after it, which are not
    * probed. A block the store cannot write is held in memory, and the log
    * says so.
@@ -381,7 +387,7 @@ export class CreationSubject {
   async portsAtStart(): Promise<void> {
     let free = true;
     for (const { item } of this.store.workItems()) {
-      if (item.ports !== null) continue;
+      if (item.ports !== null || this.folderRemoved(item.id)) continue;
       const ports = free ? await this.portsFor() : null;
       if (ports === null) {
         free = false;

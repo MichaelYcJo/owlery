@@ -517,6 +517,7 @@ export class Daemon {
       readRecords: (repository) => this.repositories.readRecords(repository),
       workItemOf: (held) => this.workItems.workItemOf(held),
       takenPath: (folder) => this.archive.holdsPath(folder),
+      folderRemoved: (workItemId) => this.archive.folderRemovedOf(workItemId) !== null,
     });
     this.reads = new ReadsSubject(options, {
       store: this.store,
@@ -639,7 +640,8 @@ export class Daemon {
   }
 
   async listen(port: number): Promise<number> {
-    // A work item that holds no ports, as one an earlier build stored, takes a block before any client reads the lists or opens a pane of it.
+    // A work item that holds no ports, as one an earlier build stored, takes a block before any client reads the lists or opens a pane of it, once the archives' stores say which work items' folders an archive removed, which take none.
+    await this.archive.recovered;
     await this.creation.portsAtStart();
     if (this.closed) throw new Error("the daemon closed before it listened");
     const server = new WebSocketServer({ host: "127.0.0.1", port });

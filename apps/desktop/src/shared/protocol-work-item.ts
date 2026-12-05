@@ -237,7 +237,7 @@ export interface WorkItem {
   commitMarks?: CommitMark[];
   /** The setup of its worktree, the last one run, or null where its repository named neither file. */
   setup: WorktreeSetup | null;
-  /** The ports it holds, which its setup and its panes receive, or null where it holds none, as where every block was held or had a port in use when the daemon chose. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** The ports it holds, which its setup and its panes receive, or null where it holds none, as where every block was held or had a port in use when the daemon chose, and where an archive removed its folder, until its restore takes a block. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   ports?: WorkItemPorts | null;
   /** Its chain: where the run the daemon started for it stands, with the stages of every start, or null where none ran for it. A daemon of an earlier build sends no such field, and a client reads its absence as no chain. */
   chain: Chain | null;
