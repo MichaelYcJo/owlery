@@ -4,7 +4,7 @@
 // daemon's own, with nothing of the repository's changed. Each case runs git
 // in a temporary repository; the bounds of a turn that write the snapshots
 // are `turn-bounds.test.ts`'s.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
@@ -98,6 +98,39 @@ describe("snapshotWorktree", () => {
     await expect(writing).rejects.toThrow(/aborted/u);
     for (let at = Date.now(); held.running() && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
     expect(held.running()).toBe(false);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("ends with the git under way every process git started where the signal aborts, a clean filter that does not end and the process it started among them", async () => {
+    const { repo, base } = repository();
+    const folder = join(base, "snapshots");
+    mkdirSync(folder);
+    // A clean filter that starts a process of its own and waits for it, each writing its id where the case reads it.
+    const filter = join(base, "hanging-filter.sh");
+    writeFileSync(filter, `sleep 600 &\necho $! > '${join(base, "sleep.pid")}'\necho $$ > '${join(base, "filter.pid")}'\nwait\n`);
+    git(repo, "config", "filter.hang.clean", `/bin/sh '${filter}'`);
+    writeFileSync(join(repo, ".gitattributes"), "*.txt filter=hang\n");
+    writeFileSync(join(repo, "held.txt"), "held\n");
+    const ids = (): number[] => ["sleep.pid", "filter.pid"].filter((name) => existsSync(join(base, name))).map((name) => Number(readFileSync(join(base, name), "utf8").trim()));
+    const alive = (id: number): boolean => {
+      try {
+        process.kill(id, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    cleanups.push(() => {
+      for (const id of ids()) if (alive(id)) process.kill(id, "SIGKILL");
+    });
+    const ended = new AbortController();
+    const writing = snapshotWorktree(repo, folder, ended.signal);
+    for (let at = Date.now(); ids().length < 2 && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ids().map(alive)).toEqual([true, true]);
+    ended.abort();
+    await expect(writing).rejects.toThrow("The operation was aborted");
+    for (let at = Date.now(); ids().some(alive) && Date.now() - at < 5000; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ids().map(alive)).toEqual([false, false]);
     expect(readdirSync(folder)).toEqual([]);
   });
 

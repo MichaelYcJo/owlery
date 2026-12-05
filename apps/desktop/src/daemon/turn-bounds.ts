@@ -25,13 +25,16 @@ function cameOut(writing: Promise<string>): Promise<Snapshot> {
 }
 
 /**
- * How long one snapshot is given before it fails: 30 s. The snapshots
- * `frame/design.md` *Grounding* G8 timed took 0.151 to 0.197 s, in a worktree
- * of 710 tracked files and in one of 50,000, and the prompt's hook over a
- * real snapshot 77 to 91 ms (G14). The bound leaves 150 times the longest of
- * them for a worktree larger still, or whose untracked files git hashes
- * first, on a machine under load. Past it no archive, read, close or prompt
- * waits on the snapshot any longer.
+ * How long one snapshot is given, from the moment it is asked for, before it
+ * fails: 30 s. The time it waits in its worktree's queue counts, so a
+ * snapshot whose 30 s ran out in the queue fails without starting a git, and
+ * every wait on a worktree's snapshots ends within 30 s of the last one asked
+ * for, whatever the queue held. The snapshots `frame/design.md` *Grounding*
+ * G8 timed took 0.151 to 0.197 s, in a worktree of 710 tracked files and in
+ * one of 50,000, and the prompt's hook over a real snapshot 77 to 91 ms
+ * (G14). The bound leaves 150 times the longest of them for a worktree
+ * larger still, or whose untracked files git hashes first, on a machine
+ * under load.
  */
 export const SNAPSHOT_BOUND_MS = 30_000;
 
@@ -41,9 +44,9 @@ export function snapshotOverSays(boundMs: number): string {
 }
 
 export interface TurnBoundsOptions {
-  /** Writes a snapshot of a worktree and gives its tree; it throws where it cannot, and ends its git where `ended` aborts. */
+  /** Writes a snapshot of a worktree and gives its tree; it throws where it cannot, and ends its git and every process git started where `ended` aborts. */
   snapshot: (worktree: string, ended: AbortSignal) => Promise<string>;
-  /** How long one snapshot is given before it fails; `SNAPSHOT_BOUND_MS` when absent. */
+  /** How long one snapshot is given, from the moment it is asked for, before it fails; `SNAPSHOT_BOUND_MS` when absent. */
   boundMs?: number;
   /** A pane's name as a turn names it, or null where the daemon lists no such pane. */
   nameOf: (paneId: number) => string | null;
@@ -83,6 +86,8 @@ export class TurnBounds {
   private readonly last = new Map<number, Turn>();
   // The last snapshot of each worktree under way or waiting, which the next one waits for.
   private readonly queues = new Map<string, Promise<Snapshot>>();
+  // The end of each snapshot's git under way, which comes after the snapshot came out where the bound ended that git.
+  private readonly gits = new Set<Promise<unknown>>();
   private closed = false;
 
   constructor(private readonly options: TurnBoundsOptions) {}
@@ -139,15 +144,17 @@ export class TurnBounds {
     turn ??= this.last.get(workItemId);
     if (turn === undefined) return null;
     const from = TurnBounds.treeOf(await turn.start, "started");
-    const to = turn.end === null ? TurnBounds.treeOf(await this.bounded(turn.worktree), "read") : TurnBounds.treeOf(await turn.end, "ended");
+    const to = turn.end === null ? TurnBounds.treeOf(await this.bounded(turn.worktree, Promise.resolve()), "read") : TurnBounds.treeOf(await turn.end, "ended");
     const info: TurnInfo = { paneId: turn.paneId, pane: this.options.nameOf(turn.paneId) ?? turn.pane, startedAt: turn.startedAt, endedAt: turn.endedAt, endedBy: turn.endedBy, lateStart: turn.lateStart, beside: turn.beside };
     return { info, from, to, running: turn.end === null };
   }
 
-  /** The end of every snapshot under way or waiting; after it, no event writes one. */
+  /** The end of every snapshot under way or waiting, and of every git one of them started; after it, no event writes one. */
   close(): Promise<void> {
     this.closed = true;
-    return Promise.all([...this.queues.values()]).then(() => undefined);
+    return Promise.all([...this.queues.values()])
+      .then(() => Promise.all([...this.gits]))
+      .then(() => undefined);
   }
 
   /** The end of every snapshot of the worktree under way or waiting, written or failed. An act that removes the worktree after it ended the panes waits for it, so the turn a pane's end cut is bounded by the worktree as the pane left it (`daemon-archive.ts#ArchiveSubject`). */
@@ -162,9 +169,16 @@ export class TurnBounds {
     throw new Error(`Owlery could not take the snapshot of the worktree ${at}, so it cannot read the turn: ${snapshot.failed}`);
   }
 
-  /** Writes a snapshot of the worktree, which fails at its bound: its git is ended, and the snapshot comes out failed with `snapshotOverSays` whether or not the git has ended. */
-  private bounded(worktree: string): Promise<Snapshot> {
+  /**
+   * Writes a snapshot of the worktree once `before` has come out, within its
+   * bound counted from this call. At the bound its git is ended, and the
+   * snapshot comes out failed with `snapshotOverSays` whether or not the git
+   * has ended; a snapshot whose bound ran out before `before` came out starts
+   * no git.
+   */
+  private bounded(worktree: string, before: Promise<unknown>): Promise<Snapshot> {
     const boundMs = this.options.boundMs ?? SNAPSHOT_BOUND_MS;
+    const deadline = Date.now() + boundMs;
     const ended = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     const over = new Promise<Snapshot>((resolve) => {
@@ -173,14 +187,21 @@ export class TurnBounds {
         resolve({ failed: snapshotOverSays(boundMs) });
       }, boundMs);
     });
-    const writing = cameOut(Promise.resolve().then(() => this.options.snapshot(worktree, ended.signal)));
+    const writing = before.then((): Promise<Snapshot> | Snapshot => {
+      // The clock is read beside the signal, since the queue may reach the snapshot at its deadline before its timer has run.
+      if (ended.signal.aborted || Date.now() >= deadline) return { failed: snapshotOverSays(boundMs) };
+      const git = cameOut(Promise.resolve().then(() => this.options.snapshot(worktree, ended.signal)));
+      this.gits.add(git);
+      void git.then(() => this.gits.delete(git));
+      return git;
+    });
     return Promise.race([writing, over]).finally(() => clearTimeout(timer));
   }
 
-  /** Writes a snapshot of the worktree once the one before it has come out, each within its bound (`bounded`). */
+  /** Writes a snapshot of the worktree once the one before it has come out, within its bound from this call (`bounded`). */
   private write(worktree: string): Promise<Snapshot> {
     const before = this.queues.get(worktree) ?? Promise.resolve<Snapshot>({ tree: "" });
-    const written = before.then(() => this.bounded(worktree));
+    const written = this.bounded(worktree, before);
     this.queues.set(worktree, written);
     // The queue of a worktree whose last snapshot came out is let go, so the map holds only the worktrees with a snapshot under way.
     void written.then(() => {

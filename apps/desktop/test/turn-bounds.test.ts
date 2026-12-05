@@ -20,7 +20,7 @@ import { START } from "./daemon-inbox-cases";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
-/** Snapshots a case settles: each call waits until the case settles it with a tree or fails it with a sentence, and keeps the signal that ends it; `next` gives the first call of a worktree not settled yet. */
+/** Snapshots a case settles: each call waits until the case settles it with a tree or fails it with a sentence, or fails at its signal's abort as a git the abort ended does, and keeps that signal; `next` gives the first call of a worktree not settled yet. */
 function settled() {
   const calls: { worktree: string; ended: AbortSignal; open: boolean; tree: (name: string) => void; fail: (why: string) => void }[] = [];
   const snapshot = (worktree: string, ended: AbortSignal): Promise<string> =>
@@ -39,6 +39,7 @@ function settled() {
         },
       };
       calls.push(call);
+      ended.addEventListener("abort", () => (call.open ? call.fail("The operation was aborted") : undefined), { once: true });
     });
   const next = (worktree: string) => {
     const found = calls.find((call) => call.open && call.worktree === worktree);
@@ -211,6 +212,54 @@ describe("TurnBounds", () => {
       expect(closed).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts each snapshot's bound from when it was asked for: those queued behind a git that does not end fail at their own bound and start no git, the worktree's queue and the close end within one bound of the ask, a git started late is ended at its own deadline, and the close waits for each git the bound ended", async () => {
+    vi.useFakeTimers();
+    try {
+      const { turns, calls } = bounds({ boundMs: 100 });
+      // Three snapshots of one worktree asked for at once: the first's git does not end, and the two behind it wait in the queue.
+      void turns.started(1, 1, "/a");
+      void turns.started(2, 1, "/a");
+      void turns.started(3, 1, "/a");
+      let written = false;
+      void turns.written("/a").then(() => (written = true));
+      let closed = false;
+      void turns.close().then(() => (closed = true));
+      await vi.advanceTimersByTimeAsync(99);
+      expect([written, closed]).toEqual([false, false]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect([written, closed]).toEqual([true, true]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls).toHaveLength(1);
+      // The turn that started last, pane 3's, is refused with the sentence of its queued start snapshot.
+      await expect(turns.read(1)).rejects.toThrow(`when the turn started, so it cannot read the turn: ${snapshotOverSays(100)}`);
+      const later = bounds({ boundMs: 100 });
+      void later.turns.started(1, 1, "/a");
+      await vi.advanceTimersByTimeAsync(60);
+      // Asked for at 60 ms behind a git that does not end, so its deadline is 160 ms.
+      void later.turns.started(2, 1, "/a");
+      await vi.advanceTimersByTimeAsync(40);
+      expect(later.calls.map((call) => call.ended.aborted)).toEqual([true, false]);
+      await vi.advanceTimersByTimeAsync(59);
+      expect(later.calls[1]?.ended.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(later.calls[1]?.ended.aborted).toBe(true);
+      // A git that has not ended at its abort holds the close until it ends.
+      let gitEnded: (tree: string) => void = () => undefined;
+      const stubborn = new TurnBounds({ snapshot: () => new Promise<string>((resolve) => (gitEnded = resolve)), boundMs: 100, nameOf: () => null });
+      void stubborn.started(1, 1, "/a");
+      let stubbornClosed = false;
+      await vi.advanceTimersByTimeAsync(0);
+      void stubborn.close().then(() => (stubbornClosed = true));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(stubbornClosed).toBe(false);
+      gitEnded("late");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(stubbornClosed).toBe(true);
     } finally {
       vi.useRealTimers();
     }

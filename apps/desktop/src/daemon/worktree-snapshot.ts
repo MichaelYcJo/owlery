@@ -5,7 +5,7 @@
 // no ref holds the tree, so git's own cleaning removes it in its time. The
 // bounds of a pane's turn write one when a turn starts and one when it ends
 // (`turn-bounds.ts`).
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,12 +19,74 @@ export function snapshotFolder(runDir: string | undefined): string {
   return join(runDir ?? tmpdir(), "snapshots");
 }
 
-/** Runs git in a folder with `GIT_INDEX_FILE` set where `index` is given, and gives what it printed. It throws git's words where git failed, and ends git where `ended` aborts. */
+/** How long after the abort's SIGTERM a snapshot's git and what it started are given before SIGKILL. */
+export const SNAPSHOT_END_GRACE_MS = 2000;
+
+/** The sentence a git the abort ended is refused with. */
+const ABORTED = "The operation was aborted";
+
+/**
+ * Runs git in a folder with `GIT_INDEX_FILE` set where `index` is given, as
+ * the leader of a process group of its own, and gives what it printed. It
+ * throws git's words where git failed. Where `ended` aborts, it ends the
+ * group, so git and every process git started in it, a clean filter among
+ * them: SIGTERM, then SIGKILL `SNAPSHOT_END_GRACE_MS` later to whatever of
+ * the group is left. It throws once git's pipes close, or at that SIGKILL
+ * where git has exited and only a process outside its group holds a pipe.
+ */
 function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, encoding: "utf8", signal: ended, ...(index === undefined ? {} : { env: { ...process.env, GIT_INDEX_FILE: index } }) }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.trim() || error.message));
-      else resolve(stdout);
+    if (ended.aborted) {
+      reject(new Error(ABORTED));
+      return;
+    }
+    // `execFile` hands `spawn` no `detached`, so git is spawned here to lead a group the abort can signal whole.
+    const child = spawn("git", args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(index === undefined ? {} : { env: { ...process.env, GIT_INDEX_FILE: index } }) });
+    let stdout = "";
+    let stderr = "";
+    let code: number | null = null;
+    let exited = false;
+    let killed = false;
+    let settled = false;
+    child.stdout.setEncoding("utf8").on("data", (text: string) => (stdout += text));
+    child.stderr.setEncoding("utf8").on("data", (text: string) => (stderr += text));
+    const signal = (name: NodeJS.Signals): void => {
+      if (child.pid === undefined) return;
+      try {
+        // The negative id names the group git leads.
+        process.kill(-child.pid, name);
+      } catch {
+        // The group is gone already.
+      }
+    };
+    const settle = (error?: string): void => {
+      if (settled) return;
+      settled = true;
+      ended.removeEventListener("abort", end);
+      if (ended.aborted) reject(new Error(ABORTED));
+      else if (error !== undefined) reject(new Error(error));
+      else if (code === 0) resolve(stdout);
+      else reject(new Error(stderr.trim() || `git ${args[0] ?? ""} ended with ${String(code)}`));
+    };
+    function end(): void {
+      signal("SIGTERM");
+      // The SIGKILL comes at its time even where git's pipes closed first, for a process of the group that outlived SIGTERM and holds none of them.
+      setTimeout(() => {
+        killed = true;
+        signal("SIGKILL");
+        if (exited) settle();
+      }, SNAPSHOT_END_GRACE_MS);
+    }
+    ended.addEventListener("abort", end, { once: true });
+    child.on("error", (error) => settle(error.message));
+    child.on("exit", (exitCode) => {
+      exited = true;
+      code = exitCode;
+      if (killed) settle();
+    });
+    child.on("close", (exitCode) => {
+      code ??= exitCode;
+      settle();
     });
   });
 }
@@ -37,8 +99,9 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
  * repository whose index git has not written yet starts from none. The copy
  * is removed once the tree is written or the write failed. It throws the
  * sentence a worktree that is gone is refused with, and git's words where
- * git fails. Where `ended` aborts, the git under way is ended and no later
- * git starts (`turn-bounds.ts#SNAPSHOT_BOUND_MS`).
+ * git fails. Where `ended` aborts, the git under way is ended with every
+ * process it started (`run`), and no later git starts
+ * (`turn-bounds.ts#SNAPSHOT_BOUND_MS`).
  */
 export async function snapshotWorktree(worktree: string, indexFolder: string, ended: AbortSignal = new AbortController().signal): Promise<string> {
   if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot take a snapshot of it.`);

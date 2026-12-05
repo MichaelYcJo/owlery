@@ -94,7 +94,7 @@ export interface DaemonOptions {
   now?: () => number;
   /** How long one fetch of a base may take before the daemon ends it; `BASE_FETCH_MS` when absent. */
   baseFetchMs?: number;
-  /** How long one snapshot of a worktree may take before the daemon ends its git and fails it; `SNAPSHOT_BOUND_MS` when absent. */
+  /** How long one snapshot of a worktree may take, from the moment it is asked for, before it fails and the daemon ends its git; `SNAPSHOT_BOUND_MS` when absent. */
   snapshotBoundMs?: number;
   /** How long the result of a fetch of a remote's branch serves a creation from that branch, read from `now`; `BASE_FRESH_MS` when absent. */
   baseFreshMs?: number;
