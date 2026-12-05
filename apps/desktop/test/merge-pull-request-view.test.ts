@@ -72,9 +72,12 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
     await app.click(LINE);
     await app.until(`!document.getElementById("view-pull-request").hidden && document.getElementById("pull-request-act").textContent === "Merge" && !document.getElementById("pull-request-act").disabled`, '"Merge", pressable');
     expect(await app.evaluate<[string | undefined, string]>(`[document.getElementById("pull-request-act").dataset.pullRequestAct, document.querySelector("[data-pull-request-says]").textContent]`)).toEqual(["merge", "Merges pull request #1 into main through your gh, at the head where the inspection is cleared."]);
+    // The press's read of the pull request waits, so no list the daemon sends draws the button before the press's own draw.
+    gh.answer("view", { held: true });
     gh.answer("merge", { held: true });
     await app.click("#pull-request-act");
-    await app.until(`document.getElementById("pull-request-act").textContent === "Merging…" && document.getElementById("pull-request-act").disabled`, '"Merging…" while gh merges');
+    await app.until(`document.getElementById("pull-request-act").textContent === "Merging…" && document.getElementById("pull-request-act").disabled`, '"Merging…" at the press, while gh reads the pull request');
+    gh.release("view");
     // GitHub merged it once the merge is called, and the read after the merge says so.
     await calledToMerge();
     gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "MERGED", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: "2026-12-06T10:00:00Z", statusCheckRollup: [] }) });
