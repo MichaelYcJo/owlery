@@ -311,7 +311,9 @@ describe("a judgment's prompt", () => {
   });
 
   const threads = DIRECTORY.slice(0, DIRECTORY.lastIndexOf("/"));
-  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"], musts: [{ directory: `${threads}/1700000100-check`, paths: ["pr-check/chain_check.py", "test/a.test.ts"] }, { directory: `${threads}/1700000200-view`, paths: ["src/daemon/view.ts"] }], destination: "open the pull request" as const, merge: "Owlery" as const, models: null };
+  const built = { worktree: WORKTREE, directory: DIRECTORY, issue: true, base: "main", built: true, paths: [{ path: "src/daemon/view.ts", added: 3, removed: 1 }, { path: "docs/design.md", added: 2, removed: 0 }], diff: "diff --git a/src/daemon/view.ts b/src/daemon/view.ts\n", history: ["owlery/greet: 2 review rounds; rounds, fix passes and judgments $1.20; broad gate and inspection $0.40", "owlery/sort: no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.35"], musts: [{ directory: `${threads}/1700000100-check`, paths: ["pr-check/chain_check.py", "test/a.test.ts"] }, { directory: `${threads}/1700000200-view`, paths: ["src/daemon/view.ts"] }], destination: "open the pull request" as const, merge: "Owlery" as const, models: null, count: { paths: ["src/daemon/view.ts", "docs/design.md"], lines: 6, small: false, notices: [], why: null, bound: 50 } };
+  /** How the judgment of the route opens its sentence on the count of `Small change`, against `main`. */
+  const COUNTED = "By the count of `Small change`, as the pull request check makes it, the commits from `main` to the head are";
 
   it("gives the judgment of the route the directory, the routing, the issue's record, the folder of earlier work items' records, the four routes with what each runs, the person's destination and delegated merge with where a route with no inspection ends, the block its answer holds with its look under direct, the earlier work items' costs, and each path the branch changed with its lines and the diff", () => {
     const prompt = routePrompt(built);
@@ -348,6 +350,8 @@ describe("a judgment's prompt", () => {
       "The branch changed these paths outside the work item's directory against `main`, with the lines each added and removed:",
       "- `src/daemon/view.ts`: 3 added, 1 removed",
       "- `docs/design.md`: 2 added, 0 removed",
+      "",
+      `${COUNTED} not small: outside the tests and the work item's directory they change \`src/daemon/view.ts\` and \`docs/design.md\`, 6 lines in all, where a small change holds one such path or none and fewer lines than the key's bound of 50.`,
       "",
     ]);
     expect(prompt.diff).toBe("Their diff:\n\ndiff --git a/src/daemon/view.ts b/src/daemon/view.ts\n");
@@ -416,6 +420,24 @@ describe("a judgment's prompt", () => {
     expect(routePrompt({ ...built, musts: null }).shown).toContain("\nOwlery read none of the earlier work items' round records, so no list of their `must` findings stands: where you cannot tell, the rule of your definition stands.\n\nThe branch changed these paths");
     expect(routePrompt({ ...built, musts: [] }).shown).not.toContain("The earlier work items whose round records");
     expect(routePrompt({ ...built, diff: "x".repeat(PROMPT_DIFF_CHARS + 5) }).diff).toBe(`Their diff, its first ${String(PROMPT_DIFF_CHARS)} characters of ${String(PROMPT_DIFF_CHARS + 5)}. Read the files for the rest.\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
+  });
+
+  it("says in the judgment of the route whether the built commits are small by the count of `Small change`, with the key's bound, each path it counted and their lines, or why no count stands, and names no count where nothing is built (S8, S9, H5)", () => {
+    const small = { paths: ["src/daemon/view.ts"], lines: 4, small: true, notices: [], why: null, bound: 50 };
+    expect(routePrompt({ ...built, count: small }).shown).toContain(`\n${COUNTED} small: outside the tests and the work item's directory they change \`src/daemon/view.ts\`, 4 lines in all, fewer than the key's bound of 50.\n`);
+    expect(routePrompt({ ...built, count: { ...small, lines: 1, bound: 2 } }).shown).toContain(`\n${COUNTED} small: outside the tests and the work item's directory they change \`src/daemon/view.ts\`, 1 line in all, fewer than the key's bound of 2.\n`);
+    // A build that changed only tests and records counts no path, and is small.
+    expect(routePrompt({ ...built, count: { ...small, paths: [], lines: 0 } }).shown).toContain(`\n${COUNTED} small: outside the tests and the work item's directory they change no path.\n`);
+    // One path at the bound or past it is not small, as two paths are.
+    expect(routePrompt({ ...built, count: { ...small, lines: 50, small: false } }).shown).toContain(`\n${COUNTED} not small: outside the tests and the work item's directory they change \`src/daemon/view.ts\`, 50 lines in all, where a small change holds one such path or none and fewer lines than the key's bound of 50.\n`);
+    // A key that will not read, or a change whose lines git does not count, gives the reading's reason, and no count is guessed.
+    const unread = "`Small change` will not read, so no line is counted: `lines` is not a whole number of 1 or more";
+    expect(routePrompt({ ...built, count: { paths: [], lines: 0, small: false, notices: [], why: unread, bound: null } }).shown).toContain(`\n${COUNTED} not small: ${unread}.\n`);
+    // Nothing built: no count, whatever the caller gives.
+    const nothing = routePrompt({ ...built, built: false, paths: [], diff: "", count: small }).shown;
+    expect(nothing).not.toContain("By the count");
+    expect(nothing.endsWith("\nNothing is built yet: the branch changed no path outside the work item's directory against `main`.\n")).toBe(true);
+    expect(routePrompt({ ...built, count: null }).shown).not.toContain("By the count");
   });
 
   it("names in the judgment of the route the destination the person chose, and a delegated merge only where the person delegated it", () => {

@@ -2,7 +2,7 @@
   "workflow": "owl-chain",
   "skeleton": "rounds-then-inspection",
   "stages": {
-    "frame": { "role": "framer", "agent": "agents/framer.md", "documents": ["skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"], "provider": "claude", "model": "opus" },
+    "frame": { "role": "framer", "agent": "agents/framer.md", "documents": ["skills/implement/SKILL.md", "skills/implement/framing.md", "docs/forms/the-rule-changes.md"], "provider": "claude", "model": "opus" },
     "build": { "role": "crafter", "agent": "agents/crafter.md", "documents": ["skills/implement/SKILL.md", "skills/verify/SKILL.md"], "provider": "claude", "model": "opus" },
     "round": { "role": "proofer", "agent": "agents/proofer.md", "documents": ["skills/code-review/SKILL.md"], "provider": "claude", "model": "opus" },
     "fix-pass": { "role": "crafter", "agent": "agents/crafter.md", "documents": ["skills/implement/SKILL.md", "skills/implement/fix-pass.md"], "provider": "claude", "model": "opus" },
