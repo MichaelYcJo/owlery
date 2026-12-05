@@ -118,6 +118,7 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     expect(await add(c, a.id, "feature.txt", 2, 2, "No.")).toBe(LINES_GONE);
     expect(await add(c, a.id, "missing.txt", 1, 1, "No.")).toBe(LINES_GONE);
     expect(await add(c, a.id, "feature.txt", 1, 1, "No.", { source: { kind: "turn" } })).toBe(LINES_GONE);
+    expect(await add(c, a.id, "feature.txt", 1, 1, "No.", { source: { kind: "everything" } })).toBe('Owlery reads no source {"kind":"everything"} of a work item\'s changes.');
     expect(await add(c, a.id, "feature.txt", 2, 1, "No.")).toBe(NO_SPAN);
     expect(await add(c, a.id, "feature.txt", 1, 1, "No.", { side: "both" })).toBe(NO_SPAN);
     expect(await add(c, a.id, "feature.txt", 0, 1, "No.")).toBe(NO_SPAN);
