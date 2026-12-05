@@ -19,18 +19,20 @@ const NOTHING_TO_OFFER = "The branch holds no lapsed inspection, no verdict that
  * What a work item offers, read from its values alone. Nothing, with its
  * sentence, where the daemon holds no reading of the branch (`inspection`
  * absent), where the work item is archived, where its route takes no
- * inspection (`reviewed` holds a commit), and where its chain is `running`
+ * inspection (`reviewed` holds a commit, or the route is the review alone,
+ * which takes no inspection at any step), and where its chain is `running`
  * or `parked`. Otherwise `new` where the inspection lapsed, or where the
  * head holds no inspection and the newest verdict block reads `withheld` or
  * `undecided`; `first` where the head holds no inspection, the records hold
  * no verdict and the pull request is open; and nothing otherwise, as where
  * the inspection is cleared.
  */
-export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "inspection" | "recorded" | "reviewed">>): Offered {
-  const { inspection, recorded, reviewed, archivedAt, chain, pullRequest } = workItem;
+export function inspectionOffer(workItem: Pick<WorkItem, "archivedAt" | "chain" | "pullRequest"> & Partial<Pick<WorkItem, "inspection" | "recorded" | "reviewed" | "route">>): Offered {
+  const { inspection, recorded, reviewed, archivedAt, chain, pullRequest, route } = workItem;
   if (inspection === undefined) return { refused: "Owlery has not read the work item's branch yet, so it offers no inspection." };
   if (archivedAt !== null) return { refused: "The work item is archived, so it takes no inspection." };
-  if (reviewed !== undefined && reviewed !== null) return { refused: "The work item's route takes no inspection." };
+  // `reviewed` holds the head only where the rounds hold, so the review alone is read from its route as well.
+  if ((reviewed !== undefined && reviewed !== null) || route?.route === "review") return { refused: "The work item's route takes no inspection." };
   if (chain?.state === "running") return { refused: "The work item's chain is running already." };
   if (chain?.state === "parked") return { refused: "The work item's chain waits for the answers to its questions. Answer them first." };
   if (inspection?.state === "lapsed") return { offers: "new" };

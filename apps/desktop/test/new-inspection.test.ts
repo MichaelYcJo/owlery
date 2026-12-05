@@ -46,6 +46,8 @@ describe("what a work item offers at its inspection's place", () => {
     expect(inspectionOffer(unread)).toEqual({ refused: "Owlery has not read the work item's branch yet, so it offers no inspection." });
     expect(refused({ inspection: LAPSED, archivedAt: 5 })).toBe("The work item is archived, so it takes no inspection.");
     expect(refused({ reviewed: COMMIT, pullRequest: OPEN })).toBe("The work item's route takes no inspection.");
+    // The review alone takes no inspection at any step, so its route refuses the press while rounds are still owed and `reviewed` is null.
+    expect(refused({ route: { route: "review", destination: "stop" }, pullRequest: OPEN })).toBe("The work item's route takes no inspection.");
     expect(refused({ inspection: LAPSED, chain: chain("running") })).toBe("The work item's chain is running already.");
     expect(refused({ inspection: LAPSED, chain: chain("parked") })).toBe("The work item's chain waits for the answers to its questions. Answer them first.");
     expect(refused({ inspection: CLEARED, pullRequest: OPEN })).toBe("The work item's inspection is cleared at its branch's head, so there is nothing to inspect again.");
