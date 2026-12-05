@@ -24,8 +24,8 @@ import { branchExists } from "./worktree-git";
 /** The line a resumed pane prints first where its agent was working at the record's last event: the turn under way then was cut, and the agent does not take it up again by itself. */
 export const CUT_TURN_LINE = "\r\n[the turn under way when the pane's process ended was cut]\r\n";
 
-/** Where a resumed pane came from, as the daemon's log line at its first hook event names it. */
-export type ResumedFrom = "pane record" | "ended pane";
+/** Where a pane that started on a kept conversation came from, as the daemon's log line at its first hook event names it: a resume of a pane a record brought back, a resume of a pane whose process ended under this daemon, or a bring-in from the list of a repository's conversations (`daemon-conversations.ts`). */
+export type ResumedFrom = "resumed from its pane record" | "resumed from its ended pane" | "brought in from the list";
 
 /** The options of the daemon the resume reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ResumeOptions {
@@ -131,12 +131,12 @@ export class ResumeSubject {
     this.uses.records.removeWorkItems(ids);
   }
 
-  /** Writes the daemon's log line at the first hook event of a pane it resumed: the pane's id, where the resume came from, and the milliseconds from the start of the agent's process to the event. It holds no path, title or id of a conversation. */
+  /** Writes the daemon's log line at the first hook event of a pane it resumed or brought a conversation into: the pane's id, where it came from, and the milliseconds from the start of the agent's process to the event. It holds no path, title or id of a conversation. */
   firstEvent(session: Session): void {
     const resumed = session.resumed;
     if (resumed === undefined) return;
     session.resumed = undefined;
-    console.error(`pane ${String(session.info.id)}, resumed from its ${resumed.from}, sent its first hook event ${String(Math.max(0, this.now() - resumed.at))} ms after its start`);
+    console.error(`pane ${String(session.info.id)}, ${resumed.from}, sent its first hook event ${String(Math.max(0, this.now() - resumed.at))} ms after its start`);
   }
 
   /** What an ended pane offers (`SessionInfo.resume`), or null where it offers nothing: its process runs, its kind resumes nothing, or its conversation is not known. */
@@ -162,15 +162,15 @@ export class ResumeSubject {
     return own !== null && this.uses.accounts.holds(own) ? own : accountFor(null, held.item, held.repository, this.uses.accounts.defaultId());
   }
 
-  /** Whether the config folder of the account keeps the conversation, true where the folder is not known yet or the adapter cannot say. */
-  private keeps(accountId: number | null, conversation: string): boolean {
+  /** Whether the config folder of the account keeps the conversation, and `unknown` where the folder is not known yet or the adapter cannot say: a resume reads that as kept, and a bring-in as not. */
+  keeps(accountId: number | null, conversation: string, unknown = true): boolean {
     const { configDir } = this.uses.accountsSubject.foldersOf(accountId);
     const keeps = this.options.roleAdapter.keepsConversation;
-    return configDir === null || keeps === undefined || keeps(configDir, conversation);
+    return configDir === null || keeps === undefined ? unknown : keeps(configDir, conversation);
   }
 
   /** Whether the branch a work item names stands in its repository, true for a work item that names none. */
-  private async branchStands(repository: string, branch: string | null): Promise<boolean> {
+  async branchStands(repository: string, branch: string | null): Promise<boolean> {
     return branch === null || (await branchExists(repository, branch));
   }
 
@@ -222,23 +222,35 @@ export class ResumeSubject {
       held = true;
       const workItemId = info.workItemId;
       const why = this.uses.whyNoRun(workItemId);
-      if (why !== null) throw new Error(why);
+      if (why !== null) {
+        // A folder found gone, or an archive, is in what the pane offers at once, so the lists name it in place of the resume.
+        this.uses.broadcastInbox();
+        throw new Error(why);
+      }
       const work = this.uses.store.workItem(workItemId);
       if (work === undefined) throw new Error(`no work item ${String(workItemId)}`);
-      if (!(await this.branchStands(work.repository.folder, work.item.branch))) throw new Error(`The branch ${String(work.item.branch)} of work item ${String(workItemId)} is gone, so the pane's conversation is not resumed in its worktree.`);
+      if (!(await this.branchStands(work.repository.folder, work.item.branch))) {
+        this.gone(session, { branchGone: true });
+        throw new Error(`The branch ${String(work.item.branch)} of work item ${String(workItemId)} is gone, so the pane's conversation is not resumed in its worktree.`);
+      }
       const account = this.accountOf(session);
       // An account's folder is given the person's names first, its link to the conversations among them.
       this.uses.accountsSubject.furnish(account);
-      if (!this.keeps(account, conversation)) throw new Error(`"${this.uses.accountsSubject.accountNamed(account ?? 0)}" no longer keeps the pane's conversation, so it cannot be resumed.`);
+      if (!this.keeps(account, conversation)) {
+        this.gone(session, { conversationGone: true });
+        throw new Error(`"${this.uses.accountsSubject.accountNamed(account ?? 0)}" no longer keeps the pane's conversation, so it cannot be resumed.`);
+      }
       const live = [...this.uses.sessions.values()].find((other) => other !== session && other.info.alive && other.conversation === conversation);
       if (live !== undefined) throw new Error(`Pane ${String(live.info.id)} runs the conversation already, so it is not resumed in a second.`);
-      await this.checkNoneRuns(account, conversation);
-      // What ended the pane while the listing ran: its close, a delete, an archive, or the daemon's close.
+      await this.checkNoneRuns(account, conversation, "the pane's conversation", "resumed in a second");
+      // What ended the pane while the listing ran: its close, a delete, an archive, or the daemon's close; and a pane that started on the conversation.
       if (this.uses.isClosed() || this.uses.sessions.get(info.id) !== session || info.alive) throw new Error("The pane was closed before it resumed.");
       const late = this.uses.whyNoRun(workItemId);
       if (late !== null) throw new Error(late);
+      const started = [...this.uses.sessions.values()].find((other) => other !== session && other.info.alive && other.conversation === conversation);
+      if (started !== undefined) throw new Error(`Pane ${String(started.info.id)} runs the conversation already, so it is not resumed in a second.`);
       const record = session.record === undefined ? undefined : this.uses.records.record(session.record);
-      const from: ResumedFrom = session.restored ? "pane record" : "ended pane";
+      const from: ResumedFrom = session.restored ? "resumed from its pane record" : "resumed from its ended pane";
       session.cwd = work.item.worktree;
       this.uses.panes.relaunch(session, account, record?.working === true ? CUT_TURN_LINE : null);
       session.restored = false;
@@ -255,15 +267,24 @@ export class ResumeSubject {
     }
   }
 
+  /** Keeps what a refused resume read gone at the pane's place, and sends every client the lists where what the pane offers changed. */
+  private gone(session: Session, found: Partial<Place>): void {
+    const before = this.places.get(session.info.id) ?? { branchGone: false, conversationGone: false };
+    const place = { ...before, ...found };
+    this.places.set(session.info.id, place);
+    if (before.branchGone !== place.branchGone || before.conversationGone !== place.conversationGone) this.uses.broadcastInbox();
+  }
+
   /**
    * Refuses, with a sentence, where the agent's live listing names the
    * conversation as running under the config folder of a kept account whose
-   * folder keeps the same conversations as the pane's account's, System
-   * default's among them, or where such a listing cannot be read: the
-   * adapter has none, a folder is not known yet, or the listing failed.
+   * folder keeps the same conversations as the account's, System default's
+   * among them, or where such a listing cannot be read: the adapter has
+   * none, a folder is not known yet, or the listing failed. The sentence
+   * names the conversation as `named` and what is not done as `act`.
    */
-  private async checkNoneRuns(account: number | null, conversation: string): Promise<void> {
-    const cannot = "Owlery cannot tell whether another process runs the pane's conversation, so it does not start a second on it";
+  async checkNoneRuns(account: number | null, conversation: string, named: string, act: string): Promise<void> {
+    const cannot = `Owlery cannot tell whether another process runs ${named}, so it does not start a second on it`;
     const running = this.options.roleAdapter.runningConversations;
     if (running === undefined) throw new Error(`${cannot}: the agent offers no list of its running sessions.`);
     const kept = this.uses.accountsSubject.conversationsOf(account ?? 0);
@@ -282,7 +303,7 @@ export class ResumeSubject {
         throw new Error(`${cannot}: ${error instanceof Error ? error.message : String(error)}`);
       }
       const found = listed.find((entry) => entry.conversation === conversation);
-      if (found !== undefined) throw new Error(`Another process${found.pid === null ? "" : ` (${String(found.pid)})`} runs the pane's conversation under ${folder}, so it is not resumed in a second. End that session first.`);
+      if (found !== undefined) throw new Error(`Another process${found.pid === null ? "" : ` (${String(found.pid)})`} runs ${named} under ${folder}, so it is not ${act}. End that session first.`);
     }
   }
 }

@@ -34,7 +34,7 @@ export interface PaneKindInfo {
   continues: boolean;
   /** Whether a pane of the kind is launched under an account, with that account's config folder. A daemon of an earlier build sends no such field, and a client reads its absence as false. */
   accounts?: boolean;
-  /** Whether a pane of the kind can start again on its conversation by the conversation's id once its process has ended, and so whether its account can change while it runs. A daemon of an earlier build sends no such field, and a client reads its absence as false. */
+  /** Whether a pane of the kind can start again on its conversation by the conversation's id once its process has ended, and so whether its account can change while it runs, and whether a conversation the agent's CLI keeps can be brought into a work item in a new pane of the kind (`protocol.ts`, `bringIn`). A daemon of an earlier build sends no such field, and a client reads its absence as false. */
   resumes?: boolean;
 }
 

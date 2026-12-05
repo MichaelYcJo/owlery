@@ -23,7 +23,8 @@ import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./vie
 import { viewFacts } from "./view/facts";
 import { hasBack, opensToBack } from "./view/inspection";
 import { branchPlace, stateWithAge } from "./view/line";
-import { paneCap, paneChoices, sideBySideTitle, stageOf } from "./view/stage";
+import { conversationsChoice, paneCap, paneChoices, sideBySideTitle, stageOf } from "./view/stage";
+import { openConversations } from "./conversations-dialog";
 import { paneTabs, repoNameOf } from "./view/work-item";
 import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens } from "./screens";
 import { setBackFront, backFront, setPicked, pickPlace, picked, back, showBack, dropBack, backAsked } from "./sheet";
@@ -105,7 +106,22 @@ export function showPaneButtons(): void {
       });
       return button;
     }),
+    ...conversationsButton(),
   );
+}
+
+/** The pane bar's button that opens the list of the repository's conversations, for a daemon whose kinds of pane resume one, and none for any other (./view/stage, `conversationsChoice`). */
+function conversationsButton(): HTMLButtonElement[] {
+  const choice = conversationsChoice(held.paneKinds);
+  if (choice === null) return [];
+  const button = document.createElement("button");
+  button.textContent = choice.text;
+  button.title = choice.hint;
+  button.dataset.list = choice.kind;
+  button.addEventListener("click", () => {
+    if (held.viewing !== undefined) openConversations(held.viewing);
+  });
+  return [button];
 }
 
 /**

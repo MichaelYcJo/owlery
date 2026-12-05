@@ -10,6 +10,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { ClientsSubject } from "./daemon-clients";
+import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
 import type { GateSubject } from "./daemon-gate";
 import type { MachineSubject } from "./daemon-machine";
@@ -42,6 +43,7 @@ export interface Subjects {
   accounts: Pick<AccountsSubject, "addAccount" | "setDefaultAccount" | "renameAccount" | "removeAccount" | "signIn" | "refreshUsage" | "readSignIn">;
   panes: PanesSubject;
   resume: Pick<ResumeSubject, "resume">;
+  conversations: Pick<ConversationsSubject, "conversations" | "bringIn">;
   roleSessions: RoleSessionsSubject;
   word: WordSubject;
   route: RouteSubject;
@@ -57,7 +59,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, creation, gate, reads, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, creation, gate, reads, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -73,6 +75,8 @@ export function handlerTable({ machine, accounts, panes, resume, roleSessions, w
     start: (socket, message) => panes.start(socket, message),
     changeAccount: (socket, message) => void panes.changeAccount(socket, message),
     resume: (socket, message) => void resume.resume(socket, message),
+    conversations: (socket, message) => void conversations.conversations(socket, message),
+    bringIn: (socket, message) => void conversations.bringIn(socket, message),
     runSetup: (socket, message) => panes.runSetup(socket, message),
     attach: (socket, message) => panes.attach(socket, message),
     detach: (socket, message) => panes.detach(socket, message),

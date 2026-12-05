@@ -22,6 +22,7 @@ import { AccountStore } from "./accounts";
 import { AccountsSubject } from "./daemon-accounts";
 import { type PaneCommand, type PaneStart, PanesSubject, type Session } from "./daemon-panes";
 import { ResumeSubject } from "./daemon-resume";
+import { ConversationsSubject } from "./daemon-conversations";
 import { PaneRecords } from "./pane-records";
 import { type HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import { type RecordRead, RecordSubject } from "./daemon-record";
@@ -168,6 +169,8 @@ export class Daemon {
   private readonly panes: PanesSubject;
   // The resume: the pane records that outlive the daemon, the ended panes listed again from them, and the start of an ended pane's agent again on its conversation.
   private readonly resume: ResumeSubject;
+  // The conversations of a repository: the list of the conversations the agent's CLI keeps for its folders, and the bring-in of one into a work item.
+  private readonly conversations: ConversationsSubject;
   // The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue for a place under the cap on agents, and its entry of the ledger.
   private readonly roleSessions: RoleSessionsSubject;
   // The record: the decisions, the questions and the steps of a work item's record, its read for the lists, and the times of its blocks.
@@ -348,6 +351,19 @@ export class Daemon {
       sessions: this.sessions,
       accountsSubject: this.accountsSubject,
       panes: this.panes,
+      isClosed: () => this.closed,
+      whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
+      broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+    });
+    this.conversations = new ConversationsSubject(options, {
+      store: this.store,
+      accounts: this.accounts,
+      ledger: this.ledger,
+      sessions: this.sessions,
+      accountsSubject: this.accountsSubject,
+      panes: this.panes,
+      resume: this.resume,
       isClosed: () => this.closed,
       whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId),
       send: (socket, message) => this.clientsSubject.send(socket, message),
@@ -607,7 +623,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, creation: this.creation, gate: this.gate, reads: this.reads, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,

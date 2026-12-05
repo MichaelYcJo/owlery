@@ -6,138 +6,20 @@
 // lifetime (#61, `frame/design.md` S1 to S9 and S15, *Done when* 1 and 7).
 // Every pane starts through a stand-in for the person's shell, and no case
 // starts an agent.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RunningConversation } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import type { Daemon, DaemonOptions } from "../src/daemon/daemon";
+import type { Daemon } from "../src/daemon/daemon";
 import { CUT_TURN_LINE } from "../src/daemon/daemon-resume";
-import { HookServer, paneCommands, writeHookSettings } from "../src/daemon/hooks";
+import { HookServer } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { PANES_FILE } from "../src/daemon/pane-records";
 import { readLoss } from "../src/daemon/worktree-loss";
 import type { ServerMessage } from "../src/shared/protocol";
-import type { SessionInfo } from "../src/shared/protocol-sessions";
-import { untilGone } from "./built-app";
-import { cleanups, client, daemon, logged } from "./daemon-run";
-import { removeFolder } from "./remove-folder";
-import { git, temporaryRepository } from "./repositories";
-import { standIn } from "./stand-ins";
-
-/** Conversations' ids, as Claude Code names them. */
-const CONVERSATION = "a99099b6-accd-47d0-853b-547820b31e6d";
-const LATER = "0f3c2a51-5b7e-4d0e-9c1a-2b8d7e6f5a40";
-const SUBAGENT = "5d1e7c3b-9a24-4f60-8b1d-2c3e4f5a6b7c";
-
-type Client = Awaited<ReturnType<typeof client>>;
-type Made = ReturnType<typeof temporaryRepository>;
-
-/**
- * A stand-in for the person's shell that stays: it notes its process id, writes `start` and the command it was given
- * into a file named for the pane, sends the event `event.json` holds through the hook command `hook.sh` holds where
- * both stand, runs until it is ended, and then writes `end`. No `claude` runs. Its files stand in a folder of their
- * own, removed once each shell's process is gone, after the daemon closed: the close signals a pane's process and
- * does not wait for it (`Daemon#close`).
- */
-function stayingShell(): { shell: string; base: string; launches: (pane: number, count: number) => Promise<string[]>; pidOf: (pane: number) => number } {
-  const base = mkdtempSync(join(tmpdir(), "owlery-resume-shell-"));
-  cleanups.push(async () => {
-    const pids = readdirSync(base)
-      .filter((name) => /^pid-\d+\.txt$/u.test(name))
-      .flatMap((name) => readFileSync(join(base, name), "utf8").trim().split("\n").map(Number));
-    // The 5 seconds is a give-up, not a wait: the poll returns once every shell is gone.
-    const left = await untilGone(pids, 5000);
-    if (left.length > 0) throw new Error(`the stand-in shells ${left.join(", ")} still run after the daemon closed`);
-    removeFolder(base);
-  });
-  const shell = join(base, "staying-shell");
-  standIn(shell, `log='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ >> '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap 'printf "end\\n" >> "$log"; exit 0' HUP TERM\nprintf 'start %s\\n' "$4" >> "$log"\n[ -f '${base}/hook.sh' ] && [ -f '${base}/event.json' ] && /bin/sh '${base}/hook.sh' < '${base}/event.json'\nwhile :; do sleep 0.05; done`);
-  const read = (pane: number): string[] => {
-    const file = join(base, `launches-${String(pane)}.txt`);
-    try {
-      return readFileSync(file, "utf8").split("\n").slice(0, -1);
-    } catch {
-      return [];
-    }
-  };
-  // The 5 seconds is a give-up, not a wait: the poll returns once the pane's file holds the lines asked for.
-  const launches = async (pane: number, count: number) => {
-    const end = Date.now() + 5000;
-    while (read(pane).length < count) {
-      if (Date.now() > end) throw new Error(`pane ${String(pane)} wrote ${String(read(pane).length)} of ${String(count)} lines: ${read(pane).join(" | ")}`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    return read(pane);
-  };
-  const pidOf = (pane: number): number => Number(readFileSync(join(base, `pid-${String(pane)}.txt`), "utf8").trim().split("\n").at(-1));
-  return { shell, base, launches, pidOf };
-}
-
-/** A repository of the case's own, and the default login's config folder in a home of its own, which keeps the conversations `kept` names as stand-in transcripts. */
-function place(kept: readonly string[] = [CONVERSATION, LATER]): { made: Made; config: string; runDir: string } {
-  const made = temporaryRepository();
-  cleanups.push(made.remove);
-  const config = join(made.base, "home", ".claude");
-  mkdirSync(join(config, "projects", "-a-project"), { recursive: true });
-  for (const id of kept) writeFileSync(join(config, "projects", "-a-project", `${id}.jsonl`), "");
-  const runDir = join(made.base, "run");
-  mkdirSync(runDir);
-  return { made, config, runDir };
-}
-
-/** The pane as the client last read it in `ready` or an `inbox`. */
-function listed(c: Client, id: number): SessionInfo | undefined {
-  for (const m of [...c.messages].reverse()) if (m.type === "ready" || m.type === "inbox") return m.sessions.find((session) => session.id === id);
-  return undefined;
-}
-
-/** Waits for the lists to carry the pane as `test` reads it, and gives it. */
-function until(c: Client, id: number, test: (session: SessionInfo) => boolean): Promise<SessionInfo> {
-  return c.until(() => {
-    const session = listed(c, id);
-    return session !== undefined && test(session) ? session : undefined;
-  });
-}
-
-/** The answer of the request `requestId`. */
-function answer(c: Client, requestId: number): Promise<Extract<ServerMessage, { type: "done" | "error" }>> {
-  return c.until(() => c.messages.find((m): m is Extract<ServerMessage, { type: "done" | "error" }> => (m.type === "done" || m.type === "error") && m.requestId === requestId));
-}
-
-/** A daemon on the case's run folder whose panes are launched as the app's daemon launches them, with the stand-in shell, and the adapter that answers the case's config folder as the default login's, and a client of it. */
-async function resuming(at: { made: Made; config: string; runDir: string }, shell: string, options: Partial<DaemonOptions> = {}) {
-  const settings = writeHookSettings(at.runDir);
-  const { daemon: d, url } = await daemon({
-    runDir: at.runDir,
-    worktreesRoot: at.made.root,
-    roleAdapter: fakeAdapter({ defaultLoginFolder: at.config }),
-    commandFor: paneCommands({ SHELL: shell }, settings, join(at.runDir, "hooks.sock")),
-    ...options,
-  });
-  const c = await client(url);
-  await c.message("ready");
-  return { d, c, url, settings };
-}
-
-/** Creates a work item, whose creation opens a shell pane, and starts a Claude Code pane in it, and gives the work item, the Claude Code pane and the shell's id. */
-async function claudePane(c: Client, made: Made, requestId: number): Promise<{ workItemId: number; worktree: string; branch: string | null; pane: SessionInfo; shell: number }> {
-  c.send({ type: "createWorkItem", requestId, repo: made.repo, title: `Resumed ${String(requestId)}`, kind: "shell", cols: 80, rows: 24 });
-  const { workItem, session: shell } = await c.message("workItemCreated", (m) => m.requestId === requestId);
-  c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: requestId + 1, workItemId: workItem.id });
-  const { session } = await c.message("started", (m) => m.requestId === requestId + 1);
-  return { workItemId: workItem.id, worktree: workItem.worktree, branch: workItem.branch, pane: session, shell: shell.id };
-}
-
-/** The records of the run folder's `panes.json`, or none where it stands not. */
-function recordsIn(runDir: string): { id: number; workItemId: number; conversation: string; working: boolean; endedAt: number | null }[] {
-  try {
-    return (JSON.parse(readFileSync(join(runDir, PANES_FILE), "utf8")) as { records: [] }).records;
-  } catch {
-    return [];
-  }
-}
+import { cleanups, logged } from "./daemon-run";
+import { answer, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
+import { git } from "./repositories";
 
 describe("a Claude Code pane after its daemon", () => {
   it("keeps the conversation a pane's own hook command named in the run folder past its daemon, and the next daemon on the run folder lists the pane with its name and colour as one whose process ended, offers its resume through the tree's pane kinds with no conversation's id over the protocol, and resumes it on that conversation in the same pane, the cut turn's line first, and logs its first hook event (Done when 1 and 7; S1, S2, S4, S15; Scope item 10)", async () => {
@@ -283,6 +165,38 @@ describe("a Claude Code pane after its daemon", () => {
     expect(second.c.messages.filter((m) => m.type === "inbox").flatMap((m) => m.sessions).filter((session) => session.alive)).toEqual([]);
     // A refused place is refused before the live listing is asked.
     expect(asked).toEqual([]);
+  });
+
+  it("names in the pane, at the refusal of its resume, a place gone since the pane's end offered the resume: a removed worktree folder, a deleted branch, and a conversation the account's folder no longer keeps (S6; plan rows 43 and 44)", async () => {
+    const at = place([CONVERSATION, LATER, SUBAGENT]);
+    const staying = stayingShell();
+    const { d, c } = await resuming(at, staying.shell, { commitPollMs: 50 });
+    const folderGone = await claudePane(c, at.made, 1);
+    const branchGone = await claudePane(c, at.made, 3);
+    const conversationGone = await claudePane(c, at.made, 5);
+    // The work item names the branch its worktree took, once the daemon read it.
+    git(branchGone.worktree, "checkout", "--quiet", "-b", "taken-by-hand");
+    await c.until(() => (c.messages.findLast((m) => m.type === "inbox")?.workItems.find((w) => w.id === branchGone.workItemId)?.branch === "taken-by-hand" ? true : undefined));
+    for (const [made, id] of [[folderGone, CONVERSATION], [branchGone, LATER], [conversationGone, SUBAGENT]] as const) {
+      await staying.launches(made.pane.id, 1);
+      d.agentEvent(made.pane.id, "UserPromptSubmit", { session_id: id });
+      d.agentEvent(made.pane.id, "Stop", { session_id: id });
+      process.kill(staying.pidOf(made.pane.id), "SIGTERM");
+      expect((await until(c, made.pane.id, (session) => !session.alive && session.resume?.can === true)).resume).toEqual({ can: true, cut: false });
+    }
+    // Each place goes after the pane's end read it. The branch and the conversation, read at that end, are offered until a press of the resume finds them gone.
+    rmSync(folderGone.worktree, { recursive: true, force: true });
+    git(at.made.repo, "update-ref", "-d", "refs/heads/taken-by-hand");
+    rmSync(join(at.config, "projects", "-a-project", `${SUBAGENT}.jsonl`));
+    const offered = (paneId: number) => c.messages.findLast((m) => m.type === "inbox")?.sessions.find((session) => session.id === paneId)?.resume;
+    expect([branchGone, conversationGone].map(({ pane }) => offered(pane.id))).toEqual([{ can: true, cut: false }, { can: true, cut: false }]);
+    for (const [made, requestId, why] of [[folderGone, 7, "folder-gone"], [branchGone, 8, "branch-gone"], [conversationGone, 9, "conversation-gone"]] as const) {
+      const from = c.messages.length;
+      c.send({ type: "resume", requestId, id: made.pane.id });
+      expect((await answer(c, requestId)).type).toBe("error");
+      await c.until(() => (c.messages.slice(from).some((m) => m.type === "inbox" && m.sessions.find((session) => session.id === made.pane.id)?.resume?.can === false) ? true : undefined));
+      expect(offered(made.pane.id)).toEqual({ can: false, why });
+    }
   });
 
   it("starts one process on a conversation: it refuses a resume of one a live pane of the daemon runs, or that the live listing names under a folder that keeps the same conversations, naming the pane or the process, and of two resumes of one pane sent at once starts one (S7)", async () => {

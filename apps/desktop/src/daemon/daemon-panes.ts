@@ -587,14 +587,16 @@ export class PanesSubject {
    * the command `commandOf` gives under the account it signs in, in no work
    * item, and at its process's end the daemon reads the account's login. A
    * launch under an account whose folder the daemon made gives that folder
-   * the person's names it lacks first.
+   * the person's names it lacks first. A pane given `resume`, a
+   * conversation's id, starts on that conversation, as a bring-in from the
+   * list of a repository's conversations does (`daemon-conversations.ts`).
    */
-  startSession(socket: WebSocket, pane: { kind: PaneKind; cols: number; rows: number }, cwd: string, workItemId: number | null, continueLatest = false, own: number | null = null, commandOf?: (id: number) => PaneCommand, signsIn: number | null = null): SessionInfo {
+  startSession(socket: WebSocket, pane: { kind: PaneKind; cols: number; rows: number }, cwd: string, workItemId: number | null, continueLatest = false, own: number | null = null, commandOf?: (id: number) => PaneCommand, signsIn: number | null = null, resume: string | null = null): SessionInfo {
     const id = this.nextId++;
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.accountsSubject.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId)));
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { ...this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId)), ...(resume === null ? {} : { resume }) });
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
@@ -610,11 +612,11 @@ export class PanesSubject {
       ended: false,
       cwd,
       size,
-      conversation: undefined,
+      conversation: resume ?? undefined,
       replacing: false,
       record: undefined,
       restored: false,
-      resumed: undefined,
+      resumed: resume === null ? undefined : { from: "brought in from the list", at: (this.options.now ?? Date.now)() },
     };
     this.sessions.set(id, session);
     this.watchProcess(session);

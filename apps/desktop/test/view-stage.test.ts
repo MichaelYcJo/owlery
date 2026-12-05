@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { paneCap, paneChoices, paneInFront, paneScrollback, recentKept, replayStep, screenMoves, screenTurns, sideBySideTitle, stageGrid, stageOf, tabMenu, tabSays, tellsSize } from "../src/renderer/view/stage";
+import { conversationsChoice, paneCap, paneChoices, paneInFront, paneScrollback, recentKept, replayStep, screenMoves, screenTurns, sideBySideTitle, stageGrid, stageOf, tabMenu, tabSays, tellsSize } from "../src/renderer/view/stage";
 import type { PaneKindInfo, TabColour } from "../src/shared/protocol-sessions";
 import { EARLIER_MACHINE, KINDS, MACHINE, MARKED_TABS, plain, session, SHELL_TABS } from "./view-fixtures";
 
@@ -31,6 +31,17 @@ describe("paneChoices", () => {
   it("offers a kind once where the daemon, one of an earlier build, sent no `continues`", () => {
     const earlier = [{ kind: "claude", label: "Claude Code", reportsState: true }] as unknown as PaneKindInfo[];
     expect(paneChoices(earlier)).toEqual([{ kind: "claude", text: "+ Claude Code", hint: null, continueLatest: false }]);
+  });
+});
+
+describe("conversationsChoice", () => {
+  it("offers the list of the repository's conversations for the first kind that resumes, named by its label, and nothing where no kind resumes, as from a daemon of an earlier build, which sends no `resumes` (S14)", () => {
+    expect(conversationsChoice([...KINDS.map((kind) => ({ ...kind, resumes: kind.kind === "claude" })), { kind: "claude", label: "Other", reportsState: true, continues: false, resumes: true }])).toEqual({
+      kind: "claude",
+      text: "Claude Code Conversations…",
+      hint: "Bring a conversation Claude Code keeps for this repository into this work item",
+    });
+    expect(conversationsChoice(KINDS)).toBeNull();
   });
 });
 
