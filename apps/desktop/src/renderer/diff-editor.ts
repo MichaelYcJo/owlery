@@ -46,23 +46,13 @@ class NumberMarker extends GutterMarker {
   }
 }
 
-/** A control drawn at the end of a hunk's head, made by the page when its row is drawn. Two are one where they stand for the same hunk, so a row drawn again as the screen scrolls keeps its button and the focus on it. */
+/** A control drawn at the end of a hunk's head, made by the page when its row is drawn. The drawing takes none of its presses or keys, as it takes none of a widget's by default. */
 class HunkControl extends WidgetType {
-  constructor(
-    private readonly key: string,
-    private readonly make: () => HTMLElement,
-  ) {
+  constructor(private readonly make: () => HTMLElement) {
     super();
-  }
-  override eq(other: WidgetType): boolean {
-    return other instanceof HunkControl && other.key === this.key;
   }
   override toDOM(): HTMLElement {
     return this.make();
-  }
-  // The control's own presses and keys are its own, and the drawing does not take them.
-  override ignoreEvent(): boolean {
-    return true;
   }
 }
 
@@ -73,7 +63,7 @@ function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: numbe
     const line = state.doc.line(at + 1);
     if (row.kind === "hunk") {
       marks.add(line.from, line.from, Decoration.line({ class: "diff-hunk", attributes: { "data-hunk": row.hunk } }));
-      if (control !== undefined) marks.add(line.to, line.to, Decoration.widget({ widget: new HunkControl(`${String(row.at)} ${row.hunk}`, () => control(row.at)), side: 1 }));
+      if (control !== undefined) marks.add(line.to, line.to, Decoration.widget({ widget: new HunkControl(() => control(row.at)), side: 1 }));
       return;
     }
     const attributes: Record<string, string> = {};
