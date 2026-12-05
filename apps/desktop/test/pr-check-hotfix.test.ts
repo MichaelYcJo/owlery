@@ -99,6 +99,20 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
     const plain = await posted(made, "quick");
     expect(plain.exit, plain.output).toBe(0);
     expect(plain.sent).toMatchObject({ conclusion: "success", output: { title: "Not judged: no work item is declared" } });
+    // A draft is judged when it is ready, so it passes as not judged on a hotfix branch too.
+    const draft = await posted(made, "hotfix/quick", true);
+    expect(draft.exit, draft.output).toBe(0);
+    expect(draft.sent).toMatchObject({ conclusion: "success", output: { title: "Not judged: no work item is declared" } });
+
+    // A base with no `config.json` names no key, so the prefix is `hotfix/`.
+    git(made.repo, "checkout", "--quiet", "main");
+    git(made.repo, "rm", "--quiet", "agentory/config.json");
+    commitAll(made.repo, "chore: the base holds no config");
+    git(made.repo, "checkout", "--quiet", "hotfix/quick");
+    const bare = await posted(made, "hotfix/quick");
+    expect(bare.exit, bare.output).toBe(0);
+    expect(bare.sent).toMatchObject({ conclusion: "neutral", output: { title: TITLE } });
+    expect(bare.sent?.output.summary.split("\n")[0]).toBe("The branch `hotfix/quick` starts with the hotfix prefix `hotfix/`, the prefix where `agentory/config.json` at `main` names no `Hotfix prefix`, so the check concludes neutral where it would otherwise refuse the pull request. Another branch would be refused for what follows.");
   });
 
   it("reads the prefix as the base holds it: `urgent/` makes `urgent/x` a hotfix branch and not `hotfix/x`, `null` and a value that does not read make none, the latter named in a notice, and a branch's own commit that sets the key changes nothing (acceptance rows 5 and 6 of #64, H1)", async () => {

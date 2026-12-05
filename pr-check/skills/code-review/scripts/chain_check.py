@@ -2964,8 +2964,9 @@ def hotfix_branch(root, home, baseline, branch):
         return None, (rel, 0, HOTFIX_UNREAD.format(why=unread, config=rel, baseline=baseline))
     if prefix is None or not branch or not branch.startswith(prefix):
         return None, None
-    parsed = None if text is None else config.as_the_daemon_parses(text)[0]
-    written = parsed is not None and any(key == config.HOTFIX_KEY for key, _value in parsed)
+    written = text is not None and any(
+        key == config.HOTFIX_KEY for key, _value in config.as_the_daemon_parses(text)[0]
+    )
     source = (HOTFIX_WRITTEN if written else HOTFIX_UNWRITTEN).format(
         key=config.HOTFIX_KEY, config=rel, baseline=baseline
     )
