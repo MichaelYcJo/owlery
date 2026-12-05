@@ -7,7 +7,7 @@
 // `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
 // `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { GATE_FILE, INSPECTION_FILE, gateText, inspectionText, newestRunOf, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
+import { GATE_FILE, INSPECTION_FILE, gateText, holdsNotes, inspectionText, newestRunOf, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
 const F = "```";
 const HEAD = "0123abc0123abc0123abc0123abc0123abc01234";
@@ -53,6 +53,51 @@ describe("the text of a gate record", () => {
     expect(() => gateText(verdict, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 2: `target: ");
     const open = `# Broad gate: 1-x\n\n${F}\nnever closed\n`;
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
+  });
+
+  it("holds text above a run block where the earlier run's sentence or the command's notes stand there, as `gateText` writes them, and none in a record of a heading and run blocks, in one that holds no run block, or in text below the newest block (S2)", () => {
+    const first = gateText(null, "1-x", { head: HEAD, base: BASE });
+    expect(holdsNotes(first, [null])).toBe(false);
+    expect(holdsNotes(gateText(first, "1-x", { head: LATER, base: BASE }), [null])).toBe(false);
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, "An earlier run failed.", null), [null])).toBe(true);
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "The gate passed over a.test.ts."), [null])).toBe(true);
+    // A note above an older run is not above the newest: only what the newest run wrote counts, and a later run that wrote none lifts it.
+    const noted = gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.");
+    expect(holdsNotes(noted, [null])).toBe(true);
+    expect(holdsNotes(gateText(noted, "1-x", { head: LATER, base: BASE }), [null])).toBe(false);
+    // A note the newest run wrote still counts below older blocks, and the older run's note does not join it.
+    expect(holdsNotes(gateText(noted, "1-x", { head: LATER, base: BASE }, null, "Another note."), [null])).toBe(true);
+    expect(holdsNotes(gateText(gateText(noted, "1-x", { head: LATER, base: BASE }, null, "Another note."), "1-x", { head: "c".repeat(40), base: BASE }), [null])).toBe(false);
+    // A record with no run block, and a text that only follows the newest block, stand above no run block.
+    expect(holdsNotes("# Broad gate: 1-x\n\nA note.\n", [null])).toBe(false);
+    expect(holdsNotes("", [null])).toBe(false);
+    expect(holdsNotes(`${first}\nA line below the block.\n`, [null])).toBe(false);
+    // Only the first line of the record's start is the heading: the same words anywhere else above the newest block, a first line directly below an older block included, are text, and so is a note on the line directly above the newest block.
+    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    expect(holdsNotes(`# Broad gate: 1-x\n\n# Broad gate: 1-x\n\n${block}`, [null])).toBe(true);
+    expect(holdsNotes(`${first}# Broad gate: 1-x\n\n${block}`, [null])).toBe(true);
+    expect(holdsNotes(`# Broad gate: 1-x\n\nA note.\n${block}`, [null])).toBe(true);
+    // A first line that is no heading of the gate's is text.
+    expect(holdsNotes(`A record with no heading.\n\n${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`, [null])).toBe(true);
+  });
+
+  it("reads the text each check of the module wrote above its newest block: a note the broad gate's newest run wrote still counts below a later block of another check, a block of another check lifts no note, a later run of the same check that wrote none lifts it, and a note of a check the module does not name counts for none (S2)", () => {
+    const both = [null, "lint"] as const;
+    const noted = gateText(null, "1-x", { head: HEAD, base: BASE }, null, "The gate passed over a.test.ts.");
+    const linted = gateText(noted, "1-x", { head: HEAD, base: BASE, check: "lint" });
+    expect(holdsNotes(linted, both)).toBe(true);
+    expect(holdsNotes(linted, [null])).toBe(true);
+    // The broad gate's later run that wrote no note lifts it, though another check's block stands between the two.
+    expect(holdsNotes(gateText(linted, "1-x", { head: LATER, base: BASE }), both)).toBe(false);
+    // The text above the broad gate's newest block, below another check's block, is the broad gate's newest run's.
+    expect(holdsNotes(gateText(gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: HEAD, base: BASE, check: "lint" }), "1-x", { head: LATER, base: BASE }, null, "A later note."), both)).toBe(true);
+    // The second check's own note counts where the module names the check, and for no module that does not.
+    const lintNoted = gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: HEAD, base: BASE, check: "lint" }, null, "The lint passed over b.ts.");
+    expect(holdsNotes(lintNoted, both)).toBe(true);
+    expect(holdsNotes(lintNoted, [null])).toBe(false);
+    // A check of the module that has run no block wrote nothing.
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }), both)).toBe(false);
+    expect(holdsNotes(noted, ["lint"])).toBe(false);
   });
 
   it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {

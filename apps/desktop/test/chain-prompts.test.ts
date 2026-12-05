@@ -4,7 +4,7 @@
 // the inspection's. Each case calls the prompt with the facts a stage starts
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
-import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
+import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
@@ -391,6 +391,34 @@ describe("the inspection's prompt", () => {
     ]);
     expect(givenInspection(promptText(prompt))).toEqual({ run: 2, heading: "## Run 2", target: `${A} against main`, owed: ["round-2#1", "round-2#3"] });
     for (const none of [inspectionPrompt(given), inspectionPrompt({ ...given, owed: [] })]) expect(none.shown).not.toContain("confirm");
+  });
+
+  it("names the paragraph of the definition that reads a note above a run block, by the bold lead the definition holds, where the newest run of a check of the inspector module wrote text above its block, and no line of it where none did or the prompt is given none (S2)", () => {
+    const line = `- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`;
+    expect(inspectionPrompt({ ...given, notes: true }).shown.split("\n")).toContain(line);
+    // The line says whose run wrote the text, so an inspector under a module of several checks reads each check's newest run.
+    expect(line).toContain("the newest run of a check of the work item's inspector module wrote above that run's block");
+    for (const none of [given, { ...given, notes: false }]) expect(inspectionPrompt(none).shown).not.toContain(NOTES_ABOVE_LINE);
+    // The prompt hands no path of the bundle: the lead's spelling is held to the definition by `role-bundle-review.test.ts`.
+    expect(line).not.toContain("role-bundle");
+  });
+
+  it("names each finding of the last round record fixed in the records alone, as `round-<N>#<n>`, with that record's target, and each commit after the target outside the work item's directory, and names neither where the lists are empty or no round record stands (S3, S4)", () => {
+    const last = { target: B, recordsOnly: ["round-2#1", "round-2#3"], unread: [A, HEAD] };
+    const lines = inspectionPrompt({ ...given, lastRound: last }).shown.split("\n");
+    expect(lines).toContain(`- ${RECORDS_ONLY_LINE} \`round-2#1\`, \`round-2#3\`. The last round record's target commit is \`${B}\``);
+    expect(lines).toContain(`- ${UNREAD_LINE} \`${A}\`, \`${HEAD}\`. The last round record's target commit is \`${B}\``);
+    // The two lines come after the findings owed a confirmation and are alone among the bullets that name a round's findings.
+    const owed = inspectionPrompt({ ...given, owed: ["round-2#2"], lastRound: last }).shown.split("\n");
+    expect(owed.findIndex((each) => each.startsWith(`- ${CONFIRMS_OWED_LINE}`))).toBeLessThan(owed.findIndex((each) => each.startsWith(`- ${RECORDS_ONLY_LINE}`)));
+    for (const none of [{ ...given, lastRound: undefined }, { ...given, lastRound: null }, { ...given, lastRound: { target: B, recordsOnly: [], unread: [] } }]) {
+      expect(inspectionPrompt(none).shown, JSON.stringify(none.lastRound ?? null)).not.toContain("Findings of the last round record");
+      expect(inspectionPrompt(none).shown).not.toContain("Commits after the last round record's target");
+    }
+    expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: ["round-2#1"], unread: [] } }).shown).not.toContain(UNREAD_LINE);
+    expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [A] } }).shown).not.toContain(RECORDS_ONLY_LINE);
+    // A record written before this prompt named them gives the prompt it gave.
+    expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [] } }).shown).toBe(inspectionPrompt(given).shown);
   });
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
