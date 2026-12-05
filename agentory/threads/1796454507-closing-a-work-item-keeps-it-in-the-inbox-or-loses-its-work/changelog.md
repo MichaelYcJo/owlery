@@ -1,0 +1,45 @@
+# Changelog: closing a work item keeps it in the inbox or loses its work
+
+Issue #60. Before this change, an archive left a work item's folder on disk, so the folder still took up space. A delete removed the folder with every uncommitted and ignored file in it. A person who wanted to free the disk had no way to do it without losing work.
+
+- **An archive can remove the work item's folder and keep its work.**
+  - "Archive" opens a dialog wherever git lists the work item's folder as a linked worktree. The dialog offers "Remove the folder", chosen when it opens, and "Keep the folder", which changes nothing on disk.
+  - Before an archive removes the folder, it keeps the following in the daemon's run folder, under `archives/<work item id>/`:
+    - the changed, deleted, staged, untracked and ignored files, with their bytes, their modes and their links;
+    - what the index staged;
+    - a git bundle of each commit that no other branch, no remote and no tag holds.
+  - Nothing is written into the person's repository, and the branch stays.
+- **The dialog names what the archive keeps and what it leaves out.**
+  - It names the count of each kind of file the archive keeps, and the size the removal frees.
+  - The archive leaves out only the ignored folders git lists whole, such as `node_modules/`. The dialog names each one with its size and a box "Keep" that keeps it instead.
+  - Where the folder cannot be removed, the dialog says why in place of the first choice. The causes are:
+    - the folder is the main checkout, or no worktree git lists;
+    - the worktree is locked, holds a submodule, holds an unresolved conflict, or has a rebase, merge, cherry-pick, revert or `git am` under way;
+    - the folder is gone;
+    - the daemon keeps no run folder;
+    - a store of no listed work item stands where this work item's store would.
+  - The dialog names the work item's running chain among what the archive ends. The daemon refuses an archive whose request does not say the person was told of the chain.
+- **A restore puts the folder back as it was, at the same path, and runs the setup again.**
+  - The restore dialog names:
+    - the folder the worktree comes back to;
+    - what it puts back;
+    - a branch that moved since the archive, by its two commits, or a branch that is gone, which the restore makes again;
+    - the setup command it runs.
+  - No creation takes the path of a folder an archive removed.
+  - A restore of a work item whose folder stands is one press, as before.
+- **The archived screen marks the line of a work item whose folder was removed** with "Folder removed".
+- **A delete names the archive's folder and what it keeps.** It names the archive's folder in place of the worktree, the kept files by kind and by name, and the commits only the archive holds. It needs "Force delete" where those would be lost.
+  - Where git reads nothing in the repository, a delete removes nothing on disk and its dialog says where the kept files stay.
+  - A repository's removal without its delete choice leaves the archive's folder on disk and names it.
+- **A daemon that starts reads the archives in its run folder.**
+  - It ends in a whole state each archive and each restore its predecessor cut.
+  - It lists as archived, with its folder removed, the work item an archive belongs to, as its manifest's id, repository and worktree name it.
+  - An archive that belongs to no listed work item stays on disk, keeps its folder's path from a creation, and is named in the daemon's log.
+- **An archive that removes the folder frees the work item's ports**, the block a new worktree takes (#59).
+  - The restore takes a block before its setup, and the block may be another one than before.
+  - An archive that keeps the folder keeps the block.
+  - A daemon's start gives no block to a work item whose folder an archive removed.
+- **A window or a daemon of an earlier build:**
+  - A window of an earlier build archives with the folder kept, as before. It is refused where the work item's chain runs.
+  - It restores a removed folder only where the branch stands at the archived commit, and runs no command.
+  - A daemon of an earlier build lists such a work item as archived. After it ran, this build's daemon lists the work item again with its folder removed.
