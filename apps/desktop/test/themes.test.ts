@@ -204,7 +204,7 @@ function contrast(properties: [string, string][], token: string, ground: string[
 const WORDS_FLOOR = 4.5;
 const MARK_FLOOR = 3;
 
-// A ground is what is drawn under a word or a mark: tokens laid over one another, the first at the bottom.
+// A ground is what is drawn under a word or a mark: layers laid over one another, the first at the bottom, each a token or a token at a share (`layer`).
 // Which word stands on which ground is the layout's, which no style sheet says in a form a text reads, so the lists below say it, and the cases hold that no token that sets words is left out of them.
 const WINDOW = "--ground";
 const SIDE = "--ground-side";

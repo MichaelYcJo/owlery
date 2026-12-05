@@ -94,7 +94,7 @@ describe("the list of a source's files", () => {
     expect(await listed(place, BRANCH)).toEqual(["added .gitignore", "added both.txt", "added staged.txt", "added unstaged.txt"]);
   });
 
-  it("reads a commit by its hash, whole or shortened, against its first parent, a root commit against an empty tree, and a merge against its first parent, and refuses a name that is no hash and a hash git reads no commit at", async () => {
+  it("reads a commit by its hash, whole or shortened, against its first parent, a root commit against an empty tree, and a merge against its first parent, and refuses a name that is no hash, a hash git reads no commit at and a name git reads as a branch's or a tag's", async () => {
     const { repo, worktree, place } = await workItem("Commits");
     const root = git(repo, "rev-list", "--max-parents=0", "HEAD").trim();
     const empty = git(repo, "hash-object", "-t", "tree", "/dev/null").trim();

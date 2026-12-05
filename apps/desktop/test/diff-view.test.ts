@@ -9,9 +9,8 @@
 // items and gives each its branch. In the first one's worktree the case
 // commits a file of Korean lines, a file whose first line holds a carriage
 // return, and `ending.txt` with no newline at its end, and then, with git,
-// the records of a chain
-// that cleared it after one fix of `feature.txt:1`, whose round 1 read the
-// commit that holds the file as it was. In the second one's worktree it
+// the records of a chain that cleared it after one fix of `feature.txt:1`,
+// whose round 1 read the commit that holds the file as it was. In the second one's worktree it
 // commits 2,000 small files and one whose diff passes the daemon's bound.
 // The third's worktree is removed. The page's socket's `send` is wrapped, so
 // the case counts the reads the page sends the daemon. The start names a
@@ -152,7 +151,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     made?.remove();
   }, STOP_MS);
 
-  it("holds nothing and asks nothing until its tab is in front, then asks for the branch's list and draws the Korean file's lines as the file holds them, and lets everything go when a pane comes in front (scenarios 1 and 14)", async () => {
+  it("holds nothing and asks nothing until its tab is in front, then asks for the branch's list and draws the Korean file's lines and a line holding a carriage return as the file holds them and says where a file lost its last newline, and lets everything go when a pane comes in front (scenarios 1 and 14)", async () => {
     // The view is opened once its line shows the inspection the daemon read at the branch's head, so it opens to its sheet.
     await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"] .mark[data-inspection="cleared"]')`, "the cleared inspection on the work item's line", 30_000);
     await openView(shown);
