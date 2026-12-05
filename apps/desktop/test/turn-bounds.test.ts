@@ -9,23 +9,25 @@
 // answers over the daemon's socket. No case starts `claude`.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eventsTo, HOOK_WAIT_MS, HookServer, hookSettings } from "../src/daemon/hooks";
-import { type TurnBoundsOptions, TurnBounds } from "../src/daemon/turn-bounds";
+import { SNAPSHOT_BOUND_MS, snapshotOverSays, type TurnBoundsOptions, TurnBounds } from "../src/daemon/turn-bounds";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PaneCommand } from "../src/daemon/daemon-panes";
+import type { DaemonOptions } from "../src/daemon/daemon";
 import { cleanups, client, daemon, heldGit, paneWorkWorld } from "./daemon-run";
 import { START } from "./daemon-inbox-cases";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
-/** Snapshots a case settles: each call waits until the case settles it with a tree or fails it with a sentence, and `next` gives the first call of a worktree not settled yet. */
+/** Snapshots a case settles: each call waits until the case settles it with a tree or fails it with a sentence, and keeps the signal that ends it; `next` gives the first call of a worktree not settled yet. */
 function settled() {
-  const calls: { worktree: string; open: boolean; tree: (name: string) => void; fail: (why: string) => void }[] = [];
-  const snapshot = (worktree: string): Promise<string> =>
+  const calls: { worktree: string; ended: AbortSignal; open: boolean; tree: (name: string) => void; fail: (why: string) => void }[] = [];
+  const snapshot = (worktree: string, ended: AbortSignal): Promise<string> =>
     new Promise<string>((resolve, reject) => {
       const call = {
         worktree,
+        ended,
         open: true,
         tree: (name: string) => {
           call.open = false;
@@ -174,6 +176,44 @@ describe("TurnBounds", () => {
     expect(await turns.read(1)).toMatchObject({ info: { paneId: 1, beside: false }, from: "s4", to: "e4" });
   });
 
+  it("fails a snapshot past its bound, 30 s where none is given, with a sentence that says so, ends its git, and so ends the prompt's wait, the worktree's queue, a read and the close at the bound", async () => {
+    vi.useFakeTimers();
+    try {
+      const { turns, calls } = bounds();
+      let held = true;
+      void turns.started(1, 1, "/a").then(() => (held = false));
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_BOUND_MS - 1);
+      expect([held, calls[0]?.ended.aborted]).toEqual([true, false]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect([held, calls[0]?.ended.aborted]).toEqual([false, true]);
+      turns.ended(1, "stop");
+      let written = false;
+      void turns.written("/a").then(() => (written = true));
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_BOUND_MS);
+      expect(written).toBe(true);
+      await expect(turns.read(1)).rejects.toThrow(`Owlery could not take the snapshot of the worktree when the turn started, so it cannot read the turn: ${snapshotOverSays(SNAPSHOT_BOUND_MS)}`);
+      expect(snapshotOverSays(SNAPSHOT_BOUND_MS)).toBe("Git did not write the snapshot within 30 s, so Owlery ended it.");
+      const short = bounds({ boundMs: 50 });
+      void short.turns.started(2, 2, "/b");
+      await vi.advanceTimersByTimeAsync(0);
+      short.next("/b").tree("t1");
+      await vi.advanceTimersByTimeAsync(0);
+      const reading = short.turns.read(2);
+      const refused = expect(reading).rejects.toThrow(`Owlery could not take the snapshot of the worktree when the running turn was read, so it cannot read the turn: ${snapshotOverSays(50)}`);
+      await vi.advanceTimersByTimeAsync(50);
+      await refused;
+      void short.turns.started(3, 3, "/c");
+      let closed = false;
+      void short.turns.close().then(() => (closed = true));
+      await vi.advanceTimersByTimeAsync(49);
+      expect(closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts no second turn for a prompt while the pane's turn runs, holds that prompt for nothing, ends nothing for a pane with no turn, and starts nothing once closed", async () => {
     const { turns, calls, next } = bounds();
     void turns.started(1, 1, "/a");
@@ -237,7 +277,7 @@ type Answer<K extends ServerMessage["type"]> = Extract<ServerMessage, { type: K 
  * the relay with `events/<n>.json` on its input and then writes
  * `events/<n>.done`, and `exit` ends its process.
  */
-async function hooked(from = paneWork) {
+async function hooked(from = paneWork, options: Partial<DaemonOptions> = {}) {
   const { base, root, runDir, workItem } = await from.copy(cleanups);
   const hooks = await HookServer.listen(join(base, "hooks.sock"));
   cleanups.push(() => hooks.close());
@@ -246,8 +286,9 @@ async function hooked(from = paneWork) {
   const relay = hookSettings().hooks.UserPromptSubmit?.[0]?.hooks[0]?.command ?? "false";
   const script = `while IFS= read -r n; do [ "$n" = exit ] && exit 0; /bin/sh -c "$OWLERY_RELAY" < '${events}'/"$n".json; : > '${events}'/"$n".done; done`;
   const commandFor = (_kind: unknown, id: number): PaneCommand => ({ command: "/bin/sh", args: ["-c", script], env: { OWLERY_PANE_ID: String(id), OWLERY_HOOK_SOCKET: hooks.socketPath, OWLERY_RELAY: relay } });
+  const daemonOptions = options;
   const started = async (options: { runDir: string; root: string }) => {
-    const { daemon: d, url } = await daemon({ runDir: options.runDir, worktreesRoot: options.root, commandFor });
+    const { daemon: d, url } = await daemon({ runDir: options.runDir, worktreesRoot: options.root, commandFor, ...daemonOptions });
     hooks.onEvent(eventsTo(d));
     const c = await client(url);
     await c.message("ready");
@@ -294,6 +335,11 @@ async function hooked(from = paneWork) {
       at.c.send({ type: "readDiffFiles", requestId, workItemId: 1, source: { kind: "turn" } });
       const got: ServerMessage = await at.c.until(() => at.c.messages.find((m) => (m.type === "diffFiles" || m.type === "error") && "requestId" in m && m.requestId === requestId));
       return got.type === "error" ? got.message : (got as Answer<"diffFiles">);
+    },
+    /** Sends a request of an act, and gives its answer: `done`, `started` or `error`. */
+    answer: async (message: Record<string, unknown>, requestId: number, ms?: number): Promise<ServerMessage> => {
+      at.c.send({ ...message, requestId });
+      return at.c.until(() => at.c.messages.find((m) => (m.type === "done" || m.type === "started" || m.type === "error") && "requestId" in m && m.requestId === requestId), ms);
     },
     /** The body of one file of the source `turn`, or the error's sentence. */
     file: async (path: string): Promise<Answer<"diffFile">["body"] | string> => {
@@ -385,15 +431,11 @@ describe("the source turn on the real path", () => {
     const pane = await run.open();
     await run.ended(run.send(pane, PROMPT));
     writeFileSync(join(run.worktree, "b.txt"), "left\n");
-    const answerTo = async (message: Record<string, unknown>, requestId: number) => {
-      run.c.send({ ...message, requestId });
-      return run.c.until(() => run.c.messages.find((m) => (m.type === "done" || m.type === "started" || m.type === "error") && "requestId" in m && m.requestId === requestId));
-    };
     run.c.send({ type: "planArchive", requestId: 70, id: 1 });
     const plan = await run.c.message("archivePlan", (m) => m.requestId === 70);
     mkdirSync(join(run.base, "held"));
     const held = heldGit(join(run.base, "held"), '[ "$1" = write-tree ]');
-    const archived = answerTo({ type: "archiveWorkItem", id: 1, running: { panes: [pane], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } }, 71);
+    const archived = run.answer({ type: "archiveWorkItem", id: 1, running: { panes: [pane], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } }, 71);
     // The archive ends the pane, whose turn ends with it, and its end snapshot's git is held.
     await run.c.until(() => (held.waiting() ? true : undefined));
     // A wait that measures time on purpose: the fact is that the folder stands while the end snapshot is under way.
@@ -405,11 +447,47 @@ describe("the source turn on the real path", () => {
     expect(await run.turn()).toBe(`The worktree ${run.worktree} is gone, so Owlery cannot read its changes.`);
     run.c.send({ type: "planRestore", requestId: 72, id: 1 });
     const restore = await run.c.message("restorePlan", (m) => m.requestId === 72);
-    expect(await answerTo({ type: "restoreWorkItem", id: 1, stamp: restore.stamp, setupCommand: restore.setupCommand, cols: 80, rows: 24 }, 73)).toMatchObject({ type: expect.stringMatching(/^(done|started)$/u) });
+    expect(await run.answer({ type: "restoreWorkItem", id: 1, stamp: restore.stamp, setupCommand: restore.setupCommand, cols: 80, rows: 24 }, 73)).toMatchObject({ type: expect.stringMatching(/^(done|started)$/u) });
     await run.c.until(() => (existsSync(join(run.worktree, "b.txt")) ? true : undefined));
     const cut = await run.turn();
     expect(cut).toMatchObject({ turn: { paneId: pane, endedBy: "pane-ended" } });
     expect(pathsOf(cut)).toEqual(["added b.txt"]);
+  });
+
+  it("fails the end snapshot of the turn an archive cuts at the snapshot's bound where its git does not end, so the archive removes the folder and answers, and the cut turn read after the restore is refused with the sentence of a snapshot that failed", async () => {
+    const run = await hooked(paneWork, { snapshotBoundMs: 1000 });
+    const pane = await run.open();
+    await run.ended(run.send(pane, PROMPT));
+    run.c.send({ type: "planArchive", requestId: 80, id: 1 });
+    const plan = await run.c.message("archivePlan", (m) => m.requestId === 80);
+    mkdirSync(join(run.base, "held"));
+    const held = heldGit(join(run.base, "held"), '[ "$1" = write-tree ]');
+    const archived = run.answer({ type: "archiveWorkItem", id: 1, running: { panes: [pane], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } }, 81, 6000);
+    await run.c.until(() => (held.waiting() ? true : undefined));
+    // The end snapshot's git stays held: the archive answers at the bound all the same.
+    expect(await archived).toMatchObject({ type: "done" });
+    expect(existsSync(run.worktree)).toBe(false);
+    held.release();
+    run.c.send({ type: "planRestore", requestId: 82, id: 1 });
+    const restore = await run.c.message("restorePlan", (m) => m.requestId === 82);
+    expect(await run.answer({ type: "restoreWorkItem", id: 1, stamp: restore.stamp, setupCommand: restore.setupCommand, cols: 80, rows: 24 }, 83)).toMatchObject({ type: expect.stringMatching(/^(done|started)$/u) });
+    await run.c.until(() => (existsSync(run.worktree) ? true : undefined));
+    expect(await run.turn()).toBe(`Owlery could not take the snapshot of the worktree when the turn ended, so it cannot read the turn: ${snapshotOverSays(1000)}`);
+  });
+
+  it("lets the prompt's relay go at the snapshot's bound where it is shorter than the hook's wait, and refuses the turn whose start snapshot failed at it", async () => {
+    const run = await hooked(paneWork, { snapshotBoundMs: 500 });
+    const pane = await run.open();
+    mkdirSync(join(run.base, "held"));
+    const held = heldGit(join(run.base, "held"), '[ "$1" = write-tree ]');
+    const sentAt = Date.now();
+    const prompted = run.send(pane, PROMPT);
+    await run.c.until(() => (held.waiting() ? true : undefined));
+    await run.ended(prompted, HOOK_WAIT_MS + 3000);
+    // The relay ends at the bound, before the hook's own wait, while the snapshot's git is still held.
+    expect(Date.now() - sentAt).toBeLessThan(HOOK_WAIT_MS);
+    held.release();
+    expect(await run.turn()).toBe(`Owlery could not take the snapshot of the worktree when the turn started, so it cannot read the turn: ${snapshotOverSays(500)}`);
   });
 
   it("ends a turn at the session's own StopFailure, at an interruption its session log names, and at the end of the pane's process, and names which, while a StopFailure of a subagent ends nothing (scenario 8)", async () => {

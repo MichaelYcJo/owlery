@@ -24,9 +24,27 @@ function cameOut(writing: Promise<string>): Promise<Snapshot> {
   );
 }
 
+/**
+ * How long one snapshot is given before it fails: 30 s. The snapshots
+ * `frame/design.md` *Grounding* G8 timed took 0.151 to 0.197 s, in a worktree
+ * of 710 tracked files and in one of 50,000, and the prompt's hook over a
+ * real snapshot 77 to 91 ms (G14). The bound leaves 150 times the longest of
+ * them for a worktree larger still, or whose untracked files git hashes
+ * first, on a machine under load. Past it no archive, read, close or prompt
+ * waits on the snapshot any longer.
+ */
+export const SNAPSHOT_BOUND_MS = 30_000;
+
+/** The sentence a snapshot past its bound fails with, in place of git's words. */
+export function snapshotOverSays(boundMs: number): string {
+  return `Git did not write the snapshot within ${String(boundMs / 1000)} s, so Owlery ended it.`;
+}
+
 export interface TurnBoundsOptions {
-  /** Writes a snapshot of a worktree and gives its tree; it throws where it cannot. */
-  snapshot: (worktree: string) => Promise<string>;
+  /** Writes a snapshot of a worktree and gives its tree; it throws where it cannot, and ends its git where `ended` aborts. */
+  snapshot: (worktree: string, ended: AbortSignal) => Promise<string>;
+  /** How long one snapshot is given before it fails; `SNAPSHOT_BOUND_MS` when absent. */
+  boundMs?: number;
   /** A pane's name as a turn names it, or null where the daemon lists no such pane. */
   nameOf: (paneId: number) => string | null;
   /** How long the prompt's hook waits for the start snapshot, past which the turn's start was read late; `HOOK_WAIT_MS` when absent. */
@@ -121,7 +139,7 @@ export class TurnBounds {
     turn ??= this.last.get(workItemId);
     if (turn === undefined) return null;
     const from = TurnBounds.treeOf(await turn.start, "started");
-    const to = turn.end === null ? TurnBounds.treeOf(await cameOut(this.options.snapshot(turn.worktree)), "read") : TurnBounds.treeOf(await turn.end, "ended");
+    const to = turn.end === null ? TurnBounds.treeOf(await this.bounded(turn.worktree), "read") : TurnBounds.treeOf(await turn.end, "ended");
     const info: TurnInfo = { paneId: turn.paneId, pane: this.options.nameOf(turn.paneId) ?? turn.pane, startedAt: turn.startedAt, endedAt: turn.endedAt, endedBy: turn.endedBy, lateStart: turn.lateStart, beside: turn.beside };
     return { info, from, to, running: turn.end === null };
   }
@@ -144,10 +162,25 @@ export class TurnBounds {
     throw new Error(`Owlery could not take the snapshot of the worktree ${at}, so it cannot read the turn: ${snapshot.failed}`);
   }
 
-  /** Writes a snapshot of the worktree once the one before it has come out. */
+  /** Writes a snapshot of the worktree, which fails at its bound: its git is ended, and the snapshot comes out failed with `snapshotOverSays` whether or not the git has ended. */
+  private bounded(worktree: string): Promise<Snapshot> {
+    const boundMs = this.options.boundMs ?? SNAPSHOT_BOUND_MS;
+    const ended = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    const over = new Promise<Snapshot>((resolve) => {
+      timer = setTimeout(() => {
+        ended.abort();
+        resolve({ failed: snapshotOverSays(boundMs) });
+      }, boundMs);
+    });
+    const writing = cameOut(Promise.resolve().then(() => this.options.snapshot(worktree, ended.signal)));
+    return Promise.race([writing, over]).finally(() => clearTimeout(timer));
+  }
+
+  /** Writes a snapshot of the worktree once the one before it has come out, each within its bound (`bounded`). */
   private write(worktree: string): Promise<Snapshot> {
     const before = this.queues.get(worktree) ?? Promise.resolve<Snapshot>({ tree: "" });
-    const written = cameOut(before.then(() => this.options.snapshot(worktree)));
+    const written = before.then(() => this.bounded(worktree));
     this.queues.set(worktree, written);
     // The queue of a worktree whose last snapshot came out is let go, so the map holds only the worktrees with a snapshot under way.
     void written.then(() => {

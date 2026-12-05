@@ -19,10 +19,10 @@ export function snapshotFolder(runDir: string | undefined): string {
   return join(runDir ?? tmpdir(), "snapshots");
 }
 
-/** Runs git in a folder with `GIT_INDEX_FILE` set where `index` is given, and gives what it printed. It throws git's words where git failed. */
-function run(cwd: string, args: string[], index?: string): Promise<string> {
+/** Runs git in a folder with `GIT_INDEX_FILE` set where `index` is given, and gives what it printed. It throws git's words where git failed, and ends git where `ended` aborts. */
+function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, encoding: "utf8", ...(index === undefined ? {} : { env: { ...process.env, GIT_INDEX_FILE: index } }) }, (error, stdout, stderr) => {
+    execFile("git", args, { cwd, encoding: "utf8", signal: ended, ...(index === undefined ? {} : { env: { ...process.env, GIT_INDEX_FILE: index } }) }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });
@@ -37,20 +37,21 @@ function run(cwd: string, args: string[], index?: string): Promise<string> {
  * repository whose index git has not written yet starts from none. The copy
  * is removed once the tree is written or the write failed. It throws the
  * sentence a worktree that is gone is refused with, and git's words where
- * git fails.
+ * git fails. Where `ended` aborts, the git under way is ended and no later
+ * git starts (`turn-bounds.ts#SNAPSHOT_BOUND_MS`).
  */
-export async function snapshotWorktree(worktree: string, indexFolder: string): Promise<string> {
+export async function snapshotWorktree(worktree: string, indexFolder: string, ended: AbortSignal = new AbortController().signal): Promise<string> {
   if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot take a snapshot of it.`);
   await mkdir(indexFolder, { recursive: true, mode: 0o700 });
   begun += 1;
   const index = join(indexFolder, `snapshot-${String(process.pid)}-${String(begun)}.index`);
   try {
-    const own = (await run(worktree, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).trim();
+    const own = (await run(worktree, ["rev-parse", "--path-format=absolute", "--git-path", "index"], ended)).trim();
     await copyFile(own, index).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     });
-    await run(worktree, ["add", "--all"], index);
-    return (await run(worktree, ["write-tree"], index)).trim();
+    await run(worktree, ["add", "--all"], ended, index);
+    return (await run(worktree, ["write-tree"], ended, index)).trim();
   } finally {
     await rm(index, { force: true });
   }

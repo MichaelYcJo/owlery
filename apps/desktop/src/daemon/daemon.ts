@@ -94,6 +94,8 @@ export interface DaemonOptions {
   now?: () => number;
   /** How long one fetch of a base may take before the daemon ends it; `BASE_FETCH_MS` when absent. */
   baseFetchMs?: number;
+  /** How long one snapshot of a worktree may take before the daemon ends its git and fails it; `SNAPSHOT_BOUND_MS` when absent. */
+  snapshotBoundMs?: number;
   /** How long the result of a fetch of a remote's branch serves a creation from that branch, read from `now`; `BASE_FRESH_MS` when absent. */
   baseFreshMs?: number;
   /** How long the daemon waits between two reads of the work items' new commits, apart from the read each hello starts. */
@@ -338,7 +340,7 @@ export class Daemon {
       worktreeNamed: (folder) => this.workItems.worktreeNamed(folder),
     });
     this.times = new RecordTimes(options.runDir);
-    this.turns = new TurnBounds({ snapshot: (worktree) => snapshotWorktree(worktree, snapshotFolder(options.runDir)), nameOf: (id) => this.panes.paneName(id), now: options.now });
+    this.turns = new TurnBounds({ snapshot: (worktree, ended) => snapshotWorktree(worktree, snapshotFolder(options.runDir), ended), boundMs: options.snapshotBoundMs, nameOf: (id) => this.panes.paneName(id), now: options.now });
     this.panes = new PanesSubject(options, {
       store: this.store,
       accounts: this.accounts,
