@@ -1,20 +1,28 @@
 // layer: app
 // The Changes tab in the built app, on the daemon it starts and worlds of
 // real git. It starts the app once, in the background, on a temporary
-// repository that holds the place for work records and a file of three
-// lines, `feature.txt`. The login shell is a script that names a script CLI,
+// repository that holds the place for work records, a file of three lines,
+// `feature.txt`, whose second line holds a carriage return, and a file of one
+// line, `ending.txt`. The login shell is a script that names a script CLI,
 // so no real `claude` runs and no chain starts: a pane it starts ends at
 // once, and its tab stays. A second client of the daemon makes three work
 // items and gives each its branch. In the first one's worktree the case
-// commits a file of Korean lines and then, with git, the records of a chain
+// commits a file of Korean lines, a file whose first line holds a carriage
+// return, and `ending.txt` with no newline at its end, and then, with git,
+// the records of a chain
 // that cleared it after one fix of `feature.txt:1`, whose round 1 read the
 // commit that holds the file as it was. In the second one's worktree it
 // commits 2,000 small files and one whose diff passes the daemon's bound.
 // The third's worktree is removed. The page's socket's `send` is wrapped, so
-// the case counts the reads the page sends the daemon.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// the case counts the reads the page sends the daemon. The start names a
+// program that notes each file it is handed in the place of the editor, and
+// the app's user data folder keeps an editor this Mac holds as the one
+// chosen in Settings.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -31,6 +39,10 @@ const KOREAN = ["첫 줄: 안녕하세요, 세계.", "둘째 줄은 한글과 En
 /** How many small files the second work item's branch adds, and the one whose diff passes the daemon's bound of 2 MiB. */
 const MANY = 2000;
 const BIG = "zz-big.txt";
+/** The lines of the file whose first line holds a carriage return, as the first work item's branch commits them. */
+const RETURNED = ["progress 10%\rprogress 20%", "the line after"];
+/** The editors of the main process's list this Mac holds; the first is kept as the one chosen in Settings. */
+const EDITORS = installedApps(existsSync, homedir()).flatMap(({ name, kind }) => (kind === "editor" ? [name] : []));
 
 describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
   let app: BuiltApp;
@@ -41,6 +53,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
   let fixedIn = "";
   let target = "";
   let socket: WebSocket | undefined;
+  let openedFile = "";
 
   /** The expression that is true while the view of the work item named `title` is in front. */
   const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
@@ -62,12 +75,18 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     made = temporaryRepository();
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
-    writeFileSync(join(made.repo, "feature.txt"), "A greeting\nA second line\nA third line\n");
+    // A carriage return inside a line is the line's own character, as git splits lines at the newline alone.
+    writeFileSync(join(made.repo, "feature.txt"), "A greeting\nA second\rline\nA third line\n");
+    writeFileSync(join(made.repo, "ending.txt"), "the last line\n");
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records and the feature");
     const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root });
+    // The program that stands for the editor: it adds each argument it was started with to a file, on a line of its own.
+    openedFile = join(made.base, "opened");
+    const opener = standIn(join(made.base, "opener"), `printf '%s\\n' "$@" >> '${openedFile}'`);
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root, OWLERY_OPENER: opener });
+    if (EDITORS[0] !== undefined) writeFileSync(join(app.userData, "editor.json"), JSON.stringify({ editor: EDITORS[0] }));
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
 
     // A second client of the daemon makes the three work items, one after the other, and gives each its branch.
@@ -106,8 +125,11 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
 
     const base = git(made.repo, "rev-parse", "HEAD").trim();
     writeFileSync(join(shown.worktree, "한국어.txt"), `${KOREAN.join("\n")}\n`);
-    git(shown.worktree, "add", "한국어.txt");
-    git(shown.worktree, "commit", "--quiet", "-m", "docs: add the Korean lines");
+    writeFileSync(join(shown.worktree, "progress.txt"), `${RETURNED.join("\n")}\n`);
+    // The file loses the newline at its end and nothing else.
+    writeFileSync(join(shown.worktree, "ending.txt"), "the last line");
+    git(shown.worktree, "add", "한국어.txt", "progress.txt", "ending.txt");
+    git(shown.worktree, "commit", "--quiet", "-m", "docs: add the Korean lines and a line with a carriage return, and end a file with no newline");
     fixedIn = commitClearedAfterAFix(shown.worktree, { workItem: SHOWN.records, branch: branchOf(shown), base });
     // Round 1's target is the routing's commit, which holds `feature.txt` as the base gave it.
     target = git(shown.worktree, "log", "--format=%H", "--grep=declare the work item's routing", "-1").trim();
@@ -152,6 +174,17 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.dataset.new)`)).toEqual(["1", "2", "3"]);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-hunk').dataset.hunk`)).toBe("0,0,1,3");
     expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3");
+    // A line that holds a carriage return is one drawn line with that character in its text, and the line after it carries its own number.
+    await app.evaluate(`document.querySelector('#changes [data-path="progress.txt"]').scrollIntoView({ block: "start" })`);
+    await app.until(`document.querySelector('#changes [data-path="progress.txt"] .cm-line.diff-added')`, "the lines of the file with a carriage return drawn", 30_000);
+    expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="progress.txt"] .cm-line')].map((line) => [line.className.includes("diff-added"), line.textContent, line.dataset.new ?? null])`)).toEqual([[false, "@@ -0,0 +1,2 @@", null], [true, RETURNED[0], "1"], [true, RETURNED[1], "2"]]);
+    // A change of the newline at a file's end alone says so after the line git's note follows.
+    await app.evaluate(`document.querySelector('#changes [data-path="ending.txt"]').scrollIntoView({ block: "start" })`);
+    await app.until(`document.querySelector('#changes [data-path="ending.txt"] .cm-line.diff-added')`, "the lines of the file that lost its last newline drawn", 30_000);
+    expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="ending.txt"] .cm-line:not(.diff-hunk)')].map((line) => [line.textContent, getComputedStyle(line, "::after").content])`)).toEqual([
+      ["the last line", "none"],
+      ["the last line", '"No newline at end of file"'],
+    ]);
 
     // A pane's tab comes in front: the tab's place is emptied, its drawings go, and nothing more is asked.
     const before = await sent();
@@ -206,8 +239,8 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
     expect(await app.evaluate(`document.querySelector("#changes .finding-says").textContent`)).toBe(`Finding 1 of round 1: feature.txt, line 1, as round 1 read it at ${target.slice(0, 7)}.`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent)`)).toEqual(["A greeting"]);
-    // The file's three lines, and no empty line after the newline that ends the last.
-    expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line")].map((line) => line.textContent)`)).toEqual(["A greeting", "A second line", "A third line"]);
+    // The file's three lines, the carriage return of the second its own character, and no empty line after the newline that ends the last.
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line")].map((line) => line.textContent)`)).toEqual(["A greeting", "A second\rline", "A third line"]);
     expect(await app.evaluate(`document.querySelector("#changes .finding-fix .fix-says").textContent`)).toBe(`The fix, ${fixedIn.slice(0, 7)}, as it changed this file.`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-diff .cm-line.diff-added")].map((line) => line.textContent)`)).toEqual(["A greeting."]);
     expect(await sent()).toMatchObject({ readFileAt: 1 });
@@ -266,6 +299,19 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.until(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").length === ${String(before + 2)}`, "the list asked again at Refresh");
     await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh", 30_000);
     expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
+  });
+
+  it.runIf(EDITORS.length > 0)("opens the worktree's file of a file too large to draw in the editor chosen in Settings at a press of Open in editor (scenario 12)", async () => {
+    // The tab stands in front on the branch of the work item of 2,000 files, as the case before left it.
+    await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"]').scrollIntoView({ block: "start" })`);
+    await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-body button')`, "the large file's Open in editor", 30_000);
+    expect(existsSync(openedFile)).toBe(false);
+    await app.click(`#changes [data-path="${BIG}"] .file-body button`);
+    // The stand-in notes the file once the main process has run it, five seconds at most.
+    const deadline = Date.now() + 5_000;
+    while (!existsSync(openedFile) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(readFileSync(openedFile, "utf8").split("\n").filter(Boolean)).toEqual([join(large.worktree, BIG)]);
+    expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .editor-failed')`)).toBeNull();
   });
 
   it("says the daemon's refusal of a work item whose worktree is gone and draws nothing else (scenario 13)", async () => {

@@ -63,8 +63,8 @@ function rowMarks(rows: readonly Row[], state: EditorState): DecorationSet {
   return marks.finish();
 }
 
-/** What every drawing shares: it is read-only, and the person can select its text but not change it. Its colours are the page's, in ./index.html. */
-const READ_ONLY = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
+/** What every drawing shares: its lines are split at "\n" alone, as git and the daemon split them, so a carriage return a line holds stays in its text and the document holds one line for each row; and it is read-only, and the person can select its text but not change it. Its colours are the page's, in ./index.html. */
+const READ_ONLY = [EditorState.lineSeparator.of("\n"), EditorState.readOnly.of(true), EditorView.editable.of(false)];
 
 /** A drawing of the view, which scrolls its lines through the page's scroll. */
 function drawingOf(view: EditorView): Drawing {
@@ -82,7 +82,7 @@ function drawingOf(view: EditorView): Drawing {
 /** Draws a file's hunks in `parent`, as one read-only document with the old and the new numbers of each line in two gutters. */
 export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[]): Drawing {
   const rows = rowsOf(hunks);
-  const state = EditorState.create({ doc: rows.map((row) => row.text).join("\n") });
+  const state = EditorState.create({ doc: rows.map((row) => row.text).join("\n"), extensions: READ_ONLY });
   const numberOn = (side: "old" | "new") =>
     gutter({
       class: `diff-${side}`,
@@ -99,7 +99,7 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[]): Draw
 /** Draws a file's text in `parent`, whole and read-only, with its line numbers, and the lines from `marked.first` to `marked.last` marked where they are given. */
 export function drawText(parent: HTMLElement, text: string, marked: { first: number; last: number } | null): Drawing {
   // The newline that ends a file's last line starts no line of its own.
-  const state = EditorState.create({ doc: text.endsWith("\n") ? text.slice(0, -1) : text });
+  const state = EditorState.create({ doc: text.endsWith("\n") ? text.slice(0, -1) : text, extensions: READ_ONLY });
   const marks = new RangeSetBuilder<Decoration>();
   if (marked !== null) {
     for (let number = marked.first; number <= Math.min(marked.last, state.doc.lines); number += 1) {

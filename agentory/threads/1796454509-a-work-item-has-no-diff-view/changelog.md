@@ -7,7 +7,7 @@ Issue #62. Before this change, a work item's view listed its commits and its cha
   - "Staged" and "Not staged": the index against `HEAD`, and the worktree against the index with each untracked file as added;
   - "Last turn": what one agent's turn in a pane of the work item changed, committed or not, or the turn still running as the worktree stands now;
   - "Commit": a commit pressed in the view's commits, against its first parent, or against an empty tree where it has none.
-- **The tab draws each file's diff as git's hunks**, with both sides' line numbers, a head for each hunk, and the file's text as written, Korean among it. It changes no file.
+- **The tab draws each file's diff as git's hunks**, with both sides' line numbers, a head for each hunk, and the file's text as written, Korean and a carriage return inside a line among it. A line after which the file has no newline says "No newline at end of file", so a change of that newline alone reads as one. It changes no file.
   - It asks the daemon for a file's lines only while the file is on screen or near it, and lets them go when the file scrolls away and when the tab leaves the front.
   - A binary file says so. A file whose diff is too large to draw says so with its counts, and offers "Open in editor".
   - "Refresh" reads the source again. The tab also reads it again when the branch's head moves and when a turn of the work item ends, and it keeps the place the person scrolled to.

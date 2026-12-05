@@ -547,6 +547,8 @@
       #changes .cm-line.diff-added::before { content: "+"; position: absolute; margin-left: -1ch; color: var(--added); }
       #changes .cm-line.diff-removed { background: var(--selected); color: var(--ink-muted); }
       #changes .cm-line.diff-removed::before { content: "\2212"; position: absolute; margin-left: -1ch; color: var(--removed); }
+      /* A line after which git notes that the file ends with no newline says so after its text, so a change of that newline alone reads as one. */
+      #changes .cm-line[data-no-newline]::after { content: "No newline at end of file"; margin-left: var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); }
       #changes .cm-line.diff-marked { background: var(--mark); }
       #changes .cm-selectionBackground { background: var(--mark) !important; }
       /* The finding's file over the fix's diff, each half scrolling on its own. */
