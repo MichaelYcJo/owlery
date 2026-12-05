@@ -6,6 +6,8 @@
 |---|---|
 | *Done when* 6 on GitHub: a required `inspection` that the check concludes `neutral` on a hotfix branch lets the pull request through, on a real repository. The cases run `chain_check.py` with a payload and a server on the loopback address, and no case pushes to GitHub. | A person, as `frame/questions.md` Q1 names it. |
 | The broad gate and the full suite, at the head the inspection reads. | The orchestrator, which takes the run and closes this row as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states. |
+| *Done when* 2, 4 and 8 to 12 against GitHub: a press that opens a pull request with the person's own `gh` on a remote no case made. The press's cases and the built-app case run a stand-in for `gh` and a bare remote the case makes. | A person, as `frame/questions.md` Q1 names it. |
+| The refusals of acceptance row 9 for a work item being deleted, one whose folder is gone, one with no branch, one whose pull request merged, one for which a pane's stage stands, and a creation `gh` refuses; and the press's check of `isClosed` after its `try`, whose mutant survives. They are read in `daemon-open-pull-request.ts#press`, and no case runs them. | The review rounds, which judge whether each needs a case of its own, from `trail/phases/phase-2.md`. |
 | *Done when* 1 and 5 in the policy documents. The settle first applies the promise, writing this work item's `## Rule changes` into `docs/`. | The session that settles release 0.5.0. |
 
 ## Not done
