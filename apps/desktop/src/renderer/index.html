@@ -639,6 +639,11 @@
       /* The sentence of the work item's chain stands under the inspection's words, and takes no room where no chain ran. */
       #view-inspection .says { margin-top: var(--space-3); font-size: var(--size-second); line-height: 1.4; overflow-wrap: anywhere; color: var(--ink); }
       #view-inspection .says:empty { display: none; }
+      /* "New inspection" or "First inspection", where the work item offers one, after the inspection's words at the foot's end, with the refusal of its last press under it in the muted ink, which takes no room where none stands. */
+      #view-inspection .new-inspection { flex: 0 1 40%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); margin-left: auto; }
+      #view-inspection .new-inspection[hidden] { display: none; }
+      #view-inspection .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); text-align: right; overflow-wrap: anywhere; }
+      #view-inspection .new-inspection .refusal:empty { display: none; }
       /* The work item's pull request, under the inspection's place, as GitHub last answered: rows of a list of records. The first row is its number and its state, and opens it; then the result of its checks, then one row for each check with its mark, its name and its state's word, which opens the check where GitHub gave it an address. How many more checks GitHub listed, why Owlery holds a merge the person delegated to it, and why the last read failed, stand under the rows. A long list scrolls inside the section. */
       #view-pull-request { flex: none; display: flex; flex-direction: column; box-sizing: border-box; max-height: 30%; overflow: auto; padding: var(--space-3) var(--space-6) var(--space-5); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-pull-request .row { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: var(--space-1) var(--space-2); border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }

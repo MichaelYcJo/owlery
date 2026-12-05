@@ -2,7 +2,8 @@
 // the questions the work item is parked with, which it answers there, the
 // questions of its batch, the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
-// item's chain, and its pull request. What each says is a function of a
+// item's chain and the control of the way back to a cleared inspection
+// (./new-inspection), and its pull request. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
 import type { HeadlessInfo } from "../shared/protocol-sessions";
@@ -11,6 +12,7 @@ import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send
 import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
+import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { stageAhead } from "./view/machine";
 import { answersFor, askedSection, batchSection } from "./view/questions";
 import { viewed, screenOf, front } from "./screens";
@@ -288,7 +290,9 @@ function sendAnswers(): void {
  * where it holds none and the route takes none (./view/inspection-words,
  * `inspectionShown`; ./view/inspection, `untakenSays`), with the inspection's
  * sentence under its head where the inspection lapsed, and the sentence of the
- * work item's chain (./view/facts, `chainSays`) under them. The foot holds nothing to press.
+ * work item's chain (./view/facts, `chainSays`) under them, then, after
+ * those words, "New inspection" or "First inspection" where the work item
+ * offers one, with the refusal of its last press under it (./new-inspection).
  */
 export function showInspection(workItem: WorkItem): void {
   const untaken = untakenSays(workItem);
@@ -298,6 +302,7 @@ export function showInspection(workItem: WorkItem): void {
   // The daemon's sentence is plain text, never markup.
   inspectionWhy.textContent = shown.why;
   inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
+  drawNewInspection(workItem);
 }
 
 /**
@@ -376,10 +381,11 @@ export function requestRefused(requestId: number): void {
   if (requestId === gateRequest?.requestId) gateRequest = undefined;
 }
 
-/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot, and wires the buttons of the pull request, of the questions and of the batch. */
+/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the pull request, of the questions and of the batch. */
 export function initColumn(answerBatch: (batch: number) => void): void {
   openQuestions = answerBatch;
   byId("view-inspection-place").replaceWith(viewMark);
+  byId("view-inspection").append(newInspectionControl());
   byId("pull-request-open").addEventListener("click", () => {
     if (pullRequestUrl !== undefined) void window.owlery.openLink(pullRequestUrl);
   });

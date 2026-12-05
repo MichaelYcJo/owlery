@@ -13,8 +13,8 @@
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, asksOf, fixPassRecord, fixedCommitsHeld, roundRecordOf } from "./chain/answers";
-import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, fixPassSubject, roundFile } from "./chain/record-names";
-import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, roundPrompt } from "./chain/prompts";
+import { BUILT_BY_TRAILER, CLOSING_RECORDS, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, fixPassSubject, roundFile } from "./chain/record-names";
+import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
@@ -33,7 +33,7 @@ import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
 import { mergesAfter, roundChanges } from "./round-commits";
 import { workflowChanged } from "./workflow-choice";
-import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
 
 /**
  * What a caller gives a crafter's stage to run the command of `Tests
@@ -326,7 +326,9 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
  * resolution changed a path, or cannot be read. The prompt also names each
  * file of the work item's workflow that the head changed since the commit it
- * last shared with the base (`workflow-choice.ts#workflowChanged`).
+ * last shared with the base (`workflow-choice.ts#workflowChanged`), and the
+ * cleared inspection a later commit lapsed, where the head holds one
+ * (`lapseOf`).
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree } = place;
@@ -334,7 +336,24 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
   const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed, lapsed: await lapseOf(worktree, standing) });
+}
+
+/**
+ * The cleared inspection a later commit lapsed, as a round's prompt names it
+ * (`chain/prompts.ts#LapsedRun`): where the newest verdict block of the
+ * inspection at the head clears (`Standing.clearedCommit`) and the head holds
+ * that commit, its run, which is that block's place in the file, the commit,
+ * and each commit after it on the head's own line that changed a path other
+ * than the work item's closing records (`commit-reads.ts#lineCommitsOutside`).
+ * Null where no such verdict stands, where the head does not hold its commit,
+ * and where no such commit follows it, so the inspection did not lapse.
+ */
+export async function lapseOf(worktree: string, standing: Pick<Standing, "clearedCommit" | "verdicts" | "head" | "directory">): Promise<LapsedRun | null> {
+  const cleared = standing.clearedCommit;
+  if (cleared === null || !(await holdsCommit(worktree, standing.head, cleared))) return null;
+  const commits = await lineCommitsOutside(worktree, cleared, standing.head, CLOSING_RECORDS.map((file) => posix.join(standing.directory.split("\\").join("/"), file.split("\\").join("/"))));
+  return commits.length === 0 ? null : { run: standing.verdicts.length, commit: cleared, commits };
 }
 
 /**

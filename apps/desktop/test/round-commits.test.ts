@@ -104,7 +104,7 @@ describe("a verifying round's prompt", () => {
   /** The prompt `roundStage` writes for the verifying round after `target` at the head of `repo`. */
   async function prompt(repo: string, target: string): Promise<{ shown: string; diff: string }> {
     const head = commitOf(repo, "HEAD");
-    const standing = { rounds: [], head, base: "main", directory: DIRECTORY } as unknown as Standing;
+    const standing = { rounds: [], head, base: "main", directory: DIRECTORY, verdicts: [], clearedCommit: null } as unknown as Standing;
     const step: Extract<Step, { is: "round" }> = { is: "round", round: 2, target: `${head}, fixes ${target}..${head}`, from: target };
     return roundStage({ worktree: repo, branch: "work", directory: join(repo, DIRECTORY) }, standing, step, { named: "main", commit: commitOf(repo, "main"), reads: "main", branch: "main" });
   }

@@ -17,8 +17,9 @@
 // of the inspection sheet in `protocol-back-records.ts`; a work item's
 // Changes tab in `protocol-diff.ts`; the machine in `protocol-machine.ts`; a
 // repository's shared workflows and inspector modules in
-// `protocol-adoption.ts`; and the conversations the agent's CLI keeps for a
-// repository's folders in `protocol-conversations.ts`.
+// `protocol-adoption.ts`; the conversations the agent's CLI keeps for a
+// repository's folders in `protocol-conversations.ts`; and what a work item
+// offers at its inspection's place in `new-inspection.ts`.
 import type { Account } from "./protocol-accounts";
 import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
@@ -32,6 +33,7 @@ import type { RouteChoice } from "./protocol-route";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { ArchivePlan, RestorePlan, WorkItem, WorkItemLoss } from "./protocol-work-item";
 import type { ModelChoice, StageModels, StageName } from "./stage-models";
+import type { InspectionOffer } from "./new-inspection";
 
 /**
  * When a person last looked, and what the daemon listed then: `at` is the
@@ -122,6 +124,8 @@ export type ClientMessage =
   | { type: "changeRoute"; requestId: number; workItemId: number; route: RouteChoice; grounds: string }
   // Marks a step left for the person on a work item as taken: `stepId` is the block's id, and its state becomes `taken` in the work item's record. Refused, with no file changed, where the record holds no step of that id, with "No step <id> stands in the work item's record.", where the step is taken already, with "Step <id> is taken already.", for a work item whose worktree holds no directory of its own, and, as a `reverseDecision` is, where the work item has no branch yet, where the worktree is not on the work item's branch or a rebase, a merge, a cherry-pick, a revert or a `git am` is under way in it. The daemon answers with `done`, before the `inbox` that carries the change. It then commits the record as it commits a reversal's, and a mark that waits or whose commit failed is committed later as a reversal's is.
   | { type: "markStepTaken"; requestId: number; workItemId: number; stepId: number }
+  // Asks for the way back to a cleared inspection, a press of "New inspection" or "First inspection" at the work item's view's foot: the daemon starts the work item's chain on the person's word, which runs the steps its records owe, a review round over what changed where one is owed, the broad gate and the inspector. Refused, with nothing started and nothing written, where the work item offers nothing, with the sentence `new-inspection.ts#inspectionOffer` gives; where its route makes no records and no directory of them names its branch, with a sentence that names "Route…"; and where the chain cannot start, with the start's own sentence (`daemon-chain-start.ts#ChainStartSubject.whyNoChain`). The daemon answers with `inspectionStarted` once the chain is stored `running`, before the `inbox` that carries it.
+  | { type: "startInspection"; requestId: number; workItemId: number }
   // Asks what renaming the work item's branch after the name `title` would give, or for a work item with no branch yet, what branch the rename would make. The daemon renames nothing and makes nothing, and answers with a `renamePlan`.
   | { type: "planRename"; requestId: number; id: number; title: string }
   // Gives the work item the name `title`, without the white space at its ends, and where `branch` is true renames its branch to the one a `renamePlan` names, or, for a work item with no branch yet, makes that branch at the commit its worktree's `HEAD` stands at, committed or not, puts the worktree on it, and keeps it as a branch Owlery made. An empty name is refused, and so are a rename of the branch that a plan would answer with `blocked` and a rename of the branch while the work item's chain is running: nothing is then changed, the name neither. The worktree's folder keeps its name. Where the `routing.md` of one directory of the worktree's records names the branch, the daemon writes the new name into that file's `Branch` row and commits the file alone, as it commits a person's word, so the work item's records are still found by its branch. The daemon answers with `done`.
@@ -259,6 +263,8 @@ export type ServerMessage =
   | { type: "agentNotice"; notice: string | null }
   // How an add without a folder ended, sent once to the client that asked, after the `accounts` that carries the account where one came of it: `id` is its sign-in pane, `accountId` the account that now stands, or null where none does, and `says` a sentence a window shows as it is where no account named from a login came of it, and null otherwise.
   | { type: "addEnded"; id: number; accountId: number | null; says: string | null }
+  // Answers a `startInspection` whose chain started, with what the work item offered at the press (`new-inspection.ts#InspectionOffer`), before the `inbox` that carries the chain as `running`.
+  | { type: "inspectionStarted"; requestId: number; workItemId: number; offered: InspectionOffer }
   // Answers a request that was carried out and has no other answer, before the `inbox` that carries what it changed. A `readLists`'s `done` follows the `inbox` that answers it.
   | { type: "done"; requestId: number }
   // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type.

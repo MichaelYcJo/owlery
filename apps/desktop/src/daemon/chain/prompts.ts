@@ -33,6 +33,13 @@ export interface StagePrompt {
   diff: string;
 }
 
+/** A cleared inspection a later commit lapsed, as a round's prompt names it: the run whose verdict cleared, counted from 1 in the inspection's order, the commit it cleared, whole, and each commit after it on the head's own line that changed a path other than the work item's closing records, the oldest first, whole, with its subject. */
+export interface LapsedRun {
+  run: number;
+  commit: string;
+  commits: readonly { commit: string; subject: string }[];
+}
+
 /** The whole of what a stage's agent is given. */
 export function promptText(prompt: StagePrompt): string {
   return prompt.diff === "" ? prompt.shown : `${prompt.shown}\n${prompt.diff}`;
@@ -101,7 +108,8 @@ function workflowChangedLines(changed: WorkflowChanged | null): string[] {
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
- * decisions where one stands, the paths the reviewed commits changed, the
+ * decisions where one stands, the inspection the round follows where
+ * `lapsed` names one, the paths the reviewed commits changed, the
  * files of the work item's workflow the branch changed where `changed` names
  * any (`workflowChangedLines`), and the diff, cut at `PROMPT_DIFF_CHARS`
  * characters with a line that says so. Every path but the worktree's is from
@@ -109,8 +117,17 @@ function workflowChangedLines(changed: WorkflowChanged | null): string[] {
  * no file of that worktree, and names no place for the proofer's commands:
  * the daemon appends the scratch folder it makes when the session starts
  * (`daemon-role-sessions.ts#withScratch`).
+ *
+ * `lapsed` is the cleared inspection a later commit lapsed, where the head
+ * holds one (`build-stages.ts#lapseOf`): its run, the commit it cleared and
+ * each commit after that commit that changed a path other than the work
+ * item's closing records, the oldest first, with its subject. The prompt
+ * names them, so the round of the way back to a cleared inspection knows
+ * which of its commits are new since the inspection. Absent or null gives
+ * no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null }): StagePrompt {
+  const lapsed = given.lapsed ?? null;
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -121,6 +138,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     `- Your record's target line: \`target: ${given.target}\``,
     given.earlier.length === 0 ? "- Earlier round records: none, this is the first round" : `- Earlier round records: ${given.earlier.map((round) => `\`${rounds}/${roundFile(round)}\``).join(", ")}`,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
+    ...(lapsed === null ? [] : [`- The inspection this round follows: run ${String(lapsed.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${lapsed.commit}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`, ...lapsed.commits.map(({ commit, subject }) => `  - \`${commit}\` ${subject}`)]),
     "",
     `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${rounds}/${roundFile(given.round)}\` and commits it. Write no file of that worktree: read its files.`,
     "",

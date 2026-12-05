@@ -95,6 +95,22 @@ describe("a stage's prompt", () => {
     expect(roundPrompt(given).shown).not.toContain("workflow");
   });
 
+  it("names in the prompt of a round that follows a lapsed inspection the run that cleared, its commit and each commit after it that changed more than the closing records, with its subject, after the earlier records, and no such line where none lapsed (acceptance row 1 of #66, Scope item 5)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: true, paths: ["src/a.ts"], diff: "" };
+    const lapsed = { run: 1, commit: A, commits: [{ commit: B, subject: "feat: say more" }, { commit: HEAD, subject: "fix: say it better" }] };
+    const lines = roundPrompt({ ...given, lapsed }).shown.split("\n");
+    expect(lines.slice(5, 10)).toEqual([
+      `- Earlier round records: \`${DIRECTORY}/trail/rounds/round-1.md\``,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      `- The inspection this round follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${A}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`,
+      `  - \`${B}\` feat: say more`,
+      `  - \`${HEAD}\` fix: say it better`,
+    ]);
+    expect(lines[10]).toBe("");
+    expect(roundPrompt({ ...given, lapsed: null }).shown).toBe(roundPrompt(given).shown);
+    expect(roundPrompt(given).shown).not.toContain("inspection");
+  });
+
   it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
     const frame = `${DIRECTORY}/frame`;
     const prompt = framePrompt({ worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "main", frame, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [`${frame}/design.md`], others: [{ branch: "owlery/other", directory: "agentory/threads/1795388800-other", framed: true }, { branch: "owlery/plain", directory: "agentory/threads/1795388900-plain", framed: false }, { branch: "owlery/bare", directory: null, framed: false }] });

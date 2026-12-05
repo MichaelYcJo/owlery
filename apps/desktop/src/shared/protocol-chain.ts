@@ -64,7 +64,8 @@ export interface ChainStage {
 
 /**
  * What the daemon runs for one work item once its chain is started
- * (`Daemon#startChain`, which no client message reaches): its review
+ * (`Daemon#startChain`, which a client's `startInspection` reaches, the
+ * press of the way back to a cleared inspection): its review
  * rounds, its fix passes, the orchestrator's judgments, settlements and rulings, and,
  * once the rounds settle, the gate of each check of the work item's
  * inspector module and the inspection,

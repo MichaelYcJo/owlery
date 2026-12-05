@@ -10,6 +10,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { ArchiveSubject } from "./daemon-archive";
+import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ClientsSubject } from "./daemon-clients";
 import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
@@ -56,6 +57,8 @@ export interface Subjects {
   archive: ArchiveSubject;
   creation: CreationSubject;
   gate: GateSubject;
+  /** The chain's start's handler: the press of the way back to a cleared inspection. */
+  chainStart: Pick<ChainStartSubject, "startInspection">;
   reads: ReadsSubject;
   diffs: DiffsSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
@@ -63,7 +66,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, diffs, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, chainStart, reads, diffs, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -128,6 +131,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
+    startInspection: (socket, message) => chainStart.startInspection(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
