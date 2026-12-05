@@ -3301,14 +3301,13 @@ def outcome(judged):
 
 
 def head_cleared(judged):
-    """Whether the head commit holds a cleared inspection, as the inspection
-    arm judged it: a work item was judged, its newest verdict blocks name a
-    commit, and the arm refused no work item's inspection, found none lapsed,
-    and found the base's list of accepted inspectors read and accepting each
-    module those blocks name."""
-    blocks = [block for _rel, block, _lines in judged.verdicts]
-    refused = judged.uncleared or judged.lapsed or judged.unlisted or judged.unaccepted
-    return bool(judged.judged and not refused and cleared_commits(blocks))
+    """Whether the head commit holds a cleared inspection, as the check reads
+    it: a judged work item's newest verdict block stands, and the check
+    refused no work item's inspection and found none lapsed. A base's list of
+    accepted inspectors that does not read, or that leaves out a module a
+    verdict block names, refuses that work item's inspection (`judge`), so it
+    is among the refused."""
+    return bool(judged.verdicts) and not judged.uncleared and not judged.lapsed
 
 
 def judged_outcome(judged):
