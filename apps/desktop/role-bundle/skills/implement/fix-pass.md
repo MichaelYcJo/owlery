@@ -134,7 +134,11 @@ holds it. A finding the pass closes `rejected` or `deferred` owes no list.
 
 ## The narrow set, then the read of the range
 
-Once the fixes are committed, the fix pass runs the set the *Review rounds
+Each fix is a new commit, and none rewrites a commit of the branch, the one
+the round record's `target:` line names and the one that holds the round
+record among them, as `skills/implement/SKILL.md` *A work item's branch is
+never rewritten, and a correction is a new commit* states. Once the fixes
+are committed, the fix pass runs the set the *Review rounds
 1..n* row of `skills/verify/SKILL.md` *Scope: cheap and often, broad and
 once* names, as one command through the repository's runner.
 
