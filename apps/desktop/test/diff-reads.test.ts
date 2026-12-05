@@ -183,17 +183,17 @@ describe("one file's hunks", () => {
     expect(await sourceFile(place, BRANCH, "src")).toEqual({ kind: "gone" });
   });
 
-  it("says a file whose diff passes the bound is too large, with its counts, a tracked one and an untracked one", async () => {
+  it("says a file whose diff passes the bound of 2 MiB is too large, with its counts, a tracked one and an untracked one, and draws one under it", async () => {
     const { worktree, place } = await workItem("Large");
-    const long = `${"x".repeat(99)}\n`.repeat(Math.ceil(DIFF_FILE_BYTES / 100) + 10);
-    const count = long.length / 100;
-    committed(worktree, "large", { "large.txt": long });
-    expect(await sourceFile(place, BRANCH, "large.txt")).toEqual({ kind: "too-large", added: count, removed: 0 });
-    written(worktree, { "untracked.txt": long });
-    expect(await sourceFile(place, UNSTAGED, "untracked.txt")).toEqual({ kind: "too-large", added: count, removed: 0 });
-    // Under the bound, the same file is drawn.
-    written(worktree, { "small.txt": "x\n".repeat(1000) });
-    expect((await sourceFile(place, UNSTAGED, "small.txt")).kind).toBe("text");
+    /** A file of lines of 100 bytes each. */
+    const lines = (count: number): string => `${"x".repeat(99)}\n`.repeat(count);
+    // 22,000 lines are 2,200,000 bytes, past the 2,097,152 of the bound; 20,000 lines with git's mark and head on each stay under it.
+    committed(worktree, "large", { "large.txt": lines(22_000), "under.txt": lines(20_000) });
+    expect(await sourceFile(place, BRANCH, "large.txt")).toEqual({ kind: "too-large", added: 22_000, removed: 0 });
+    expect(await sourceFile(place, BRANCH, "under.txt")).toMatchObject({ kind: "text", hunks: [{ newLines: 20_000 }] });
+    written(worktree, { "untracked.txt": lines(22_000), "untracked-under.txt": lines(20_000) });
+    expect(await sourceFile(place, UNSTAGED, "untracked.txt")).toEqual({ kind: "too-large", added: 22_000, removed: 0 });
+    expect(await sourceFile(place, UNSTAGED, "untracked-under.txt")).toMatchObject({ kind: "text", hunks: [{ newLines: 20_000 }] });
   });
 
   it("reads an untracked file's list entry and hunks as git prints them once the file is taken into the index with intent to add: a text file, one with no newline at its end, an empty one, a symbolic link and a binary one", async () => {
