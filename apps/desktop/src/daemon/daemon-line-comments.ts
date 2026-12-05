@@ -155,7 +155,8 @@ export function spanLines(body: DiffFileBody, side: "old" | "new", first: number
   if (start === -1 || end < start) return null;
   const span = lines.slice(start, end + 1);
   const numbered = span.flatMap((line) => (line[side] === null ? [] : [line[side]]));
-  return numbered.length === last - first + 1 && numbered.every((number, index) => number === first + index) ? span : null;
+  // A side's numbers rise through a file's hunks, so a span that opens at `first`, closes at `last` and holds as many numbers as it spans holds each of them.
+  return numbered.length === last - first + 1 ? span : null;
 }
 
 /** Whether a value is a whole number of 1 or more. */

@@ -8,13 +8,13 @@
 // runs on the fake adapter, on a copy of a world of real git whose work item
 // stands built or cleared, and no case starts an agent. Starting a `Daemon`
 // needs this layer.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
-import { CARRIAGE_RETURN, CHAIN_RUNS, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
+import { CARRIAGE_RETURN, CHAIN_RUNS, DIRECT_ROUTE, LINES_GONE, NOTHING_PENDING, NO_RECORDS, NO_WORDS, SESSION_WORKS, batchOpenSays, looseSays, noFixPassSays, notPendingSays, paneStageSays, spanLines, tooManyChars, unlocatableSays } from "../src/daemon/daemon-line-comments";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { LINE_COMMENTS_FILE } from "../src/daemon/line-comments";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
@@ -249,13 +249,20 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     write(a.worktree, RECORD, open);
     commitAll(a.worktree, "chore: record the person's line comments, batch 1");
     expect(await sent(c, a.id)).toBe(batchOpenSays(1));
-    git(a.worktree, "rm", "--quiet", RECORD);
-    git(a.worktree, "commit", "--quiet", "-m", "chore: take batch 1 out");
+    write(a.worktree, RECORD, closed(open, { 1: close("rejected", "The greeting stands.") }));
+    commitAll(a.worktree, "chore: record the fix pass of line comments, batch 1");
+
+    // A commit the repository's hook refuses leaves no record behind, and the comments pending.
+    const hooks = resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "hooks").trim());
+    write(hooks, "pre-commit", "#!/bin/sh\necho refused by the hook >&2\nexit 1\n");
+    chmodSync(join(hooks, "pre-commit"), 0o755);
+    expect(await sent(c, a.id)).toMatch(/refused by the hook/u);
+    expect(status(a.worktree)).toEqual([]);
+    rmSync(join(hooks, "pre-commit"));
 
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
-    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("chore: take batch 1 out");
-    // The head holds no batch once batch 1 was taken out, so the send writes batch 1 again (design H4).
-    expect(await sent(c, a.id)).toMatchObject({ batch: 1, to: "pane" });
+    expect(await sent(c, a.id)).toMatchObject({ batch: 2, to: "pane" });
+    expect(git(a.worktree, "show", "--name-only", "--format=%s", "HEAD").trim()).toBe(`chore: record the person's line comments, batch 2\n\n${DIRECTORY}/trail/comments/batch-2.md`);
   });
 
   it("refuses a send while the work item's chain runs and while a session of it works (acceptance row 9)", async () => {
@@ -281,6 +288,22 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     await working.d.startRoleSession(b.id, "Read the greeting.", { role: "crafter", stage: "fix-pass" });
     expect(await sent(working.c, b.id)).toBe(SESSION_WORKS);
     releaseSession();
+  });
+
+  it("refuses a send of a work item on the direct route, which keeps no records, with the route's own sentence (acceptance row 9)", async () => {
+    const { c, d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const a = workItems[0]!;
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    expect(await sent(c, a.id)).toBe(NO_RECORDS);
+    await d.close();
+    const file = join(runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; route?: unknown }[] }[] };
+    for (const item of stored.repositories.flatMap(({ workItems: items }) => items)) if (item.id === a.id) item.route = { route: "direct", destination: null, answeredAt: 1 };
+    writeFileSync(file, JSON.stringify(stored));
+    const again = await client(await start(), cleanups);
+    await again.message("ready");
+    expect(again.workItem(a.id)?.route).toMatchObject({ route: "direct" });
+    expect(await sent(again, a.id)).toBe(DIRECT_ROUTE);
   });
 
   it("refuses a send where the work item's workflow runs a skeleton that holds no fix pass (acceptance row 9)", async () => {
