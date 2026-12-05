@@ -405,7 +405,18 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "restoreWorkItem", requestId: 9, id: archived.workItemId });
     expect(await answer(c, 9)).toEqual({ type: "done", requestId: 9 });
     expect((await until(c, archived.pane.id, (session) => session.resume?.can === true)).resume).toEqual({ can: true, cut: true });
-    c.send({ type: "removeRepository", requestId: 10, id: 1, workItems: [closed.workItemId, archived.workItemId], running: { panes: [closed.shell], headless: [] } });
+    // The pane the archive ended resumes as a pane that runs, so a change of its account is carried out and not read as its close.
+    const handed = join(at.made.base, "Handed");
+    mkdirSync(handed);
+    symlinkSync(join(at.config, "projects"), join(handed, "projects"));
+    c.send({ type: "addAccount", requestId: 20, folder: handed });
+    const accounts = await c.message("accounts", (m) => m.accounts.length === 2);
+    c.send({ type: "resume", requestId: 21, id: archived.pane.id });
+    expect(await answer(c, 21)).toEqual({ type: "done", requestId: 21 });
+    const other = accounts.accounts.find((account) => account.folder === handed)?.id ?? -1;
+    c.send({ type: "changeAccount", requestId: 22, id: archived.pane.id, accountId: other });
+    expect(await answer(c, 22)).toEqual({ type: "done", requestId: 22 });
+    c.send({ type: "removeRepository", requestId: 10, id: 1, workItems: [closed.workItemId, archived.workItemId], running: { panes: [closed.shell, archived.pane.id], headless: [] } });
     expect(await answer(c, 10)).toEqual({ type: "done", requestId: 10 });
     expect(recordsIn(at.runDir)).toEqual([]);
   });
