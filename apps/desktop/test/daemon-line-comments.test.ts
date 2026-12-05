@@ -378,6 +378,29 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     release();
   });
 
+  it("reads what runs again in the worktree's turn, so a chain stored running while the send reads git refuses the send, which commits nothing and keeps its comments (acceptance row 9)", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const adapter = fakeAdapter({ pieces: (prompt, role) => (role?.role === "proofer" ? ["The round found nothing."] : ["The session ends."]), work: async (_cwd, _prompt, role) => (role === undefined || role.role === "proofer" ? held : undefined) });
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    cleanups.push(release);
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    const before = head(a.worktree);
+    // The send's last read of git before its turn, the batches the head holds, waits until the case lets it go, and the chain starts and is stored running meanwhile.
+    const reading = heldGit(cleanups, made.base, '[ "$1" = ls-tree ] && case "$*" in *trail/comments/*) true;; *) false;; esac');
+    const sending = sent(c, a.id);
+    await c.until(() => (reading.waiting() ? true : undefined));
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(c.workItem(a.id)?.chain?.state).toBe("running");
+    reading.release();
+    expect(await sending).toBe(CHAIN_RUNS);
+    expect(head(a.worktree)).toBe(before);
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
+    release();
+  });
+
   it("refuses a send of a work item on the direct route, which keeps no records, with the route's own sentence (acceptance row 9)", async () => {
     const { c, d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
     const a = workItems[0]!;

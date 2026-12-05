@@ -289,11 +289,12 @@ export class LineCommentsSubject {
 
   /**
    * Sends a work item's pending comments as one batch at a client's
-   * `sendLineComments`: where `whyNoSend` gives no reason against it, it
-   * writes them as the record `trail/comments/batch-<N>.md` of the work
-   * item's directory, `<N>` one past the highest batch the head holds, and
-   * commits that record alone, after every commit of the person's words under
-   * way in the worktree, with the send's subject and the routing's trailer.
+   * `sendLineComments`: where `whyNoSend` gives no reason against it, and
+   * `whyRunsNow` none in the worktree's turn, after every commit of the
+   * person's words under way there, it writes them as the record
+   * `trail/comments/batch-<N>.md` of the work item's directory, `<N>` one
+   * past the highest batch the head holds, and commits that record alone,
+   * with the send's subject and the routing's trailer.
    * Then the store lets the sent comments go, the branch is read again, so the
    * lists carry the inspection the batch lapsed, and where the daemon ran a
    * chain for the work item the send starts it, and says why where it did not
@@ -311,6 +312,9 @@ export class LineCommentsSubject {
       if (directory === null || branch === null) throw new Error(NO_RECORDS);
       const folder = join(directory, COMMENTS_FOLDER);
       const { batch, commit } = await this.uses.inWorktree(worktree, async () => {
+        // What runs is read again in the worktree's turn, as `daemon-word.ts#commitOwed` reads it, so a chain stored running while the send read git refuses the send.
+        const runs = this.whyRunsNow(held);
+        if (runs !== null) throw new Error(runs);
         const head = await worktreeHead(worktree);
         const batch = Math.max(0, ...(await filesAt(worktree, head, relative(worktree, folder))).map((path) => batchNumber(basename(path)) ?? 0)) + 1;
         const file = join(folder, `batch-${String(batch)}.md`);
@@ -347,13 +351,10 @@ export class LineCommentsSubject {
    * that holds a comment with no close block, or that the order's reader
    * refuses.
    */
-  private async whyNoSend({ item }: Held): Promise<string | null> {
-    const gone = this.uses.whyNoRun(item.id);
-    if (gone !== null) return gone;
-    if (this.uses.chains.has(item.id)) return CHAIN_RUNS;
-    if (this.uses.works(item.id)) return SESSION_WORKS;
-    const stage = this.uses.paneStageOf(item);
-    if (stage !== null) return paneStageSays(stage);
+  private async whyNoSend(held: Held): Promise<string | null> {
+    const runs = this.whyRunsNow(held);
+    if (runs !== null) return runs;
+    const { item } = held;
     const directory = workItemDirectory(item.worktree, item.branch);
     if (directory === null || item.branch === null) return item.route?.route === "direct" ? DIRECT_ROUTE : NO_RECORDS;
     const why = await whyNoCommit(item.worktree, item.branch);
@@ -372,6 +373,16 @@ export class LineCommentsSubject {
       throw error;
     }
     return null;
+  }
+
+  /** The causes of `whyNoSend` that the daemon holds without git, read in its order: an archive or a delete under way, the chain running or waiting before a stage, a session of the work item working, and a pane of it running a stage or its worktree's broad gate. */
+  private whyRunsNow({ item }: Held): string | null {
+    const gone = this.uses.whyNoRun(item.id);
+    if (gone !== null) return gone;
+    if (this.uses.chains.has(item.id)) return CHAIN_RUNS;
+    if (this.uses.works(item.id)) return SESSION_WORKS;
+    const stage = this.uses.paneStageOf(item);
+    return stage === null ? null : paneStageSays(stage);
   }
 
   /** Each message of the comments under way, which the daemon's close waits for. */
