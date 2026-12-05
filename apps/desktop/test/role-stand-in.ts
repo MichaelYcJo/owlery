@@ -9,9 +9,7 @@
 // then the answer's `result` line. The case reads each prompt the moment it
 // stands and writes the answer: a proofer's round with no finding, an
 // inspector's section that clears and confirms what it owes, and an
-// orchestrator's judgment as `chain-roles.ts#judges` gives it. While the case
-// holds the answers, a prompt is read and its answer waits until the case
-// lets the answers go. Every other
+// orchestrator's judgment as `chain-roles.ts#judges` gives it. Every other
 // call fails, as the plain stand-in of a built-app case does: a session in
 // another folder, a refresh of an account's usage, which names no agent, and
 // a session the case has not answered in a minute.
@@ -20,12 +18,10 @@ import { join } from "node:path";
 import { clean, givenInspection, givenRound, judges, runSection } from "./chain-roles";
 import { standIn } from "./stand-ins";
 
-/** The stand-in: the CLI's path, the prompts it was given in their order, the hold of the answers and their release, and the stop of the case's reading. */
+/** The stand-in: the CLI's path, the prompts it was given in their order, and the stop of the case's reading. */
 export interface RoleStandIn {
   cli: string;
   prompts: string[];
-  hold: () => void;
-  release: () => void;
   stop: () => void;
 }
 
@@ -62,25 +58,18 @@ export function roleStandIn(folder: string, worktree: string): RoleStandIn {
     ].join("\n"),
   );
   const prompts: string[] = [];
-  // Each prompt read, by its file's name, and whether it was answered.
-  const read = new Map<string, { prompt: string; answered: boolean }>();
-  let holding = false;
+  const answered = new Set<string>();
   const reading = setInterval(() => {
     for (const name of readdirSync(asks)) {
-      if (!name.endsWith(".prompt")) continue;
-      let ask = read.get(name);
-      if (ask === undefined) {
-        const line = JSON.parse(readFileSync(join(asks, name), "utf8")) as { message: { content: { text: string }[] } };
-        ask = { prompt: line.message.content.map(({ text }) => text).join(""), answered: false };
-        read.set(name, ask);
-        prompts.push(ask.prompt);
-      }
-      if (ask.answered || holding) continue;
-      ask.answered = true;
+      if (!name.endsWith(".prompt") || answered.has(name)) continue;
+      answered.add(name);
+      const line = JSON.parse(readFileSync(join(asks, name), "utf8")) as { message: { content: { text: string }[] } };
+      const prompt = line.message.content.map(({ text }) => text).join("");
+      prompts.push(prompt);
       const answer = join(asks, name.replace(/\.prompt$/u, ".answer"));
-      writeFileSync(`${answer}.tmp`, `${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: answerOf(ask.prompt) })}\n`);
+      writeFileSync(`${answer}.tmp`, `${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: answerOf(prompt) })}\n`);
       renameSync(`${answer}.tmp`, answer);
     }
   }, 100);
-  return { cli, prompts, hold: () => (holding = true), release: () => (holding = false), stop: () => clearInterval(reading) };
+  return { cli, prompts, stop: () => clearInterval(reading) };
 }

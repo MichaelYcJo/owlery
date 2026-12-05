@@ -3,7 +3,7 @@
 // view's foot and in the commit bar's place of the way back in the built app
 // (#66). It starts the app once, in the background, on a temporary
 // repository whose main branch holds the records root, with a broad gate
-// that passes. The run folder stores three work items, each on a branch of
+// that passes after four seconds. The run folder stores three work items, each on a branch of
 // its own. The records of the first two hold a chain's cleared inspection:
 // after the first's, one commit by hand, which lapses that inspection, and
 // the second's worktree holds a file of twelve lines changed in two hunks
@@ -78,7 +78,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
   beforeAll(async () => {
     made = temporaryRepository();
     write(made.repo, "agentory/README.md", `${MARKER}\n`);
-    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
+    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "sleep 4" }, null, 2)}\n`);
     commitAll(made.repo, "chore: add the place for work records");
     const at = await branchedWorktree({ folder: made.repo, title: TITLE, root: made.root });
     worktree = at.worktree;
@@ -194,22 +194,16 @@ describe("the control of a new inspection at the view's foot in the built app", 
       if (Date.now() >= deadline) throw new Error("the other hunk of lines.txt was never committed");
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    const head = git(twice, "rev-parse", "HEAD").trim();
+    const handHead = git(twice, "rev-parse", "HEAD").trim();
     await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "New inspection in the bar's place again", 30_000);
-    // The inspector's answer is held, so the chain is seen running: the control stands in neither place, and the bar's place still says the lapse.
-    roles.hold();
+    // The two commits by hand are small, so the chain runs the gate first. While the gate runs, no session runs and the head has not moved, so nothing reads the tab's list again: the control stands in neither place, and the bar's place still says the lapse.
     await app.click(`${BAR} .new-inspection button`);
-    for (let deadline = Date.now() + 60_000; roles.prompts.length === 0; ) {
-      if (Date.now() >= deadline) throw new Error("the inspector's session never started");
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
     await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse", 10_000);
-    roles.release();
+    expect({ head: git(twice, "rev-parse", "HEAD").trim(), sessions: roles.prompts.length }).toEqual({ head: handHead, sessions: 0 });
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot", 90_000);
-    // The inspector's session alone ran, on the head the two commits by hand left.
+    // The inspector's session alone ran, and its verdict clears the head the two commits by hand left.
     expect(roles.prompts.length).toBe(1);
-    expect(git(twice, "log", "-1", "--format=%s").trim()).not.toBe("Change the eleventh line");
-    expect(git(twice, "show", `HEAD:agentory/threads/${TWICE_RECORDS}/inspection.md`)).toContain(`target: ${head} against`);
+    expect(git(twice, "show", `HEAD:agentory/threads/${TWICE_RECORDS}/inspection.md`)).toContain(`target: ${handHead} against`);
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-lines button[data-work-item="2"] .mark[data-inspection="cleared"]')`, "the inbox line of the second work item, cleared", 30_000);
   });
