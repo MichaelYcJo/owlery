@@ -4,8 +4,9 @@
 // this reader to): the key's grammar, and the one reader of the commits
 // whose paths and lines git counts. The order reads the answer to know
 // whether a fix pass is small by count (`docs/iadd.md` *The inspection and
-// its check*). It writes nothing, and git is the parser of the globs: this
-// module holds no glob grammar of its own.
+// its check*), and the judgment of a route is told it of the branch's build
+// (`stages-before-build.ts#routeStage`). It writes nothing, and git is the
+// parser of the globs: this module holds no glob grammar of its own.
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";

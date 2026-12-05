@@ -14,7 +14,7 @@
 // refusal is thrown as a `ChainStop`, with nothing written, unless the
 // function says otherwise.
 import { existsSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, posix, relative } from "node:path";
 import { BEFORE_BUILD_SUBJECT, ROUTING_TRAILER, DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, FRAME_SUBJECT, REFUSALS_FILE, ROUTE_SUBJECT, frameFoot, reframeSubject } from "./chain/record-names";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
@@ -41,6 +41,7 @@ import { type OpenStage, judgedModelsOf } from "./judged-models";
 import { AT_ONCE, type InTurn, type Place, commitRecords } from "./stage-commit";
 import { changedOutside, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
+import { smallChangeAt } from "./small-change";
 import { slugFor } from "./worktrees";
 
 // ---------------------------------------------------------------------------
@@ -278,7 +279,10 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
  * (`chain/judgments.ts#routePrompt`): the record of the issue where the
  * directory holds one (`chain/prompts.ts#issueRecordPath`), and what the branch
  * changed outside the work item's directory since it left its base, each path
- * with its lines, and the diff, which is nothing where it holds no build, and
+ * with its lines, and the diff, which is nothing where it holds no build,
+ * where it holds one whether the commits from the base to the head are small
+ * by the count of `Small change` (`small-change.ts#smallChangeAt`), the base
+ * standing for both the commit and the base that reading leaves out, and
  * the routing's `Destination` and `Merge` as the head holds them
  * (`routing-declaration.ts#routeRows`). It throws a `ChainStop` where the
  * head's routing declares no route, which no step `route` is owed on.
@@ -301,7 +305,10 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
   const changed = await changedOutside(place.worktree, base.reads, standing.head, standing.directory);
   const asked = await modelsAsked(place, standing);
   const musts = await earlierMusts(place.worktree, standing.head, standing.directory);
-  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, skeleton });
+  // The count runs from the base to the head, the base standing for the last round's commit, which a judgment of the route has none of; the key is read from the records root's `config.json` as the head holds it, as the order reads it (`chain/standing.ts#standingOf`). The prompt names it only where the branch holds a build.
+  const config = posix.join(posix.dirname(posix.dirname(standing.directory)), "config.json");
+  const count = await smallChangeAt(place.worktree, standing.head, config, standing.directory, base.reads, base.reads);
+  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, count, skeleton });
   return { ...prompt, open: asked ? models.open : null };
 }
 

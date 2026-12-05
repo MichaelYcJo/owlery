@@ -3,8 +3,9 @@
 // review: the proofer's and the inspector's definitions, the review skill, the
 // round record's form and template, the fix pass's document, the inspection's
 // form and its template, and what the bundle says of the check's body arm and
-// a pull request's body. Each case reads the bundle's files in the tree. The
-// rest of the bundle's text stands in `role-bundle.test.ts`.
+// a pull request's body. Each case reads the bundle's files in the tree. What
+// the bundle tells the frame stage stands in `role-bundle-frame.test.ts`, and
+// the rest of its text in `role-bundle.test.ts`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -326,7 +327,7 @@ describe("the role bundle", () => {
     const proofer = flat("agents/proofer.md");
     for (const item of [
       "- `routing.md`;",
-      "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release*, *Operational impact* and *Judgments of the run*;",
+      "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release* and *Operational impact*;",
       "- the rows of `frame/questions.md`;",
       "- a keep file of the frame;",
       "- `decisions.md`, where your prompt names it;",

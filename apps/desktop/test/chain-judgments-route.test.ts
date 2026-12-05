@@ -265,6 +265,25 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(prompt.shown).toContain("\nThe earlier work items whose round records hold a `must` finding, each with the files that its `must` findings and their close blocks name:\n- `agentory/threads/1700000100-earlier`: `pr-check/chain_check.py`\n\n");
     });
 
+    it("tells the judgment's prompt whether the commits from the base to the head are small by the count of `Small change` as the head holds the key, with each path it counted outside the tests and the directory and their lines, or why no count stands, and names no count where nothing is built (S8, S9, H5)", async () => {
+      const { repo, place, read } = routed();
+      const base = { named: "main", commit: null, reads: "main", branch: null };
+      const none = { stages: [], open: [], record: [], unnamed: 0 };
+      const by = "By the count of `Small change`, as the pull request check makes it, the commits from `main` to the head are";
+      expect((await routeStage(place, await read(), base, null, none)).shown).not.toContain("By the count");
+      built(repo);
+      // A test the key's default globs name is no counted path.
+      write(repo, "test/feature.test.ts", "it greets\nand says so\n");
+      commitAll(repo, "test: greet");
+      expect((await routeStage(place, await read(), base, null, none)).shown).toContain(`\n${by} small: outside the tests and the work item's directory they change \`feature.txt\`, 1 line in all, fewer than the key's bound of 50.\n`);
+      write(repo, "other.txt", "Another greeting\n");
+      commitAll(repo, "feat: greet twice");
+      expect((await routeStage(place, await read(), base, null, none)).shown).toContain(`\n${by} not small: outside the tests and the work item's directory they change \`feature.txt\` and \`other.txt\`, 2 lines in all, where a small change holds one such path or none and fewer lines than the key's bound of 50.\n`);
+      write(repo, "agentory/config.json", `${JSON.stringify({ "Small change": { lines: 0 } })}\n`);
+      commitAll(repo, "chore: set the bound");
+      expect((await routeStage(place, await read(), base, null, none)).shown).toContain(`\n${by} not small: \`Small change\` will not read, so no line is counted: \`lines\` is not a whole number of 1 or more.\n`);
+    });
+
     it("gives the judgment's prompt the order's reading of the build, so a base that names no commit reads as a build in the prompt as in the `read:` line the judgment records", async () => {
       const { repo, place } = routed();
       const standing = await standingOf(repo, place.directory, head(repo), "gone", "worktree");

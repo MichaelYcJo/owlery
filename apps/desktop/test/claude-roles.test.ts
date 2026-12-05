@@ -26,8 +26,8 @@ describe("a role's rules file", () => {
 
   it("holds the core and the agent contract for every pair, then the documents the role opens first at its stage", () => {
     expect(ROLE_STAGES.map((pair) => [pair.role, roleDocuments(stageOf(pair))])).toEqual([
-      // The framer writes the design's rule changes, so their form follows the implement skill.
-      ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"]],
+      // The framer follows a first frame's method, which cites the implement skill's sections, and writes the design's rule changes, so the method and then their form follow the implement skill.
+      ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/implement/framing.md", "docs/forms/the-rule-changes.md"]],
       // The crafter's build cites the verify skill's sections in every phase, so it follows the implement skill; its fix pass keeps its own pair (scenario 1 of #54).
       ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/verify/SKILL.md"]],
       ["proofer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/code-review/SKILL.md"]],

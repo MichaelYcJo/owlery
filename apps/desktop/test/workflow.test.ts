@@ -47,7 +47,7 @@ describe("the Owl Chain's workflow", () => {
     expect([workflow.workflow, workflow.skeleton, workflow.inspector]).toEqual([OWL_CHAIN, SKELETON, OWL_CHAIN]);
     expect([OWL_CHAIN, SKELETON]).toEqual(["owl-chain", "rounds-then-inspection"]);
     expect(ROLE_STAGES.map((pair) => stageFor(workflow, pair))).toEqual([
-      { pair: { role: "framer", stage: "frame" }, agent: "agents/framer.md", agentName: "framer", documents: ["skills/implement/SKILL.md", "docs/forms/the-rule-changes.md"], provider: "claude", model: "opus" },
+      { pair: { role: "framer", stage: "frame" }, agent: "agents/framer.md", agentName: "framer", documents: ["skills/implement/SKILL.md", "skills/implement/framing.md", "docs/forms/the-rule-changes.md"], provider: "claude", model: "opus" },
       // The crafter's build is a stage of its own, apart from its fix pass: the same definition, with the verify skill in place of the fix pass's document (scenario 1 of #54).
       { pair: { role: "crafter", stage: "build" }, agent: "agents/crafter.md", agentName: "crafter", documents: ["skills/implement/SKILL.md", "skills/verify/SKILL.md"], provider: "claude", model: "opus" },
       { pair: { role: "proofer", stage: "round" }, agent: "agents/proofer.md", agentName: "proofer", documents: ["skills/code-review/SKILL.md"], provider: "claude", model: "opus" },

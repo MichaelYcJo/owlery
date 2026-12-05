@@ -82,8 +82,8 @@ comes first, then one field per line, indented two spaces:
 
 The pull request check reads the section with one reader, for each work
 item whose `routing.md` it judges and, on a pull request that declares at
-least one work item, for every work item whose `frame/design.md` its own
-commits add or change.
+least one work item, for the `frame/design.md` of every work item that the
+pull request's own commits add or change.
 
 **An operation on a document that has a `.ko.md` edition carries one on that
 edition, in the same design.** The settle writes only the sections its

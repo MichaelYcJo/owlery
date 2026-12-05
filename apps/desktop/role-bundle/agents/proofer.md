@@ -140,8 +140,8 @@ the records:
 - of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data &
   interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`,
   the rows of *Alternatives considered* that fix a decision or leave a
-  choice to the build, *Phases*, *Overlap with the release*, *Operational
-  impact* and *Judgments of the run*;
+  choice to the build, *Phases*, *Overlap with the release* and
+  *Operational impact*;
 - the rows of `frame/questions.md`;
 - a keep file of the frame;
 - `decisions.md`, where your prompt names it;

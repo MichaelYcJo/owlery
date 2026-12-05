@@ -4,7 +4,8 @@
 // Claude Code pane on the Owl Chain with, and what the window's status line
 // says of an old CLI and of a repositories file the daemon kept. Each case
 // builds the app, or starts the built daemon or the built app. The bundle's
-// text in the tree stands in `role-bundle.test.ts`.
+// text in the tree stands in `role-bundle.test.ts`, `role-bundle-frame.test.ts`
+// and `role-bundle-review.test.ts`.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
