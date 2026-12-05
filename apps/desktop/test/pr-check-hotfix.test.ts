@@ -176,6 +176,26 @@ describe("the pull request check on a hotfix branch", { timeout: 30_000 }, () =>
     expect(other.sent).toMatchObject({ conclusion: "failure", output: { title: "The body lacks a screenshot's link" } });
   });
 
+  it("titles a hotfix branch as holding no cleared inspection at the head where its newest verdict is withheld, and where commits after the cleared one lapsed it though the inspection arm refuses nothing (H2 of #64)", async () => {
+    const withheld = await clearedWork.copy(cleanups);
+    const record = join(withheld.repo, "agentory/threads/1-x/inspection.md");
+    write(withheld.repo, "agentory/threads/1-x/inspection.md", readFileSync(record, "utf8").replace("Verdict: cleared", "Verdict: withheld reason: x"));
+    commitAll(withheld.repo, "chore: record the inspection", "1-x");
+    const held = await posted(withheld, "hotfix/login");
+    expect(held.exit, held.output).toBe(0);
+    expect(held.sent).toMatchObject({ conclusion: "neutral", output: { title: TITLE } });
+    // The tree at the head is the cleared tree, so the inspection arm refuses nothing, and the gate arm reads the two commits after the inspection, as `pr-check-post.test.ts` holds for another branch.
+    const back = await clearedWork.copy(cleanups);
+    write(back.repo, "x", "x, changed\n");
+    commitAll(back.repo, "fix: x", "1-x");
+    write(back.repo, "x", "x\n");
+    commitAll(back.repo, "revert: x", "1-x");
+    const lapsed = await posted(back, "hotfix/login");
+    expect(lapsed.exit, lapsed.output).toBe(0);
+    expect(lapsed.sent).toMatchObject({ conclusion: "neutral", output: { title: TITLE } });
+    expect(lapsed.sent?.output.summary).not.toContain("inspection.md:");
+  });
+
   it("gives each hotfix title in a row of the check's results in both READMEs and in `pr-check/README.md` (*Scope* item 11 of #64)", () => {
     for (const title of [TITLE, CLEARED_TITLE]) {
       expect(readFileSync(ownFile("README.md", __filename), "utf8")).toContain(`| Neutral | "${title}" |`);

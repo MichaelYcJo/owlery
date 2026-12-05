@@ -76,7 +76,7 @@ When a repository is connected, Owlery commits a workflow to it, `.github/workfl
 | Failed | "The records are refused" | A ready pull request whose records fail another part of the check |
 | Neutral | "Draft: judged when it is ready" | A draft that would be refused once ready |
 | Neutral | "Skipped for a hotfix branch: no cleared inspection at the head commit" | A ready pull request whose branch's name starts with the repository's hotfix prefix, where a failed title above or "Not judged: no work item is declared" would stand on another branch |
-| Neutral | "Skipped for a hotfix branch: cleared at the head commit, with other refusals" | The same pull request, where its head commit holds a cleared inspection the base's list of accepted inspectors accepts and another part of the check refuses it |
+| Neutral | "Skipped for a hotfix branch: cleared at the head commit, with other refusals" | The same pull request, where its head commit holds a cleared inspection that no later commit lapsed and that the base's list of accepted inspectors accepts, and another part of the check refuses it |
 | Passed | "Not judged: no work item is declared" | A pull request that declares no work item, on a branch that is no hotfix branch |
 | Failed | "The inspection check could not run" | The check could not read the checkout or the base branch it is judged against |
 
