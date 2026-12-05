@@ -161,7 +161,7 @@ describe("the index acts over the daemon's socket", () => {
     expect(inIndex(worktree)).toBe("");
   });
 
-  it("refuses every act of a work item whose folder is gone, that is archived or has no branch, and staging where the worktree is not on the branch or a merge is under way, with the sentence why (scenario 8)", async () => {
+  it("refuses staging in a work item whose folder is gone, that is archived or has no branch, staging where the worktree is not on the branch, and unstaging where a merge is under way, with the sentence why (scenario 8)", async () => {
     const { c, a, first, sessions } = await withTwoHunks();
     git(a.worktree, "checkout", "--quiet", "-b", "elsewhere");
     expect(await changed(c, a.id, "stage", "two.txt", first)).toBe(`Nothing was staged: the worktree is not on the branch ${a.branch ?? ""}.`);

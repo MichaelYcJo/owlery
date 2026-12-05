@@ -5,7 +5,8 @@
 // control is a button in the tab order, so Tab reaches it and Enter or Space
 // presses it. The daemon decides each act in the worktree's turn, so a
 // control is never greyed from the window's lists: the daemon's refusal is
-// said in the tab's bar until the next act of the work item is answered.
+// said in the tab's bar until the next act of the work item is pressed or
+// answered.
 // The places are #62's: a file's head in ./diff-view and a hunk's head row
 // in ./diff-editor. The words are ./view/hand-git.
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
