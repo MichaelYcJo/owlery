@@ -12,7 +12,7 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { readLoss } from "../src/daemon/worktree-loss";
 import { commitFile, git, temporaryRepository } from "./repositories";
-import { ASLEEP, NOTHING_NEW, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, branchedByRename, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
+import { ASLEEP, FIRST_BLOCK, NOTHING_NEW, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, branchedByRename, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -202,8 +202,9 @@ describe("repositories", () => {
     const { url } = await daemon({ runDir, worktreesRoot: made.root });
     const ready = await (await client(url)).message("ready");
     expect(ready.repositories).toEqual([{ id: 1, folder: made.repo, name: "project", ...PLAIN }]);
-    expect(ready.workItems).toMatchObject([{ id: workItem.id, title: "Made before", repoId: 1, repo: made.repo, newCommits: 1, ...UNSET }]);
-    expect(readdirSync(runDir).sort()).toEqual(["work-items.json"]);
+    expect(ready.workItems).toMatchObject([{ id: workItem.id, title: "Made before", repoId: 1, repo: made.repo, newCommits: 1, ...UNSET, ports: FIRST_BLOCK }]);
+    // The block the start gave the work item is kept in the store's own file, and the file the earlier build wrote stays as it was.
+    expect(readdirSync(runDir).sort()).toEqual(["repositories.json", "work-items.json"]);
   });
 
   it("adds the repository a linked worktree belongs to, by a folder inside the worktree, once with its main checkout's folder, and puts a work item created in the worktree's folder under it", async () => {
