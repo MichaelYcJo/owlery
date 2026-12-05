@@ -14,7 +14,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
-import { alive, untilGone } from "./built-app";
+import { alive, FRAMES_PAST, untilGone } from "./built-app";
 import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, rightPress, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
@@ -313,9 +313,11 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<string>(`getComputedStyle(${STRIP}).scrollbarWidth`)).toBe("none");
 
     // A person scrolls the strip back to its start, and a list the daemon sends, here the first pane's new name, draws the strip again with the same tab in front: the scroll stays.
-    await app.evaluate(`${STRIP}.scrollLeft = 0`);
+    await app.evaluate(FRAMES_PAST);
+    await app.until(`(${STRIP}.scrollLeft = 0, !${FRONT_IN_VIEW})`, "the strip scrolled to its start");
     expect(await asSecondClient({ type: "setPane", requestId: 1, id: 1, name: "first" }, "done")).toEqual(expect.objectContaining({ type: "done" }));
     await app.until(`JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(["first", "Shell 2", "Shell 3"]))}`, "the first pane's new name on its tab");
+    await app.evaluate(FRAMES_PAST);
     expect(await app.evaluate<number>(`${STRIP}.scrollLeft`)).toBe(0);
     expect(await app.evaluate<boolean>(FRONT_IN_VIEW)).toBe(false);
 

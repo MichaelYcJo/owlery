@@ -29,7 +29,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -373,8 +373,9 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     expect(await app.evaluate<boolean>(viewOf(CLEARED.title))).toBe(true);
     expect((await tabs()).map(({ label, active }) => [label, active])).toEqual([["Inspection sheet", true], ["Changes", false], ["Shell", false]]);
     expect(await app.evaluate<boolean>(`${STRIP}.scrollWidth > ${STRIP}.clientWidth`)).toBe(true);
-    await app.evaluate(`${STRIP}.scrollLeft = ${STRIP}.scrollWidth`);
-    expect(await app.evaluate<boolean>(FRONT_IN_VIEW)).toBe(false);
+    // The window scrolls the strip itself where its size changes, here where the view the case before this one opened filled it, and a person scrolls it after that: past the sheet's tab.
+    await app.evaluate(FRAMES_PAST);
+    await app.until(`(${STRIP}.scrollLeft = ${STRIP}.scrollWidth, !${FRONT_IN_VIEW})`, "the strip scrolled past the sheet's tab");
 
     await openView(lapsed);
     expect((await tabs()).map(({ label, active }) => [label, active])).toEqual([["Inspection sheet", true], ["Changes", false], ["Shell", false]]);
@@ -386,8 +387,9 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     try {
       await app.until(`${STRIP}.clientWidth < ${wide}`, "the strip narrower");
       await app.until(`document.querySelector("#view-detail section.commits .commit > .open")`, "the view's commits as buttons");
-      await app.evaluate(`${STRIP}.scrollLeft = ${STRIP}.scrollWidth`);
-      expect(await app.evaluate<boolean>(`(() => { const strip = ${STRIP}.getBoundingClientRect(); return document.querySelector("#tab-strip .tab.changes").getBoundingClientRect().left >= strip.left - 1; })()`)).toBe(false);
+      // The window has scrolled the narrower strip's tab in front into view, and a person scrolls it after that: past the tab "Changes".
+      await app.evaluate(FRAMES_PAST);
+      await app.until(`(${STRIP}.scrollLeft = ${STRIP}.scrollWidth, document.querySelector("#tab-strip .tab.changes").getBoundingClientRect().left < ${STRIP}.getBoundingClientRect().left - 1)`, "the strip scrolled past the tab Changes");
       await app.click("#view-detail section.commits .commit > .open");
       await app.until(`document.querySelector("#place-tabs .tab.changes.active") !== null`, "the tab Changes in front");
       await app.until(FRONT_IN_VIEW, "the tab Changes inside the strip");
