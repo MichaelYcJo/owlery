@@ -143,7 +143,7 @@ export interface Session {
   interrupted: boolean;
   /** Settled once the pane's latest process has exited. */
   exited: Promise<void>;
-  /** Whether the daemon ended the pane's process, at a close, an archive, a removal or a delete. */
+  /** Whether the daemon ended the pane's process, at a close, an archive, a removal or a delete. A start of the pane's agent again (`relaunch`) sets it back to false. */
   ended: boolean;
   /** The folder the pane's process runs in, and the size a client last gave it, with which a process that takes its place starts. */
   cwd: string;

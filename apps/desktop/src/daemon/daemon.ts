@@ -58,7 +58,7 @@ export interface DaemonOptions {
   setupCommandFor?: (command: string, id: number) => PaneCommand;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first ten are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, what each work item's newest gate printed, in `gate-output/`, and what each heavy command took, in `heavy-runs.jsonl`, and the scratch folder of each headless session whose commands write in one, in `scratch/`; without it the first eleven are in memory alone, no heavy command's run is kept, and each scratch folder is made under the system's temporary folder. */
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
@@ -646,7 +646,7 @@ export class Daemon {
         this.clientsSubject.checkIdle();
         // Read in the background: the adapter may take seconds to find its agent, and no client waits for it.
         void this.clientsSubject.readAgentNotice();
-        // No pane outlives a daemon, so a folder whose first sign-in had not ended when the last one stopped is decided now.
+        // A sign-in pane keeps no record, so no later daemon lists it again, and a folder whose first sign-in had not ended when the last one stopped is decided now.
         for (const { id } of this.accounts.adding()) void this.accountsSubject.endAdd(id);
         // A merge the person delegated is read whether or not a client ever connects.
         this.pullRequest.scheduleWatch();

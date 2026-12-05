@@ -316,10 +316,10 @@ export function startApp(): void {
       // The request's work items keep no pane, as a creation of several issues opens none.
       if (HANDED_OVER.some(({ issue }) => issue.title === title)) continue;
       if (STORED.includes(title)) {
-        // A stored work item has no pane: a second client of the daemon starts one of its kind, and its events follow.
+        // A stored work item has no pane that runs, and the queued one only the ended Claude Code pane its record lists: a second client of the daemon starts one of its kind, which the run waits for as a pane that runs, and its events follow.
         const id = STORED.indexOf(title) + 1;
         await listed({ type: "start", kind, cols: 80, rows: 24, requestId: id, workItemId: id });
-        for (const deadline = Date.now() + 15_000; !(await listed()).sessions.some((session) => session.workItemId === id); await new Promise((resolve) => setTimeout(resolve, 100))) {
+        for (const deadline = Date.now() + 15_000; !(await listed()).sessions.some((session) => session.workItemId === id && session.kind === kind && session.alive); await new Promise((resolve) => setTimeout(resolve, 100))) {
           if (Date.now() >= deadline) throw new Error(`the daemon started no pane of ${title}`);
         }
         for (const event of events) feed(createdPane(await listed(), title).id, event);
