@@ -69,6 +69,11 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   /** A press with the Shift key held of a line's control below the open composer. The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control stands below it, and then presses it as `press` does. */
   const shiftClick = async (selector: string): Promise<void> => {
     await app.until(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer").getBoundingClientRect().bottom - 1`, "the line's control under the composer");
+    await shiftPress(selector);
+  };
+
+  /** A press with the Shift key held of a line's control, once it is scrolled into the tab's middle. */
+  const shiftPress = async (selector: string): Promise<void> => {
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
@@ -305,34 +310,56 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     expect(git(shown.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's line comments, batch 1");
   });
 
-  it("draws no card, and sets no span of the open composer apart, over lines a commit changed since, keeps the composer's words, and places them again at a press of a line (acceptance row 1)", async () => {
+  it("draws no card, and sets no span of the open composer apart, over lines a commit changed since, finds the composer's lines again where they moved and still read the same, keeps the composer's words, and places them again at a press of a line (acceptance row 1)", async () => {
     await scrollTo("story.txt");
     const cards = `${file("story.txt")} .line-comment`;
+    const composer = "#changes .line-comment-composer";
+    /** Commits `story.txt` as `text`, and waits until the tab has drawn the file again. */
+    const commitStory = async (text: string): Promise<void> => {
+      await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
+      writeFileSync(join(shown.worktree, "story.txt"), text);
+      git(shown.worktree, "commit", "--quiet", "--all", "-m", "docs: change the story above the commented lines");
+      await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again");
+      // The tab draws a file whose lines changed once it comes into view again.
+      await scrollTo("story.txt");
+      await app.until(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-composer`)})`, "the composer in the file drawn again");
+    };
+    /** What the composer says of its span, whether its save is disabled, its words, the texts of the lines set apart, and how many cards the story draws. */
+    const composed = (): Promise<unknown[]> =>
+      app.evaluate(`[document.querySelector("${composer} .line-comment-span").textContent, document.querySelector("${composer} .line-comment-save").disabled, document.querySelector("${composer} textarea").value, [...document.querySelectorAll("#changes .cm-line.comment-span")].map((line) => line.textContent), document.querySelectorAll(${JSON.stringify(cards)}).length]`);
     // A comment on the second line, which the branch changed, and the composer open on the third with words in it.
     await press(`${file("story.txt")} .line-comment-add[data-new="2"]`);
-    await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the second line");
+    await app.until(`document.activeElement === document.querySelector("${composer} textarea")`, "the composer under the second line");
     await type(WORDS.line);
-    await press("#changes .line-comment-composer .line-comment-save");
+    await press(`${composer} .line-comment-save`);
     await app.until(`document.querySelectorAll(${JSON.stringify(cards)}).length === 1`, "the card of the comment on the second line");
     await press(`${file("story.txt")} .line-comment-add[data-new="3"]`);
-    await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the third line");
+    await app.until(`document.activeElement === document.querySelector("${composer} textarea")`, "the composer under the third line");
     await type(WORDS.span);
-    // A commit puts another added line at the new number 2, and the third line at the new number 4.
-    await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
-    writeFileSync(join(shown.worktree, "story.txt"), "one\nNEW\nTWO\nthree\n");
-    git(shown.worktree, "commit", "--quiet", "--all", "-m", "docs: add a line above the commented ones");
-    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again");
-    // The tab draws a file whose lines changed once it comes into view again.
-    await scrollTo("story.txt");
-    await app.until(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-composer`)})`, "the composer in the file drawn again");
-    expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer .line-comment-span").textContent`)).toBe(spanSays(null));
-    expect(await app.evaluate(`[document.querySelector("#changes .line-comment-composer .line-comment-save").disabled, document.querySelector("#changes .line-comment-composer textarea").value, document.querySelectorAll("#changes .cm-line.comment-span").length, document.querySelectorAll(${JSON.stringify(cards)}).length]`)).toEqual([true, WORDS.span, 0, 0]);
+
+    // A commit changes the first line: the second and the third keep their numbers and their text, and move down a row of the drawing.
+    await commitStory("ONE\nTWO\nthree\n");
+    expect(await composed()).toEqual(["A comment on 1 line", false, WORDS.span, ["three"], 1]);
+    await app.evaluate(FRAMES_PAST);
+    await shiftPress(`${file("story.txt")} .line-comment-add[data-new="2"]`);
+    await app.until(`document.querySelector("${composer} .line-comment-span")?.textContent === "A comment on 2 lines"`, "the span stretched up to the second line");
+    expect(await composed()).toEqual(["A comment on 2 lines", false, WORDS.span, ["TWO", "three"], 1]);
+
+    // A commit puts other words on the new line 2: the comment on it draws no card, and the composer whose span starts there saves nothing.
+    await commitStory("ONE\nNEW\nthree\n");
+    expect(await composed()).toEqual([spanSays(null), true, WORDS.span, [], 0]);
     await counted("1 comment");
-    // A press of the line the person meant places the composer there with its words, and it saves.
+    await press(`${file("story.txt")} .line-comment-add[data-new="3"]`);
+    await app.until(`document.querySelector("${composer} .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer placed again under the third line");
+    expect(await composed()).toEqual(["A comment on 1 line", false, WORDS.span, ["three"], 0]);
+
+    // A commit moves the third line to the new number 4, where no drawn line holds the composer's numbers: the composer stands under the file's last line with its words.
+    await commitStory("ONE\nNEW\nNEWER\nthree\n");
+    expect(await composed()).toEqual([spanSays(null), true, WORDS.span, [], 0]);
     await press(`${file("story.txt")} .line-comment-add[data-new="4"]`);
-    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line" && document.querySelector("#changes .line-comment-composer textarea").value === ${JSON.stringify(WORDS.span)}`, "the composer placed again under the third line, with its words");
-    await press("#changes .line-comment-composer .line-comment-save");
-    await app.until(`document.querySelectorAll(${JSON.stringify(cards)}).length === 1 && !document.querySelector("#changes .line-comment-composer")`, "the card of the comment on the third line");
+    await app.until(`document.querySelector("${composer} .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer placed again under the line it moved to");
+    await press(`${composer} .line-comment-save`);
+    await app.until(`document.querySelectorAll(${JSON.stringify(cards)}).length === 1 && !document.querySelector("${composer}")`, "the card of the comment on the third line");
     await counted("2 comments");
   });
 });
