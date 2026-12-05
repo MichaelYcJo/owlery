@@ -82,15 +82,15 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
     }
     ended.addEventListener("abort", end, { once: true });
     child.on("error", (error) => settle(error.message));
-    child.on("exit", (exitCode, exitSignal) => {
+    // A settle at `exit` comes only after the abort, which refuses with the abort's words, so only `close` reads the signal.
+    child.on("exit", (exitCode) => {
       exited = true;
       code = exitCode;
-      by = exitSignal;
       if (killed) settle();
     });
     child.on("close", (exitCode, exitSignal) => {
       code ??= exitCode;
-      by ??= exitSignal;
+      by = exitSignal;
       settle();
     });
   });
