@@ -265,6 +265,25 @@ describe("TurnBounds", () => {
     }
   });
 
+  it("starts the git of a snapshot waiting in the queue where the wall clock steps past its bound and no time passed on the timers' clock", async () => {
+    vi.useFakeTimers();
+    try {
+      const { turns, calls, next } = bounds({ boundMs: 100 });
+      void turns.started(1, 1, "/a");
+      await vi.advanceTimersByTimeAsync(0);
+      turns.ended(1, "stop");
+      // The wall clock alone moves, as a correction of the system's time moves it.
+      vi.setSystemTime(Date.now() + 60_000);
+      next("/a").tree("s1");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls).toHaveLength(2);
+      next("/a").tree("s2");
+      await expect(turns.read(1)).resolves.toMatchObject({ from: "s1", to: "s2" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts no second turn for a prompt while the pane's turn runs, holds that prompt for nothing, ends nothing for a pane with no turn, and starts nothing once closed", async () => {
     const { turns, calls, next } = bounds();
     void turns.started(1, 1, "/a");

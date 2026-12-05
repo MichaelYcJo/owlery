@@ -178,7 +178,7 @@ export class TurnBounds {
    */
   private bounded(worktree: string, before: Promise<unknown>): Promise<Snapshot> {
     const boundMs = this.options.boundMs ?? SNAPSHOT_BOUND_MS;
-    const deadline = Date.now() + boundMs;
+    const deadline = performance.now() + boundMs;
     const ended = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     const over = new Promise<Snapshot>((resolve) => {
@@ -188,8 +188,8 @@ export class TurnBounds {
       }, boundMs);
     });
     const writing = before.then((): Promise<Snapshot> | Snapshot => {
-      // The clock is read beside the signal, since the queue may reach the snapshot at its deadline before its timer has run.
-      if (ended.signal.aborted || Date.now() >= deadline) return { failed: snapshotOverSays(boundMs) };
+      // The clock is read beside the signal, since the queue may reach the snapshot at its deadline before its timer has run. It is the timers' own monotonic clock, so a step of the wall clock fails no snapshot.
+      if (ended.signal.aborted || performance.now() >= deadline) return { failed: snapshotOverSays(boundMs) };
       const git = cameOut(Promise.resolve().then(() => this.options.snapshot(worktree, ended.signal)));
       this.gits.add(git);
       void git.then(() => this.gits.delete(git));
