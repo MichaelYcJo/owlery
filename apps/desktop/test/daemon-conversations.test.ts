@@ -92,6 +92,8 @@ describe("the conversations of a repository", () => {
     // A subagent's transcript stands in a folder named for its parent.
     mkdirSync(join(at.config, "projects", "-a-project", WORK, "subagents"), { recursive: true });
     writeFileSync(join(at.config, "projects", "-a-project", WORK, "subagents", "agent-a1.jsonl"), `${JSON.stringify({ cwd: worktree, title: "A subagent" })}\n`);
+    // A file named for no conversation is none.
+    writeFileSync(join(at.config, "projects", "-a-project", "notes.jsonl"), `${JSON.stringify({ cwd: worktree, title: "Notes" })}\n`);
     rmSync(join(at.made.repo, "sub"), { recursive: true });
     await staying.launches(pane.id, 1);
     d.agentEvent(pane.id, "UserPromptSubmit", { session_id: WORK });
