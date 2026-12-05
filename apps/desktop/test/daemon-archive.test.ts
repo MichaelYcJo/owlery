@@ -320,6 +320,27 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect(said.filter((line) => line.includes(store))).toEqual([`the archive's store ${store} belongs to no work item the daemon lists, so it was left as it is`, `the archive's store ${store} belongs to no work item the daemon lists, so it was left as it is`]);
   });
 
+  it("gives a store whose manifest names a listed work item's id and worktree and another repository to no work item: the archived work item is listed with no folder removed, and the log names the store", async () => {
+    const made = repositoryWithSetup();
+    const said = logged();
+    const { daemon: d, c, runDir, workItem, session } = await withWorkItem(made);
+    withWork(workItem.worktree);
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    await d.close();
+    const store = join(runDir, "archives", String(workItem.id));
+    const manifest = join(store, "manifest.json");
+    writeFileSync(manifest, JSON.stringify({ ...(JSON.parse(readFileSync(manifest, "utf8")) as object), repo: join(made.base, "another") }));
+    const later = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    const lc = await client(later.url);
+    await lc.message("ready");
+    // The stores are read in the daemon's first queued step, which logs the store it leaves; a plan of a restore read after it finds no store of the work item.
+    await lc.until(() => said.find((line) => line.includes(store)));
+    expect(said.filter((line) => line.includes(store))).toEqual([`the archive's store ${store} belongs to no work item the daemon lists, so it was left as it is`]);
+    expect((await (await client(later.url)).message("ready")).archived.find((w) => w.id === workItem.id)).toMatchObject({ archivedAt: expect.any(Number), folderRemoved: null });
+    expect(await answerTo(lc, { type: "planRestore", id: workItem.id })).toMatchObject({ type: "error", message: `No archive removed the folder of work item ${String(workItem.id)}.` });
+  });
+
   it("lists, after its start, a work item whose store stands as archived with its folder removed, whatever an earlier build wrote, and restores it at a request with no stamp and no command, as a window of an earlier build sends, running no command and recording why", async () => {
     const made = repositoryWithSetup();
     const { daemon: d, c, runDir, workItem, session } = await withWorkItem(made, { now: () => 55 });
