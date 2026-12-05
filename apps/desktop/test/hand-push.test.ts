@@ -124,7 +124,8 @@ describe("the person's own push of a work item's branch", () => {
     const holding = join(base, "holding");
     hook(worktree, "pre-push", `touch "${holding}"; sleep 30`);
     await expect(pushWorkItem(place, { ...BOUNDS, limitMs: 500 })).rejects.toThrow("Nothing was pushed: git push did not end in 0.5 seconds and was ended.");
-    rmSync(holding);
+    // Under a loaded machine the bound can pass before git reaches the hook, so the hook may not have started.
+    rmSync(holding, { force: true });
     const ending = new AbortController();
     const pushing = pushWorkItem(place, { ...BOUNDS, ended: ending.signal }).then(
       () => "",
