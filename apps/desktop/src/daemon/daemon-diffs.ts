@@ -5,7 +5,6 @@
 // name the state it reads that other subjects share and the acts of other
 // subjects it calls (`DiffsUses`). What it alone reads and writes stands here.
 import type { WebSocket } from "ws";
-import { isAbsolute } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DiffSource } from "../shared/protocol-diff";
 import { type DiffPlace, fileAtCommit, sourceFile, sourceFiles } from "./diff-reads";
@@ -30,9 +29,9 @@ function sourceOf(value: unknown): DiffSource | null {
   return null;
 }
 
-/** Whether a client's path names a place inside a worktree by its path from the worktree's top: no empty path, none from the disk's top, and no empty, `.` or `..` part, so one place has one spelling. */
+/** Whether a client's path names a place inside a worktree by its path from the worktree's top: no empty path, and no empty, `.` or `..` part, so one place has one spelling. A path from the disk's top opens with an empty part, so it is refused with them. */
 function insideWorktree(path: unknown): path is string {
-  return typeof path === "string" && path !== "" && !isAbsolute(path) && !path.split("/").some((part) => part === "" || part === "." || part === "..");
+  return typeof path === "string" && path !== "" && !path.split("/").some((part) => part === "" || part === "." || part === "..");
 }
 
 /** What a read is given of a work item. */
