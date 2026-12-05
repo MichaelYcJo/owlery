@@ -173,7 +173,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     made?.remove();
   }, STOP_MS);
 
-  it("comments on a line and on a span by pointer, a removed line at the span's start among it, and on a line and a span by keyboard, draws each under its last line and counts it, edits one from its card, shows another window's edit in its card, and removes one from the list, asks once at two presses of Save or Remove, gives the button back where a removal is refused, gives a screen reader each line's control, and shows the daemon's sentence where a send meets uncommitted work (acceptance rows 1, 2, 4 and 9)", async () => {
+  it("comments on a line and on a span by pointer, a removed line at the span's start among it, and on a line and a span by keyboard, draws each under its last line and counts it, edits one from its card, shows another window's edit in its card, and removes one from the list, asks once at two presses of Save or Remove, gives the button back where a removal is refused, gives a screen reader each line's control, takes each file's controls as one stop of Tab that the arrows move within, and shows the daemon's sentence where a send meets uncommitted work (acceptance rows 1, 2, 4 and 9)", async () => {
     await openChanges("story.txt");
     await counted("0 comments");
     expect(await app.evaluate(`document.querySelector("#changes .line-comments-send").disabled`)).toBe(true);
@@ -184,6 +184,31 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .cm-gutter.diff-old, #changes .cm-gutter.diff-new")].map((numbers) => numbers.getAttribute("aria-hidden")).filter((hidden, at, all) => all.indexOf(hidden) === at)`)).toEqual(["true"]);
     const tree = await app.cdp<{ nodes: { ignored: boolean; role?: { value: string }; name?: { value: string } }[] }>("Accessibility.getFullAXTree");
     expect(tree.nodes.filter((node) => !node.ignored && node.role?.value === "button" && node.name?.value === "Comment on new line 2").length).toBeGreaterThan(0);
+
+    // The gutter of a file's line controls is one stop of Tab: only the first drawn line's control is a stop at first, ArrowDown and ArrowUp move the keyboard between the controls, the stop follows it, Enter presses a control, and Shift with an arrow presses the next control as a press with Shift does, stretching the composer's span.
+    const story = `${file("story.txt")} .line-comment-add[data-at]`;
+    const focused = (): Promise<string> => app.evaluate(`(() => { const control = document.activeElement; return control?.matches(".line-comment-add") ? String(control.dataset.old) + "/" + String(control.dataset.new) : "elsewhere"; })()`);
+    const stops = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(story)})].filter((control) => control.tabIndex === 0).map((control) => String(control.dataset.old) + "/" + String(control.dataset.new))`);
+    const arrow = (key: "ArrowDown" | "ArrowUp", modifiers = 0): Promise<void> => pressKey({ code: key, key, windowsVirtualKeyCode: key === "ArrowDown" ? 40 : 38 }, modifiers);
+    expect(await stops()).toEqual(["1/1"]);
+    await app.evaluate(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-add[data-old="1"]`)}).focus()`);
+    await arrow("ArrowUp");
+    expect(await focused()).toBe("1/1");
+    await arrow("ArrowDown");
+    expect(await focused()).toBe("2/undefined");
+    await arrow("ArrowDown");
+    expect(await focused()).toBe("undefined/2");
+    await arrow("ArrowUp");
+    expect([await focused(), await stops()]).toEqual(["2/undefined", ["2/undefined"]]);
+    expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer")`)).toBeNull();
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 });
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer under the removed line, opened by Enter");
+    await app.evaluate(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-add[data-old="2"]`)}).focus()`);
+    await arrow("ArrowDown", 8);
+    await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 2 lines" && document.querySelectorAll("#changes .cm-line.comment-span").length === 2`, "the span stretched to the added line by Shift and ArrowDown");
+    await pressKey({ code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 }, 0);
+    await app.until(`!document.querySelector("#changes .line-comment-composer")`, "the composer closed");
 
     // A press of a line's control opens the composer under it, and an empty comment cannot be saved.
     await press(`${file("story.txt")} .line-comment-add[data-new="2"]`);

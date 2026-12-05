@@ -11,9 +11,10 @@
 // it has that side's number, the places where later controls of a hunk and a
 // line stand. A drawing given a hunk's control draws it at the end of each
 // hunk's head, as the stage controls give it (./stage-controls). A drawing
-// given a line's hook draws a third gutter of a control for each line, and
-// puts elements under its lines and sets a span of them apart, where the line
-// comments (./line-comments) ask.
+// given a line's hook draws a third gutter of a control for each line, which
+// Tab reaches once and the arrows move within, and puts elements under its
+// lines and sets a span of them apart, where the line comments
+// (./line-comments) ask.
 import { EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, lineNumbers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
@@ -100,29 +101,52 @@ function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: numbe
   return marks.finish();
 }
 
-/** A line's control in the comment gutter: a button that says its line and acts on its press. */
+/**
+ * The keyboard of a drawing's comment gutter, which Tab reaches once: the
+ * place of the line whose control holds the gutter's one stop, the control
+ * that takes the keyboard taking the stop, and the move of the keyboard to the
+ * control of the next or the previous drawn line, which gives that line, or
+ * null where no drawn line stands that way.
+ */
+interface GutterKeys {
+  stop(): number;
+  took(at: number): void;
+  move(from: number, step: 1 | -1): DrawnLine | null;
+}
+
+/** A line's control in the comment gutter: a button that says its line and acts on its press. Only the control of the gutter's stop is a stop of Tab; ArrowDown and ArrowUp move the keyboard to the next and the previous line's control, and with Shift held press it as a press with Shift does. */
 class CommentMarker extends GutterMarker {
   constructor(
     private readonly line: DrawnLine,
     private readonly hook: LineHook | null,
+    private readonly keys: GutterKeys | null,
   ) {
     super();
   }
   override eq(other: GutterMarker): boolean {
-    return other instanceof CommentMarker && other.line.at === this.line.at && other.hook === this.hook;
+    return other instanceof CommentMarker && other.line.at === this.line.at && other.hook === this.hook && other.keys === this.keys;
   }
   override toDOM(): Node {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "line-comment-add";
     button.textContent = "+";
-    const { hook, line } = this;
-    if (hook === null) return button;
+    const { hook, keys, line } = this;
+    if (hook === null || keys === null) return button;
+    button.dataset.at = String(line.at);
     if (line.old !== null) button.dataset.old = String(line.old);
     if (line.new !== null) button.dataset.new = String(line.new);
     button.setAttribute("aria-label", hook.says(line));
     button.title = hook.says(line);
+    button.tabIndex = keys.stop() === line.at ? 0 : -1;
     button.addEventListener("click", (event) => hook.press(line, event.shiftKey));
+    button.addEventListener("focus", () => keys.took(line.at));
+    button.addEventListener("keydown", (event) => {
+      if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.altKey || event.metaKey || event.ctrlKey) return;
+      event.preventDefault();
+      const next = keys.move(line.at, event.key === "ArrowDown" ? 1 : -1);
+      if (next !== null && event.shiftKey) hook.press(next, true);
+    });
     return button;
   }
 }
@@ -195,10 +219,29 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hoo
     const row = rows[at];
     return row === undefined || row.kind === "hunk" ? null : { at, old: row.old, new: row.new, text: row.text };
   };
+  // The gutter is one stop of Tab, as a toolbar is: its stop starts on the first drawn line's control and follows the control that last took the keyboard, so Tab passes a file's lines in one press on its way to the hunks' controls.
+  let stop = rows.findIndex((row) => row.kind !== "hunk");
+  const controlAt = (at: number): HTMLElement | null => view.dom.querySelector(`.cm-gutter.diff-comment .line-comment-add[data-at="${String(at)}"]`);
+  const keys: GutterKeys = {
+    stop: () => stop,
+    took(at) {
+      stop = at;
+      for (const control of view.dom.querySelectorAll<HTMLElement>(".cm-gutter.diff-comment .line-comment-add[data-at]")) control.tabIndex = control.dataset.at === String(at) ? 0 : -1;
+    },
+    move(from, step) {
+      let at = from + step;
+      while (rows[at]?.kind === "hunk") at += step;
+      const line = drawnAt(at);
+      if (line === null) return null;
+      // The editor draws the lines near the screen and a margin past its edges, and the control that holds the keyboard stands on the screen, so the next drawn line's control is drawn.
+      controlAt(at)?.focus();
+      return line;
+    },
+  };
   const comments = hook === null ? [] : [gutter({ class: "diff-comment", lineMarker: (view, block) => {
     const line = drawnAt(view.state.doc.lineAt(block.from).number - 1);
-    return line === null ? null : new CommentMarker(line, hook);
-  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null) })];
+    return line === null ? null : new CommentMarker(line, hook, keys);
+  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null, null) })];
   const rowsMarked = rowMarks(rows, state, control === undefined ? undefined : (at) => control(hunks[at]!));
   const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), ...comments, EditorView.decorations.of(rowsMarked), placed] }) });
   if (hook !== null) {
