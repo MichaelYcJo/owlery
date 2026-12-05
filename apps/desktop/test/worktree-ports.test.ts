@@ -2,11 +2,14 @@
 // The ports of a work item (`src/daemon/worktree-ports.ts`): the choice of a
 // block of ten from the pool, the probe that skips a block another program
 // listens in, and the variables a pane of the work item receives the block
-// as. The probe's cases listen on the loopback and wildcard addresses of this
-// machine, in this process, and start no process.
+// as, which both editions of the README name. The probe's cases listen on the
+// loopback and wildcard addresses of this machine, in this process, and start
+// no process.
+import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { BLOCK_SIZE, PORT_POOL, PORT_VARIABLES, PROBED_ADDRESSES, chooseBlock, isPorts, listenRefused, noBlockSaid, portRefused, portsEnv, withoutPorts } from "../src/daemon/worktree-ports";
+import { ownFile } from "./own-repository";
 
 const held: Server[] = [];
 afterEach(async () => {
@@ -89,6 +92,13 @@ describe("portsEnv", () => {
     expect(PORT_VARIABLES).toEqual({ first: "OWLERY_PORT", count: "OWLERY_PORT_COUNT", port: "PORT" });
     expect(portsEnv({ first: 41010, count: 10 })).toEqual({ OWLERY_PORT: "41010", OWLERY_PORT_COUNT: "10", PORT: "41010" });
     expect(portsEnv(null)).toEqual({});
+  });
+
+  it("is named in both editions of the README, beside the two files where a repository names its setup (S14)", () => {
+    for (const readme of ["README.md", "README.ko.md"]) {
+      const text = readFileSync(ownFile(readme, __filename), "utf8");
+      for (const name of [".worktreeinclude", ".worktreesetup", ...Object.values(PORT_VARIABLES)]) expect(text, `${readme} names ${name}`).toContain(`\`${name}\``);
+    }
   });
 });
 
