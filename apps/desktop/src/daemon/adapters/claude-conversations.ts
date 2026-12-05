@@ -108,12 +108,9 @@ export const TAIL_BYTES = 256 * 1024;
 /** The most characters of a title or a first prompt the list keeps, its white space made one space each. */
 const TITLE_CHARS = 200;
 
-/** The lines a bounded part of a transcript holds whole, each read as JSON where it is an object, in the file's order: the start drops its last line where the part ends inside it, and the end its first. */
-function linesOf(text: string, cutStart: boolean, cutEnd: boolean): Record<string, unknown>[] {
-  const lines = text.split("\n");
-  if (cutStart) lines.shift();
-  if (cutEnd) lines.pop();
-  return lines.flatMap((line) => {
+/** The lines a part of a transcript holds whole, each read as JSON where it is an object, in the file's order. A line a bound cuts reads as none: no part of one line's object short of the whole is an object. */
+function linesOf(text: string): Record<string, unknown>[] {
+  return text.split("\n").flatMap((line) => {
     try {
       const read: unknown = JSON.parse(line);
       return typeof read === "object" && read !== null && !Array.isArray(read) ? [read as Record<string, unknown>] : [];
@@ -163,8 +160,8 @@ async function readTranscript(path: string, conversation: string, bounds: { head
       return buffer.subarray(0, bytesRead).toString("utf8");
     };
     const whole = size <= bounds.head + bounds.tail;
-    const start = linesOf(await part(0, whole ? size : bounds.head), false, !whole);
-    const end = whole ? [] : linesOf(await part(size - bounds.tail, bounds.tail), true, false);
+    const start = linesOf(await part(0, whole ? size : bounds.head));
+    const end = whole ? [] : linesOf(await part(size - bounds.tail, bounds.tail));
     const placed = (lines: Record<string, unknown>[]) => lines.findLast((line) => typeof line.cwd === "string" && line.cwd !== "" && line.isSidechain !== true);
     const place = placed(end) ?? placed(start);
     if (place === undefined) return { conversation, lastAt: mtimeMs, read: false };

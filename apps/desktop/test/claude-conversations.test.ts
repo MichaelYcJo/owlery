@@ -211,12 +211,13 @@ describe("the conversations a config folder keeps (H6, the first member; S11, S1
     expect(await claudeAdapter({}).listConversations?.(config)).toEqual(listed);
   });
 
-  it("lists a transcript it cannot place as one it could not read, and a config folder with no projects as keeping none", async () => {
+  it("lists a transcript it cannot place as one it could not read, cuts a long title, and lists a config folder with no projects as keeping none", async () => {
     const config = temporaryFolder();
     transcript(config, "-w-a", CONVERSATION, ["{not json", JSON.stringify({ type: "last-prompt", sessionId: CONVERSATION, lastPrompt: "x" })], AT);
-    transcript(config, "-w-a", OTHER, [turn("user", OTHER, { cwd: "/w/a", message: { role: "user", content: "Go" } })], AT);
+    // A first prompt longer than a title is cut to 200 characters, the last of them an ellipsis.
+    transcript(config, "-w-a", OTHER, [turn("user", OTHER, { cwd: "/w/a", message: { role: "user", content: `Go ${"on ".repeat(120)}` } })], AT);
     expect((await keptIn(config)).toSorted((a, b) => a.conversation.localeCompare(b.conversation))).toEqual([
-      { conversation: OTHER, lastAt: AT, read: true, folder: "/w/a", branch: null, title: "Go" },
+      { conversation: OTHER, lastAt: AT, read: true, folder: "/w/a", branch: null, title: `${`Go ${"on ".repeat(120)}`.slice(0, 199)}…` },
       { conversation: CONVERSATION, lastAt: AT, read: false },
     ]);
     expect(await keptIn(temporaryFolder())).toEqual([]);
@@ -233,15 +234,20 @@ describe("the conversations a config folder keeps (H6, the first member; S11, S1
       turn("user", CONVERSATION, { cwd: "/w/middle", gitBranch: "in-the-middle", message: { role: "user", content: "Later" } }),
       filler(CONVERSATION),
     ], AT);
-    // The end holds a whole folder line inside its bound: it places it.
+    // The end holds a whole folder line inside its bound, after which a subagent's line and a line with an empty folder name none: it places it, and takes the end's title over the start's.
     transcript(config, "-w", OTHER, [
       turn("user", OTHER, { cwd: "/w/start", gitBranch: "at-start", message: { role: "user", content: "Begin" } }),
+      JSON.stringify({ type: "ai-title", sessionId: OTHER, aiTitle: "The start's title" }),
+      filler(OTHER),
       filler(OTHER),
       turn("user", OTHER, { cwd: "/w/end", gitBranch: "at-end", message: { role: "user", content: "Last" } }),
+      JSON.stringify({ type: "ai-title", sessionId: OTHER, aiTitle: "The end's title" }),
+      turn("user", OTHER, { cwd: "/w/subagent", isSidechain: true, message: { role: "user", content: "Look" } }),
+      turn("system", OTHER, { cwd: "" }),
     ], AT);
     const before = held(config);
     expect((await keptIn(config, bounds)).toSorted((a, b) => a.conversation.localeCompare(b.conversation))).toEqual([
-      { conversation: OTHER, lastAt: AT, read: true, folder: "/w/end", branch: "at-end", title: "Begin" },
+      { conversation: OTHER, lastAt: AT, read: true, folder: "/w/end", branch: "at-end", title: "The end's title" },
       { conversation: CONVERSATION, lastAt: AT, read: true, folder: "/w/start", branch: "at-start", title: "Begin" },
     ]);
     expect(held(config)).toEqual(before);
