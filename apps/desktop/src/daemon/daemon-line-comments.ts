@@ -312,7 +312,7 @@ export class LineCommentsSubject {
       if (directory === null || branch === null) throw new Error(NO_RECORDS);
       const folder = join(directory, COMMENTS_FOLDER);
       const { batch, commit } = await this.uses.inWorktree(worktree, async () => {
-        // What runs is read again in the worktree's turn, as `daemon-word.ts#commitOwed` reads it, so a chain stored running while the send read git refuses the send.
+        // What runs is read again in the worktree's turn, as `daemon-word.ts#WordSubject.commitOwed` reads it, so a chain stored running while the send read git refuses the send.
         const runs = this.whyRunsNow(held);
         if (runs !== null) throw new Error(runs);
         const head = await worktreeHead(worktree);

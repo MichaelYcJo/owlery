@@ -366,7 +366,12 @@ describe("the pending line comments over the daemon's socket", { timeout: 60_000
     const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');
     c.send({ type: "reverseDecision", requestId: nextRequest++, workItemId: a.id, decisionId: 1, message: "Not from main." });
     await c.until(() => (commit.waiting() ? true : undefined));
+    // The send's last read of git before its turn, the batches the head holds, is held too, so the send has read what refuses it before it is let go; it then queues in the worktree's turn behind the word's commit, and the chain starts after that, as a person's second press does.
+    const reading = heldGit(cleanups, made.base, '[ "$1" = ls-tree ] && case "$*" in *trail/comments/*) true;; *) false;; esac');
     const sending = sent(c, a.id);
+    await c.until(() => (reading.waiting() ? true : undefined));
+    reading.release();
+    await new Promise((done) => setTimeout(done, 500));
     const starting = c.startChain(a.id);
     // A start that did not wait for the worktree's turn has its chain stored running by now; one that waits has not, and the wait ends without it.
     await c.until(() => (c.workItem(a.id)?.chain?.state === "running" ? true : undefined), 1_500).catch(() => undefined);
