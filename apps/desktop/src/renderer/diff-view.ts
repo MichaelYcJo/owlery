@@ -71,9 +71,9 @@ const letGoAsks = new Set<number>();
 /**
  * Asks the daemon for a source's list, as the tab's first ask or a read
  * again, and lets each file's place go. A read again of the same source
- * keeps `keep`, the tab's scroll when it was asked, for the list it draws,
- * and the place of the staging control that holds the keyboard, which a
- * control pressed by the keyboard keeps while its act is on its way.
+ * keeps `keep`, the tab's scroll when it was asked, for the list it draws.
+ * Where a staging control of the list holds the keyboard, as a pressed one
+ * keeps it while its act is on its way, the ask keeps that control's place.
  */
 function askList(workItem: WorkItem, source: DiffSource, commit: string | null, scrollTo: string | null, keep: number | null = null): void {
   let focus: NonNullable<typeof asked>["focus"] = null;
