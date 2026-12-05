@@ -2,7 +2,8 @@
 // A work item made from an issue (`src/daemon/daemon-creation.ts`): the
 // issues listed, searched and read through a stand-in for `gh`, the
 // creation that commits its routing and its issue, the hand-over of
-// several issues, and the judgment of a route right after a creation. Every
+// several issues, the pane records a hand-over takes out under the id it
+// gives, and the judgment of a route right after a creation. Every
 // daemon runs on the fake adapter, on a temporary repository, and no case
 // starts an agent.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

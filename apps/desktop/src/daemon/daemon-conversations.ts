@@ -168,8 +168,9 @@ export class ConversationsSubject {
    * the work item that is gone, a conversation no kept account's folder
    * keeps, one a live pane of this daemon runs, one the agent's live listing
    * names under a config folder of a kept account that keeps the same
-   * conversations, and a listing that cannot be read. The conversation's own
-   * folder and branch refuse nothing. Otherwise it starts a new pane of the
+   * conversations, a listing that cannot be read, and an account removed
+   * while the listing ran. The conversation's own folder and branch refuse
+   * nothing. Otherwise it starts a new pane of the
    * kind that resumes in the work item's worktree on the conversation, under
    * the work item's account where its folder keeps the conversation and
    * otherwise under the first kept account whose folder does, at the size

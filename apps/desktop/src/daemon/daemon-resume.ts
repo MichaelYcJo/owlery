@@ -199,7 +199,8 @@ export class ResumeSubject {
    * is gone, a branch that is gone, a conversation the account's folder no
    * longer keeps, one a live pane of this daemon runs, one the agent's live
    * listing names under a config folder of a kept account that keeps the
-   * same conversations, and a listing that cannot be read. Otherwise it
+   * same conversations, a listing that cannot be read, and an account removed
+   * while the listing ran. Otherwise it
    * starts the agent on the conversation in the same pane, in the work item's
    * worktree, under the pane's account where the daemon keeps it and
    * otherwise the work item's, at the size a client last gave the pane, the
