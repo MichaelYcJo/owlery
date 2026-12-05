@@ -33,6 +33,11 @@ frame/design.md:41  "<the first tool> and <the second tool> give the same gestur
 frame/plan.md:36   "as <the first tool> and <the second tool> do" reads "as the two tools of design *Grounding* do".
 ```
 
+```iadd
+verdict: fixed 24ad9b56
+answer: The five places were rewritten as the paste-ready fix gives them, each tool called by the job a person does in it and none by its name or its repository. After the fix, `git diff --name-only --diff-filter=d origin/release/v0.5.0...HEAD > branch-paths.txt` and then `xargs git grep -n -i -E -f names.txt HEAD -- < branch-paths.txt`, with `names.txt` holding the five names the finding's places held and standing in the pass's scratch folder and out of the tree, printed nothing and exited 1 over the branch's 79 paths at `cecb04b8`, and `git log --format='%H %s%n%b' origin/release/v0.5.0..HEAD | grep -n -i -E -f names.txt` printed nothing and exited 1; as the finding says, a search on names is a sample.
+```
+
 ### 2. A card, and an open composer, are placed by line numbers alone, so after the source moves they stand under, and the add names, lines other than the person's
 
 ```iadd
@@ -68,6 +73,12 @@ if (composing !== null && [composing.from, composing.to].some((line) => file.dra
 
 The `logic` case belongs in `apps/desktop/test/view-line-comments.test.ts`: a comment whose last line's text differs from the drawn line with its numbers gets no card line. The composer's guard needs a built-app case that commits a line above the open span, as the case at `apps/desktop/test/line-comments-view.test.ts:186-190` commits an empty one.
 
+```iadd
+verdict: fixed c1fb1c11
+location: `apps/desktop/test/line-comments-view.test.ts`, `docs/design.md:479`, `docs/design.md:480`, `docs/design.ko.md:479`, `docs/design.ko.md:480`, `agentory/threads/1796457118-a-person-cannot-send-line-comments-as-one-message/changelog.md`
+answer: `a3694079` built the paste-ready fix on names the frame and the tree already hold, so no unit waits for a fold: `DrawnLine` carries its row's `text`, `HunksDrawing#lineAt` also takes a line's numbers and gives the drawn line that holds them (in place of the fix's `textOf`), `cardLine` takes a `drawn` reader and gives no line where the drawn text differs from the comment's last line, and `Composing` gains `moved` and `ready`. `placeOn` finds the composer's three lines again in each drawing by their numbers and their text, so a commit above them that keeps their numbers and text keeps the span; where one no longer reads the same, the composer keeps its words, sets nothing apart, says `spanSays(null)` and holds Save disabled until a line is pressed again, and `place` puts an element whose numbers no drawn line holds under the drawing's last line, so the composer is never lost from the page. The `logic` case of `apps/desktop/test/view-line-comments.test.ts` takes a line whose text changed and a line no longer drawn, and `c1fb1c11` rewrote the third built-app case of `apps/desktop/test/line-comments-view.test.ts` to commit `story.txt` three times under a card and an open composer (lines moved down unchanged, a line whose text changed, and the composer's line moved to a number no drawn line held before), reading the composer's head, its Save, its words, the lines set apart and the cards each time. Mutants: `agentic mutate` over `line-comments.ts` (`fix-1/mutate-1.txt`, `git hash-object` `a9430a1b` before and after) went red at the blocked Save, `moved` set false, the head's sentence, the span kept while moved, the found lines not taken (two mutants: all three, and the anchor alone) and the text match taken out; over `diff-editor.ts` (`fix-1/mutate-2.txt`, `aea49dab` before and after) at the numbers branch of `lineAt`, the place under the last line, `unplaced.delete` and the row's text emptied; over `view/line-comments.ts` (`fix-1/mutate-3.txt`, `fd121500` before and after) at the text match of `cardLine` and the sentence of `spanSays(null)`. The design rows and the changelog fragment's first bullet say the new behaviour. `trail/phases/phase-3.md:11` describes `lineAt` as the drawn line a node of the page stands in, which HEAD widened to a line's numbers too; that sentence stays as it reads.
+```
+
 ### 3. A second press of Save, or a held Command and Return, sends a second add while the first waits, and the work item keeps the comment twice
 
 ```iadd
@@ -91,6 +102,12 @@ if (now.editing === null || now.editing.asked !== null) return;
 ```
 
 The removal needs the same hold, kept per comment id, with Remove disabled while its request waits. The built-app case belongs in `apps/desktop/test/line-comments-view.test.ts`: two presses of Save before the answer leave one card and the count "1 comment".
+
+```iadd
+verdict: fixed e058ec4f
+location: `docs/design.md:480`, `docs/design.ko.md:480`, `agentory/threads/1796457118-a-person-cannot-send-line-comments-as-one-message/changelog.md`
+answer: `a3694079` took the paste-ready guards: the composer's save returns while `composing.asked` waits, the edit's save while `editing.asked` waits, and a removal is held per request in `shown.removing`, with Remove disabled while its request waits and given back at the daemon's refusal. The fix's `!event.repeat` was not added: a repeated Command and Return reaches the same save, which the guard on `asked` already returns from, and the composer or the edit closes at the daemon's answer, so the clause could only stand as an equivalent mutant. The built-app case presses Save twice in one turn of the page on an add and on an edit, and Remove twice on one element, and reads one `addLineComment`, one `editLineComment` and one `removeLineComment` sent, Remove disabled, the count "3 comments" and no failed sentence; `c60e0f16` makes a removal fail with a folder where the store writes its partial file, and reads Remove enabled again and the comment kept. Mutants over `line-comments.ts` (`fix-1/mutate-1.txt`): the removal's guard, Remove's disabled state, the refusal's release of the entry, the edit's guard and the add's guard went red; the release of the entry when the daemon took the removal survived, since a taken comment leaves every list and the store gives no id twice, and `e058ec4f` removed that line and says so in the doc of `shown`.
+```
 
 ### 4. The send reads what refuses it outside the worktree's turn, so a chain that starts while it waits for that turn finds the batch committed under its running stage
 
@@ -118,6 +135,11 @@ const { batch, commit } = await this.uses.inWorktree(worktree, async () => {
 
 The case belongs in `apps/desktop/test/daemon-line-comments.test.ts`: a send made while a word's commit that starts the chain is queued is refused with `CHAIN_RUNS`.
 
+```iadd
+verdict: rejected
+answer: The finding does not hold. The chain a person's word starts again is queued after the word's commit (`daemon-word.ts:583`) and goes through `daemon-chain-start.ts#ChainStartSubject.beginChain`, which awaits `this.wordCommits.get(worktree)` (`daemon-chain-start.ts:187`) before `whyNoChain` and only then stores the chain `running`, and a send queues its commit on that same promise (`daemon-word.ts:679-680`), so a chain started while a send waits in the worktree's turn starts after the batch's commit, and its order owes the batch's pass first. The case `5bcfb2c3` added to `apps/desktop/test/daemon-line-comments.test.ts` holds a word's commit in the turn, queues a send and a start behind it, and reads that the send gives batch 1 and that the chain's first stage is `fix-pass` of round 0; it passed (`fix-1/f4-green.txt`), and with line 187's `await` made `void` it failed with "expected [ 'round', 1 ] to deeply equal [ 'fix-pass', 0 ]" (`fix-1/f4-red-2.txt`, `git hash-object` `8bce24c3` before and after). A narrower window stands that the paste-ready fix would not close either: a start whose `beginChain` read the turn's promise before the send queued on it runs `whyNoChain` while the send's commit runs, and neither waits for the other; it is handed back as a leftover for `agentory/follow-up.md`.
+```
+
 ### 5. Each line's comment control stands in the editor's gutter, which the editor hides from a screen reader, while the design row says the control speaks to one
 
 ```iadd
@@ -138,6 +160,12 @@ if (hook !== null) for (const gutters of view.dom.querySelectorAll(".cm-gutters"
 ```
 
 The numbers' gutters then speak too. Where that is not wanted, those two gutters' elements take `aria-hidden` of their own. The built-app case belongs in `apps/desktop/test/line-comments-view.test.ts`: no ancestor of a `.line-comment-add` carries `aria-hidden="true"`.
+
+```iadd
+verdict: fixed a3694079
+location: `apps/desktop/test/line-comments-view.test.ts`, `agentory/threads/1796457118-a-person-cannot-send-line-comments-as-one-message/changelog.md`
+answer: `drawHunks` takes the paste-ready fix where a hook draws the controls, and hides the numbers' two gutters on their own elements, as the finding's last paragraph offers; the design rows at `docs/design.md:478` and `docs/design.ko.md:478` now say the numbers say nothing to a screen reader. The built-app case reads that no `.line-comment-add` stands under an element with `aria-hidden="true"`, that both numbers' gutters hold `aria-hidden="true"`, and that Chromium's accessibility tree, read through `Accessibility.getFullAXTree`, holds a button named "Comment on new line 2"; the mutants that took out the gutters' release and the numbers' hiding went red (`fix-1/mutate-2.txt`). No screen reader ran, so whether VoiceOver speaks the control stays the reading of the tree, as the round's *Not judged* row has it.
+```
 
 ### 6. The case of each line control beside its line passes on the first poll that finds them aligned, so it does not fail reliably against the boxes it was written for
 
@@ -163,6 +191,12 @@ for (let frame = 0; frame < 5; frame += 1) {
 
 Before it is planted, the fix pass shows it red in three runs of three against `b3ec8f2e^`'s boxes with margins (contract rule 15). Where it stays green there, the margins did not move the gutter in this measure, and the fix pass says so in the close.
 
+```iadd
+verdict: fixed ead5fbd7
+location: `agentory/threads/1796457118-a-person-cannot-send-line-comments-as-one-message/gaps.md:21`
+answer: The case takes the paste-ready read, waiting with `FRAMES_PAST` of `apps/desktop/test/built-app.ts` and reading `offLine` at each of five frames. Against the boxes with margins (`ElementWidget.toDOM` giving the element itself and the margins put back in `index.html`) it failed in three runs of three with "frame 0: expected [ '3/3' ] to deeply equal []" (`fix-1/f6-red-1.txt` to `fix-1/f6-red-3.txt`, `git hash-object` `92c0bbf5` and `d618555e` before and after), and passed with the fix (`fix-1/f6-green.txt`). `gaps.md:21` says so at `cecb04b8`. `trail/phases/phase-3.md:30` calls the case a weak guard, which HEAD's case no longer is; that sentence stays as it reads.
+```
+
 ### 7. Two refusals the diff added hold no case: a send while an archive or a delete runs, and the pass held on a request's open question
 
 ```iadd
@@ -183,6 +217,12 @@ expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHa
 ```
 
 The second case belongs in `apps/desktop/test/comment-stages.test.ts`: two work items of one request, one with a committed batch and the other with an open question of the request's batch, and the chain rests on the hold without starting the pass.
+
+```iadd
+verdict: fixed a489559e
+location: `agentory/threads/1796457118-a-person-cannot-send-line-comments-as-one-message/gaps.md:15`, `agentory/threads/1796457118-a-person-cannot-send-line-comments-as-one-message/gaps.md:17`
+answer: Both cases are the paste-ready ones. The row 12 case of `apps/desktop/test/daemon-line-comments.test.ts` reads the send refused with "work item N is archived, restore it first" after the archive; with `if (gone !== null) return gone;` made never to return it failed, receiving `NO_RECORDS` (`fix-1/f7-red-archived.txt`, `git hash-object` `4fd5c76f` before and after). The case added to `apps/desktop/test/comment-stages.test.ts` makes two work items of one request, commits a batch on one and leaves an open question of the request's batch on the other, and reads the chain rested with "The work item waits for its request's answers: Asked." and no crafter started; with `step.is === "comments" ||` taken out of `daemon-chain-run.ts:337` it failed, a fix pass running (`fix-1/f7-red-hold.txt`, `6353bf8b` before and after). `gaps.md:15` and `:17` say so at `cecb04b8`; a send while an archive or a delete is under way, before the work item is archived, takes the same line and still has no case of its own. The read of the pass: `agentic range agentory/threads/1796457118-a-person-cannot-send-line-comments-as-one-message --from 694625c0 --fix-pass --out /private/tmp/claude-501/s/176091547912/scratchpad/1796457118-a-person-cannot-send-line-comments-as-one-message/fix-1/range.txt` printed `694625c06ac4..cecb04b8c2e9` in 1667 lines at a bound of 40, with two hunks cut at it and `routing.md` and the frame printed by their hunks; I read it with Read at lines 1-105, 341-780, 781-1050, 1050-1429 and 1429-1498, its lines 102-340 as `trail/rounds/round-1.md` itself with Read at lines 1-20 and 36-233 and `sed -n 20,35p`, and its hunks of `docs/design.md` and `docs/design.ko.md`, whose table rows pass Read's limit, with `git diff --word-diff=plain 694625c0..HEAD -- docs/design.md` and the same for `docs/design.ko.md`. The read found no sentence of the range that HEAD makes false beyond the two of `trail/phases/phase-3.md` named in the closes of findings 2 and 6.
+```
 
 ## Confirmations
 
