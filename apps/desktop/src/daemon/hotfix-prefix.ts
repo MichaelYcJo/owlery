@@ -82,7 +82,8 @@ export function hotfixBranch(read: HotfixPrefix, branch: string | null): { prefi
  * remote's branch otherwise (`WorkItem.baseBranch`). A work item with no base
  * branch, and one whose base branch git cannot resolve, reads `none`, so its
  * branch is no hotfix branch; a base that holds no `config.json` reads the
- * default. One git process reads it (`fileAtName`), since the daemon reads it
+ * default, and one that holds a folder or a link there reads it as a file
+ * that does not parse, so none. One git process reads it (`fileAtName`), since the daemon reads it
  * at each move of a branch's head and no other read of that move resolves
  * the base's name to its commit.
  */
@@ -97,8 +98,13 @@ export async function basePrefix(worktree: string, baseBranch: string | null): P
  * by one `git cat-file --batch` asked `<name>^{commit}` and
  * `<name>^{commit}:<path>`, each on a line of its input: null where the name
  * gives no commit, where it holds a line's end, which would be two lines of
- * that input, and where git fails, as in a worktree that is gone; and a text
- * of null where the commit holds no file at the path. Git prints for each
+ * that input, and where git fails, as in a worktree that is gone. Its text
+ * is null where the commit holds no object at the path, or a submodule's
+ * commit the repository does not hold there, and empty where the object
+ * there is no file, such as a folder, so it reads as a `config.json` that
+ * does not parse, as the check's `git show` prints such an object as text
+ * that is no JSON (`test/hotfix-prefix-cases.ts#PREFIX_OBJECTS`). A link
+ * is a file whose text is its target. Git prints for each
  * line asked either `<object> <type> <size>`, the object's bytes and a line's
  * end, or the name asked and a word such as `missing` or `ambiguous`.
  */
@@ -126,5 +132,7 @@ async function fileAtName(worktree: string, name: string, path: string): Promise
     at = end + 1 + Number(size) + 1;
   }
   if (objects[0]?.type !== "commit") return null;
-  return { text: objects[1]?.type === "blob" ? objects[1].bytes.toString("utf8") : null };
+  // Git prints a type of "" here only for a line it answered `missing` or `ambiguous`: a path the commit lacks, or a submodule's commit the repository does not hold.
+  const object = objects[1];
+  return { text: object === undefined || object.type === "" ? null : object.type === "blob" ? object.bytes.toString("utf8") : "" };
 }

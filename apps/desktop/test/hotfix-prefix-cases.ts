@@ -4,7 +4,11 @@
 // daemon's (`src/daemon/hotfix-prefix.ts#hotfixPrefix`). The cases of both
 // readers read these same inputs, so the app and the check take one branch
 // for a hotfix branch alike (acceptance rows 5 and 13 of #64, H1).
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { configWith } from "./accepted-inspectors-cases";
+import { write } from "./chain-work-item";
+import { git } from "./repositories";
 
 /** Which case of a value that does not read an input is: no JSON, no object, the key written twice, an empty string, a value that is neither a string nor null. */
 export type PrefixUnread = "parse" | "object" | "twice" | "empty" | "value";
@@ -48,4 +52,56 @@ export const PREFIX_INPUTS: PrefixInput[] = [
   { is: "an array of a prefix", text: configWith({ [KEY]: ["hotfix/"] }), prefix: null, unread: "value" },
   { is: "an object", text: configWith({ [KEY]: { prefix: "hotfix/" } }), prefix: null, unread: "value" },
   { is: "an empty object", text: configWith({ [KEY]: {} }), prefix: null, unread: "value" },
+];
+
+/** An object a base's commit holds at `agentory/config.json` that is no file of text, as the case places it in a repository's working tree before the commit, and what a reader gives for it there. */
+export interface PrefixObject {
+  /** What the object is, as a case names it. */
+  is: string;
+  /** Places the object in the working tree of the repository at `repo` and stages it. */
+  place: (repo: string) => void;
+  prefix: string | null;
+  unread: PrefixUnread | null;
+}
+
+/**
+ * Each kind of object git holds at a path, beside the file of text
+ * `PREFIX_INPUTS` gives: none, a folder, a link and a submodule's commit,
+ * which is all a tree's entry can be. The check reads the path with
+ * `git show <baseline>:<path>`, which prints a folder's listing and a
+ * link's target as text that is no JSON, and gives nothing for a commit its
+ * repository does not hold, as for a path the commit lacks; the daemon reads
+ * the object `git cat-file --batch` gives, so both read the folder and the
+ * link as a `config.json` that does not parse, and the missing commit as no
+ * file (finding 5 of round 1 of #64).
+ */
+export const PREFIX_OBJECTS: PrefixObject[] = [
+  { is: "no object at the path", place: () => {}, prefix: "hotfix/", unread: null },
+  {
+    is: "a folder at the path",
+    place: (repo) => {
+      write(repo, "agentory/config.json/inner.json", configWith({ [KEY]: "urgent/" }));
+      git(repo, "add", "agentory");
+    },
+    prefix: null,
+    unread: "parse",
+  },
+  {
+    is: "a link at the path to a file that names a prefix",
+    place: (repo) => {
+      write(repo, "agentory/other.json", configWith({ [KEY]: "urgent/" }));
+      symlinkSync("other.json", join(repo, "agentory", "config.json"));
+      git(repo, "add", "agentory");
+    },
+    prefix: null,
+    unread: "parse",
+  },
+  {
+    is: "a submodule's commit the repository does not hold at the path",
+    place: (repo) => {
+      git(repo, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},agentory/config.json`);
+    },
+    prefix: "hotfix/",
+    unread: null,
+  },
 ];

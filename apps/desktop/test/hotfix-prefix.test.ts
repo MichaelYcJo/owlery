@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HOTFIX_KEY, basePrefix, hotfixBranch, hotfixPrefix, prefixOf } from "../src/daemon/hotfix-prefix";
 import { write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
-import { PREFIX_INPUTS, type PrefixUnread } from "./hotfix-prefix-cases";
+import { PREFIX_INPUTS, PREFIX_OBJECTS, type PrefixUnread } from "./hotfix-prefix-cases";
 import { ownPath } from "./own-repository";
 
 const PR_CHECK = ownPath("pr-check", __filename);
@@ -88,6 +88,31 @@ describe("the hotfix prefix", () => {
       expect(read).toEqual({ is: "set", prefix: "urgent/" });
       expect(hotfixBranch(read, "owlery/x")).toBeNull();
       expect([await basePrefix(repo.repo, null), await basePrefix(repo.repo, "gone")]).toEqual([{ is: "none" }, { is: "none" }]);
+    });
+
+    it("reads each object a base can hold at `agentory/config.json` to the answer the check's own read of the base gives (`chain_check.py#hotfix_branch`): a folder and a link as a file that does not parse, and no object and a submodule's commit the repository lacks as no file (acceptance row 13 of #64, H1)", async () => {
+      const script = [
+        "import importlib.util, json, sys",
+        "spec = importlib.util.spec_from_file_location('chain_check', sys.argv[1])",
+        "cc = importlib.util.module_from_spec(spec)",
+        "sys.modules['chain_check'] = cc",
+        "spec.loader.exec_module(cc)",
+        "said, notice = cc.hotfix_branch(sys.argv[2], 'agentory', 'main', 'hotfix/x')",
+        "json.dump({'said': said, 'notice': None if notice is None else notice[2]}, sys.stdout)",
+      ].join("\n");
+      for (const object of PREFIX_OBJECTS) {
+        const repo = temporaryRepository();
+        made.push(repo);
+        object.place(repo.repo);
+        git(repo.repo, "commit", "--quiet", "--allow-empty", "-m", `chore: ${object.is}`);
+        const read = await basePrefix(repo.repo, "main");
+        expect({ prefix: prefixOf(read), unread: read.is === "unread" ? read.unread : null }, object.is).toEqual({ prefix: object.prefix, unread: object.unread });
+        const ran = spawnSync("python3", ["-B", "-I", "-c", script, join(PR_CHECK, "skills", "code-review", "scripts", "chain_check.py"), repo.repo], { encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+        expect(ran.status, `${object.is}: ${ran.stderr}`).toBe(0);
+        const check = JSON.parse(ran.stdout) as { said: string | null; notice: string | null };
+        if (object.unread === null) expect([check.said?.startsWith(`The branch \`hotfix/x\` starts with the hotfix prefix \`${object.prefix ?? ""}\``), check.notice], object.is).toEqual([true, null]);
+        else expect([check.said, check.notice?.includes(UNREAD_SAYS[object.unread])], object.is).toEqual([null, true]);
+      }
     });
   });
 });
