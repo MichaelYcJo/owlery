@@ -501,7 +501,8 @@ export async function planRestore(store: string, manifest: Manifest): Promise<Re
  * detached at its commit. Then each deleted path goes, each kept path is
  * copied back as the store holds it, each staged entry is written to the
  * index with its object, which must hash as it did at the archive, and each
- * intent-to-add entry is added again with `git add --intent-to-add`. The
+ * intent-to-add entry is added again with `git add --intent-to-add`, each
+ * path as itself and not as a pattern, an ignored one too. The
  * caller reads `planRestore` first, and a blocked plan is not restored.
  */
 export async function restoreFromStore(store: string, manifest: Manifest): Promise<void> {
@@ -529,7 +530,8 @@ export async function restoreFromStore(store: string, manifest: Manifest): Promi
   for (const path of manifest.deleted) await rm(join(worktree, path), { recursive: true, force: true });
   for (const path of [...manifest.kept.changed, ...manifest.kept.untracked, ...manifest.kept.ignored]) await copyPath(join(store, FILES, bare(path)), join(worktree, bare(path)));
   await restoreStaged(store, worktree, manifest.staged, head.commit.length);
-  if (manifest.intentToAdd.length > 0) await git(worktree, ["add", "--intent-to-add", "--", ...manifest.intentToAdd]);
+  // Each entry is the path itself and no pattern (`--literal-pathspecs`), so `app/[id]/page.tsx` adds no `app/i/page.tsx`, and an entry an ignore file covers now is added as the index held it (`--force`).
+  if (manifest.intentToAdd.length > 0) await git(worktree, ["--literal-pathspecs", "add", "--intent-to-add", "--force", "--", ...manifest.intentToAdd]);
   await removeStore(store);
 }
 

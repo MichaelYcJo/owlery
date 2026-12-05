@@ -511,4 +511,31 @@ describe("the store of an archive that removes a work item's folder", () => {
     await restoreFromStore(store, manifest);
     expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
   });
+
+  it("gives back each intent-to-add entry as the path itself: one whose path holds brackets adds no file its pattern would match, and one an ignore file now covers comes back as the index held it", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const at = (path: string): string => join(place.worktree, path);
+    mkdirSync(at("app/[id]"), { recursive: true });
+    mkdirSync(at("app/i"), { recursive: true });
+    writeFileSync(at("app/[id]/page.tsx"), "dynamic\n");
+    // An untracked file the pattern `app/[id]/page.tsx` matches, as a web framework's dynamic route stands beside a plain one.
+    writeFileSync(at("app/i/page.tsx"), "other\n");
+    writeFileSync(at("x.log"), "log\n");
+    git(place.worktree, "add", "--intent-to-add", "--", ":(literal)app/[id]/page.tsx", "x.log");
+    // Ignored once added, so git refuses to add it again unless forced.
+    writeFileSync(at(".gitignore"), ".env\nnode_modules/\nbuild/\n*.log\n");
+    const atArchive = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
+    expect(String(atArchive[1])).toContain(" A app/[id]/page.tsx\0");
+    expect(String(atArchive[1])).toContain("?? app/i/page.tsx\0");
+    expect(String(atArchive[1])).toContain(" A x.log\0");
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    expect([...manifest.intentToAdd].sort()).toEqual(["app/[id]/page.tsx", "x.log"]);
+    await removeArchived(store, manifest, read.held);
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
+    expect(existsSync(store)).toBe(false);
+  });
 });
