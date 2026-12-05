@@ -6,7 +6,7 @@
 // machine, in this process, and start no process.
 import { createServer, type Server } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { BLOCK_SIZE, PORT_POOL, PORT_VARIABLES, PROBED_ADDRESSES, chooseBlock, isPorts, listenRefused, portRefused, portsEnv, withoutPorts } from "../src/daemon/worktree-ports";
+import { BLOCK_SIZE, PORT_POOL, PORT_VARIABLES, PROBED_ADDRESSES, chooseBlock, isPorts, listenRefused, noBlockSaid, portRefused, portsEnv, withoutPorts } from "../src/daemon/worktree-ports";
 
 const held: Server[] = [];
 afterEach(async () => {
@@ -55,6 +55,13 @@ describe("chooseBlock", () => {
     expect(await chooseBlock([{ first: 41000, count: 10 }, { first: 41010, count: 10 }], { pool, refused: free })).toBeNull();
     expect(await chooseBlock([{ first: 41000, count: 10 }], { pool, refused: async (port) => port === 41015 })).toBeNull();
     expect(await chooseBlock([], { pool, refused: async (port) => port === 41015 })).toEqual({ first: 41000, count: 10 });
+    // The pool's last block is given where it alone is free.
+    expect(await chooseBlock([{ first: 41000, count: 10 }], { pool, refused: free })).toEqual({ first: 41010, count: 10 });
+  });
+
+  it("says in the daemon's log which work item holds no ports, and the pool's ports from its first to the last port of its last block (S9)", () => {
+    expect(noBlockSaid(7)).toBe("work item 7 holds no ports: every block of 10 from 41000 to 47999 is held by another work item or has a port in use, so its setup and its panes receive none. The daemon gives it a block at its next start where one is free.");
+    expect(noBlockSaid(2, { first: 41000, last: 41010 })).toContain("from 41000 to 41019 ");
   });
 
   for (const host of ["127.0.0.1", "::1", "0.0.0.0", "::"]) {

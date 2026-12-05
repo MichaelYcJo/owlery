@@ -34,16 +34,16 @@ export interface PortsOptions {
 
 /**
  * Whether a listen of this process on `port` at `host` is refused because a
- * socket holds the port there: true where it fails with `EADDRINUSE`, or
- * with `EACCES`, which the system answers for a port it keeps. Any other
- * failure, such as an address no interface of the machine holds, says no
- * program listens there, so a machine without IPv6 still gives blocks. A
+ * socket holds the port there: true where it fails with `EADDRINUSE`. Any
+ * other failure, such as an address no interface of the machine holds, says
+ * no program listens there, so a machine without IPv6 still gives blocks.
+ * The pool holds no port below 1024, which the system keeps for itself. A
  * listen that succeeds is closed before the answer.
  */
 export function listenRefused(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
-    server.once("error", (error: NodeJS.ErrnoException) => resolve(error.code === "EADDRINUSE" || error.code === "EACCES"));
+    server.once("error", (error: NodeJS.ErrnoException) => resolve(error.code === "EADDRINUSE"));
     server.listen(port, host, () => server.close(() => resolve(false)));
   });
 }
