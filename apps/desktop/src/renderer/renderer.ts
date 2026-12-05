@@ -607,8 +607,8 @@ const HANDLERS: Handlers = {
     if (takeRoutePlan(message.requestId, { error: said })) return;
     // A read of a loss that was refused is its dialog's to show.
     if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
-    // So is a refused read of an archive's plan or of a restore's, or the status line's where a menu's press asked it.
-    if (takeArchivePlanRefused(message.requestId, said) || takeRestorePlanRefused(message.requestId, said)) return;
+    // So is a refused read of an archive's plan or of a restore's, or the status line's where a menu's press asked it. A daemon of an earlier build that does not know the read of an archive's plan archives with the folder kept, which the window then asks for.
+    if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
     // The refusal of the answers to a parked work item's questions is its view's section's to show, and the refusal of a pane's new name the rename dialog's.
     if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.

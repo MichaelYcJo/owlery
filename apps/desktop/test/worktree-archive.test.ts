@@ -11,7 +11,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { ARCHIVES_FOLDER, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, restoreFromStore, storedWork } from "../src/daemon/worktree-archive";
+import { ARCHIVES_FOLDER, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, restoreFromStore, storedWork } from "../src/daemon/worktree-archive";
 import { readLoss } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
@@ -98,6 +98,13 @@ function filesOf(folder: string, skip: readonly string[] = []): Record<string, s
 const gitSays = (worktree: string) => [git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all"), git(worktree, "diff", "--cached", "--binary"), git(worktree, "rev-parse", "HEAD"), git(worktree, "branch", "--show-current")];
 
 const ABOUT = { id: 7, at: 1234 };
+
+/** What a start finds in the stores (`recoverStores`), once each removal it leaves to the daemon has run, as the daemon runs them after it listens. */
+async function started(archives: string): Promise<{ stores: Manifest[]; unread: string[] }> {
+  const { stores, unread, ends } = await recoverStores(archives);
+  for (const end of ends) await end();
+  return { stores, unread };
+}
 
 describe("the store of an archive that removes a work item's folder", () => {
   it("reads what the archive would keep and leave out, changing nothing: each kind counted, each ignored folder with its size, what the removal frees, and a stamp that a changed or a new kept file moves", async () => {
@@ -316,7 +323,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     process.env.PATH = path;
     expect(existsSync(join(store, "manifest.json"))).toBe(true);
     expect((await planRestore(store, manifest)).blocked).toBeNull();
-    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect(await started(made.archives)).toEqual({ stores: [manifest], unread: [] });
     expect(existsSync(place.worktree)).toBe(false);
     await restoreFromStore(store, manifest);
     expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(whole);
@@ -359,7 +366,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     await expect(restoreFromStore(store, manifest)).rejects.toThrow("cut by the case");
     vi.mocked(rm).mockImplementation(removed);
     expect([existsSync(join(store, "manifest.json")), existsSync(join(store, "files"))]).toEqual([false, false]);
-    expect(await recoverStores(made.archives)).toEqual({ stores: [], unread: [] });
+    expect(await started(made.archives)).toEqual({ stores: [], unread: [] });
     expect([existsSync(store), filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual([false, ...atArchive]);
   });
 
@@ -406,14 +413,14 @@ describe("the store of an archive that removes a work item's folder", () => {
     await expect(restoreFromStore(store, manifest)).rejects.toThrow();
     chmodSync(kept, mode);
     expect(git(made.repo, "worktree", "list", "--porcelain")).toContain(place.worktree);
-    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect(await started(made.archives)).toEqual({ stores: [manifest], unread: [] });
     expect((await planRestore(store, manifest)).blocked).toBeNull();
     await restoreFromStore(store, manifest);
     expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
     expect(existsSync(store)).toBe(false);
   });
 
-  it("finds at a start a store the daemon's end cut: removes one with no manifest and one whose removal had not begun, with the folder whole, and ends a removal that had begun, whose store restores every file", async () => {
+  it("finds at a start a store the daemon's end cut, and leaves each removal to the steps it gives the daemon: removes one with no manifest and one whose removal had not begun, with the folder whole, and ends a removal that had begun, whose store restores every file", async () => {
     const made = repository();
     const place = await worktreeWithWork(made);
     const whole = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
@@ -422,11 +429,17 @@ describe("the store of an archive that removes a work item's folder", () => {
     let read = await readArchive(made.repo, place.worktree, { store, sizes: false });
     await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
     rmSync(join(store, "manifest.json"));
-    expect(await recoverStores(made.archives)).toEqual({ stores: [], unread: [] });
+    // The read itself removes nothing: the store stands until the daemon runs the step it gives.
+    let found = await recoverStores(made.archives);
+    expect([found.stores, found.ends.length, existsSync(store)]).toEqual([[], 1, true]);
+    for (const end of found.ends) await end();
+    expect(existsSync(store)).toBe(false);
     // Cut after the manifest, before the removal began.
     read = await readArchive(made.repo, place.worktree, { store, sizes: false });
     await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
-    expect(await recoverStores(made.archives)).toEqual({ stores: [], unread: [] });
+    found = await recoverStores(made.archives);
+    expect([found.stores, found.ends.length, existsSync(join(store, "manifest.json"))]).toEqual([[], 1, true]);
+    for (const end of found.ends) await end();
     expect([existsSync(store), filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual([false, ...whole]);
 
     // Cut once the removal began, with some files of the folder gone.
@@ -435,7 +448,10 @@ describe("the store of an archive that removes a work item's folder", () => {
     writeFileSync(join(store, "removing"), "");
     rmSync(join(place.worktree, "notes"), { recursive: true });
     rmSync(join(place.worktree, "README.md"));
-    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    found = await recoverStores(made.archives);
+    // The worktree the cut removal left stands until the daemon runs the step that ends the removal, and blocks no restore meanwhile.
+    expect([found.stores, found.ends.length, existsSync(place.worktree), (await planRestore(store, manifest)).blocked]).toEqual([[manifest], 1, true, null]);
+    for (const end of found.ends) await end();
     expect([existsSync(place.worktree), git(made.repo, "worktree", "list", "--porcelain").includes(place.worktree)]).toEqual([false, false]);
     await restoreFromStore(store, manifest);
     expect([filesOf(place.worktree), ...gitSays(place.worktree)]).toEqual(whole);
@@ -452,10 +468,40 @@ describe("the store of an archive that removes a work item's folder", () => {
     // Cut after git put the worktree back and before the files were laid in it.
     writeFileSync(join(store, "restoring"), "");
     git(made.repo, "worktree", "add", "--quiet", place.worktree, place.branch);
-    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect(await started(made.archives)).toEqual({ stores: [manifest], unread: [] });
     expect((await planRestore(store, manifest)).blocked).toBeNull();
     await restoreFromStore(store, manifest);
     expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
     expect(existsSync(store)).toBe(false);
+  });
+
+  it("leaves a worktree someone made at the folder of an archive whose removal ended: the restore's plan is blocked, and a start names no removal to end", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.held);
+    // A person's own worktree at the path, as `git worktree add` by hand, or a creation of a daemon of an earlier build that reads no store, makes.
+    git(made.repo, "worktree", "add", "--quiet", "-b", "mine", place.worktree);
+    writeFileSync(join(place.worktree, "mine.txt"), "the person's own work\n");
+    expect((await planRestore(store, manifest)).blocked).toBe(`${place.worktree} holds a file or folder now, so the worktree cannot come back there.`);
+    expect(await started(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect([readFileSync(join(place.worktree, "mine.txt"), "utf8"), git(place.worktree, "branch", "--show-current").trim()]).toEqual(["the person's own work\n", "mine"]);
+  });
+
+  it("gives back a file added with `git add --intent-to-add` as one, so `git status` prints at the restore what it printed at the archive", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    writeFileSync(join(place.worktree, "intended.txt"), "added with its intent\n");
+    git(place.worktree, "add", "--intent-to-add", "intended.txt");
+    const atArchive = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
+    expect(String(atArchive[1])).toContain(" A intended.txt\0");
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.held);
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
   });
 });

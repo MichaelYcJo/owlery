@@ -215,6 +215,11 @@ export function archiveRequest(plan: ArchivePlan, removes: boolean, kept: Readon
   return { running, ...removal, ...(plan.chain ? { chain: true as const } : {}) };
 }
 
+/** The plan a window reads where its daemon, of an earlier build, does not know the read of an archive's plan: the folder cannot be removed, for the sentence `why`, nothing is counted and no chain is named, so the archive keeps the folder as that daemon archives, at once where nothing of the work item runs and after the dialog that names its sessions otherwise. */
+export function keptFolderPlan(why: string): ArchivePlan {
+  return { linked: false, removable: why, kept: { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 }, leftOut: [], leftOutCount: 0, freesKilobytes: null, chain: false, stamp: "" };
+}
+
 /** Whether an archive asks first, in its dialog: where git lists the work item's folder as a linked worktree, which the archive can remove, where its chain runs, and where a session of it runs or waits. Otherwise it is sent at the menu's press, and a restore undoes it. */
 export function archiveAsks(plan: ArchivePlan, named: SessionsNamed): boolean {
   return plan.linked || plan.chain || sessionSections(named).length > 0;

@@ -11,7 +11,7 @@ import type { DaemonEnd } from "../shared/ipc";
 import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
 
@@ -402,9 +402,10 @@ export function takeArchivePlan(requestId: number, plan: ArchivePlan): boolean {
   return true;
 }
 
-/** Takes the daemon's refusal of a read of an archive's plan: the dialog open on it shows it, and a press of the menu's item has it said in the status line. It answers whether the read was one of these. */
-export function takeArchivePlanRefused(requestId: number, refusal: string): boolean {
+/** Takes the daemon's refusal of a read of an archive's plan: the dialog open on it shows it, and a press of the menu's item has it said in the status line. Where the daemon, of an earlier build, does not know the read (`unknown`), the refusal is taken as a plan that keeps the folder (`view/removal.ts#keptFolderPlan`), so the archive runs as that daemon archives. It answers whether the read was one of these. */
+export function takeArchivePlanRefused(requestId: number, refusal: string, unknown: boolean): boolean {
   if (archivePlanAsked?.requestId !== requestId) return false;
+  if (unknown) return takeArchivePlan(requestId, keptFolderPlan(refusal));
   archivePlanAsked = undefined;
   if (sessionsDialog.open) SESSIONS.error.textContent = refusal;
   else tell(refusal);

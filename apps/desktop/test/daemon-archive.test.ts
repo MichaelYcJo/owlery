@@ -4,8 +4,9 @@
 // keeps the work in the run folder, the restore that puts the folder back
 // and runs the setup again, the refusals that keep either from losing work,
 // the path a removed folder keeps, the delete and the repository's removal
-// of a work item whose folder an archive removed, and the stores a daemon
-// finds at its start, and the ports a work item holds across an archive.
+// of a work item whose folder an archive removed, the stores a daemon finds
+// at its start and the removal it ends once it listens, and the ports a work
+// item holds across an archive, a restore with no free block among them.
 // Every daemon runs on the fake adapter, on a temporary repository
 // it is sent over its WebSocket, and no case starts an agent. The archive
 // that keeps the folder stands in `daemon-work-items-archive.test.ts`.
@@ -15,10 +16,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { readSetup } from "../src/daemon/worktree-setup";
-import { portsEnv } from "../src/daemon/worktree-ports";
+import { noBlockSaid, portsEnv } from "../src/daemon/worktree-ports";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { git } from "./repositories";
-import { FIRST_BLOCK, NONE_RUNNING, SECOND_BLOCK, cleanups, client, daemon, logged, withDirectory } from "./daemon-run";
+import { FIRST_BLOCK, NONE_RUNNING, PORTS_FREE, SECOND_BLOCK, cleanups, client, daemon, logged, withDirectory } from "./daemon-run";
 import { standIn } from "./stand-ins";
 import { lossOf, repository, silent, withWorkItem } from "./daemon-work-items-cases";
 
@@ -368,6 +369,34 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect(restored.workItems.find((w) => w.id === workItem.id)).toMatchObject({ folderRemoved: null, setup: { state: "failed", command: "echo ran >> setup-runs.txt", failure: ".worktreesetup changed after the setup was shown, so no command ran." } });
     expect([filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)]).toEqual(atArchive);
   });
+
+  it("listens before it ends a removal its predecessor's end cut, and ends it once it listens, in its queue of changes", async () => {
+    const made = repositoryWithSetup();
+    const { daemon: d, c, runDir, workItem, session } = await withWorkItem(made);
+    withWork(workItem.worktree);
+    const path = process.env.PATH ?? "";
+    const bin = join(made.root, "holding-bin");
+    mkdirSync(bin);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    // Git removes part of the folder and refuses, which leaves the store as an end of the daemon during the removal leaves it.
+    standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then rm -f '${join(workItem.worktree, "README.md")}'; exit 1; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "error" });
+    await d.close();
+    // The next daemon's git holds the removal until the case lets it go, for ten seconds at most, as the removal of a folder that holds its dependencies takes its time.
+    const release = join(made.root, "release");
+    standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then i=0; while [ ! -f '${release}' ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done; fi\nPATH='${path}' exec git "$@"`);
+    const later = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    const lc = await client(later.url);
+    const listed = (await lc.message("ready")).archived.find((w) => w.id === workItem.id);
+    expect([listed?.folderRemoved, existsSync(workItem.worktree)]).toEqual([expect.any(Number), true]);
+    writeFileSync(release, "");
+    await lc.until(() => (existsSync(workItem.worktree) ? undefined : true), 15_000);
+    expect(git(made.repo, "worktree", "list", "--porcelain")).not.toContain(workItem.worktree);
+  });
 });
 
 describe("the ports a work item holds across an archive", () => {
@@ -432,5 +461,26 @@ describe("the ports a work item holds across an archive", () => {
     for (const item of stored.repositories[0]!.workItems) if (item.id === workItem.id) item.ports = FIRST_BLOCK;
     writeFileSync(file, JSON.stringify(stored));
     expect(await atStart()).toMatchObject({ folderRemoved: expect.any(Number), ports: null });
+  });
+
+  it("restores a work item holding no block where every block is held, says so in the daemon's log, and gives it a block at the next start where one is free", async () => {
+    const made = repositoryPrintingPorts();
+    const said = logged();
+    const pool = { first: 41000, last: 41000 };
+    const { daemon: d, c, url, runDir, workItem } = await withWorkItem(made, { setupCommandFor: withPorts, ports: { ...PORTS_FREE, pool } });
+    const plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: await runningOf(url, workItem.id), removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    // A second work item takes the one block the archive freed.
+    c.send({ type: "createWorkItem", requestId: 730, repo: made.repo, title: "Second name", kind: "shell", cols: 80, rows: 24 });
+    expect((await c.message("workItemCreated", (m) => m.requestId === 730)).workItem.ports).toEqual(FIRST_BLOCK);
+    const restore = await restorePlanOf(c, workItem.id);
+    c.messages.length = 0;
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp, setupCommand: PRINTS_PORTS, cols: 80, rows: 24 })).toMatchObject({ type: "started" });
+    const restored = await c.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id));
+    expect(restored.workItems.find((w) => w.id === workItem.id)).toMatchObject({ archivedAt: null, ports: null });
+    expect(said).toContain(noBlockSaid(workItem.id, pool));
+    await d.close();
+    const again = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent, ports: { ...PORTS_FREE, pool: { first: 41000, last: 41010 } } });
+    expect((await (await client(again.url)).message("ready")).workItems.find((w) => w.id === workItem.id)?.ports).toEqual(SECOND_BLOCK);
   });
 });

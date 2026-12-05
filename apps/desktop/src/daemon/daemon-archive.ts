@@ -159,13 +159,17 @@ export class ArchiveSubject {
    * it is left on disk, keeps its folder's path from a creation, and the log
    * names it. So is a store whose manifest does not read. A work item a
    * store belongs to holds no block, as one a daemon of an earlier build gave
-   * it at its start: its restore takes one.
+   * it at its start: its restore takes one. The removals the read leaves to
+   * the daemon, which have no bound, are queued behind it, so the daemon
+   * listens once the stores are owned and before those removals end, and a
+   * creation, an archive, a restore or a delete queued after waits for them.
    */
   private async recover(): Promise<void> {
     const { archives } = this;
     if (archives === null) return;
     try {
-      const { stores, unread } = await recoverStores(archives);
+      const { stores, unread, ends } = await recoverStores(archives);
+      for (const end of ends) void this.queueChange(end).catch((error: unknown) => console.error(`a removal the start of the daemon left in ${archives} failed: ${error instanceof Error ? error.message : String(error)}`));
       for (const store of unread) console.error(`the archive's store ${store} does not read as this build's, so it was left as it is`);
       let owned = 0;
       for (const manifest of stores) {

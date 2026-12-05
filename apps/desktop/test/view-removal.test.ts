@@ -1,6 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
+import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ArchivePlan, WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
 
@@ -352,5 +353,14 @@ describe("the archive dialog", () => {
   it("opens where git lists the folder as a linked worktree, where the chain runs and where a session runs or waits, and archives at once otherwise", () => {
     const unlisted = { ...PLAN, linked: false, removable: "/w is no worktree git lists, so the archive keeps the folder." };
     expect([archiveAsks(PLAN, NONE), archiveAsks(unlisted, NONE), archiveAsks({ ...unlisted, chain: true }, NONE), archiveAsks(unlisted, { running: [], queued: ["Proofer, round"] })]).toEqual([true, false, true, true]);
+  });
+
+  it("reads, where a daemon of an earlier build does not know the plan, one that keeps the folder for the window's sentence: it archives at once where nothing runs, asks where a session runs, and sends no removal and no chain, as that daemon archives", () => {
+    const plan = keptFolderPlan(UNKNOWN_REQUEST_SAYS);
+    const shell = { running: ["Shell"], queued: [] };
+    expect([archiveAsks(plan, NONE), archiveAsks(plan, shell)]).toEqual([false, true]);
+    const running = { panes: [5], headless: [] };
+    expect(archiveRequest(plan, true, new Set(["node_modules/"]), running)).toEqual({ running });
+    expect(archiveDialog(plan, true, new Set(), shell)).toMatchObject({ lead: "An archive ends the work item's running sessions. Its folder and its branch stay where they are, and a restore brings the work item back.", removable: false, removes: false, unremovable: UNKNOWN_REQUEST_SAYS, leftOut: [], frees: "", sessions: shell, enabled: true });
   });
 });

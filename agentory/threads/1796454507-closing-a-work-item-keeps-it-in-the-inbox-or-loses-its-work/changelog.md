@@ -7,7 +7,7 @@ Issue #60. Before this change, an archive left a work item's folder on disk, so 
   - Before an archive removes the folder, it keeps the following in the daemon's run folder, under `archives/<work item id>/`:
     - the changed, untracked and ignored files, with their bytes, their modes and their links;
     - the tracked paths the folder no longer held;
-    - what the index staged;
+    - what the index staged, and each file added with `git add --intent-to-add`;
     - a git bundle of each commit that no other branch, no remote and no tag holds.
   - Nothing is written into the person's repository, and the branch stays.
 - **The dialog names what the archive keeps and what it leaves out.**
@@ -26,14 +26,14 @@ Issue #60. Before this change, an archive left a work item's folder on disk, so 
     - what it puts back;
     - a branch that moved since the archive, by its two commits, or a branch that is gone, which the restore makes again;
     - the setup command it runs.
-  - No creation takes the path of a folder an archive removed.
+  - No creation takes the path of a folder an archive removed. A worktree someone else made at that path stays as it is: the restore is refused, and the daemon's start removes nothing of it.
   - A restore of a work item whose folder stands is one press, as before.
 - **The archived screen marks the line of a work item whose folder was removed** with "Folder removed".
 - **A delete names the archive's folder and what it keeps.** It names the archive's folder in place of the worktree, the kept files by kind and by name, and the commits only the archive holds. It needs "Force delete" checked where those would be lost.
   - Where git reads nothing in the repository, a delete removes nothing on disk and its dialog says where the kept files stay.
   - A repository's removal without its delete choice leaves the archive's folder on disk and names it.
 - **A daemon that starts reads the archives in its run folder.**
-  - It ends in a whole state each archive and each restore its predecessor cut.
+  - It ends in a whole state each archive and each restore its predecessor cut. It answers the window before it removes what a cut archive left of a folder, and removes it right after.
   - It lists as archived, with its folder removed, the work item an archive belongs to, as its manifest's id, repository and worktree name it.
   - An archive that belongs to no listed work item stays on disk, keeps its folder's path from a creation, and is named in the daemon's log.
 - **An archive that removes the folder frees the work item's ports**, the block a new worktree takes (#59).
@@ -43,4 +43,5 @@ Issue #60. Before this change, an archive left a work item's folder on disk, so 
 - **A window or a daemon of an earlier build:**
   - A window of an earlier build archives with the folder kept, as before. It is refused where the work item's chain runs.
   - It restores a removed folder only where the branch stands at the archived commit or the work item has no branch, and runs no command.
+  - A window of this build archives through a daemon of an earlier build with the folder kept, as that daemon archives.
   - A daemon of an earlier build lists such a work item as archived. After it ran, this build's daemon lists the work item again with its folder removed.
