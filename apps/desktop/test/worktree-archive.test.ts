@@ -13,6 +13,7 @@ import { ARCHIVES_FOLDER, keepInStore, planRestore, readArchive, readManifest, r
 import { createWorktree } from "../src/daemon/worktrees";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { cleanups } from "./daemon-run";
+import { standIn } from "./stand-ins";
 
 /** A temporary repository that ignores `.env`, `node_modules/` and `build/`, with `* text=auto`, an executable script and a link committed, and a run folder beside it. */
 function repository() {
@@ -114,6 +115,10 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect(changed.stamp).not.toBe(read.stamp);
     writeFileSync(join(place.worktree, "appeared.txt"), "new\n");
     expect((await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: false })).stamp).not.toBe(changed.stamp);
+    // A kept file frees nothing, so a large one that appears leaves the size the removal frees about where it was.
+    writeFileSync(join(place.worktree, "large.bin"), Buffer.alloc(1024 * 1024, 1));
+    const withLarge = await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: true });
+    expect(Math.abs((withLarge.freesKilobytes ?? 0) - (read.freesKilobytes ?? 0))).toBeLessThan(256);
   });
 
   it("keeps the files, the staged state and the commits in the store with its manifest last, removes the folder with each left-out folder but those kept, and a restore gives back each kept file with its bytes, its mode and its link, and what `git status` and `git diff --cached` printed", async () => {
@@ -233,6 +238,84 @@ describe("the store of an archive that removes a work item's folder", () => {
     git(made.repo, "gc", "--quiet", "--prune=now");
     await restoreFromStore(second, kept);
     expect([git(detached.worktree, "rev-parse", "HEAD").trim(), git(detached.worktree, "branch", "--show-current").trim()]).toEqual([head, ""]);
+  });
+
+  it("blocks the restore where the archived commit stands in no branch, in no bundle of the store and no longer in git", async () => {
+    const made = repository();
+    const place = await branchedWorktree({ folder: made.repo, title: "Shared", root: made.root });
+    writeFileSync(join(place.worktree, "shared.txt"), "shared\n");
+    git(place.worktree, "add", "shared.txt");
+    git(place.worktree, "commit", "--quiet", "-m", "shared");
+    // Another branch holds the commit at the archive, so the store keeps no bundle of it.
+    git(made.repo, "branch", "keeper", place.branch);
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    expect(manifest.bundle).toBe(false);
+    await removeArchived(store, manifest, read.stamp);
+    git(made.repo, "branch", "-D", place.branch, "keeper");
+    git(made.repo, "reflog", "expire", "--expire=now", "--all");
+    git(made.repo, "gc", "--quiet", "--prune=now");
+    const sentence = `The archived commit ${manifest.head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`;
+    expect((await planRestore(store, manifest)).blocked).toBe(sentence);
+    await expect(restoreFromStore(store, manifest)).rejects.toThrow(sentence);
+  });
+
+  it("keeps the work where git refuses the removal: a refusal that removed nothing takes the store away with the folder whole, and one that removed part of the folder leaves the store, whose worktree blocks no restore and which the next start ends", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const whole = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
+    const store = join(made.archives, "7");
+    const path = process.env.PATH ?? "";
+    const bin = join(made.root, "refusing-bin");
+    mkdirSync(bin);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    /** A git that runs each command but the removal of a worktree, at which it runs `first` and refuses. */
+    const refusing = (first: string): void => {
+      standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then ${first} echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+      process.env.PATH = `${bin}:${path}`;
+    };
+    refusing("");
+    let read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    let manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await expect(removeArchived(store, manifest, read.stamp)).rejects.toThrow("fatal: refused by the stand-in");
+    expect([existsSync(store), filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual([false, ...whole]);
+
+    refusing(`rm -f '${join(place.worktree, "README.md")}';`);
+    read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await expect(removeArchived(store, manifest, read.stamp)).rejects.toThrow("Git removed the folder in part: fatal: refused by the stand-in The store keeps every file the archive kept, and the next start of the daemon ends the removal.");
+    process.env.PATH = path;
+    expect(existsSync(join(store, "manifest.json"))).toBe(true);
+    expect((await planRestore(store, manifest)).blocked).toBeNull();
+    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect(existsSync(place.worktree)).toBe(false);
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(whole);
+  });
+
+  it("keeps the store of a restore that failed once git put the worktree back, and a restore asked again ends the work", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const atArchive = [filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)];
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.stamp);
+    // A kept file the restore cannot read fails it after git put the worktree back.
+    const kept = join(store, "files", ".env");
+    const mode = lstatSync(kept).mode & 0o777;
+    chmodSync(kept, 0o000);
+    await expect(restoreFromStore(store, manifest)).rejects.toThrow();
+    chmodSync(kept, mode);
+    expect(git(made.repo, "worktree", "list", "--porcelain")).toContain(place.worktree);
+    expect(await recoverStores(made.archives)).toEqual({ stores: [manifest], unread: [] });
+    expect((await planRestore(store, manifest)).blocked).toBeNull();
+    await restoreFromStore(store, manifest);
+    expect([filesOf(place.worktree, ["build", "node_modules"]), ...gitSays(place.worktree)]).toEqual(atArchive);
+    expect(existsSync(store)).toBe(false);
   });
 
   it("finds at a start a store the daemon's end cut: removes one with no manifest and one whose removal had not begun, with the folder whole, and ends a removal that had begun, whose store restores every file", async () => {

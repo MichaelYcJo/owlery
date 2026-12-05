@@ -14,7 +14,8 @@ import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { git } from "./repositories";
-import { NONE_RUNNING, client, daemon, withDirectory } from "./daemon-run";
+import { NONE_RUNNING, cleanups, client, daemon, withDirectory } from "./daemon-run";
+import { standIn } from "./stand-ins";
 import { repository, withWorkItem } from "./daemon-work-items-cases";
 
 /** The app's setup command, with `/bin/sh` in place of the person's login shell. */
@@ -146,6 +147,30 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect((await restorePlanOf(c, workItem.id)).blocked).toBe(`${workItem.worktree} holds a file or folder now, so the worktree cannot come back there.`);
     const still = await (await client(url)).message("ready");
     expect(still.archived.map((w) => [w.id, w.folderRemoved !== null])).toEqual([[workItem.id, true]]);
+  });
+
+  it("archives with its folder removed a work item whose folder git removed in part, saying so, and restores it whole", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem, session } = await withWorkItem(made);
+    withWork(workItem.worktree);
+    const atArchive = [filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)];
+    const plan = await archivePlanOf(c, workItem.id);
+    const path = process.env.PATH ?? "";
+    const bin = join(made.root, "refusing-bin");
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then rm -f '${join(workItem.worktree, "README.md")}'; echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "error", message: "Git removed the folder in part: fatal: refused by the stand-in The store keeps every file the archive kept, and the next start of the daemon ends the removal." });
+    process.env.PATH = path;
+    const archived = await c.message("inbox", (m) => m.archived.some((w) => w.id === workItem.id));
+    expect(archived.archived.find((w) => w.id === workItem.id)?.folderRemoved).not.toBeNull();
+    const restore = await restorePlanOf(c, workItem.id);
+    expect(restore.blocked).toBeNull();
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp, setupCommand: null })).toMatchObject({ type: "done" });
+    expect([filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)]).toEqual(atArchive);
   });
 
   it("names a running chain in the plan, refuses an archive that does not say the person was told of it with nothing ended, and archives with it", async () => {

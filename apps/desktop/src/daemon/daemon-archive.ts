@@ -244,8 +244,9 @@ export class ArchiveSubject {
     try {
       await removeArchived(store, manifest, plan.stamp);
     } catch (error) {
-      // A removal that changed nothing took the store with it, and the work item stays as it was.
+      // A removal that changed nothing took the store with it, and the work item stays as it was. One that removed part of the folder left the store, which holds every kept file, so the work item is archived with its folder removed, as the next start lists it once it ends the removal.
       if (!existsSync(store)) this.stores.delete(id);
+      else if (this.store.setWorkItem(id, { archivedAt: manifest.archivedAt })) this.broadcastInbox();
       throw error;
     }
   }
