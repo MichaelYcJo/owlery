@@ -26,7 +26,7 @@ Issue #60. Before this change, an archive left a work item's folder on disk, so 
     - what it puts back;
     - a branch that moved since the archive, by its two commits, or a branch that is gone, which the restore makes again;
     - the setup command it runs.
-  - No creation takes the path of a folder an archive removed. A worktree someone else made at that path stays as it is: the restore is refused, and the daemon's start removes nothing of it.
+  - No creation takes the path of a folder an archive removed. A worktree someone else made at that path stays as it is: the restore is refused, and the daemon's start removes nothing of it. Where that worktree's folder was removed by hand, the restore goes through and git's listing of it goes (#898).
   - A restore of a work item whose folder stands is one press, as before.
 - **The archived screen marks the line of a work item whose folder was removed** with "Folder removed".
 - **A delete names the archive's folder and what it keeps.** It names the archive's folder in place of the worktree, the kept files by kind and by name, and the commits only the archive holds. It needs "Force delete" checked where those would be lost.
