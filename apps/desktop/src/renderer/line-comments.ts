@@ -73,9 +73,9 @@ const files = new Map<string, DrawnFile>();
 /** The field of a comment's words that last took the keyboard. A file the tab draws again takes the field out of the page and puts it back, which leaves the keyboard with the page itself, so the field takes it back once it stands in the page again. A field the person left for another element keeps nothing: that element holds the keyboard. */
 let typing: HTMLTextAreaElement | null = null;
 
-/** Gives the keyboard back to the field of a comment's words that last took it, where the field stands in the page and the keyboard is with the page itself. */
+/** Gives the keyboard back to the field of a comment's words that last took it, where the keyboard is with the page itself. A field out of the page takes no keyboard. */
 function keepTyping(): void {
-  if (typing === null || !typing.isConnected || document.activeElement === typing) return;
+  if (typing === null || document.activeElement === typing) return;
   if (document.activeElement !== null && document.activeElement !== document.body) return;
   typing.focus({ preventScroll: true });
 }
