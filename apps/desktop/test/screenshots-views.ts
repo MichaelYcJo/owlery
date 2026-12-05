@@ -365,7 +365,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#pane-buttons button[data-list]");
     await dialogOpen("conversations-dialog");
     await app.until(`document.querySelectorAll("#conversations-list li").length === 4 && document.querySelector("#conversations-list li .title")?.textContent === "Read the settings file's keys" && !document.getElementById("conversations-unread").hidden && document.activeElement === document.getElementById("conversations-words") && [...document.querySelectorAll("#conversations-list li")].at(-1).querySelector(".facts").textContent.endsWith("Folder goneBranch gone") && [...document.querySelectorAll("#conversations-list .facts > span")].every((fact) => fact.scrollWidth <= fact.clientWidth)`, `the dialog of the conversations with its four rows, the queued work item's first, the last row's marks of its gone folder and branch, every fact of each row whole, and the one it could not read counted`);
-    // The row of the main checkout is picked, so the shot shows a row selected and "Bring In" on.
+    // The row of the main checkout is picked, so the shot shows a row selected and "Bring in" on.
     await app.evaluate(`[...document.querySelectorAll("#conversations-list li")].find((row) => row.querySelector(".title")?.textContent === "Draft the notes of the next release")?.click()`);
     await app.until(`document.querySelector('#conversations-list li[aria-selected="true"] .title')?.textContent === "Draft the notes of the next release" && !document.getElementById("conversations-submit").disabled`, "the main checkout's conversation picked");
   },

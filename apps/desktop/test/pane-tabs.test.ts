@@ -277,6 +277,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(`document.getElementById("conversations-dialog").open && document.querySelectorAll("#conversations-list li").length === 1`, "the dialog of the conversations with its row");
     expect(await app.evaluate<string[][]>(ROWS)).toEqual([["Name the files of this folder", "Main checkout, main"]]);
     expect(await app.evaluate<boolean>(`document.getElementById("conversations-submit").disabled`)).toBe(true);
+    // The main button's words are in sentence case, as every button of the window (docs/design.md, "The voice of the window's words").
+    expect(await app.evaluate<string>(`document.getElementById("conversations-submit").textContent`)).toBe("Bring in");
     await type("nothing like this");
     await app.until(`document.querySelectorAll("#conversations-list li").length === 0 && document.getElementById("conversations-empty").textContent === "No conversation holds these words."`, "no row for words no row holds");
     await type("FILES main");
