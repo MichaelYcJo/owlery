@@ -2660,13 +2660,12 @@ def tracked_declarations(root, routing, work_items):
     return found
 
 
-def declared_for_this_branch(root, routing, work_items):
-    """([the one declaration naming this branch], why there is none), read
+def declared_for_this_branch(root, routing, work_items, branch):
+    """([the one declaration naming BRANCH], why there is none), read
     under WORK_ITEMS, the `/`-joined directory of the work items.
 
-    The branch is `GITHUB_HEAD_REF` in a workflow and the checked-out branch
-    elsewhere."""
-    branch = pull_request_branch(routing, root)
+    BRANCH is the pull request's (`pull_request_branch`), read once by
+    `judge` for this and for the hotfix prefix."""
     if not branch:
         return [], (
             "the branch could not be read — a detached HEAD with no "
@@ -3018,7 +3017,8 @@ def judge(args):
     fork = merge_base(root, args.baseline)
     home = root_name(routing, root, fork)
     work_items = f"{home}/{routing.optin.WORK_ITEMS}"
-    own, why = declared_for_this_branch(root, routing, work_items)
+    branch = pull_request_branch(routing, root)
+    own, why = declared_for_this_branch(root, routing, work_items, branch)
     # A declaration naming this branch is always this pull request's; any
     # other one another pull request's squash carried was judged there.
     declarations, carried = set(own), []
@@ -3071,9 +3071,7 @@ def judge(args):
     problems, notices = trailer_findings(
         trailers, judged_ids, local=bool(local_root(root, routing))
     )
-    hotfix, unread_prefix = hotfix_branch(
-        root, home, args.baseline, pull_request_branch(routing, root)
-    )
+    hotfix, unread_prefix = hotfix_branch(root, home, args.baseline, branch)
     if unread_prefix is not None:
         notices.append(unread_prefix)
     kind = "error" if strict else "notice"
