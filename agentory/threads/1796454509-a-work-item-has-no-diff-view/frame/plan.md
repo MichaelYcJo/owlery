@@ -76,4 +76,4 @@ The desktop app gains two dependencies, `@codemirror/view` and `@codemirror/stat
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-05 | What did the orchestrator's reading of the frame against the issue propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject | The frame at `ab07c2c5`, read against #62's *Done when*: the list and each file's diff drawn while visible, the last turn bounded by hook-timed snapshots, a finding opening its line beside the fixing commit, uncommitted changes as their own sources, the large-diff bounds, Korean text, and phase 4's measurement of memory and open time for CodeMirror 6 each stand in *Scope* and *Phases*; the wait at each prompt is the owner's Q2 with the hold as its default | `skills/implement/orchestration.md` *The frame is read against the issue at the spawn* |
