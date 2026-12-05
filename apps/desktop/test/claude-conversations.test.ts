@@ -152,7 +152,8 @@ describe("whether a config folder keeps a conversation", () => {
     symlinkSync(person, join(own, "projects"));
     expect(keepsIn(own, CONVERSATION)).toBe(true);
     expect(keepsIn(own, OTHER)).toBe(false);
-    expect(keepsIn(own, "../-Users-person-repo/x")).toBe(false);
+    // A text that is no conversation's id is joined into no path, though it would lead to a transcript that stands.
+    expect(keepsIn(own, `../-Users-person-repo/${CONVERSATION}`)).toBe(false);
     const bare = join(home, "bare");
     mkdirSync(bare);
     expect(keepsIn(bare, CONVERSATION)).toBe(false);
