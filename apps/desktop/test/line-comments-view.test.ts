@@ -311,6 +311,12 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     writeFileSync(join(shown.worktree, "loose.txt"), "not committed\n");
     await press("#changes .line-comments-send");
     await app.until(`document.querySelector("#changes .line-comments-said.failed")?.textContent === ${JSON.stringify(looseSays(["loose.txt"]))}`, "the send's refusal in the bar");
+    // With the list of comments closed, the sentence stands in the bar's flow, so the commit bar's field, "Commit" and "Push" stay under the pointer at their centre and their right edge.
+    await press("#changes .line-comments-count");
+    await app.until(`!document.querySelector("#changes .line-comments-list") && document.querySelector("#changes .line-comments-said.failed")`, "the list closed with the refusal still shown");
+    const controls = ["#changes .commit-bar textarea", '#changes .commit-bar button[data-hand-act="commit"]', '#changes .commit-bar button[data-hand-act="push"]'];
+    const reached = `${JSON.stringify(controls)}.flatMap((selector) => { const target = document.querySelector(selector); const box = target.getBoundingClientRect(); return [box.x + box.width / 2, box.right - 2].map((x) => { const hit = document.elementFromPoint(x, box.y + box.height / 2); return hit === target ? selector : String(hit?.className || hit?.tagName); }); })`;
+    expect(await app.evaluate(reached)).toEqual(controls.flatMap((selector) => [selector, selector]));
     await counted("3 comments");
   });
 
