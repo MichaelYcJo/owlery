@@ -48,11 +48,16 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   const openChanges = async (path: string): Promise<void> => {
     await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"]')`, "the work item's line", 30_000);
     await app.click(`#repositories button[data-work-item="${String(shown.id)}"]`);
-    const head = git(shown.worktree, "rev-parse", "HEAD").trim();
-    await app.until(`(() => { const hash = document.querySelector("#view-detail section.commits .hash")?.textContent ?? ""; return hash !== "" && ${JSON.stringify(head)}.startsWith(hash) && document.querySelector("#view-detail section.files .path") !== null; })()`, "the view's facts at the branch's head", 30_000);
+    await app.until(`${atHead()} && document.querySelector("#view-detail section.files .path") !== null`, "the view's facts at the branch's head", 30_000);
     await app.until(`document.querySelector("#place-tabs .tab.changes")`, "the Changes tab");
     await app.click("#place-tabs .tab.changes .label");
     await scrollTo(path);
+  };
+
+  /** The page's expression of whether the view's facts name the branch's head as git reads it now. The window draws the view's facts and the Changes tab in one drawing, so where they name it, the tab has read its list again at that head, or is reading it. */
+  const atHead = (): string => {
+    const head = git(shown.worktree, "rev-parse", "HEAD").trim();
+    return `(() => { const hash = document.querySelector("#view-detail section.commits .hash")?.textContent ?? ""; return hash !== "" && ${JSON.stringify(head)}.startsWith(hash); })()`;
   };
 
   /** Scrolls a file of the list into view and waits for its lines. */
@@ -71,11 +76,18 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
   };
 
-  /** Presses an element of the tab once it is drawn and scrolled into the tab's middle, as a person scrolls to what they press. */
+  /** Presses an element of the tab once it is drawn and scrolled into the tab's middle, as a person scrolls to what they press, and for a line's control once its file's gutter stands beside its lines. */
   const press = async (selector: string): Promise<void> => {
     await drawn(selector);
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
+    await besideItsLine(selector);
     await app.click(selector);
+  };
+
+  /** Waits, where `selector` finds a line's control, until each control of its file stands beside its drawn line. The editor moves a file's gutter only at its next measure after a card or the composer was drawn or taken away, after the tab drew the file again at a commit's head, or after a scroll, so a press whose place is read before that measure lands on another line's control or beside a card. */
+  const besideItsLine = (selector: string): Promise<void> => {
+    const element = `document.querySelector(${JSON.stringify(selector)})`;
+    return app.until(`${element} !== null && (!${element}.matches(".line-comment-add") || ${offLineIn(`${element}.closest("#changes [data-path]")`)}.length === 0)`, `each control of the file beside its line before the press of ${selector}`, 30_000);
   };
 
   /** A press with the Shift key held of a line's control below the open composer. The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control stands below it, and then presses it as `press` does. */
@@ -84,10 +96,11 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await shiftPress(selector);
   };
 
-  /** A press with the Shift key held of a line's control, once it is drawn and scrolled into the tab's middle. */
+  /** A press with the Shift key held of a line's control, once it is drawn and scrolled into the tab's middle and its file's gutter stands beside its lines. */
   const shiftPress = async (selector: string): Promise<void> => {
     await drawn(selector);
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
+    await besideItsLine(selector);
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
     await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 8 });
@@ -100,8 +113,10 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   };
 
   /** The controls of a file's lines that stand off the top of their drawn line, each by the numbers it comments on. The gutter draws one element beside each of the file's lines, in their order, after a hidden one that holds its width, and none beside a hunk's head. A press of a control comments on the line beside it only where the two stand together. A file the tab is drawing again is not drawn. */
-  const offLine = (path: string): Promise<string[]> =>
-    app.evaluate<string[]>(`(() => { const file = document.querySelector(${JSON.stringify(`#changes [data-path="${path}"]`)}); if (file === null) return ["the file is not drawn"]; const lines = [...file.querySelectorAll(".cm-line:not(.diff-hunk)")]; return [...file.querySelectorAll(".diff-comment .cm-gutterElement")].filter((element) => element.style.visibility !== "hidden").flatMap((element, at) => { const control = element.querySelector(".line-comment-add"); const line = lines[at]; return line !== undefined && Math.abs(line.getBoundingClientRect().top - element.getBoundingClientRect().top) <= 1 ? [] : [String(control?.dataset.old) + "/" + String(control?.dataset.new)]; }); })()`);
+  const offLine = (path: string): Promise<string[]> => app.evaluate<string[]>(offLineIn(`document.querySelector(${JSON.stringify(file(path))})`));
+  /** The page's expression of `offLine` for the file's element that `fileOf`, an expression of the page, finds. */
+  const offLineIn = (fileOf: string): string =>
+    `(() => { const file = ${fileOf}; if (file === null) return ["the file is not drawn"]; const lines = [...file.querySelectorAll(".cm-line:not(.diff-hunk)")]; return [...file.querySelectorAll(".diff-comment .cm-gutterElement")].filter((element) => element.style.visibility !== "hidden").flatMap((element, at) => { const control = element.querySelector(".line-comment-add"); const line = lines[at]; return line !== undefined && Math.abs(line.getBoundingClientRect().top - element.getBoundingClientRect().top) <= 1 ? [] : [String(control?.dataset.old) + "/" + String(control?.dataset.new)]; }); })()`;
 
   /** Types words where the keyboard is, as an input method commits them. */
   const type = (text: string): Promise<unknown> => app.cdp("Input.insertText", { text });
@@ -399,12 +414,12 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await scrollTo("story.txt");
     const cards = `${file("story.txt")} .line-comment`;
     const composer = "#changes .line-comment-composer";
-    /** Commits `story.txt` as `text`, and waits until the tab has drawn the file again. */
+    /** Commits `story.txt` as `text`, and waits until the tab has read its list at the commit's head and drawn the file again. */
     const commitStory = async (text: string): Promise<void> => {
       await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
       writeFileSync(join(shown.worktree, "story.txt"), text);
       git(shown.worktree, "commit", "--quiet", "--all", "-m", "docs: change the story above the commented lines");
-      await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again");
+      await app.until(`${atHead()} && !document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the tab drawn again at the commit's head", 30_000);
       // The tab draws a file whose lines changed once it comes into view again.
       await scrollTo("story.txt");
       await app.until(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-composer`)})`, "the composer in the file drawn again");
@@ -425,7 +440,6 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     // A commit changes the first line: the second and the third keep their numbers and their text, and move down a row of the drawing.
     await commitStory("ONE\nTWO\nthree\n");
     expect(await composed()).toEqual(["A comment on 1 line", false, WORDS.span, ["three"], 1]);
-    await app.evaluate(FRAMES_PAST);
     await shiftPress(`${file("story.txt")} .line-comment-add[data-new="2"]`);
     await app.until(`document.querySelector("${composer} .line-comment-span")?.textContent === "A comment on 2 lines"`, "the span stretched up to the second line");
     expect(await composed()).toEqual(["A comment on 2 lines", false, WORDS.span, ["TWO", "three"], 1]);
