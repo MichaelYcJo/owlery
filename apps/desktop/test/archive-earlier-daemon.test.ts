@@ -15,23 +15,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { alive, BuiltApp, untilGone } from "./built-app";
-import { STATE_MS } from "./waits";
+import { CASE_MS, until } from "./waits";
 import { LOGIN, PROJECT } from "./view-fixtures";
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Waits until `read` gives a value, `ms` at most, and fails saying `what` never came. */
-async function eventually<T>(read: () => T | undefined, what: string, ms = STATE_MS): Promise<T> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const value = read();
-    if (value !== undefined) return value;
-    if (Date.now() >= deadline) throw new Error(`${what} never came`);
-    await sleep(50);
-  }
-}
-
-describe("an archive through a daemon of an earlier build, in the built app", { timeout: 60_000 }, () => {
+describe("an archive through a daemon of an earlier build, in the built app", { timeout: CASE_MS }, () => {
   let app: BuiltApp | undefined;
   let standIn: ChildProcess | undefined;
   let dir: string | undefined;
@@ -40,6 +27,7 @@ describe("an archive through a daemon of an earlier build, in the built app", { 
     await app?.stop();
     if (standIn?.pid !== undefined && alive(standIn.pid)) {
       standIn.kill("SIGTERM");
+      // A bound shorter than `STATE_MS` whose running out is a result: what is left after 10 s is killed.
       for (const pid of await untilGone([standIn.pid], 10_000)) process.kill(pid, "SIGKILL");
     }
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -70,7 +58,7 @@ describe("an archive through a daemon of an earlier build, in the built app", { 
     );
     standIn = spawn(process.execPath, [script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
     const pid = standIn.pid as number;
-    const port = await eventually(() => (existsSync(join(folder, "port")) ? Number(readFileSync(join(folder, "port"), "utf8")) : undefined), "the stand-in's port");
+    const port = await until(() => (existsSync(join(folder, "port")) ? Number(readFileSync(join(folder, "port"), "utf8")) : undefined), "the stand-in's port");
     // Its daemon.json holds no build, as a daemon of an earlier build leaves it.
     const started = await BuiltApp.start({}, { writeRun: (runDir) => writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port, token: "t", pid })) });
     app = started;
@@ -81,7 +69,7 @@ describe("an archive through a daemon of an earlier build, in the built app", { 
     await started.until(`${item} !== undefined && (${item}.toggleAttribute("data-pressed-here", true), true)`, `the work item's menu with "Archive"`);
     await started.click('[role="menu"] [role="menuitem"][data-pressed-here]');
 
-    const archived = await eventually(() => received().find(({ type }) => type === "archiveWorkItem"), "the archive the window sends");
+    const archived = await until(() => received().find(({ type }) => type === "archiveWorkItem"), "the archive the window sends", { read: () => received().map(({ type }) => type) });
     expect(archived).toEqual({ type: "archiveWorkItem", requestId: expect.any(Number), id: LOGIN.id, running: { panes: [], headless: [] } });
     expect(received().filter(({ type }) => type === "planArchive")).toHaveLength(1);
     expect(await started.evaluate<boolean>(`document.getElementById("sessions-dialog").open`)).toBe(false);

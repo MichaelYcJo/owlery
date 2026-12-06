@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BuiltApp, buildApp, untilGone } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 import { footprintsOf, listed, splitProcesses, sums, unread } from "./memory";
 
 /** The parts of a launch, in the order they are taken. */
@@ -44,8 +44,6 @@ const SAMPLE_SECONDS = 5;
 
 /** 1 MB, as Activity Monitor counts it. */
 const MB = 1_048_576;
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The median of the values, their lowest and their highest. */
 export function spread(values: readonly number[]): { median: number; lowest: number; highest: number } {
@@ -162,16 +160,13 @@ function stopsAtSignal(app: () => BuiltApp | undefined): () => void {
 
 /** Waits for the status line to read that the daemon runs, read every 10 ms so the wait adds little to the time it measures. */
 async function untilReady(app: BuiltApp): Promise<void> {
-  const deadline = Date.now() + STATE_MS;
-  while (!(await app.evaluate<boolean>(`document.getElementById("status")?.textContent === ${JSON.stringify(READY)}`))) {
-    if (Date.now() >= deadline) throw new Error(`the status line never read "${READY}"`);
-    await sleep(10);
-  }
+  await until(async () => ((await app.evaluate<boolean>(`document.getElementById("status")?.textContent === ${JSON.stringify(READY)}`)) ? true : undefined), `the status line reading "${READY}"`, { poll: 10 });
 }
 
 /** The app itself in bytes, `SAMPLE_SECONDS` from the call: the main process, every process below it and the daemon. */
 async function footprint(app: BuiltApp): Promise<number> {
-  await sleep(SAMPLE_SECONDS * 1000);
+  // A wait that measures time on purpose: the measure is the app's footprint the given seconds after ready.
+  await pause(SAMPLE_SECONDS * 1000, "the seconds after ready at which the app is measured");
   const daemon = app.daemonPid();
   if (daemon === undefined) throw new Error("the run folder names no daemon");
   const split = splitProcesses(listed(), app.pid, daemon);

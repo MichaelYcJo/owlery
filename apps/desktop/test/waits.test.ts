@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { client as daemonClient } from "./daemon-run";
 import { runUnderProjects, type FixtureRun } from "./fixture-projects";
-import { CASE_LIMIT_RATIO, CASE_MS, pause, POLL_MS, STATE_MS, until } from "./waits";
+import { CASE_LIMIT_RATIO, CASE_MS, pause, POLL_MS, STATE_MS, until, within } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {
@@ -70,6 +70,13 @@ describe("the wait for a state (A5)", () => {
 
   it("words the whole message where the caller gives one, from the find's last value", async () => {
     await expect(until(() => undefined, "nothing", { ms: 0, fails: (last) => `the window never showed nothing, last ${String(last)}` })).rejects.toThrow(/^the window never showed nothing, last undefined$/u);
+  });
+
+  it("gives undefined in place of failing where the value has not come within the bound, `STATE_MS` where none is named, and the value where it came, for a wait whose running out is a result", async () => {
+    let reads = 0;
+    expect([await within(() => ((reads += 1) >= 3 ? "ready" : undefined)), reads]).toEqual(["ready", 3]);
+    expect(await within(() => undefined, { ms: 100 })).toBeUndefined();
+    expect(await boundOf(() => within(() => undefined), STATE_MS)).toEqual({ before: true, after: "passed" });
   });
 });
 

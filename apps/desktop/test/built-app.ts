@@ -11,14 +11,23 @@ import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
+import { marks } from "./case-mark";
 import { ownPath } from "./own-repository";
 import { slowingOf, slowPage } from "./slowed-page";
 // `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
-import { PAGE_POLL_MS, STATE_MS, until } from "./waits";
+import { PAGE_POLL_MS, STATE_MS, until, within } from "./waits";
 
 const APP_DIR = join(__dirname, "..");
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Runs a wait of the app's start or stop outside the async context of the case whose body called it, so the wait reads no
+ * case's mark (`case-mark.ts`) and runs to its end after Vitest has ended that case too, as a hook's wait does. A stop that
+ * an ended case's body began is the one its file's hook then awaits, and a start that its case's end left waiting would
+ * leave its app running with nothing to stop it.
+ */
+function outsideTheCase<T>(wait: () => Promise<T>): Promise<T> {
+  return marks.exit(wait);
+}
 
 /**
  * How long the app's main process, and each of its helpers, is given to end
@@ -94,10 +103,13 @@ export function alive(pid: number): boolean {
   }
 }
 
-/** Waits until none of the processes is left, `ms` at most, and returns the ones still there. */
+/**
+ * Waits until none of the processes is left, `ms` at most, and returns the ones still there. Its running out is a result:
+ * at the bound it gives the ones left, for the caller to kill or to name, and does not fail. The wait is
+ * `waits.ts#within`'s, read every 50 ms.
+ */
 export async function untilGone(pids: readonly number[], ms: number): Promise<number[]> {
-  const deadline = Date.now() + ms;
-  while (pids.some(alive) && Date.now() < deadline) await sleep(50);
+  await within(() => (pids.some(alive) ? undefined : true), { ms, poll: 50 });
   return pids.filter(alive);
 }
 
@@ -160,6 +172,8 @@ export function endNow(pids: readonly number[], ms: number): number[] {
     }
   };
   for (const pid of pids) signal(pid, "SIGTERM");
+  // The one wait of the suite that does not go through `waits.ts#until`: a signal's handler gets no turn of the event loop,
+  // which every wait of that module takes between its reads, so this one blocks the thread between them.
   const deadline = Date.now() + ms;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   while (pids.some(running) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 50);
@@ -348,7 +362,7 @@ export class BuiltApp {
       return started;
     } catch (error) {
       child.kill("SIGTERM");
-      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
+      if (child.pid !== undefined) for (const pid of await outsideTheCase(() => untilGone([child.pid as number], APP_END_MS))) process.kill(pid, "SIGKILL");
       rmSync(userData, { recursive: true, force: true });
       throw error;
     }
@@ -439,7 +453,6 @@ export class BuiltApp {
    * wait that ran out.
    */
   async reload(shown: string, what: string, ms = STATE_MS): Promise<void> {
-    const deadline = Date.now() + ms;
     const mark = `${Date.now()}-${this.documents + 1}`;
     try {
       await this.page.evaluate("void (window.__builtAppLeaving = true, location.reload())");
@@ -447,15 +460,15 @@ export class BuiltApp {
       if (!(error instanceof PortError && error.navigated)) throw error;
     }
     const arrived = `(window.__builtAppLeaving === undefined && document.readyState === "complete" && Boolean(${shown})) ? (window.__builtAppDocument = ${JSON.stringify(mark)}, true) : false`;
-    for (;;) {
+    const read = async (): Promise<true | undefined> => {
       try {
-        if (await this.page.evaluate<boolean>(arrived)) break;
+        return (await this.page.evaluate<boolean>(arrived)) ? true : undefined;
       } catch (error) {
         if (!(error instanceof PortError && error.navigated)) throw error;
+        return undefined;
       }
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await missedPress(this.read)}`);
-      await sleep(100);
-    }
+    };
+    await until(read, what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}` });
     this.documents += 1;
     this.document = mark;
   }
@@ -572,7 +585,7 @@ export class BuiltApp {
     this.page.close();
     this.main?.close();
     const daemon = this.daemonPid();
-    const left = await endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS);
+    const left = await outsideTheCase(() => endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS));
     rmSync(this.userData, { recursive: true, force: true });
     return left;
   }
@@ -606,13 +619,16 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined): (context: T
       const before = JSON.stringify(open);
       // Escape goes to whatever holds the keyboard, which the page's body holds.
       await started.key("body", KEYS.Escape);
-      // A wait that measures time on purpose: a press that closed nothing in 2 s ends the presses, so a failed case's hook ends inside vitest's 10 s for a hook where one thing stays open.
-      const deadline = Date.now() + 2_000;
-      do {
-        await sleep(100);
-        open = await started.evaluate<string[]>(LEFT_OPEN);
-      } while (JSON.stringify(open) === before && Date.now() < deadline);
-      if (JSON.stringify(open) === before) break;
+      // A bound shorter than `STATE_MS` whose fact is the wait running out: a press that closed nothing in 2 s ends the presses, so a failed case's hook ends inside vitest's 10 s for a hook where one thing stays open.
+      const changed = await within(
+        async () => {
+          const now = await started.evaluate<string[]>(LEFT_OPEN);
+          return JSON.stringify(now) === before ? undefined : now;
+        },
+        { ms: 2_000, poll: PAGE_POLL_MS },
+      );
+      if (changed === undefined) break;
+      open = changed;
     }
     if (open.length > 0) throw new Error(`Escape did not close what the failed case left open: ${open.join(", ")}`);
   };
@@ -632,18 +648,16 @@ export function formPlanOf(title: string): string {
   return `/\\/${slugFor(title)}(-\\d+)?$/.test(document.getElementById("work-item-worktree").textContent)`;
 }
 
-/** The first target a debugging port lists that `wanted` takes, once the app has opened it. It fails with `missing` where none came in thirty seconds. */
-async function listed(port: number, wanted: (target: Target) => boolean, missing: string): Promise<Target> {
-  const deadline = Date.now() + 30_000;
-  for (;;) {
+/** The first target a debugging port lists that `wanted` takes, once the app has opened it. It fails with `missing` where none came within `STATE_MS`, and runs outside the case that started the app. */
+function listed(port: number, wanted: (target: Target) => boolean, missing: string): Promise<Target> {
+  const find = async (): Promise<Target | undefined> => {
     try {
       const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[];
-      const target = targets.find(wanted);
-      if (target) return target;
+      return targets.find(wanted);
     } catch {
       // The app is not listening yet.
+      return undefined;
     }
-    if (Date.now() >= deadline) throw new Error(missing);
-    await sleep(200);
-  }
+  };
+  return outsideTheCase(() => until(find, missing, { poll: 200, fails: () => missing }));
 }

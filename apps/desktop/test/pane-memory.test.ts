@@ -196,6 +196,7 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     const seen = (name: string): HookEvent[] => events.filter((event) => event.name === name);
 
     // Claude Code asks once whether a folder it has not seen is trusted. The line the dialog opens on differs by folder, so the choice is moved onto "Yes" before it is confirmed.
+    // The waits of the real pane name bounds longer than `STATE_MS`, for the person's own CLI to start and end a turn on their signed-in account. Only `pnpm run pane:memory` with `OWLERY_PANE_ACCOUNT` set runs them, so no agent's run has timed them.
     await paneUntil("the session's start or the question of trust", () => seen("SessionStart").length > 0 || /trustthisfolder/iu.test(drawn(printed)), 60_000);
     if (seen("SessionStart").length === 0) {
       for (let moved = 0; moved < 3 && !/❯(?:\d\.)?Yes/u.test(drawn(printed.slice(printed.lastIndexOf("❯")))); moved += 1) {

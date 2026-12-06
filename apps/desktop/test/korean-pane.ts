@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BuiltApp, formPlanOf } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, until, within } from "./waits";
 
 /** One call of the debugging port. A recorded event of a person's typing becomes one of these. */
 export type Step =
@@ -190,12 +190,9 @@ export async function openReceiverPane(app: BuiltApp, repo: string, receivedFile
     const refused = await app.evaluate<string>(`document.getElementById("work-item-error").textContent`);
     throw new Error(`${(error as Error).message}; the form says: ${refused || "nothing"}`);
   }
-  const deadline = Date.now() + STATE_MS;
-  while (!existsSync(receivedFile)) {
-    if (Date.now() >= deadline) throw new Error("the pane's process did not start the receiver");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await until(() => (existsSync(receivedFile) ? true : undefined), "the receiver started by the pane's process", { poll: 100, fails: () => "the pane's process did not start the receiver" });
 }
+
 
 /** The bytes the receiver was handed, read a line at a time. */
 export class Received {
@@ -208,12 +205,12 @@ export class Received {
    * bytes are there, the harness's bound for a state at most, because they
    * cross the window, the daemon and the pseudo-terminal, and then a moment
    * longer, so a byte sent after the expected ones is read with this line and
-   * not with the next.
+   * not with the next. Where they never came it answers with what there is.
    */
   async next(expected: number): Promise<Buffer> {
-    const deadline = Date.now() + STATE_MS;
-    while (readFileSync(this.file).length - this.read < expected && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await within(() => (readFileSync(this.file).length - this.read >= expected ? true : undefined), { poll: 50 });
+    // A wait that measures time on purpose: a byte sent after the expected ones is read with this line and not with the next.
+    await pause(200, "a byte sent after the expected ones");
     return this.take();
   }
 
@@ -224,9 +221,9 @@ export class Received {
    * with what there is.
    */
   async typed(ms: number): Promise<Buffer> {
-    const deadline = Date.now() + ms;
-    while (!readFileSync(this.file).subarray(this.read).includes(0x0d) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await within(() => (readFileSync(this.file).subarray(this.read).includes(0x0d) ? true : undefined), { ms, poll: 50 });
+    // A wait that measures time on purpose: a byte sent after the Enter is read with this line and not with the next.
+    await pause(300, "a byte sent after the Enter");
     return this.take();
   }
 
@@ -238,8 +235,7 @@ export class Received {
    */
   async through(last: string): Promise<Buffer> {
     const end = Buffer.from(last);
-    const deadline = Date.now() + STATE_MS;
-    while (!readFileSync(this.file).subarray(this.read).subarray(-end.length).equals(end) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+    await within(() => (readFileSync(this.file).subarray(this.read).subarray(-end.length).equals(end) ? true : undefined));
     return this.take();
   }
 

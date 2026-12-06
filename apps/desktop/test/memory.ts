@@ -9,7 +9,7 @@ import { loadavg } from "node:os";
 import { basename, join } from "node:path";
 import { startsInBackground } from "../src/main/background";
 import { BuiltApp, endNow, formPlanOf, untilGone } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, until } from "./waits";
 import { git, temporaryRepository } from "./repositories";
 
 /** The pane's process: `SHELL` for the app the measurement starts. */
@@ -306,8 +306,6 @@ function changesTable(kept: readonly Run[]): string[] {
   ];
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** Every process the system lists, as `ps` printed it. */
 export function listed(): ProcessRow[] {
   return processRows(execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8", maxBuffer: 64 * MB }));
@@ -381,11 +379,7 @@ function printers(main: number, daemon: number): number[] {
 }
 
 async function untilPrinters(main: number, daemon: number, count: number): Promise<void> {
-  const deadline = Date.now() + STATE_MS;
-  while (printers(main, daemon).length !== count) {
-    if (Date.now() >= deadline) throw new Error(`the daemon runs ${printers(main, daemon).length} of the panes' processes, and the scenario has ${count}`);
-    await sleep(100);
-  }
+  await until(() => (printers(main, daemon).length === count ? true : undefined), `the scenario's ${count} panes' processes`, { poll: 100, fails: () => `the daemon runs ${printers(main, daemon).length} of the panes' processes, and the scenario has ${count}` });
 }
 
 /** Types `text` into a field of the form in place of what it holds: the form keeps the repository of the last work item. */
@@ -552,6 +546,7 @@ async function changedWorkItem(app: BuiltApp, { repo, root }: Repository, starte
   writeFileSync(join(at, BIG), `${"x".repeat(99)}\n`.repeat(22_000));
   git(at, "add", "--all");
   git(at, "commit", "--quiet", "-m", "feat: add the files the Changes tab's scenarios read");
+  // Longer than `STATE_MS`: the commit holds `MANY` files and one of 22 000 lines, which the daemon reads before the view lists them. Only `pnpm run measure:memory` runs it, and no run has timed the wait.
   await app.until(OPENED.map((lines) => `document.querySelector(${JSON.stringify(fileRow(openedPath(lines)))})`).join(" && "), "the rows of the pressed files in the view's changed files", 60_000);
 }
 
@@ -572,6 +567,7 @@ async function openAndScroll(app: BuiltApp): Promise<void> {
   await app.evaluate(`(() => { window.owleryChanges = { longestTask: 0, opened: [] }; window.owleryLongTasks = new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.owleryChanges.longestTask = Math.max(window.owleryChanges.longestTask, entry.duration); }); window.owleryLongTasks.observe({ type: "longtask" }); })()`);
   await app.click("#place-tabs .tab.changes .label");
   const first = `document.querySelector('#changes [data-path="${openedPath(OPENED[0])}"] .cm-line')`;
+  // Longer than `STATE_MS`, for the list of `MANY` files and more, as the wait for the view's rows above. Only `pnpm run measure:memory` runs it, and no run has timed the wait.
   await app.until(`document.querySelectorAll("#changes .file-head").length === ${String(CHANGED)} && ${first}`, "the Changes tab with its list and its first file drawn", 60_000);
   await app.evaluate(`(async () => {
     const changes = document.getElementById("changes");
@@ -579,7 +575,7 @@ async function openAndScroll(app: BuiltApp): Promise<void> {
     while (changes.scrollTop + changes.clientHeight < changes.scrollHeight - 1) { changes.scrollTop += changes.clientHeight; await frame(); await frame(); }
     while (changes.scrollTop > 0) { changes.scrollTop -= changes.clientHeight; await frame(); await frame(); }
   })()`);
-  await app.until(first, "the first file drawn again at the top", 30_000);
+  await app.until(first, "the first file drawn again at the top");
   await app.evaluate(`(() => { for (const entry of window.owleryLongTasks.takeRecords()) window.owleryChanges.longestTask = Math.max(window.owleryChanges.longestTask, entry.duration); window.owleryLongTasks.disconnect(); })()`);
 }
 
@@ -594,6 +590,7 @@ async function pressed(app: BuiltApp, path: string): Promise<number> {
     document.addEventListener("click", press, true);
   })()`);
   await app.click(fileRow(path));
+  // Longer than `STATE_MS`: a pressed file holds as many lines as `OPENED` gives it, which the daemon reads and the tab draws. Only `pnpm run measure:memory` runs it, and no run has timed the wait.
   await app.until(`window.owleryOpen.drawn !== null`, `the first lines of ${path} in the Changes tab`, 60_000);
   return app.evaluate<number>(`window.owleryOpen.drawn - window.owleryOpen.began`);
 }
@@ -649,7 +646,8 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
     const count = await STEPS[scenario](started, repository, (running) => untilPrinters(started.pid, serving, running));
     const began = Date.now();
     for (const at of SAMPLE_SECONDS) {
-      await sleep(Math.max(0, began + at * 1000 - Date.now()));
+      // A wait that measures time on purpose: each sample is read at its second after the scenario's panes all ran.
+      await pause(Math.max(0, began + at * 1000 - Date.now()), "the second of the sample after the panes ran");
       // The page counts its frames over the second in which the processes are read.
       const page = started.evaluate<PageRead>(PAGE_READ);
       const split = splitProcesses(listed(), started.pid, serving);
@@ -668,6 +666,7 @@ export async function measure(scenario: Scenario, run: number, start: Start): Pr
     process.off("exit", end);
     // The panes' processes as they are now, so a run that failed before its first sample leaves none either.
     if (app && daemon !== undefined) panes = splitProcesses(listed(), app.pid, daemon).panes;
+    // A bound shorter than `STATE_MS` whose fact is the wait running out: the panes' processes left after 5 s are killed below.
     left = [...((await app?.stop()) ?? []), ...(await untilGone(panes, 5_000))];
     endNow(left, 2_000);
     repository.remove();

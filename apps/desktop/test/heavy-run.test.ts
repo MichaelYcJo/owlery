@@ -132,7 +132,7 @@ describe("the runner of heavy commands", () => {
     const asked = Date.now();
     const readings: number[] = [];
     const holding = runner(item.worktree, stood.runDir, out, ["hold"], {}, (bytes) => readings.push(bytes));
-    await until(() => (readings.some((bytes) => bytes > 64 * 1024 * 1024) ? true : undefined), "a reading of the held command's memory above 64 MiB", { ms: 50_000, read: () => readings });
+    await until(() => (readings.some((bytes) => bytes > 64 * 1024 * 1024) ? true : undefined), "a reading of the held command's memory above 64 MiB", { read: () => readings });
     const released = Date.now();
     writeFileSync(join(out, "hold.go"), "");
     expect(await holding.end).toEqual({ code: 4, out: "", err: "" });

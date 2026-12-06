@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
-import { STATE_MS } from "./waits";
+import { STATE_MS, until, within } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
@@ -99,25 +99,21 @@ export function startApp(): void {
     repository?.remove();
   }, STOP_MS);
 
-  // A case that fails stops at its failing line, and leaves the panes it opened, the screen in front and "Side by side" as they were there. The cases after it start from the first work item's view in front, with one tab, the first pane's, and "Side by side" off. A case that passes leaves what the case after it reads: it closes its panes itself, or hands its pane on, as the case "makes a path a pane printed a link…" hands its pane to the case after it. So this acts after a case that failed alone. A failed case that left another work item's view or another screen in front would otherwise fail every case after it, each at its own bound, so this puts the first work item's view back in front before it waits for one tab. Its wait for the view and its wait for one tab take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at the sum and a little more.
+  // A case that fails stops at its failing line, and leaves the panes it opened, the screen in front and "Side by side" as they were there. The cases after it start from the first work item's view in front, with one tab, the first pane's, and "Side by side" off. A case that passes leaves what the case after it reads: it closes its panes itself, or hands its pane on, as the case "makes a path a pane printed a link…" hands its pane to the case after it. So this acts after a case that failed alone. A failed case that left another work item's view or another screen in front would otherwise fail every case after it, each at its own bound, so this puts the first work item's view back in front before it waits for one tab. Its press of the view's line, its wait for the view and its wait for one tab take up to `STATE_MS`, the bound of `BuiltApp`'s presses and waits, each, past Vitest's 10-second bound for a hook, so it is bounded at the sum and a little more.
   afterEach(async ({ task }) => {
     if (task.result?.state !== "fail") return;
     const left = await closeFromElsewhere(...openedPanes);
     if (!(await app.evaluate<boolean>(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Korean input"`))) await viewOf("Korean input");
     if (left.length > 0) await app.until(`${TABS}.length === 1`, "one tab, once the panes the failed case left are closed");
     await app.evaluate(`void (document.getElementById("side-by-side").getAttribute("aria-pressed") === "true" && document.getElementById("side-by-side").click())`);
-  }, 45_000);
+  }, 3 * STATE_MS + 15_000);
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
   afterEach(atRestAfterFailure(() => app));
 }
 
 /** The process id of a shell pane's process, once the pane has started it. */
 export async function pidOf(pane: number): Promise<number> {
-  const deadline = Date.now() + STATE_MS;
-  while (!existsSync(pidFile(pane))) {
-    if (Date.now() >= deadline) throw new Error(`pane ${pane} did not start its process`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await until(() => (existsSync(pidFile(pane)) ? true : undefined), `pane ${pane}'s process`, { poll: 100, fails: () => `pane ${pane} did not start its process` });
   return Number(readFileSync(pidFile(pane), "utf8"));
 }
 
@@ -209,17 +205,13 @@ export async function pointAway(tile = FIRST_TILE): Promise<void> {
  * harness's bound for a state at most.
  */
 export async function comeOnto(column: number, row: number, expression: string, what: string, modifiers = 0, tile = FIRST_TILE): Promise<{ x: number; y: number }> {
-  const deadline = Date.now() + STATE_MS;
-  for (;;) {
+  const approach = async (): Promise<{ x: number; y: number } | undefined> => {
     await pointAway(tile);
     const at = await pointAt(column, row, modifiers, tile);
-    const again = Date.now() + 2_000;
-    do {
-      if (await app.evaluate<boolean>(expression)) return at;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    } while (Date.now() < again);
-    if (Date.now() >= deadline) throw new Error(`the window never showed ${what}`);
-  }
+    // A bound shorter than `STATE_MS` whose running out is a result: the pointer comes again after two seconds.
+    return (await within(async () => ((await app.evaluate<boolean>(expression)) ? true : undefined), { ms: 2_000, poll: 50 })) ? at : undefined;
+  };
+  return until(approach, what, { poll: 0, fails: () => `the window never showed ${what}` });
 }
 
 /**
@@ -261,13 +253,8 @@ export async function linkAt(column: number, row: number, onLink?: number): Prom
   }
   await pointAway();
   await pointAt(column, row);
-  // A wait that measures time on purpose: on a row that holds no link, the terminal holds no reply that says so before the main process has answered for the row's paths, and it answers within this second.
-  const deadline = Date.now() + 1_000;
-  while (Date.now() < deadline) {
-    if (await app.evaluate<boolean>(OVER_LINK)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return false;
+  // A bound shorter than `STATE_MS` whose running out is a result: on a row that holds no link, the terminal holds no reply that says so before the main process has answered for the row's paths, and it answers within this second.
+  return (await within(async () => ((await app.evaluate<boolean>(OVER_LINK)) ? true : undefined), { ms: 1_000, poll: 50 })) === true;
 }
 
 /** The text the app's clipboard holds, as the window reads it. The app started in the background, so the clipboard is its own. */

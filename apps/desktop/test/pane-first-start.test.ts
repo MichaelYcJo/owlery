@@ -42,7 +42,7 @@ import { startModelStandIn } from "./model-stand-in";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 
 /** The run, started by `pnpm run pane:first-start`. */
 const RUN = process.env.OWLERY_PANE_FIRST_START === "1";
@@ -80,8 +80,8 @@ function startPane(command: string, args: string[], cwd: string, env: NodeJS.Pro
   return { session, printed: () => printed, exited: () => exited };
 }
 
-/** Waits until `holds` reads true of what the pane drew, and fails naming the last of it where the pane ends or `ms` passes first. */
-async function drawnUntil(pane: Pane, what: string, holds: (screen: string) => boolean, ms: number): Promise<void> {
+/** Waits until `holds` reads true of what the pane drew, and fails naming the last of it where the pane ends or `ms` passes first, `STATE_MS` where none is named. */
+async function drawnUntil(pane: Pane, what: string, holds: (screen: string) => boolean, ms = STATE_MS): Promise<void> {
   await until(
     () => {
       if (holds(drawn(pane.printed()))) return true;
@@ -141,7 +141,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     // Before the furnishing: the CLI stops at the theme screen, which is the hold of the issue.
     const before = startPane(cli, [], work, env);
     cleanups.push(() => endPane(before));
-    await drawnUntil(before, "the theme screen", (screen) => THEME_SCREEN.test(screen) || TRUST_QUESTION.test(screen), 60_000);
+    await drawnUntil(before, "the theme screen", (screen) => THEME_SCREEN.test(screen) || TRUST_QUESTION.test(screen));
     expect(drawn(before.printed()), "the CLI draws the theme screen under a folder with a login and no mark").toMatch(THEME_SCREEN);
     await endPane(before);
     expect(stateOf(accountState)[FIRST_START_MARK]).toBeUndefined();
@@ -158,7 +158,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
 
     const after = startPane(cli, [], work, env);
     cleanups.push(() => endPane(after));
-    await drawnUntil(after, "the question of trust or the session", (screen) => TRUST_QUESTION.test(screen) || THEME_SCREEN.test(screen) || SECURITY_NOTES.test(screen) || /forshortcuts/u.test(screen), 60_000);
+    await drawnUntil(after, "the question of trust or the session", (screen) => TRUST_QUESTION.test(screen) || THEME_SCREEN.test(screen) || SECURITY_NOTES.test(screen) || /forshortcuts/u.test(screen));
     const screen = drawn(after.printed());
     expect(screen, "the theme screen is not drawn").not.toMatch(THEME_SCREEN);
     expect(screen, "the security notes are not drawn").not.toMatch(SECURITY_NOTES);
@@ -172,8 +172,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     expect(kept).not.toHaveProperty("lastOnboardingVersion");
     expect(readFileSync(ownState, "utf8")).toBe(ownStateBefore);
     expect(readFileSync(ownSettings, "utf8")).toBe('{\n  "theme": "light"\n}\n');
-    // The case took 1.0 s alone and 0.8 s slowed with `OWLERY_TEST_SLOW=1` on the owner's Mac on 2026-12-07. The limit stands above each wait of 60 s for the CLI's screen with that time to spare, so a wait that runs out fails with its own message before the limit ends the case.
-  }, 90_000);
+  });
 
   it.skipIf(ACCOUNT === "")("starts a real Claude Code pane under the account folder OWLERY_PANE_ACCOUNT names, after the adapter's furnishing, and reaches the session or the question of trust with no first-start screen, the person's settings.json as it was (H2, S1, S2)", async () => {
     const accountState = join(ACCOUNT, STATE_FILE);
@@ -212,6 +211,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     const { command, args, env } = paneCommands(process.env, settings, server.socketPath)("claude", 1, { continueLatest: false, folder: repo, base: null, accountDir: ACCOUNT, configDir: ACCOUNT });
     const pane = startPane(command, args, repo, { ...withoutPaneVariables(process.env), ...env });
     cleanups.push(() => endPane(pane));
+    // Longer than `STATE_MS`: the person's own CLI starts on their signed-in account. Only `pnpm run pane:first-start` with `OWLERY_PANE_ACCOUNT` set runs it, so no agent's run has timed the wait.
     await drawnUntil(pane, "the session's start or the question of trust", (screen) => started() || TRUST_QUESTION.test(screen) || THEME_SCREEN.test(screen) || SECURITY_NOTES.test(screen), 90_000);
     const screen = drawn(pane.printed());
     expect(screen, "the theme screen is not drawn").not.toMatch(THEME_SCREEN);

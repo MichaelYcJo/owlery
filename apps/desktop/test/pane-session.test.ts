@@ -25,6 +25,7 @@ import { TerminalSession, terminalEnv } from "../src/daemon/pty";
 import { workflowText } from "../src/daemon/records-place";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
+import { pause, until, within } from "./waits";
 
 /** The run, started by `pnpm run pane:run`. */
 const RUN = process.env.OWLERY_PANE_RUN === "1";
@@ -98,42 +99,49 @@ describe.skipIf(!RUN)("a real Claude Code pane on the owl chain, on the person's
     cleanups.push(() => pane.kill());
     pane.onData((data) => (printed += data));
     pane.onExit(() => (exited = true));
-    const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-    const until = async (what: string, holds: () => boolean, ms: number): Promise<void> => {
-      const end = Date.now() + ms;
-      while (!holds()) {
-        if (exited) throw new Error(`the pane ended before ${what}; it printed last: ${drawn(printed).slice(-600)}`);
-        if (Date.now() > end) throw new Error(`no ${what} within ${String(ms)} ms; the hooks sent ${events.map((event) => event.name).join(", ")}`);
-        await pause(100);
-      }
-    };
+    // Each wait of the real pane names a bound longer than `STATE_MS`, for the person's own CLI to start and answer a turn on their login; only `pnpm run pane:run` runs this file, so no agent's run has timed the waits.
+    const paneUntil = (what: string, holds: () => boolean, ms: number): Promise<true> =>
+      until(
+        () => {
+          if (holds()) return true;
+          if (exited) throw new Error(`the pane ended before ${what}; it printed last: ${drawn(printed).slice(-600)}`);
+          return undefined;
+        },
+        what,
+        { ms, poll: 100, fails: () => `no ${what} within ${String(ms)} ms; the hooks sent ${events.map((event) => event.name).join(", ")}` },
+      );
     const seen = (name: string): number => events.filter((event) => event.name === name).length;
     const type = async (line: string): Promise<void> => {
       pane.write(line);
-      await pause(1000);
+      // A wait that measures time on purpose: the CLI takes a line typed at once as a paste, and the Enter after it as its end.
+      await pause(1000, "the line typed before its Enter");
       pane.write("\r");
     };
 
     // Claude Code asks once whether a folder it has not seen is trusted. The line the dialog opens on differs by folder, so the choice is moved onto "Yes" before it is confirmed.
-    await until("the session's start or the question of trust", () => seen("SessionStart") > 0 || /trustthisfolder/iu.test(drawn(printed)), 60_000);
+    await paneUntil("the session's start or the question of trust", () => seen("SessionStart") > 0 || /trustthisfolder/iu.test(drawn(printed)), 60_000);
     if (seen("SessionStart") === 0) {
       for (let moved = 0; moved < 3 && !/❯(?:\d\.)?Yes/u.test(drawn(printed.slice(printed.lastIndexOf("❯")))); moved += 1) {
         // Control-N moves a choice of Claude Code down one line.
         pane.write("\u000e");
-        await pause(1000);
+        // A wait that measures time on purpose: the CLI draws the moved choice within it.
+        await pause(1000, "the CLI's drawing of the moved choice");
       }
       expect(drawn(printed.slice(printed.lastIndexOf("❯"))), "the question of trust stands on Yes").toMatch(/❯(?:\d\.)?Yes/u);
       pane.write("\r");
-      await until("the session's start", () => seen("SessionStart") > 0, 60_000);
+      await paneUntil("the session's start", () => seen("SessionStart") > 0, 60_000);
     }
-    await pause(4000);
+    // A wait that measures time on purpose: the CLI takes keys once its prompt is drawn after the session's start.
+    await pause(4000, "the CLI's prompt after the session's start");
     for (const [at, prompt] of prompts.entries()) {
       await type(prompt);
-      await until(`the end of turn ${String(at + 1)}`, () => seen("Stop") >= at + 1, 180_000);
-      await pause(2000);
+      await paneUntil(`the end of turn ${String(at + 1)}`, () => seen("Stop") >= at + 1, 180_000);
+      // A wait that measures time on purpose: the CLI draws its prompt again after a turn's end.
+      await pause(2000, "the CLI's prompt after a turn's end");
     }
     await type("/exit");
-    await until("the pane's end", () => exited, 20_000).catch(() => pane.kill());
+    // A bound shorter than `STATE_MS` whose running out is a result: a pane that has not ended 20 s after `/exit` is killed.
+    if ((await within(() => (exited ? true : undefined), { ms: 20_000, poll: 100 })) === undefined) pane.kill();
 
     // The conversation as Claude Code kept it, which the hooks' events name.
     const transcriptPath = events.map((event) => event.payload.transcript_path).find((path): path is string => typeof path === "string");
@@ -167,5 +175,6 @@ describe.skipIf(!RUN)("a real Claude Code pane on the owl chain, on the person's
     expect(events.filter((event) => event.name === "PreToolUse").map((event) => event.payload.tool_name)).toContain("AskUserQuestion");
     expect(results).toContain(`${directory}/routing.md answers \`Automation\` \`yes\`, so this run does not stop for a question.`);
     expect(after).toEqual(before);
+    // The real pane's case: a session's start and each of its turns on the person's own login. Only `pnpm run pane:run` runs it, so no agent's run has timed it.
   }, 600_000);
 });

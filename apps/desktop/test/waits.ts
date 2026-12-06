@@ -1,4 +1,5 @@
-// The waits of the suite, in every layer: one wait for a state and one wait
+// The waits of the suite, in every layer: one wait for a state, its twin
+// whose running out is a result and not a failure, and one wait
 // that measures time on purpose, with the bound for a state, the polls'
 // interval and the case limit of the layers `process` and `pty`. A wait on a
 // state ends when the state comes, so a slow run waits longer and a fast run
@@ -52,13 +53,30 @@ function shown(value: unknown): string {
  * ended body stops there and acts no more under the cases after it.
  */
 export async function until<T>(find: () => T | undefined | Promise<T | undefined>, what: string, { ms = STATE_MS, poll = POLL_MS, read, fails }: Wait<T> = {}): Promise<T> {
+  const found = await polled(find, ms, poll);
+  if (found.came) return found.value;
+  throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(read === undefined ? found.value : read())}` : await fails(found.value));
+}
+
+/**
+ * Waits as `until` waits, and where the value has not come within `ms` gives
+ * undefined in place of failing: for a wait whose running out is a result,
+ * such as a stop's grace for a process before it kills it, or a read that
+ * answers with what there is.
+ */
+export async function within<T>(find: () => T | undefined | Promise<T | undefined>, { ms = STATE_MS, poll = POLL_MS }: Pick<Wait<T>, "ms" | "poll"> = {}): Promise<T | undefined> {
+  return (await polled(find, ms, poll)).value;
+}
+
+/** The loop of `until` and `within`: the find's value once it gives one, or its last value once `ms` have passed, and no answer ever once the case whose body made the call has ended. It reads the case's mark at its call. */
+async function polled<T>(find: () => T | undefined | Promise<T | undefined>, ms: number, poll: number): Promise<{ came: true; value: T } | { came: false; value: T | undefined }> {
   const made = runningCase();
   const deadline = Date.now() + ms;
   for (;;) {
-    if (made?.ended === true) return new Promise<T>(() => undefined);
+    if (made?.ended === true) return new Promise(() => undefined);
     const last = await find();
-    if (last !== undefined) return last;
-    if (Date.now() >= deadline) throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(read === undefined ? last : read())}` : await fails(last));
+    if (last !== undefined) return { came: true, value: last };
+    if (Date.now() >= deadline) return { came: false, value: last };
     await new Promise((resolve) => setTimeout(resolve, poll));
   }
 }

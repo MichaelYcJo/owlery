@@ -25,6 +25,7 @@ import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
+import { PLAN_WAIT_MS } from "../src/renderer/dialog";
 import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
 import {
@@ -66,8 +67,9 @@ import {
   value,
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
+import { CASE_MS } from "./waits";
 
-describe("the menus in the built app", { timeout: 60_000 }, () => {
+describe("the menus in the built app", { timeout: CASE_MS }, () => {
   startApp();
 
   // The cases read the first work item muted and named "Renamed here", and the second named "Third name": the archive's dialog and the screen of the archived work items name "Third name", the cases of the delete dialog and of the removal's dialog read the first work item's mark and the session of "Renamed here", the group's case reads the menu of a muted work item, and the removal of the clone's repository lists both names. The set-up mutes and renames them as a person does, from the work item's menu and in the rename dialog, which leaves each branch as it was. Its waits take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at 60 seconds, which holds four of them at their bound.
@@ -123,8 +125,8 @@ describe("the menus in the built app", { timeout: 60_000 }, () => {
     await says("work-item-error", `${clone.base} is not inside a git repository`);
     expect(await value<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
     await typeOver("work-item-repo", second.repo);
-    // The plan of the folder typed arrives while the choice is taken, and the form shows none of it.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // The plan of the folder typed arrives while the choice is taken, and the form shows none of it. A wait that measures time on purpose, on the page's own clock, so a slowed page has run its timer: the form asks for the plan `PLAN_WAIT_MS` after the last key, and the daemon's answer, which took 28 to 130 ms in the form's own measure, has come within the 450 ms after it.
+    await app.evaluate(`new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), ${String(PLAN_WAIT_MS + 450)}))`);
     expect(await value<string[]>(`[document.getElementById("work-item-branch").textContent, document.getElementById("work-item-worktree").textContent]`)).toEqual(["", ""]);
     expect(await form()).toEqual([true, true, true, true, "Register"]);
     await app.click("#work-item-create");
