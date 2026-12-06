@@ -10,7 +10,8 @@
 // stand-in `pnpm` first on PATH: the suite's whole run exits with the code a
 // case gives it, or takes the stand-in away first, and the slowed run
 // notes the two variables it was given, and exits with the code a
-// case gives it or ends the gate by a signal. The gate runs `scripts/gate.mjs`
+// case gives it, after the seconds a case gives it, or ends the gate by a
+// signal. The gate runs `scripts/gate.mjs`
 // itself, and its listing of the files a change reaches is this checkout's,
 // over the copy's test folder.
 import { spawnSync } from "node:child_process";
@@ -50,7 +51,8 @@ function commitAll(repo: string, subject: string): void {
  * stand-in where `SUITE_TAKES_PNPM` is set, and exits with `SUITE_EXIT`. Any
  * other call is the slowed run: it notes the two variables
  * it was given, then ends the gate by a signal where
- * `SLOWED_ENDS_GATE` is set, and otherwise exits with `SLOWED_EXIT`.
+ * `SLOWED_ENDS_GATE` is set, and otherwise sleeps `SLOWED_SECONDS` and exits
+ * with `SLOWED_EXIT`.
  */
 const PNPM = [
   'printf "%s\\n" "$*" >> "$PNPM_CALLS"',
@@ -60,6 +62,7 @@ const PNPM = [
   "fi",
   'printf "%s %s\\n" "${OWLERY_TEST_SLOW-unset}" "${OWLERY_BACKGROUND-unset}" >> "$PNPM_SLOWED"',
   'if [ -n "$SLOWED_ENDS_GATE" ]; then kill -TERM "$PPID"; exec sleep 30; fi',
+  'sleep "${SLOWED_SECONDS:-0}"',
   'exit "${SLOWED_EXIT:-0}"',
 ].join("\n");
 
@@ -121,6 +124,9 @@ function gate(copy: Copy, env: Record<string, string> = {}, timeout = 60_000): R
 /** The slowed run's call of the stand-in for the files given from the app's folder. */
 const slowedCall = (...files: string[]): string => `--filter @owlery/desktop run test:app ${files.join(" ")}`;
 
+/** What the gate said with the seconds of its line that ends the slowed run written `<s>`, and those seconds. */
+const timed = (said: string): { said: string; seconds: number } => ({ said: said.replace(/ (in|after) \d+\.\d s\b/u, " $1 <s>"), seconds: Number(/ (?:in|after) (\d+\.\d) s\b/u.exec(said)?.[1] ?? Number.NaN) });
+
 /** The line that names the files the slowed run runs, and how. */
 const naming = (since: string, files: string[]): string =>
   `${since} reaches ${files.length === 1 ? "1 built-app file" : `${files.length} built-app files`}, ${files.map((file) => `apps/desktop/${file}`).join(", ")}, so ${files.length === 1 ? "it runs" : "they run"} once with the window's page slowed, OWLERY_TEST_SLOW=1 as apps/desktop/test/slowed-page.ts reads it, and no file of the run runs again: pnpm ${slowedCall(...files)}.\n`;
@@ -131,20 +137,27 @@ describe("a suite that passed, and a change that reaches built-app files (A9)", 
     // The helper reaches a.test.ts, of the layer app, and b.test.ts, of the layer logic, which the slowed run leaves out.
     write(copy.repo, "apps/desktop/test/helper.ts", "export const helper = 2;\n");
     write(copy.repo, "apps/desktop/test/c.test.ts", "// layer: app\nexport const c = 2;\n");
-    const ran = gate(copy);
+    // The slowed run takes a second, which the line that ends it gives.
+    const ran = gate(copy, { SLOWED_SECONDS: "1" });
     const since = `The change since ${RELEASE} at ${copy.release.slice(0, 12)}`;
     expect([ran.status, ran.signal, ran.stderr]).toEqual([0, null, ""]);
     expect(ran.pnpm).toEqual(["-r run check", slowedCall("test/a.test.ts", "test/c.test.ts")]);
     expect(ran.slowed).toEqual(["1 1"]);
-    expect(ran.said).toBe(`${naming(since, ["test/a.test.ts", "test/c.test.ts"])}The slowed run passed.\n`);
+    const { said, seconds } = timed(ran.said);
+    expect(said).toBe(`${naming(since, ["test/a.test.ts", "test/c.test.ts"])}The slowed run passed in <s>.\n`);
+    expect(seconds).toBeGreaterThanOrEqual(1);
+    expect(seconds).toBeLessThan(10);
   });
 
   it("fails with the slowed run's code where it failed, and runs none of its files again", async () => {
     const copy = await repository.copy(cleanups);
     write(copy.repo, "apps/desktop/test/c.test.ts", "// layer: app\nexport const c = 2;\n");
-    const ran = gate(copy, { SLOWED_EXIT: "4" });
+    const ran = gate(copy, { SLOWED_EXIT: "4", SLOWED_SECONDS: "1" });
     expect([ran.status, ran.pnpm]).toEqual([4, ["-r run check", slowedCall("test/c.test.ts")]]);
-    expect(ran.said).toBe(`${naming(`The change since ${RELEASE} at ${copy.release.slice(0, 12)}`, ["test/c.test.ts"])}The slowed run failed with 4, so the gate fails with that code and runs no file of it again.\n`);
+    const { said, seconds } = timed(ran.said);
+    expect(said).toBe(`${naming(`The change since ${RELEASE} at ${copy.release.slice(0, 12)}`, ["test/c.test.ts"])}The slowed run failed with 4 after <s>, so the gate fails with that code and runs no file of it again.\n`);
+    expect(seconds).toBeGreaterThanOrEqual(1);
+    expect(seconds).toBeLessThan(10);
   });
 
   it("reads the change since the work item's newest run where the gate reads it from there", async () => {
@@ -159,7 +172,7 @@ describe("a suite that passed, and a change that reaches built-app files (A9)", 
     const ran = gate(copy);
     // c.test.ts changed before the run, so only the helper's reader runs slowed.
     expect([ran.status, ran.pnpm]).toEqual([0, ["-r run check", slowedCall("test/a.test.ts")]]);
-    expect(ran.said).toBe(`${naming(`The change since the newest run of agentory/threads/1-x/trail/gate.md at ${run.slice(0, 12)}`, ["test/a.test.ts"])}The slowed run passed.\n`);
+    expect(timed(ran.said).said).toBe(`${naming(`The change since the newest run of agentory/threads/1-x/trail/gate.md at ${run.slice(0, 12)}`, ["test/a.test.ts"])}The slowed run passed in <s>.\n`);
   });
 });
 
@@ -224,6 +237,6 @@ describe("a gate ended during its slowed run (A11)", () => {
     // The slowed run sleeps 30 s unless the gate sends the signal on to it, and a gate still running after 20 s is killed by SIGKILL.
     const ran = gate(copy, { SLOWED_ENDS_GATE: "1" }, 20_000);
     expect([ran.status, ran.signal, ran.pnpm]).toEqual([null, "SIGTERM", ["-r run check", slowedCall("test/c.test.ts")]]);
-    expect(ran.stdout).not.toContain("The slowed run passed.");
+    expect(ran.stdout).not.toContain("The slowed run passed");
   });
 });

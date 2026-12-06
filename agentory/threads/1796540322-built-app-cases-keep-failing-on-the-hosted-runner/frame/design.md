@@ -149,12 +149,14 @@ Out:
   file: docs/testing.md
   section: The budget
   from: | One whole verification, `node scripts/gate.mjs`, on the owner's Mac | 300 s, with no case failed |
-  to: | One whole verification, `node scripts/gate.mjs`, on the owner's Mac, up to its slowed run of the built-app files a change reaches | 300 s, with no case failed |
+  to: | One whole verification, `node scripts/gate.mjs`, on the owner's Mac, up to its slowed run of the built-app files a change reaches: the gate's time less the seconds its last line gives | 300 s, with no case failed |
+    | The gate's slowed run of the whole built-app layer, which a change of the harness runs, on the owner's Mac, read from the seconds the gate's last line gives | 420 s; the layer took 327 s to 354 s slowed on 2026-12-06 (issue #970) |
 - change
   file: docs/testing.ko.md
   section: 예산
   from: | 소유자의 Mac에서 `node scripts/gate.mjs`로 하는 전체 검증 한 번 | 실패한 테스트 없이 300초 |
-  to: | 소유자의 Mac에서 `node scripts/gate.mjs`로 하는 전체 검증 한 번, 바뀐 것이 닿는 빌드한 앱 파일을 느리게 돌리기 전까지 | 실패한 테스트 없이 300초 |
+  to: | 소유자의 Mac에서 `node scripts/gate.mjs`로 하는 전체 검증 한 번, 바뀐 것이 닿는 빌드한 앱 파일을 느리게 돌리기 전까지. 곧 전체 검사의 시간에서 마지막 줄이 알리는 초를 뺀 것 | 실패한 테스트 없이 300초 |
+    | 소유자의 Mac에서 전체 검사가 빌드한 앱 레이어 전체를 느리게 돌리는 실행. 하네스를 바꾼 변경이 이것을 돌리고, 그 시간은 전체 검사의 마지막 줄이 알리는 초로 읽음 | 420초. 2026-12-06에 이 레이어를 느리게 돌리는 데 327초에서 354초가 걸렸습니다(이슈 #970) |
 
 ## Removes
 

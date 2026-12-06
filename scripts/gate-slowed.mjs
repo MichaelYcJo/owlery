@@ -21,7 +21,9 @@
 // `OWLERY_BACKGROUND=1`. The launcher takes the machine's turn, as for any
 // built-app run. The gate passes where that run passed, and otherwise fails
 // with its code, and no file of it runs again alone, since a pass at full
-// speed is what hid such a case. It fails with a line that says so where no
+// speed is what hid such a case. Its last line gives the seconds the run
+// took, so one gate shows the slowed run's time apart from the rest of its
+// own. It fails with a line that says so where no
 // base stood to read the change from, where the listing failed, and where the
 // run could not start. A signal that ends the gate ends the run it waits on
 // with it (`scripts/gate-reruns.mjs#children`), and the gate ends by that
@@ -80,15 +82,17 @@ export async function slowed(given) {
   const args = ["--filter", APP_PACKAGE, "run", "test:app", ...files.map((path) => path.slice(APP.length))];
   const count = files.length === 1 ? "1 built-app file" : `${files.length} built-app files`;
   say(`The ${change} reaches ${count}, ${files.join(", ")}, so ${files.length === 1 ? "it runs" : "they run"} once with the window's page slowed, ${SLOW_VARIABLE}=1 as ${TESTS}slowed-page.ts reads it, and no file of the run runs again: pnpm ${args.join(" ")}.`);
+  const started = performance.now();
   const ran = await given.run("pnpm", args, { ...process.env, [SLOW_VARIABLE]: "1", OWLERY_BACKGROUND: "1" });
   if (ran.error !== null) {
     say(`The slowed run could not start: ${ran.error.message}, so the gate fails.`);
     return 1;
   }
+  const took = `${((performance.now() - started) / 1000).toFixed(1)} s`;
   if (ran.status !== 0) {
-    say(`The slowed run failed with ${ran.status}, so the gate fails with that code and runs no file of it again.`);
+    say(`The slowed run failed with ${ran.status} after ${took}, so the gate fails with that code and runs no file of it again.`);
     return ran.status;
   }
-  say("The slowed run passed.");
+  say(`The slowed run passed in ${took}.`);
   return 0;
 }
