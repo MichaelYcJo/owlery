@@ -4,7 +4,9 @@
 // press (`daemon-open-pull-request.ts`) both call, so one cleared head is sent
 // with one body whichever of them sends it, and the check `inspection` gives
 // one verdict on both. The callers decide whether a head may be sent; this
-// module pushes it and opens or ties its pull request.
+// module pushes it and opens or ties its pull request. The watch
+// (`daemon-pull-request.ts#PullRequestSubject.followHead`) rewrites an open
+// pull request's sections here too, for a cleared head it did not push.
 import { writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import { type Back, composeBack } from "../shared/inspection-sheet";
@@ -13,7 +15,7 @@ import { ROOT } from "../shared/protocol-repository";
 import { ignoredSentSays } from "./chain/says";
 import { ignoredSent } from "./commit-reads";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
-import { type BodyRecords, type GitHubCli, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
+import { type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
 import { backRecords } from "./inspection-sheet-records";
 import { refuseUnlinked } from "./shot-links";
 
@@ -50,7 +52,7 @@ export interface Sent {
  * inspection, so no commit lapsed it, and the reader is handed no
  * inspection: the body names no commit that lapsed one.
  */
-export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }): Promise<SendBody> {
+export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }): Promise<Extract<SendBody, { under: "cleared" }>> {
   const records = await bodyRecords(worktree, head, relative(worktree, directory));
   return { under: "cleared", records, back: composeBack(await backRecords(worktree, directory, head, null), ledger.entries, ledger.unread) };
 }
@@ -114,20 +116,47 @@ export async function sendHead(sending: Sending): Promise<Sent> {
     writeFileSync(sending.bodyFile, text, { mode: 0o600 });
     url = await createPullRequest(cli, { branch, base: target.base, title: named, bodyFile: sending.bodyFile });
   } else {
-    if (body.under === "cleared") {
-      let text: string;
-      try {
-        // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
-        text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(body.records)), body.records.shots), body.back, body.records.directory);
-      } catch (error) {
-        throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
-      }
-      await refuseUnlinked(worktree, head, body.records.directory, text);
-      writeFileSync(sending.bodyFile, text, { mode: 0o600 });
-      await editPullRequest(cli, open.url, sending.bodyFile);
-    }
+    if (body.under === "cleared") await replaceSections(cli, worktree, head, open, body, sending.bodyFile);
     url = open.url;
   }
   const { inspected: _, ...viewed } = await viewPullRequest(cli, url);
   return { viewed, opened: open === undefined };
+}
+
+/**
+ * Replaces an open pull request's inspection section, its section of the
+ * screenshots' links and its back's section with those of a cleared head's
+ * body, counts the links of the body it would send
+ * (`shot-links.ts#refuseUnlinked`), and sends it with `gh pr edit`. Every
+ * other line of the body stays as the person wrote it. It throws, with the
+ * second half of a sentence, where the body holds the markers of any of
+ * those sections otherwise than once each, or where a step fails.
+ */
+async function replaceSections(cli: GitHubCli, worktree: string, head: string, open: Listed, body: Extract<SendBody, { under: "cleared" }>, bodyFile: string): Promise<void> {
+  let text: string;
+  try {
+    // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
+    text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(body.records)), body.records.shots), body.back, body.records.directory);
+  } catch (error) {
+    throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
+  }
+  await refuseUnlinked(worktree, head, body.records.directory, text);
+  writeFileSync(bodyFile, text, { mode: 0o600 });
+  await editPullRequest(cli, open.url, bodyFile);
+}
+
+/**
+ * Rewrites the sections of the branch's one open pull request at `url` for
+ * the cleared head `head`, which its head on GitHub already is, and pushes
+ * nothing: the watch's answer to a head the person pushed. It lists the
+ * branch's open pull requests and rewrites only where it lists that one
+ * pull request alone and its head is `head`, and answers whether it sent a
+ * body. It throws, with the second half of a sentence, where a step fails.
+ */
+export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; head: string; url: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<boolean> {
+  const listed = await openPullRequests(given.cli, given.branch);
+  const [open] = listed;
+  if (listed.length !== 1 || open === undefined || open.url !== given.url || open.head !== given.head) return false;
+  await replaceSections(given.cli, given.worktree, given.head, open, await given.body(), given.bodyFile);
+  return true;
 }

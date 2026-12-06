@@ -29,7 +29,7 @@ import { routeRows } from "./routing-declaration";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghEnvironment, mergePullRequest, openPullRequests, pushTarget, repositoryFacts, viewPullRequest } from "./github";
-import { clearedBody, sendHead } from "./pull-request-send";
+import { clearedBody, followCleared, sendHead } from "./pull-request-send";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
@@ -91,6 +91,8 @@ export class PullRequestSubject {
   watchTimer: NodeJS.Timeout | undefined;
   // Each merge the watch asked of GitHub, by the work item's id: the head and the checks it was asked at, and why it did not go through, or null where it did. A merge is asked again only once the head or the checks change (`mergeRead`).
   private readonly mergeAsks = new Map<number, { asked: string; held: string | null }>();
+  // The head on GitHub whose body the watch last tried to rewrite, by the work item's id: a head is tried once, whether the rewrite went through or not (`followHead`).
+  private readonly follows = new Map<number, string>();
   // The watch's reads under way: one turn of reads runs at a time, and the close waits for it.
   watching: Promise<void> | undefined;
   private readonly store: PullRequestUses["store"];
@@ -347,7 +349,9 @@ export class PullRequestSubject {
   /**
    * Reads a work item's open pull request again from GitHub, with one call
    * of the person's `gh` (`github.ts#viewPullRequest`), and stores what it
-   * gives with the commit the stage pushed. Where the work item owes a merge
+   * gives with the commit the stage pushed. Where GitHub's head is not that
+   * commit, the read rewrites the body for it where it is a cleared head
+   * (`followHead`). Where the work item owes a merge
    * (`owesMerge`), the read then merges it where
    * `chain/pull-request.ts#mergeOwed` owes the merge (`mergeRead`), and stores
    * why it did not where it did not. The next read is due after
@@ -378,6 +382,7 @@ export class PullRequestSubject {
       const { held: _, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
+      if (viewed.state === "open" && viewed.head !== before.pushed) read = await this.followHead(held, read, cli);
       if (this.owesMerge(item)) read = await this.mergeRead(held, read, viewed, cli);
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     } catch (error) {
@@ -389,6 +394,39 @@ export class PullRequestSubject {
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     this.store.setWorkItem(item.id, { pullRequest: read });
     return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
+  }
+
+  /**
+   * Rewrites the body of an open pull request whose head on GitHub (`read`)
+   * is a commit the daemon did not send, as one the person pushed, where
+   * the last read of the branch found that commit at the branch's head with
+   * a cleared inspection: it puts that head's inspection section, its
+   * section of the screenshots' links and its back's section into the body,
+   * as the pull request stage does for a head it pushes
+   * (`pull-request-send.ts#followCleared`), and pushes nothing. So a pull
+   * request a person's press opened under a routing that sends the chain to
+   * no pull request carries the newest cleared inspection once its head
+   * does, as one the chain opened. It gives the pull request with that head
+   * as the commit sent where the body went, and as it was given otherwise.
+   * Each head is tried once (`follows`); a failure is logged, and the
+   * body stays as it was.
+   */
+  private async followHead({ item }: Held, read: PullRequest, cli: GitHubCli): Promise<PullRequest> {
+    const reading = this.branches.get(item.id);
+    if (item.branch === null || reading?.head !== read.head || reading.inspection?.state !== "cleared" || this.follows.get(item.id) === read.head) return read;
+    const directory = workItemDirectory(item.worktree, item.branch);
+    if (directory === null) return read;
+    this.follows.set(item.id, read.head);
+    const body = this.pullRequestBodyFile(item.id);
+    try {
+      const sent = await followCleared({ cli, worktree: item.worktree, branch: item.branch, head: read.head, url: read.url, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
+      return sent ? { ...read, pushed: read.head } : read;
+    } catch (error) {
+      console.error(`the body of pull request #${String(read.number)} was not rewritten for ${read.head.slice(0, 7)}: ${error instanceof Error ? error.message : String(error)}`);
+      return read;
+    } finally {
+      body.remove();
+    }
   }
 
   /**

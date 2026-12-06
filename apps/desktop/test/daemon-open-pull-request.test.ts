@@ -5,12 +5,13 @@
 // and a stand-in for `gh`, asks it over its socket, and reads the calls `gh`
 // was given, the remote's branches and what the daemon stored and sent. No
 // case starts an agent, and nothing reaches GitHub.
-import { readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { hotfixBody } from "../src/daemon/pull-request-send";
-import { clean, roles } from "./chain-roles";
+import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
+import { gateText } from "../src/daemon/inspection-records";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -256,5 +257,47 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     stood.gh.answer("view", { out: view("COMPLETED", "SUCCESS") });
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.checks === "passed" ? true : undefined));
     expect(new Set(stood.gh.calls().map((call) => `${call[0] ?? ""} ${call[1] ?? ""}`))).toEqual(new Set(["pr list", "pr create", "pr view"]));
+  });
+
+  it("has the watch rewrite the body of a pull request the press opened once the person pushes a later cleared head, with that head's inspection section and no push of its own, as the stage rewrites one the chain opened (*Done when* 11, round 2's finding 3)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 100 });
+    const { worktree } = stood.workItems[0]!;
+    const first = head(worktree);
+    const view = (at: string): string => JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] });
+    stood.gh.answer("view", { out: view(first) });
+    expect(await press(stood, 1)).toMatchObject({ type: "pullRequestOpened", opened: true, under: "cleared" });
+    const created = stood.gh.calls().findIndex((call) => call[1] === "create");
+    const opened = stood.gh.bodies()[created] ?? "";
+    // A commit by hand lapses the inspection, and the way back clears the new head as a chain records it: round 2 on that commit, the gate's run 2 on round 2's record and the inspection's run 2 of it.
+    const [directory] = readdirSync(join(worktree, "agentory", "threads"));
+    const records = `agentory/threads/${directory ?? ""}`;
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    const byHand = commitAll(worktree, "fix: greet by hand");
+    write(worktree, `${records}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${directory ?? ""}`, `${byHand} against main`));
+    const reviewed = commitAll(worktree, "chore: record review round 2");
+    const base = git(stood.made.repo, "rev-parse", "main").trim();
+    write(worktree, `${records}/trail/gate.md`, gateText(readFileSync(join(worktree, records, "trail", "gate.md"), "utf8"), directory ?? "", { head: reviewed, base }));
+    commitAll(worktree, "chore: record the broad gate's run");
+    write(worktree, `${records}/inspection.md`, inspectionWith(readFileSync(join(worktree, records, "inspection.md"), "utf8"), directory ?? "", 2, `${reviewed} against main`));
+    const cleared = commitAll(worktree, "chore: record the inspector's verdict");
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    // The person pushes that head, and GitHub's pull request then carries it, with the body the press sent.
+    const pushes = branchesOf(stood.remote);
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: cleared, body: opened }]) });
+    stood.gh.answer("view", { out: view(cleared) });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
+    const edits = stood.gh.calls().flatMap((call, index) => (call[1] === "edit" ? [index] : []));
+    expect(edits).toHaveLength(1);
+    const edited = stood.gh.bodies()[edits[0] ?? -1] ?? "";
+    expect(edited).toMatch(/^<!-- owlery:inspection -->\n/u);
+    // The first verdict block the press sent gives way to the newest.
+    const firstTarget = /target: ([0-9a-f]{40}) against main/u.exec(opened)?.[1] ?? "";
+    expect([firstTarget === "", firstTarget === reviewed]).toEqual([false, false]);
+    expect(edited).toContain(`target: ${reviewed} against main`);
+    expect(edited).not.toContain(`target: ${firstTarget} against main`);
+    // The daemon pushed nothing: the remote holds the head the person pushed, after the one the press pushed.
+    expect(pushes).toEqual([`owlery/cleared-work ${first}`]);
+    expect(branchesOf(stood.remote)).toEqual([`owlery/cleared-work ${cleared}`]);
   });
 });
