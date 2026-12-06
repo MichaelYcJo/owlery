@@ -259,45 +259,99 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     expect(new Set(stood.gh.calls().map((call) => `${call[0] ?? ""} ${call[1] ?? ""}`))).toEqual(new Set(["pr list", "pr create", "pr view"]));
   });
 
-  it("has the watch rewrite the body of a pull request the press opened once the person pushes a later cleared head, with that head's inspection section and no push of its own, as the stage rewrites one the chain opened (*Done when* 11, round 2's finding 3)", async () => {
+  /**
+   * Presses for the work item of a standing on `clearedWork` with the watch's
+   * waits short, after the stand-in's `pr view` answers with the head
+   * given, and gives what a case of the watch's rewrite reads: the head the
+   * press pushed, the body it sent, the records' folder, and how a case has
+   * GitHub carry a head and clears one as a chain records it.
+   */
+  async function pressedForTheWatch() {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 100 });
     const { worktree } = stood.workItems[0]!;
     const first = head(worktree);
-    const view = (at: string): string => JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] });
-    stood.gh.answer("view", { out: view(first) });
+    const carries = (at: string, body: string): void => {
+      stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body }]) });
+      stood.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    };
+    carries(first, "");
+    stood.gh.answer("list", { out: "[]" });
     expect(await press(stood, 1)).toMatchObject({ type: "pullRequestOpened", opened: true, under: "cleared" });
-    const created = stood.gh.calls().findIndex((call) => call[1] === "create");
-    const opened = stood.gh.bodies()[created] ?? "";
-    // A commit by hand lapses the inspection, and the way back clears the new head as a chain records it: round 2 on that commit, the gate's run 2 on round 2's record and the inspection's run 2 of it.
-    const [directory] = readdirSync(join(worktree, "agentory", "threads"));
-    const records = `agentory/threads/${directory ?? ""}`;
+    const opened = stood.gh.bodies()[stood.gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+    const [name] = readdirSync(join(worktree, "agentory", "threads"));
+    const records = `agentory/threads/${name ?? ""}`;
+    /** Commits round 2 on the branch's head, the gate's run 2 on round 2's record and the inspection's run 2 of it, and gives the commits of round 2's record and of the inspection. */
+    const clear = (): { reviewed: string; cleared: string } => {
+      write(worktree, `${records}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${name ?? ""}`, `${head(worktree)} against main`));
+      const reviewed = commitAll(worktree, "chore: record review round 2");
+      write(worktree, `${records}/trail/gate.md`, gateText(readFileSync(join(worktree, records, "trail", "gate.md"), "utf8"), name ?? "", { head: reviewed, base: git(stood.made.repo, "rev-parse", "main").trim() }));
+      commitAll(worktree, "chore: record the broad gate's run");
+      write(worktree, `${records}/inspection.md`, inspectionWith(readFileSync(join(worktree, records, "inspection.md"), "utf8"), name ?? "", 2, `${reviewed} against main`));
+      return { reviewed, cleared: commitAll(worktree, "chore: record the inspector's verdict") };
+    };
+    /** Waits for two more of the watch's reads of the pull request, so the read after the change the case made has ended. */
+    const twoReads = async (): Promise<void> => {
+      const views = (): number => stood.gh.calls().filter((call) => call[1] === "view").length;
+      const from = views();
+      await stood.c.until(() => (views() >= from + 2 ? true : undefined));
+    };
+    const edits = (): string[] => stood.gh.calls().flatMap((call, index) => (call[1] === "edit" ? [stood.gh.bodies()[index] ?? ""] : []));
+    return { stood, worktree, first, opened, carries, clear, twoReads, edits };
+  }
+
+  it("has the watch rewrite the body of a pull request the press opened once the person pushes a later cleared head, with that head's inspection section and no push of its own, as the stage rewrites one the chain opened; and leave it at a head that holds no cleared inspection, at a cleared head GitHub does not carry and while the branch has a second open pull request (*Done when* 11, round 2's finding 3)", async () => {
+    const { stood, worktree, first, opened, carries, clear, twoReads, edits } = await pressedForTheWatch();
+    // A commit by hand lapses the inspection, and the person pushes it: the body stays.
     write(worktree, "feature.txt", "A greeting, by hand.\n");
     const byHand = commitAll(worktree, "fix: greet by hand");
-    write(worktree, `${records}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${directory ?? ""}`, `${byHand} against main`));
-    const reviewed = commitAll(worktree, "chore: record review round 2");
-    const base = git(stood.made.repo, "rev-parse", "main").trim();
-    write(worktree, `${records}/trail/gate.md`, gateText(readFileSync(join(worktree, records, "trail", "gate.md"), "utf8"), directory ?? "", { head: reviewed, base }));
-    commitAll(worktree, "chore: record the broad gate's run");
-    write(worktree, `${records}/inspection.md`, inspectionWith(readFileSync(join(worktree, records, "inspection.md"), "utf8"), directory ?? "", 2, `${reviewed} against main`));
-    const cleared = commitAll(worktree, "chore: record the inspector's verdict");
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "lapsed" && stood.c.workItem(1)?.commits?.[0]?.hash === byHand.slice(0, 7) ? true : undefined));
+    git(worktree, "push", "--quiet", "origin", `${byHand}:refs/heads/owlery/cleared-work`);
+    carries(byHand, opened);
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.head === byHand ? true : undefined));
+    await twoReads();
+    expect(edits()).toEqual([]);
+    // The way back clears the branch's head, which GitHub does not carry yet: the body stays.
+    const { reviewed, cleared } = clear();
     await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
-    // The person pushes that head, and GitHub's pull request then carries it, with the body the press sent.
-    const pushes = branchesOf(stood.remote);
+    await twoReads();
+    expect(edits()).toEqual([]);
+    // The person pushes the cleared head while a second pull request of the branch stands open: the body stays, as the press ties no more than one.
     git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
-    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: cleared, body: opened }]) });
-    stood.gh.answer("view", { out: view(cleared) });
+    carries(cleared, opened);
+    stood.gh.answer("list", { out: JSON.stringify([1, 2].map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: cleared, body: opened }))) });
+    await twoReads();
+    expect([edits(), stood.c.workItem(1)?.pullRequest?.pushed === cleared]).toEqual([[], false]);
+    // The second closes, and the next read rewrites the body the press sent.
+    carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
-    const edits = stood.gh.calls().flatMap((call, index) => (call[1] === "edit" ? [index] : []));
-    expect(edits).toHaveLength(1);
-    const edited = stood.gh.bodies()[edits[0] ?? -1] ?? "";
+    expect(edits()).toHaveLength(1);
+    const edited = edits()[0] ?? "";
     expect(edited).toMatch(/^<!-- owlery:inspection -->\n/u);
     // The first verdict block the press sent gives way to the newest.
     const firstTarget = /target: ([0-9a-f]{40}) against main/u.exec(opened)?.[1] ?? "";
     expect([firstTarget === "", firstTarget === reviewed]).toEqual([false, false]);
     expect(edited).toContain(`target: ${reviewed} against main`);
     expect(edited).not.toContain(`target: ${firstTarget} against main`);
-    // The daemon pushed nothing: the remote holds the head the person pushed, after the one the press pushed.
-    expect(pushes).toEqual([`owlery/cleared-work ${first}`]);
+    // The daemon pushed nothing after the press: the remote holds the head the person pushed.
     expect(branchesOf(stood.remote)).toEqual([`owlery/cleared-work ${cleared}`]);
+    expect(stood.gh.calls().filter((call) => call[1] === "create")).toHaveLength(1);
+    expect(first).not.toBe(cleared);
+  });
+
+  it("has the watch try the rewrite of a head once: where gh pr edit fails, the body stays as it was, the commit sent stays the press's, and no later read asks gh to edit it again", async () => {
+    const { stood, worktree, opened, carries, clear, twoReads } = await pressedForTheWatch();
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    commitAll(worktree, "fix: greet by hand");
+    const { reviewed, cleared } = clear();
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    stood.gh.answer("edit", { exit: 1, err: "GraphQL: something went wrong" });
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    carries(cleared, opened);
+    const tries = (): number => stood.gh.calls().filter((call) => call[1] === "edit").length;
+    await stood.c.until(() => (tries() === 1 ? true : undefined));
+    await twoReads();
+    await twoReads();
+    expect(tries()).toBe(1);
+    expect([stood.c.workItem(1)?.pullRequest?.head, stood.c.workItem(1)?.pullRequest?.pushed === cleared]).toEqual([cleared, false]);
   });
 });

@@ -91,7 +91,7 @@ export class PullRequestSubject {
   watchTimer: NodeJS.Timeout | undefined;
   // Each merge the watch asked of GitHub, by the work item's id: the head and the checks it was asked at, and why it did not go through, or null where it did. A merge is asked again only once the head or the checks change (`mergeRead`).
   private readonly mergeAsks = new Map<number, { asked: string; held: string | null }>();
-  // The head on GitHub whose body the watch last tried to rewrite, by the work item's id: a head is tried once, whether the rewrite went through or not (`followHead`).
+  // The head on GitHub whose body's rewrite failed, by the work item's id, so the watch does not ask gh again at that head (`followHead`).
   private readonly follows = new Map<number, string>();
   // The watch's reads under way: one turn of reads runs at a time, and the close waits for it.
   watching: Promise<void> | undefined;
@@ -408,20 +408,21 @@ export class PullRequestSubject {
    * no pull request carries the newest cleared inspection once its head
    * does, as one the chain opened. It gives the pull request with that head
    * as the commit sent where the body went, and as it was given otherwise.
-   * Each head is tried once (`follows`); a failure is logged, and the
-   * body stays as it was.
+   * Where the branch has more than one open pull request it rewrites none
+   * and reads again at the next read. A failure is logged, the body stays
+   * as it was, and the head is not tried again (`follows`).
    */
   private async followHead({ item }: Held, read: PullRequest, cli: GitHubCli): Promise<PullRequest> {
     const reading = this.branches.get(item.id);
     if (item.branch === null || reading?.head !== read.head || reading.inspection?.state !== "cleared" || this.follows.get(item.id) === read.head) return read;
     const directory = workItemDirectory(item.worktree, item.branch);
     if (directory === null) return read;
-    this.follows.set(item.id, read.head);
     const body = this.pullRequestBodyFile(item.id);
     try {
-      const sent = await followCleared({ cli, worktree: item.worktree, branch: item.branch, head: read.head, url: read.url, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
+      const sent = await followCleared({ cli, worktree: item.worktree, branch: item.branch, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
       return sent ? { ...read, pushed: read.head } : read;
     } catch (error) {
+      this.follows.set(item.id, read.head);
       console.error(`the body of pull request #${String(read.number)} was not rewritten for ${read.head.slice(0, 7)}: ${error instanceof Error ? error.message : String(error)}`);
       return read;
     } finally {

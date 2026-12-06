@@ -146,17 +146,17 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
 }
 
 /**
- * Rewrites the sections of the branch's one open pull request at `url` for
- * the cleared head `head`, which its head on GitHub already is, and pushes
- * nothing: the watch's answer to a head the person pushed. It lists the
- * branch's open pull requests and rewrites only where it lists that one
- * pull request alone and its head is `head`, and answers whether it sent a
- * body. It throws, with the second half of a sentence, where a step fails.
+ * Rewrites the sections of the branch's open pull request for the cleared
+ * head `head`, which its head on GitHub already is, and pushes nothing: the
+ * watch's answer to a head the person pushed. It lists the branch's open
+ * pull requests for the body, rewrites only where it lists one, as
+ * `sendHead` ties no more than one, and answers whether it sent a body. It
+ * throws, with the second half of a sentence, where a step fails.
  */
-export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; head: string; url: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<boolean> {
+export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<boolean> {
   const listed = await openPullRequests(given.cli, given.branch);
   const [open] = listed;
-  if (listed.length !== 1 || open === undefined || open.url !== given.url || open.head !== given.head) return false;
+  if (listed.length !== 1 || open === undefined) return false;
   await replaceSections(given.cli, given.worktree, given.head, open, await given.body(), given.bodyFile);
   return true;
 }
