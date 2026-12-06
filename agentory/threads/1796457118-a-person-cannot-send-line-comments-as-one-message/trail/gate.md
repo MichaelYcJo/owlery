@@ -6,3 +6,8 @@ The gate passed over apps/desktop/test/chain-gate.test.ts at 06a1e1568eac: it fa
 run: 06a1e1568 against 103c14d19
 plugin: 0.51.0
 ```
+
+```iadd
+run: aa1b62a0f against 103c14d19
+plugin: 0.51.0
+```
