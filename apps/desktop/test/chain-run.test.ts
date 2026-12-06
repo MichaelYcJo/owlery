@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import type { Daemon } from "../src/daemon/daemon";
-import { client } from "./chain-run";
+import { client, standing } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
 
 const cleanups: Cleanups = [];
@@ -25,6 +25,9 @@ const NAMED_MS = 30_000;
 /** Real time in which a wait reads its clock many times over. */
 const SEEN_MS = 300;
 
+/** Real time in which `standing` builds its world and starts its daemon before it waits for `ready`. */
+const BUILT_MS = 10_000;
+
 /** A client of a server that takes the client's messages and sends nothing, with a daemon whose start of a chain does nothing. */
 async function silentClient() {
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
@@ -35,8 +38,8 @@ async function silentClient() {
   return client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
 }
 
-/** Starts the wait with `Date` held, and says whether it still waited 1 ms before `ms` had passed, and how it ended 1 ms after. */
-async function boundOf(wait: () => Promise<unknown>, ms: number): Promise<{ before: boolean; after: string }> {
+/** Starts the wait with `Date` held, and says whether it still waited 1 ms before `ms` had passed, and how it ended 1 ms after. `settle` is the real time the wait takes before it reads its clock first. */
+async function boundOf(wait: () => Promise<unknown>, ms: number, settle = SEEN_MS): Promise<{ before: boolean; after: string }> {
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     const called = Date.now();
@@ -46,7 +49,7 @@ async function boundOf(wait: () => Promise<unknown>, ms: number): Promise<{ befo
       (error: Error) => (ended = error.message.split(";")[0]),
     );
     // Real time with `Date` held, in which a wait that awaits something before it reads its clock, as the start of a chain does, reads it at `called`.
-    await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
+    await new Promise((resolve) => setTimeout(resolve, settle));
     vi.setSystemTime(called + ms - 1);
     await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
     const before = ended === undefined;
@@ -70,5 +73,10 @@ describe("the bound of each wait of the chain client", () => {
     expect(await boundOf(() => c.chain(1, "running", NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
     expect(await boundOf(() => c.asked({ type: "stopGate", requestId: 1, workItemId: 1 }, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
     expect(await boundOf(() => c.startChain(1, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
+  });
+
+  it("waits the bound the case names for the `ready` of the daemon `standing` starts", { timeout: 40_000 }, async () => {
+    // The daemon takes another token than the client gives, so it never says `ready` to it.
+    expect(await boundOf(() => standing(cleanups, ["Waiting work"], { token: "o".repeat(64), readyMs: NAMED_MS }), NAMED_MS, BUILT_MS)).toEqual({ before: true, after: "timed out" });
   });
 });
