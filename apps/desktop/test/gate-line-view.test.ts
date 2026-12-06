@@ -111,15 +111,15 @@ describe("the gate's line in the built app, under a module whose checks are the 
   }, STOP_MS);
 
   it("names the check that runs, with its command and Stop, says Broad gate for the broad gate, and names the check that failed, with the failure's sentence and Show output, which shows what its command printed (acceptance row 13 of #768)", async () => {
-    await app.until(says("Broad gate", "working"), "the broad gate's line at work", 30_000);
+    await app.until(says("Broad gate", "working"), "the broad gate's line at work");
     expect(await drawn()).toEqual({ head: "Broad gate", command: broad, state: "working", buttons: [["Stop", "Stop the command of the broad gate"]], answer: "", printed: null });
 
     writeFileSync(broadPasses, "");
-    await app.until(says("lint", "working"), "lint's line at work", 30_000);
+    await app.until(says("lint", "working"), "lint's line at work");
     expect(await drawn()).toEqual({ head: "lint", command: lint, state: "working", buttons: [["Stop", "Stop the command of the check lint"]], answer: "", printed: null });
 
     writeFileSync(lintEnds, "");
-    await app.until(says("lint", "failed"), "lint's line failed", 30_000);
+    await app.until(says("lint", "failed"), "lint's line failed");
     expect(await drawn()).toEqual({ head: "lint", command: lint, state: "failed", buttons: [["Show output", "Show what the command of the check lint printed"]], answer: "The command exited with code 1.", printed: null });
     // The chain's sentence on the work item's line names the check too.
     expect(await app.evaluate<string>(`document.getElementById("inspection-says").textContent`)).toContain("The check lint failed: the command exited with code 1.");

@@ -23,7 +23,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, untilGone } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { installKeyboardTrail, keyboardReport, readKeyboard, untilCloseDelivered } from "./keyboard-trail";
 import { Received } from "./korean-pane";
@@ -117,7 +117,7 @@ describe("a terminal pane's basics in the built app", () => {
     const opened = await app.evaluate<boolean>(`window.open(${JSON.stringify(pathToFileURL(other).href)}) !== null`);
     expect(opened).toBe(false);
     // A wait that measures time on purpose: its fact is that no window opens, and a window that opened is listed a moment after the call.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the moment after which a window the call opened is listed");
     expect(await app.pages()).toHaveLength(1);
   });
 
@@ -127,7 +127,7 @@ describe("a terminal pane's basics in the built app", () => {
     writeFileSync(other, "<title>not Owlery</title>");
     await app.evaluate(`void (location.href = ${JSON.stringify(pathToFileURL(other).href)})`);
     // A wait that measures time on purpose: its fact is that the page stays, and a navigation that is let through has replaced the page by then.
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await pause(1_000, "the span in which a navigation let through replaces the page");
     expect(await app.evaluate<string>("location.href")).toBe(own);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
 
@@ -147,7 +147,7 @@ describe("a terminal pane's basics in the built app", () => {
     const pid = await pidOf(1);
     await command("W");
     // A wait that measures time on purpose: its fact is that the key closes nothing, and a close it started would have reached the daemon and the window by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which a close the key started reaches the daemon and the window");
     expect(await app.pages()).toHaveLength(1);
     expect(await app.evaluate<string | undefined>(SCREEN_IN_FRONT)).toBe("inbox-screen");
     expect(alive(pid)).toBe(true);
@@ -202,7 +202,7 @@ describe("a terminal pane's basics in the built app", () => {
     // The dialog gives the keyboard back to the control that opened it, and the listener of its close event, which the page delivers at a later frame, hands it to the pane (#653).
     await untilCloseDelivered(app, "Cancel");
     // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the pane off its lists by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the daemon would take a closed pane off its lists");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
     await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Cancel");
 
@@ -212,14 +212,14 @@ describe("a terminal pane's basics in the built app", () => {
     // While the dialog is open the window reads none of its keys: N with the Command key would open the "New work item" form over it.
     await command("N");
     // A wait that measures time on purpose: its fact is that the form does not open, and the window opens it within this moment where it reads the key.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the moment in which the window opens the form where it reads the key");
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
     await installKeyboardTrail(app, "close-pane-dialog");
     await app.key("#close-pane-dialog", KEYS.Escape);
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
     await untilCloseDelivered(app, "Escape");
     // A wait that measures time on purpose: its fact is that Escape closes no pane, and the daemon would have taken the pane off its lists by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the daemon would take a closed pane off its lists");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
     await readKeyboard(app, PANE_HAS_KEYBOARD, "in the pane after Escape");
 
@@ -305,7 +305,7 @@ describe("a terminal pane's basics in the built app", () => {
   /** The bytes the first pane's process was handed, in hex, in the moment after something that should hand it none, where what it would hand comes through the main process, as the path of a pasted image does. A path the main process answers with arrives in less. */
   async function handedMeanwhile(): Promise<string> {
     // A wait that measures time on purpose: its fact is that no byte arrives within it, and a byte that came through the main process has no order with a key the case sends.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which a byte through the main process would arrive");
     return (await received.next(0)).toString("hex");
   }
 
@@ -660,9 +660,7 @@ describe("a terminal pane's basics in the built app", () => {
     // The screen the second pane took is marked, so the step reads that the third pane takes that same screen.
     await app.evaluate(`document.activeElement.closest(".pane").dataset.pastedInto = ""`);
     await pasteInto(null, true, "document.activeElement");
-    for (const deadline = Date.now() + STATE_MS; (await app.evaluateMain<number>("globalThis.__pasted")) !== 3; await new Promise((resolve) => setTimeout(resolve, 50))) {
-      if (Date.now() >= deadline) throw new Error("the window never asked the main process for the image's path");
-    }
+    await until(async () => ((await app.evaluateMain<number>("globalThis.__pasted")) === 3 ? true : undefined), "the window's third ask of the main process for the image's path", { poll: 50, fails: () => "the window never asked the main process for the image's path" });
     await closeFromElsewhere(second);
     await app.until(`${TABS}.length === 1`, "one tab");
     // A pane that comes on takes the first free screen, which is the one the second pane gave back.
@@ -673,7 +671,7 @@ describe("a terminal pane's basics in the built app", () => {
     await thirdHanded.next(0);
     await app.evaluateMain("globalThis.__release()");
     // A wait that measures time on purpose: its fact is that the path the main process now answers with reaches neither pane within it, and the path comes through the main process, so no key the case sends is ordered after it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the path the main process answers with would reach a pane");
     expect((await thirdHanded.next(0)).toString("hex")).toBe("");
     expect((await received.next(0)).toString("hex")).toBe("");
     await app.evaluate(`delete document.querySelector(".pane[data-pasted-into]").dataset.pastedInto`);

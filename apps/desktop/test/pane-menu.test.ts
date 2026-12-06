@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { untilGone } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, STATE_MS, until, within } from "./waits";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -92,7 +92,7 @@ describe("a terminal pane's basics in the built app", () => {
     await command("W");
     await command("N");
     // A wait that measures time on purpose: its fact is that neither key does anything, and a close or the form would have come by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the moment in which a close or the form would have come");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(true);
@@ -135,7 +135,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.click(await menuItem("Close Pane"), { button: "right", pointerFirst: true });
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that the press closes no pane, and a close the item started would have taken the tab away by then.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the moment in which a close the item started would take the tab away");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
 
     // "Select All" and then "Copy": the clipboard holds what the pane printed, its first row first.
@@ -170,18 +170,19 @@ describe("a terminal pane's basics in the built app", () => {
       await app.until(`${TAB_IN_FRONT} === "Shell 2" && ${PANE_HAS_KEYBOARD}`, "the pane of the menu in front again");
     };
     /** Presses the menu's "Paste" after the pane came back, and answers what the pane's process was handed. The screen of a pane that came back sends it nothing until its terminal has drawn the pane's replay (src/renderer/view/stage.ts, `screenTurns`), so a press made before that hands the process nothing. The press is made again after a second without a byte, until the harness's bound for a state has passed. */
-    const pasteOnceBack = async (): Promise<string> => {
-      const deadline = Date.now() + STATE_MS;
-      for (;;) {
-        await pressMenuItem("Paste");
-        for (let reads = 0; reads < 5; reads++) {
-          const got = (await handed.next(0)).toString("utf8");
-          // A moment more for what follows the first bytes.
-          if (got !== "") return got + (await handed.next(0)).toString("utf8");
-        }
-        if (Date.now() >= deadline) return "";
-      }
-    };
+    const pasteOnceBack = async (): Promise<string> =>
+      (await within(
+        async () => {
+          await pressMenuItem("Paste");
+          for (let reads = 0; reads < 5; reads++) {
+            const got = (await handed.next(0)).toString("utf8");
+            // A moment more for what follows the first bytes.
+            if (got !== "") return got + (await handed.next(0)).toString("utf8");
+          }
+          return undefined;
+        },
+        { poll: 0 },
+      )) ?? "";
 
     // "Clear Screen" empties the terminal, and keeps the modes the pane's program set: a paste still arrives in brackets.
     expect(await linkAt(9, 0)).toBe(true);
@@ -228,14 +229,17 @@ describe("a terminal pane's basics in the built app", () => {
   /** The numbered lines the terminal of the pane in front holds, its history among them, read by "Select All" and "Copy" of its menu, once the last of `count` is there, the harness's bound for a state at most. A press of the right button inside the selection keeps it. */
   async function heldLines(count: number): Promise<string[]> {
     const last = numbered(count).at(-1);
-    const deadline = Date.now() + STATE_MS;
-    for (;;) {
-      await pressMenuItem("Select All");
-      await pressMenuItem("Copy");
-      const held = (await clipboard()).split("\n").filter((line) => /^line-\d+$/.test(line.trimEnd()));
-      if (held.at(-1) === last || Date.now() >= deadline) return held;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
+    let held: string[] = [];
+    await within(
+      async () => {
+        await pressMenuItem("Select All");
+        await pressMenuItem("Copy");
+        held = (await clipboard()).split("\n").filter((line) => /^line-\d+$/.test(line.trimEnd()));
+        return held.at(-1) === last ? true : undefined;
+      },
+      { poll: 200 },
+    );
+    return held;
   }
 
   /** Has a client of the daemon other than the window set the scrollback, as a second window's Machine dialog would, and waits for the daemon's answer. */
@@ -268,8 +272,15 @@ describe("a terminal pane's basics in the built app", () => {
     await setScrollbackFromElsewhere(1000);
     try {
       // The daemon answers `done` before it tells the window the machine, so the window may still hold the 5,000 lines at the first reading.
-      let fewer = await heldLines(6000);
-      for (const deadline = Date.now() + STATE_MS; fewer.length >= 1000 + rows && Date.now() < deadline; ) fewer = await heldLines(6000);
+      let fewer: string[] = [];
+      await until(
+        async () => {
+          fewer = await heldLines(6000);
+          return fewer.length < 1000 + rows ? true : undefined;
+        },
+        "the terminal's history cut to the smaller scrollback",
+        { poll: 0, read: () => fewer.length },
+      );
       expect(fewer.length).toBeGreaterThanOrEqual(1000);
       expect(fewer.length).toBeLessThan(1000 + rows);
       expect(fewer.at(-1)).toBe("line-6000");
@@ -293,12 +304,16 @@ describe("a terminal pane's basics in the built app", () => {
     const clicked = Date.now();
     await app.click("#tabs .tab:nth-child(2) .label");
     await app.until(PANE_HAS_KEYBOARD, "the pane back in front");
-    while (readFileSync(handed).length === before) {
-      if (Date.now() - clicked > 15_000) throw new Error("the pane that came back took no key in 15 seconds");
-      // Sent as the page stands, with no wait: its fact is the time from the click to the first key the pane takes.
-      await app.rawInput("Input.insertText", { text: "." });
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
+    await until(
+      async () => {
+        if (readFileSync(handed).length !== before) return true;
+        // Sent as the page stands, with no wait: its fact is the time from the click to the first key the pane takes.
+        await app.rawInput("Input.insertText", { text: "." });
+        return undefined;
+      },
+      "the pane that came back taking a key",
+      { poll: 25 },
+    );
     // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
     process.stdout.write(`\nA pane of 3,000 lines took a key ${String(Date.now() - clicked)} ms after the click that brought it back.\n`);
     const held = await heldLines(3000);

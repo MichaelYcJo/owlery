@@ -82,11 +82,11 @@ describe("#66's control beside the refusal of the control that opens a pull requ
   const GONE = `(${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display === "none" && getComputedStyle(${WAY_BACK}.parentElement).display === "none")`;
 
   it("stands New inspection beside the sentence of a lapsed head's refusal, which then names no pane's chain; a press of Open pull request is refused with nothing pushed, a press of New inspection brings the inspection back to cleared, and Open pull request then opens the pull request at the cleared head (acceptance row 3, *Done when* 3)", async () => {
-    await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`, 30_000);
+    await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`);
     await app.click(`#repositories button[data-work-item="1"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`, 30_000);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`);
     const refusal = `The inspection cleared at \`${clearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\`, so the pull request does not open. \`greeting.txt\` changed after the cleared commit \`${clearedAt.slice(0, 7)}\`.`;
-    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)} && ${SHOWN} && ${WAY_BACK}.querySelector("button").textContent === "New inspection" && !${WAY_BACK}.querySelector("button").disabled`, "the refusal's sentence with New inspection beside it in the pull request section", 30_000);
+    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)} && ${SHOWN} && ${WAY_BACK}.querySelector("button").textContent === "New inspection" && !${WAY_BACK}.querySelector("button").disabled`, "the refusal's sentence with New inspection beside it in the pull request section");
     // The control stands after the sentence and before the button.
     expect(await app.evaluate(`Boolean(document.querySelector("[data-pull-request-says]").compareDocumentPosition(${WAY_BACK}) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(${WAY_BACK}.compareDocumentPosition(document.querySelector('[data-pull-request-act="open"]')) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
 
@@ -105,7 +105,7 @@ describe("#66's control beside the refusal of the control that opens a pull requ
 
     // The press of Open pull request now pushes the cleared head and opens the pull request at the stand-in, with the inspection in its body.
     await app.click('[data-pull-request-act="open"]');
-    await app.until(`document.getElementById("pull-request-offer").hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`, "the pull request in place of the control", 30_000);
+    await app.until(`document.getElementById("pull-request-offer").hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`, "the pull request in place of the control");
     expect(branches()).toContain(`${branch} ${head}`);
     const created = gh.calls().findIndex((call) => call[1] === "create");
     expect(created).toBeGreaterThanOrEqual(0);

@@ -601,7 +601,7 @@ describe("the menus in the built app", () => {
     }
     // The person commits on the branch, and the pass tries the change again on the head that moved.
     const moved = commitFile(worktree, "notes.txt");
-    await app.until(`!document.querySelector("#view-detail .route-owed")`, "the view with no change of the route left to commit", 45_000);
+    await app.until(`!document.querySelector("#view-detail .route-owed")`, "the view with no change of the route left to commit");
     expect(git(worktree, "log", "--format=%s", `${moved}~1..HEAD`).trim().split("\n")).toEqual(["chore: declare the work item's routing", "add notes.txt"]);
     const [routing = ""] = git(worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n");
     expect(routing).toMatch(/^agentory\/threads\/\d+-routed-item\/routing\.md$/);

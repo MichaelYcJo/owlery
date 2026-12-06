@@ -22,7 +22,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
-import { STATE_MS } from "./waits";
+import { until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -51,9 +51,9 @@ describe("the built app's role bundle", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model, and the stage agent of each pair of the protocol (acceptance rows 2 and 7 of #756)", { timeout: 30_000 }, () => {
+  it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model, and the stage agent of each pair of the protocol (acceptance rows 2 and 7 of #756)", () => {
     // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
-    // The case makes two whole builds, so it carries a bound of its own: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
+    // The case makes two whole builds, past Vitest's 5 s, under the layer's limit: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     buildInto(folder);
@@ -106,11 +106,11 @@ describe("the built app's role bundle", () => {
     const pid = daemon.pid!;
     cleanups.push(async () => {
       if (alive(pid)) process.kill(pid, "SIGTERM");
+      // A bound shorter than `STATE_MS` whose running out is a result: what is left after 5 s is killed.
       for (const left of await untilGone([pid], 5_000)) process.kill(left, "SIGKILL");
     });
     const discovery = join(runDir, "daemon.json");
-    const end = Date.now() + STATE_MS;
-    while (!existsSync(discovery) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    await until(() => existsSync(discovery) || undefined, "the daemon's discovery file");
     const { port, token } = JSON.parse(readFileSync(discovery, "utf8")) as { port: number; token: string };
 
     const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -121,15 +121,8 @@ describe("the built app's role bundle", () => {
       socket.once("open", () => resolve());
       socket.once("error", reject);
     });
-    const message = async <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true): Promise<Extract<ServerMessage, { type: K }>> => {
-      const until = Date.now() + STATE_MS;
-      for (;;) {
-        const found = messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>));
-        if (found) return found;
-        if (Date.now() > until) throw new Error(`no ${type}; got ${JSON.stringify(messages)}`);
-        await new Promise((r) => setTimeout(r, 20));
-      }
-    };
+    const message = <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true): Promise<Extract<ServerMessage, { type: K }>> =>
+      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\``, { fails: () => `no ${type}; got ${JSON.stringify(messages)}` });
     socket.send(JSON.stringify({ type: "hello", token }));
     await message("ready");
     return { runDir, message, send: (sent: object) => socket.send(JSON.stringify(sent)) };
@@ -242,8 +235,7 @@ describe("the built app's role bundle", () => {
     const { runDir, message, send } = await builtDaemon(made, shell);
     send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Carried", branch: "carried", kind: "claude", cols: 80, rows: 24 });
     await message("workItemCreated");
-    const end = Date.now() + STATE_MS;
-    while (!existsSync(out) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    await until(() => existsSync(out) || undefined, "the stand-in shell's note of the pane's command");
 
     const built = join(APP_DIR, "dist");
     const launcher = join(runDir, "owl-chain");

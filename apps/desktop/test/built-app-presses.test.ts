@@ -9,7 +9,7 @@
 // `rawInput`, and a wait for a state that names no bound waits `STATE_MS`.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, STATE_MS } from "./waits";
 import { KEYS, NOT_INPUT_SAYS, REFUSED_SAYS } from "./built-app-presses";
 
 /** How long a change the stage makes to an element waits, in milliseconds, after the press was asked for. A press that does not wait arrives within it. */
@@ -223,8 +223,8 @@ describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
         (error: Error) => (ended = error),
       );
       vi.setSystemTime(called + STATE_MS - 1);
-      // Real time, in which the wait reads the page and its clock a few times over, slowed or not.
-      await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
+      // A wait that measures time on purpose: real time, in which the wait reads the page and its clock a few times over, slowed or not.
+      await pause(SEEN_MS, "the real time in which the wait reads the page and its clock a few times over");
       const before = ended === undefined;
       vi.setSystemTime(called + STATE_MS);
       await waiting;

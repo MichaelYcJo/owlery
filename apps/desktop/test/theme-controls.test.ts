@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GROUNDS } from "../src/main/appearance";
 import { REFRESH_SAYS } from "../src/renderer/view/accounts";
 import { atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
-import { STATE_MS } from "./waits";
+import { within } from "./waits";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standInFrom } from "./stand-ins";
@@ -58,12 +58,12 @@ describe("the theme and the appearance in the built app", () => {
   const file = (): string => join(app.userData, "appearance.json");
   /** What the file holds once it holds `wanted`. The main process writes it after the page changed. */
   const saved = async (wanted: { theme: string; appearance: string }): Promise<unknown> => {
-    const deadline = Date.now() + STATE_MS;
-    for (;;) {
-      const held: unknown = existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : undefined;
-      if (JSON.stringify(held) === JSON.stringify(wanted) || Date.now() >= deadline) return held;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    let held: unknown;
+    await within(() => {
+      held = existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : undefined;
+      return JSON.stringify(held) === JSON.stringify(wanted) ? true : undefined;
+    });
+    return held;
   };
   /** The system's appearance as the page reads it, set through the debugging port. */
   const system = (appearance: "dark" | "light"): Promise<unknown> => app.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: appearance }] });

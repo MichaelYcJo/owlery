@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
 import { alive, FRAMES_PAST, untilGone } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, STATE_MS } from "./waits";
 import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", () => {
@@ -100,7 +100,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the panes off its lists by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which the daemon would take closed panes off its lists");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Claude Code", "Shell 2"]);
     expect(alive(shell)).toBe(true);
 
@@ -128,7 +128,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(`${TABS}.length === 2`, "two tabs");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that the dialog's close closes no other pane, and a close it sent would have reached the daemon by then.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which a close the dialog sent would reach the daemon");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
     expect(alive(shell)).toBe(true);
     await closeFromElsewhere(pane);

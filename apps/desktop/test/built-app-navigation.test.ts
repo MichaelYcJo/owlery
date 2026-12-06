@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runRate } from "./slowed-page";
 import { app, SCREEN_IN_FRONT, startApp } from "./terminal-pane";
+import { PAGE_POLL_MS, until } from "./waits";
 
 const SHOWN = `${SCREEN_IN_FRONT} !== undefined`;
 const SHOWN_WHAT = "the page loaded again, with a screen in front";
@@ -27,17 +28,19 @@ describe("the built app's harness where the window's page navigates", { timeout:
 
   /** Waits until the page holds a document that carries none of the harness's marks, which a reload the harness did not make leaves. The calls it makes in between are the port's own, answered or refused as the page's navigation leaves them. */
   async function untilLoadedElsewhere(): Promise<void> {
-    const deadline = Date.now() + 30_000;
-    for (;;) {
-      try {
-        const answer = await app.cdp<{ result: { value: boolean } }>("Runtime.evaluate", { expression: `window.__builtAppDocument === undefined && document.readyState === "complete"`, returnByValue: true });
-        if (answer.result.value) return;
-      } catch {
-        // The page is navigating.
-      }
-      if (Date.now() >= deadline) throw new Error("the page never loaded again");
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await until(
+      async () => {
+        try {
+          const answer = await app.cdp<{ result: { value: boolean } }>("Runtime.evaluate", { expression: `window.__builtAppDocument === undefined && document.readyState === "complete"`, returnByValue: true });
+          return answer.result.value ? true : undefined;
+        } catch {
+          // The page is navigating.
+          return undefined;
+        }
+      },
+      "the page loaded again",
+      { poll: PAGE_POLL_MS, fails: () => "the page never loaded again" },
+    );
   }
 
   it("reloads a page that is slow, again and again, and no call fails because of the reload it asked for", () => {

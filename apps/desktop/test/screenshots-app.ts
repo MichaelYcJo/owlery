@@ -17,6 +17,7 @@ import { takenWorkSays } from "../src/daemon/chain/standing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
+import { PR_POLL_MS } from "../src/daemon/github";
 import { gateText } from "../src/daemon/inspection-records";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -31,7 +32,7 @@ import { type SessionInfo, TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { STATE_MS } from "./waits";
+import { STATE_MS, until } from "./waits";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
@@ -141,9 +142,7 @@ async function archiveWithItsFolderRemoved(): Promise<void> {
   const created = (await listed()).workItems.find((item) => item.title === ARCHIVED);
   if (!created) throw new Error(`the daemon lists no work item ${ARCHIVED}`);
   await listed({ type: "renameWorkItem", requestId: 960, id: created.id, title: ARCHIVED, branch: true });
-  for (const deadline = Date.now() + STATE_MS; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
-    if (Date.now() >= deadline) throw new Error(`the rename gave ${ARCHIVED} no branch`);
-  }
+  await until(async () => ((!(await listed()).workItems.find((item) => item.id === created.id)?.branch) ? undefined : true), `${ARCHIVED}'s branch from its rename`, { poll: 100, fails: () => `the rename gave ${ARCHIVED} no branch` });
   write(created.worktree, ARCHIVED_UNTRACKED.path, ARCHIVED_UNTRACKED.text);
   writeFileSync(join(created.worktree, ".env"), IGNORED[".env"] ?? "");
   const plan = await answerTo({ type: "planArchive", requestId: 961, id: created.id });
@@ -388,9 +387,7 @@ export function startApp(): void {
         // A stored work item has no pane that runs, and the queued one only the ended Claude Code pane its record lists: a second client of the daemon starts one of its kind, which the run waits for as a pane that runs, and its events follow.
         const id = STORED.indexOf(title) + 1;
         await listed({ type: "start", kind, cols: 80, rows: 24, requestId: id, workItemId: id });
-        for (const deadline = Date.now() + STATE_MS; !(await listed()).sessions.some((session) => session.workItemId === id && session.kind === kind && session.alive); await new Promise((resolve) => setTimeout(resolve, 100))) {
-          if (Date.now() >= deadline) throw new Error(`the daemon started no pane of ${title}`);
-        }
+        await until(async () => ((!(await listed()).sessions.some((session) => session.workItemId === id && session.kind === kind && session.alive)) ? undefined : true), `a running pane of ${title}`, { poll: 100, fails: () => `the daemon started no pane of ${title}` });
         for (const event of events) feed(createdPane(await listed(), title).id, event);
         continue;
       }
@@ -398,9 +395,7 @@ export function startApp(): void {
         // A branch of the repository whose name starts with the hotfix prefix, which the person picks for the work item, as the form's "Branch" checks one out: the work item stands on it, and Owlery made none.
         git(made.repo, "branch", HOTFIX_BRANCH, "main");
         await listed({ type: "createWorkItem", requestId: 800, repo: made.repo, title, branch: HOTFIX_BRANCH, kind, cols: 80, rows: 24 });
-        for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.title === title)?.hotfix?.prefix !== "hotfix/"; await new Promise((resolve) => setTimeout(resolve, 100))) {
-          if (Date.now() >= deadline) throw new Error(`${title} was never read on a hotfix branch`);
-        }
+        await until(async () => (((await listed()).workItems.find((item) => item.title === title)?.hotfix?.prefix !== "hotfix/") ? undefined : true), `${title} on a hotfix branch`, { poll: 100, fails: () => `${title} was never read on a hotfix branch` });
         continue;
       }
       // Before the form opens, since the form names the setup its plan read and the creation runs that one alone.
@@ -416,18 +411,14 @@ export function startApp(): void {
       const created = (await listed()).workItems.find((item) => item.title === title);
       if (!created) throw new Error(`the daemon lists no work item ${title}`);
       await listed({ type: "renameWorkItem", requestId: 900 + created.id, id: created.id, title, branch: true });
-      for (const deadline = Date.now() + STATE_MS; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
-        if (Date.now() >= deadline) throw new Error(`the rename gave ${title} no branch`);
-      }
+      await until(async () => ((!(await listed()).workItems.find((item) => item.id === created.id)?.branch) ? undefined : true), `${title}'s branch from its rename`, { poll: 100, fails: () => `the rename gave ${title} no branch` });
       if (setup === null) continue;
       const begun = await setupOf(title);
       if (begun?.state !== "running" || begun.paneId === null) throw new Error(`the setup of ${title} is not running in a pane: ${JSON.stringify(begun)}`);
       if (setup === "running") continue;
       // The setup pane waits for the code its command ends with, on a line.
       await listed({ type: "input", id: begun.paneId, data: `${SETUP_ENDS_WITH}\n` });
-      for (const deadline = Date.now() + STATE_MS; (await setupOf(title))?.state !== "succeeded"; await new Promise((resolve) => setTimeout(resolve, 100))) {
-        if (Date.now() >= deadline) throw new Error(`the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}`);
-      }
+      await until(async () => (((await setupOf(title))?.state !== "succeeded") ? undefined : true), `the setup of ${title} succeeded`, { poll: 100, fails: async () => `the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}` });
     }
     await archiveWithItsFolderRemoved();
     // The shown work item's view is brought to the front, as a person brings it.
@@ -455,9 +446,7 @@ export function startApp(): void {
     if (!offered?.baseCommit) throw new Error(`the daemon lists no work item ${OFFERED} with its base commit`);
     commitFile(offered.worktree, "filter.ts");
     commitInspection(offered.worktree, { workItem: OFFERED_RECORDS, branch: branchOf(offered), base: offered.baseCommit });
-    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === offered.id)?.inspection?.state !== "cleared"; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the inspection of ${OFFERED} never read cleared`);
-    }
+    await until(async () => (((await listed()).workItems.find((item) => item.id === offered.id)?.inspection?.state !== "cleared") ? undefined : true), `the inspection of ${OFFERED} read cleared`, { poll: 100, fails: () => `the inspection of ${OFFERED} never read cleared` });
 
     // The work item cleared again: the records of a chain that cleared it, a commit by hand that lapses that inspection, and the way back as the daemon's chain commits it, round 2 on that commit, the gate's run on round 2's commit and the second run, which clears that commit. The ledger holds the way back's three stages, each at the commit it started at. It is cleared again before the look, so the summary does not count it.
     const again = (await listed()).workItems.find((workItem) => workItem.title === CLEARED_AGAIN);
@@ -474,10 +463,7 @@ export function startApp(): void {
     const wayBack = [["round", 2, againLapsedBy], ["gate", 2, againRound], ["inspection", 2, againGated]] as const;
     const backAt = Date.now();
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), wayBack.map(([kind, round, head], at) => `${JSON.stringify({ ...chainEntry(again, kind, round, backAt + at * 5 * 60_000), head })}\n`).join(""), { mode: 0o600 });
-    for (let deadline = Date.now() + STATE_MS, now = await listed(); now.workItems.find((workItem) => workItem.id === again.id)?.inspection?.state !== "cleared"; now = await listed()) {
-      if (Date.now() >= deadline) throw new Error(`the inspection of ${CLEARED_AGAIN} never read cleared again`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await until(async () => ((await listed()).workItems.find((workItem) => workItem.id === again.id)?.inspection?.state === "cleared" ? true : undefined), `the inspection of ${CLEARED_AGAIN} read cleared again`, { poll: 100, fails: () => `the inspection of ${CLEARED_AGAIN} never read cleared again` });
 
     // The look the summary is read against, taken before any inspection but those of the work item cleared again and of the work item that offers "Open pull request": a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (data !== '{"type":"looked"}') send.call(this, data); }; })()`);
@@ -485,9 +471,7 @@ export function startApp(): void {
     const lookAsked = Date.now();
     await listed({ type: "looked" });
     const lookTaken = (): boolean => existsSync(lookFile) && (JSON.parse(readFileSync(lookFile, "utf8")) as { at: number }).at >= lookAsked;
-    for (const deadline = Date.now() + STATE_MS; !lookTaken(); await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error("the daemon wrote no look taken at the second client's `looked`");
-    }
+    await until(async () => ((!lookTaken()) ? undefined : true), "the look taken at the second client's `looked`", { poll: 100, fails: () => "the daemon wrote no look taken at the second client's `looked`" });
 
     // The parked work item stands as the run stored it: the daemon reads the two questions of its record, and its line waits for the person.
     await app.until(`document.querySelector('${PARKED_LINE} .state-icon.waiting')`, "the parked work item as one that needs the person");
@@ -498,10 +482,15 @@ export function startApp(): void {
     write(uploads.worktree, uploadsRecord, DECIDED_FOR_UPLOADS.slice(1).reduce(withDecision, readFileSync(join(uploads.worktree, uploadsRecord), "utf8")));
     commitAll(uploads.worktree, "chore: record two decisions made without asking");
     const ofUploads = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === uploads.id);
-    for (let deadline = Date.now() + STATE_MS, now = await ofUploads(); now?.decisions.length !== DECIDED_FOR_UPLOADS.length || now.newCommits !== (uploads.newCommits ?? 0) + 1; now = await ofUploads()) {
-      if (Date.now() >= deadline) throw new Error(`${UPLOADS} never read with its ${String(DECIDED_FOR_UPLOADS.length)} decisions and one more commit: ${JSON.stringify({ decisions: now?.decisions, newCommits: now?.newCommits })}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    let uploadsNow: WorkItem | undefined;
+    await until(
+      async () => {
+        uploadsNow = await ofUploads();
+        return uploadsNow?.decisions.length === DECIDED_FOR_UPLOADS.length && uploadsNow.newCommits === (uploads.newCommits ?? 0) + 1 ? true : undefined;
+      },
+      `${UPLOADS} read with its ${String(DECIDED_FOR_UPLOADS.length)} decisions and one more commit`,
+      { poll: 100, fails: () => `${UPLOADS} never read with its ${String(DECIDED_FOR_UPLOADS.length)} decisions and one more commit: ${JSON.stringify({ decisions: uploadsNow?.decisions, newCommits: uploadsNow?.newCommits })}` },
+    );
 
     // The heavy decision of the work item whose build of phase 2 failed, committed after the look as the ruling during that build commits it, so its line counts it before its step.
     const building = (await listed()).workItems.find((workItem) => workItem.title === BUILDING);
@@ -511,10 +500,15 @@ export function startApp(): void {
     git(building.worktree, "add", "agentory");
     git(building.worktree, "commit", "--quiet", "-m", "chore: record the ruling during the build of phase 2", "-m", `IADD-Routing: ${BUILDING_RECORDS}`);
     const ofBuilding = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === building.id);
-    for (let deadline = Date.now() + STATE_MS, now = await ofBuilding(); now?.decisions.length !== 1; now = await ofBuilding()) {
-      if (Date.now() >= deadline) throw new Error(`${BUILDING} never read with its heavy decision: ${JSON.stringify(now?.decisions)}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    let buildingNow: WorkItem | undefined;
+    await until(
+      async () => {
+        buildingNow = await ofBuilding();
+        return buildingNow?.decisions.length === 1 ? true : undefined;
+      },
+      `${BUILDING} read with its heavy decision`,
+      { poll: 100, fails: () => `${BUILDING} never read with its heavy decision: ${JSON.stringify(buildingNow?.decisions)}` },
+    );
 
     // The finished work item: its branch takes the commits of the chain that cleared it, made before the start, so its inspection is given after the look, and the entries of that chain's stages are appended to the daemon's ledger, which the daemon reads at each `readLedger`, each agent's entry with its session, its account, its model and what it was given, so the sheet's second rows name them. The stored pull request names the cleared commit as the one pushed, and the daemon's next read of it through the stand-in for `gh` gives that commit as its head.
     const finished = (await listed()).workItems.find((workItem) => workItem.title === FINISHED);
@@ -523,10 +517,16 @@ export function startApp(): void {
     const ended = Date.now();
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), FINISHED_STAGES.map(([kind, round], place) => `${JSON.stringify(ranAs(chainEntry(finished, kind, round, ended + place * 5 * 60_000), FINISHED_SESSIONS[place] ?? null))}\n`).join(""), { mode: 0o600 });
     const ofFinished = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === finished.id);
-    for (let deadline = Date.now() + 60_000, now = await ofFinished(); now?.inspection?.state !== "cleared" || now.pullRequest?.head !== clearedAt || now.pullRequest.checks !== "passed" || now.pullRequest.failure !== null; now = await ofFinished()) {
-      if (Date.now() >= deadline) throw new Error(`${FINISHED} never read cleared with its pull request at the cleared commit: ${JSON.stringify({ inspection: now?.inspection, pullRequest: now?.pullRequest })}`);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
+    let finishedNow: WorkItem | undefined;
+    // The daemon reads a pull request whose checks are pending or whose head is not the pushed commit again `PR_POLL_MS`, 30 s, after its last read, so the state can come that long after the merge and the ledger's lines, and the bound holds that span over the bound for a state.
+    await until(
+      async () => {
+        finishedNow = await ofFinished();
+        return finishedNow?.inspection?.state === "cleared" && finishedNow.pullRequest?.head === clearedAt && finishedNow.pullRequest.checks === "passed" && finishedNow.pullRequest.failure === null ? true : undefined;
+      },
+      `${FINISHED} read cleared with its pull request at the cleared commit`,
+      { ms: PR_POLL_MS + STATE_MS, poll: 200, fails: () => `${FINISHED} never read cleared with its pull request at the cleared commit: ${JSON.stringify({ inspection: finishedNow?.inspection, pullRequest: finishedNow?.pullRequest })}` },
+    );
 
     // The finished work item's pending line comments, left on its branch's changes once its branch holds the cleared commit, from a second client of the daemon.
     for (const [at, { path, first, last, text }] of FINISHED_COMMENTS.entries()) {
@@ -542,10 +542,15 @@ export function startApp(): void {
     lapsedRoundAt = git(lapsed.worktree, "rev-parse", `${lapsedClearedAt}^`).trim();
     lapsedBy = commitFile(lapsed.worktree, AFTER_THE_INSPECTION);
     const inspectionOfLapsed = async (): Promise<WorkItem["inspection"]> => (await listed()).workItems.find((workItem) => workItem.id === lapsed.id)?.inspection ?? null;
-    for (let deadline = Date.now() + STATE_MS, inspection = await inspectionOfLapsed(); inspection?.state !== "lapsed" || inspection.commit !== lapsedClearedAt; inspection = await inspectionOfLapsed()) {
-      if (Date.now() >= deadline) throw new Error(`the inspection of ${LAPSED} never read lapsed at ${lapsedClearedAt}: ${JSON.stringify(inspection)}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    let lapsedNow: WorkItem["inspection"] = null;
+    await until(
+      async () => {
+        lapsedNow = await inspectionOfLapsed();
+        return lapsedNow?.state === "lapsed" && lapsedNow.commit === lapsedClearedAt ? true : undefined;
+      },
+      `the inspection of ${LAPSED} read lapsed at ${lapsedClearedAt}`,
+      { poll: 100, fails: () => `the inspection of ${LAPSED} never read lapsed at ${lapsedClearedAt}: ${JSON.stringify(lapsedNow)}` },
+    );
 
     // One commit on the branch of a work item with no record, and the shown work item's routing and one round's record, each in a commit of its own as a chain commits them.
     const atReview = (await listed()).workItems.find((item) => item.title === AT_REVIEW);
@@ -554,14 +559,10 @@ export function startApp(): void {
     // Three more panes of the work item at review, whose tabs a person marked green, blue and pink, as its tab's menu marks them, and the blue one renamed. Its own pane keeps no colour.
     const panesOf = async (): Promise<SessionInfo[]> => (await listed()).sessions.filter((session) => session.workItemId === atReview.id).sort((a, b) => a.id - b.id);
     for (const [at] of TAB_COLOURS.entries()) await listed({ type: "start", requestId: 20 + at, kind: "shell", cols: 80, rows: 24, workItemId: atReview.id });
-    for (const deadline = Date.now() + STATE_MS; (await panesOf()).length !== 1 + TAB_COLOURS.length; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`${AT_REVIEW} never held ${String(1 + TAB_COLOURS.length)} panes: ${JSON.stringify(await panesOf())}`);
-    }
+    await until(async () => (((await panesOf()).length !== 1 + TAB_COLOURS.length) ? undefined : true), `${AT_REVIEW}'s ${String(1 + TAB_COLOURS.length)} panes`, { poll: 100, fails: async () => `${AT_REVIEW} never held ${String(1 + TAB_COLOURS.length)} panes: ${JSON.stringify(await panesOf())}` });
     const added = (await panesOf()).slice(1);
     for (const [at, colour] of TAB_COLOURS.entries()) await listed({ type: "setPane", requestId: 30 + at, id: added[at]?.id ?? 0, colour, ...(colour === "blue" ? { name: MARKED_NAME } : {}) });
-    for (const deadline = Date.now() + STATE_MS; (await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the tabs of ${AT_REVIEW} never held their colours: ${JSON.stringify(await panesOf())}`);
-    }
+    await until(async () => (((await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`) ? undefined : true), `the tabs of ${AT_REVIEW} in their colours`, { poll: 100, fails: async () => `the tabs of ${AT_REVIEW} never held their colours: ${JSON.stringify(await panesOf())}` });
     // Its route was left to the orchestrator, which judged the whole Owl Chain and applied two models inside the scene's ranges, so the view's facts show the judgment, the models and their grounds.
     const left = routingText(SHOWN_RECORDS, branchOf(shown), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, null, new Map(SHOWN_APPLIES.map(({ stage, model }) => [stage, model] as const)));
     write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/routing.md`, judgedRoutingText(left, { route: "whole", grounds: SHOWN_GROUNDS, look: null }, null, TODAY, [], SHOWN_APPLIES));
@@ -579,25 +580,19 @@ export function startApp(): void {
     const reviewedRouting = commitAll(reviewed.worktree, "chore: declare the work item's routing");
     write(reviewed.worktree, `agentory/threads/${REVIEWED_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${REVIEWED_RECORDS}`, `${reviewedRouting} against main`));
     const reviewedAt = commitAll(reviewed.worktree, "chore: record review round 1");
-    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === reviewed.id)?.reviewed !== reviewedAt; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`${REVIEWED} was never read as reviewed at ${reviewedAt}`);
-    }
+    await until(async () => (((await listed()).workItems.find((item) => item.id === reviewed.id)?.reviewed !== reviewedAt) ? undefined : true), `${REVIEWED} read as reviewed at ${reviewedAt}`, { poll: 100, fails: () => `${REVIEWED} was never read as reviewed at ${reviewedAt}` });
 
     // The work item made on "Inspection only": its routing, which the form's route writes, in a commit as a chain's first start commits it.
     const inspected = (await listed()).workItems.find((item) => item.title === INSPECTED);
     if (!inspected) throw new Error(`the daemon lists no work item ${INSPECTED}`);
     write(inspected.worktree, `agentory/threads/${INSPECTED_RECORDS}/routing.md`, routingText(INSPECTED_RECORDS, branchOf(inspected), TODAY, null, { route: "inspection", destination: "pull-request", answered: TODAY }));
     commitAll(inspected.worktree, "chore: declare the work item's routing");
-    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === inspected.id)?.route?.route !== "inspection"; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`${INSPECTED} was never read on the inspection alone`);
-    }
+    await until(async () => (((await listed()).workItems.find((item) => item.id === inspected.id)?.route?.route !== "inspection") ? undefined : true), `${INSPECTED} read on the inspection alone`, { poll: 100, fails: () => `${INSPECTED} was never read on the inspection alone` });
     // The work item made on "Direct, no records": one commit and no records, as one agent's change in its pane leaves it.
     const direct = (await listed()).workItems.find((item) => item.title === DIRECT);
     if (!direct) throw new Error(`the daemon lists no work item ${DIRECT}`);
     commitFile(direct.worktree, "README.md");
-    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === direct.id)?.newCommits !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`${DIRECT} was never read with its one commit`);
-    }
+    await until(async () => (((await listed()).workItems.find((item) => item.id === direct.id)?.newCommits !== 1) ? undefined : true), `${DIRECT} read with its one commit`, { poll: 100, fails: () => `${DIRECT} was never read with its one commit` });
 
     // The work item whose route the orchestrator judged direct: one commit of its build, then its routing judged direct with the commit it read and the step of the person's look, in one commit as `stages-before-build.ts#recordRouteJudgment` commits them.
     const judgedDirect = (await listed()).workItems.find((item) => item.title === JUDGED_DIRECT);
@@ -608,23 +603,23 @@ export function startApp(): void {
     write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/routing.md`, judgedRoutingText(leftDirect, judgment, built, TODAY));
     write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/${RECORD_FILE}`, withStep("", lookStep(judgment)));
     const judgedAt = commitAll(judgedDirect.worktree, "chore: record the orchestrator's judgment of the work item's route");
-    for (const deadline = Date.now() + STATE_MS; ; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      const read = (await listed()).workItems.find((item) => item.id === judgedDirect.id);
-      if (read?.reviewed === judgedAt && read.route?.route === "direct" && read.steps?.length === 1) break;
-      if (Date.now() >= deadline) throw new Error(`${JUDGED_DIRECT} was never read as judged direct and reviewed at ${judgedAt} with its step: ${JSON.stringify({ route: read?.route, reviewed: read?.reviewed, steps: read?.steps })}`);
-    }
+    let read: WorkItem | undefined;
+    await until(
+      async () => {
+        read = (await listed()).workItems.find((item) => item.id === judgedDirect.id);
+        return read?.reviewed === judgedAt && read.route?.route === "direct" && read.steps?.length === 1 ? true : undefined;
+      },
+      `${JUDGED_DIRECT} read as judged direct and reviewed at ${judgedAt} with its step`,
+      { poll: 100, fails: () => `${JUDGED_DIRECT} was never read as judged direct and reviewed at ${judgedAt} with its step: ${JSON.stringify({ route: read?.route, reviewed: read?.reviewed, steps: read?.steps })}` },
+    );
 
     // The cap on agents, set as a person sets it to the agents that run, and the answer to the queued work item's question, after which the daemon resumes its chain, whose first stage then waits for the machine.
     const running = (await listed()).machine?.agents.running;
     if (running === undefined) throw new Error("the daemon sends no machine");
     await listed({ type: "setCaps", requestId: 1, agents: running });
-    for (const deadline = Date.now() + STATE_MS; (await listed()).machine?.agents.set !== running; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the daemon never kept the cap on agents at ${String(running)}`);
-    }
+    await until(async () => (((await listed()).machine?.agents.set !== running) ? undefined : true), `the cap on agents kept at ${String(running)}`, { poll: 100, fails: () => `the daemon never kept the cap on agents at ${String(running)}` });
     await listed({ type: "answerQuestions", requestId: 2, workItemId: QUEUED_ID, answers: [{ questionId: queuedQuestion, answer: "The window's size and its theme." }] });
-    for (const deadline = Date.now() + STATE_MS; (await listed()).machine?.agents.queue.length !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the chain of ${QUEUED} never had a stage wait for the machine: ${JSON.stringify({ agents: (await listed()).machine?.agents, chain: (await listed()).workItems.find((item) => item.id === QUEUED_ID)?.chain })}`);
-    }
+    await until(async () => (((await listed()).machine?.agents.queue.length !== 1) ? undefined : true), `a stage of the chain of ${QUEUED} waiting for the machine`, { poll: 100, fails: async () => `the chain of ${QUEUED} never had a stage wait for the machine: ${JSON.stringify({ agents: (await listed()).machine?.agents, chain: (await listed()).workItems.find((item) => item.id === QUEUED_ID)?.chain })}` });
     // An untracked file at a nested path and the ignored `.env` in that work item's worktree, for its delete dialog. They are written once its stage waits: the daemon resumes a chain only in a worktree whose every change a commit holds, and an untracked file is such a change.
     for (const { path, text } of [QUEUED_UNTRACKED, QUEUED_IGNORED]) {
       mkdirSync(dirname(join(toDelete.worktree, path)), { recursive: true });
@@ -641,9 +636,7 @@ export function startApp(): void {
       });
       socket.write(`${JSON.stringify({ is: "ask", folder, name, place, alone: false })}\n`);
     }
-    for (const deadline = Date.now() + STATE_MS; (await listed()).machine?.heavy.queue.length !== 2; await new Promise((resolve) => setTimeout(resolve, 100))) {
-      if (Date.now() >= deadline) throw new Error(`the two heavy commands never stood in the queue: ${JSON.stringify((await listed()).machine?.heavy)}`);
-    }
+    await until(async () => (((await listed()).machine?.heavy.queue.length !== 2) ? undefined : true), "the two heavy commands in the queue", { poll: 100, fails: async () => `the two heavy commands never stood in the queue: ${JSON.stringify((await listed()).machine?.heavy)}` });
 
     // The page loads again, and opens on the summary of the look taken before the inspections. The new page is a new document, and its focus is emulated again. Its preload tells it again that the app started in the background, so it keeps its notifications and raises none of the system's.
     await app.cdp("Page.reload");

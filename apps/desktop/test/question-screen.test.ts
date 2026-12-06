@@ -21,6 +21,7 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withBatchQuestion, withNoBatch } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { pause } from "./waits";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -223,7 +224,8 @@ describe("the question screen in the built app", () => {
     await app.rawInput("Input.imeSetComposition", { text: COMPOSED, selectionStart: COMPOSED.length, selectionEnd: COMPOSED.length });
     await enter();
     await enter(4);
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // A wait that measures time on purpose: its fact is that neither press moves the keyboard or sends the request, and a move or a request would have come within a second.
+    await pause(1_000, "the second in which a move of the keyboard or the request would have come");
     // Neither press moved the keyboard or sent the request, and the field holds what is composed.
     expect(await keyboardOn()).toMatchObject({ workItem: "4", on: "other-answer", value: COMPOSED });
     expect(recordOf("delta").questions.map(({ state }) => state.is)).toEqual(["open"]);

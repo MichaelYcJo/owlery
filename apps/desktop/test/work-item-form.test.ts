@@ -39,7 +39,7 @@ import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view/issue-field";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, STATE_MS, within } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { RECEIVER } from "./korean-pane";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
@@ -59,15 +59,7 @@ const PULL = { number: 12, title: "Read the settings from JSON", url: "https://g
 /** What a read of an open issue adds to its list's fields, which the creation's read asks for. */
 const PICKED = { state: "OPEN", body: "Steps:\n1. Sign in from /history?sort=date\n2. Land on /history", author: { login: "dana" }, createdAt: "2026-11-20T09:00:00Z", comments: [] };
 
-/**
- * How long a case waits for the view of the work item it created. On the hosted runner a creation from an issue had not shown its
- * view after 15 s, `until`'s default then, while two runs on the owner's Mac at loads up to 141 showed it within 0.8 s (issue #440).
- * No step of the creation was measured against 15 s.
- */
-const CREATION_MS = 30_000;
-
-// A case that creates a work item waits `CREATION_MS` for its view, and the case's own other waits around it.
-describe("the new work item form in the built app", { timeout: CREATION_MS + 30_000 }, () => {
+describe("the new work item form in the built app", () => {
   let app: BuiltApp;
   let clone: ReturnType<typeof temporaryClone>;
   /** The commit of the checkout's branch `feature`, one ahead of the remote's `main`. */
@@ -133,12 +125,14 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     return `${read}; the worktree ${worktree} stands ${branch === "" ? "with no branch" : `on the branch ${branch}`}, and its last commit is ${JSON.stringify(asked("log", "-1", "--format=%s"))}`;
   };
   /**
-   * Presses Create with a shell as the pane, and waits for the view of the work item `name`, `CREATION_MS` unless `ms` names another
-   * wait. Where it does not come, it says what `until` says of the press, what the form says, whether Create is disabled, which the
+   * Presses Create with a shell as the pane, and waits for the view of the work item `name`, `STATE_MS` unless `ms` names another
+   * wait: on the hosted runner a creation from an issue had not shown its view after 15 s, `until`'s default then, while two runs on
+   * the owner's Mac at loads up to 141 showed it within 0.8 s, and no step of the creation was measured against 15 s (issue #440).
+   * Where it does not come, it says what `until` says of the press, what the form says, whether Create is disabled, which the
    * page sets as it sends the creation and clears at a refusal, what the status line says, where a refusal of another request goes,
    * and how far the creation went (issue #440).
    */
-  const create = async (name: string, ms = CREATION_MS): Promise<void> => {
+  const create = async (name: string, ms = STATE_MS): Promise<void> => {
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
     // The folder the form's plan names, which the creation makes.
     const worktree = await text("work-item-worktree");
@@ -362,7 +356,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   /** The addresses the opener was handed, in order, once it was handed `count`, the harness's bound for a state at most. */
   const opened = async (count: number): Promise<string[]> => {
     const lines = (): string[] => (existsSync(openedFile) ? readFileSync(openedFile, "utf8").split("\n").filter((line) => line !== "") : []);
-    for (const deadline = Date.now() + STATE_MS; lines().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
+    await within(() => (lines().length >= count ? true : undefined), { poll: 100 });
     return lines();
   };
   /** The calls the stand-in for `gh` noted, each its arguments. */
@@ -509,7 +503,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<string>(`document.getElementById("work-item-route-models").textContent`)).toBe(ROUTE_MODELS_SAY);
     await app.click("#work-item-create");
     const lines = `[...document.querySelectorAll("#inbox-lines button.line .title")].map((title) => title.textContent)`;
-    await app.until(`!document.getElementById("work-item-dialog").open && ${lines}.includes(${JSON.stringify(EXPORT.title)}) && ${lines}.includes(${JSON.stringify(CLOSED.title)})`, "the form closed, and a line for each issue", CREATION_MS);
+    await app.until(`!document.getElementById("work-item-dialog").open && ${lines}.includes(${JSON.stringify(EXPORT.title)}) && ${lines}.includes(${JSON.stringify(CLOSED.title)})`, "the form closed, and a line for each issue");
     // No pane was opened, so no view of either work item came to the front.
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-view").hidden || ![${JSON.stringify(EXPORT.title)}, ${JSON.stringify(CLOSED.title)}].includes(document.getElementById("view-title").textContent)`)).toBe(true);
     for (const title of [EXPORT.title, CLOSED.title]) expect(git(join(clone.root, "project", slugFor(title)), "branch", "--show-current").trim()).toBe(`owlery/${slugFor(title)}`);
@@ -562,7 +556,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
       const madeBranches = (): string[] => git(clone.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/owlery/").split("\n").filter((name) => name.startsWith(slug));
       const before = madeBranches();
       await app.click("#work-item-create");
-      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed", CREATION_MS);
+      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
       const made = madeBranches().filter((name) => !before.includes(name));
       expect(made).toHaveLength(1);
       expect(git(clone.repo, "show", made[0] ?? "")).toContain("\n+| Planning | framer |\n+| Implementation | crafter |\n");
@@ -577,7 +571,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     /** The searches the stand-in noted, once it noted `count`, the harness's bound for a state at most. */
     const searched = async (count: number): Promise<string[]> => {
       const noted = (): string[] => ghCalls().filter((call) => call.includes(" --search "));
-      for (const deadline = Date.now() + STATE_MS; noted().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
+      await within(() => (noted().length >= count ? true : undefined), { poll: 100 });
       return noted();
     };
     // The cases before opened the form, put the focus in "Issue", and typed numbers and an address, and none of it searched.
@@ -595,7 +589,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await press("Backspace");
     await app.until(`document.getElementById("work-item-issue").value === "scroll" && ${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#38"`, "the words before, with the answer the search gave them");
     // A wait that measures time on purpose: the field asks after a pause of 300 ms, so a second search for "scroll" would be noted within a second.
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await pause(1_000, "the second in which the field's pause of 300 ms would note a second search");
     expect(await searched(2)).toEqual([search("scroll"), search("scrolls")]);
     await press("Escape");
     await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-dialog").open`, "the list closed and the form open");
@@ -787,14 +781,14 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<boolean>(`document.getElementById("status").classList.contains("notice")`)).toBe(false);
   });
 
-  it("creates while the fetch is under way, and says in the status line that the branch could not be fetched", { timeout: CREATION_MS + 40_000 }, async () => {
+  it("creates while the fetch is under way, and says in the status line that the branch could not be fetched", { timeout: STATE_MS + 40_000 }, async () => {
     unanswering = unansweringOrigin(clone);
     const { name, worktree } = await openForm();
     await says("Fetching origin/main…");
     // The button does not wait for the fetch.
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-create").disabled`)).toBe(false);
-    // The daemon gives the remote ten seconds, and the creation joins that fetch.
-    await create(name, CREATION_MS + 10_000);
+    // The daemon gives the remote ten seconds, and the creation joins that fetch, so the view comes those ten seconds later and the wait holds them over the bound for a state.
+    await create(name, STATE_MS + 10_000);
     expect(headOf(worktree)).toBe(laterCommit);
     const status = await text("status");
     expect(status.startsWith(`origin/main could not be fetched (origin did not answer in 10 seconds). It starts as last fetched, at ${laterCommit.slice(0, 7)}, which the clone has held for `)).toBe(true);

@@ -16,7 +16,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
 import { formPlanOf } from "./built-app";
-import { STATE_MS } from "./waits";
+import { pause, within } from "./waits";
 import {
   app,
   CARD_SHOWN,
@@ -185,8 +185,7 @@ describe("a terminal pane's basics in the built app", () => {
 
   /** The addresses the opener was handed so far, once `count` of them are there, the harness's bound for a state at most. A case reads the list so where a later read of the same case asserts the whole list after the moment `openedNoMore` waits, so an address too many from this step fails there. */
   async function opened(count: number): Promise<string[]> {
-    const deadline = Date.now() + STATE_MS;
-    while (openedLines().length < count && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    await within(() => (openedLines().length >= count ? true : undefined));
     return openedLines();
   }
 
@@ -194,7 +193,7 @@ describe("a terminal pane's basics in the built app", () => {
   async function openedNoMore(count: number): Promise<string[]> {
     await opened(count);
     // A wait that measures time on purpose: its fact is that no address more arrives within it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which one more address would arrive");
     return openedLines();
   }
 

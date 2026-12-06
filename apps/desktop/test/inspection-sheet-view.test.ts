@@ -160,7 +160,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
 
   it("puts the cleared, the lapsed and the plain work item's lines each in its state's group with its state's mark, named by its heading, ends the cleared and the lapsed item of the sidebar in the inspection's place, as their lines end, and counts the lapsed line on the bell", async () => {
     await app.click("#nav-inbox");
-    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines", 30_000);
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines");
     // The lapsed line draws the mark of a work item that needs the person, and the cleared one the finished mark; the inspection's place tells each from the state whose mark it shares.
     const drawn = await app.evaluate<unknown[]>(`[${String(cleared.id)}, ${String(lapsed.id)}, ${String(plain.id)}].map((id) => {
       const line = document.querySelector('#inbox-lines button[data-work-item="' + id + '"]');
@@ -180,7 +180,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   it("opens a cleared work item to its back, with the inspection's record, a finding at its file and line with the commit that fixed it and each stage's converted cost, draws the code of a finding's symptom and of the subject of a commit that lapsed an inspection in the fixed-width face, draws it again for no list that leaves its inspection, records and chain as they were, lets the back's answers go while a pane is in front and asks again when the back comes back, asks again when a commit lapses the inspection while the back is in front, names the commit that lapsed a lapsed inspection, and gives no back to a work item with no inspection, no round and no chain", async () => {
     // Each view is opened once its line shows the inspection the daemon read at the branch's head.
     await app.click("#nav-inbox");
-    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines", 30_000);
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${cleared.id}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="lapsed"]')`, "the cleared and the lapsed inspection on their lines");
 
     await openView(cleared);
     await app.until(`document.querySelector("#back .round")`, "the inspection sheeted work item drawn");
@@ -233,7 +233,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     git(cleared.worktree, "add", "later.ts");
     git(cleared.worktree, "commit", "--quiet", "-m", LAPSING);
     const later = git(cleared.worktree, "rev-parse", "HEAD").trim();
-    await app.until(`document.querySelector("#back .lapsed-by")`, "the cleared work item's back drawn again as lapsed", 30_000);
+    await app.until(`document.querySelector("#back .lapsed-by")`, "the cleared work item's back drawn again as lapsed");
     expect(await sent()).toEqual({ readBackRecords: 3, readLedger: 3 });
     const laterBack = await backShown();
     expect(laterBack.text).toContain(`Lapsed by ${later.slice(0, 7)}`);
@@ -262,7 +262,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
 
   it('draws under each stage line a second row of what it read, its session under its account, what it was given and its record, and in its own column its model, and on a press of "Show the record" the record\'s text under the row in the fixed-width face, whole, selectable and within the sheet\'s width in every theme and appearance, which a second press hides, and says nowhere the refusal of a record the person hid or whose view the person left while its read waited (#425)', async () => {
     await openView(cleared);
-    await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] .note')?.textContent === "2 rounds"`, "the cleared work item's proofer's place as its records give it", 30_000);
+    await app.until(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] .note')?.textContent === "2 rounds"`, "the cleared work item's proofer's place as its records give it");
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
     await app.until(`${ROUND_LINE}?.querySelector(".second .show")`, "round 1's line marked, with its button");
     // The round's own line names no commit read, which its part's title names; the gate's names no session and nothing given, and the commit its record names is the one it read.
@@ -415,7 +415,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     write(lapsed.worktree, `${directory}/inspection.md`, inspectionWith(readFileSync(join(lapsed.worktree, directory, "inspection.md"), "utf8"), LAPSED.records, 2, `${again} against main`));
     commitAll(lapsed.worktree, "chore: record the inspector's verdict");
     await app.click("#nav-inbox");
-    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="cleared"]')`, "the inspection cleared again on the line", 30_000);
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="cleared"]')`, "the inspection cleared again on the line");
     await openView(lapsed);
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .earlier")`, "the earlier inspection on the sheet");

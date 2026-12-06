@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { STATE_MS } from "./waits";
+import { PAGE_POLL_MS, pause, within } from "./waits";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -75,24 +75,24 @@ describe("a terminal pane's basics in the built app", () => {
    * then answers what it read last.
    */
   async function frontMatch(expected: number): Promise<number> {
-    const deadline = Date.now() + STATE_MS;
-    for (;;) {
+    let index = -1;
+    await within(async () => {
       const drawn = await marks();
       const front = drawn.find((mark) => mark.outline === "strong");
-      const index = front === undefined ? -1 : drawn.filter((mark) => mark.outline === "ink").findIndex((mark) => mark.top === front.top);
-      if (index === expected || Date.now() >= deadline) return index;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+      index = front === undefined ? -1 : drawn.filter((mark) => mark.outline === "ink").findIndex((mark) => mark.top === front.top);
+      return index === expected ? true : undefined;
+    }, { poll: PAGE_POLL_MS });
+    return index;
   }
 
   /** The inks of the marks the screen in front draws, in their order on the screen, once the terminal has drawn `count` of them, or what it drew once the harness's bound for a state has passed. */
   async function marksDrawn(count: number): Promise<string[]> {
-    const deadline = Date.now() + STATE_MS;
-    for (;;) {
-      const drawn = await marks();
-      if (drawn.length === count || Date.now() >= deadline) return drawn.map((mark) => mark.outline);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    let drawn: Awaited<ReturnType<typeof marks>> = [];
+    await within(async () => {
+      drawn = await marks();
+      return drawn.length === count ? true : undefined;
+    }, { poll: PAGE_POLL_MS });
+    return drawn.map((mark) => mark.outline);
   }
 
   /** Opens a shell pane that prints `lines` under its two links, waits until the keyboard is in it, and answers with the bytes its process is handed from then on. */
@@ -189,14 +189,14 @@ describe("a terminal pane's basics in the built app", () => {
     const printing = setInterval(() => writeFileSync(terminal, "-\r\n"), 50);
     try {
       // A wait that measures time on purpose: the lines reach the terminal through the daemon, so each step waits for them to be drawn, and the page shows no sign of a line drawn that the case could read without a selection, which would move the match the step goes from.
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await pause(1_000, "the printed lines drawn before the step");
       // A step onto the match printed since counts it.
       await enter(SHIFT);
       await app.until(`${FIND_COUNT} === "1 of 3"`, "the match printed after the search, counted with the others");
       // A step onto a match counted before a fourth was printed counts the fourth too.
       writeFileSync(terminal, "owlprinted four\r\n");
       // A wait that measures time on purpose, as the one above.
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await pause(1_000, "the fourth match drawn before the step");
       await enter(0);
       await app.until(`${FIND_COUNT} === "3 of 4"`, "the next older match, counted with the match printed since");
     } finally {
@@ -228,7 +228,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.until(`${FIND_COUNT} === "More than 1,000 matches"`, "the count past the limit");
     await enter(0);
     // A wait that measures time on purpose: its fact is that the step leaves the count as it is, and the bar writes a count it changes within this moment.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the moment in which the bar would write a count the step changed");
     expect(await app.evaluate<string>(FIND_COUNT)).toBe("More than 1,000 matches");
     expect(await app.evaluate<string[]>("window.__findErrors")).toEqual([]);
     await press("#find-field", "Escape", 27);
@@ -270,7 +270,7 @@ describe("a terminal pane's basics in the built app", () => {
     // A press of the right button on the bar opens no menu.
     await app.click("#find-count", { button: "right", pointerFirst: true });
     // A wait that measures time on purpose: its fact is that no menu opens, and a menu the press opened would stand by then.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the moment in which a menu the press opened would stand");
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
     // Side by side, a press in the bar's field over the pane not in front puts that pane in front, and the field keeps the keyboard.
     await app.click("#side-by-side");

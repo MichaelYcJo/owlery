@@ -221,6 +221,7 @@ import { pngSize, runFolder, type Shot, shots, themesAsked } from "./screenshots
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
 import { leave, show } from "./screenshots-views";
+import { pause } from "./waits";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
@@ -229,7 +230,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const rest = async (): Promise<void> => {
     // A hover, sent as the page stands.
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // A wait that measures time on purpose: the layout's one motion ends within it.
+    await pause(300, "the span in which the layout's one motion ends");
   };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */

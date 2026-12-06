@@ -102,7 +102,7 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
     await dialogOpen("adoptions-dialog");
-    await app.until(`!document.getElementById("adoptions-own-address").hidden`, "the dialog's answer about the repository", 40_000);
+    await app.until(`!document.getElementById("adoptions-own-address").hidden`, "the dialog's answer about the repository");
   };
   /** Runs the built chain command in the repository, as a pane's session runs it through the launcher the daemon wrote, and gives what it printed. */
   const chain = (...args: string[]): { code: number | null; out: string; err: string } => {
@@ -154,7 +154,7 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     // Return in the field of an address lists the source, as the press of "List" does.
     await value(`document.getElementById("adoptions-address").focus()`);
     await app.key("#adoptions-address", KEYS.Enter);
-    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing", 40_000);
+    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing");
     // The window sends its count of who uses a source as it takes the listing, so it has sent it by now where it sends it at all: a source at a `file://` address is asked nothing of GitHub.
     expect(await value<string[]>(`window.__sentTypes`)).toEqual(["listSource"]);
     // A source at a `file://` address is counted on no host, so the dialog asks GitHub nothing of it and says so.
@@ -172,7 +172,7 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
 
     const before = git(made.repo, "rev-parse", "HEAD").trim();
     await offer("adoptions-listed", "Workflow w");
-    await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the adoption", 40_000);
+    await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the adoption");
     // Return in the field of words asks no search, and a submit of the form lists no source, while the plan stands in place of the four parts.
     await value(`(() => { document.getElementById("adoptions-words").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); document.getElementById("adoptions-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); })()`);
     expect(await value<string[]>(`window.__sentTypes`)).toEqual(["listSource", "planAdoption"]);
@@ -221,7 +221,7 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
 
     const before = git(made.repo, "rev-parse", "HEAD").trim();
     await offer("adoptions-copies-list", "Inspector module m");
-    await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the update", 40_000);
+    await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the update");
     expect(await text("adoptions-plan-head")).toBe("Update the inspector module m");
     expect(await text("adoptions-plan-commit")).toBe(said(`This makes one commit on \`main\`: \`${subjectOf("update", "inspector", "m", null, address)}\`. It runs the repository's hooks, and nothing is pushed.`));
     expect(await value<string[]>(`[...document.querySelectorAll("#adoptions-plan-files .path")].map((path) => path.textContent)`)).toEqual([M, M_GUIDE]);
@@ -234,18 +234,18 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     // A commit to the source after the plan was read refuses the commit with its sentence, writes nothing, and the dialog plans again at the source's new head.
     const moved = commit(source.repo, { "README.md": "Shared flows, moved on.\n" }, "docs: the README moves on");
     await app.click("#adoptions-submit");
-    await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(CHANGED_SAYS)} && document.getElementById("adoptions-plan-source").textContent === ${JSON.stringify(said(`From \`${address}\` at \`${moved}\`.`))} && !document.getElementById("adoptions-submit").disabled`, "the refusal, and the plan read again", 40_000);
+    await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(CHANGED_SAYS)} && document.getElementById("adoptions-plan-source").textContent === ${JSON.stringify(said(`From \`${address}\` at \`${moved}\`.`))} && !document.getElementById("adoptions-submit").disabled`, "the refusal, and the plan read again");
     expect([git(made.repo, "rev-parse", "HEAD").trim(), status()]).toEqual([before, ""]);
 
     // A refusal of the commit draws the path it names as code, as the plan draws one: here the working tree changed a path the plan writes after the plan was read.
     writeFileSync(join(made.repo, M_GUIDE), "an edit of my own\n");
     await app.click("#adoptions-submit");
     const differs = `This checkout does not hold \`${M_GUIDE}\` as the commit it stands at does, and the commit writes there. Commit what is named or put it back as the commit has it, and read the plan again.`;
-    await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(said(differs))} && document.querySelector("#adoptions-error code")?.textContent === ${JSON.stringify(M_GUIDE)}`, "the refusal of the commit, with its path as code", 40_000);
+    await app.until(`document.getElementById("adoptions-error").textContent === ${JSON.stringify(said(differs))} && document.querySelector("#adoptions-error code")?.textContent === ${JSON.stringify(M_GUIDE)}`, "the refusal of the commit, with its path as code");
     git(made.repo, "checkout", "--quiet", "--", M_GUIDE);
     await app.click("#adoptions-back");
     await offer("adoptions-copies-list", "Inspector module m");
-    await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the update, read again", 40_000);
+    await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the update, read again");
 
     await app.click("#adoptions-submit");
     await dialogClosed("adoptions-dialog");

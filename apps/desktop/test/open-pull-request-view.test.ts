@@ -87,7 +87,7 @@ describe("the control that opens a work item's pull request in the built app", (
     await openView(1, "Cleared work");
     await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(`The head commit \`${clearedAt.slice(0, 7)}\` holds a cleared inspection, so the pull request opens with the inspection in its body.`)}`, "the control at the cleared head");
     await app.click('[data-pull-request-act="open"]');
-    await app.until(OPENED, "the pull request in place of the control", 30_000);
+    await app.until(OPENED, "the pull request in place of the control");
     expect(branches()).toContain(`owlery/cleared-work ${git(made.repo, "rev-parse", "owlery/cleared-work").trim()}`);
     expect(gh.calls().slice(0, 3).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view"]);
     expect(gh.bodies()[1]).toMatch(/^<!-- owlery:inspection -->\n/u);
@@ -98,7 +98,7 @@ describe("the control that opens a work item's pull request in the built app", (
     await app.until(`${OFFER} && ${SAYS} === "The branch's name starts with the hotfix prefix \`hotfix/\`, so the pull request opens without a cleared inspection, and its check \`inspection\` concludes neutral until one is cleared. No pull request has opened that way in this repository yet."`, "the control on the hotfix branch");
     const before = gh.calls().length;
     await app.click('[data-pull-request-act="open"]');
-    await app.until(OPENED, "the hotfix pull request in place of the control", 30_000);
+    await app.until(OPENED, "the hotfix pull request in place of the control");
     expect(branches()).toContain(`hotfix/login ${heads.hotfix ?? ""}`);
     const created = gh.calls().findIndex((call, index) => index >= before && call[1] === "create");
     expect(gh.bodies()[created]).toMatch(/^## Opened under the hotfix exception\n/u);
