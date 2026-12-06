@@ -10,7 +10,7 @@ const SHOWN_WHAT = "the page loaded again, with a screen in front";
 const THROTTLE = 20;
 /** The reloads the case of the slow page makes. The old sequence, `location.reload()` in an evaluate and a poll at once, failed at 6, 8 and 8 of 30 reloads on this page throttled 20, 50 and 100 times, and passed all 10 reloads of an earlier version of this case in 5 of 8 runs. With 60 reloads it failed this case in 10 of 10 runs, and the case passed in 5 of 5 runs against `reload` (2026-12-02, issue #636). */
 const RELOADS = 60;
-/** How long the case of the slow page goes on reloading, in milliseconds: it starts no reload past this. Its 60 reloads took 23 to 26 s outside the hosted runner, and 47 to 108 s in six hosted `app` jobs of 2026-12-02 that passed, and in a seventh they ran past the group's 120 s (issue #671). A reload waits 15 s at most, so the case takes about 75 s at most, within the group's 120 s. */
+/** How long the case of the slow page goes on reloading, in milliseconds: it starts no reload past this. Its 60 reloads took 23 to 26 s outside the hosted runner, and 47 to 108 s in six hosted `app` jobs of 2026-12-02 that passed, and in a seventh they ran past the group's 120 s (issue #671). A reload waits `STATE_MS`, 30 s, at most, so the case takes about 90 s at most, within the group's 120 s. */
 const RELOADING_MS = 60_000;
 
 describe("the built app's harness where the window's page navigates", { timeout: 120_000 }, () => {

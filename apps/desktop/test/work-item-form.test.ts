@@ -60,7 +60,7 @@ const PICKED = { state: "OPEN", body: "Steps:\n1. Sign in from /history?sort=dat
 
 /**
  * How long a case waits for the view of the work item it created. On the hosted runner a creation from an issue had not shown its
- * view after 15 s, `until`'s default, while two runs on the owner's Mac at loads up to 141 showed it within 0.8 s (issue #440).
+ * view after 15 s, `until`'s default then, while two runs on the owner's Mac at loads up to 141 showed it within 0.8 s (issue #440).
  * No step of the creation was measured against 15 s.
  */
 const CREATION_MS = 30_000;
