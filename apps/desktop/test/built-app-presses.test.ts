@@ -7,7 +7,7 @@
 // name holds the keyboard, a press that never can fails with each condition
 // that did not hold, a raw press through `cdp` is refused and goes through
 // `rawInput`, and a wait for a state that names no bound waits `STATE_MS`.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { KEYS, NOT_INPUT_SAYS, REFUSED_SAYS } from "./built-app-presses";
 
@@ -16,6 +16,9 @@ const LATER_MS = 300;
 
 /** A bound short on purpose, for a press whose fact is the message it fails with: the conditions it names hold for the whole bound. */
 const FAILS_MS = 1_000;
+
+/** How long, in real time, a case of the bound lets a wait run once it moved the wait's clock to a millisecond short of the bound. */
+const SEEN_MS = 1_500;
 
 describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
   let app: BuiltApp | undefined;
@@ -200,27 +203,48 @@ describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
     await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow(/^the window never showed nothing$/u);
   });
 
+  /**
+   * Whether `wait`, which names no bound, still waits one millisecond before
+   * `STATE_MS` from its call and has failed at `STATE_MS`, as the harness's
+   * clock reads it. The case moves the clock the waits read, `Date`, and
+   * leaves the timers alone, so each wait goes on reading the page as it
+   * does, and the case spends about two seconds where the bound is 30 s.
+   * The clock stands still from the call, so the wait takes its deadline at
+   * the time the case moves from.
+   */
+  async function boundOf(wait: () => Promise<void>): Promise<{ before: boolean; at: string }> {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const called = Date.now();
+      let ended: Error | "passed" | undefined;
+      const waiting = wait().then(
+        () => (ended = "passed"),
+        (error: Error) => (ended = error),
+      );
+      vi.setSystemTime(called + STATE_MS - 1);
+      // Real time, in which the wait reads the page and its clock a few times over, slowed or not.
+      await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
+      const before = ended === undefined;
+      vi.setSystemTime(called + STATE_MS);
+      await waiting;
+      return { before, at: ended instanceof Error ? ended.message : String(ended) };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
   it(`waits ${String(STATE_MS / 1000)} s for a state, for a press and for the keyboard, where the case names no bound (A5)`, async () => {
     const started = await stage(`<input id="field" style="${AT(40, 40)}">`);
-    // The clock starts before the wait is called, since the wait takes its deadline when it is called.
-    const failsAfter = async (wait: () => Promise<void>): Promise<number> => {
-      const begun = Date.now();
-      await expect(wait()).rejects.toThrow();
-      return Date.now() - begun;
-    };
-    const times = await Promise.all([failsAfter(() => started.until("false", "nothing")), failsAfter(() => started.click("#nowhere")), failsAfter(() => started.key("#field", KEYS.Enter)), failsAfter(() => started.type("#field", "never"))]);
     // The bound is the 30 s the frame's H4 names.
     expect(STATE_MS).toBe(30_000);
-    for (const time of times) expect(time).toBeGreaterThanOrEqual(STATE_MS);
-    // Each wait reads the page at least every two frames, and four reads in turn take a second or so.
-    for (const time of times) expect(time).toBeLessThan(STATE_MS + 5_000);
+    expect(await boundOf(() => started.until("false", "nothing"))).toEqual({ before: true, at: expect.stringMatching(/^the window never showed nothing/u) });
+    expect(await boundOf(() => started.click("#nowhere"))).toEqual({ before: true, at: "the click of #nowhere was not sent in 30 s: no element of it stands in the page" });
+    expect(await boundOf(() => started.key("#field", KEYS.Enter))).toEqual({ before: true, at: expect.stringMatching(/^the key Enter of #field was not sent in 30 s: the keyboard is on /u) });
+    expect(await boundOf(() => started.type("#field", "never"))).toEqual({ before: true, at: expect.stringMatching(/^the text "never" of #field was not sent in 30 s: the keyboard is on /u) });
   });
 
   it(`waits ${String(STATE_MS / 1000)} s for a reloaded page to show what the case names, where it names no bound (A5)`, async () => {
     const started = app as BuiltApp;
-    const begun = Date.now();
-    await expect(started.reload("false", "nothing")).rejects.toThrow("the window never showed nothing");
-    expect(Date.now() - begun).toBeGreaterThanOrEqual(STATE_MS);
-    expect(Date.now() - begun).toBeLessThan(STATE_MS + 5_000);
+    expect(await boundOf(() => started.reload("false", "nothing"))).toEqual({ before: true, at: expect.stringMatching(/^the window never showed nothing/u) });
   });
 });
