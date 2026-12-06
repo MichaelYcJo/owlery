@@ -24,7 +24,7 @@ The method: the files of the layer `app` (`app-files.txt`: each file under `apps
 What moved to the bound, `STATE_MS`, or dropped its own bound so that the default holds:
 
 - `approval-line.test.ts`: the deadlines of 15 s and 20 s, and the `until` calls of 20 s.
-- `archive-earlier-daemon.test.ts` and `daemon-restart.test.ts`: `eventually`'s default of 15 s. In `daemon-restart.test.ts`, the four asserted `untilGone` of 10 s and the chain client's waits, whose default is `chain-run.ts#WAIT_MS`, 20 s, which the cases now pass `STATE_MS`.
+- `archive-earlier-daemon.test.ts` and `daemon-restart.test.ts`: `eventually`'s default of 15 s. In `daemon-restart.test.ts`, the four asserted `untilGone` of 10 s. The chain client's waits kept their bound, `chain-run.ts#WAIT_MS`, 20 s, since the client took no bound from its caller at this phase's commit (corrected in fix pass 1 of round 1, whose commit `7f6cc6e05` gave the client the bound its caller names).
 - `diff-view.test.ts`, `theme-controls.test.ts` and `work-item-form.test.ts`: the waits of 5 s for the opened file, the saved file, the opener's addresses and the noted searches.
 - `find-bar.test.ts`: `frontMatch` and `marksDrawn`, and its two `until` calls of 5 s.
 - `inspection-sheet-view.test.ts`: the wait of 20 s for the earlier inspection, the one member of the class in the file.
@@ -50,7 +50,7 @@ What stays, with its grounds, judged against `docs/testing.md` *Waits*, which ke
 - **A period, not a bound**: `terminal-pane.ts`'s 2 s between the moves of `comeOnto`; `FRAME_MS` and `memory.ts`'s `PAGE_READ` inside one read.
 - **Cases of a helper's own bound**: `korean-input.test.ts`'s `typed(4_000)`, `typed(100)` and `endNow` calls, and `built-app-navigation.test.ts`'s two `until` calls of 300 ms, whose fact is the failed wait's message.
 - **Bounds at or above 30 s**: each explicit `30_000`, `CREATION_MS`, the waits of 40 s, 45 s and 60 s, and `github-stand-in.ts`'s `limitMs`.
-- **`chain-run.ts#WAIT_MS`, 20 s**: the files of the layers `process` and `pty` share it, under their case limit of 20 s. The built-app file that reads it, `daemon-restart.test.ts`, passes `STATE_MS`.
+- **`chain-run.ts#WAIT_MS`, 20 s**: the files of the layers `process` and `pty` share it, under their case limit of 20 s. The built-app file that reads it, `daemon-restart.test.ts`, kept it at this phase's commit, since the client took no bound from its caller (corrected in fix pass 1 of round 1, whose commit `7f6cc6e05` has the file pass `STATE_MS`).
 - **`role-session.test.ts`'s five waits of 10 s for a daemon's message**: the file is of the layer `app`, but each of its cases runs only on a person's own login, which no run of this phase or of the hosted runner takes. `gaps.md` *Not done* names it.
 
 ### How *Scope* items 5 and 6 were built
