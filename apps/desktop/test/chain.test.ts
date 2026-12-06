@@ -151,7 +151,9 @@ describe("the step a chain owes", () => {
     const words = { ...NOTHING, ...cleared, rounds: none, changed: [batch] };
     expect(stepOwed({ ...small, batchesAfter: [batch] })).toEqual(verifying);
     expect(stepOwed({ ...words, batchesAfter: [batch] })).toEqual(verifying);
-    expect(stepOwed({ ...small, batchesAfter: [batch], inspection: "none" })).toEqual(verifying);
+    // Under `Inspection` `none` the batch owes the round where its closes changed the records alone, which owe no round otherwise.
+    expect(stepOwed({ ...words, batchesAfter: [batch], inspection: "none" })).toEqual(verifying);
+    expect(stepOwed({ ...words, inspection: "none" })).toEqual({ is: "reviewed", round: 1 });
     // Without the batch, the small fix is the inspection's, and a change of the records alone owes no round.
     expect(stepOwed(small)).toMatchObject({ is: "inspection", round: 1 });
     expect(stepOwed(words)).toMatchObject({ is: "inspection", round: 1 });

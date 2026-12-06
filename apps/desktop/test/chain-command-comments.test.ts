@@ -51,12 +51,12 @@ async function sent(on: Awaited<ReturnType<typeof commandOn>>, start: string[] =
   return batchSent(on);
 }
 
-/** Commits batch 1 as the person's send commits it, at the head as it stands, and gives the batch's record. */
-function batchSent(on: Awaited<ReturnType<typeof commandOn>>): string {
-  const text = batchRecordText({ workItem: "1795388700-greet", batch: 1, sent: TODAY, head: head(on.repo), comments: twoComments(on.main) });
-  write(on.repo, RECORD, text);
+/** Commits batch `batch`, 1 where none is given, as the person's send commits it, at the head as it stands, and gives the batch's record. */
+function batchSent(on: Awaited<ReturnType<typeof commandOn>>, batch = 1): string {
+  const text = batchRecordText({ workItem: "1795388700-greet", batch, sent: TODAY, head: head(on.repo), comments: twoComments(on.main) });
+  write(on.repo, `${DIRECTORY}/trail/comments/batch-${String(batch)}.md`, text);
   git(on.repo, "add", "--all");
-  git(on.repo, "commit", "--quiet", "-m", "chore: record the person's line comments, batch 1", "-m", "IADD-Routing: 1795388700-greet");
+  git(on.repo, "commit", "--quiet", "-m", `chore: record the person's line comments, batch ${String(batch)}`, "-m", "IADD-Routing: 1795388700-greet");
   return text;
 }
 
@@ -238,7 +238,7 @@ describe("the way back after a batch of line comments in a pane (#66)", () => {
     expect(read(round.prompt).split("\n")).toContain(ROUND_READS_BATCH);
   });
 
-  it("names, under a route with no review round, each batch the cleared inspection's commit does not hold in the prompt of the inspection the pass owes, and none in a run before the batch (Scope item 5)", async () => {
+  it("names, under a route with no review round, each batch the newest cleared inspection's commit does not hold in the prompt of the inspection the pass owes, and none in a run before the batch (Scope item 5)", async () => {
     const on = await commandOn(cleanups, { world: smallWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' } });
     await on.said(["start"]);
     await on.said(["gate"]);
@@ -251,6 +251,15 @@ describe("the way back after a batch of line comments in a pane (#66)", () => {
     await on.said(["comments", "--by", "agent-crafter"]);
     const second = await on.said(["owed"]);
     expect(second).toMatchObject({ step: "inspection", round: 0, run: 2 });
-    expect(read(second.prompt).split("\n")).toContain(`- The person's line comments no review round and no cleared inspection has read, in \`${RECORD}\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment.`);
+    const reads = (path: string): string => `- The person's line comments no review round and no cleared inspection has read, in \`${path}\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment.`;
+    expect(read(second.prompt).split("\n")).toContain(reads(RECORD));
+    // Once run 2 clears, a second batch is read alone: run 2's commit holds the first.
+    await on.said(["inspect", on.answer("inspection-2.md", runSection(givenInspection(read(second.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    const later = batchSent(on, 2);
+    writeFileSync(join(on.repo, DIRECTORY, "trail/comments/batch-2.md"), closed(later, { 1: "rejected", 2: "rejected" }));
+    await on.said(["comments", "--by", "agent-crafter"]);
+    const third = await on.said(["owed"]);
+    expect(third).toMatchObject({ step: "inspection", round: 0, run: 3 });
+    expect(read(third.prompt).split("\n")).toContain(reads(`${DIRECTORY}/trail/comments/batch-2.md`));
   });
 });
