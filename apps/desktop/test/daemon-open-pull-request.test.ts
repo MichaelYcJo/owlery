@@ -261,10 +261,13 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
 
   /**
    * Presses for the work item of a standing on `clearedWork` with the watch's
-   * waits short, after the stand-in's `pr view` answers with the head
-   * given, and gives what a case of the watch's rewrite reads: the head the
-   * press pushed, the body it sent, the records' folder, and how a case has
-   * GitHub carry a head and clears one as a chain records it.
+   * waits short, while the stand-in's `pr list` answers with no open pull
+   * request and its `pr view` with the head at the press, and gives what a
+   * case of the watch's rewrite reads: the standing, the worktree, the head
+   * the press pushed, the body it sent, how a case has GitHub carry a head
+   * with a body, how it clears the branch's head as a chain records it, how
+   * it waits for two more reads of the watch, and the bodies `gh pr edit`
+   * was given.
    */
   async function pressedForTheWatch() {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 100 });
