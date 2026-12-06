@@ -12,4 +12,4 @@
 
 ## Not done
 
-- Phase 3. It places #66's control beside the refusal, and waits for #66's merge into the release branch (`frame/plan.md` *Phases*).
+- A case of "First inspection" beside the refusal. `inspectionOffer` offers `"first"` only where the pull request is open, and the press offers nothing for an open pull request, so the two never stand together (`trail/phases/phase-3.md`). Acceptance row 3 and H7 name `"first"` there; the rounds read whether the frame's row is to be rewritten.

@@ -1,0 +1,65 @@
+# Phase 3: 1796491516-a-person-cannot-open-a-pull-request-by-hand-or-see-its-checks-in-the-app
+
+## What this phase found
+
+**The merge of the base.** The phase stands on #66's merge into the release branch. `git merge origin/release/v0.5.0` was run at `4b393231`, with the release branch at `15fe2247`, which holds #63, #65 and #66. The merge commit is `96b96921`. The merge stopped on twelve paths: `daemon-handlers.ts`, `daemon.ts`, `renderer.ts` and `protocol.ts` under `apps/desktop/src`, and `daemon-creation.test.ts`, `daemon-inbox.test.ts`, `daemon-run.ts`, `screenshot-command.test.ts`, `screenshots-app.ts`, `screenshots-scene.ts`, `screenshots-views.ts` and `screenshots.ts` under `apps/desktop/test`. Every conflict kept both sides.
+- The handler table takes both this work's `openPullRequest` and #66's `chainStart`. The daemon's close waits for this work's presses beside #65's comments that are being sent.
+- The renderer answers both `pullRequestOpened` and `inspectionStarted`.
+- The work item's fields in the cases carry both this work's `hotfix` and #65's `lineComments`.
+- The screenshot run holds #66's views `staging`, `staged` and `cleared-again` and this work's `pull-request-offered` and `pull-request-hotfix`. Its count of shots in `screenshot-command.test.ts` reads 354.
+- #65's waits in the built-app cases stand as #65 wrote them. No such case was in conflict.
+
+Two slips of the resolution were caught before the commit. `hotfix: null` was dropped from `daemon-creation.test.ts` and then restored by reading the side it came from. The `},` after the view `cleared-again` in `screenshots-views.ts` was lost, and the typecheck caught it. `pnpm run typecheck` then exited 0.
+
+`node apps/desktop/scripts/tests-reading.mjs <the twelve paths>` listed 92 files. The list was checked as not empty. `screenshots.test.ts` was left out because the screenshot run below takes the shots again. The other 91 files ran through the launcher's turn: 89 passed, 1 was skipped, and 1 failed. The failure was `daemon-hand-git.test.ts`'s case "refuses staging while the work item's chain runs, naming the chain, and stages nothing (scenario 7)". It is #63's case, and none of this work's code reaches it. The diff it read showed a staged `routing.md` of another work item. The file was run alone three times at the merge, and its 13 cases passed each time. It is named as a leftover for the orchestrator.
+
+**#66's merged code, read for what it is now.** It was read against the frame's G7 and H7.
+- `apps/desktop/src/shared/new-inspection.ts#inspectionOffer` gives `{ offers: "new" }`, `{ offers: "first" }` or `{ refused }`. It reads the inspection, the newest recorded verdict, the pull request, the chain, the archive, the route and the review from the `WorkItem`, as G7 says.
+- `apps/desktop/src/renderer/new-inspection.ts#newInspectionIn` makes a control of its own for a place and draws it from the work item. Every control made is drawn again after a press and after the daemon's answer. A press sends `startInspection`.
+- The control stands at the view's foot and in the commit bar's own place of the way back. The commit bar's place carries `data-way-back` too, inside `#changes .commit-bar`.
+
+**Where the merged code differs from what the frame assumed.**
+- *Scope* item 9, acceptance row 3 and H7 say that #66's control stands beside the refusal where #66's H2 offers `"new"` or `"first"`. Only `"new"` can stand there. `inspectionOffer` gives `"first"` only where the pull request is open (`new-inspection.ts`, the line that returns `{ offers: "first" }`), and `pullRequestOffer` returns nothing for an open pull request before it reaches a refusal. The section then shows the stored pull request in place of the control. The build follows the merged code. The refusal carries the offer's value, `"new"` or null, and no case of `"first"` beside the refusal is written. The mutant that makes every offered way back `"new"` survives for that reason, and it is equivalent (below).
+- The frame names one place of the way back besides the foot. The merged code has two: the foot's and the commit bar's. This phase adds a third, the pull request section's, and rewrites the docstrings of `renderer/new-inspection.ts` and `renderer/view/new-inspection.ts` that named two places. It does so by the rule that a change rewrites the text it amends in place.
+
+**What the phase builds.**
+- `apps/desktop/src/shared/pull-request-offer.ts`: a refusal carries `wayBack`, the value `inspectionOffer` gives for the work item, or null where it offers nothing. The sentence ends with "The work item's pane takes the inspection through its chain." only where `wayBack` is null. The offer reads `chain` as a required field, and `recorded`, `reviewed` and `route` where the caller has them, since `inspectionOffer` reads them. The daemon's press reads the same offer from `workItemOf`, so the daemon's refusal and the window's sentence agree. The built-app case reads both.
+- `apps/desktop/src/renderer/open-pull-request.ts`: a control of #66's own (`newInspectionIn`) stands in the section's `data-way-back` and is drawn with the press's control for the same work item.
+- `apps/desktop/src/renderer/index.html`: the place is drawn as nothing where it holds no shown control. Before this phase it was hidden only while `:empty`. The control is laid out as at the commit bar, its refusal in `--ink-muted` at `--size-second`.
+- `docs/design.md` and `docs/design.ko.md`: the control's row says what `data-way-back` holds, and that the refusal names the pane's chain only where no control of the way back stands beside it. The scene's paragraph says that the lapsed work item's view shows the section with "New inspection".
+
+**The built-app case stands in a file of its own.** *Scope* item 13 names `open-pull-request-view.test.ts` for the control's built-app cases. The case of this phase stands in `apps/desktop/test/open-pull-request-way-back-view.test.ts`. Its world differs from that file's:
+- a lapsed work item;
+- a login shell that names the fake roles' CLI (`role-stand-in.ts`) beside the `gh` stand-in;
+- a broad gate of one second;
+- a chain that runs.
+
+The app reads the login shell's `PATH` and CLI when it starts (`BuiltApp.start`'s `SHELL`). `open-pull-request-view.test.ts` starts its app once, on a cleared and a hotfix work item, with a shell that names no roles' CLI. So this case needs an app start of its own, and an app start costs most of an app file's time. In the mutation runs the baseline took 41.9 to 148.8 s, and the case 5 to 7 s of it. A file of its own keeps each file's time with its own cases, as `docs/testing.md` *The budget* reads a file's time against `BUDGET_MS` of `apps/desktop/scripts/layers.mjs`. The *Verified by* cell's `test:app` run reads both files.
+
+**The case routes its work item to "stop before the pull request".** In its first form, the routing `commitInspection` writes named no `Destination`. The chain that "New inspection" started then ran its pull request stage after the cleared inspection. That stage opened pull request #1 at the case's `gh` before the press, so the section showed the stored pull request and the wait failed. A temporary report of the window's state, removed before the commit, showed it. Under "stop before the pull request" the chain opens nothing, and the press opens the pull request, as acceptance row 1 says it does whatever `Destination` answers. A work item whose routing sends it to a pull request takes the pull request from its chain once the way back clears. That chain's run is #66's and is not this phase's case.
+
+**Each wait stands before a press or a read.** Before each press, the case waits for the element it presses: the work item's line, the section's control with its sentence, "Open pull request" enabled, and "New inspection" shown and enabled. It also waits for the view's title and the inspection's head before it reads them. This follows the spawn prompt, after #65's hosted runner failed cases that did not wait.
+
+**Cases seen red before the code they hold.**
+- `pull-request-offer.test.ts` and `view-open-pull-request.test.ts`, at their first run before the code: 3 of 10 cases failed. These were the refusal's `wayBack`, the sentence without the pane's chain beside "new", and the lapsed refusal with no marks.
+- `open-pull-request-way-back-view.test.ts`, with `open-pull-request.ts` alone taken back to `96b96921`: it failed at line 86, "the window never showed the refusal's sentence with New inspection beside it in the pull request section". It was green with the code (7.3 s).
+
+**Mutation runs.** Each run took place in a clone of the worktree at `0de8304e`, under the scratch directory, with the worktree's `node_modules` linked into it. Each ran through `OWLERY_BACKGROUND=1 caffeinate -s -i agentic mutate`. `git -C <clone> hash-object` printed the same hash for each file before and after its run.
+
+| File | Cases | Mutants | Red | Survived, and what holds it now | Hash before and after |
+|---|---|---|---|---|---|
+| `src/shared/pull-request-offer.ts` | `pull-request-offer.test.ts`, `view-open-pull-request.test.ts` | 5 | 4 | mutant 3, every offered way back read as `"new"`: equivalent, since `"first"` needs an open pull request and the offer returns nothing for one before a refusal | `70408724` |
+| `src/renderer/open-pull-request.ts` | `open-pull-request-way-back-view.test.ts` | 2 | 2 | none | `799eb076` |
+| `src/renderer/index.html`, the place's and the control's display | `open-pull-request-way-back-view.test.ts` | 2 | 1 | Both survived the first run, whose wait after the cleared inspection read the control's `hidden` and not what is drawn. The case now reads the computed `display` of the control and of its place, and the second run took mutant 1 red: the old `:empty` rule, which draws an empty place. Mutant 2, the rule `#pull-request-offer .new-inspection[hidden] { display: none; }` dropped, survived again. It is equivalent: the page's rule `[hidden] { display: none !important; }` (`index.html` line 69) already hides the control. So the rule was removed, since it repeated that one | `d22dab49` |
+
+**The set at the phase boundary.** The commands, the head each ran at, and what they gave:
+
+- `pnpm run typecheck` in `apps/desktop`: exit 0 at the tree of `0de8304e` and again at `fb0b336c`.
+- `node apps/desktop/scripts/tests-reading.mjs <paths>`, run from the top of the worktree. It was run over the twelve paths phase 3 changed before `0de8304e`: the five of `apps/desktop/src`, the four of `apps/desktop/test`, the new case and the two editions of `docs/design.md`. It listed 96 files. The list was checked as not empty. `screenshots.test.ts` was left out for the screenshot run below. The other 95 ran through `OWLERY_BACKGROUND=1 caffeinate -s -i node scripts/test-in-electron.mjs <files>` in `apps/desktop`, at the tree of `0de8304e`: 94 passed and 1 was skipped. They held 1,378 passing cases and 6 skipped.
+- `OWLERY_BACKGROUND=1 caffeinate -s -i pnpm run test:app` in `apps/desktop`, once, at the tree of `fb0b336c`. 36 files passed and 3 were skipped, `screenshots.test.ts`, `pane-session.test.ts` and `role-session.test.ts`, which run only under their own variables. There were 323 passing cases and 11 skipped. `open-pull-request-view.test.ts` (3 cases) and `open-pull-request-way-back-view.test.ts` (1 case) were among them.
+- *Done when* 3 on the real path is `open-pull-request-way-back-view.test.ts` in that run: the built app with the fake roles, on a lapsed work item. Its daemon refused the press with the sentence the window shows, and pushed nothing. "New inspection" stood beside the sentence, and its press brought the inspection back to `cleared` through the gate and the inspector. The press then pushed the cleared head to the case's bare remote and opened pull request #1 at the case's `gh`, with the inspection's mark opening the body.
+- The broad gate and the full suite are the orchestrator's (`gaps.md` *Not verified*).
+
+`daemon-hand-git.test.ts`'s case failed once at the merge and passed three times alone (above). It did not fail in this phase's set.
+
+**The shots.** `OWLERY_SCREENSHOT_DIR=<scratch> OWLERY_BACKGROUND=1 caffeinate -s -i pnpm --filter @owlery/desktop run screenshots` ran at the tree of `0de8304e` with `index.html`'s rule removed, the tree `fb0b336c` commits. It exited 0 with 118 shots, Night watch's dark and light appearances of the run's 59 views. The merge changed the scene, which gained #63's and #66's work items, and phase 3 changed the lapsed view, so the twelve shots the work item commits were taken again: `view`, `lapsed`, `check-move`, `records`, `pull-request-offered` and `pull-request-hotfix`, each in dark and light. The lapsed view shows the refusal's sentence with "New inspection" under it and "Open pull request" after it. In the cleared view, `pull-request-offered`, no empty place stands between the sentence and the button. The lapsed view's wait in `screenshots-views.ts` now waits for the section's sentence and its "New inspection" too.
