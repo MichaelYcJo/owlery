@@ -55,8 +55,8 @@ async function hunksOf(c: Client, workItemId: number, kind: "staged" | "unstaged
 /** Sends a `changeIndex`, and gives the daemon's answer or the error's sentence. */
 const changed = (c: Pick<Client, "send" | "until" | "messages">, workItemId: number, act: unknown, path: unknown, hunk: unknown): Promise<Answer<"indexChanged"> | string> => asked(c, "indexChanged", { type: "changeIndex", workItemId, act, path, hunk });
 
-/** What the index holds against `HEAD`, as `git diff --cached` prints it with no context. */
-const inIndex = (worktree: string): string => git(worktree, "diff", "--cached", "--unified=0", "--no-color");
+/** What the index holds against `HEAD` at the paths given, or at every path where none is given, as `git diff --cached` prints it with no context. */
+const inIndex = (worktree: string, ...paths: string[]): string => git(worktree, "diff", "--cached", "--unified=0", "--no-color", "--", ...paths);
 
 /** A work item with two unstaged hunks of `two.txt`, on a daemon of its own, and the first hunk as the daemon sends it. */
 async function withTwoHunks(options: Parameters<typeof withWorkItems>[1] = {}) {
@@ -162,7 +162,8 @@ describe("the index acts over the daemon's socket", () => {
     writeFileSync(join(worktree, "feature.txt"), "A greeting, changed\n");
     expect(await changed(c, id, "stage", "feature.txt", null)).toBe("Nothing was staged: a stage of the work item's chain is running. Stage it once that has ended.");
     release();
-    expect(inIndex(worktree)).toBe("");
+    // The chain's start commits the work item's `routing.md` in the worktree's turn (`stages-before-build.ts#declaredDirectory`), and where that turn comes after the refused act's, this read, which takes no turn, can fall between the commit's own `git add` and `git commit`. So the case reads the index at the one path the act names.
+    expect(inIndex(worktree, "feature.txt")).toBe("");
   });
 
   it("refuses staging in a work item whose folder is gone, that is archived or has no branch, staging where the worktree is not on the branch, and unstaging where a merge is under way, with the sentence why (scenario 8)", async () => {
