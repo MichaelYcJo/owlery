@@ -354,4 +354,18 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     expect(tries()).toBe(1);
     expect([stood.c.workItem(1)?.pullRequest?.head, stood.c.workItem(1)?.pullRequest?.pushed === cleared]).toEqual([cleared, false]);
   });
+
+  it("has the watch rewrite no body where it reads the pull request the press opened closed at a cleared head the person pushed, though the branch has another open pull request, which the work item does not store", async () => {
+    const { stood, worktree, opened, clear } = await pressedForTheWatch();
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    commitAll(worktree, "fix: greet by hand");
+    const { reviewed, cleared } = clear();
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 2, url: "https://github.com/owner/project/pull/2", headRefOid: cleared, body: opened }]) });
+    stood.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "CLOSED", isDraft: false, headRefOid: cleared, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.state === "closed" ? true : undefined));
+    expect(stood.gh.calls().filter((call) => call[1] === "edit")).toEqual([]);
+    expect(stood.c.workItem(1)?.pullRequest).toMatchObject({ number: 1, head: cleared });
+  });
 });
