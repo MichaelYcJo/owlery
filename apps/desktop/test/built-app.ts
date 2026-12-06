@@ -11,6 +11,7 @@ import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { ownPath } from "./own-repository";
+import { slowingOf, slowPage } from "./slowed-page";
 
 const APP_DIR = join(__dirname, "..");
 
@@ -301,7 +302,9 @@ export class BuiltApp {
    * decision made without asking, passes `writeRun`: it is called with the
    * daemon's run folder, made new and empty and readable by the user alone,
    * before the app starts, and the daemon reads at its start what the
-   * function wrote there.
+   * function wrote there. Where `OWLERY_TEST_SLOW` holds `1` in the suite's
+   * environment, the start slows the window's page before it returns
+   * (`slowed-page.ts`).
    */
   static async start(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void } = {}): Promise<BuiltApp> {
     appLayerOnly("BuiltApp.start");
@@ -333,6 +336,8 @@ export class BuiltApp {
       const started = new BuiltApp(child, page, main, port, userData);
       started.focused = await started.evaluate<boolean>("document.hasFocus()");
       await started.markDocument();
+      const slowing = slowingOf();
+      if (slowing !== null) await slowPage((method, params) => page.call(method, params), slowing);
       if (!keepBackground) {
         const size = await started.evaluate<[number, number]>("[window.innerWidth, window.innerHeight]");
         if (size[0] !== WINDOW_SIZE.width || size[1] !== WINDOW_SIZE.height) throw new Error(`the window's page is ${size.join(" by ")} and not ${WINDOW_SIZE.width} by ${WINDOW_SIZE.height}`);

@@ -1,6 +1,7 @@
 // layer: app
 // What the harness of the built app does where the window's page navigates: a reload the case asks for returns once the new page has loaded, even where the page is slow, a navigation the case did not ask for fails the call that meets it and names that call, and a failed wait says whether the page loaded anew (issue #636).
 import { afterEach, describe, expect, it } from "vitest";
+import { runRate } from "./slowed-page";
 import { app, SCREEN_IN_FRONT, startApp } from "./terminal-pane";
 
 const SHOWN = `${SCREEN_IN_FRONT} !== undefined`;
@@ -57,7 +58,8 @@ describe("the built app's harness where the window's page navigates", { timeout:
         expect(await app.evaluate<boolean>(SHOWN), `after reload ${reload}`).toBe(true);
       }
     } finally {
-      await app.cdp("Emulation.setCPUThrottlingRate", { rate: 1 });
+      // The run's own rate, which a slowed run sets above 1 (`slowed-page.ts`).
+      await app.cdp("Emulation.setCPUThrottlingRate", { rate: runRate() });
     }
   }
 

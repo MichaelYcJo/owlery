@@ -195,8 +195,8 @@ async function harness(/** @type {boolean} */ tested) {
   }
 }
 
-/** The test files under `TESTS` that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. */
-async function reading(/** @type {string[]} */ paths) {
+/** The test files under `TESTS` that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. The gate's slowed run lists its files with it too (`scripts/gate-slowed.mjs`). */
+export async function reading(/** @type {string[]} */ paths) {
   // Loaded where it is asked for: it loads vitest, which the job that runs the gate's `--decide` has not installed. The specifier is a literal, so the listing follows the gate's imports to it (`apps/desktop/scripts/import-closure.mjs`).
   const { testsReading } = await import("../apps/desktop/scripts/tests-reading.mjs");
   const top = process.cwd();
