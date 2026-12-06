@@ -617,6 +617,7 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined): (context: T
       const before = JSON.stringify(open);
       // Escape goes to whatever holds the keyboard, which the page's body holds.
       await started.key("body", KEYS.Escape);
+      // A wait that measures time on purpose: a press that closed nothing in 2 s ends the presses, so a failed case's hook ends inside vitest's 10 s for a hook where one thing stays open.
       const deadline = Date.now() + 2_000;
       do {
         await sleep(100);

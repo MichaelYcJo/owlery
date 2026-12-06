@@ -14,10 +14,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
-import { alive, FRAMES_PAST, untilGone } from "./built-app";
+import { alive, FRAMES_PAST, STATE_MS, untilGone } from "./built-app";
 import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
   startApp();
 
   /** The menu a press of the right button on a pane's tab opens (src/renderer/menu.ts), while it is open. */
@@ -55,7 +55,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pressTabMenuItem("Close Panes to the Right");
     await app.until(`${TABS}.length === 2`, "two tabs");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    expect(await untilGone([third], 5_000)).toEqual([]);
+    expect(await untilGone([third], STATE_MS)).toEqual([]);
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell 1", "Shell 2"]);
 
     // No tab stands after the last one.
@@ -72,7 +72,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pressTabMenuItem("Close Other Panes");
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    expect(await untilGone([second], 5_000)).toEqual([]);
+    expect(await untilGone([second], STATE_MS)).toEqual([]);
     expect(alive(first)).toBe(true);
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
 
@@ -109,7 +109,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.click("#close-pane-confirm");
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell"]);
-    expect(await untilGone([shell], 5_000)).toEqual([]);
+    expect(await untilGone([shell], STATE_MS)).toEqual([]);
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
@@ -132,7 +132,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(alive(shell)).toBe(true);
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
-    expect(await untilGone([shell], 5_000)).toEqual([]);
+    expect(await untilGone([shell], STATE_MS)).toEqual([]);
   });
 
   /** Whether the dialog that renames a pane's tab is open. */

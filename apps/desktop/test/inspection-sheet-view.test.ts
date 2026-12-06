@@ -418,7 +418,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     await app.until(`document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="cleared"]')`, "the inspection cleared again on the line", 30_000);
     await openView(lapsed);
     await app.click("#place-tabs .tab.back .label");
-    await app.until(`document.querySelector("#back .earlier")`, "the earlier inspection on the sheet", 20_000);
+    await app.until(`document.querySelector("#back .earlier")`, "the earlier inspection on the sheet");
     expect(
       await app.evaluate(`(() => {
         const list = document.querySelector("#back .earlier");

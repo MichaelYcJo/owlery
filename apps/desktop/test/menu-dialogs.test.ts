@@ -67,7 +67,7 @@ import {
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
 
-describe("the menus in the built app", { timeout: 30_000 }, () => {
+describe("the menus in the built app", { timeout: 60_000 }, () => {
   startApp();
 
   // The cases read the first work item muted and named "Renamed here", and the second named "Third name": the archive's dialog and the screen of the archived work items name "Third name", the cases of the delete dialog and of the removal's dialog read the first work item's mark and the session of "Renamed here", the group's case reads the menu of a muted work item, and the removal of the clone's repository lists both names. The set-up mutes and renames them as a person does, from the work item's menu and in the rename dialog, which leaves each branch as it was. Its waits take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at 60 seconds, which holds four of them at their bound.

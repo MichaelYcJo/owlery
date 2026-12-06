@@ -38,7 +38,7 @@ import { ROUTE_MODELS_SAY } from "../src/renderer/view/route";
 import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view/issue-field";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { RECEIVER } from "./korean-pane";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
@@ -243,7 +243,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(remoteMain()).toBe(remoteCommit);
     expect(await app.evaluate<string | null>(`document.getElementById("work-item-base-state").getAttribute("aria-live")`)).toBe("polite");
     // The form that registers a repository alone starts no work item, and says nothing of where one would start.
-    // At the choice, and not once the wait for an answer has passed.
+    // A wait that measures time on purpose: its fact is that the sentence goes at the choice, and not once the wait for an answer has passed.
     await app.click("#work-item-register-only");
     await says("", 2_000);
     await app.click("#work-item-register-only");
@@ -358,10 +358,10 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   const press = async (key: "ArrowDown" | "Enter" | "Escape" | "Backspace"): Promise<void> => {
     await app.key("#work-item-dialog", KEYS[key]);
   };
-  /** The addresses the opener was handed, in order, once it was handed `count`, five seconds at most. */
+  /** The addresses the opener was handed, in order, once it was handed `count`, the harness's bound for a state at most. */
   const opened = async (count: number): Promise<string[]> => {
     const lines = (): string[] => (existsSync(openedFile) ? readFileSync(openedFile, "utf8").split("\n").filter((line) => line !== "") : []);
-    for (const deadline = Date.now() + 5_000; lines().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
+    for (const deadline = Date.now() + STATE_MS; lines().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
     return lines();
   };
   /** The calls the stand-in for `gh` noted, each its arguments. */
@@ -573,10 +573,10 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
 
   it("searches GitHub for the words typed once the typing pauses, lists what the search found after the listed issues under Found on GitHub, and searches each words once at an opening; an opening, a focus and a typed number searched nothing (scenarios 2, 4 and 5, #397)", async () => {
     const search = (words: string): string => `issue list --state open --search ${words} --limit 100 --json number,title,url,labels,assignees,updatedAt,state`;
-    /** The searches the stand-in noted, once it noted `count`, five seconds at most. */
+    /** The searches the stand-in noted, once it noted `count`, the harness's bound for a state at most. */
     const searched = async (count: number): Promise<string[]> => {
       const noted = (): string[] => ghCalls().filter((call) => call.includes(" --search "));
-      for (const deadline = Date.now() + 5_000; noted().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
+      for (const deadline = Date.now() + STATE_MS; noted().length < count && Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 100)));
       return noted();
     };
     // The cases before opened the form, put the focus in "Issue", and typed numbers and an address, and none of it searched.

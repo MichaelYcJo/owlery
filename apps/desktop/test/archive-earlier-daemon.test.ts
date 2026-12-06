@@ -14,13 +14,13 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { alive, BuiltApp, untilGone } from "./built-app";
+import { alive, BuiltApp, STATE_MS, untilGone } from "./built-app";
 import { LOGIN, PROJECT } from "./view-fixtures";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Waits until `read` gives a value, `ms` at most, and fails saying `what` never came. */
-async function eventually<T>(read: () => T | undefined, what: string, ms = 15_000): Promise<T> {
+async function eventually<T>(read: () => T | undefined, what: string, ms = STATE_MS): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();

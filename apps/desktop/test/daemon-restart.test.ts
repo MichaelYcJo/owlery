@@ -27,7 +27,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./built-app";
+import { alive, APP_END_MS, BuiltApp, freePort, STATE_MS, STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { clean, commitInspection, roles } from "./chain-roles";
 import { client, standing } from "./chain-run";
@@ -44,7 +44,7 @@ const TITLE = "Korean input";
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Waits until `read` gives a value, `ms` at most, and fails saying `what` never came. */
-async function eventually<T>(read: () => T | undefined, what: string, ms = 15_000): Promise<T> {
+async function eventually<T>(read: () => T | undefined, what: string, ms = STATE_MS): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -159,7 +159,7 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
     expect(await choose(app, "restart-daemon")).toBe(true);
     await app.until(DIALOG_OPEN, "the dialog before a restart, a second time");
     await app.click("#daemon-submit");
-    expect(await untilGone([first, pane], 10_000), "the earlier daemon and its pane's process, still there").toEqual([]);
+    expect(await untilGone([first, pane], STATE_MS), "the earlier daemon and its pane's process, still there").toEqual([]);
     const second = await eventually(() => {
       const pid = app.daemonPid();
       return pid === first ? undefined : pid;
@@ -183,7 +183,7 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
     const earlier = discovery(runDir);
     writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port: earlier.port, token: earlier.token, pid: earlier.pid }));
     await app.cdp("Page.reload");
-    expect(await untilGone([earlier.pid], 10_000), "the earlier daemon, still there").toEqual([]);
+    expect(await untilGone([earlier.pid], STATE_MS), "the earlier daemon, still there").toEqual([]);
     const next = await eventually(() => {
       const pid = app.daemonPid();
       return pid === earlier.pid ? undefined : pid;
@@ -219,7 +219,7 @@ describe("a restart of the daemon in the built app", { timeout: 60_000 }, () => 
     expect(app.daemonPid()).toBe(daemon);
 
     expect(await app.stop()).toEqual([]);
-    expect(await untilGone([daemon, pane], 10_000), "processes of the case, still there after the harness stopped").toEqual([]);
+    expect(await untilGone([daemon, pane], STATE_MS), "processes of the case, still there after the harness stopped").toEqual([]);
   });
 });
 
@@ -304,6 +304,7 @@ describe("a request a daemon of an earlier build leaves unanswered, in the built
     const pressed = Date.now();
     await app.click("#refresh-lists");
     await app.until(`document.getElementById("refresh-lists").getAttribute("aria-busy") === "true"`, "the refresh button at work");
+    // A wait that measures time on purpose: its bound is the refresh's own wait, `REFRESH_ANSWER_MS` of src/renderer/refresh.ts, so the sentence it waits for is the window's, which comes before the refresh's own would.
     await app.until(`document.getElementById("status")?.textContent === ${JSON.stringify(NOT_ANSWERED)}`, "the status line's sentence for a request the daemon has not answered", 15_000);
     // The window's wait ended the request, not the refresh's own longer one: the one timer of the page's wait.
     expect(Date.now() - pressed).toBeGreaterThanOrEqual(leastSpan(10_000));
@@ -367,7 +368,7 @@ describe("the daemon's log of how a daemon ended", { timeout: 60_000 }, () => {
     const from = Date.now();
     const pid = await startDaemon(runDir);
     process.kill(pid, signal);
-    expect(await untilGone([pid], 10_000), "the daemon, still there").toEqual([]);
+    expect(await untilGone([pid], STATE_MS), "the daemon, still there").toEqual([]);
     const lines = logLines(runDir, " stopped at ");
     expect(lines).toHaveLength(1);
     const [, at] = new RegExp(`^owlery daemon ${String(pid)} stopped at ${TIME}: signal ${signal}, panes alive 0, agents working 0$`).exec(lines[0] ?? "") ?? [];
@@ -435,7 +436,7 @@ describe("the inspection after a restart of the daemon", { timeout: 60_000 }, ()
     const rests = await stood.c.until(() => {
       const chain = stood.c.workItem(a.id)?.chain;
       return chain !== null && chain !== undefined && chain.state !== "running" && chain.stages.length === 4 ? chain : undefined;
-    });
+    }, STATE_MS);
     expect(rests.says).toBe("Pull request #1 is open.");
     const clearedAt = git(a.worktree, "rev-parse", "HEAD~2").trim();
     const lapsedClearedAt = commitInspection(b.worktree, { workItem: "1795396352-second-work", branch: branchOf(b), base: b.baseCommit });
@@ -445,7 +446,7 @@ describe("the inspection after a restart of the daemon", { timeout: 60_000 }, ()
       const [one, two] = [c.workItem(a.id)?.inspection, c.workItem(b.id)?.inspection];
       return one?.state === "cleared" && two?.state === "lapsed" ? [one, two] : undefined;
     };
-    const before = await stood.c.until(inspections(stood.c));
+    const before = await stood.c.until(inspections(stood.c), STATE_MS);
     expect(before).toEqual([
       { state: "cleared", commit: clearedAt, why: null },
       { state: "lapsed", commit: lapsedClearedAt, why: `\`feature.txt\` changed after the cleared commit \`${lapsedClearedAt.slice(0, 7)}\`.` },
@@ -458,7 +459,7 @@ describe("the inspection after a restart of the daemon", { timeout: 60_000 }, ()
 
     const c = await client(await stood.start(), cleanups);
     await c.message("ready");
-    expect(await c.until(inspections(c))).toEqual(before);
+    expect(await c.until(inspections(c), STATE_MS)).toEqual(before);
   });
 });
 
@@ -480,7 +481,7 @@ describe("the person's change of the route across a close of the daemon", { time
     const routing = join(a.worktree, DIRECTORY, "routing.md");
     await stood.d.startRoleSession(a.id, "Quick?", { role: "proofer", stage: "round" });
     expect(await stood.c.asked({ type: "changeRoute", requestId: 1, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." })).toEqual({ type: "done", requestId: 1 });
-    await stood.c.until(() => (stood.c.workItem(a.id)?.routeOwed?.waits === "session" ? true : undefined));
+    await stood.c.until(() => (stood.c.workItem(a.id)?.routeOwed?.waits === "session" ? true : undefined), STATE_MS);
     const at = head(a.worktree);
     await stood.d.close();
     const owed = (): unknown => (JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { routeChange: unknown }[] }[] }).repositories[0]?.workItems[0]?.routeChange;
@@ -489,11 +490,11 @@ describe("the person's change of the route across a close of the daemon", { time
     const second = await stood.start({ roleAdapter: fakeAdapter() });
     const c = await client(second, cleanups);
     await c.message("ready");
-    await c.until(() => (head(a.worktree) !== at ? true : undefined));
+    await c.until(() => (head(a.worktree) !== at ? true : undefined), STATE_MS);
     expect(subject(a.worktree)).toBe(CHANGED);
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("| Review | straight to the PR |\n");
     // The store clears the change once its commit has ended, after git made it; a change sent before that would carry the same time on the cases' clock, and the clearing would take it too.
-    await c.until(() => (owed() === null ? true : undefined));
+    await c.until(() => (owed() === null ? true : undefined), STATE_MS);
 
     // The next change's commit waits in a hook that does not end until the case says so, and the daemon closes meanwhile.
     const arrived = join(stood.made.base, "arrived");
@@ -504,7 +505,7 @@ describe("the person's change of the route across a close of the daemon", { time
     const text = readFileSync(routing, "utf8");
     const moved = head(a.worktree);
     expect(await c.asked({ type: "changeRoute", requestId: 2, workItemId: a.id, route: { route: "review", destination: "stop" }, grounds: "A review is enough." })).toEqual({ type: "done", requestId: 2 });
-    await c.until(() => (existsSync(arrived) ? true : undefined));
+    await c.until(() => (existsSync(arrived) ? true : undefined), STATE_MS);
     await second.d.close();
     expect([readFileSync(routing, "utf8"), head(a.worktree), git(a.worktree, "status", "--porcelain").trim()]).toEqual([text, moved, ""]);
     writeFileSync(ends, "");
@@ -512,7 +513,7 @@ describe("the person's change of the route across a close of the daemon", { time
     const third = await stood.start({ roleAdapter: fakeAdapter() });
     const later = await client(third, cleanups);
     await later.message("ready");
-    await later.until(() => (head(a.worktree) !== moved ? true : undefined));
+    await later.until(() => (head(a.worktree) !== moved ? true : undefined), STATE_MS);
     expect(subject(a.worktree)).toBe(CHANGED);
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/routing.md`)).toContain("| Destination | stop before the pull request |\n");
   });

@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
@@ -207,9 +207,9 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         const head = (id) => { const shown = document.getElementById(id); return shown && shown.offsetParent !== null ? shown.textContent : null; };
         return { queueHead: head("machine-heavy-head"), queue: list("heavy-queue"), ranHead: head("machine-ran-head"), ran: list("heavy-ran") };
       })()`);
-    /** Waits, 10 seconds at most, until what the askers heard holds. */
+    /** Waits, the harness's bound for a state at most, until what the askers heard holds. */
     const until = async (heard: () => boolean): Promise<void> => {
-      for (const deadline = Date.now() + 10_000; !heard(); await new Promise((resolve) => setTimeout(resolve, 50))) if (Date.now() >= deadline) throw new Error("the daemon did not answer the askers on its turn socket");
+      for (const deadline = Date.now() + STATE_MS; !heard(); await new Promise((resolve) => setTimeout(resolve, 50))) if (Date.now() >= deadline) throw new Error("the daemon did not answer the askers on its turn socket");
     };
     const held = await asking("/elsewhere/scratch", "test");
     const waits = await asking("/elsewhere/other", "install");

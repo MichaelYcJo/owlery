@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
-import { formPlanOf } from "./built-app";
+import { formPlanOf, STATE_MS } from "./built-app";
 import {
   app,
   CARD_SHOWN,
@@ -64,7 +64,17 @@ const FILE_ROWS =
         ["Copy path", ""],
       ];
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+/**
+ * The page's expression that settles 600 ms of the page's own clock after it
+ * starts, a frame on. Its timer is armed after the card's timers that the
+ * pointer's last move armed, `CARD_LEAVE_MS` and `CARD_SHOW_MS` among them,
+ * so it settles after each of them ran, however slowly the page runs; a wait
+ * of the suite's own clock could end before them on a page that runs slow
+ * (issue #970).
+ */
+const PAST_THE_CARD_TIMERS = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), 600))`;
+
+describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
   startApp();
 
   /** The panes the cases opened so far. A daemon numbers the panes it starts from 1. */
@@ -172,9 +182,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   /** Each address and each path the opener was handed so far, a line each. */
   const openedLines = (): string[] => (existsSync(openedFile) ? readFileSync(openedFile, "utf8").split("\n").filter(Boolean) : []);
 
-  /** The addresses the opener was handed so far, once `count` of them are there, five seconds at most. A case reads the list so where a later read of the same case asserts the whole list after the moment `openedNoMore` waits, so an address too many from this step fails there. */
+  /** The addresses the opener was handed so far, once `count` of them are there, the harness's bound for a state at most. A case reads the list so where a later read of the same case asserts the whole list after the moment `openedNoMore` waits, so an address too many from this step fails there. */
   async function opened(count: number): Promise<string[]> {
-    const deadline = Date.now() + 5_000;
+    const deadline = Date.now() + STATE_MS;
     while (openedLines().length < count && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
     return openedLines();
   }
@@ -263,13 +273,13 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const shownAt = await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`);
     // A hover, sent as the page stands.
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await cardRow(0)) });
-    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS`, which a card the pointer left would not.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS`, which a card the pointer left would not. It runs on the page's own clock, after the page's timers the move armed, so a page that runs slow cannot read it before them.
+    await app.evaluate(PAST_THE_CARD_TIMERS);
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     // Back on its link, at another cell, the card is the one that was there and stays where it was.
     await pointAt(14, 0);
-    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS` and `CARD_SHOW_MS`, so neither a leave nor a card shown again would pass unseen.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS` and `CARD_SHOW_MS`, so neither a leave nor a card shown again would pass unseen. It runs on the page's own clock, as the one above.
+    await app.evaluate(PAST_THE_CARD_TIMERS);
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     expect(await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`)).toBe(shownAt);
     // It leaves once the pointer is on neither, and not at once: the pointer has a moment to reach the card across what lies between, as the page's own clock times it.

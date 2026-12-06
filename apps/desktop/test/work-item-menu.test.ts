@@ -65,7 +65,7 @@ import {
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
 
-describe("the menus in the built app", { timeout: 30_000 }, () => {
+describe("the menus in the built app", { timeout: 60_000 }, () => {
   startApp();
 
   /** The items a repository's menu holds. */

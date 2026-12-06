@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdAwakeFor, wakeDisplayFor, wantsAwake } from "../src/daemon/keep-awake";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, STATE_MS } from "./built-app";
 import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
@@ -33,7 +33,7 @@ function runs(pid: number): boolean {
   }
 }
 
-async function until<T>(find: () => T | undefined | Promise<T | undefined>, ms = 5000): Promise<T> {
+async function until<T>(find: () => T | undefined | Promise<T | undefined>, ms = STATE_MS): Promise<T> {
   const stop = Date.now() + ms;
   for (;;) {
     const found = await find();
@@ -73,7 +73,7 @@ describe("when the daemon wants the Mac awake", () => {
 });
 
 // The program ships with macOS, and the daemon is given this holder on macOS alone (src/daemon/main.ts).
-describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep", () => {
+describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep", { timeout: 60_000 }, () => {
   it("runs one `/usr/bin/caffeinate -i -w` for the process it is given, and ends it at the release without reporting the hold lost", async () => {
     const pid = watched();
     let lost = 0;
@@ -182,7 +182,7 @@ describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the bui
       // A page loaded again holds nothing of the page before it, so what it shows is what the daemon's `ready` said.
       await app.evaluate(`window.__beforeReload = true`);
       await app.cdp("Page.reload");
-      await until(async () => ((await app.evaluate<boolean>(`window.__beforeReload === undefined && document.getElementById("status")?.textContent === "Daemon running, no agent, keeping the Mac awake"`).catch(() => false)) ? true : undefined), 15_000);
+      await until(async () => ((await app.evaluate<boolean>(`window.__beforeReload === undefined && document.getElementById("status")?.textContent === "Daemon running, no agent, keeping the Mac awake"`).catch(() => false)) ? true : undefined));
       expect(await shown()).toEqual({ hidden: false, value: "always", title: "Keep awake: Always" });
       expect(holdsOf(daemon, daemon)).toEqual([child]);
 

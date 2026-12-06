@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
@@ -112,7 +112,7 @@ export function startApp(): void {
 
 /** The process id of a shell pane's process, once the pane has started it. */
 export async function pidOf(pane: number): Promise<number> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + STATE_MS;
   while (!existsSync(pidFile(pane))) {
     if (Date.now() >= deadline) throw new Error(`pane ${pane} did not start its process`);
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -204,11 +204,11 @@ export async function pointAway(tile = FIRST_TILE): Promise<void> {
  * pointer came holds no link under it. The output of a pane that has just
  * started, and the replay of a pane whose view has just come in front,
  * can arrive after the case's pointer (#117). So the pointer comes again
- * each two seconds, from the row with no link, until `what` shows, fifteen
- * seconds at most.
+ * each two seconds, from the row with no link, until `what` shows, the
+ * harness's bound for a state at most.
  */
 export async function comeOnto(column: number, row: number, expression: string, what: string, modifiers = 0, tile = FIRST_TILE): Promise<{ x: number; y: number }> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + STATE_MS;
   for (;;) {
     await pointAway(tile);
     const at = await pointAt(column, row, modifiers, tile);

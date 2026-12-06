@@ -8,7 +8,7 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { basename, join } from "node:path";
 import { startsInBackground } from "../src/main/background";
-import { BuiltApp, endNow, formPlanOf, untilGone } from "./built-app";
+import { BuiltApp, endNow, formPlanOf, STATE_MS, untilGone } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
 
 /** The pane's process: `SHELL` for the app the measurement starts. */
@@ -380,7 +380,7 @@ function printers(main: number, daemon: number): number[] {
 }
 
 async function untilPrinters(main: number, daemon: number, count: number): Promise<void> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + STATE_MS;
   while (printers(main, daemon).length !== count) {
     if (Date.now() >= deadline) throw new Error(`the daemon runs ${printers(main, daemon).length} of the panes' processes, and the scenario has ${count}`);
     await sleep(100);

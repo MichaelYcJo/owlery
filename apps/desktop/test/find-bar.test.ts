@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { STATE_MS } from "./built-app";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -34,7 +35,7 @@ import {
   untilReplayDrawn,
 } from "./terminal-pane";
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
   startApp();
 
   /**
@@ -70,11 +71,11 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
    * Which of the matches the marks of the screen in front draw is the match
    * in front, counted from the top of the screen, or -1 where none is. The
    * terminal draws its marks at its next frame, after the count changed, so
-   * the read waits up to five seconds for `expected` and then answers what it
-   * read last.
+   * the read waits for `expected` up to the harness's bound for a state and
+   * then answers what it read last.
    */
   async function frontMatch(expected: number): Promise<number> {
-    const deadline = Date.now() + 5_000;
+    const deadline = Date.now() + STATE_MS;
     for (;;) {
       const drawn = await marks();
       const front = drawn.find((mark) => mark.outline === "strong");
@@ -84,9 +85,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     }
   }
 
-  /** The inks of the marks the screen in front draws, in their order on the screen, once the terminal has drawn `count` of them, or what it drew after five seconds. */
+  /** The inks of the marks the screen in front draws, in their order on the screen, once the terminal has drawn `count` of them, or what it drew once the harness's bound for a state has passed. */
   async function marksDrawn(count: number): Promise<string[]> {
-    const deadline = Date.now() + 5_000;
+    const deadline = Date.now() + STATE_MS;
     for (;;) {
       const drawn = await marks();
       if (drawn.length === count || Date.now() >= deadline) return drawn.map((mark) => mark.outline);
@@ -191,13 +192,13 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       // A step onto the match printed since counts it.
       await enter(SHIFT);
-      await app.until(`${FIND_COUNT} === "1 of 3"`, "the match printed after the search, counted with the others", 5_000);
+      await app.until(`${FIND_COUNT} === "1 of 3"`, "the match printed after the search, counted with the others");
       // A step onto a match counted before a fourth was printed counts the fourth too.
       writeFileSync(terminal, "owlprinted four\r\n");
       // A wait that measures time on purpose, as the one above.
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       await enter(0);
-      await app.until(`${FIND_COUNT} === "3 of 4"`, "the next older match, counted with the match printed since", 5_000);
+      await app.until(`${FIND_COUNT} === "3 of 4"`, "the next older match, counted with the match printed since");
     } finally {
       clearInterval(printing);
     }

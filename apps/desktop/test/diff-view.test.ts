@@ -26,7 +26,7 @@ import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -310,8 +310,8 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-body button')`, "the large file's Open in editor", 30_000);
     expect(existsSync(openedFile)).toBe(false);
     await app.click(`#changes [data-path="${BIG}"] .file-body button`);
-    // The stand-in notes the file once the main process has run it, five seconds at most.
-    const deadline = Date.now() + 5_000;
+    // The stand-in notes the file once the main process has run it, the harness's bound for a state at most.
+    const deadline = Date.now() + STATE_MS;
     while (!existsSync(openedFile) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
     expect(readFileSync(openedFile, "utf8").split("\n").filter(Boolean)).toEqual([join(large.worktree, BIG)]);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .editor-failed')`)).toBeNull();
