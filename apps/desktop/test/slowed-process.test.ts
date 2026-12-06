@@ -48,7 +48,7 @@ afterAll(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-/** The fixture file of `layer`: its one case writes what it read of its own process to `<SLOWED_OUT>/<layer>.json`. */
+/** The fixture file of `layer`: its first case writes what it read of its own process to `<SLOWED_OUT>/<layer>.json`, and its second what it read under fake timers to `<SLOWED_OUT>/<layer>-faked.json`. */
 function fixture(layer: string): string {
   return [
     `// layer: ${layer}`,
@@ -99,7 +99,7 @@ function fixture(layer: string): string {
   ].join("\n");
 }
 
-/** Runs the fixture files once with `slow` as `OWLERY_TEST_SLOW`, or with none, and gives what each layer's case read, with what the run printed. */
+/** Runs the fixture files once with `slow` as `OWLERY_TEST_SLOW`, or with none, and gives what each layer's two cases read, with what the run printed. */
 function runOnce(root: string, slow: string | undefined): { seen: Partial<Record<string, Seen>>; faked: Partial<Record<string, Faked>>; printed: string } {
   const out = realpathSync(mkdtempSync(join(tmpdir(), "owlery-slowed-out-")));
   folders.push(out);

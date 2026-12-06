@@ -146,7 +146,8 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     expect(fromWorktree.folder).toBe(ofRepository.folder);
     expect(fromWorktree.refused).toEqual([]);
     expect(existsSync(fromWorktree.file)).toBe(true);
-  });
+    // The case took 1.5 s alone and 1.7 s slowed with `OWLERY_TEST_SLOW=1` on the owner's Mac on 2026-12-07. The limit stands above each session's kill timer of 120 s with that time to spare, so a session the timer ends fails with its own message before the limit ends the case.
+  }, 150_000);
 
   /**
    * Starts the person's own `claude` in a pty with the command the daemon's

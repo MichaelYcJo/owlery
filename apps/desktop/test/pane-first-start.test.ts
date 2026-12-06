@@ -172,7 +172,8 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     expect(kept).not.toHaveProperty("lastOnboardingVersion");
     expect(readFileSync(ownState, "utf8")).toBe(ownStateBefore);
     expect(readFileSync(ownSettings, "utf8")).toBe('{\n  "theme": "light"\n}\n');
-  });
+    // The case took 1.0 s alone and 0.8 s slowed with `OWLERY_TEST_SLOW=1` on the owner's Mac on 2026-12-07. The limit stands above each wait of 60 s for the CLI's screen with that time to spare, so a wait that runs out fails with its own message before the limit ends the case.
+  }, 90_000);
 
   it.skipIf(ACCOUNT === "")("starts a real Claude Code pane under the account folder OWLERY_PANE_ACCOUNT names, after the adapter's furnishing, and reaches the session or the question of trust with no first-start screen, the person's settings.json as it was (H2, S1, S2)", async () => {
     const accountState = join(ACCOUNT, STATE_FILE);
