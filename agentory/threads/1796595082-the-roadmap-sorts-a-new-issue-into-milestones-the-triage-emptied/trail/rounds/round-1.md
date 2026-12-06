@@ -55,6 +55,11 @@ A sentence after the table says where the two old milestones' issues went, that 
 (their open issues moved by theme into milestones 7 to 10 on 2026-12-05, the blockers of the move to the daemon into milestones 4 and 5, no new issue goes to either, and each is closed once no open issue stands in it)
 ```
 
+```iadd
+verdict: fixed fc9ade36
+answer: Applied the paste-ready text to `docs/roadmap.md:89` and `docs/roadmap.ko.md:89` with the blank line before the `owner runs` lead restored, to `changelog.md` (the bullet's second sentence), and `frame/plan.md:24` was already folded. The sentence now says no new issue goes to either old milestone and that each is closed once none is open in it, and predicts no state. The `git grep` of the finding's evidence, run again after the fix commit, prints the history lines 41, 59, 62, 63 and 65 of each edition and line 89 of each (the sentence naming the two titles), plus `frame/plan.md:40` (the judgments row that quotes the old wording as what it folded) and `trail/phases/phase-1.md:5` and `:6`, which are the phase record and stay as it reads at its commit: line 5 says the sentence says the two are closed, which HEAD no longer holds. The search is a sample on the fact's words.
+```
+
 ### 2. Test 4 sends a new issue to any milestone of a row still open, while its own parenthesis says that is milestone 4 or 5 and milestone 6 is open too
 
 ```iadd
@@ -100,6 +105,11 @@ An issue that blocks milestone 4 or 5 goes to that milestone, and one that block
 Tests 4 and 5 of the sorting list become: an issue that blocks milestone 4 or 5 goes to that milestone, as the triage placed the blockers of the move to the daemon, and an issue that blocks neither goes to the themed milestone of its subject, from 7 to 10.
 ```
 
+```iadd
+verdict: fixed fc9ade36
+answer: Applied the paste-ready test 4 to `docs/roadmap.md:97` and `docs/roadmap.ko.md:97`, and the changelog's bullet and its Process changes row. Test 5 stays. The `git grep` on `still open`, `아직 열려`, `open milestone it blocks`, `4 or 5 today` and `지금은 4나 5`, run again after the fix commit, prints none in `docs/` or in `changelog.md`; it prints only `frame/plan.md:40` and the phase record, which quote the old wording as history. The phase record `trail/phases/phase-1.md:5` states test 4 as the plan's phase row gave it at that commit, and stays. A sample on the fact's words.
+```
+
 ### 3. The bullet on the beta channel still says issue #280 stands "in the same milestone", which the change left with nothing to refer to
 
 ```iadd
@@ -127,6 +137,11 @@ Why it matters: "issue #280, in the same milestone, holds it" (`같은 마일스
 
 ```markdown
 - **The sentences on issues #73, #279 and #280 no longer name the milestone each stands in.** The triage moved all three.
+```
+
+```iadd
+verdict: fixed fc9ade36
+answer: Applied the paste-ready sentence to `docs/roadmap.md:111` and `docs/roadmap.ko.md:112`, where the second line differs from the finding's `:111` only by the Korean edition's line number, and to the changelog's third bullet. The milestone clause on #280 is gone; the sentences on #73, #279 and #280 name no milestone. The `git grep` of the finding's evidence on `same milestone`, `같은 마일스톤` and `#73 and #279` prints none in `docs/`, and prints the phase record's `:6`, which names the two sentences the build changed and stays as it reads at its commit; HEAD now also holds #280's. A sample on the fact's words.
 ```
 
 ### 4. The plan's phase row names fewer history lines than its own search prints, and does not name the sentences the build changed outside the table and the list
