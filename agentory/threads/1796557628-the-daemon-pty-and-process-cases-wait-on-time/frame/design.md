@@ -217,6 +217,18 @@ Out:
   to: 빌드한 앱 파일은 자기 import가 짚지 않는 빌드한 앱을 읽으므로, 이 명령은 `apps/desktop/build.mjs`가 묶는 앱 번들의 진입점 그래프가 닿는 경로마다 빌드한 앱 파일을 모두 꼽습니다. 빌드가 복사하거나 실행할 뿐 어느 진입점 그래프도 닿지 않는 경로, 곧 `src/renderer/index.html`, `src/renderer/themes.css`, `assets/`, `role-bundle/` 같은 경로에는 빌드한 앱 파일을 꼽지 않고, 그런 경로와 `Check inputs`의 그 항목이 고르는 모든 경로에는 빌드한 앱 파일을 무거운 명령 `test:app`으로 돌립니다.
     check: apps/desktop/test/tests-reading.test.ts
 - change
+  file: docs/roadmap.md
+  section: Releases and the tracker
+  from: **A job of the `check` or the `package` workflow that GitHub cancelled because no hosted runner took it is run again by the repository, and no other job is.**
+  to: **A job of the `check` or the `package` workflow that GitHub cancelled because no hosted runner took it is run again by the repository, and so is a job of the first attempt of a run of `check` whose step `install` failed or ran out the step's own timeout; no other job is.** The step `install` of `check`'s `unit` and `app` jobs has a timeout of its own, 10 minutes under the job's 30, and a step that runs it out concludes `failure`, so a hung download ends the job early and the repository runs it once more; a later attempt, or a run of `package`, is not run again for its install, and the workflow prints a line saying why.
+    check: apps/desktop/test/rerun-unstarted.test.ts apps/desktop/test/check-workflow.test.ts
+- change
+  file: docs/roadmap.ko.md
+  section: 릴리스와 트래커
+  from: **`check`와 `package` 워크플로의 job 가운데 GitHub이 호스팅 러너를 배정하지 못해 취소한 것은 저장소가 다시 실행하고, 그 밖의 job은 다시 실행하지 않습니다.**
+  to: **`check`와 `package` 워크플로의 job 가운데 GitHub이 호스팅 러너를 배정하지 못해 취소한 것과, `check` 실행의 첫 시도에서 `install` 단계가 실패했거나 그 단계의 제한 시간을 다 쓴 job은 저장소가 다시 실행하고, 그 밖의 job은 다시 실행하지 않습니다.** `check`의 `unit`과 `app` job의 `install` 단계에는 job의 30분 아래로 10분의 제한 시간이 따로 있고, 그 시간을 다 쓴 단계는 `failure`로 끝나므로, 멈춘 다운로드는 job을 일찍 끝내고 저장소가 한 번 더 실행합니다. 이후 시도나 `package`의 실행은 설치 때문에 다시 실행하지 않고, 워크플로가 그 까닭을 한 줄로 남깁니다.
+    check: apps/desktop/test/rerun-unstarted.test.ts apps/desktop/test/check-workflow.test.ts
+- change
   file: docs/testing.md
   section: Waits
   from: A wait on a state, such as `apps/desktop/test/chain-run.ts#until` or a wait for a client's message, ends when the state comes, so a slow run waits longer and a fast run no longer than it needs.
