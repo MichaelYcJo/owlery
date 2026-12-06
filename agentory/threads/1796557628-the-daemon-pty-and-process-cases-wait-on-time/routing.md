@@ -20,7 +20,7 @@ The owner's words that delegate the work. In this session on 2026-12-05, in the 
 - **Planning: a framer**: the issue spans three layers and about twenty open issues, leaves open which the work closes, where the daemon's answer signs stand and how a loaded run of the changed files stands in the gate, and changes `docs/testing.md` *Waits*.
 - **Implementation: a crafter**; **Review: the review chain**: it changes the harness of most of the suite and the gate.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answers above.
-- **Order:** it stands on #970's helpers (`STATE_MS`, `answered-acts.ts`, the gate's slowed run), so its build waits for #970's squash merge and takes it by merging the base; the frame reads #970's branch with `git show origin/test/970-built-app-cases-keep-failing-on-the-hosted-runner:<path>`. #67 merges before it.
+- **Order:** it stands on #970's helpers (`STATE_MS`, `answered-acts.ts`, the gate's slowed run), so its build waits for #970's squash merge and takes it by merging the base; the frame reads #970's branch with `git show origin/test/970-built-app-cases-keep-failing-on-the-hosted-runner:<path>`. #67 merges after it, as *The scope widened, 2026-12-06* states.
 - **Branch:** cut from `origin/release/v0.5.0` at `c4da00e31` on 2026-12-06.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.51.0.
