@@ -453,6 +453,8 @@ export class BuiltApp {
    * wait that ran out.
    */
   async reload(shown: string, what: string, ms = STATE_MS): Promise<void> {
+    // The bound counts from the call, so the wait below takes what is left of it once the page has been asked to reload.
+    const deadline = Date.now() + ms;
     const mark = `${Date.now()}-${this.documents + 1}`;
     try {
       await this.page.evaluate("void (window.__builtAppLeaving = true, location.reload())");
@@ -468,7 +470,7 @@ export class BuiltApp {
         return undefined;
       }
     };
-    await until(read, what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}` });
+    await until(read, what, { ms: Math.max(0, deadline - Date.now()), poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}` });
     this.documents += 1;
     this.document = mark;
   }
