@@ -92,7 +92,7 @@ describe("the launcher's list of files", () => {
       const ran = await launch(words, { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(turn.port), OUT: out });
       expect([words, ran.code, ran.said, turn.connections(), existsSync(join(out, "given"))]).toEqual([words, 1, [EMPTY], 0, false]);
     }
-  }, 60_000);
+  });
 
   it("gives vitest its words with `--all` taken out, where they hold `--all` or name a test file (A14)", async () => {
     const dist = electronStandIn();
@@ -110,7 +110,7 @@ describe("the launcher's list of files", () => {
       expect([words, ran.code, vitest.slice(1)]).toEqual([words, 0, ["run", ...given]]);
       expect(vitest[0]).toBe(join(APP_DIR, "node_modules", "vitest", "vitest.mjs"));
     }
-  }, 60_000);
+  });
 
   it("runs the file it is given, every file where it is given `--all`, and none where it is given neither, in Electron with vitest over a tree of the case's own (A14)", async () => {
     // A tree whose configuration takes its two test files, each of which writes a file when it runs.
@@ -145,5 +145,5 @@ describe("the launcher's list of files", () => {
       if (expected === undefined) expect([name, ran.code, given], name).toEqual([name, 0, ["run", ...words.filter((word) => word !== "--all")]]);
       else expect([name, words.includes("--all"), ran.code, given], name).toEqual([name, true, 0, ["run", ...expected]]);
     }
-  }, 60_000);
+  });
 });

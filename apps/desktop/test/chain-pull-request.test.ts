@@ -40,8 +40,7 @@ const gatedWork = world(() => stageWorld("gated"));
 /** The work item cleared under a broad gate that fails once its worktree holds a file `fails`. */
 const clearedFailingLater = world(() => stageWorld("cleared", ["Cleared work"], { gate: "if [ -e fails ]; then exit 1; fi" }));
 
-// A chain that starts from a cleared world runs the pull request stage alone, against a bare remote and a stand-in for `gh`, beside the rest of the suite.
-describe("the pull request stage of a work item's chain", { timeout: 60_000 }, () => {
+describe("the pull request stage of a work item's chain", () => {
   const INSPECTION = `${DIRECTORY}/inspection.md`;
   const kinds = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
   type Client = Awaited<ReturnType<typeof client>>;

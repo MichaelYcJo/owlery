@@ -182,8 +182,7 @@ function compared(got: RoundRecord): Compared {
 }
 
 describe("the reader of a round record", () => {
-  // The case starts Python, which takes seconds while the rest of the suite runs beside it.
-  it("returns the refusals, the target, the findings and the references the pull request check's reader returns, for every fixture", { timeout: 30_000 }, () => {
+  it("returns the refusals, the target, the findings and the references the pull request check's reader returns, for every fixture", () => {
     const python = pythonRead(FIXTURES.map((fixture) => fixture.text));
     expect(python).toHaveLength(FIXTURES.length);
     for (const [index, fixture] of FIXTURES.entries()) expect(compared(readRoundRecord(fixture.text)), fixture.name).toEqual(python[index]);

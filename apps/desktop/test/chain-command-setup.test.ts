@@ -37,7 +37,7 @@ afterEach(async () => {
 /** The `--answer` options of `choose-route` for the labels a person chose. */
 const answers = (...labels: string[]): string[] => ["choose-route", ...labels.flatMap((label) => ["--answer", label])];
 
-describe("the chain command", { timeout: 60_000 }, () => {
+describe("the chain command", () => {
   /** The sentence a `Models` row that does not read is refused with, naming the part. */
   const modelsRefused = (part: string): string => `The routing's row \`Models\` does not read: ${part}. It names each stage as \`<stage>: <model>\`, joined by \`, \`, with a stage of frame, build, round, fix-pass, inspection or judgment and a model of fable, opus, sonnet or haiku.`;
 

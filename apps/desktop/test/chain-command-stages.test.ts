@@ -44,7 +44,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-describe("the chain command", { timeout: 60_000 }, () => {
+describe("the chain command", () => {
   it("runs a chain to an inspection in the order `owed` names: it declares the routing, hands each role its prompt and rules, commits the round's record, the gate's run and the verdict, and the daemon's reader then reads the head as cleared", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.said(["owed"])).toEqual({ step: "start" });

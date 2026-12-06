@@ -53,7 +53,7 @@ const hotfixCount = (stood: Stood): number | undefined => {
   return lists?.repositories[0]?.hotfixPullRequests;
 };
 
-describe("a person's press that opens a work item's pull request", { timeout: 60_000 }, () => {
+describe("a person's press that opens a work item's pull request", () => {
   it("pushes a cleared head by its id and opens a ready pull request through gh with the work item's title, its base and the body of the chain's stage, stores it, answers `cleared`, and calls gh to list, create and view alone (acceptance rows 1 and 14)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     const a = stood.workItems[0]!;

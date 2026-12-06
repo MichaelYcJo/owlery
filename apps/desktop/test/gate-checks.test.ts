@@ -136,7 +136,7 @@ describe("a check's command and input in config.json", () => {
   });
 });
 
-describe("the checks of the module a work item runs at a commit", { timeout: 30_000 }, () => {
+describe("the checks of the module a work item runs at a commit", () => {
   it("gives the repository's module's checks in its order, the broad gate's alone under the Owl Chain, and the broad gate's alone where the module does not read, whose step then refuses with the module's sentence (H1 of #768)", async () => {
     const { repo, directory, built } = twoChecks();
     expect(await checksAt(repo, directory, built)).toEqual([LINT, BROAD]);
@@ -155,7 +155,7 @@ describe("the checks of the module a work item runs at a commit", { timeout: 30_
   });
 });
 
-describe("whether each check's newest run holds at the head", { timeout: 60_000 }, () => {
+describe("whether each check's newest run holds at the head", () => {
   it("holds each check by its own newest run and its own input: a change of `lint`'s input alone owes `lint` alone, a change of both inputs owes both, `lint` first, and a change of a closing record alone owes neither (acceptance row 6 of #768)", async () => {
     const { repo, directory, main } = twoChecks();
     expect(await checksStanding(repo, directory)).toEqual({ checks: [LINT, BROAD], beyond: [{ name: "lint", commit: null, holds: false, inputUnread: null }], gateCommit: null, owed: "lint" });
@@ -234,7 +234,7 @@ describe("whether each check's newest run holds at the head", { timeout: 60_000 
   });
 });
 
-describe("what the branch changed of its checks' commands and inputs", { timeout: 30_000 }, () => {
+describe("what the branch changed of its checks' commands and inputs", () => {
   it("names each value of config.json a check runs or reads that the target holds differently from the commit it last shared with the base, the check, the key and both values, a key one commit lacks among them, and none where nothing differs (H5 of #768)", async () => {
     const { repo, built } = twoChecks();
     expect(await checkChanges(repo, "agentory/config.json", built, "main", [LINT, BROAD])).toEqual([]);

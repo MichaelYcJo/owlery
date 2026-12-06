@@ -511,7 +511,7 @@ describe("the last look", () => {
 /** The world of a work item whose branch is built and whose chain has not run (`chain-run.ts#stageWorld`), built once for this file. */
 const builtWork = world(() => stageWorld("built"));
 
-describe("a work item's line state", { timeout: 60_000 }, () => {
+describe("a work item's line state", () => {
   /**
    * A pane's command that reports its agent's events to the daemon through
    * the hook command Claude Code runs (`hooks.ts#hookSettings`), at a hook

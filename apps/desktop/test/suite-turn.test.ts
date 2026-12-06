@@ -262,7 +262,7 @@ describe("a run that waits", () => {
   });
 });
 
-describe("the launcher's turn", { timeout: 60_000 }, () => {
+describe("the launcher's turn", () => {
   it("holds a free turn and says nothing", async () => {
     const { out, dist, port, marked } = await runs();
     const [pty = ""] = filesByLayer(APP_DIR).pty;

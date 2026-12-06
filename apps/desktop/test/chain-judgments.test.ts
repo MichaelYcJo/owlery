@@ -34,8 +34,7 @@ afterEach(async () => {
 const builtWork = world(() => stageWorld("built"));
 const gatedWork = world(() => stageWorld("gated"));
 
-// Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
-describe("a work item's chain", { timeout: 60_000 }, () => {
+describe("a work item's chain", () => {
   const recordAt = (worktree: string, round: number): string => join(worktree, DIRECTORY, "trail", "rounds", `round-${String(round)}.md`);
   const VERDICT_COMMIT = { subject: "chore: record the inspector's verdict", body: TRAILER, paths: [`${DIRECTORY}/inspection.md`] };
 
@@ -645,7 +644,7 @@ function refuseOnce(worktree: string, subject: string): void {
   chmodSync(hook, 0o755);
 }
 
-describe("a settlement as the standing reads it", { timeout: 60_000 }, () => {
+describe("a settlement as the standing reads it", () => {
   it("stands only once the head's round record closes what it rejects and defers, so a chain cut between the decision's write and the commit asks the settlement again (#538 scenario 9)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
@@ -677,7 +676,7 @@ describe("a settlement as the standing reads it", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the chains as the standing reads them (#801)", { timeout: 60_000 }, () => {
+describe("the chains as the standing reads them (#801)", () => {
   it("counts the chains of the last round's open findings alone, so a finding the record closes stands at no chain's third finding", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
@@ -699,7 +698,7 @@ describe("the chains as the standing reads them (#801)", { timeout: 60_000 }, ()
   });
 });
 
-describe("an inspector's verdict as the standing reads whether it is ruled on", { timeout: 60_000 }, () => {
+describe("an inspector's verdict as the standing reads whether it is ruled on", () => {
   it("owes the newest `undecided` verdict its ruling where the branch's own newest commit of the two is the verdict's, and owes none where the ruling's commit follows it or the verdict was committed under no verdict subject (#538 scenario 16)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);

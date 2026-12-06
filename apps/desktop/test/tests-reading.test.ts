@@ -51,7 +51,7 @@ describe("the test files that read given paths", () => {
     expect(lines).toContain("apps/desktop/test/repository-gate.test.ts");
     expect(lines).toEqual([...new Set(lines)].sort());
     for (const line of lines) expect(existsSync(join(TOP, line)), line).toBe(true);
-  }, 60_000);
+  });
 
   it("names for a path of this repository the readers of each place the path is, stands under, or a declared module's imports reach at any depth, and for a path under the check's folder each test file whose imports reach the helper that declares it (S1, S2, S4 and S5)", () => {
     const expected: Record<string, string[]> = {
@@ -150,7 +150,7 @@ describe("the test files that read given paths", () => {
     expect(beside.stdout).toBe("");
     for (const name of ["a", "b", "c"]) expect(existsSync(join(marks, name)), name).toBe(false);
     expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["assets", "assets-old", "assets-old/x.txt", "assets/deep", "assets/deep/x.txt", "node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
-  }, 60_000);
+  });
 
   it("names a declared module's readers for a module its imports reach at any depth, and no declared file's that is no module, a declared folder's readers for a path under it and not for a path beside it whose name opens with the folder's, and for a helper that declares a place each test file whose imports reach the helper and no other (S1, S2 and S3)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
@@ -218,7 +218,7 @@ describe("the built-app files and the paths that name nothing", () => {
     const read = JSON.parse(ran.stdout) as string[][];
     const app = builtApp();
     expect(Object.fromEntries(all.map((path, at) => [path, read[at]]))).toEqual(Object.fromEntries([...paths.reached.map((path) => [path, app]), ...paths.unreached.map((path) => [path, []])]));
-  }, 60_000);
+  });
 });
 
 describe("the files of a project whose setup file a path reaches (A25)", () => {
@@ -272,5 +272,5 @@ describe("the files of a project whose setup file a path reaches (A25)", () => {
     expect(layers.pty).not.toEqual([]);
     expect(lines).toEqual(expect.arrayContaining([...fromTop(layers.process), ...fromTop(layers.pty)]));
     expect(fromTop(layers.app).filter((file) => lines.includes(file))).toEqual([]);
-  }, 60_000);
+  });
 });
