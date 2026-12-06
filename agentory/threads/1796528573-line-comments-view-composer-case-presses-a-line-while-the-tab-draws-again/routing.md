@@ -28,3 +28,9 @@ The owner's words that delegate the work, each given in this session on 2026-12-
 - **Branch:** cut from `origin/release/v0.5.0` at `15fe2247c` on 2026-12-06.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic* and *A small change*, AgenticSeal 0.51.0.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| 2026-12-06 | Which prefix the pull request's title takes, and which issues it closes: `test:`, closing #964 | #964's *Done when* asks that the composer case wait for the file drawn at the commit's head before it presses, and pass in ten runs of ten under `test:app`'s load and with the renderer slowed. The case now waits for the view at the commit's head and, before each press of a line's control, for every control of the file to stand beside its line; the crafter found the cause in the editor's measure rather than in the redraw the issue named (`trail/phases/phase-1.md`). The old file failed in two runs of ten with the page's frames held 150 ms late, and the new one passed ten of ten there, five of five with the renderer slowed fifteenfold, and `test:app` once. The ten runs under `test:app`'s load in that exact form were not made; the hosted runner's `app` job on #966, where the case failed before, answers the runner. #962's redraw stays open in milestone 7 | `skills/commit-pr-convention/SKILL.md`; #964's *Done when*; `docs/roadmap.md` *Releases and the tracker* |

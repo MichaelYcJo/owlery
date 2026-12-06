@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | Phase 1: the hosted runner's `app` job at the head that carries this phase, where the case failed on #965's run 47603724439. The crafter ran the file on this machine at normal speed, with the page's frames late and with the renderer slowed, and `test:app` once, as `trail/phases/phase-1.md` states; no machine of this build is the hosted runner. | The orchestrator, which runs the job on the pull request and closes this row (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*). |
-| Phase 1: the whole desktop suite and the broad gate over the phase's head. The crafter ran `apps/desktop/test/line-comments-view.test.ts`, its copies in a scratch clone, `test:app` once and the typecheck. | The orchestrator, at the broad gate (`skills/implement/orchestration.md` *Orchestrator: the order inside a ticket*). |
+| closed Phase 1: the whole desktop suite and the broad gate over the phase's head. The crafter ran `apps/desktop/test/line-comments-view.test.ts`, its copies in a scratch clone, `test:app` once and the typecheck. | The broad gate at `136fb235`, against `origin/release/v0.5.0` at `15fe2247`, passed with the suite at exit 0 (`trail/gate.md`). |
 
 ## Not done
 
