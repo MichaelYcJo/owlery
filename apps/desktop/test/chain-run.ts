@@ -92,7 +92,7 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
       socket.send(JSON.stringify(message));
       return until(() => messages.find((m): m is Extract<ServerMessage, { requestId: number }> => "requestId" in m && m.requestId === message.requestId));
     },
-    /** Starts the work item's chain at the daemon, as a person's word does (`Daemon#startChain`): `done` once it has started and this client holds the lists the start sent, which carry the chain as running, or the sentence the daemon refused the start with. No client message starts a chain, so the case holds the daemon. The call returns in the case's own process before the socket delivers those lists, and a list sent before the start may still arrive after it, so the client waits for the start's own. */
+    /** Starts the work item's chain at the daemon, as a person's word does (`Daemon#startChain`): `done` once it has started and this client holds the lists the start sent, which carry the chain as running, or the sentence the daemon refused the start with. The case holds the daemon and starts the chain with no press, as the daemon's own pass over the chains does: the press of the way back to a cleared inspection, `startInspection`, starts only a chain the work item offers (`shared/new-inspection.ts`). The call returns in the case's own process before the socket delivers those lists, and a list sent before the start may still arrive after it, so the client waits for the start's own. */
     startChain: async (id: number): Promise<string> => {
       if (d === undefined) throw new Error("this client was given no daemon to start a chain at");
       const from = messages.length;

@@ -34,7 +34,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [] };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -139,6 +139,32 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...reviewed, rounds: none, changed: ["src/a.ts"], count: SMALL })).toEqual(verifying);
     // A record with no fixed finding whose commits stayed in the directory owes no round, and the review ends.
     expect(stepOwed({ ...reviewed, rounds: none, changed: [`${DIRECTORY}/decisions.md`], count: SMALL })).toEqual({ is: "reviewed", round: 1 });
+  });
+
+  it("is a verifying round where the head holds a batch of the person's line comments that the last record's target does not, whatever the count and wherever its closes changed paths, since no inspection confirms a comment's close; the round of the way back then leaves its findings to a fix pass and a later round as every round does (acceptance rows 3 and 4 of #66, Scope item 4)", () => {
+    const verifying = { is: "round", round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, from: A };
+    const batch = `${DIRECTORY}/trail/comments/batch-1.md`;
+    const cleared = { verdicts: [verdict("cleared", A)], clearedCommit: A, verdictCommit: A, gateCommit: HEAD, inspected: HEAD };
+    const none = [round(1, closedRecord(1, `${A} against main`, {}))];
+    // A pass that closed every comment with a small fix, and one that answered each in words and changed only the batch's record.
+    const small = { ...NOTHING, ...cleared, rounds: none, changed: ["feature.txt", batch], count: SMALL };
+    const words = { ...NOTHING, ...cleared, rounds: none, changed: [batch] };
+    expect(stepOwed({ ...small, batchesAfter: [batch] })).toEqual(verifying);
+    expect(stepOwed({ ...words, batchesAfter: [batch] })).toEqual(verifying);
+    // Under `Inspection` `none` the batch owes the round where its closes changed the records alone, which owe no round otherwise.
+    expect(stepOwed({ ...words, batchesAfter: [batch], inspection: "none" })).toEqual(verifying);
+    expect(stepOwed({ ...words, inspection: "none" })).toEqual({ is: "reviewed", round: 1 });
+    // Without the batch, the small fix is the inspection's, and a change of the records alone owes no round.
+    expect(stepOwed(small)).toMatchObject({ is: "inspection", round: 1 });
+    expect(stepOwed(words)).toMatchObject({ is: "inspection", round: 1 });
+    // A comment with no close owes the batch's pass first.
+    expect(stepOwed({ ...small, batchesAfter: [batch], comments: { batch: 1, open: [2] } })).toEqual({ is: "comments", batch: 1, open: [2] });
+    // Round 2's target holds the batch, so the batch owes no round after it: a finding round 2 left open owes its fix pass, and its fix owes round 3 where it is not small and the inspection's confirmation where it is.
+    const found = [...none, round(2, closedRecord(2, `${HEAD}, fixes ${A}..${HEAD}`, { 1: null }))];
+    expect(stepOwed({ ...small, rounds: found })).toEqual({ is: "fix-pass", round: 2, open: [1], reversals: [] });
+    const fixedThere = [...none, round(2, closedRecord(2, `${HEAD.slice(0, 7)}, fixes ${A}..${HEAD.slice(0, 7)}`, { 1: `fixed ${B}` }))];
+    expect(stepOwed({ ...small, rounds: fixedThere, count: OVER })).toMatchObject({ is: "round", round: 3, from: HEAD.slice(0, 7) });
+    expect(stepOwed({ ...small, rounds: fixedThere })).toMatchObject({ is: "inspection", owed: ["round-2#1"] });
   });
 
   it("owes no verifying round after a last fix pass small by count: the gate, then the inspection naming each finding closed fixed, then cleared where the newest verdict on that commit confirms each (S1, S7)", () => {

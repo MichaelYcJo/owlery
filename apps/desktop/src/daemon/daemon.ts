@@ -321,8 +321,9 @@ export class Daemon {
       words: this.words,
       wordCommits: this.wordCommits,
       isClosed: () => this.closed,
-      workItems: { whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId), works: (workItemId) => this.workItems.works(workItemId) },
+      workItems: { whyNoRun: (workItemId) => this.workItems.whyNoRun(workItemId), works: (workItemId) => this.workItems.works(workItemId), workItemOf: (held) => this.workItems.workItemOf(held) },
       broadcastInbox: () => this.clientsSubject.broadcastInbox(),
+      send: (socket, message) => this.clientsSubject.send(socket, message),
       queueChange: (step) => this.queueChange(step),
       runChain: (workItemId, byPerson, routeOnly) => this.chainRun.runChain(workItemId, byPerson, routeOnly),
       chainBase: (item, directory, head, reads) => this.chainRun.chainBase(item, directory, head, reads),
@@ -683,7 +684,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, reads: this.reads, diffs: this.diffs, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -958,8 +959,9 @@ export class Daemon {
 
   /**
    * Starts a work item's chain, and resolves once it has started and every
-   * client was sent the lists that carry it. No client message starts a
-   * chain: the daemon's own code calls this. It rejects with a sentence that
+   * client was sent the lists that carry it. The daemon's own code calls
+   * this, and a client's press of the way back to a cleared inspection
+   * reaches the same start (`daemon-chain-start.ts#ChainStartSubject.startInspection`). It rejects with a sentence that
    * says why, with nothing started and nothing written, for a work item
    * nothing runs in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) and where `daemon-chain-start.ts#ChainStartSubject.whyNoChain` gives a reason. A
    * chain commits in the worktree and finds its records by the branch's

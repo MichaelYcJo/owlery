@@ -59,6 +59,7 @@ import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./sta
 import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
+import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
@@ -575,6 +576,10 @@ const HANDLERS: Handlers = {
   headless(message) {
     takeHeadlessSession(message.headless);
   },
+  inspectionStarted(message) {
+    // The chain a press of "New inspection" or "First inspection" asked for started, and the `inbox` that follows carries it.
+    takeInspectionStarted(message.requestId);
+  },
   gateOutput(message) {
     // What a broad gate's command printed, for the line whose "Show output" asked.
     takeGateOutput(message.requestId, { text: message.text, cut: message.cut });
@@ -632,8 +637,8 @@ const HANDLERS: Handlers = {
     if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
     // So is a refused read of an archive's plan or of a restore's, or the status line's where a menu's press asked it. A daemon of an earlier build that does not know the read of an archive's plan archives with the folder kept, which the window then asks for.
     if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
-    // The refusal of the answers to a parked work item's questions is its view's section's to show, and the refusal of a pane's new name the rename dialog's.
-    if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
+    // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection" or "First inspection" stands under its button.
+    if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said) || takeInspectionRefusal(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.

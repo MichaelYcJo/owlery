@@ -230,6 +230,8 @@ export interface Standing {
   built: boolean;
   /** The lowest batch of the person's line comments the branch's head holds in the work item's `trail/comments/` that holds a comment with no close block, with the numbers of its open comments in the record's order (`comment-batch.ts#readBatchRecord`), and null where no batch holds one. */
   comments: { batch: number; open: number[] } | null;
+  /** The records of the batches of the person's line comments that the branch's head holds in the work item's `trail/comments/` and the last round record's target commit does not, from the worktree's top, the lowest batch first, and every batch the head holds where no round record stands (`standing.ts#batchesSince`). */
+  batchesAfter: string[];
 }
 
 /** A check of the work item's inspector module beyond the broad gate, as the branch's head reads it: its name, the commit, whole, its newest passed run names, the newest block of `trail/gate.md` whose `check:` line names it, or null where none stands or the repository holds no commit of that name, and whether that run holds at the head, as `gateHolds` reads the broad gate's with the check's own input, and why that input was not read. */
@@ -337,7 +339,8 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  *   batch, before a build's phase, a round and a round's fix pass, since its
  *   comments name lines the person read, which the next stage would move.
  *   Once every comment of every batch holds a close block, the order owes
- *   what the steps below owe from the other records.
+ *   what the steps below owe, the verifying round on a batch the last
+ *   round record's target does not hold among them.
  * - The routing names a crafter (`Standing.implementation`) and the head
  *   holds no round record: the build of the plan's first open phase
  *   (`Standing.phases`), and `unplanned`, a rest, where the head holds no
@@ -362,7 +365,12 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  *   has a resolution that changed a path outside the work item's directory
  *   or cannot be read (`Standing.resolved`), whatever the count: the count
  *   leaves merges out, and a resolution closes no finding the inspection
- *   could confirm in the round's place. Or the last record holds a finding
+ *   could confirm in the round's place. Or the head holds a batch of the
+ *   person's line comments that the last record's target does not
+ *   (`Standing.batchesAfter`), whatever the count and wherever its closes
+ *   changed paths: a comment's close stands in no round record, so no
+ *   inspection confirms it, and only a round reads it against its comment.
+ *   Or the last record holds a finding
  *   owed a confirmation (`confirmationsOwed`), or a commit of the branch's
  *   own after its target changed a path outside the work item's directory
  *   (`Standing.changed`), and the commits after that target are not small
@@ -437,11 +445,13 @@ export function stepOwed(standing: Standing): Step {
     const outside = standing.changed.some((path) => !inFolder(path, standing.directory));
     // A resolution a party wrote is read by no round and confirmed by no inspection, so it owes the round whatever the count (#536's H3).
     const resolved = standing.resolved.length > 0;
+    // A batch's closes stand in no round record, so no inspection confirms them, whatever the count (#66's Scope item 4).
+    const batches = standing.batchesAfter.length > 0;
     // A small pass and a records-only fix are the inspection's to read, so a route that takes no inspection owes the round on every fixed finding, whatever the count.
     const inspects = standing.inspection !== "none";
     const small = inspects && standing.count?.small === true;
     const fixed = inspects ? owed.length > 0 : last.findings.some((finding) => finding.close?.verdict === "fixed");
-    if (rejected || resolved || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
+    if (rejected || resolved || batches || ((fixed || outside) && !small) || unconfirmedBy(standing, owed).length > 0) return { is: "round", round: last.round + 1, target: `${standing.head}, fixes ${last.target.commit}..${standing.head}`, from: last.target.commit };
   }
   const round = last?.round ?? 0;
   if (standing.inspection === "none") return { is: "reviewed", round };

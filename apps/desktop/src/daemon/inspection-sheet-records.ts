@@ -1,6 +1,7 @@
 // What a work item's committed records say for its inspection sheet, read
-// at the branch's head commit: the inspection's record, each round with its
-// findings, the commit that lapsed a lapsed inspection, the refused calls,
+// at the branch's head commit: the inspection's record, the earlier
+// inspections that cleared with the commit that lapsed each, each round with
+// its findings, the commit that lapsed a lapsed inspection, the refused calls,
 // and each stage the records say ran with the records it left and the
 // commit its record says it read; and the commits those records name, which
 // the work item's commits mark (`commitMarks`). The
@@ -16,16 +17,16 @@
 // It stores nothing, and gives each string whole: the daemon cuts them where
 // it sends them.
 import { basename, join, relative } from "node:path";
-import type { BackFinding, BackRound, InspectionRecord, BackRecords } from "../shared/protocol-back-records";
+import type { BackFinding, BackRound, EarlierInspection, InspectionRecord, BackRecords } from "../shared/protocol-back-records";
 import type { CommitMark } from "../shared/protocol-work-item";
 import type { Inspection } from "../shared/protocol-chain";
-import { CLOSING_RECORDS, FRAME_FILES, FRAME_FOLDER, PHASES_FOLDER, REFUSALS_FILE, ROUNDS_FOLDER, phaseNumber, roundNumber } from "./chain/record-names";
+import { CLOSING_RECORDS, EARLIER_ROUTING_TRAILER, FRAME_FILES, FRAME_FOLDER, PHASES_FOLDER, REFUSALS_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, phaseNumber, roundNumber } from "./chain/record-names";
 import { readRefusals } from "./chain/answers";
 import { lastRun, lastVerdict } from "./chain-records";
 import { declaredBranch } from "./routing-declaration";
 import { type Finding, readRoundRecord } from "./round-record";
 import { GATE_FILE, INSPECTION_FILE, readInspection } from "./inspection-records";
-import { commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit } from "./commit-reads";
+import { carriesTrailer, commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit, lineSubjects } from "./commit-reads";
 
 /** What a work item holds for the back where its worktree holds no directory of its own, or two: no record, no round and no stage, read at the head. */
 export function noBackRecords(head: string): BackRecords {
@@ -109,6 +110,51 @@ async function lapsedByOf(worktree: string, place: string, head: string, inspect
   );
 }
 
+/**
+ * The earlier inspections (#66, H3): each verdict block of the inspection's
+ * text before the newest that clears and names a commit the repository
+ * holds, the oldest first, with the commit that lapsed it, found by the walk
+ * `lapsedByOf` takes, whether git reads neither routing trailer in that
+ * commit's message (`commit-reads.ts#carriesTrailer`), and the commits of its
+ * way back: those on the head's own line from that commit on, up to the one
+ * before the next later lapse on that line, or to the head. A block that the
+ * next later block clearing a commit the head holds cleared again before its
+ * lapse has no lapse and no way back: that lapse is the later block's. None
+ * where no inspection stands and where the reader refuses a line of it, as
+ * no record is given there (`recordOf`). It throws what git throws.
+ */
+async function earlierOf(worktree: string, place: string, head: string, text: string | null): Promise<EarlierInspection[]> {
+  const inspection = text === null ? null : readInspection(text);
+  if (inspection === null || inspection.refusals.length > 0) return [];
+  const named = await commitsNamed(worktree, inspection.verdicts.map(({ commit }) => commit));
+  const closing = CLOSING_RECORDS.map((file) => gitPath(place, file));
+  // Each block that clears a commit the repository holds, the newest among them, with the commit that lapsed it where the head holds the cleared commit.
+  const cleared: { run: number; commit: string; held: boolean; lapse: { commit: string; subject: string } | null }[] = [];
+  for (const [at, verdict] of inspection.verdicts.entries()) {
+    const commit = verdict.is === "cleared" ? (named.get(verdict.commit) ?? null) : null;
+    if (commit === null) continue;
+    const held = await holdsCommit(worktree, head, commit);
+    cleared.push({ run: at + 1, commit, held, lapse: held ? await firstCommitOutside(worktree, commit, head, closing) : null });
+  }
+  const earlier: EarlierInspection[] = [];
+  for (const [at, { run, commit, lapse }] of cleared.entries()) {
+    if (run === inspection.verdicts.length) break;
+    // A later block that cleared a commit the lapse does not stand in cleared the branch again before anything lapsed this one: the lapse, and its way back, are that block's.
+    const again = cleared.slice(at + 1).find((later) => later.held);
+    const superseded = lapse !== null && again !== undefined && !(await holdsCommit(worktree, again.commit, lapse.commit));
+    if (lapse === null || superseded) {
+      earlier.push({ run, commit, lapsedBy: null, wayBack: [] });
+      continue;
+    }
+    const line = (await lineSubjects(worktree, commit, head)).map((each) => each.commit).reverse();
+    const from = line.indexOf(lapse.commit);
+    const next = cleared.slice(at + 1).map((later) => (later.lapse === null ? -1 : line.indexOf(later.lapse.commit))).find((index) => index > from);
+    const outsideChain = !(await carriesTrailer(worktree, lapse.commit, [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]));
+    earlier.push({ run, commit, lapsedBy: { ...lapse, outsideChain }, wayBack: line.slice(from, next) });
+  }
+  return earlier;
+}
+
 /** A stage the records say ran, as `BackRecords.left` holds it. */
 type Left = BackRecords["left"][number];
 
@@ -171,6 +217,7 @@ export async function backRecords(worktree: string, directory: string, head: str
     head,
     record: await recordOf(worktree, place, head, folder, inspectionText, gateText),
     lapsedBy: await lapsedByOf(worktree, place, head, inspection),
+    earlier: await earlierOf(worktree, place, head, inspectionText),
     rounds,
     refusals: refused.refusals,
     unreadRefusals: refused.unread,

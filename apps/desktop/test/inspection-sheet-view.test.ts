@@ -20,7 +20,9 @@
 // `inbox`, which the second client asks for by pinning another work item,
 // and then releases at the same point. A third goes from one view whose
 // sheet is in front to another's, with the first view's strip scrolled, and
-// there puts the tab "Changes" in front by a press of a commit.
+// there puts the tab "Changes" in front by a press of a commit. The last
+// commits the lapsed work item's way back, round 2, the gate's run and a
+// second run that clears, and reads the earlier inspection on its sheet.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -30,7 +32,9 @@ import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
-import { chainEntry, commitInspection, commitClearedAfterAFix } from "./chain-roles";
+import { gateText } from "../src/daemon/inspection-records";
+import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, roundRecord } from "./chain-roles";
+import { commitAll, write } from "./chain-work-item";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -55,6 +59,8 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
   /** The commit that fixed the cleared work item's finding, and the one that lapsed the other's inspection. */
   let fixedIn = "";
   let lapsedBy = "";
+  /** The commit the lapsed work item's first inspection cleared. */
+  let lapsedCleared = "";
   let socket: WebSocket | undefined;
 
   function script(name: string, body: string): string {
@@ -139,7 +145,7 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     const agentOf = { round: "agents/proofer.md", "fix-pass": "agents/crafter.md", inspection: "agents/inspector.md" } as const;
     const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : kind === "fix-pass" ? { model: MODEL, usage: null } : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), stages.map(([kind, round], place) => `${JSON.stringify({ ...chainEntry(cleared, kind, round, at + place * 5 * 60_000), ...ranAs(kind, round) })}\n`).join(""), { mode: 0o600 });
-    commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
+    lapsedCleared = commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
     lapsedBy = commitFile(lapsed.worktree, "avatars.ts");
 
     // Each message the page sends from here on is counted by its type.
@@ -396,5 +402,38 @@ describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
     } finally {
       await app.cdp("Emulation.clearDeviceMetricsOverride");
     }
+  });
+
+  it("shows above the record of an inspection that cleared after a lapse the earlier inspection, as a row of a list of records: its run and its commit, the commit that lapsed it with its subject and, in the muted ink, that it was made outside the chain, and that its way back ran outside the daemon (#66, acceptance rows 11 and 15)", async () => {
+    // The lapsed work item's way back, as a pane's chain commits it: round 2 on the commit by hand, the gate's run on round 2's commit and the second run, which clears that commit.
+    const directory = `agentory/threads/${LAPSED.records}`;
+    write(lapsed.worktree, `${directory}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${LAPSED.records}`, `${lapsedBy} against main`));
+    const again = commitAll(lapsed.worktree, "chore: record review round 2");
+    write(lapsed.worktree, `${directory}/trail/gate.md`, gateText(readFileSync(join(lapsed.worktree, directory, "trail", "gate.md"), "utf8"), LAPSED.records, { head: again, base: lapsed.baseCommit ?? "" }));
+    commitAll(lapsed.worktree, "chore: record the broad gate's run");
+    write(lapsed.worktree, `${directory}/inspection.md`, inspectionWith(readFileSync(join(lapsed.worktree, directory, "inspection.md"), "utf8"), LAPSED.records, 2, `${again} against main`));
+    commitAll(lapsed.worktree, "chore: record the inspector's verdict");
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelector('#inbox-lines button[data-work-item="${lapsed.id}"] .mark[data-inspection="cleared"]')`, "the inspection cleared again on the line", 30_000);
+    await openView(lapsed);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#back .earlier")`, "the earlier inspection on the sheet", 20_000);
+    expect(
+      await app.evaluate(`(() => {
+        const list = document.querySelector("#back .earlier");
+        const outside = list.querySelector(".made-outside");
+        return {
+          rows: [...list.children].map((row) => [row.tagName, ...[".run", ".lapse", ".cost"].map((part) => row.querySelector(part)?.textContent ?? null)]),
+          code: [...list.querySelectorAll("code")].map((code) => [code.textContent, getComputedStyle(code).fontFamily === getComputedStyle(document.querySelector("#back .back-record dd code") ?? code).fontFamily]),
+          muted: getComputedStyle(outside).color === getComputedStyle(document.querySelector("#back .back-record dt")).color,
+          above: list.nextElementSibling?.className ?? null,
+        };
+      })()`),
+    ).toEqual({
+      rows: [["LI", `Run 1 cleared ${lapsedCleared.slice(0, 7)}`, `Lapsed by ${lapsedBy.slice(0, 7)} add avatars.ts Made outside the chain`, `The stages from ${lapsedBy.slice(0, 7)} on ran outside Owlery's daemon, and Owlery read no cost of them.`]],
+      code: [[lapsedCleared.slice(0, 7), true], [lapsedBy.slice(0, 7), true], [lapsedBy.slice(0, 7), true]],
+      muted: true,
+      above: "back-record",
+    });
   });
 });

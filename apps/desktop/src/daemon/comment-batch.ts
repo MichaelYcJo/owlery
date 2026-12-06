@@ -7,7 +7,10 @@
 // of its own (`record-blocks.ts#COMMENT_BATCH_BLOCK`) in the round block's
 // place. The order owes a crafter's pass on the lowest batch that holds a
 // comment with no close block (`chain/standing.ts#standingOf`,
-// `chain/step.ts#stepOwed`). The pull request check does not read the folder.
+// `chain/step.ts#stepOwed`), and after the pass a verifying round where a
+// round record stands whose target does not hold the batch, which reads each
+// close against its comment (`Standing.batchesAfter`). The pull request
+// check does not read the folder.
 //
 // It reads no file, so a test and the daemon read alike.
 import type { DiffLine, DiffSide, DiffSource } from "../shared/protocol-diff";

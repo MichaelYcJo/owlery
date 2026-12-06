@@ -1,8 +1,9 @@
 // The commit bar of a work item's Changes tab, at the end of the tab's bar:
 // the message field, "Commit" and "Push", what the daemon answered of the
-// last of them, and the place of the way back, which holds a sentence while
-// the work item's inspection is lapsed and which #66 puts its control into
-// (`data-way-back`). ⌘↩ in the field commits. The daemon decides each act in
+// last of them, and the place of the way back (`data-way-back`), which holds
+// a sentence while the work item's inspection is lapsed and, where the work
+// item offers an inspection, a control of ./new-inspection of the bar's own.
+// ⌘↩ in the field commits. The daemon decides each act in
 // the worktree's turn, so neither button is greyed from the window's lists:
 // a button waits only while its own act is on its way, with `aria-disabled`,
 // so a button pressed by the keyboard keeps it.
@@ -10,15 +11,17 @@
 // the tab's bar, at each read of its list, keeps what was typed, where the
 // caret stood and what the daemon last said. The words are ./view/hand-git.
 import type { WorkItem } from "../shared/protocol-work-item";
+import { newInspectionIn } from "./new-inspection";
 import { held, request, send, withCode } from "./shared";
 import { COMMIT_BAR, committedSays, pushedSays, wayBackSays } from "./view/hand-git";
+import { wayBackStands } from "./view/new-inspection";
 
 /** What the window keeps of one work item's bar. */
 interface Kept {
   element: HTMLElement;
   field: HTMLTextAreaElement;
   buttons: Record<HandAct, HTMLButtonElement>;
-  wayBack: HTMLElement;
+  wayBack: { element: HTMLElement; says: HTMLElement; control: ReturnType<typeof newInspectionIn> };
   said: HTMLElement;
 }
 
@@ -74,13 +77,15 @@ function made(workItemId: number): Kept {
     event.preventDefault();
     if (buttons.commit.getAttribute("aria-disabled") !== "true") pressed(workItemId, "commit");
   });
-  const wayBack = document.createElement("p");
-  wayBack.className = "way-back";
-  wayBack.dataset.wayBack = "";
+  const wayBack = { element: document.createElement("div"), says: document.createElement("p"), control: newInspectionIn() };
+  wayBack.element.className = "way-back";
+  wayBack.element.dataset.wayBack = "";
+  wayBack.says.className = "way-back-says";
+  wayBack.element.append(wayBack.says, wayBack.control.element);
   const said = document.createElement("p");
   said.className = "hand-said";
   said.hidden = true;
-  element.append(field, buttons.commit, buttons.push, wayBack, said);
+  element.append(field, buttons.commit, buttons.push, wayBack.element, said);
   const bar = { element, field, buttons, wayBack, said };
   kept.set(workItemId, bar);
   return bar;
@@ -89,8 +94,10 @@ function made(workItemId: number): Kept {
 /**
  * The commit bar of the work item, for the end of the tab's bar: the one
  * the window keeps for it, with the place of the way back saying what the
- * work item's inspection now holds. `readAgain` reads the tab's source
- * again, as its "Refresh" does, once an act is answered. Where the field or
+ * work item's inspection now holds and holding the control where the work
+ * item offers an inspection, and standing only where it holds the sentence
+ * or the control. `readAgain` reads the tab's source again, as its
+ * "Refresh" does, once an act is answered. Where the field or
  * a button of the bar held the keyboard, it holds it again once the bar
  * stands in the new drawing, the field with the caret where it stood.
  */
@@ -98,8 +105,10 @@ export function commitBar(workItem: WorkItem, readAgain: () => void): HTMLElemen
   const bar = kept.get(workItem.id) ?? made(workItem.id);
   barReads.set(workItem.id, readAgain);
   const wayBack = wayBackSays(workItem.inspection);
-  bar.wayBack.hidden = wayBack === null;
-  bar.wayBack.textContent = wayBack ?? "";
+  bar.wayBack.says.hidden = wayBack === null;
+  bar.wayBack.says.textContent = wayBack ?? "";
+  bar.wayBack.control.draw(workItem);
+  bar.wayBack.element.hidden = !wayBackStands(workItem);
   // The bar moves into the new drawing after this call, which takes the keyboard from it; the field keeps its caret, so a focus gives the keyboard back where it was.
   const holding = document.activeElement instanceof HTMLElement && bar.element.contains(document.activeElement) ? document.activeElement : null;
   if (holding !== null) queueMicrotask(() => holding.focus());
