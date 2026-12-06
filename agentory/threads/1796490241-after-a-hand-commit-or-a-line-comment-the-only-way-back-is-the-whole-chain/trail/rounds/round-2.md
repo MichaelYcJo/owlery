@@ -42,6 +42,12 @@ The fix adds two entries to `## Rule changes`, after the entries for *Components
   to: 작업의 검수가 효력을 잃었거나 작업이 새 검수나 첫 검수를 내놓는 동안 그 아래에 되돌아갈 길의 자리가 서고, 둘 다 아니면 아무것도 서지 않습니다. 검수가 효력을 잃은 동안에는 `--state-waiting`으로 "A commit after the cleared commit"과 짧은 커밋과 "lapsed the inspection."을 말합니다. 작업이 검수를 내놓으면 줄에 자리가 있는 한 그 문장 뒤 같은 줄에, 효력을 잃었다는 말이 없으면 홀로 "New inspection"이나 "First inspection" 단추가 서고, 거절된 누름의 문장이 작업 화면 아래쪽에서처럼 단추 밑에 `--ink-muted`로 섭니다.
 ```
 
+```iadd
+verdict: fixed 22b297eeef34c3e9d7a165977d1661630293a061
+answer: The orchestrator's fold adds the two `change` entries this finding gives to `frame/design.md` `## Rule changes`, after the entries for *Components and their states* and *부분과 그 상태*, each `from:` the sentence of line 483 of its edition at the target. The same commit reads acceptance row 13 as phase 4 built it (a press while the other hunk stands uncommitted is refused, and the press after it is committed clears) and names *Done when* 7 in `gaps.md` row 1, as the round's note asked.
+location: `agentory/threads/1796490241-after-a-hand-commit-or-a-line-comment-the-only-way-back-is-the-whole-chain/frame/design.md`
+```
+
 ## Confirmations
 
 ```iadd
