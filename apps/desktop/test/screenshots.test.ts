@@ -245,6 +245,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     return Buffer.from(data, "base64");
   };
 
+  // The case draws every view in each theme and appearance: alone it took 92 s, and alone and slowed 230 s, on 2026-12-07, under
+  // the limit of 300 s below, which stays since it is less than twice that time (issue #977).
   it("writes a PNG file of the window's size for each view, in each appearance of each theme it was asked for", async () => {
     const folder = runFolder(process.env.OWLERY_SCREENSHOT_DIR, APP_DIR, new Date());
     const wanted: Shot[] = shots(themesAsked(process.env.OWLERY_SCREENSHOT_THEMES));

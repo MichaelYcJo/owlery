@@ -21,7 +21,7 @@ const FAILS_MS = 1_000;
 /** How long, in real time, a case of the bound lets a wait run once it moved the wait's clock to a millisecond short of the bound. */
 const SEEN_MS = 1_500;
 
-describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
+describe("the presses of the built app's harness", () => {
   let app: BuiltApp | undefined;
   beforeAll(async () => {
     app = await BuiltApp.start({});
