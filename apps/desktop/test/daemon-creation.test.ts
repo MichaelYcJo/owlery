@@ -43,7 +43,7 @@ describe("work items", () => {
     const worktree = join(root, "project", "fix-the-login-bug");
     const baseCommit = git(repo, "rev-parse", "HEAD").trim();
     // The repository's HEAD is on `main`, and its folder is named `project`. No branch was picked, so the creation made none.
-    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, folderRemoved: null, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, took: null, roles: null, skeleton: null, buildCommits: 0, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ports: FIRST_BLOCK, ...NOTHING_NEW });
+    expect(created.workItem).toEqual({ id: 1, title: "Fix the login bug", repoId: 1, repo, repoName: "project", ...UNSET, folderRemoved: null, accountId: null, machineWait: null, wordOwed: null, routeOwed: null, paneStage: null, lineComments: 0, ...NO_RECORD, recorded: NOTHING_RECORDED, inspection: null, took: null, roles: null, skeleton: null, buildCommits: 0, hotfix: null, branch: null, ownsBranch: false, worktree, createdAt: 1234, baseCommit, baseBranch: "main", ports: FIRST_BLOCK, ...NOTHING_NEW });
     expect(created.session).toEqual({ id: created.session.id, kind: "claude", alive: true, workItemId: 1, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE });
     expect(git(repo, "worktree", "list", "--porcelain")).toContain(`worktree ${worktree}\nHEAD ${baseCommit}\ndetached\n`);
     expect([branches(), git(worktree, "branch", "--show-current").trim()]).toEqual([before, ""]);
@@ -91,7 +91,7 @@ describe("work items", () => {
     const ready = await (await client(url)).message("ready");
     expect(Object.keys(ready).sort()).toEqual(["accounts", "agentNotice", "answersUnknown", "archived", "defaultAccountId", "headless", "lastLook", "paneKinds", "refreshesUsage", "repositories", "sessions", "stageModels", "type", "workItems"]);
     expect(Object.keys(ready.repositories[0]!).sort()).toEqual(["accountId", "chain", "customName", "defaultBase", "folder", "groups", "hidden", "icon", "id", "name", "personMerges", "records"]);
-    expect(Object.keys(ready.repositories[0]!.records).sort()).toEqual(["broadGate", "check", "earlier", "inspectors", "olderCheck", "root"]);
+    expect(Object.keys(ready.repositories[0]!.records).sort()).toEqual(["broadGate", "check", "earlier", "hotfix", "inspectors", "olderCheck", "root"]);
     expect(Object.keys(ready.repositories[0]!.chain).sort()).toEqual(["owl"]);
     expect(Object.keys(ready.lastLook!).sort()).toEqual(["at", "sessions", "workItems"]);
     expect(Object.keys(ready.paneKinds[0]!).sort()).toEqual(["accounts", "continues", "kind", "label", "reportsState"]);
@@ -101,7 +101,7 @@ describe("work items", () => {
       expect(Object.keys(lists.sessions[0]!).sort()).toEqual(lists === ready.lastLook ? SESSION_FIELDS.filter((key) => key !== "accountId" && key !== "signsIn" && key !== "name" && key !== "colour") : SESSION_FIELDS);
       const workItem = lists.workItems[0]!;
       // The look keeps nothing of what the records say of the chain, of the issue the work item was picked from or of the steps left for the person, nor the account set on the work item, nor what a heavy command or a word of the person's waits for, nor whether Owlery made its branch, nor the stage a pane's session runs, nor the work its branch took from another work item's branch, nor who plans and who builds it, nor how many of its commits are not the records' alone, nor when an archive removed its folder, nor the ports it holds, and keeps the inspection reading the lists carried.
-      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "took" && key !== "roles" && key !== "skeleton" && key !== "buildCommits" && key !== "folderRemoved" && key !== "ports") : WORK_ITEM_FIELDS);
+      expect(Object.keys(workItem).sort()).toEqual(lists === ready.lastLook ? WORK_ITEM_FIELDS.filter((key) => key !== "recorded" && key !== "issue" && key !== "steps" && key !== "accountId" && key !== "machineWait" && key !== "wordOwed" && key !== "routeOwed" && key !== "ownsBranch" && key !== "paneStage" && key !== "lineComments" && key !== "hotfix" && key !== "took" && key !== "roles" && key !== "skeleton" && key !== "buildCommits" && key !== "folderRemoved" && key !== "ports") : WORK_ITEM_FIELDS);
       if (lists !== ready.lastLook) {
         expect(Object.keys(workItem.recorded!).sort()).toEqual(["framed", "gate", "rounds", "verdict"]);
         expect(Object.keys(workItem.recorded!.verdict!).sort()).toEqual(["commit", "is", "says"]);

@@ -7,8 +7,8 @@
 // subjects it calls (`DiffsUses`). What it alone reads and writes stands here.
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { DiffSide, DiffSource, TurnInfo } from "../shared/protocol-diff";
-import { type DiffPlace, fileAtCommit, sourceFile, sourceFiles, standing } from "./diff-reads";
+import type { DiffFileBody, DiffSide, DiffSource, TurnInfo } from "../shared/protocol-diff";
+import { type DiffPlace, fileAtCommit, sourceFile, sourceFileRead, sourceFiles, standing } from "./diff-reads";
 import type { Held, RepositoryStore } from "./repositories";
 import type { TurnBounds } from "./turn-bounds";
 
@@ -116,6 +116,21 @@ export class DiffsSubject {
     standing(held.item.worktree);
     const read = await this.turns.read(held.item.id);
     return read === null ? { place: null, turn: null } : { place: { ...placeOf(held), turn: read }, turn: read.info };
+  }
+
+  /**
+   * What one path of a source a client named holds, read now, with the sides
+   * the source was read between, for the add of a line comment
+   * (`daemon-line-comments.ts#LineCommentsSubject`): the source and the path
+   * are read as a `readDiffFile`'s are, and the source `turn` where no turn of
+   * the work item was seen since the daemon started holds the path as gone.
+   * It throws the sentence a `readDiffFile` is refused with.
+   */
+  async fileWithSides(held: Held, sourceValue: unknown, pathValue: unknown): Promise<{ source: DiffSource; path: string; sides: { from: DiffSide; to: DiffSide }; body: DiffFileBody }> {
+    const source = DiffsSubject.sourceNamed(sourceValue);
+    const path = DiffsSubject.pathNamed(pathValue);
+    const { place } = await this.placeFor(held, source);
+    return { source, path, ...(place === null ? { sides: NO_TURN, body: { kind: "gone" } } : await sourceFileRead(place, source, path)) };
   }
 
   /** Sends a client a file as a commit holds it, at its `readFileAt`. */

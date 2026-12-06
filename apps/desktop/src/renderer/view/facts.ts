@@ -249,8 +249,9 @@ export function pullRequestFacts(workItem: WorkItem): PullRequestFacts | null {
  * The sentence of a work item's chain, which stands at its view's foot under
  * the inspection's words: where the chain of the daemon stands. It is empty where
  * no chain ran for the work item, and for a daemon of an earlier build,
- * which sends no chain. Nothing in the window starts a chain, so the foot
- * holds nothing to press. While the session of the stage a running chain
+ * which sends no chain. The window starts a chain only through the control
+ * of the way back, which stands after the inspection's words where the work
+ * item offers a new or a first inspection (./new-inspection). While the session of the stage a running chain
  * begins waits for the machine, `ahead` counts the sessions before it
  * (`stageAhead`), and the foot says so; a waiting session of the work item
  * that no stage of its chain names leaves the stage's sentence.

@@ -384,6 +384,33 @@ describe("the inspection sheet, composed", () => {
     expect([bare.record.map(({ label }) => label), bare.record[0]?.value, bare.unread]).toEqual([["Tree", "Base", "Item", "Rounds"], "`3f2a9c1`", ["1 line of the ledger was not read."]]);
   });
 
+  it("gives each earlier inspection its run and the commit it cleared, the commit that lapsed it with its subject and, where that commit was made outside the chain, the words that say so, and the sum of what the chain's stages that started at a commit of its way back cost, or that they reported none or ran outside the daemon; and none where the daemon sends none (#66, acceptance rows 11, 14 and 15)", () => {
+    const [C, D, E] = ["c0ffee1", "d00d1e5", "e1e2e3e"].map((short, at) => short.padEnd(40, "cde"[at] ?? "")) as [string, string, string];
+    const earlier: NonNullable<BackRecords["earlier"]> = [
+      { run: 1, commit: A, lapsedBy: { commit: C, subject: "fix: by hand", outsideChain: true }, wayBack: [C, D] },
+      { run: 3, commit: D, lapsedBy: { commit: E, subject: "feat: by the chain", outsideChain: false }, wayBack: [E] },
+      { run: 4, commit: E, lapsedBy: null, wayBack: [] },
+    ];
+    const entries = [
+      entry({ kind: "round", round: 2 }, { head: C, usage: usage(0.5) }),
+      entry({ kind: "inspection", round: 2 }, { head: D, usage: usage(0.25, false) }),
+      entry({ kind: "gate", round: 2 }, { head: D }),
+      // A line written before entries named their commit, an entry at a commit of no way back and a session outside the chain count toward no earlier inspection.
+      entry({ kind: "round", round: 3 }, { usage: usage(9) }),
+      entry({ kind: "round", round: 3 }, { head: B, usage: usage(9) }),
+      entry(null, { head: C, usage: usage(9) }),
+    ];
+    expect(composeBack(records([], { earlier }), entries, 0).earlier).toEqual([
+      { run: "Run 1 cleared `3f2a9c1`", lapsedBy: { says: "Lapsed by `c0ffee1`", subject: "fix: by hand", outside: "Made outside the chain" }, cost: "The stages from `c0ffee1` on cost $0.50 converted and $0.25 charged." },
+      { run: "Run 3 cleared `d00d1e5`", lapsedBy: { says: "Lapsed by `e1e2e3e`", subject: "feat: by the chain", outside: null }, cost: "The stages from `e1e2e3e` on ran outside Owlery's daemon, and Owlery read no cost of them." },
+      { run: "Run 4 cleared `e1e2e3e`", lapsedBy: null, cost: null },
+    ]);
+    // Stages of the way back that reported no cost, the broad gate among them.
+    expect(composeBack(records([], { earlier: [earlier[1]!] }), [entry({ kind: "gate", round: 3 }, { head: E }), entry({ kind: "round", round: 3 }, { head: E, usage: null })], 0).earlier[0]?.cost).toBe("The stages from `e1e2e3e` on reported no cost.");
+    // A daemon of an earlier build sends no earlier inspection.
+    expect(composeBack(records([]), entries, 0).earlier).toEqual([]);
+  });
+
   it("words a cost in dollars with two decimals and under a cent, a count of tokens with a comma at each thousand, and a span in minutes and hours", () => {
     expect([costWords(0.28), costWords(1.1), costWords(0), costWords(0.004), costWords(12.5)]).toEqual(["$0.28", "$1.10", "$0.00", "under $0.01", "$12.50"]);
     expect([tokenWords(0), tokenWords(999), tokenWords(12_300), tokenWords(1_234_567)]).toEqual(["0", "999", "12,300", "1,234,567"]);

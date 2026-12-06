@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { recordsOnlyFixes, roundBase, standingOf } from "../src/daemon/chain/standing";
 import { readRoundRecord } from "../src/daemon/round-record";
+import { batchRecordText } from "../src/daemon/comment-batch";
 import { stepOwed } from "../src/daemon/chain/step";
 import { withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -207,6 +208,10 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
     expect(await planned.inspection()).toEqual({ state: "lapsed", commit: planned.gate, why: `The build of phase 2 is owed after the cleared commit \`${planned.gate.slice(0, 7)}\`.` });
     const unplanned = handWritten({});
     expect(await unplanned.inspection()).toEqual({ state: "lapsed", commit: unplanned.gate, why: `A plan for the crafter to build to is owed after the cleared commit \`${unplanned.gate.slice(0, 7)}\`.` });
+    // A batch of the person's line comments with a comment open is owed its pass before the build (#65, design H5).
+    const batch = batchRecordText({ workItem: NAME, batch: 1, sent: "2026-11-30", head: "c".repeat(40), comments: [{ source: { kind: "branch" }, sides: { from: "index", to: "worktree" }, path: "feature.txt", side: "new", first: 1, last: 1, lines: [{ kind: "added", text: "A greeting" }], text: "End it with a full stop." }] });
+    const commented = handWritten({ "feature.txt": "A greeting\n", [`${DIRECTORY}/trail/comments/batch-1.md`]: batch });
+    expect(await commented.inspection()).toEqual({ state: "lapsed", commit: commented.gate, why: `The pass of the person's line comments, batch 1, is owed after the cleared commit \`${commented.gate.slice(0, 7)}\`.` });
   });
 
   it("is lapsed where a record of the head does not read, and says what the reader refuses", async () => {

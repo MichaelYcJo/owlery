@@ -302,6 +302,10 @@ describe("the stage lines of the turn socket", { timeout: 60_000 }, () => {
     }
     expect(await wrote(socketPath, "not JSON")).toBe("");
     expect(told).toEqual([]);
+    // A fix pass of round 0 is the pass of a batch of the person's line comments before any round (#65, design H9), and a round or an inspection of round 0 is no stage.
+    for (const kind of ["round", "inspection"]) expect(await wrote(socketPath, JSON.stringify({ ...stage, kind, round: 0 })), kind).toBe("");
+    expect(await wrote(socketPath, JSON.stringify({ ...stage, kind: "fix-pass", round: 0 }))).toBe("");
+    expect(told).toEqual([{ ...stage, kind: "fix-pass", round: 0 }]);
   });
 
   it("settles a stage line's tell at its wait where the daemon accepts the connection and never reads, so a chain command ends within its bound (issue #223)", async () => {

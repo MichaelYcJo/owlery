@@ -95,6 +95,9 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Check the columns of the export", kind: "shell", events: [], setup: null, route: "inspection" },
   { title: "Fix a typo in the README", kind: "shell", events: [], setup: null, route: "direct" },
   { title: "Reword the hero's two lines", kind: "shell", events: [], setup: null },
+  { title: "Group the history by week", kind: "shell", events: [], setup: null },
+  { title: "Stop the export dropping the last row", kind: "shell", events: [], setup: null },
+  { title: "Resize the avatars on upload", kind: "shell", events: [], setup: null },
   { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
 ];
 /**
@@ -274,7 +277,7 @@ export function aloneWorkflowText(): string {
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
 /** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place. */
 export const MERGED = "Show the export's progress";
-export const MERGED_RECORDS = "1795396362-show-the-exports-progress";
+export const MERGED_RECORDS = "1795396363-show-the-exports-progress";
 export const MERGED_PULL_REQUEST_NUMBER = 13;
 export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/13";
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
@@ -290,6 +293,14 @@ export const FINISHED_FILES: Record<string, string> = {
   "feature.txt": "A greeting\nA second line\nA third line\n",
   "docs/내보내기.md": "# 기록 내보내기\n\n작업 기록을 한 파일로 내보냅니다.\nCSV와 JSON 두 가지 형식을 고를 수 있습니다.\n",
 };
+/** The finished work item's pending line comments on its branch's changes, in the order the run leaves them once its inspection is given: each file, the new side's first and last line of its span, and the person's words. The fix leaves `feature.txt` one line long. One comment is in Korean, on the Korean file's heading. */
+export const FINISHED_COMMENTS = [
+  { path: "feature.txt", first: 1, last: 1, text: "Greet the person by name." },
+  { path: "docs/내보내기.md", first: 1, last: 1, text: "제목에 무엇을 내보내는지 적어 주세요." },
+  { path: "docs/내보내기.md", first: 4, last: 4, text: "Name the formats in a list." },
+] as const;
+/** The words the composer holds in its view, over the Korean file's lines 3 and 4. */
+export const COMPOSED = "Say what the export leaves out.";
 /** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
 export const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
 /** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none, and the fix pass ran in a pane's session, which the daemon read no session of. */
@@ -310,6 +321,17 @@ export const LAPSED = "Cache the user avatars";
 export const LAPSED_RECORDS = "1795396354-cache-the-user-avatars";
 /** The file of the commit that lapses the inspection, which the inspection's sentence names. */
 export const AFTER_THE_INSPECTION = "avatars.ts";
+/** The work item whose inspection a commit by hand lapsed and the way back cleared again: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, a commit by hand of `RESIZED` after them, which carries no routing trailer, and the way back's records, round 2, the broad gate's run and a second run that clears round 2's commit. The ledger holds the way back's round, gate and inspection, each started at a commit of it. Its view is the view "cleared-again" (#66). */
+export const CLEARED_AGAIN = "Resize the avatars on upload";
+export const CLEARED_AGAIN_RECORDS = "1795396359-resize-the-avatars-on-upload";
+export const RESIZED = "resize.ts";
+/** What the views `staging` and `staged` write in the lapsed work item's worktree, by path: the file whose commit lapsed its inspection, changed in one hunk, and an untracked file beside it. The view `staged` stages the first and its leave takes both away. */
+export const BY_HAND: Record<string, string> = {
+  [AFTER_THE_INSPECTION]: "export const AVATAR_SIZE = 64;\n\nexport function avatarUrl(user: { id: string }): string {\n  return `/avatars/${user.id}.png?size=${String(AVATAR_SIZE)}`;\n}\n",
+  "avatar-cache.ts": "const cached = new Map<string, string>();\n\nexport function cachedAvatar(id: string): string | undefined {\n  return cached.get(id);\n}\n",
+};
+/** The message the view `staged` types in the commit bar. */
+export const BY_HAND_MESSAGE = "Size the avatars at 64 pixels";
 /** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
 export const REVIEWED = "Trim the log's timestamps";
 export const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";
@@ -318,6 +340,12 @@ export const INSPECTED = "Check the columns of the export";
 export const INSPECTED_RECORDS = "1795396356-check-the-columns-of-the-export";
 /** The work item the run makes through the form on "Direct, no records": the run commits one file in its worktree and no records, so its view draws no approval line. Its view is the view "direct". */
 export const DIRECT = "Fix a typo in the README";
+/** The work item whose head holds a cleared inspection and which stores no pull request: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, before the look, so its view's pull request section offers "Open pull request" (H7 of #64). Its view is the view "pull-request-offered". */
+export const OFFERED = "Group the history by week";
+export const OFFERED_RECORDS = "1795396362-group-the-history-by-week";
+/** The work item the run makes on a branch of the repository whose name starts with the default hotfix prefix, `hotfix/`, which holds no record, so its view's pull request section offers "Open pull request" under the hotfix exception (H3 and H7 of #64). Its view is the view "pull-request-hotfix". */
+export const HOTFIXED = "Stop the export dropping the last row";
+export const HOTFIX_BRANCH = "hotfix/export-last-row";
 /** The work item whose route was left to the orchestrator, which judged it direct on its built branch: the run commits one file in its worktree, then its routing, judged direct with the grounds and the look below, and the step that look leaves in its record of decisions, in one commit as the judgment commits them, in the folder of the records this name gives. So its approval line holds the crafter's place, its foot says that the person's look decides it is done, and its view lists the step. Its view is the view "judged-direct". */
 export const JUDGED_DIRECT = "Reword the hero's two lines";
 export const JUDGED_DIRECT_RECORDS = "1795396358-reword-the-heros-two-lines";

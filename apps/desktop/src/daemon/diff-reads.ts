@@ -46,8 +46,8 @@ export interface DiffBounds {
 /** A hash a client may name a commit by: four hex digits to the 64 of a SHA-256 name. A name is checked against it before git sees it, so no name reaches git as an option or as a revision of another form; a name of hex digits alone that git reads as a branch's or a tag's is refused after git reads it (`commitOf`). */
 const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
-/** What the options common to every diff the reads run say: no colour, no external program, no text conversion and no renames. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them. */
-const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"];
+/** What the options common to every diff the reads run say: no colour, no external program, no text conversion and no renames. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
+export const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"];
 
 /** A source read to its sides, and the revisions `git diff` is given for it: two commits or trees, the index against a commit, or the worktree against the index, an unmerged path against our side. */
 interface Range {
@@ -312,8 +312,17 @@ async function untrackedBody(worktree: string, path: string): Promise<DiffFileBo
  * be read is refused with.
  */
 export async function sourceFile(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<DiffFileBody> {
+  return (await sourceFileRead(place, source, path, bounds)).body;
+}
+
+/** What one path of a source holds, as `sourceFile` reads it, with the two sides the source was read between in the same read, as `sourceFiles` gives them. The add of a line comment reads it (`daemon-line-comments.ts`), and keeps both. */
+export async function sourceFileRead(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; body: DiffFileBody }> {
   const range = await rangeOf(place, source);
-  const { worktree } = place;
+  return { sides: range.sides, body: await bodyOf(place.worktree, range, path, bounds) };
+}
+
+/** What one path holds between a source's revisions, as `sourceFile` states it. */
+async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds): Promise<DiffFileBody> {
   // Three lines of context and the prefixes `diff-text.ts` reads, whatever the repository's configuration sets for them.
   const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...range.revisions, "--", path], DIFF_FILE_BYTES);
   if (printed === null) {

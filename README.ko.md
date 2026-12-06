@@ -75,10 +75,14 @@ pnpm --filter @owlery/desktop start
 | 실패 | "The body lacks a screenshot's link" | head 커밋에서 작업의 `screenshots/` 아래 있는 파일 가운데, head 커밋과 같은 그 파일이 든 커밋을 가리키는 링크가 본문에 없는 파일이 있고([docs/design.ko.md](docs/design.ko.md#창을-바꾸는-pr은-스크린샷을-싣습니다)), 검사의 다른 부분은 거절하지 않은 ready 상태의 PR |
 | 실패 | "The records are refused" | 기록이 검사의 다른 부분에서 거절된 ready 상태의 PR |
 | 중립 | "Draft: judged when it is ready" | ready가 되면 거절될 draft |
-| 통과 | "Not judged: no work item is declared" | 작업을 하나도 밝히지 않은 PR |
+| 중립 | "Skipped for a hotfix branch: no cleared inspection at the head commit" | 브랜치 이름이 저장소의 hotfix 접두사로 시작하는 ready 상태의 PR. 다른 브랜치였다면 위의 실패 제목 가운데 하나나 "Not judged: no work item is declared"가 섰을 때입니다 |
+| 중립 | "Skipped for a hotfix branch: cleared at the head commit, with other refusals" | 같은 PR이되, head 커밋에 뒤의 커밋이 무효로 만들지 않았고 base의 받아들이는 검수자 목록이 받아들이는 합격한 검수가 있으며, 검사의 다른 부분이 그 PR을 거절할 때입니다 |
+| 통과 | "Not judged: no work item is declared" | hotfix 브랜치가 아닌 브랜치에서 작업을 하나도 밝히지 않은 PR |
 | 실패 | "The inspection check could not run" | 검사가 체크아웃이나 판정 기준인 base 브랜치를 읽지 못했을 때 |
 
 **저장소는 자기 PR을 통과시킬 수 있는 검수자 모듈을 밝힐 수 있습니다.** 그 이름들을 `agentory/config.json`의 키 `Accepted inspectors`에 `["owl-chain"]` 같은 배열로 쓰고, 검사는 그 배열을 PR의 기준 브랜치에서, 검사가 대조하는 커밋에서 읽습니다. 목록이 무엇을 받아들이고 거절하는지는 [docs/iadd.ko.md](docs/iadd.ko.md#검수와-그-검사)에 있습니다. 목록보다 앞선 검사를 받는 워크플로는 그 목록을 읽지 않는 검사를 돌리고, 워크플로가 더 나중의 검사로 옮겨질 때까지 그렇습니다. 위의 두 제목이 각 거절을 밝힙니다.
+
+**이름이 저장소의 hotfix 접두사로 시작하는 브랜치는 다른 브랜치라면 거절되거나 판정 없이 통과했을 자리에서 중립 검사를 받습니다.** 급한 수정은 검수를 기다릴 수 없습니다. 접두사는 `agentory/config.json`의 키 `Hotfix prefix`이고, 검사는 그것을 PR의 기준 브랜치에서, 검사가 대조하는 커밋에서 읽습니다. 키가 무엇을 담는지와 검사의 어떤 결과가 중립으로 바뀌는지는 [docs/iadd.ko.md](docs/iadd.ko.md#검수와-그-검사)에 있습니다. 검사의 요약은 브랜치와 접두사, 파일, 그것을 읽은 base로 시작하고, 그 뒤로 다른 브랜치에서처럼 거절한 것을 하나하나 적습니다. 접두사보다 앞선 검사를 받는 워크플로는 접두사를 읽지 않는 검사를 돌리고, 그 검사는 그런 PR도 다른 PR처럼 실패시킵니다.
 
 **검사를 필수로 정하는 것은 저장소의 관리자입니다.** 관리자는 GitHub에서 base 브랜치에 걸린 저장소 규칙 가운데 상태 검사 통과를 요구하는 규칙에 `inspection`을 넣습니다. Owlery는 저장소의 설정을 하나도 바꾸지 않고, 앱의 "Records and check" 대화 상자도 같은 것을 말합니다. 포크에서 온 PR은 `inspection` 검사를 받지 않습니다. GitHub가 그 워크플로 실행에 검사를 쓸 수 없는 토큰을 주기 때문입니다. 그래서 필수 검사는 관리자가 통과시킬 때까지 그 PR을 붙잡아 둡니다.
 

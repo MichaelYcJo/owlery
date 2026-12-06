@@ -243,6 +243,8 @@ export interface WorkItem {
   chain: Chain | null;
   /** Its pull request, as GitHub last answered, or null where the daemon opened none for it. The daemon keeps it, and no record of the repository holds it. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   pullRequest: PullRequest | null;
+  /** Its branch's hotfix reading (H1 and H3 of #64): the prefix where its branch's name starts with its repository's hotfix prefix, which `Hotfix prefix` of the records root's `config.json` names as its base branch holds it (`daemon/hotfix-prefix.ts`), read with the branch at each read of it; null where it does not, where no prefix stands, and where the work item has no branch or no base branch. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build; a client reads its absence as null. */
+  hotfix?: { prefix: string } | null;
   /** The id of the account set on the work item, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
   /** The heavy command of its worktree that waits for a turn on the machine, the one that began to wait first where several do, or null where none waits. The daemon stores no queue, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
@@ -251,6 +253,8 @@ export interface WorkItem {
   wordOwed?: WordOwed | null;
   /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   routeOwed?: WordOwed | null;
+  /** How many line comments the work item holds pending (`protocol-line-comments.ts#LineComment`), in every `ready` and `inbox`. A daemon of an earlier build sends no such field, and a client reads its absence as 0. */
+  lineComments?: number;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
   /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain/routing.ts#routeChoiceOf`), each with the destination its rows give, and with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, in a Claude Code pane of the work item before routing stood, or in the work item's view, whose direct carries no destination (`protocol-route.ts#isRouteChoice`). Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */

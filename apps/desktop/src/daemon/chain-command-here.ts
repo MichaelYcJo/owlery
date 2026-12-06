@@ -70,6 +70,7 @@ export const USAGE = [
   "  route <answer-file> [--base <base>]                   record the orchestrator's judgment of the route",
   "  round <answer-file> [--base <base>]                   record a proofer's answer",
   "  fix-pass --by <session> [--persons-word <round>]      record a fix pass's close blocks",
+  "  comments --by <session>                               record the pass of a batch of line comments",
   "  gate                                                  run the broad gate and record a pass",
   "  inspect <answer-file> --inspected-by <id> --model <name>  record an inspector's answer",
   "  body                                                  write the pull request body's sections",

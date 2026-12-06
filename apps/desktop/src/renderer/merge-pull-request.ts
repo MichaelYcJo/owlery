@@ -12,7 +12,7 @@ import { type MergeAct, mergeShown } from "./view/merge-pull-request";
 const place = byId("pull-request-merge");
 const button = byId<HTMLButtonElement>("pull-request-act");
 const says = byId("pull-request-says");
-const refusedLine = byId("pull-request-refused");
+const refusedLine = byId("pull-request-merge-refused");
 
 // The work item the button was last drawn for, and what its press does.
 let shownFor: { workItemId: number; act: MergeAct } | undefined;

@@ -2,7 +2,7 @@
 // The approval line in the built app. It starts the app once, in the
 // background, on a temporary repository that holds the place for work
 // records. The login shell is a script that names a script CLI, so no real
-// `claude` runs, and nothing in the window starts a chain. A second client of
+// `claude` runs, and no case presses the control that starts a chain. A second client of
 // the daemon makes a work item with a shell's pane. In its worktree the file
 // commits a file and writes the records a stage would write there: the
 // routing that names the branch, and two round records. The daemon reads
@@ -143,7 +143,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     const base = `--base "$(cat '${join(made.base, "stand-in-base")}')"`;
     const session = `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then "$OWLERY_CHAIN" start --automation yes ${base} ${said("stand-in-start")}; "$OWLERY_CHAIN" owed ${base} ${said("stand-in-owed")}; exec sleep 600; fi`;
     const shell = script("shell", `${session}\nprintf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
-    // A work item of the run folder, as a daemon that ran its chain stored it: the chain stopped, with its sentence. Nothing in the window starts a chain, and one the daemon holds is still said.
+    // A work item of the run folder, as a daemon that ran its chain stored it: the chain stopped, with its sentence. No case presses the control that starts a chain, and one the daemon holds is still said.
     const storedWorktree = join(made.root, "stored");
     git(made.repo, "worktree", "add", "--quiet", "-b", "owlery/stored", storedWorktree);
     const stored = { id: 1, title: "Stored", branch: "owlery/stored", worktree: storedWorktree, createdAt: Date.now() - 60 * 60_000, baseCommit: null, baseBranch: null, pinned: false, muted: false, groupId: null, archivedAt: null, chain: { state: "stopped", says: STORED_SAYS, stages: [], since: Date.now() - 60_000 } };
@@ -307,7 +307,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await openView(direct);
     await app.until(`document.getElementById("view-inspection-head").textContent === ${JSON.stringify(DIRECT_ROUTE_LINE)}`, "the view's foot of the work item on the direct route");
     const untaken = ["untaken", DIRECT_ROUTE_LINE];
-    expect(await inspectionsOf(direct.id)).toEqual({ line: untaken, preview: untaken, previewWords: DIRECT_ROUTE_LINE, view: untaken, viewHead: DIRECT_ROUTE_LINE, says: "", buttons: 0, inspector: null });
+    expect(await inspectionsOf(direct.id)).toEqual({ line: untaken, preview: untaken, previewWords: DIRECT_ROUTE_LINE, view: untaken, viewHead: DIRECT_ROUTE_LINE, says: "", buttons: [], inspector: null });
     expect(await app.evaluate(`document.getElementById("view-inspection-why").textContent`)).toBe("");
     // The line's place keeps its room and draws no disc and no edge; the preview's and the foot's take no room.
     const forms = `(() => {
@@ -318,7 +318,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect(await app.evaluate(forms)).toEqual(["block", true, "none", "rgba(0, 0, 0, 0)", "none", "none", "none"]);
   });
 
-  /** The inspection's place where the window shows the work item's inspection, each as its form and its words, or null where it is not drawn: the line of the inbox, the preview and the words beside it, the view's foot with the words at its head, the chain's sentence and how many buttons it holds, and the inspector's place of the view's approval line with its note. */
+  /** The inspection's place where the window shows the work item's inspection, each as its form and its words, or null where it is not drawn: the line of the inbox, the preview and the words beside it, the view's foot with the words at its head, the chain's sentence and the words of each button it shows, and the inspector's place of the view's approval line with its note. */
   const inspectionsOf = (id: number): Promise<Record<string, unknown>> =>
     app.evaluate(`(() => {
       const shown = (place) => (place ? [place.dataset.inspection, place.getAttribute("aria-label")] : null);
@@ -330,7 +330,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
         view: shown(document.querySelector("#view-inspection .mark")),
         viewHead: document.getElementById("view-inspection-head").textContent,
         says: document.getElementById("inspection-says").textContent,
-        buttons: document.querySelectorAll("#view-inspection button").length,
+        buttons: [...document.querySelectorAll("#view-inspection button")].filter((button) => button.closest("[hidden]") === null).map((button) => button.textContent),
         inspector: inspector ? [shown(inspector.querySelector(".mark")), inspector.querySelector(".note").textContent, [...inspector.querySelector(".state-icon").classList].filter((name) => name !== "state-icon" && name !== "state")] : null,
       };
     })()`);
@@ -366,7 +366,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
       view: ["cleared", words],
       viewHead: words,
       says: "",
-      buttons: 0,
+      buttons: [],
       inspector: [["cleared", words], "Cleared", ["finished"]],
     });
     // The view's commits mark the commit round 1 read, the routing's, and the commit the gate's run and the verdict name, which carries the inspection's place, lit (#426).
@@ -378,7 +378,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     ]);
   });
 
-  it("parts the inspection in two once a commit lands after it, on the line, in the preview and at the view's foot, with the words Inspection lapsed and the cleared commit: the line waits and says Inspection lapsed in its second row, the window notifies of the lapsed inspection, the foot says the inspection's sentence under its head and holds nothing to press, and the inspector's place waits with the inspection's sentence under the line", async () => {
+  it("parts the inspection in two once a commit lands after it, on the line, in the preview and at the view's foot, with the words Inspection lapsed and the cleared commit: the line waits and says Inspection lapsed in its second row, the window notifies of the lapsed inspection, the foot says the inspection's sentence under its head and offers New inspection, and the inspector's place waits with the inspection's sentence under the line", async () => {
     // The inbox is in front, so the person is not looking at the work item, and the window tells of the inspection that lapsed.
     await preview(gamma);
     const line = `#inbox-lines button[data-work-item="${String(gamma.id)}"]`;
@@ -392,7 +392,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     const why = second.item("Gamma")?.inspection?.why;
     expect(why).toBe(`\`after-the-inspection.ts\` changed after the cleared commit \`${clearedAt.slice(0, 7)}\`.`);
     const inView = await inspectionsOf(gamma.id);
-    expect([inView.view, inView.viewHead, inView.says, inView.buttons, inView.inspector]).toEqual([["lapsed", words], words, "", 0, [["lapsed", words], "Inspection lapsed", ["waiting"]]]);
+    expect([inView.view, inView.viewHead, inView.says, inView.buttons, inView.inspector]).toEqual([["lapsed", words], words, "", ["New inspection"], [["lapsed", words], "Inspection lapsed", ["waiting"]]]);
     // "Inspection lapsed" is wider than the inspector's place, so it breaks between its words, and the section and each place stay within the view's right column.
     expect((await overflows("view")).over).toEqual([]);
     // The inspection's sentence stands under the head, in the foot.
@@ -551,7 +551,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     await openView(stored!);
     await app.until(`document.getElementById("inspection-says").textContent !== ""`, "the chain's sentence at the view's foot");
     const foot = await inspectionsOf(stored!.id);
-    expect([foot.says, foot.buttons]).toEqual([STORED_SAYS, 0]);
+    expect([foot.says, foot.buttons]).toEqual([STORED_SAYS, []]);
     // The sentence stands in the foot, after the inspection's words.
     expect(await app.evaluate(`(() => { const says = document.getElementById("inspection-says"); return [document.getElementById("view-inspection").contains(says), Boolean(document.getElementById("view-inspection-head").compareDocumentPosition(says) & Node.DOCUMENT_POSITION_FOLLOWING)]; })()`)).toEqual([true, true]);
   });

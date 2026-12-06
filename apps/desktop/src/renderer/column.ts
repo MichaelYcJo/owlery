@@ -2,7 +2,8 @@
 // the questions the work item is parked with, which it answers there, the
 // questions of its batch, the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
-// item's chain, and its pull request with its merge button. What each says is a function of a
+// item's chain and the control of the way back to a cleared inspection
+// (./new-inspection), and its pull request with its merge button. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
 import type { HeadlessInfo } from "../shared/protocol-sessions";
@@ -11,7 +12,9 @@ import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send
 import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
+import { showOpenPullRequest } from "./open-pull-request";
 import { inspectionShown } from "./view/inspection-words";
+import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { stageAhead } from "./view/machine";
 import { answersFor, askedSection, batchSection } from "./view/questions";
 import { viewed, screenOf, front } from "./screens";
@@ -289,7 +292,9 @@ function sendAnswers(): void {
  * where it holds none and the route takes none (./view/inspection-words,
  * `inspectionShown`; ./view/inspection, `untakenSays`), with the inspection's
  * sentence under its head where the inspection lapsed, and the sentence of the
- * work item's chain (./view/facts, `chainSays`) under them. The foot holds nothing to press.
+ * work item's chain (./view/facts, `chainSays`) under them, then, after
+ * those words, "New inspection" or "First inspection" where the work item
+ * offers one, with the refusal of its last press under it (./new-inspection).
  */
 export function showInspection(workItem: WorkItem): void {
   const untaken = untakenSays(workItem);
@@ -299,11 +304,13 @@ export function showInspection(workItem: WorkItem): void {
   // The daemon's sentence is plain text, never markup.
   inspectionWhy.textContent = shown.why;
   inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
+  drawNewInspection(workItem);
 }
 
 /**
  * Draws the view's work item's pull request under the inspection's place (./view/facts,
- * `pullRequestFacts`), or hides the section where it has none: its number
+ * `pullRequestFacts`), and the control that opens one where the press offers
+ * it (`./open-pull-request.ts`), or hides the section where it has neither: its number
  * and its state on a row that opens it, the result of its checks, a row for
  * each check, which opens the check where GitHub gave it an address, how
  * many more checks GitHub listed, why Owlery holds a merge it was delegated,
@@ -315,9 +322,13 @@ export function showInspection(workItem: WorkItem): void {
 export function showPullRequest(workItem: WorkItem): void {
   showMerge(workItem);
   const facts = pullRequestFacts(workItem);
-  pullRequestSection.hidden = facts === null;
+  // The control that opens the pull request stands in the section too, so the section shows while either does.
+  const offered = showOpenPullRequest(workItem);
+  pullRequestSection.hidden = facts === null && !offered;
   pullRequestUrl = facts?.url;
+  for (const part of [byId("pull-request-open"), byId("pull-request-checks")]) part.hidden = facts === null;
   if (facts === null) {
+    for (const id of ["pull-request-more", "pull-request-held", "pull-request-failure"]) byId(id).textContent = "";
     pullRequestList.replaceChildren();
     return;
   }
@@ -379,10 +390,11 @@ export function requestRefused(requestId: number): void {
   if (requestId === gateRequest?.requestId) gateRequest = undefined;
 }
 
-/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot, and wires the buttons of the pull request, its merge button among them, of the questions and of the batch. */
+/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the pull request, its merge button among them, of the questions and of the batch. */
 export function initColumn(answerBatch: (batch: number) => void): void {
   openQuestions = answerBatch;
   byId("view-inspection-place").replaceWith(viewMark);
+  byId("view-inspection").append(newInspectionControl());
   byId("pull-request-open").addEventListener("click", () => {
     if (pullRequestUrl !== undefined) void window.owlery.openLink(pullRequestUrl);
   });

@@ -60,8 +60,13 @@ import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
+import { takeOpened, takeOpenRefused } from "./open-pull-request";
+import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
+import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
+import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
+import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
 import { repositoryOf, dialogOpen, ask, answered, opened } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs } from "./repository-dialogs";
@@ -577,6 +582,12 @@ const HANDLERS: Handlers = {
   headless(message) {
     takeHeadlessSession(message.headless);
   },
+  // A press of "Open pull request" is over; the lists that follow carry the pull request.
+  pullRequestOpened: takeOpened,
+  inspectionStarted(message) {
+    // The chain a press of "New inspection" or "First inspection" asked for started, and the `inbox` that follows carries it.
+    takeInspectionStarted(message.requestId);
+  },
   gateOutput(message) {
     // What a broad gate's command printed, for the line whose "Show output" asked.
     takeGateOutput(message.requestId, { text: message.text, cut: message.cut });
@@ -593,6 +604,14 @@ const HANDLERS: Handlers = {
   diffFiles: takeDiffFiles,
   diffFile: takeDiffFile,
   fileAt: takeFileAt,
+  // The answers to the line comments of the Changes tab, and the daemon's word that a work item's comments changed, which reads them again. An answer to a request the tab let go is let go.
+  lineComments: takeLineComments,
+  lineCommentsSent: takeLineCommentsSent,
+  lineCommentsChanged: takeLineCommentsChanged,
+  // The answers to a staging control's act and to the commit bar's, after which the tab reads its source again or the bar says what was pushed.
+  indexChanged: takeIndexChanged,
+  committed: takeCommitted,
+  pushed: takePushed,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
@@ -608,6 +627,8 @@ const HANDLERS: Handlers = {
     // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view/connection, `refusalSays`).
     const said = refusalSays(message);
     requestRefused(message.requestId);
+    // A refused press of "Open pull request" is said under its control.
+    if (takeOpenRefused(message.requestId, said)) return;
     // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.
     if (issues.refused(message)) return;
     // A refresh's refusal is said in the status line, and the lists stand as they were.
@@ -626,8 +647,8 @@ const HANDLERS: Handlers = {
     if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
     // So is a refused read of an archive's plan or of a restore's, or the status line's where a menu's press asked it. A daemon of an earlier build that does not know the read of an archive's plan archives with the folder kept, which the window then asks for.
     if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
-    // The refusal of the answers to a parked work item's questions is its view's section's to show, and the refusal of a pane's new name the rename dialog's.
-    if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said)) return;
+    // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection" or "First inspection" stands under its button.
+    if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said) || takeInspectionRefusal(message.requestId, said)) return;
     // The refusal of a press of "Merge" stands under the button.
     if (takeMergeRefusal(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
@@ -636,6 +657,10 @@ const HANDLERS: Handlers = {
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // The refusal of a read of the Changes tab is said in its place, or in the place of the file that asked.
     if (takeChangesRefusal(message.requestId, said)) return;
+    // So is the refusal of a comment's request, in the composer, the edit or the bar.
+    if (takeLineCommentsRefusal(message.requestId, said)) return;
+    // So is a staging control's refused act, in the tab's bar, and a refused commit or push, in its commit bar.
+    if (takeIndexRefusal(message.requestId, said) || takeHandRefusal(message.requestId, said)) return;
     // A refused plan of the records place is its dialog's to show, and so is a refused read of the dialog of the shared workflows, where its answer would stand.
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;
@@ -773,6 +798,8 @@ document.addEventListener("keydown", onCommandKey, { capture: true });
 // The menu's key is read before a list's keys, which a menu that just opened no longer lets through.
 document.addEventListener("keydown", onMenuKey);
 document.addEventListener("keydown", onKey);
+// The key that comments on the lines selected in the Changes tab (./line-comments).
+document.addEventListener("keydown", (event) => void takeCommentKey(event, MAC));
 initMenus(openArchived);
 window.addEventListener("blur", looked);
 window.addEventListener("pagehide", looked);

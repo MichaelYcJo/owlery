@@ -2,7 +2,7 @@
 // (`asksOf`) and the steps it leaves (`leftStepsOf`), the record of the calls
 // a role's rule refused (`trail/refusals.md`), the round record a proofer's
 // answer holds (`roundRecordOf`), and what a fix pass left of a round record
-// (`fixPassRecord`), with the commits its close blocks name and what it is
+// or of a batch of line comments (`fixPassRecord`), with the commits its close blocks name and what it is
 // stopped with.
 import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
@@ -239,18 +239,27 @@ export interface ClosedFinding {
   close: Close;
 }
 
+/** A record of findings as `fixPassRecord` reads it: its reader, which gives each finding's number, the paths its `location:` names and its close, and what a sentence calls the record. */
+export interface RecordReading {
+  read: (text: string) => Pick<RoundRecord, "refusals"> & { findings: readonly Pick<RoundRecord["findings"][number], "number" | "located" | "close">[] };
+  record: string;
+}
+
 /**
  * What a fix pass left of a round record, read against the record as it was
  * committed before the pass: the close blocks the pass appended, each with
  * its finding's number and places, and the numbers of the findings still open. It
  * throws a `ChainStop` where the record differs from the committed one by
  * more than close blocks, each under a finding that was open, and the blank
- * lines around them, and where the reader refuses a line.
+ * lines around them, and where the reader refuses a line. `reading` is the
+ * record's reader and what a sentence calls the record: the round record's
+ * where none is given, and a batch of line comments' for the pass on it
+ * (`comment-stages.ts#recordComments`).
  */
-export function fixPassRecord(before: string, after: string): { closes: ClosedFinding[]; open: number[] } {
-  const was = readRoundRecord(before);
-  const now = readRoundRecord(after);
-  const refused = firstRefusal(now, "the round record it left");
+export function fixPassRecord(before: string, after: string, reading: RecordReading = { read: readRoundRecord, record: "round record" }): { closes: ClosedFinding[]; open: number[] } {
+  const was = reading.read(before);
+  const now = reading.read(after);
+  const refused = firstRefusal(now, `the ${reading.record} it left`);
   if (refused !== null) throw new ChainStop(refused);
   const wasOpen = new Set(was.findings.filter((finding) => finding.close === null).map((finding) => finding.number));
   const closes = now.findings.flatMap((finding) => (finding.close !== null && wasOpen.has(finding.number) ? [{ finding: finding.number, located: finding.located, close: finding.close }] : []));
@@ -263,9 +272,9 @@ export function fixPassRecord(before: string, after: string): { closes: ClosedFi
   for (const [index, line] of left.entries()) {
     if (appended.has(index)) continue;
     if (next < committed.length && committed[next] === line) next += 1;
-    else if (!around.has(index)) throw new ChainStop(`the round record it left differs from the committed one at line ${String(index + 1)} by more than a close block`);
+    else if (!around.has(index)) throw new ChainStop(`the ${reading.record} it left differs from the committed one at line ${String(index + 1)} by more than a close block`);
   }
-  if (next < committed.length) throw new ChainStop(`the round record it left lacks line ${String(next + 1)} of the committed one`);
+  if (next < committed.length) throw new ChainStop(`the ${reading.record} it left lacks line ${String(next + 1)} of the committed one`);
   return { closes, open: now.findings.filter((finding) => finding.close === null).map((finding) => finding.number) };
 }
 

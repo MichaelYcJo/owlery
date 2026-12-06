@@ -10,13 +10,17 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { ArchiveSubject } from "./daemon-archive";
+import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ClientsSubject } from "./daemon-clients";
 import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { GateSubject } from "./daemon-gate";
+import type { LineCommentsSubject } from "./daemon-line-comments";
+import type { HandGitSubject } from "./daemon-hand-git";
 import type { MachineSubject } from "./daemon-machine";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
+import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
@@ -57,15 +61,20 @@ export interface Subjects {
   archive: ArchiveSubject;
   creation: CreationSubject;
   gate: GateSubject;
+  openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
+  /** The chain's start's handler: the press of the way back to a cleared inspection. */
+  chainStart: Pick<ChainStartSubject, "startInspection">;
   reads: ReadsSubject;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
+  lineComments: LineCommentsSubject;
+  handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
   clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, reads, diffs, mergePullRequest, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -130,12 +139,22 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
     mergePullRequest: (socket, message) => mergePullRequest.mergePullRequest(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
+    openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
+    startInspection: (socket, message) => chainStart.startInspection(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
     readDiffFile: (socket, message) => diffs.readDiffFile(socket, message),
     readFileAt: (socket, message) => diffs.readFileAt(socket, message),
+    readLineComments: (socket, message) => lineComments.readLineComments(socket, message),
+    addLineComment: (socket, message) => lineComments.addLineComment(socket, message),
+    editLineComment: (socket, message) => lineComments.editLineComment(socket, message),
+    removeLineComment: (socket, message) => lineComments.removeLineComment(socket, message),
+    sendLineComments: (socket, message) => lineComments.sendLineComments(socket, message),
+    changeIndex: (socket, message) => handGit.changeIndex(socket, message),
+    commitStaged: (socket, message) => handGit.commitStaged(socket, message),
+    pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };

@@ -5,7 +5,7 @@
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
 import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { isRecordSubject } from "../src/daemon/chain/record-names";
+import { commentsPassSubject, commentsSubject, isRecordSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
@@ -93,6 +93,36 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ ...given, merges, changed }).shown.endsWith(`whose resolution changed \`src/a.ts\`\n\n${WORKFLOW_CHANGED_LINES.join("\n")}`)).toBe(true);
     expect(roundPrompt({ ...given, changed: null }).shown).toBe(roundPrompt(given).shown);
     expect(roundPrompt(given).shown).not.toContain("workflow");
+  });
+
+  it("names in the prompt of a round that follows a lapsed inspection the run that cleared, its commit and each commit after it that changed more than the closing records, with its subject, after the earlier records, and no such line where none lapsed (acceptance row 1 of #66, Scope item 5)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: true, paths: ["src/a.ts"], diff: "" };
+    const lapsed = { run: 1, commit: A, commits: [{ commit: B, subject: "feat: say more" }, { commit: HEAD, subject: "fix: say it better" }] };
+    const lines = roundPrompt({ ...given, lapsed }).shown.split("\n");
+    expect(lines.slice(5, 10)).toEqual([
+      `- Earlier round records: \`${DIRECTORY}/trail/rounds/round-1.md\``,
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+      `- The inspection this round follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${A}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`,
+      `  - \`${B}\` feat: say more`,
+      `  - \`${HEAD}\` fix: say it better`,
+    ]);
+    expect(lines[10]).toBe("");
+    expect(roundPrompt({ ...given, lapsed: null }).shown).toBe(roundPrompt(given).shown);
+    expect(roundPrompt(given).shown).not.toContain("inspection");
+  });
+
+  it("names in a round's prompt, after the inspection it follows, each batch of the person's line comments it reads by its path, and says that each comment is the person's finding and each close the crafter's answer, read as the closes of a round record are; and no such line where it is given none (acceptance row 3 of #66, Scope item 5)", () => {
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], decisions: false, paths: ["src/a.ts"], diff: "" };
+    const lapsed = { run: 1, commit: A, commits: [{ commit: B, subject: "fix: say it better" }] };
+    const batches = [`${DIRECTORY}/trail/comments/batch-1.md`, `${DIRECTORY}/trail/comments/batch-2.md`];
+    const lines = roundPrompt({ ...given, lapsed, batches }).shown.split("\n");
+    expect(lines.slice(7, 10)).toEqual([
+      `  - \`${B}\` fix: say it better`,
+      `- The person's line comments no round has read, in \`${DIRECTORY}/trail/comments/batch-1.md\`, \`${DIRECTORY}/trail/comments/batch-2.md\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment as you read the closes of a round record, and raise a finding of your own where one does not hold.`,
+      "",
+    ]);
+    expect(roundPrompt({ ...given, batches: [] }).shown).toBe(roundPrompt(given).shown);
+    expect(roundPrompt(given).shown).not.toContain("line comments");
   });
 
   it("gives the frame stage the directory, the head and the base, the frame/ folder, the routing and the issue's record, the ask for every kind a sorting rule sorts, the ask that each new subject stands in a module of its own, each draft an earlier stage left, and each other work item with the work item's base branch, then the rule that no other work item's branch is merged before its squash merge, where it names none too, and no diff (scenario 2 of #52, scenario 7 of #457, scenario S5 of #499, scenario S16 of #532)", () => {
@@ -225,7 +255,10 @@ describe("a stage's prompt", () => {
       "chore: record issue #54, which the work item is made from",
       "chore: declare the routing of the work item made from issue #54, and record the issue",
       "chore: record the person's change of the work item's route",
+      commentsSubject(3),
+      commentsPassSubject(3),
     ];
+    expect([commentsSubject(3), commentsPassSubject(3)]).toEqual(["chore: record the person's line comments, batch 3", "chore: record the fix pass of line comments, batch 3"]);
     for (const subject of own) expect(isRecordSubject(subject), subject).toBe(true);
     for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers"]) expect(isRecordSubject(subject), subject).toBe(false);
   });
@@ -332,6 +365,7 @@ describe("a stage's prompt", () => {
       "",
     ]);
     expect(heavyRunsLines({ ...given, since: { commit: A, stage: { phase: 2 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the build of phase 2 was recorded:`);
+    expect(heavyRunsLines({ ...given, since: { commit: A, stage: { batch: 3 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the fix pass of line comments, batch 3, was recorded:`);
     // Each list names as many as its bound, and counts the rest. The bound is the default of `frame/questions.md` Q1.
     expect(HEAVY_RUNS_NAMED).toBe(20);
     const many = Array.from({ length: HEAVY_RUNS_NAMED + 3 }, (_, index) => `src/renderer/view-${String(index).padStart(2, "0")}.ts`);
@@ -419,6 +453,17 @@ describe("the inspection's prompt", () => {
     expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [A] } }).shown).not.toContain(RECORDS_ONLY_LINE);
     // A record written before this prompt named them gives the prompt it gave.
     expect(inspectionPrompt({ ...given, lastRound: { target: B, recordsOnly: [], unread: [] } }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
+  it("names, under a route with no review round, after the inspection the run follows, each batch of the person's line comments the run reads by its path, and says that each comment is the person's finding and each close the crafter's answer; and no such line where it is given none (Scope item 5 of #66)", () => {
+    const alone = { ...given, rounds: [], earlier: { run: 1, commit: B } };
+    const batches = [`${DIRECTORY}/trail/comments/batch-2.md`];
+    const lines = inspectionPrompt({ ...alone, batches }).shown.split("\n");
+    const at = lines.indexOf(`- The inspection this run follows: run 1 of \`${DIRECTORY}/inspection.md\` cleared \`${B}\`, and a commit after it lapsed that inspection`);
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toBe(`- The person's line comments no review round and no cleared inspection has read, in \`${DIRECTORY}/trail/comments/batch-2.md\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment.`);
+    expect(inspectionPrompt({ ...alone, batches: [] }).shown).toBe(inspectionPrompt(alone).shown);
+    expect(inspectionPrompt(alone).shown).not.toContain("line comments");
   });
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
