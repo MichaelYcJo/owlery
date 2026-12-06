@@ -28,3 +28,7 @@ The rows are judged against the plugin's `skills/implement/orchestration.md` *Un
 ## Models
 
 On 2026-12-06 the owner asked "977 fable로 안해도될 사이즈야?", read the orchestrator's recommendation, and answered "너의 권장대로하자". The recommendation: the framer, the crafters of the wait phases, the proofers and the inspector run on Opus, the default of every role; the crafter of the phase that finds and removes dead, useless and duplicated cases runs on Fable, since that phase judges meaning across the whole suite and a wrong removal drops a case that pins a rule. Both models hold a context of 1M tokens, so the work's size is met by its phases and not by the model; Fable costs twice Opus per token.
+
+## The scope widened, 2026-12-06
+
+On 2026-12-06, after a hosted `app` job failed a case of #970's class at a head the gate's slowed run had passed, the owner agreed to merge #970 with one hosted run at its final head ("그렇게하자") and then said: "977에서 전체적으로 지금까지발생했던 원격러너와 테스트관련 이슈들을 기반으로 리팩토링하는게 우선일거같아". This work therefore takes every open issue of a hosted-runner or test failure filed so far as its ground, the built-app layer's included, and not only the daemon's, `pty` and `process` cases; and it runs before #67's tail.
