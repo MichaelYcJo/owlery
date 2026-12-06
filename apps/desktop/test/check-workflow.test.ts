@@ -5,9 +5,11 @@
 // with its connection open ends the step and not the job (#719). The suite
 // holds no YAML parser, so `jobsOf` reads the block style the file is
 // written in: a job's name two spaces in, its keys and `steps:` four, each
-// step's `- ` six and its keys eight, and a `run: |` block deeper. A line of
-// a job it cannot place is refused, so a change of the file's style fails
-// the case rather than leaving a step unread.
+// step's `- ` six and its keys eight, and a `run: |` block deeper. It refuses
+// a step's line that is no key and a `timeout-minutes` that is no whole
+// number, and passes over a line at another depth. The case of the tree asks
+// for the jobs `unit` and `app` among those that run `pnpm install`, so a
+// change of the file's style that hides their steps from the reader fails it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ownPath } from "./own-repository";
