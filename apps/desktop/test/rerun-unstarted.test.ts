@@ -323,13 +323,15 @@ describe("a job whose step install failed or ran out its time (H8)", () => {
     );
   });
 
-  it("is not rerun at a later attempt, nor in a run of package, and the line says why", () => {
-    const later = command({ ...INSTALL_FAILED, RUN_ATTEMPT: "2" }, installFailed("2"));
-    expect(later.status).toBe(0);
-    expect(later.calls).toEqual([jobsRead(INSTALL_FAILED.RUN_ID, "2")]);
-    expect(later.stdout).toBe(
-      `Job app (${INSTALL_FAILED_JOB}) of attempt 2 of run 46878995851 failed or ran out its time in its step install, and only a first attempt's install is rerun, so it is not rerun.\n`,
-    );
+  it("is not rerun at a later attempt, nor in a run of package, and the line says why, with no line of the ceiling at attempt 5", () => {
+    for (const attempt of ["2", "5"]) {
+      const later = command({ ...INSTALL_FAILED, RUN_ATTEMPT: attempt }, installFailed(attempt));
+      expect(later.status).toBe(0);
+      expect(later.calls).toEqual([jobsRead(INSTALL_FAILED.RUN_ID, attempt)]);
+      expect(later.stdout).toBe(
+        `Job app (${INSTALL_FAILED_JOB}) of attempt ${attempt} of run 46878995851 failed or ran out its time in its step install, and only a first attempt's install is rerun, so it is not rerun.\n`,
+      );
+    }
     const packaged = command({ ...INSTALL_FAILED, RUN_WORKFLOW: "package" }, installFailed());
     expect(packaged.status).toBe(0);
     expect(packaged.calls).toEqual([jobsRead(INSTALL_FAILED.RUN_ID, "1")]);
