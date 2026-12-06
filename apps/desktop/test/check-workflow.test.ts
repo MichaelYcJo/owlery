@@ -114,7 +114,7 @@ describe("the install's own bound", () => {
     expect(unbounded(jobs)).toEqual([]);
   });
 
-  it("names a step install with no timeout of its own, one at its job's, a job with no timeout, and a pnpm install in a step of another name or in a run block", () => {
+  it("names a step install with no timeout of its own, one at its job's, a job with no timeout, and a pnpm install in a step of another name or of none, and reads a pnpm install in a run block, the key after the block, and no job past the jobs", () => {
     const workflow = [
       "name: check",
       "jobs:",
@@ -148,23 +148,32 @@ describe("the install's own bound", () => {
       "      - name: dependencies",
       "        timeout-minutes: 10",
       "        run: pnpm install",
+      "  unnamed:",
+      "    timeout-minutes: 30",
+      "    steps:",
+      "      - run: pnpm install",
       "  block:",
       "    timeout-minutes: 30",
       "    steps:",
-      "      - run: |",
+      "      - name: install",
+      "        run: |",
       "          corepack enable",
       "          pnpm install --frozen-lockfile",
       "        timeout-minutes: 10",
+      "defaults:",
+      "  run:",
+      "    shell: bash",
       "",
     ].join("\n");
     const jobs = jobsOf(workflow);
-    expect(installing(jobs)).toEqual(["bounded", "open", "equal", "unjobbed", "renamed", "block"]);
+    expect(jobs.map((job) => job.name)).toEqual(["bounded", "open", "equal", "unjobbed", "renamed", "unnamed", "block"]);
+    expect(installing(jobs)).toEqual(["bounded", "open", "equal", "unjobbed", "renamed", "unnamed", "block"]);
     expect(unbounded(jobs)).toEqual([
       "job open's step install has no timeout-minutes of its own",
       "job equal's step install has timeout-minutes 30, not under its job's 30",
       "job unjobbed has no timeout-minutes for its step install to stand under",
       'job renamed runs pnpm install in a step named "dependencies", not install',
-      'job block runs pnpm install in a step named "", not install',
+      'job unnamed runs pnpm install in a step named "", not install',
     ]);
   });
 
