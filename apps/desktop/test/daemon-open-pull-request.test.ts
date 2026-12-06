@@ -29,7 +29,7 @@ const clearedWork = world(() => stageWorld("cleared"));
 
 /** The prefix that makes the worlds' branch, `owlery/cleared-work`, a hotfix branch. */
 const PREFIX = "owlery/";
-const VIEW = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,statusCheckRollup";
+const VIEW = "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,statusCheckRollup,mergeable,mergeStateStatus";
 
 type Stood = Awaited<ReturnType<typeof standing>>;
 
