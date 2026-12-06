@@ -70,6 +70,7 @@ The difference is one of place:
   - its pass small by count;
   - the verifying round, the gate and the inspection.
 - Acceptance row 4's round of the way back that leaves a finding open is read on the standing alone, in the step case of `test/chain.test.ts`. The order gives the fix pass and the later round as it does after every round, and nothing of the batch changes that.
+- Acceptance row 3 sends a batch of three comments. The pane's cases send two, and the step's case names one batch's path: the order reads which batches the last round's target holds, and no count of comments.
 - No built-app case was added, so the hosted runner's lesson that a built-app case waits for each element it presses or focuses touches none of this phase's cases.
 - `test/chain.test.ts` stands at 806 lines, past the guide of 800 and under the limit. It still holds one subject, the step a chain owes.
 
@@ -118,4 +119,17 @@ The difference is one of place:
   - Run alone at the same head, the file passed 4 of 4. This phase changes nothing the renderer draws.
   - It is labelled failing in one run of two, and not chased.
   - `test/hand-git-view.test.ts`, `test/new-inspection-view.test.ts` and `test/diff-view.test.ts` passed in that run.
+- **The shots, after the merge.** #65's merge changed paths the `screenshots` entry of `Check inputs` in `agentory/config.json` selects: `src/renderer/`, `src/shared/`, `test/screenshots.ts` and `test/screenshots-views.ts`. So the run took this work item's committed views again.
+  - `OWLERY_BACKGROUND=1 OWLERY_SCREENSHOT_DIR=<scratch>/shots pnpm run screenshots` in `apps/desktop`, at `f5b8fdb2`, exited 0 with 114 shots of the theme the run takes.
+  - The four views this work item commits, "lapsed", "staging", "staged" and "cleared-again", were opened beside the committed shots. They differ: the Changes tab's bar now holds #65's "0 comments" and "Send comments", the sidebar holds one more work item than phase 1's "lapsed" shot, and each still shows "New inspection" in its places.
+  - The eight files under `screenshots/` are those of this run.
 - **The promise of *Done when* 2.** Cases with no agent drive it: the step and the prompts on standings, and the chain command over real commits. No run on the real path started a `claude` session. The cell gives that run to the owner after the merge, as #931.
+
+**The range read before the phase closed.** Run from the top of the worktree, with `A` the plugin's `agentic` binary of AgenticSeal 0.51.0:
+
+- `"$A" range agentory/threads/1796490241-after-a-hand-commit-or-a-line-comment-the-only-way-back-is-the-whole-chain --from d07a9038 --out <scratch>/range-phase.txt` wrote 2,068 lines: the phase's own commits after the merge, with `routing.md`, `frame/` and `gaps.md` whole. They were read whole at `f5b8fdb2`.
+- `git show --cc --format="%H %s" d07a9038 > <scratch>/merge-cc.txt` wrote 161 lines, the merge's resolutions. They were read whole.
+- The read found three things, each fixed in the commit that adds this paragraph:
+  - `gaps.md` named `test/daemon-hand-git.test.ts` and not `test/line-comments-view.test.ts` among the files failing in one run of two. It now names both.
+  - Phase 3 is the last phase to close, and no `changelog.md` stood. It now stands.
+  - The committed shots were older than the merge, which changed what the Changes tab draws. They are now the run's above.
