@@ -13,6 +13,7 @@ import { JUDGED_LABEL } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
+import { answered } from "./answered-acts";
 import { KEYS } from "./built-app-presses";
 import { git } from "./repositories";
 import type { View } from "./screenshots";
@@ -132,7 +133,7 @@ const openShared = async (): Promise<void> => {
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version", 20_000);
+  await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version");
 };
 /** The folder of the scene's source repository, once it is made. */
 let sharedAt: string | undefined;
@@ -152,7 +153,7 @@ const openSharedAsItStands = async (): Promise<void> => {
   await app.click(`#repositories section[data-repository="1"] .repository-menu`);
   await app.until(`document.querySelector('${MENU}')`, "the repository's menu");
   await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
-  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows", 20_000);
+  await app.until(`document.getElementById("adoptions-dialog").open && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows");
 };
 /** Whether the scene's source at its GitHub address stands: the view of the count makes it at its first appearance, and every later one reads it. */
 let sharedOnGitHubMade = false;
@@ -382,10 +383,10 @@ export const show: Record<View, () => Promise<void>> = {
     if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
     if (!(await app.evaluate<boolean>(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && !!document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"]')`))) await show.staging();
     await app.click(`#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]`);
-    for (let deadline = Date.now() + 10_000; git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim() !== AFTER_THE_INSPECTION; ) {
-      if (Date.now() >= deadline) throw new Error(`the hunk of ${AFTER_THE_INSPECTION} was never staged`);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    // Git is read once the daemon has answered the stage.
+    await answered(app, "stage");
+    const staged = git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim();
+    if (staged !== AFTER_THE_INSPECTION) throw new Error(`the index holds ${JSON.stringify(staged)} after the stage of the hunk of ${AFTER_THE_INSPECTION}`);
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.focus(); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged", 30_000);
   },
@@ -637,7 +638,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-2).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-2).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it");
   },
   "check-move": async () => {
     await show.inbox();
@@ -646,21 +647,21 @@ export const show: Record<View, () => Promise<void>> = {
     git(made.repo, "add", WORKFLOW);
     writeAccepted();
     git(made.repo, "commit", "--quiet", "-m", "chore: the pull request check of an older Owlery");
-    await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`, 20_000);
+    await app.until(`document.querySelector('${CHECK_BUTTON}')?.textContent === "Check ${OLDER_CHECK}"`, `the button "Check ${OLDER_CHECK}" on the repository's row`);
     await app.click(CHECK_BUTTON);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.endsWith("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && document.getElementById("records-move").textContent.includes("Owlery ${OLDER_CHECK}") && document.getElementById("records-move").textContent.includes("does not read \`Accepted inspectors\`, so every inspector module clears a pull request there until the move.") && document.getElementById("records-move").textContent.endsWith("does not read \`Hotfix prefix\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.") && !document.getElementById("records-unread-says").hidden`, "the dialog of the records place with the plan of the move, which says that the older check does not read the list of accepted inspectors");
   },
   adoptions: openShared,
   "adoptions-plan": async () => {
     await openShared();
     await app.evaluate(`${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}.querySelector("button.offer").click()`);
-    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds", 20_000);
+    await app.until(`!document.getElementById("adoptions-plan").hidden && !document.getElementById("adoptions-submit").disabled && document.querySelectorAll("#adoptions-plan-files .removed").length > 0`, "the plan of the copy's update with the lines it removes and adds");
   },
   "adoptions-listed": async () => {
     await openShared();
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(shared?.address ?? "")}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await app.click("#adoptions-list");
-    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing", 20_000);
+    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.querySelector("button.offer")?.textContent === "Adopt…"`, "the source's listing");
     // The listing stands under the copies, so the dialog scrolls until the line of what it read is at its top.
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },
@@ -670,9 +671,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-words"); field.value = ${JSON.stringify(SHARED_WORDS)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     for (const _ of [0, 1]) {
       await app.click("#adoptions-search");
-      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found", 20_000);
+      await app.until(`document.querySelectorAll("#adoptions-found li").length === 3 && document.getElementById("adoptions-search-says").textContent.startsWith("GitHub's search finds 3 repositories")`, "the repositories GitHub's search found");
     }
-    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept", 20_000);
+    await app.until(`document.getElementById("adoptions-search-says").textContent.includes("GitHub gave this answer at")`, "the search answered from the answer the daemon kept");
     await app.evaluate(`document.getElementById("adoptions-words-label").scrollIntoView({ block: "start" })`);
   },
   "adoptions-counted": async () => {
@@ -690,9 +691,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.evaluate(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(SHARED_ON_GITHUB)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     for (const _ of [0, 1]) {
       await app.click("#adoptions-list");
-      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out", 20_000);
+      await app.until(`document.querySelectorAll("#adoptions-listed li").length === 3 && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("In ana-dev/web, kim-lab/api.") && ${sharedEntry("adoptions-listed", `Workflow ${SHARED_WORKFLOW}`)}?.textContent.includes("leaves out the inspector module ${SHARED_MODULE}")`, "the source's listing with each file's count and the note of the module the list leaves out");
     }
-    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept", 20_000);
+    await app.until(`document.getElementById("adoptions-read").textContent.includes("GitHub counted these copies at")`, "the listing answered from the count the daemon kept");
     await app.evaluate(`document.getElementById("adoptions-read").scrollIntoView({ block: "start" })`);
   },
   "adoptions-mark": async () => {
@@ -700,7 +701,7 @@ export const show: Record<View, () => Promise<void>> = {
     git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
     commitToScene(OWN_MODULE, "feat: an inspector module of our own");
     await openSharedAsItStands();
-    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark", 20_000);
+    await app.until(`!document.getElementById("adoptions-mark-offer").hidden`, "the offer of the mark");
     await app.click("#adoptions-mark-offer");
     await app.until(`!document.getElementById("adoptions-mark-confirm").hidden`, "what the setting of the mark does");
     await app.evaluate(`document.getElementById("adoptions-own-head").scrollIntoView({ block: "start" })`);
@@ -846,7 +847,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.click("#records-cancel");
     await dialogClosed("records-dialog");
     git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
-    await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check", 20_000);
+    await app.until(`document.querySelector('#repositories section[data-repository="1"]') && !document.querySelector('${CHECK_BUTTON}')`, "the repository's row with no button of an older check");
   },
   adoptions: closeShared,
   "adoptions-plan": closeShared,

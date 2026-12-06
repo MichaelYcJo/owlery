@@ -6,8 +6,9 @@
 // script CLI, so no real `claude` runs and no chain starts. A second client
 // of the daemon makes one work item and gives it its branch. In its worktree
 // the case changes the second and the eleventh line of `two.txt`, two hunks,
-// and writes the untracked `fresh.txt`, and it reads the index with git after
-// each press, by pointer and by keyboard. It then commits from the bar with
+// and writes the untracked `fresh.txt`, and it reads the index with git once
+// the window shows the daemon's answer to each press, by pointer and by
+// keyboard (./answered-acts.ts). It then commits from the bar with
 // ⌘↩, pushes to a bare remote it gives the repository, and lapses the
 // inspection it commits on the branch, as the chain's records clear one, with
 // a commit by hand.
@@ -17,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
+import { answered } from "./answered-acts";
 import { commitInspection } from "./chain-roles";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
@@ -47,13 +49,6 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   const staged = (): string[] => git(item.worktree, "diff", "--cached", "--name-status").split("\n").filter(Boolean).sort();
   /** The changed lines the index holds against `HEAD`, as `git diff --cached` prints them with no context. */
   const stagedLines = (): string[] => git(item.worktree, "diff", "--cached", "--unified=0", "--no-color").split("\n").filter((line) => /^[+-][^+-]/u.test(line));
-
-  /** Waits for what git reads of the worktree to come, as long as the window's waits of this file wait for what it draws. */
-  const gitShows = async <T>(read: () => T, expected: T): Promise<void> => {
-    const deadline = Date.now() + 30_000;
-    while (JSON.stringify(read()) !== JSON.stringify(expected) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(read()).toEqual(expected);
-  };
 
   /** Presses a key and lets it go, once the Changes tab holds the keyboard. */
   const press = async (name: keyof typeof KEYS): Promise<void> => {
@@ -188,13 +183,15 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     expect(await app.evaluate(`[document.activeElement.dataset.old, document.activeElement.dataset.new]`)).toEqual(["8", "8"]);
 
     await click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="1,5,1,5"] button`);
-    await gitShows(stagedLines, ["-line 2", "+line 2, changed"]);
+    await answered(app, "stage");
+    expect(stagedLines()).toEqual(["-line 2", "+line 2, changed"]);
     await app.until(`JSON.stringify([...document.querySelectorAll('#changes [data-path="two.txt"] .cm-line.diff-hunk')].map((row) => row.dataset.hunk)) === '["8,5,8,5"]'`, "the changes not staged read again with the second hunk alone", 30_000);
 
     // By keyboard: Tab from the chooser reaches the untracked file's control, after "Refresh", the count of the line comments ("Send comments" is disabled with none pending), and the commit bar's field and two buttons, and Space presses it.
     expect(await tabTo('#changes [data-path="fresh.txt"] .file-head button')).toBe(6);
     await press("Space");
-    await gitShows(staged, ["A\tfresh.txt", "M\ttwo.txt"]);
+    await answered(app, "stage");
+    expect(staged()).toEqual(["A\tfresh.txt", "M\ttwo.txt"]);
     // The list read again holds no fresh.txt, and the keyboard stands on the next file's control.
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control, fresh.txt gone from the list");
     expect(await app.evaluate(`!document.querySelector('#changes [data-path="fresh.txt"]')`)).toBe(true);
@@ -203,7 +200,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     // Tab goes on from there, past the one stop of the file's line comment controls, to the hunk's control inside the file's drawing, and Enter presses it.
     await tabOn('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button');
     await press("Enter");
-    await gitShows(stagedLines, ["+a fresh file", "-line 2", "+line 2, changed", "-line 11", "+line 11, changed"]);
+    await answered(app, "stage");
+    expect(stagedLines()).toEqual(["+a fresh file", "-line 2", "+line 2, changed", "-line 11", "+line 11, changed"]);
     // No file is left to stage, so the keyboard stands in the commit bar's field.
     await keyboardOn("#changes .commit-bar textarea", "the keyboard in the commit bar's field, the list empty");
   });
@@ -214,7 +212,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     // The page's socket holds each ask of a file's lines back a second and a half, so the keyboard can move before two.txt's lines are drawn again.
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; window.sendBeforeTheHold = send; WebSocket.prototype.send = function (data) { if (String(data).includes('"type":"readDiffFile"')) setTimeout(() => send.call(this, data), 1500); else send.call(this, data); }; })()`);
     await click(`#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button`);
-    await gitShows(stagedLines, ["+a fresh file", "-line 2", "+line 2, changed"]);
+    await answered(app, "unstage");
+    expect(stagedLines()).toEqual(["+a fresh file", "-line 2", "+line 2, changed"]);
     // The pressed control held the keyboard, which waits on its file's own control for the hunk now nearest its place; moved to the field first, it stays there once the lines are drawn.
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control while its lines are read");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").focus()`);
@@ -224,7 +223,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     expect(await app.evaluate(`document.querySelector('#changes [data-path="fresh.txt"] .file-head button').textContent`)).toBe("Unstage file");
     await tabTo('#changes [data-path="fresh.txt"] .file-head button');
     await press("Enter");
-    await gitShows(staged, ["M\ttwo.txt"]);
+    await answered(app, "unstage");
+    expect(staged()).toEqual(["M\ttwo.txt"]);
     expect(git(item.worktree, "status", "--porcelain", "--", "fresh.txt")).toBe("?? fresh.txt\n");
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control, fresh.txt gone from the staged changes");
   });
@@ -272,6 +272,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     expect(await app.evaluate<boolean>(`document.activeElement === document.querySelector('#changes [data-path="two.txt"] .file-head button')`)).toBe(true);
     await tabOn('#changes [data-path="two.txt"] .cm-line.diff-hunk button');
     await press("Enter");
+    await answered(app, "stage");
     await keyboardOn('#changes [data-path="fresh.txt"] .file-head button', "the keyboard on the control of the file before two.txt, which left the list");
     expect(git(item.worktree, "diff", "--name-only")).toBe("");
   });
@@ -328,8 +329,9 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     const head = git(item.worktree, "rev-parse", "HEAD").trim();
     await typeMessage("Change the second and the eleventh line\n\nTyped in the commit bar.");
     await app.key("#changes .commit-bar textarea", { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, down: "keyDown" });
-    // The bar says the commit once the daemon's commit has landed, so git is read after it says so.
-    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent.startsWith("Committed ")`, "the commit said", 30_000);
+    // Git is read once the daemon has answered the commit, which the bar then says.
+    await answered(app, "commit");
+    expect(await barSaid()).toMatch(/^Committed [0-9a-f]{7}\.$/u);
     expect(git(item.worktree, "rev-parse", "HEAD^").trim()).toBe(head);
     const commit = git(item.worktree, "rev-parse", "HEAD").trim();
     expect(git(item.worktree, "log", "-1", "--format=%B").trim()).toBe("Change the second and the eleventh line\n\nTyped in the commit bar.");
@@ -384,6 +386,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await pressNow("Enter");
     await app.until(`document.querySelector('${ITEM} .mark[data-inspection="lapsed"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === false`, "the work item lapsed, and the place of the way back holding its sentence", 60_000);
     hook("pre-commit", null);
+    await answered(app, "commit");
     // The presses while the commit waited sent nothing, and the keyboard stays on "Commit" through the tab's drawings.
     await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Committed ${git(item.worktree, "rev-parse", "HEAD").trim().slice(0, 7)}.`)}`, "the commit said", 30_000);
     await keyboardOn('#changes .commit-bar button[data-hand-act="commit"]', 'the keyboard on "Commit" after its answer drew the tab again');
