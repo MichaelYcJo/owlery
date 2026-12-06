@@ -32,7 +32,7 @@ const builtWork = world(() => stageWorld("built"));
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null };
 
 /** The base a chain reads a branch against, as a commit, the way the daemon reads a work item's base commit. */
 const baseAt = (commit: string): ChainBase => ({ named: commit, commit, reads: commit, branch: null });
@@ -418,6 +418,10 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       write(worktree, "src/part-3.ts", "export {};\n");
       const fixed = commitAll(worktree, "fix: end the part");
       expect(await runsSince(worktree, at(fixed), MAIN)).toEqual({ commit: passed, stage: { round: 1 } });
+      // The pass of a batch of the person's line comments ends a building stage too (#65, design H6).
+      write(worktree, `${DIRECTORY}/trail/comments/batch-2.md`, "# Line comments, batch 2\n");
+      const commented = commitAll(worktree, "chore: record the fix pass of line comments, batch 2");
+      expect(await runsSince(worktree, at(commented), MAIN)).toEqual({ commit: commented, stage: { batch: 2 } });
       // A branch with no record of a building stage, as a pane's build leaves it, reads from where it left its base.
       expect(await runsSince(worktree, at(commits.routing), MAIN)).toEqual({ commit: commits.base, stage: null });
       // Once such a branch has merged its base, the commit it shares with the base is the merged tip, and the branch still left its base at the commit it was cut at.

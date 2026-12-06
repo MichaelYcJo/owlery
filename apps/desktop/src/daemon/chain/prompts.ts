@@ -504,7 +504,7 @@ export const HEAVY_RUNS_NAMED = 20;
  */
 export interface HeavyRuns {
   directory: string;
-  since: { commit: string; stage: { phase: number } | { round: number } | null };
+  since: { commit: string; stage: { phase: number } | { round: number } | { batch: number } | null };
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
   tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
@@ -538,7 +538,7 @@ function namedCut(items: readonly string[]): string {
 export function heavyRunsLines(given: HeavyRuns): string[] {
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const { stage } = given.since;
-  const where = stage === null ? "where the branch left its base" : "phase" in stage ? `where the build of phase ${String(stage.phase)} was recorded` : `where the fix pass of round ${String(stage.round)} was recorded`;
+  const where = stage === null ? "where the branch left its base" : "phase" in stage ? `where the build of phase ${String(stage.phase)} was recorded` : "batch" in stage ? `where the fix pass of line comments, batch ${String(stage.batch)}, was recorded` : `where the fix pass of round ${String(stage.round)} was recorded`;
   const runs = given.runs.map(({ name, command, input, changed, refused, files }) => {
     const reads = refused === null ? namedCut(input) : `every path outside the work item's directory, since ${refused}`;
     const moved = changed.length === 0 ? "no path of its input changed." : `its input changed in ${namedCut(changed)}.`;

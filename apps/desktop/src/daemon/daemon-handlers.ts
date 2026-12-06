@@ -16,6 +16,7 @@ import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { GateSubject } from "./daemon-gate";
+import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
 import type { MachineSubject } from "./daemon-machine";
 import type { PanesSubject } from "./daemon-panes";
@@ -62,13 +63,14 @@ export interface Subjects {
   chainStart: Pick<ChainStartSubject, "startInspection">;
   reads: ReadsSubject;
   diffs: DiffsSubject;
+  lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
   clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, chainStart, reads, diffs, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, chainStart, reads, diffs, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -139,6 +141,11 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
     readDiffFile: (socket, message) => diffs.readDiffFile(socket, message),
     readFileAt: (socket, message) => diffs.readFileAt(socket, message),
+    readLineComments: (socket, message) => lineComments.readLineComments(socket, message),
+    addLineComment: (socket, message) => lineComments.addLineComment(socket, message),
+    editLineComment: (socket, message) => lineComments.editLineComment(socket, message),
+    removeLineComment: (socket, message) => lineComments.removeLineComment(socket, message),
+    sendLineComments: (socket, message) => lineComments.sendLineComments(socket, message),
     changeIndex: (socket, message) => handGit.changeIndex(socket, message),
     commitStaged: (socket, message) => handGit.commitStaged(socket, message),
     pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),

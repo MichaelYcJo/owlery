@@ -312,8 +312,17 @@ async function untrackedBody(worktree: string, path: string): Promise<DiffFileBo
  * be read is refused with.
  */
 export async function sourceFile(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<DiffFileBody> {
+  return (await sourceFileRead(place, source, path, bounds)).body;
+}
+
+/** What one path of a source holds, as `sourceFile` reads it, with the two sides the source was read between in the same read, as `sourceFiles` gives them. The add of a line comment reads it (`daemon-line-comments.ts`), and keeps both. */
+export async function sourceFileRead(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; body: DiffFileBody }> {
   const range = await rangeOf(place, source);
-  const { worktree } = place;
+  return { sides: range.sides, body: await bodyOf(place.worktree, range, path, bounds) };
+}
+
+/** What one path holds between a source's revisions, as `sourceFile` states it. */
+async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds): Promise<DiffFileBody> {
   // Three lines of context and the prefixes `diff-text.ts` reads, whatever the repository's configuration sets for them.
   const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...range.revisions, "--", path], DIFF_FILE_BYTES);
   if (printed === null) {

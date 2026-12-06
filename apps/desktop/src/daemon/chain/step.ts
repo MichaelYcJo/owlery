@@ -228,6 +228,8 @@ export interface Standing {
   carried: Carried[];
   /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
+  /** The lowest batch of the person's line comments the branch's head holds in the work item's `trail/comments/` that holds a comment with no close block, with the numbers of its open comments in the record's order (`comment-batch.ts#readBatchRecord`), and null where no batch holds one. */
+  comments: { batch: number; open: number[] } | null;
 }
 
 /** A check of the work item's inspector module beyond the broad gate, as the branch's head reads it: its name, the commit, whole, its newest passed run names, the newest block of `trail/gate.md` whose `check:` line names it, or null where none stands or the repository holds no commit of that name, and whether that run holds at the head, as `gateHolds` reads the broad gate's with the check's own input, and why that input was not read. */
@@ -248,6 +250,8 @@ export type Step =
   | { is: "frame" }
   // The frame is committed and nothing is built: the chain rests, since the routing names the person's own session as the builder.
   | { is: "framed" }
+  // A crafter's pass on the person's line comments of batch `batch` (`Standing.comments`), whose comments `open` hold no close block.
+  | { is: "comments"; batch: number; open: number[] }
   // The crafter's build of the plan's first open phase, `of` the plan's phases, and `last` whether it is the plan's last.
   | { is: "build"; phase: number; of: number; last: boolean }
   // The routing names a crafter, and the head holds no plan to build to and no build: the chain rests.
@@ -328,6 +332,12 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  * - The routing names a framer (`Standing.planning`), the head holds no
  *   round record and no `frame/design.md`, and the branch holds no build:
  *   the frame.
+ * - A batch of the person's line comments holds a comment with no close
+ *   block (`Standing.comments`): the crafter's pass on the lowest such
+ *   batch, before a build's phase, a round and a round's fix pass, since its
+ *   comments name lines the person read, which the next stage would move.
+ *   Once every comment of every batch holds a close block, the order owes
+ *   what the steps below owe from the other records.
  * - The routing names a crafter (`Standing.implementation`) and the head
  *   holds no round record: the build of the plan's first open phase
  *   (`Standing.phases`), and `unplanned`, a rest, where the head holds no
@@ -407,6 +417,7 @@ export function stepOwed(standing: Standing): Step {
   const unreviewed = standing.rounds.length === 0;
   const framing = standing.planning === "framer" && unreviewed && !standing.built;
   if (framing && !standing.framed) return { is: "frame" };
+  if (standing.comments !== null) return { is: "comments", batch: standing.comments.batch, open: standing.comments.open };
   if (standing.implementation === "crafter" && unreviewed) {
     const { phases } = standing;
     const open = phases?.find((phase) => phase.open);
