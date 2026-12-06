@@ -5,7 +5,7 @@
 // search and the reads, run on a stand-in for `gh` in a temporary
 // repository, which say each failure in one
 // sentence the person can act on. No case reaches GitHub.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issueOf, issuesOf, listIssues, pickedOf, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
@@ -87,7 +87,7 @@ describe("the calls of gh issue", () => {
     writeFileSync(join(made.base, "err"), answer.err ?? "");
     writeFileSync(join(made.base, "mine"), answer.mine ?? answer.out ?? "");
     standIn(gh, [`printf '%s\\n' "$*" >> '${noted}'`, answer.sleep === undefined ? "" : `sleep ${String(answer.sleep)}`, `case "$*" in *"--assignee @me"*) cat '${join(made.base, "mine")}' ;; *) cat '${join(made.base, "out")}' ;; esac`, `cat '${join(made.base, "err")}' >&2`, `exit ${String(answer.exit ?? 0)}`].join("\n"));
-    return { ...made, cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs }, calls: () => readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") };
+    return { ...made, cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs }, calls: () => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []) };
   }
 
   it("lists the newest open issues and, apart from them, the open issues assigned to the person, as many as it asks for at most in each, in the repository's folder, and says the newest are cut where they hold that many (Q1)", async () => {
