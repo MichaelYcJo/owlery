@@ -4,6 +4,10 @@
 // It writes and runs once the wrapper each stand-in of the cases links to
 // (`test/stand-ins.ts`). A run that can hold a `pty` or built-app file takes
 // the machine's turn after that and before vitest starts (`suite-turn.mjs`).
+// A run whose words name no test file runs nothing and exits 1, unless its
+// words hold `--all`, which the scripts that run whole layers pass, so an
+// empty list of files is no run of every file (issue #932;
+// `test/launcher-list.test.ts`).
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -107,6 +111,27 @@ export function writeStandIn(/** @type {string} */ home) {
   return wrapper;
 }
 
+/** The word that asks for a run of every file of the projects the other words select. */
+const ALL = "--all";
+
+/** The line a run whose list of files is empty prints before it exits 1. */
+const EMPTY_LIST = `The launcher was given no test file and no ${ALL}, so its list of files was empty and it ran nothing: name the test files to run, or add ${ALL} to run every file of the projects its words select.`;
+
+/**
+ * The words the launcher hands vitest for its own words `words`: `words`
+ * with each `--all` taken out, where they hold `--all` or name a test file,
+ * and null where they do neither. A word names a test file where it does not
+ * open with `-` and is not the name after a `--project`, as vitest reads a
+ * filter; the word after another option that opens with `-` and holds no
+ * `=` reads as a test file too, since it may be a filter.
+ */
+export function launcherWords(/** @type {readonly string[]} */ words) {
+  const given = words.filter((word) => word !== ALL);
+  if (given.length < words.length) return given;
+  const named = given.some((word, at) => !word.startsWith("-") && given[at - 1] !== "--project");
+  return named ? given : null;
+}
+
 /**
  * Runs `command` with `args` and `env`, and gives its exit code, or 1 where
  * it could not be started or ended with no code. While it runs, an interrupt
@@ -127,11 +152,16 @@ function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, 
 }
 
 async function main() {
+  // A run of no test file is refused before anything is made or asked, so it takes no turn and starts no vitest.
+  const words = launcherWords(process.argv.slice(2));
+  if (words === null) {
+    process.stderr.write(`${EMPTY_LIST}\n`);
+    process.exit(1);
+  }
   const electron = createRequire(import.meta.url)("electron");
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   // vitest does not export its CLI entry, so it is reached by path.
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
-  const words = process.argv.slice(2);
   // The run's own folder, made and written before the turn is taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits.
   const home = mkdtempSync(join(tmpdir(), "owlery-suite-git-"));
   // Until vitest starts, an interrupt or an end removes the folder and ends this process by the same signal.

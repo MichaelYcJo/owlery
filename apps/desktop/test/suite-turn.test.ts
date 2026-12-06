@@ -302,7 +302,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     mkdirSync(join(tree, "node_modules"));
     symlinkSync(join(APP_DIR, "node_modules", "electron"), join(tree, "node_modules", "electron"));
     const held = await occupy(port);
-    const run = launch([], { port, dist, out, mark: "a", launcher: join(tree, "scripts", "test-in-electron.mjs"), cwd: tree });
+    const run = launch(["--all"], { port, dist, out, mark: "a", launcher: join(tree, "scripts", "test-in-electron.mjs"), cwd: tree });
     await until(() => (marked("a.started") ? true : undefined));
     expect([held.connections(), run.said()]).toEqual([0, []]);
     writeFileSync(join(out, "a.go"), "");
@@ -312,7 +312,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
   it("takes no turn inside a run", async () => {
     const { out, dist, port, marked } = await runs();
     const held = await occupy(port);
-    const run = launch([], { port, dist, out, mark: "a", env: { OWLERY_TEST_TURN: "held" } });
+    const run = launch(["--all"], { port, dist, out, mark: "a", env: { OWLERY_TEST_TURN: "held" } });
     await until(() => (marked("a.started") ? true : undefined));
     expect([held.connections(), run.said()]).toEqual([0, []]);
     writeFileSync(join(out, "a.go"), "");
@@ -321,7 +321,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
 
   it("gives vitest the mark of a held turn", async () => {
     const { out, dist, port, marked } = await runs();
-    const run = launch([], { port, dist, out, mark: "a" });
+    const run = launch(["--all"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
     expect(readFileSync(join(out, "a.turn"), "utf8")).toBe("held");
     writeFileSync(join(out, "a.go"), "");
@@ -350,7 +350,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
   it("starts without the turn where the port cannot be bound", async () => {
     const { out, dist, marked } = await runs();
     // The launcher's own run, whose variable names no port.
-    const run = launch([], { port: "not-a-port", dist, out, mark: "a" });
+    const run = launch(["--all"], { port: "not-a-port", dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
     expect(run.said()).toEqual(["the whole suite starts without the machine's turn: port not-a-port could not be bound (ERR_SOCKET_BAD_PORT)."]);
     writeFileSync(join(out, "a.go"), "");
@@ -365,7 +365,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
   it("starts without the turn where another program holds the port", async () => {
     const { out, dist, port, marked } = await runs();
     const other = await occupy(port, (socket) => socket.write("hello\n"));
-    const run = launch([], { port, dist, out, mark: "a" });
+    const run = launch(["--all"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
     expect(run.said()).toEqual([`the whole suite starts without the machine's turn: port ${port} is held by a program that is no run of this suite.`]);
     writeFileSync(join(out, "a.go"), "");
@@ -397,7 +397,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     const [pty = ""] = filesByLayer(APP_DIR).pty;
     const first = launch([pty], { port, dist, out, mark: "a", env: { STATUS: "3" } });
     await until(() => (marked("a.started") ? true : undefined));
-    const second = launch([], { port, dist, out, mark: "b", env: { STATUS: "4" } });
+    const second = launch(["--all"], { port, dist, out, mark: "b", env: { STATUS: "4" } });
     await until(() => (second.said().length > 0 ? true : undefined));
     expect(second.said()).toEqual([expect.stringMatching(waits("the whole suite", pty))]);
     expect(marked("b.started")).toBe(false);
@@ -412,7 +412,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
 
   it("of the runs started together, one holds the turn and the other waits for it", async () => {
     const { out, dist, port, marked } = await runs();
-    const both = { a: launch([], { port, dist, out, mark: "a", env: { STATUS: "3" } }), b: launch([], { port, dist, out, mark: "b", env: { STATUS: "4" } }) };
+    const both = { a: launch(["--all"], { port, dist, out, mark: "a", env: { STATUS: "3" } }), b: launch(["--all"], { port, dist, out, mark: "b", env: { STATUS: "4" } }) };
     const holder = await until(() => (marked("a.started") ? "a" : marked("b.started") ? "b" : undefined));
     const waiter = holder === "a" ? "b" : "a";
     await until(() => (both[waiter].said().length > 0 ? true : undefined));
@@ -446,7 +446,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
       if (accepted) break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    const second = launch([], { port, dist, out, mark: "b" });
+    const second = launch(["--all"], { port, dist, out, mark: "b" });
     await until(() => (second.said().length > 0 ? true : undefined));
     expect([second.said(), marked("b.started")]).toEqual([[expect.stringMatching(waits("the whole suite", pty))], false]);
     writeFileSync(join(out, "a.go"), "");
@@ -463,7 +463,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     const [pty = ""] = filesByLayer(APP_DIR).pty;
     const first = launch([pty], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    const second = launch([], { port, dist, out, mark: "b" });
+    const second = launch(["--all"], { port, dist, out, mark: "b" });
     await until(() => (second.said().length > 0 ? true : undefined));
     first.child.kill("SIGKILL");
     expect(await first.exit).toEqual({ code: null, signal: "SIGKILL" });
@@ -483,10 +483,10 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
       const { out, dist, port, marked } = await runs();
       // The first run's folder is made in a folder of the case's own.
       const temporary = folder();
-      const first = launch([], { port, dist, out, mark: "a", env: { TMPDIR: temporary } });
+      const first = launch(["--all"], { port, dist, out, mark: "a", env: { TMPDIR: temporary } });
       await until(() => (marked("a.started") ? true : undefined));
       // The second run's vitest marks whether the first's had ended when it started.
-      const second = launch([], { port, dist, out, mark: "b", env: { AFTER: "a.ended" } });
+      const second = launch(["--all"], { port, dist, out, mark: "b", env: { AFTER: "a.ended" } });
       await until(() => (second.said().length > 0 ? true : undefined));
       first.child.kill(signal);
       await until(() => (marked("a.signalled") ? true : undefined));
@@ -503,9 +503,9 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
 
   it("of the runs that wait, one takes the turn and the others name the new holder", async () => {
     const { out, dist, port, marked } = await runs();
-    const holder = launch(["--shard=1/3"], { port, dist, out, mark: "a" });
+    const holder = launch(["--all", "--shard=1/3"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    const waiting = { b: launch(["--shard=2/3"], { port, dist, out, mark: "b" }), c: launch(["--shard=3/3"], { port, dist, out, mark: "c" }) };
+    const waiting = { b: launch(["--all", "--shard=2/3"], { port, dist, out, mark: "b" }), c: launch(["--all", "--shard=3/3"], { port, dist, out, mark: "c" }) };
     await until(() => (waiting.b.said().length > 0 && waiting.c.said().length > 0 ? true : undefined));
     expect([waiting.b.said(), waiting.c.said()]).toEqual([[expect.stringMatching(waits("--shard=2/3", "--shard=1/3"))], [expect.stringMatching(waits("--shard=3/3", "--shard=1/3"))]]);
     writeFileSync(join(out, "a.go"), "");
@@ -528,12 +528,12 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
 
   it("leaves nothing where a waiting run is ended", async () => {
     const { out, dist, port, marked } = await runs();
-    const holder = launch([], { port, dist, out, mark: "a" });
+    const holder = launch(["--all"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
     // An interrupt from the terminal, and a caller's end, each end a run that waits, and its run's folder, made before the wait in a folder of the case's own, is gone.
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       const temporary = folder();
-      const waiter = launch([], { port, dist, out, mark: `b-${signal}`, env: { TMPDIR: temporary } });
+      const waiter = launch(["--all"], { port, dist, out, mark: `b-${signal}`, env: { TMPDIR: temporary } });
       await until(() => (waiter.said().length > 0 ? true : undefined));
       waiter.child.kill(signal);
       expect(await waiter.exit, signal).toEqual({ code: null, signal });
@@ -543,7 +543,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     expect(await holder.exit).toEqual({ code: 0, signal: null });
     // The port is free, and a run that starts now holds it at once and says nothing.
     await (await occupy(port)).close();
-    const after = launch([], { port, dist, out, mark: "c" });
+    const after = launch(["--all"], { port, dist, out, mark: "c" });
     await until(() => (marked("c.started") ? true : undefined));
     writeFileSync(join(out, "c.go"), "");
     expect(await after.exit).toEqual({ code: 0, signal: null });
@@ -555,7 +555,7 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     // An Electron that is not there, and a folder of the case's own for the run's folder.
     const nothing = folder();
     const temporary = folder();
-    const run = launch([], { port, dist: nothing, out, mark: "a", env: { TMPDIR: temporary } });
+    const run = launch(["--all"], { port, dist: nothing, out, mark: "a", env: { TMPDIR: temporary } });
     expect(await run.exit).toEqual({ code: 1, signal: null });
     expect([readdirSync(temporary), run.said()]).toEqual([[], []]);
     await (await occupy(port)).close();

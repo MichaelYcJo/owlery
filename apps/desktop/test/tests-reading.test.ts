@@ -5,7 +5,8 @@
 // build or a fix pass. Some cases run the script from the repository's top
 // over this repository, and others run its listing over a folder of fixture
 // files, whose test files in one of them each write a file if they are ever
-// loaded.
+// loaded. The last group reads the built-app files the listing names for the
+// app's own code, and the line it says for a path that names nothing.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,9 +14,11 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { SUITE_READS } from "../../../scripts/suite-reads.mjs";
+import { filesByLayer } from "../scripts/layers.mjs";
 import { ownFile, ownPath } from "./own-repository";
 
 const TOP = join(__dirname, "..", "..", "..");
+const APP_DIR = join(__dirname, "..");
 const SCRIPT = ownPath("apps/desktop/scripts/tests-reading.mjs", __filename);
 
 /** `paths`, paths of this repository from its top that a case hands the listing, each declared for this file's run: a document the suite reads through `ownFile`, and every other place through `ownPath`. */
@@ -181,4 +184,38 @@ describe("the test files that read given paths", () => {
     expect(listing(["pkg/data/x.txt"])).toBe("pkg/test/d.test.ts");
     expect(listing(["pkg/data-old/x.txt"])).toBe("");
   }, 120_000);
+});
+
+describe("the built-app files and the paths that name nothing", () => {
+  /** Every built-app file of this repository, from its top. */
+  const builtApp = (): string[] => filesByLayer(APP_DIR).app.map((file) => `apps/desktop/${file}`);
+
+  it("names every built-app file for a window module only the app's bundle reaches, and says on its error stream, in one line, a given path that names no file or folder of the repository, with what it prints and its exit code as before (A15 and A16)", () => {
+    const app = builtApp();
+    expect(app).not.toEqual([]);
+    // No built-app file imports the window's modules: the case starts the built app, which the bundle holds.
+    const ran = spawnSync(process.execPath, [SCRIPT, ...handed("apps/desktop/src/renderer/press.ts"), "no/such/path"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    const missing = `no/such/path names no file or folder of the repository: each given path is read from its top, ${TOP}.\n`;
+    expect([ran.status, ran.stderr]).toEqual([0, missing]);
+    const lines = ran.stdout.split("\n").filter((line) => line !== "");
+    expect(lines).toEqual(expect.arrayContaining([...app, "apps/desktop/test/press.test.ts"]));
+    expect(lines).toEqual([...new Set(lines)].sort());
+    const alone = spawnSync(process.execPath, [SCRIPT, "no/such/path"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    expect([alone.status, alone.stdout, alone.stderr]).toEqual([0, "", missing]);
+  }, 120_000);
+
+  it("reaches the built-app files from each entry `apps/desktop/build.mjs` bundles and from a folder that holds a module of theirs, and not from a path no entry's imports reach (A16)", () => {
+    const paths = {
+      reached: ["apps/desktop/src/renderer/press.ts", "apps/desktop/src/daemon/heavy-runs.ts", "apps/desktop/src/main/main.ts", "apps/desktop/src/preload/preload.ts", "apps/desktop/src/daemon/chain-main.ts", "apps/desktop/src/renderer", "apps/desktop/src/shared/"],
+      unreached: ["docs/design.md", "scripts/gate.mjs", "apps/desktop/test/built-app.ts", "apps/desktop/scripts/layers.mjs"],
+    };
+    // One process reads every path's answer, and starts no vitest.
+    const all = [...paths.reached, ...paths.unreached];
+    const script = `import { builtAppReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(${JSON.stringify(all)}.map((path) => builtAppReading([path], { desktop: ${JSON.stringify(APP_DIR)}, top: ${JSON.stringify(TOP)} }))));\n`;
+    const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    const read = JSON.parse(ran.stdout) as string[][];
+    const app = builtApp();
+    expect(Object.fromEntries(all.map((path, at) => [path, read[at]]))).toEqual(Object.fromEntries([...paths.reached.map((path) => [path, app]), ...paths.unreached.map((path) => [path, []])]));
+  }, 60_000);
 });
