@@ -82,6 +82,7 @@ describe("#66's control beside the refusal of the control that opens a pull requ
   const GONE = `(${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display === "none" && getComputedStyle(${WAY_BACK}.parentElement).display === "none")`;
 
   it("stands New inspection beside the sentence of a lapsed head's refusal, which then names no pane's chain; a press of Open pull request is refused with nothing pushed, a press of New inspection brings the inspection back to cleared, and Open pull request then opens the pull request at the cleared head (acceptance row 3, *Done when* 3)", async () => {
+    await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`, 30_000);
     await app.click(`#repositories button[data-work-item="1"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`, 30_000);
     const refusal = `The inspection cleared at \`${clearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\`, so the pull request does not open. \`greeting.txt\` changed after the cleared commit \`${clearedAt.slice(0, 7)}\`.`;
@@ -91,12 +92,13 @@ describe("#66's control beside the refusal of the control that opens a pull requ
 
     // The press of Open pull request is refused with the same sentence, and nothing is pushed or asked of gh.
     await app.click('[data-pull-request-act="open"]');
-    await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(refusal)} && !document.querySelector('[data-pull-request-act="open"]').disabled`, "the daemon's refusal under the control");
+    await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(refusal)} && !document.querySelector('[data-pull-request-act="open"]').disabled && ${SHOWN} && !${WAY_BACK}.querySelector("button").disabled`, "the daemon's refusal under the control, with New inspection beside it");
     expect([branches(), gh.calls().filter((call) => call[1] === "create")]).toEqual([[], []]);
 
     // The press of New inspection in the section starts the chain: the gate, then the inspector, whose verdict clears the head the commit by hand left.
     await app.click("#pull-request-offer [data-way-back] .new-inspection button");
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && ${GONE}`, "the inspection cleared again, the control offering the cleared head, and New inspection and its place drawn as nothing in the section", 120_000);
+    // The daemon refuses a press while the work item's chain runs, and a read of the branch can show "Cleared at" before the chain rests. The foot's sentence of the chain reads the inspector's `clearedSays` only once the chain rested, and the daemon takes the chain off its running ones in the same turn (`daemon-chain-run.ts`, `rest` and its `finally`).
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && ${GONE}`, "the inspection cleared again with the chain rested, the control offering the cleared head, and New inspection and its place drawn as nothing in the section", 120_000);
     const head = git(worktree, "rev-parse", "HEAD").trim();
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
     expect(roles.prompts.length).toBe(1);

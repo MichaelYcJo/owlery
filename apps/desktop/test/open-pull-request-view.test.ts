@@ -28,7 +28,7 @@ describe("the control that opens a work item's pull request in the built app", {
   /** Opens the view of a work item by a click on its line in the inbox. */
   async function openView(workItemId: number, title: string): Promise<void> {
     await app.click("#nav-inbox");
-    await app.until(`document.getElementById("inbox-screen").hidden === false`, "the inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false && document.querySelector('#inbox-lines button[data-work-item="${String(workItemId)}"]') !== null`, `the inbox with the line of ${title}`);
     await app.click(`#inbox-lines button[data-work-item="${String(workItemId)}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of ${title}`);
   }
