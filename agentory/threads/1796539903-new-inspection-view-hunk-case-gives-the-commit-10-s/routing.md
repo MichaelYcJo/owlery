@@ -28,3 +28,9 @@ The owner's words that delegate the work, each given in this session on 2026-12-
 - **Branch:** cut from `origin/release/v0.5.0` at `9f5ff5a17` on 2026-12-06.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic* and *A small change*, AgenticSeal 0.51.0.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| 2026-12-06 | Which prefix the pull request's title takes, and which issues it closes: `test:`, closing #969 | #969's *Done when* asks that the case wait for the bar's "Committed", or another condition the daemon sets once the commit has landed, before it reads `git status`, with the file's usual 30 s bound and no span of time, and that it pass on the hosted runner's `app` job. The case now waits for the bar to say a commit other than the first hand commit, then reads git (`trail/phases/phase-1.md`); it was red under a pre-commit hook that held the commit 12 s, as on the runner, and green under it and five times with the renderer slowed. The hosted runner's `app` job at `230d5309` passed on #971 (run 47621376844) | `skills/commit-pr-convention/SKILL.md`; #969's *Done when*; `docs/roadmap.md` *Releases and the tracker* |
