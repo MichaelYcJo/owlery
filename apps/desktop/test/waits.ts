@@ -12,7 +12,7 @@
 // configuration reads, and this module gives them on. A wait reads nothing
 // more once Vitest has ended the case that made it (`running-case.ts`). The
 // cases stand in `apps/desktop/test/waits.test.ts`.
-import { runningCase } from "./running-case";
+import { runningCase } from "./case-mark";
 import { STATE_MS } from "../scripts/state-bound.mjs";
 
 export { CASE_LIMIT_RATIO, CASE_MS, STATE_MS } from "../scripts/state-bound.mjs";

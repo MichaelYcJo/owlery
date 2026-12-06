@@ -5,13 +5,13 @@
 // configuration's own projects in a vitest of its own (`fixture-projects.ts`):
 // a case that Vitest ends at its limit, whose body and timer read on after
 // the end, a case that passes and leaves a timer, and the hooks between them.
-// The fixture loads the module only within a case's body, so what it reads
-// is the mark the setup file made.
+// The fixture loads the mark's reader, `case-mark.ts`, only within a case's
+// body, so what it reads is the mark the setup file made.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runUnderProjects, type FixtureRun } from "./fixture-projects";
-import { runningCase, type RunningCase } from "./running-case";
+import { runningCase, type RunningCase } from "./case-mark";
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {
@@ -44,7 +44,7 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
   let run: FixtureRun;
 
   beforeAll(() => {
-    const running = JSON.stringify(join(__dirname, "running-case.ts"));
+    const running = JSON.stringify(join(__dirname, "case-mark.ts"));
     run = runUnderProjects(
       {
         "marks.test.ts": [
@@ -52,7 +52,7 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
           'import { appendFileSync } from "node:fs";',
           'import { join } from "node:path";',
           'import { afterEach, it } from "vitest";',
-          "// The file loads the module only in its first case's body, so each mark it reads is the setup file's.",
+          "// The file loads the mark's reader only in its first case's body, so each mark it reads is the setup file's.",
           "let runningCase: () => unknown = () => undefined;",
           'const note = (where: string): void => appendFileSync(join(process.env.FIXTURE_OUT ?? "", "notes"), `${where} ${JSON.stringify(runningCase() ?? null)}\\n`);',
           'afterEach(() => note("afterEach"));',

@@ -1,8 +1,9 @@
-// The case that runs, for any call to read wherever it runs. The
-// configuration loads this module as a setup file of every project
-// (`vitest.config.mts`), so it runs in the process of each test file before
-// the file's first case, and it marks the body of each case as Vitest calls
-// it: the body runs in an async context that holds the case's mark, and so
+// The case that runs, for any call to read wherever it runs, through
+// `case-mark.ts#runningCase`. The configuration loads this module as a setup
+// file of every project (`vitest.config.mts`), so it runs in the process of
+// each test file before the file's first case, and it marks the body of each
+// case as Vitest calls it: the body runs in an async context that holds the
+// case's mark, in the store of `case-mark.ts`, and so
 // does each call it makes, a timer's or a promise's it started among them,
 // after the case has ended too. Vitest ends a case at its limit and runs the
 // next one while the ended case's body runs on: on the hosted runner in
@@ -19,23 +20,10 @@
 // it names in its place is `getFn` in 4.1.12 (`vitest/dist/runners.d.ts`),
 // so this module loads `@vitest/runner` from vitest's own install, the copy
 // vitest itself runs.
-import { AsyncLocalStorage } from "node:async_hooks";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { beforeEach } from "vitest";
-
-/** A case's mark: its full name, as Vitest prints it, and whether Vitest has ended it. */
-export type RunningCase = { readonly name: string; readonly ended: boolean };
-
-/** The key on `globalThis` of the store of the marks, so every copy of this module a process loads reads one store. */
-const STORE = Symbol.for("owlery.runningCase");
-
-const marks = ((globalThis as Record<symbol, unknown>)[STORE] ??= new AsyncLocalStorage<{ name: string; ended: boolean }>()) as AsyncLocalStorage<{ name: string; ended: boolean }>;
-
-/** The case whose body made this call, wherever the call runs, or undefined for a call no case's body made, such as a hook's or a module's as it loads. */
-export function runningCase(): RunningCase | undefined {
-  return marks.getStore();
-}
+import { marks } from "./case-mark";
 
 const vitestRequire = createRequire(createRequire(__filename).resolve("vitest/package.json"));
 const { getFn, setFn } = (await import(pathToFileURL(vitestRequire.resolve("@vitest/runner")).href)) as Pick<typeof import("vitest/suite"), "getFn" | "setFn">;
