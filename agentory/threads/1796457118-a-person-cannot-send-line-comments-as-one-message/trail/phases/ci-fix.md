@@ -12,4 +12,42 @@
 
 **Mutation.** `agentic mutate apps/desktop/src/renderer/line-comments.ts` ran over the first case, with the file's hash `21b3d093` before and after. Removing the queued `keepTyping` went red at "expected 'the page' to be 'the edit'". Turning the `focusout` handler into `void event` went red at "expected 'the edit' to be 'the page'" (executed: `ci-fix/mut2/mutate.txt`, 2 red of 2). The first mutation run, before the hold of the files' reads, left the first mutant green: a file drawn again had given the keyboard back first (`ci-fix/mut/mutate.txt`). That run led to `f4f7ad60`.
 
-**Runs at `f4f7ad60`.** Both files at normal speed: 15 passed (executed: `ci-fix/final-normal.txt`). Both files slowed sixfold, twice: 15 passed each time (executed: `ci-fix/final-slow-1.txt`, `ci-fix/final-slow-2.txt`). `pnpm --filter @owlery/desktop run typecheck` exited 0 (executed). `pnpm --filter @owlery/desktop run test:app` passed: 33 files and 315 cases, 3 files and 11 cases skipped, exit 0 (executed: `ci-fix/test-app.txt`). The `app` job on the hosted runner at this head is the orchestrator's run (`gaps.md` *Not verified*).
+**Runs at `f4f7ad60`.** Both files at normal speed: 15 passed (executed: `ci-fix/final-normal.txt`). Both files slowed sixfold, twice: 15 passed each time (executed: `ci-fix/final-slow-1.txt`, `ci-fix/final-slow-2.txt`). `pnpm --filter @owlery/desktop run typecheck` exited 0 (executed). `pnpm --filter @owlery/desktop run test:app` passed: 33 files and 315 cases, 3 files and 11 cases skipped, exit 0 (executed: `ci-fix/test-app.txt`).
+
+## The hosted runner at `aa1b62a0`
+
+**The `app` job of run 47592780940 failed at `aa1b62a0` with three cases, and the sixfold slowing had not matched the runner.** The coordinator's log is `ci-960/app-run3-aa1b62a0.log` of the scratch folder.
+- The commit case of `hand-git-view.test.ts` read `HEAD^` at its line 313 and found another commit than the head before ⌘↩.
+- The first case of `line-comments-view.test.ts` failed at its line 223, where `story.txt`'s control of the removed line 1 was not in the page.
+- The second case of `line-comments-view.test.ts` found no `line-comments.json` in the run folder, because the first case had stopped before its first save.
+
+The runs of this section slow the renderer fifteenfold, and they run the app clamped to the utility class of the processor with its disk throttled (`taskpolicy -c utility -d throttle`). The background class, `taskpolicy -b`, kept every case from starting at all (executed: `ci-fix-2/probe-bg-1.txt`).
+
+**The comments cases pressed and read lines of a file the tab was drawing again (`40206cf6`).**
+- Under the slowing, the file at `c2482345` failed at its line 185 and then at the second case's run folder (executed: `ci-fix-2/probe-r15.txt`). One logged run failed with the runner's own error at line 223 (executed: `ci-fix-2/probe-log-3-2.txt`).
+- A second client of the daemon showed the cause. At the first case's start, the daemon still held the work item as it was made: no commit, and changes of no file. It sent the head of `beforeAll`'s commits about 300 ms later (executed: `ci-fix-2/probe-log-5-3.txt`).
+- When the window learns that head, the key of `view/diff.ts#changesKey` moves. The tab then reads its list again, and every file is drawn again once its lines arrive. A press in between finds no element.
+- One run logged another order (executed: `ci-fix-2/probe-log-4-1.txt`). The window's facts named the head before the Changes tab opened, and the window then heard an empty reading of the work item and the head again, 58 ms apart. I did not find what sent the empty reading.
+- `openChanges` now opens the tab once `#view-detail` names the branch's head among its commits and lists changed files.
+- Each press, Shift press, double press and focus of an element now waits until the element stands in the page (`drawn`, `focusOn`).
+- With these waits, the file passed five runs in a row under the same slowing (executed: `ci-fix-2/fixed-r15-*.txt`).
+
+**The commit case gave the commit five seconds to land (`40206cf6`).**
+- `gitShows` read git for at most five seconds. The daemon commits in the worktree's turn (`daemon-hand-git.ts#commitStaged`), so on a slower machine the commit lands later than that.
+- A pre-commit hook that sleeps six seconds made the case at `c2482345` fail with the runner's error, a hash compared with the head before (executed: `ci-fix-2/probe-hook-old.txt`).
+- The case now waits until the bar says "Committed", which the daemon answers only after `git commit` exits, and then reads git. `gitShows` now waits as long as the file's other waits, 30 s.
+- With the same hook, the file at `40206cf6` passed (executed: `ci-fix-2/probe-hook-new.txt`).
+- The file's presses and focuses of a hunk's or a line's control also wait for the element now.
+
+**No product defect was found in this pass.** The defects below are in the base's code, and they stand as leftovers for the orchestrator.
+- The daemon reads a branch's head some time after a commit, and the window draws what it is told. The case waited for neither.
+- A read again blanks every file of the tab, for each move of the head, the changes or a pane's state.
+- The empty reading that the window heard once, after the head was already known.
+- The case of `hand-git-view.test.ts` that waits one second to see that no refusal comes is the base's, and this pass left it as it stands.
+
+**Runs at `40206cf6`.**
+- Both files at normal speed: 15 passed (executed: `ci-fix-2/final-normal.txt`).
+- Both files under the slowing above, twice: 15 passed each time (executed: `ci-fix-2/final-slow-1.txt`, `ci-fix-2/final-slow-2.txt`).
+- `pnpm --filter @owlery/desktop run typecheck` exited 0 (executed).
+- `pnpm --filter @owlery/desktop run test:app`: 33 files and 315 cases passed, 3 files and 11 cases skipped, exit 0 (executed: `ci-fix-2/test-app.txt`).
+- The `app` job on the hosted runner at the head that carries this section: unverified. It is the orchestrator's run (`gaps.md` *Not verified*).
