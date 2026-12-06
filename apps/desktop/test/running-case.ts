@@ -30,9 +30,6 @@ export type RunningCase = { readonly name: string; readonly ended: boolean };
 /** The key on `globalThis` of the store of the marks, so every copy of this module a process loads reads one store. */
 const STORE = Symbol.for("owlery.runningCase");
 
-/** The key on a case's function that says this module has wrapped it. */
-const WRAPPED = Symbol.for("owlery.runningCase.wrapped");
-
 const marks = ((globalThis as Record<symbol, unknown>)[STORE] ??= new AsyncLocalStorage<{ name: string; ended: boolean }>()) as AsyncLocalStorage<{ name: string; ended: boolean }>;
 
 /** The case whose body made this call, wherever the call runs, or undefined for a call no case's body made, such as a hook's or a module's as it loads. */
@@ -44,38 +41,25 @@ const vitestRequire = createRequire(createRequire(__filename).resolve("vitest/pa
 const { getFn, setFn } = (await import(pathToFileURL(vitestRequire.resolve("@vitest/runner")).href)) as Pick<typeof import("vitest/suite"), "getFn" | "setFn">;
 
 /**
- * Before each case, its function is wrapped once: each call of it, one for
- * each try, runs in an async context that holds a new mark, which is set
- * ended once the promise Vitest awaits for the body settles. That promise
- * settles at the body's end, at the case's limit, or where Vitest cancels the
- * run, whichever comes first, so a body that runs on reads its case ended.
- * The hooks run outside that context.
+ * Before each case, its function is wrapped: the call of it runs in an async
+ * context that holds a new mark, which is set ended once the promise Vitest
+ * awaits for the body settles. That promise settles at the body's end, at the
+ * case's limit, or where Vitest cancels the run, whichever comes first, so a
+ * body that runs on reads its case ended. The hooks run outside that context.
+ * A case Vitest tries again is wrapped again, and its body reads the mark of
+ * the try that runs it.
  */
 beforeEach((context) => {
   const task = context.task;
-  const body = getFn(task) as ((() => unknown) & { [WRAPPED]?: true }) | undefined;
+  const body = getFn(task) as (() => unknown) | undefined;
   if (typeof body !== "function") throw new Error(`running-case.ts found no function for the case "${task.fullName}": the @vitest/runner it loaded is not the copy vitest runs`);
-  if (body[WRAPPED] === true) return;
-  const marked = (): unknown => {
+  const marked = async (): Promise<void> => {
     const mark = { name: task.fullName, ended: false };
-    const end = (): void => {
+    try {
+      await marks.run(mark, body);
+    } finally {
       mark.ended = true;
-    };
-    const result = marks.run(mark, body);
-    if (typeof result !== "object" || result === null || typeof (result as PromiseLike<unknown>).then !== "function") {
-      end();
-      return result;
     }
-    return (result as PromiseLike<unknown>).then(
-      (value) => {
-        end();
-        return value;
-      },
-      (error: unknown) => {
-        end();
-        throw error;
-      },
-    );
   };
-  setFn(task, Object.assign(marked, { [WRAPPED]: true as const }) as Parameters<typeof setFn>[1]);
+  setFn(task, marked);
 });

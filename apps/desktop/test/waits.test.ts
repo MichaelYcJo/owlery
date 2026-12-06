@@ -1,8 +1,9 @@
 // layer: process
 // The waits of the suite, `waits.ts` (issue #977). The first groups read the
 // wait for a state and the wait that measures time on purpose in this case's
-// own process; a case that reads a bound moves `Date` alone, so the bound is
-// read without waiting it out. The last group runs fixture files under the
+// own process, with the waits of the daemon's client (`daemon-run.ts`); a
+// case that reads a bound moves `Date` alone, so the bound is read without
+// waiting it out. The last group runs fixture files under the
 // configuration's own projects in a vitest of their own
 // (`fixture-projects.ts`): a case of each of the layers `process` and `pty`
 // reads its own limit, and a case that Vitest ends at its limit while a wait
@@ -10,6 +11,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { WebSocketServer } from "ws";
+import { client as daemonClient } from "./daemon-run";
 import { runUnderProjects, type FixtureRun } from "./fixture-projects";
 import { CASE_LIMIT_RATIO, CASE_MS, pause, POLL_MS, STATE_MS, until } from "./waits";
 
@@ -44,11 +47,18 @@ async function boundOf(wait: () => Promise<unknown>, ms: number): Promise<{ befo
 }
 
 describe("the wait for a state (A5)", () => {
-  it("gives the find's value once it gives one, an async find's among them, reading it again until then", async () => {
+  it("gives the find's value once it gives one, an async find's among them, reading it again every `POLL_MS` or the interval the caller names until then", async () => {
     let reads = 0;
     expect([await until(() => ((reads += 1) >= 3 ? "ready" : undefined), "the third read"), reads]).toEqual(["ready", 3]);
     expect(await until(async () => 0, "a value that is not undefined")).toBe(0);
     expect(POLL_MS).toBe(20);
+    // A find that never gives a value, read for 300 ms: about 15 times at `POLL_MS`, and about 3 times at an interval of 100 ms.
+    for (const [poll, most] of [[undefined, 300 / POLL_MS + 1], [100, 4]] as const) {
+      let count = 0;
+      await expect(until(() => void (count += 1), "nothing", { ms: 300, poll })).rejects.toThrow("timed out after 300 ms waiting for nothing");
+      expect(count, `reads at ${String(poll)}`).toBeGreaterThanOrEqual(2);
+      expect(count, `reads at ${String(poll)}`).toBeLessThanOrEqual(most);
+    }
   });
 
   it("fails after 30 s where the case names no bound, and after the longer bound it names, with a message that names what it waited for and the last value it read", async () => {
@@ -60,6 +70,19 @@ describe("the wait for a state (A5)", () => {
 
   it("words the whole message where the caller gives one, from the find's last value", async () => {
     await expect(until(() => undefined, "nothing", { ms: 0, fails: (last) => `the window never showed nothing, last ${String(last)}` })).rejects.toThrow(/^the window never showed nothing, last undefined$/u);
+  });
+});
+
+describe("the waits of the daemon's client", () => {
+  it("wait `STATE_MS` for a message where the case names no bound, and name every message the client held", async () => {
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+    cleanups.push(() => server.close());
+    server.on("connection", (socket) => socket.send(JSON.stringify({ type: "pong" })));
+    const c = await daemonClient(`ws://127.0.0.1:${String((server.address() as { port: number }).port)}`, null);
+    await until(() => c.messages[0], "the server's one message");
+    expect(await boundOf(() => c.message("ready"), STATE_MS)).toEqual({ before: true, after: 'timed out after 30000 ms waiting for a message `ready` that `() => true` takes; the last value read was [{"type":"pong"}]' });
+    expect(await boundOf(() => c.until(() => undefined, 45_000), 45_000)).toEqual({ before: true, after: 'timed out after 45000 ms waiting for `() => undefined`; the last value read was [{"type":"pong"}]' });
   });
 });
 
@@ -122,8 +145,9 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
   it("reads nothing more once Vitest has ended the case that made the wait, under the cases after it", () => {
     expect(run.printed).toContain("Test timed out in 300ms");
     const [before, after] = wrote("counted").split(" ").map(Number);
-    // The wait polled while its case ran, and not once after Vitest ended it.
+    // The wait polled while its case ran, every `POLL_MS` at most, and not once after Vitest ended it.
     expect(before, run.printed).toBeGreaterThan(0);
+    expect(before, run.printed).toBeLessThanOrEqual(300 / POLL_MS + 1);
     expect(after, run.printed).toBe(before);
   });
 });
