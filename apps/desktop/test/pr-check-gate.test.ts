@@ -219,6 +219,7 @@ describe("the pull request check", () => {
       owed.push([name, says === null ? { state: "cleared", commit: made.gate, why: null } : { state: "lapsed", commit: made.gate, why: says(made.gate, merge) }, expected.length === 0 ? 0 : 1, expected, expected.some((line) => line.startsWith("agentory/threads/1-x/trail/rounds/"))]);
     }
     expect(answers).toEqual(owed);
+    // The case took 30.0 s alone and 93.1 s slowed with `OWLERY_TEST_SLOW=1` on the owner's Mac on 2026-12-07; the limit is about twice the slowed time.
   }, 180_000);
 
   it("owes no round, in the check's rounds arm and in the daemon's order, for a merge git made after the last round and before an inspection, a file both sides changed among it, and owes the gate at the merge (S2)", async () => {
@@ -364,7 +365,7 @@ describe("the pull request check", () => {
       expect(standing.gateInputUnread === null, name).toBe(unread.length === 0);
     }
     expect(answers).toEqual(owed);
-  }, 120_000);
+  });
 
   it("reads the change with no pathspec and leaves the work item's directory out by its path where git refuses a list of exclusions alone, so a run behind HEAD fails the gate arm as before `Check inputs` and a record's commit leaves it holding (Q1 (b))", async () => {
     const DECISIONS_AT = "agentory/threads/1-x/decisions.md";
@@ -399,7 +400,7 @@ describe("the pull request check", () => {
       owed.push([name, [...(inputs === undefined ? [] : [REFUSED_NOTICE]), ...(line === null ? [] : [`${GATE_AT}:0  the newest gate run is behind HEAD: ${line(after)}`])]]);
     }
     expect(answers).toEqual(owed);
-  }, 120_000);
+  });
 
   it("names as the commit the inspection is owed on the gate's where the head's tree differs from it in the closing records alone, a change taken back among them, and otherwise the newest commit on the head's own line that changed a path that is no closing record, a merge of the base among them (Q2)", async () => {
     const made = await declaredHistory(undefined);
@@ -541,5 +542,5 @@ describe("the pull request check", () => {
       answers.push([name, inspection?.state ?? null, check(made, "ready", false, false).exit]);
     }
     expect(answers).toEqual(histories.map(([name, , state]) => [name, state, state === "cleared" ? 0 : 1]));
-  }, 120_000);
+  });
 });

@@ -246,7 +246,7 @@ describe("a file the work changed (S3)", () => {
       const ran = gate(copy, failedOn({ "apps/desktop/test/logic.test.ts": ["waits"] }));
       expect([ran.status, ran.said, ran.pnpm], module).toEqual([3, `The change since ${RELEASE} holds ${module}, a path of the suite's harness, ${STOP}\n`, ["-r run check"]]);
     }
-  }, 120_000);
+  });
 
   // The size case reads every file under the folders of `scripts/file-sizes.mjs`, which the listing names through its `within`.
   it("runs no file alone where the failing file is the case of the bound on a file's size and the change holds a helper under apps/desktop/test/", async () => {

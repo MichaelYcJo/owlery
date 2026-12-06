@@ -172,7 +172,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     expect(kept).not.toHaveProperty("lastOnboardingVersion");
     expect(readFileSync(ownState, "utf8")).toBe(ownStateBefore);
     expect(readFileSync(ownSettings, "utf8")).toBe('{\n  "theme": "light"\n}\n');
-  }, 300_000);
+  });
 
   it.skipIf(ACCOUNT === "")("starts a real Claude Code pane under the account folder OWLERY_PANE_ACCOUNT names, after the adapter's furnishing, and reaches the session or the question of trust with no first-start screen, the person's settings.json as it was (H2, S1, S2)", async () => {
     const accountState = join(ACCOUNT, STATE_FILE);
@@ -220,5 +220,6 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
 
     expect(stateOf(accountState)[FIRST_START_MARK]).toBe(true);
     expect(existsSync(ownSettings) ? readFileSync(ownSettings, "utf8") : null, "the person's settings.json holds the bytes it held").toBe(settingsBefore);
+    // A real pane's start under a signed-in account; no run of the suite times it. A person times it with `pnpm run pane:first-start` in `apps/desktop` and `OWLERY_PANE_ACCOUNT` set.
   }, 300_000);
 });

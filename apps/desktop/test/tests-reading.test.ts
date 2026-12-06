@@ -84,7 +84,7 @@ describe("the test files that read given paths", () => {
     const lines = listed.stdout.split("\n").filter((line) => line !== "");
     expect(lines).toEqual(expect.arrayContaining(["apps/desktop/test/decision-record.test.ts", "apps/desktop/test/markdown-walk.test.ts", "apps/desktop/test/routing-declaration.test.ts", "apps/desktop/test/record-blocks.test.ts", "apps/desktop/test/small-change.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/round-record.test.ts"]));
     expect(lines).not.toContain("apps/desktop/test/record-texts.ts");
-  }, 120_000);
+  });
 
   it("names the case of the bound on a file's size for a file under each folder of `scripts/file-sizes.mjs` that no import of it reaches, and not for a path outside them (S7 of #532)", () => {
     const listing = (paths: string[]): string[] => {
@@ -95,7 +95,7 @@ describe("the test files that read given paths", () => {
     // The page no module imports, and a fixture no test file imports.
     for (const path of [...handed("apps/desktop/src/renderer/index.html"), "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(listing([path]), path).toContain("apps/desktop/test/file-sizes.test.ts");
     expect(listing(handed("docs/design.md"))).not.toContain("apps/desktop/test/file-sizes.test.ts");
-  }, 120_000);
+  });
 
   it("names the case of the citations for a path under a folder of `CASE_READS` of `apps/desktop/scripts/citing.mjs` and for a file that list names, and not for a document under `docs` (S10 of #564)", () => {
     const listing = (paths: string[]): string[] => {
@@ -106,7 +106,7 @@ describe("the test files that read given paths", () => {
     // A workflow no module imports, under a folder only the citations case reads, and the configuration, a file the list names, which no test file imports.
     for (const path of handed(".github/workflows/check.yml", "apps/desktop/vitest.config.mts")) expect(listing([path]), path).toContain("apps/desktop/test/citations.test.ts");
     expect(listing(handed("docs/architecture.md"))).not.toContain("apps/desktop/test/citations.test.ts");
-  }, 180_000);
+  });
 
   it("loads no test module while it lists and writes no file in the package it lists, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472), and names a folder's readers for a path under the folder and not for a path beside it whose name opens with the folder's (S7 of #532)", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
@@ -184,7 +184,7 @@ describe("the test files that read given paths", () => {
     expect(listing(["pkg/scripts/lib/deep.mjs"])).toBe("pkg/test/b.test.ts");
     expect(listing(["pkg/data/x.txt"])).toBe("pkg/test/d.test.ts");
     expect(listing(["pkg/data-old/x.txt"])).toBe("");
-  }, 120_000);
+  });
 });
 
 describe("the built-app files and the paths that name nothing", () => {
@@ -203,7 +203,7 @@ describe("the built-app files and the paths that name nothing", () => {
     expect(lines).toEqual([...new Set(lines)].sort());
     const alone = spawnSync(process.execPath, [SCRIPT, "no/such/path"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect([alone.status, alone.stdout, alone.stderr]).toEqual([0, "", missing]);
-  }, 120_000);
+  });
 
   it("reaches the built-app files from each entry `apps/desktop/build.mjs` bundles and from a folder that holds a module of theirs, and not from a path no entry's imports reach (A16)", () => {
     const paths = {
@@ -260,7 +260,7 @@ describe("the files of a project whose setup file a path reaches (A25)", () => {
       "pkg/src/other.ts": "pkg/test/one/b.test.ts",
     });
     expect(readdirSync(marks)).toEqual([]);
-  }, 120_000);
+  });
 
   it("names every file of the layers process and pty, and no built-app file, for this repository's module that slows the process of those two layers, a setup file of their projects", () => {
     const ran = spawnSync(process.execPath, [SCRIPT, "apps/desktop/test/slowed-process.ts"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });

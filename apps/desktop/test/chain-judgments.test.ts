@@ -725,7 +725,7 @@ describe("an inspector's verdict as the standing reads whether it is ruled on", 
   });
 });
 
-describe("a decision whose commit failed", { timeout: 120_000 }, () => {
+describe("a decision whose commit failed", () => {
   const recordAtHead = (worktree: string) => readDecisionRecord(git(worktree, "show", `HEAD:${DIRECTORY}/decisions.md`));
   const rested = async (c: Awaited<ReturnType<typeof standing>>["c"], id: number) =>
     c.until(() => {
@@ -790,7 +790,8 @@ describe("a decision whose commit failed", { timeout: 120_000 }, () => {
   });
 });
 
-describe("the rounds where a chain of findings reaches its third finding (#801)", { timeout: 120_000 }, () => {
+// The longest case, scenario 13's, took 8.9 s alone and 41.2 s slowed with `OWLERY_TEST_SLOW=1` on the owner's Mac on 2026-12-07; the limit is about twice the slowed time.
+describe("the rounds where a chain of findings reaches its third finding (#801)", { timeout: 90_000 }, () => {
   const DECISIONS = `${DIRECTORY}/decisions.md`;
   const stagesOf = (chain: Chain): [string, number, string][] => chain.stages.map(({ kind, round, state }) => [kind, round, state]);
   const recordAtHead = (worktree: string) => readDecisionRecord(git(worktree, "show", `HEAD:${DECISIONS}`));

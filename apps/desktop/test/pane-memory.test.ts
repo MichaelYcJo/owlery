@@ -146,7 +146,7 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     expect(fromWorktree.folder).toBe(ofRepository.folder);
     expect(fromWorktree.refused).toEqual([]);
     expect(existsSync(fromWorktree.file)).toBe(true);
-  }, 600_000);
+  });
 
   /**
    * Starts the person's own `claude` in a pty with the command the daemon's
@@ -250,6 +250,7 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     cleanups.push(() => removeFolder(empty));
     expect(memoryFolderOf(ACCOUNT, empty).folder, "OWLERY_PANE_ACCOUNT names a config folder whose projects is a link the judgment names a folder for").not.toBeNull();
     await paneSaves({ accountDir: ACCOUNT, configDir: ACCOUNT });
+    // A real pane's turn under a signed-in account; no run of the suite times it. A person times it with `pnpm run pane:memory` in `apps/desktop` and `OWLERY_PANE_ACCOUNT` set.
   }, 600_000);
 
   it.skipIf(ACCOUNT === "")("writes a memory file in the real memory folder with no question in a real Claude Code pane under System default, in the folder the person's login shell names, and its hook events arrive (H2, S2, S3, S5)", async () => {
@@ -258,5 +259,6 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     // The folder the adapter takes as the default login's (`claude.ts#claudeAdapter`, its `defaultLoginFolder`).
     const configDir = found?.configDir ?? join(process.env.HOME || homedir(), ".claude");
     await paneSaves({ accountDir: null, configDir });
+    // A real pane's turn under the person's own login; no run of the suite times it. A person times it with `pnpm run pane:memory` in `apps/desktop` and `OWLERY_PANE_ACCOUNT` set.
   }, 600_000);
 });
