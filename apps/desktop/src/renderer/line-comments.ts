@@ -116,6 +116,8 @@ function ask(kind: "read" | "add" | "edit" | "remove" | "send"): number {
 export function commentControls(workItem: WorkItem): HTMLElement {
   take(workItem);
   drawControls();
+  // The bar takes the element after this call, which takes the keyboard from a field in its list, so the field takes it back once the bar stands in the page.
+  queueMicrotask(keepTyping);
   return controls;
 }
 
@@ -223,6 +225,9 @@ function wordsField(className: string, value: string, label: string, save: (text
   field.addEventListener("input", ready);
   field.addEventListener("focus", () => {
     typing = field;
+  });
+  field.addEventListener("focusout", (event) => {
+    if (event.relatedTarget !== null && typing === field) typing = null;
   });
   field.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {

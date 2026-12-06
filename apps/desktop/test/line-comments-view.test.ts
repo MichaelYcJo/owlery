@@ -301,10 +301,24 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     // A removal from the list.
     await press("#changes .line-comments-count");
     await app.until(`document.querySelectorAll("#changes .line-comments-list .line-comment-row").length === 4`, "the list of the four comments");
-    // An edit open in the list keeps the keyboard and its words while another window's edit draws the list again, and Escape closes it.
+    // An edit open in the list keeps the keyboard and its words while the tab draws its bar again, as after a commit from a shell moves the head, and while another window's edit draws the list again, and Escape closes it.
     const listEdit = '#changes .line-comments-list .line-comment-row[data-comment="3"] textarea';
     await press('#changes .line-comments-list .line-comment-row[data-comment="3"] .line-comment-edit');
     await app.until(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)})`, "the edit in the list's row");
+    /** Commits nothing from a shell, which moves the head, and waits until the tab has drawn its bar and read its list again. */
+    const moveHead = async (): Promise<void> => {
+      await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
+      git(shown.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head from a shell");
+      await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the bar drawn again after the head moved", 30_000);
+      await app.evaluate(FRAMES_PAST);
+    };
+    // The edit left for "Refresh", which the bar's draw takes away, takes the keyboard back no more.
+    await app.evaluate(`document.querySelector("#changes .changes-bar button.quiet").focus()`);
+    await moveHead();
+    expect(await app.evaluate(`document.activeElement === document.body`)).toBe(true);
+    await app.evaluate(`document.querySelector(${JSON.stringify(listEdit)}).focus()`);
+    await moveHead();
+    expect(await app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)})`)).toBe(true);
     await app.evaluate(`document.querySelector("#changes .line-comments-list").dataset.before = ""`);
     await editElsewhere(2, WORDS.elsewhere);
     await app.until(`document.querySelector("#changes .line-comments-list") && !document.querySelector("#changes .line-comments-list[data-before]")`, "the list drawn again");
@@ -359,6 +373,8 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.until(`document.querySelector("#changes .line-comments-said:not(.failed)")?.textContent === ${JSON.stringify(sentSays({ batch: 1, to: "pane", started: null }).replaceAll("`", ""))}`, "the sentence of the sent batch");
     await counted("0 comments");
     expect(git(shown.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's line comments, batch 1");
+    // The tab reads its list again at the head the send moved, which draws the batch's record above the story, so the next case scrolls to the story where it then stands.
+    await app.until(`document.querySelector('#changes [data-path$="/trail/comments/batch-1.md"]') && !document.querySelector("#changes .changes-reading")`, "the batch's record in the list read at the new head", 30_000);
   });
 
   it("draws no card, and sets no span of the open composer apart, over lines a commit changed since, finds the composer's lines again where they moved and still read the same, keeps the composer's words, and places them again at a press of a line (acceptance row 1)", async () => {
