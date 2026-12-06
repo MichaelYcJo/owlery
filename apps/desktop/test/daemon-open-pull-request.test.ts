@@ -261,7 +261,8 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
 
   /**
    * Presses for the work item of a standing on `clearedWork` with the watch's
-   * waits short, while the stand-in's `pr list` answers with no open pull
+   * wait of 100 ms while a pull request's head is not the commit sent and its
+   * rest wait of `restMs`, while the stand-in's `pr list` answers with no open pull
    * request and its `pr view` with the head at the press, and gives what a
    * case of the watch's rewrite reads: the standing, the worktree, the head
    * the press pushed, the body it sent, how a case has GitHub carry a head
@@ -269,8 +270,8 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
    * it waits for two more reads of the watch, and the bodies `gh pr edit`
    * was given.
    */
-  async function pressedForTheWatch() {
-    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 100 });
+  async function pressedForTheWatch(restMs = 100) {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: restMs });
     const { worktree } = stood.workItems[0]!;
     const first = head(worktree);
     const carries = (at: string, body: string): void => {
@@ -341,8 +342,9 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     expect(first).not.toBe(cleared);
   });
 
-  it("has the watch try the rewrite of a head once: where gh pr edit fails, the body stays as it was, the commit sent stays the press's, and no later read asks gh to edit it again", async () => {
-    const { stood, worktree, opened, carries, clear, twoReads } = await pressedForTheWatch();
+  it("has the watch try a failed rewrite of a head again only after the rest wait: where gh pr edit fails, the body stays as it was, the commit sent stays the press's, and no read within the rest wait asks gh to edit it again", async () => {
+    // A rest wait far longer than the four reads below, which the watch makes 100 ms apart while GitHub's head is not the commit sent.
+    const { stood, worktree, opened, carries, clear, twoReads } = await pressedForTheWatch(60_000);
     write(worktree, "feature.txt", "A greeting, by hand.\n");
     commitAll(worktree, "fix: greet by hand");
     const { reviewed, cleared } = clear();
@@ -350,12 +352,32 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     stood.gh.answer("edit", { exit: 1, err: "GraphQL: something went wrong" });
     git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
     carries(cleared, opened);
+    // The pull request rests the long wait at the head the press sent, so the client asks the daemon to read it now, as the sidebar's refresh does.
+    stood.c.send({ type: "readLists", requestId: 91 });
+    await stood.c.message("done", (m) => m.requestId === 91);
     const tries = (): number => stood.gh.calls().filter((call) => call[1] === "edit").length;
     await stood.c.until(() => (tries() === 1 ? true : undefined));
     await twoReads();
     await twoReads();
     expect(tries()).toBe(1);
     expect([stood.c.workItem(1)?.pullRequest?.head, stood.c.workItem(1)?.pullRequest?.pushed === cleared]).toEqual([cleared, false]);
+  });
+
+  it("has the watch try a failed rewrite of a head again once the rest wait has passed, so a gh pr edit that failed once leaves no body behind its cleared head", async () => {
+    const { stood, worktree, opened, carries, clear, edits } = await pressedForTheWatch();
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    commitAll(worktree, "fix: greet by hand");
+    const { reviewed, cleared } = clear();
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    stood.gh.answer("edit", { exit: 1, err: "GraphQL: something went wrong" });
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    carries(cleared, opened);
+    await stood.c.until(() => (edits().length === 1 ? true : undefined));
+    // GitHub answers again, and a later read past the rest wait of 100 ms sends the body.
+    stood.gh.answer("edit", { out: "" });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
+    expect(edits()).toHaveLength(2);
+    expect(edits()[1]).toContain(`target: ${reviewed} against main`);
   });
 
   it("has the watch rewrite no body where it reads the pull request the press opened closed at a cleared head the person pushed, though the branch has another open pull request, which the work item does not store", async () => {
