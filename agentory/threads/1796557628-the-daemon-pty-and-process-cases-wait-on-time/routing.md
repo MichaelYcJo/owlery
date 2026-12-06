@@ -14,7 +14,7 @@ Answered 2026-12-06 by the orchestrator, before the first edit, under the routin
 
 ## Why this way
 
-The owner's words that delegate the work. In this session on 2026-12-05, in the one batch of release 0.5.0's request: "일단 적당햔량으로 잘라서 0.5.0으로 진행하는게 좋을듯"; "agentic (Recommended)"; "오케스트레이터가 merge (Recommended)". On 2026-12-06, after asking "우리 테스트코드 전체적으로 리팩토링필요가있는거아니야? 이전에도 여러이유때문에 한번 이프로텍트에서 리펙토링한걸로아는데?" and reading the orchestrator's recommendation to apply #970's way to the daemon, `pty` and `process` layers as one issue: "이렇게 이슈를 등록하고 -> 바로 다음 순서로 하는게 좋을거 같은데. 어차피 이게 해결되지않으면 여기 테스트에서 딜레이되는시간이 너무 많아질거같아".
+The owner's words that delegate the work. In this session on 2026-12-05, in the one batch of release 0.5.0's request: "일단 적당햔량으로 잘라서 0.5.0으로 진행하는게 좋을듯"; "agentic (Recommended)"; "오케스트레이터가 merge (Recommended)". On 2026-12-06, after asking "우리 테스트코드 전체적으로 리팩토링필요가있는거아니야? 이전에도 여러이유때문에 한번 이프로텍트에서 리펙토링한걸로아는데?" and reading the orchestrator's recommendation to apply #970's way to the daemon, `pty` and `process` layers as one issue: "이렇게 이슈를 등록하고 -> 바로 다음 순서로 하는게 좋을거 같은데. 어차피 이게 해결되지않으면 여기 테스트에서 딜레이되는시간이 너무 많아질거같아"; and, while the issue was being filed: "리팩토링도 있지만 이미 죽거나 쓸모없거나 중복되는테스트에대한 처리도 필요할듯", which adds the dead, useless and duplicated cases of the whole suite to #977.
 
 - **The issue:** #977, filed into the milestone `release: 0.5.0` from the owner's words above, as the next item after #970.
 - **Planning: a framer**: the issue spans three layers and about twenty open issues, leaves open which the work closes, where the daemon's answer signs stand and how a loaded run of the changed files stands in the gate, and changes `docs/testing.md` *Waits*.
