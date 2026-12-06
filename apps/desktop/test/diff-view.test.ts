@@ -296,10 +296,12 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect((await sent()).readDiffFiles).toBe(before + 1);
     // The list drawn again stands where the person had scrolled it.
     expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
+    // The scroll the person had is the one at their press of Refresh: the files drawn as they come near the screen can move it between two reads of the case, and the press waits for its button to hold still. The bar is drawn anew with the list, so its mark says the list was drawn again.
+    await app.evaluate(`(() => { const changes = document.getElementById("changes"); changes.querySelector(".changes-bar").dataset.before = ""; changes.querySelector(".changes-bar button").addEventListener("pointerdown", () => { window.__scrollAtRefresh = changes.scrollTop; }, { once: true }); })()`);
     await app.click("#changes .changes-bar button");
     await app.until(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").length === ${String(before + 2)}`, "the list asked again at Refresh");
-    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh", 30_000);
-    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
+    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh", 30_000);
+    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(await app.evaluate<number>("window.__scrollAtRefresh"));
   });
 
   it.runIf(EDITORS.length > 0)("opens the worktree's file of a file too large to draw in the editor chosen in Settings at a press of Open in editor (scenario 12)", async () => {
