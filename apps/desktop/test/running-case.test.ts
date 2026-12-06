@@ -72,6 +72,17 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
           "});",
           "",
         ].join("\n"),
+        "logic.test.ts": [
+          "// layer: logic",
+          'import { writeFileSync } from "node:fs";',
+          'import { join } from "node:path";',
+          'import { it } from "vitest";',
+          'it("logic", async () => {',
+          `  const { runningCase } = await import(${running});`,
+          '  writeFileSync(join(process.env.FIXTURE_OUT ?? "", "logic"), JSON.stringify(runningCase() ?? null));',
+          "});",
+          "",
+        ].join("\n"),
       },
       cleanups,
     );
@@ -96,5 +107,7 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
       "third-body " + mark("third", false),
       "afterEach null",
     ]);
+    // A case of the layer `logic` is marked too; the layer `app` loads the same setup file, and its fixture would build the app.
+    expect(readFileSync(join(run.out, "logic"), "utf8"), run.printed).toBe(JSON.stringify({ name: "test/logic.test.ts > logic", ended: false }));
   });
 });
