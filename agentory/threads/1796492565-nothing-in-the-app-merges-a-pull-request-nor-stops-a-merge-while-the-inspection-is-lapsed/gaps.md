@@ -9,4 +9,4 @@
 
 ## Not done
 
-- The screenshot run's view of a lapsed work item whose pull request is open is the finished work item's view once a commit lapsed its inspection (`merge-lapsed`), and not the view of the scene's lapsed work item, which holds no pull request and is made while the app runs. #66's control in that view is phase 3's.
+- The screenshot run's view of a lapsed work item whose pull request is open is the finished work item's view once a commit lapsed its inspection (`merge-lapsed`), and not the view of the scene's lapsed work item, which holds no pull request and is made while the app runs. Phase 3 puts #66's control beside the button in that view, and its shots show it.
