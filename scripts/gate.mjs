@@ -23,7 +23,7 @@
 // commits to HEAD. Where the change is not empty and every
 // path of it is a document the suite does not read, it says so in one line
 // and exits 0. Otherwise it says why and runs the suite, `pnpm -r run check`,
-// and exits as its slowed run below decides where it passed, and otherwise as
+// and exits as its slowed runs below decide where it passed, and otherwise as
 // its reruns below decide. A
 // document is `CLAUDE.md`, either README or a
 // path under `docs/` or `agentory/`, and `scripts/suite-reads.mjs` names the
