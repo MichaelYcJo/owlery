@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The build stands at `fd70f2042`, `ace76d141`, `4f4779160`, `796cc032a` and `1fe2f3b5c`, on the base `839074382`, which merged #969's and #64's pull requests into the branch. Each run named below ran at the commit it names. Its output stands in `/private/tmp/claude-501/s/176091547912/scratchpad/1796540322-built-app-cases-keep-failing-on-the-hosted-runner/phase-2/`, under the file name given.
+The build stands at `fd70f2042`, `ace76d141`, `4f4779160`, `796cc032a`, `1fe2f3b5c` and `0bcb4648b`, on the base `839074382`, which merged #969's and #64's pull requests into the branch. Each run named below ran at the commit it names. Its output stands in `/private/tmp/claude-501/s/176091547912/scratchpad/1796540322-built-app-cases-keep-failing-on-the-hosted-runner/phase-2/`, under the file name given.
 
 ### The frame, judged before the build
 
@@ -51,7 +51,7 @@ The frame holds for phase 2, with the gaps written below. H3 and H4, and *Scope*
 
 ### Statements of the tree the range made stale
 
-The read of the range below found two comments outside it that stated `until`'s and `reload`'s old default of 15 s as the present, and `b4b644bd2`'s successor corrects both: `work-item-form.test.ts`'s note on `CREATION_MS` now says 15 s was `until`'s default then, and `built-app-navigation.test.ts`'s note on `RELOADING_MS` now gives a reload 30 s and the case about 90 s at most, within its group's 120 s. `CREATION_MS` itself, 30 s, now equals the bound, and *Scope* item 4 of phase 3 reads it.
+The read of the range below found two comments outside it that stated `until`'s and `reload`'s old default of 15 s as the present, and `0bcb4648b` corrects both: `work-item-form.test.ts`'s note on `CREATION_MS` now says 15 s was `until`'s default then, and `built-app-navigation.test.ts`'s note on `RELOADING_MS` now gives a reload 30 s and the case about 90 s at most, within its group's 120 s. `CREATION_MS` itself, 30 s, now equals the bound, and *Scope* item 4 of phase 3 reads it.
 
 ### Seen red
 
