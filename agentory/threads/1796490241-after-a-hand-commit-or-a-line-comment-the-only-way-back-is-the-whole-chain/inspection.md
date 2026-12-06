@@ -38,3 +38,29 @@ target: 3fad4d8bad32e2ffc643197dee8a55fa6ce2853e against 130b5604686cdd6172a9680
 confirms: round-2#1
 Verdict: withheld reason: the design's frame states one fact in two places that disagree: `frame/plan.md:58`, the *Overlap with the release* row of #63, gives as its Grounds that #63's pull request carries `Part of #63` "until this work's closes #63 (G5)", while `frame/plan.md:64` and the prefix row at `frame/plan.md:76` say this pull request names #63 and closes neither issue, and `pr.md:2` reads `Part of #63`; the orchestrator's change of `frame/plan.md:64` at `3fad4d8b` left the row at line 58 standing on the old fact
 ```
+
+## Run 2, at `26964b79`
+
+One commit follows the target of the block above, `26964b79`. It changes `frame/plan.md` and commits `inspection.md`, which keeps the block above as written. It changes no path outside the work item's directory, so no claim of the first run whose coordinates are code was touched, and none was re-run. The parties were read again.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate's run at `637026de` is followed only by the work item's records | `trail/gate.md` `run:` line | `git log --ignore-submodules=none --no-merges --name-only 637026de1..HEAD ^130b5604`; `git log --merges 3fad4d8ba..HEAD` | holds: the four commits after it change `trail/gate.md`, `frame/plan.md`, `gaps.md`, `pr.md` and `inspection.md` alone, and no merge follows the earlier target. Executed |
+| The rewritten pull request body's copy is what the records give | the body file the spawn prompt names | `agentic pr-body <item> --body <file> --base 130b5604… --check` | holds: exit 0, "matches". Executed |
+| The chain's records arm owes the inspector no confirmation | `skills/code-review/scripts/chain_check.py#records` | `python3 chain_check.py --baseline 130b5604… --root <worktree> --inspecting` | holds: exit 0. It printed only that the block above is behind HEAD and reads `withheld`, which this run's block answers. Executed |
+| The withheld item is fixed: `frame/plan.md:58` no longer says that this pull request closes #63 | `git diff 3fad4d8ba..HEAD -- */frame/plan.md`; the block above | read of the diff; `git grep -n -i -F` over the work item's records, `inspection.md` left out, for "closes #6", "close #6", "closed #6", "fixes #6" and "resolves #6", and for "until this work" | holds: the row's Grounds now read that this work's pull request names #63, which stays open for #949. That agrees with `frame/plan.md:64`, the prefix row at `frame/plan.md:76` and `pr.md:2` `Part of #63`. The searches find only G5 at `frame/design.md:26`, a dated read of #63's own frame that holds, and `frame/plan.md:64`'s "until this work merges", which states no close. The searches run on wordings, so they are a sample. Executed and read |
+| The issues the body names stand as the records say | `pr.md`; `gaps.md` row 1; `frame/plan.md:58` and `:64` | `gh issue view <N> --json state` for #63, #66, #931 and #949 | holds: all four are open. Executed |
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design | As in the first run, and `frame/plan.md:58` now says that this work's pull request names #63, which stays open for #949. | `frame/plan.md:64`, `frame/plan.md:76`, `pr.md` and the issue, which bear out `Part of` for #63 and #66. | none |
+| the build | Unchanged since the first run: no path outside the records changed. | The diff and the cases re-run in the first run. | none |
+| the last round | Unchanged: round 2, its finding closed `fixed 22b297ee`, which the first run read and confirmed. | The tree at HEAD. | none |
+| the changelog | Unchanged. | The diff. | none |
+| the orchestrator's part of the pull request body | Unchanged `pr.md`, in the body `agentic pr-body` rewrote. | The records and the issues' states, read above. | none |
+
+```iadd
+target: 26964b7909d257de93b23b9984283fe02bc4ba93 against 130b5604686cdd6172a9680d0b27b95ca91c4b6f
+confirms: round-2#1
+Verdict: cleared
+```
