@@ -65,10 +65,13 @@ async function boundOf(wait: () => Promise<unknown>, ms: number): Promise<{ befo
 }
 
 describe("the bound of each wait of the chain client", () => {
-  it("waits `STATE_MS` where the case names no bound, and names what it waited for", async () => {
+  it("waits `STATE_MS` where the case names no bound, for each wait, and names what it waited for", async () => {
     const c = await silentClient();
     expect(await boundOf(() => c.message("ready"), DEFAULT_MS)).toEqual({ before: true, after: "timed out after 30000 ms waiting for a message `ready` that `() => true` takes" });
     expect(await boundOf(() => c.until(() => undefined), DEFAULT_MS)).toEqual({ before: true, after: "timed out after 30000 ms waiting for `() => undefined`" });
+    expect(await boundOf(() => c.chain(1, "running"), DEFAULT_MS)).toEqual({ before: true, after: "timed out after 30000 ms waiting for work item 1's chain running" });
+    expect(await boundOf(() => c.asked({ type: "stopGate", requestId: 1, workItemId: 1 }), DEFAULT_MS)).toEqual({ before: true, after: "timed out after 30000 ms waiting for the answer to the request 1, a `stopGate`" });
+    expect(await boundOf(() => c.startChain(1), DEFAULT_MS)).toEqual({ before: true, after: "timed out after 30000 ms waiting for the lists the start sent, with work item 1's chain running" });
   });
 
   it("waits the bound the case names, for a message, a chain's state, a request's answer and a chain's start", async () => {
