@@ -8,8 +8,8 @@
 
 **Red before the fix.** The red runs used copies of the file in a scratch clone of the branch at `39e2998a`, with one probe added at each start of the app. Under `PROBE_LATE_FRAMES=150`, each `requestAnimationFrame` callback of the page runs one frame after a wait of 150 ms, as on a runner whose window draws its frames late. Under `PROBE_THROTTLE=15`, the renderer is slowed with `Emulation.setCPUThrottlingRate`.
 - `PROBE_LATE_FRAMES=150 OWLERY_BACKGROUND=1 caffeinate -s -i node scripts/test-in-electron.mjs test/test_tmp_lc.test.ts` failed the case at the line that reads the composer after the press of the third line: expected `["three"]`, received `["NEW"]`. That is the failure seen on #66's branch (executed: `red-3.txt` of the scratch folder).
-- The same command over six copies at once failed one copy, at the press of the third line after the commit of `NEW`: "its press arrived on it, its release landed on button.line-comment-add saying "+", and no click reached it" (executed: `late150b.txt`). The other two batches under the same condition failed no copy of the old file in three, so the old file failed in 2 runs of 10 under late frames.
-- The renderer slowed fifteenfold under `taskpolicy -c utility -d throttle` left the old file green: 1 copy alone, then 3 at once (executed: `red-1.txt`, `red-2.txt`). Frames 400 ms late also left it green in 1 run (executed: `late400.txt`). The probe measured a loop at 7 to 10 times its time without the slowing, so the slowing took effect.
+- The same command over six copies at once failed one copy, at the press of the third line after the commit of `NEW`: "its press arrived on it, its release landed on button.line-comment-add saying "+", and no click reached it" (executed: `late150b.txt`). Three copies beside the fixed file's copies, under the same condition, failed none (executed: `late150.txt`). So the old file failed in 2 runs of 10 under late frames: 1 of 1 alone, 0 of 3, then 1 of 6.
+- The renderer slowed fifteenfold under `taskpolicy -c utility -d throttle` left the old file green: 1 copy alone, then 3 at once (executed: `red-1.txt`, `red-2.txt`). Frames 400 ms late also left it green in 1 run (executed: `late400.txt`). The probe measured a loop at 3.7 to 10 times its time without the slowing, so the slowing took effect.
 
 **The fix (`7c15a9a5`).**
 - `press` and `shiftPress` now wait, where they press a line's control, until each control of its file stands beside its drawn line (`besideItsLine`). They wait after the scroll that places the control, since a scroll also has the editor draw the gutter again. The condition is `offLine`'s, which the first case already reads, now built from `offLineIn`, the page's expression of it. The wait is bound at 30 s, as the file's other waits for a drawing are.
@@ -24,6 +24,6 @@
 - The file at normal speed: 4 passed (executed: `normal.txt`).
 - The fixed file's copy slowed fifteenfold under `taskpolicy -c utility -d throttle`, five times in a row: 4 passed each time (executed: `slow-1.txt` to `slow-5.txt`).
 - `pnpm --filter @owlery/desktop run typecheck` exited 0 at the tree of this commit, before it was made (executed: `typecheck-1.txt`).
-- `pnpm --filter @owlery/desktop run test:app`: see `gaps.md` and the hand-back.
+- `pnpm --filter @owlery/desktop run test:app`: 34 files and 319 cases passed, 3 files and 11 cases skipped, exit 0 (executed: `test-app.txt`).
 
 The files named above stand in `/private/tmp/claude-501/s/176091547912/scratchpad/1796528573-line-comments-view-composer-case-presses-a-line-while-the-tab-draws-again/phase-1/`.
