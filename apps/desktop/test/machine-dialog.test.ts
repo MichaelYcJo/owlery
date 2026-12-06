@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
@@ -42,7 +42,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   const type = async (cap: string, text: string): Promise<void> => {
     await app.click(`#machine-${cap}`);
     await app.evaluate(`document.getElementById("machine-${cap}").select()`);
-    await app.cdp("Input.insertText", { text });
+    await app.type(`#machine-${cap}`, text);
   };
   const save = async (): Promise<void> => {
     await app.click("#machine-submit");
@@ -207,9 +207,9 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         const head = (id) => { const shown = document.getElementById(id); return shown && shown.offsetParent !== null ? shown.textContent : null; };
         return { queueHead: head("machine-heavy-head"), queue: list("heavy-queue"), ranHead: head("machine-ran-head"), ran: list("heavy-ran") };
       })()`);
-    /** Waits, 10 seconds at most, until what the askers heard holds. */
+    /** Waits, the harness's bound for a state at most, until what the askers heard holds. */
     const until = async (heard: () => boolean): Promise<void> => {
-      for (const deadline = Date.now() + 10_000; !heard(); await new Promise((resolve) => setTimeout(resolve, 50))) if (Date.now() >= deadline) throw new Error("the daemon did not answer the askers on its turn socket");
+      for (const deadline = Date.now() + STATE_MS; !heard(); await new Promise((resolve) => setTimeout(resolve, 50))) if (Date.now() >= deadline) throw new Error("the daemon did not answer the askers on its turn socket");
     };
     const held = await asking("/elsewhere/scratch", "test");
     const waits = await asking("/elsewhere/other", "install");
@@ -276,7 +276,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
     await app.click("#work-item-repo");
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: made.repo });
+    await app.type("#work-item-repo", made.repo);
     try {
       await app.until(`document.getElementById("work-item-warning").textContent === ${JSON.stringify(WARNING)}`, "the warnings under the plan");
     } catch (error) {
@@ -301,7 +301,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
     await app.until(`document.getElementById("machine-dialog").open`, "the Machine dialog");
     await app.click("#machine-panes");
     await app.evaluate(`document.getElementById("machine-panes").select()`);
-    await app.cdp("Input.insertText", { text: String(cap) });
+    await app.type("#machine-panes", String(cap));
     await app.click("#machine-submit");
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   };
@@ -426,9 +426,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
 
   it("names in the delete dialog the session that works under \"Running sessions that end\", and the session that waits for the machine apart from it under \"Sessions waiting for the machine that leave the queue\"", async () => {
     // The case above left the work item a session of each kind: its Claude Code pane works in the one place, and the proofer's stage waits for it.
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#repositories button[data-work-item="1"]').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    await app.click('#repositories button[data-work-item="1"]', { button: "right" });
     await app.until(`document.querySelector('[role="menu"]')`, "the work item's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('[role="menu"] [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Delete"); })()`);
     await app.click(`[role="menu"] [role="menuitem"][data-pressed-here]`);

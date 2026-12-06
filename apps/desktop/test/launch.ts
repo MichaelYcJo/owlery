@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BuiltApp, buildApp, untilGone } from "./built-app";
+import { BuiltApp, buildApp, STATE_MS, untilGone } from "./built-app";
 import { footprintsOf, listed, splitProcesses, sums, unread } from "./memory";
 
 /** The parts of a launch, in the order they are taken. */
@@ -161,7 +161,7 @@ function stopsAtSignal(app: () => BuiltApp | undefined): () => void {
 
 /** Waits for the status line to read that the daemon runs, read every 10 ms so the wait adds little to the time it measures. */
 async function untilReady(app: BuiltApp): Promise<void> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + STATE_MS;
   while (!(await app.evaluate<boolean>(`document.getElementById("status")?.textContent === ${JSON.stringify(READY)}`))) {
     if (Date.now() >= deadline) throw new Error(`the status line never read "${READY}"`);
     await sleep(10);
@@ -249,8 +249,8 @@ async function resetOnce(app: BuiltApp, env: Record<string, string>, run: number
   );
   const away = lap();
   process.kill(before, "SIGTERM");
-  const stayed = await untilGone([before], 10_000);
-  if (stayed.length > 0) throw new Error(`the daemon ${before} did not end at SIGTERM in 10 s`);
+  const stayed = await untilGone([before], STATE_MS);
+  if (stayed.length > 0) throw new Error(`the daemon ${before} did not end at SIGTERM in ${String(STATE_MS / 1000)} s`);
   const daemonEnded = lap();
   for (const entry of readdirSync(runDir)) rmSync(join(runDir, entry), { recursive: true, force: true });
   rmSync(join(app.userData, "appearance.json"), { force: true });

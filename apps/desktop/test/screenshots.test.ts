@@ -227,7 +227,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    // A hover, sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
     await new Promise((resolve) => setTimeout(resolve, 300));
   };
 

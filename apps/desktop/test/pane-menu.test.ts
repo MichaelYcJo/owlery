@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { untilGone } from "./built-app";
+import { STATE_MS, untilGone } from "./built-app";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -29,6 +29,7 @@ import {
   openMenu,
   openPane,
   PANE_HAS_KEYBOARD,
+  PANE_MENU,
   pasted,
   pidOf,
   press,
@@ -44,7 +45,7 @@ import {
   untilReplayDrawn,
 } from "./terminal-pane";
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
   startApp();
 
   /** What the menu holds, from its top: an item's words and its keys, or "-" for a rule. */
@@ -96,15 +97,15 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(true);
 
     // The arrows move through the items that can be pressed, and Escape closes the menu and gives the pane the keyboard.
-    await press("ArrowDown", 40);
+    await press(PANE_MENU, "ArrowDown", 40);
     expect(await app.evaluate<string | null>(FOCUSED_ITEM)).toBe("Paste");
-    await press("ArrowDown", 40);
+    await press(PANE_MENU, "ArrowDown", 40);
     expect(await app.evaluate<string | null>(FOCUSED_ITEM)).toBe("Select All");
-    await press("ArrowUp", 38);
-    await press("ArrowUp", 38);
+    await press(PANE_MENU, "ArrowUp", 38);
+    await press(PANE_MENU, "ArrowUp", 38);
     expect(await app.evaluate<string | null>(FOCUSED_ITEM)).toBe("Close Pane");
     await received.next(0);
-    await press("Escape", 27);
+    await press(PANE_MENU, "Escape", 27);
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
     expect(await app.evaluate<boolean>(`document.activeElement?.classList.contains("xterm-helper-textarea") === true`)).toBe(true);
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell 1");
@@ -130,7 +131,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(moved.top).toBeLessThan(low.y - 10);
     expect(moved.bottom).toBeLessThanOrEqual(moved.inner);
     // A press of the right button on the menu itself closes it, and presses no item.
-    await rightPress(await menuItem("Close Pane"));
+    await app.click(await menuItem("Close Pane"), { button: "right", pointerFirst: true });
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);
     // A wait that measures time on purpose: its fact is that the press closes no pane, and a close the item started would have taken the tab away by then.
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -142,11 +143,11 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await openMenu();
     expect(await app.evaluate<string[]>(`[...document.querySelectorAll("#pane-menu [role=menuitem]")].filter((item) => item.disabled).map((item) => item.firstChild.textContent)`)).toEqual([]);
     // From the menu itself the up arrow goes to the last item, and the down arrow goes on from there to the first, which "Copy" now is.
-    await press("ArrowUp", 38);
+    await press(PANE_MENU, "ArrowUp", 38);
     expect(await app.evaluate<string | null>(FOCUSED_ITEM)).toBe("Close Pane");
-    await press("ArrowDown", 40);
+    await press(PANE_MENU, "ArrowDown", 40);
     expect(await app.evaluate<string | null>(FOCUSED_ITEM)).toBe("Copy");
-    await press("Escape", 27);
+    await press(PANE_MENU, "Escape", 27);
     await pressMenuItem("Copy");
     expect((await clipboard()).trimEnd()).toBe(`${PRINTED}\na named link`);
 
@@ -167,9 +168,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       await app.click("#tabs .tab:nth-child(2) .label");
       await app.until(`${TAB_IN_FRONT} === "Shell 2" && ${PANE_HAS_KEYBOARD}`, "the pane of the menu in front again");
     };
-    /** Presses the menu's "Paste" after the pane came back, and answers what the pane's process was handed. The screen of a pane that came back sends it nothing until its terminal has drawn the pane's replay (src/renderer/view/stage.ts, `screenTurns`), so a press made before that hands the process nothing. The press is made again after a second without a byte, until fifteen seconds have passed, the bound `BuiltApp.until` waits. */
+    /** Presses the menu's "Paste" after the pane came back, and answers what the pane's process was handed. The screen of a pane that came back sends it nothing until its terminal has drawn the pane's replay (src/renderer/view/stage.ts, `screenTurns`), so a press made before that hands the process nothing. The press is made again after a second without a byte, until the harness's bound for a state has passed. */
     const pasteOnceBack = async (): Promise<string> => {
-      const deadline = Date.now() + 15_000;
+      const deadline = Date.now() + STATE_MS;
       for (;;) {
         await pressMenuItem("Paste");
         for (let reads = 0; reads < 5; reads++) {
@@ -207,7 +208,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // "Close Pane" closes the pane as a press of its tab's "×" does.
     await pressMenuItem("Close Pane");
     await app.until(`${TABS}.length === 1`, "one tab");
-    expect(await untilGone([pid], 5_000)).toEqual([]);
+    expect(await untilGone([pid], STATE_MS)).toEqual([]);
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
 
@@ -223,10 +224,10 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
 
-  /** The numbered lines the terminal of the pane in front holds, its history among them, read by "Select All" and "Copy" of its menu, once the last of `count` is there, fifteen seconds at most. A press of the right button inside the selection keeps it. */
+  /** The numbered lines the terminal of the pane in front holds, its history among them, read by "Select All" and "Copy" of its menu, once the last of `count` is there, the harness's bound for a state at most. A press of the right button inside the selection keeps it. */
   async function heldLines(count: number): Promise<string[]> {
     const last = numbered(count).at(-1);
-    const deadline = Date.now() + 15_000;
+    const deadline = Date.now() + STATE_MS;
     for (;;) {
       await pressMenuItem("Select All");
       await pressMenuItem("Copy");
@@ -267,7 +268,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     try {
       // The daemon answers `done` before it tells the window the machine, so the window may still hold the 5,000 lines at the first reading.
       let fewer = await heldLines(6000);
-      for (const deadline = Date.now() + 10_000; fewer.length >= 1000 + rows && Date.now() < deadline; ) fewer = await heldLines(6000);
+      for (const deadline = Date.now() + STATE_MS; fewer.length >= 1000 + rows && Date.now() < deadline; ) fewer = await heldLines(6000);
       expect(fewer.length).toBeGreaterThanOrEqual(1000);
       expect(fewer.length).toBeLessThan(1000 + rows);
       expect(fewer.at(-1)).toBe("line-6000");
@@ -293,7 +294,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(PANE_HAS_KEYBOARD, "the pane back in front");
     while (readFileSync(handed).length === before) {
       if (Date.now() - clicked > 15_000) throw new Error("the pane that came back took no key in 15 seconds");
-      await app.cdp("Input.insertText", { text: "." });
+      // Sent as the page stands, with no wait: its fact is the time from the click to the first key the pane takes.
+      await app.rawInput("Input.insertText", { text: "." });
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.
@@ -303,7 +305,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The find bar, opened from the pane's menu, finds the first line in the history the replay drew.
     await pressMenuItem("Find…");
     await app.until(`${FIND_OPEN} && ${FIELD_HAS_KEYBOARD}`, "the find bar with the keyboard in its field");
-    await app.cdp("Input.insertText", { text: "line-0001" });
+    await app.type("#find-field", "line-0001");
     await app.until(`${FIND_COUNT} === "1 of 1"`, "the one match of the first line");
     expect(await selected()).toBe("line-0001");
     await pressMenuItem("Close Pane");

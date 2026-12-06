@@ -11,7 +11,10 @@
 // which notes its arguments and exits with the code a case gives it. It
 // writes no record of its failures, so a suite that fails reaches the gate's
 // reruns (`scripts/gate-reruns.mjs`), which say that no file runs alone; the
-// reruns' own cases stand in `apps/desktop/test/gate-reruns.test.ts`.
+// reruns' own cases stand in `apps/desktop/test/gate-reruns.test.ts`. A suite
+// that passes reaches the gate's slowed run (`scripts/gate-slowed.mjs`), and
+// since no change here reaches a built-app file, it says that it runs none;
+// its own cases stand in `apps/desktop/test/gate-slowed.test.ts`.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -87,6 +90,9 @@ const LEG = "The documents' leg passed: 3 documents, each with its Korean twin.\
 /** The reruns' line where the suite failed with the code 3 and wrote no record of its failures (`scripts/gate-reruns.mjs`). */
 const NO_RECORD = "The whole run left no record of its failures, so no file runs alone and the gate fails with the whole run's code, 3.\n";
 
+/** The slowed run's line where the change that `since` opens with reaches no built-app file (`scripts/gate-slowed.mjs`). */
+const NONE_SLOWED = (since: string): string => `${since} reaches no built-app file under apps/desktop/test/, so no file runs slowed.\n`;
+
 /** The notice's line where the change since the nearest base grew no file past the guide (`scripts/file-sizes-notice.mjs`). */
 const GREW_NONE = `No file under ${FOLDERS.join(" or ")} grew past the guide of ${GUIDE} lines since the merge base with ${RELEASE}.\n`;
 
@@ -156,7 +162,8 @@ describe("a change the suite reads", () => {
     write(copy.repo, "scripts/new.mjs", "export {};\n");
     expect(gate(copy, ["--decide", "--base", RELEASE]).stderr).toBe(outside("scripts/new.mjs"));
     const ran = gate(copy);
-    expect([ran.status, ran.stdout, ran.pnpm]).toEqual([0, `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds scripts/new.mjs, which is no document, so the suite runs: pnpm -r run check.\n`, ["-r run check"]]);
+    const since = `The change since ${RELEASE} at ${copy.release.slice(0, 12)}`;
+    expect([ran.status, ran.stdout, ran.pnpm]).toEqual([0, `${LEG}${GREW_NONE}${since} holds scripts/new.mjs, which is no document, so the suite runs: pnpm -r run check.\n${NONE_SLOWED(since)}`, ["-r run check"]]);
   });
 
   // Git names a moved file by its new path alone unless told otherwise, and the new path here is a document.
@@ -174,7 +181,7 @@ describe("a change the suite reads", () => {
   });
 
   // A branch below main's name is no branch of main, though for-each-ref's pattern for main takes it.
-  it("runs the suite where no remote-tracking branch of main or of a release stands", async () => {
+  it("runs the suite where no remote-tracking branch of main or of a release stands, and fails after it passed, since it read no change to list the files of its slowed run from", async () => {
     const copy = await repository.copy(cleanups);
     write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
     commitAll(copy.repo, "docs: a line");
@@ -183,7 +190,12 @@ describe("a change the suite reads", () => {
     git(copy.repo, "update-ref", "refs/remotes/origin/main/old", RELEASE);
     git(copy.repo, "update-ref", "-d", "refs/remotes/origin/release/v0.2.2");
     const ran = gate(copy);
-    expect(ran).toEqual({ status: 0, stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.\nNo remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+    expect(ran).toEqual({
+      status: 1,
+      stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.\nNo remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\nNo remote-tracking branch origin/main or origin/release/* stands to read the work's change from, so the built-app files it reaches cannot be listed, no file runs slowed and the gate fails.\n`,
+      stderr: "",
+      pnpm: ["-r run check"],
+    });
   });
 });
 
@@ -240,7 +252,7 @@ describe("a change since the work item's newest run", () => {
     commitAll(copy.repo, "docs: a line");
     const run = ranAt(copy.repo);
     mergedRelease(copy.repo, (repo) => write(repo, "apps/desktop/src/y.ts", "export const y = 1;\n"));
-    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/y.ts, which is no document, so the suite runs: pnpm -r run check.\n`, stderr: "", pnpm: ["-r run check"] });
+    expect(gate(copy)).toEqual({ status: 0, stdout: `${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/y.ts, which is no document, so the suite runs: pnpm -r run check.\n${NONE_SLOWED(SINCE_RUN(run))}`, stderr: "", pnpm: ["-r run check"] });
   });
 
   it("reads from the nearest base, as where no run stands, where the run names a commit HEAD does not hold or none of the repository, where the run line stands in no block, where no routing names HEAD's branch or two do, and where HEAD is on no branch", async () => {
@@ -295,7 +307,8 @@ describe("a change since the work item's newest run", () => {
       commitAll(copy.repo, "feat: the branch's code");
       make(copy.repo);
       const ran = gate(copy);
-      expect([ran.status, ran.stdout, ran.pnpm], name).toEqual([0, `${LEG}${GREW_NONE}The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n`, ["-r run check"]]);
+      const since = `The change since ${RELEASE} at ${copy.release.slice(0, 12)}`;
+      expect([ran.status, ran.stdout, ran.pnpm], name).toEqual([0, `${LEG}${GREW_NONE}${since} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n${NONE_SLOWED(since)}`, ["-r run check"]]);
     }
   });
 
@@ -308,7 +321,7 @@ describe("a change since the work item's newest run", () => {
     // The run's record is the one commit after the run, so the change is the record alone.
     expect(gate(copy).stdout).toBe(`${LEG}${GREW_NONE}${SINCE_RUN(run)} is 1 path, a document the suite does not read, so the suite did not run.\n`);
     write(copy.repo, "apps/desktop/src/x.ts", "export const x = 6;\n");
-    expect(gate(copy).stdout).toBe(`${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n`);
+    expect(gate(copy).stdout).toBe(`${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n${NONE_SLOWED(SINCE_RUN(run))}`);
   });
 
   // The notice reads the nearest base though the run decides the suite, so a notice that fails there must change nothing the run decides.

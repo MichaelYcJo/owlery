@@ -26,7 +26,8 @@ import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -211,8 +212,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
 
     // By keyboard: a changed file's row, focused and pressed with Enter, opens the branch at that file.
     await app.evaluate(`document.querySelector('#view-detail section.files .file > .open[title*="한국어.txt"]').focus()`);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await app.key('#view-detail section.files .file > .open[title*="한국어.txt"]', KEYS.Enter);
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "branch" && document.querySelector('#changes [data-path="한국어.txt"]')`, "the branch's changes at the Korean file", 30_000);
 
     // A root commit: the branch takes an unrelated history of one commit, so the view's commits hold a commit with no parent, whose press opens it against an empty tree.
@@ -252,8 +252,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the sheet in front again");
     await app.evaluate(`document.querySelector("#back .finding .places .open").focus()`);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await app.key("#back .finding .places .open", KEYS.Enter);
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector("#changes .finding-text .cm-line.diff-marked")`, "the finding's file opened by keyboard", 30_000);
     expect(await sent()).toMatchObject({ readFileAt: 2 });
   });
@@ -297,10 +296,12 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect((await sent()).readDiffFiles).toBe(before + 1);
     // The list drawn again stands where the person had scrolled it.
     expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
+    // The scroll the person had is the one at their press of Refresh: the files drawn as they come near the screen can move it between two reads of the case, and the press waits for its button to hold still. The bar is drawn anew with the list, so its mark says the list was drawn again.
+    await app.evaluate(`(() => { const changes = document.getElementById("changes"); changes.querySelector(".changes-bar").dataset.before = ""; changes.querySelector(".changes-bar button").addEventListener("pointerdown", () => { window.__scrollAtRefresh = changes.scrollTop; }, { once: true }); })()`);
     await app.click("#changes .changes-bar button");
     await app.until(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").length === ${String(before + 2)}`, "the list asked again at Refresh");
-    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh", 30_000);
-    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
+    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh", 30_000);
+    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(await app.evaluate<number>("window.__scrollAtRefresh"));
   });
 
   it.runIf(EDITORS.length > 0)("opens the worktree's file of a file too large to draw in the editor chosen in Settings at a press of Open in editor (scenario 12)", async () => {
@@ -309,8 +310,8 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-body button')`, "the large file's Open in editor", 30_000);
     expect(existsSync(openedFile)).toBe(false);
     await app.click(`#changes [data-path="${BIG}"] .file-body button`);
-    // The stand-in notes the file once the main process has run it, five seconds at most.
-    const deadline = Date.now() + 5_000;
+    // The stand-in notes the file once the main process has run it, the harness's bound for a state at most.
+    const deadline = Date.now() + STATE_MS;
     while (!existsSync(openedFile) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
     expect(readFileSync(openedFile, "utf8").split("\n").filter(Boolean)).toEqual([join(large.worktree, BIG)]);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .editor-failed')`)).toBeNull();

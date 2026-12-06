@@ -24,6 +24,7 @@ import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, REMEMBER_BOX, REMEMBERED_SAYS, SE
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { slugFor } from "../src/daemon/worktrees";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { RECEIVER } from "./korean-pane";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -45,11 +46,9 @@ describe("the new work item form's question and remembered choice in the built a
   const ROWS = `[...document.querySelectorAll('#work-item-issues li[role="option"]')]`;
   const kind = (id: string): string => `document.getElementById(${JSON.stringify(id)})`;
 
-  /** A key pressed in the page, as a person's arrives. */
+  /** A key pressed in the form's field "Issue", as a person's arrives. */
   const press = async (key: "ArrowDown" | "Enter"): Promise<void> => {
-    const code = key === "Enter" ? 13 : 40;
-    await app.cdp("Input.dispatchKeyEvent", { type: key === "Enter" ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" ? { text: "\r" } : {}) });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+    await app.key("#work-item-issue", KEYS[key]);
   };
   const choose = (id: string, value: string): Promise<unknown> => app.evaluate(`(() => { const menu = document.getElementById(${JSON.stringify(id)}); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   /** Opens the form on the clone, which stands in its repository field after the first opening. */
@@ -58,7 +57,7 @@ describe("the new work item form's question and remembered choice in the built a
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
     if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) === "") {
       await app.click("#work-item-repo");
-      await app.cdp("Input.insertText", { text: clone.repo });
+      await app.type("#work-item-repo", clone.repo);
     }
     await app.until(`document.getElementById("work-item-base").value !== "" && !document.getElementById("work-item-base").disabled`, "the plan's bases");
     await choose("work-item-base", "feature");

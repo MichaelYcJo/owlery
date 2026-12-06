@@ -118,7 +118,11 @@ export function showChanges(workItem: WorkItem): void {
   else if (asked.key !== changesKey(workItem, held.sessions)) askList(workItem, asked.source, asked.commit, null, changes.scrollTop);
   const now = asked!;
   const key = JSON.stringify([workItem.id, sourceKey(now.source), now.commit, now.listRequest, now.answer === null, now.refusal]);
-  if (key === drawn) return;
+  // A drawing that changes nothing of the list still draws the commit bar, the one the window keeps, in place: its place of the way back follows the work item's inspection and chain, which move with no read of the list, as when a press starts the chain.
+  if (key === drawn) {
+    commitBar(workItem, () => readAgain(workItem.id));
+    return;
+  }
   drawn = key;
   changes.replaceChildren(bar(workItem, sourceKey(now.source), []));
   if (now.refusal !== null) changes.append(withCode("changes-refused", now.refusal, "p"));

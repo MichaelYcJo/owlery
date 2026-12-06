@@ -1,6 +1,7 @@
 // layer: app
 // What the harness of the built app does where the window's page navigates: a reload the case asks for returns once the new page has loaded, even where the page is slow, a navigation the case did not ask for fails the call that meets it and names that call, and a failed wait says whether the page loaded anew (issue #636).
 import { afterEach, describe, expect, it } from "vitest";
+import { runRate } from "./slowed-page";
 import { app, SCREEN_IN_FRONT, startApp } from "./terminal-pane";
 
 const SHOWN = `${SCREEN_IN_FRONT} !== undefined`;
@@ -9,7 +10,7 @@ const SHOWN_WHAT = "the page loaded again, with a screen in front";
 const THROTTLE = 20;
 /** The reloads the case of the slow page makes. The old sequence, `location.reload()` in an evaluate and a poll at once, failed at 6, 8 and 8 of 30 reloads on this page throttled 20, 50 and 100 times, and passed all 10 reloads of an earlier version of this case in 5 of 8 runs. With 60 reloads it failed this case in 10 of 10 runs, and the case passed in 5 of 5 runs against `reload` (2026-12-02, issue #636). */
 const RELOADS = 60;
-/** How long the case of the slow page goes on reloading, in milliseconds: it starts no reload past this. Its 60 reloads took 23 to 26 s outside the hosted runner, and 47 to 108 s in six hosted `app` jobs of 2026-12-02 that passed, and in a seventh they ran past the group's 120 s (issue #671). A reload waits 15 s at most, so the case takes about 75 s at most, within the group's 120 s. */
+/** How long the case of the slow page goes on reloading, in milliseconds: it starts no reload past this. Its 60 reloads took 23 to 26 s outside the hosted runner, and 47 to 108 s in six hosted `app` jobs of 2026-12-02 that passed, and in a seventh they ran past the group's 120 s (issue #671). A reload waits `STATE_MS`, 30 s, at most, so the case takes about 90 s at most, within the group's 120 s. */
 const RELOADING_MS = 60_000;
 
 describe("the built app's harness where the window's page navigates", { timeout: 120_000 }, () => {
@@ -18,7 +19,7 @@ describe("the built app's harness where the window's page navigates", { timeout:
 
   /** The body of the slow page's case, which outlasts the case where Vitest ends it at its timeout. */
   let slowReloads: Promise<void> | undefined;
-  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body starts no reload past `RELOADING_MS`, which has passed by the group's timeout, and this waits for it to end, its throttle set back to 1 included. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`. The body that ran out of time has at most the reload it started left to run, since the group's timeout can come only where a call of that reload's turn hangs.
+  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body starts no reload past `RELOADING_MS`, which has passed by the group's timeout, and this waits for it to end, its throttle set back to the run's own rate included. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`. The body that ran out of time has at most the reload it started left to run, since the group's timeout can come only where a call of that reload's turn hangs.
   afterEach(async () => {
     await slowReloads?.catch(() => undefined);
     slowReloads = undefined;
@@ -57,7 +58,8 @@ describe("the built app's harness where the window's page navigates", { timeout:
         expect(await app.evaluate<boolean>(SHOWN), `after reload ${reload}`).toBe(true);
       }
     } finally {
-      await app.cdp("Emulation.setCPUThrottlingRate", { rate: 1 });
+      // The run's own rate, which a slowed run sets above 1 (`slowed-page.ts`).
+      await app.cdp("Emulation.setCPUThrottlingRate", { rate: runRate() });
     }
   }
 

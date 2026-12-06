@@ -24,6 +24,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -101,15 +102,12 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await drawn(selector);
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
     await besideItsLine(selector);
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 8 });
+    await app.click(selector, { modifiers: 8 });
   };
 
-  /** Presses a key with the modifiers CDP numbers: 1 for Alt, 2 for Control, 4 for Command and 8 for Shift. */
-  const pressKey = async (key: { code: string; key: string; windowsVirtualKeyCode: number }, modifiers: number): Promise<void> => {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", modifiers, ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", modifiers, ...key });
+  /** Presses a key with the modifiers CDP numbers: 1 for Alt, 2 for Control, 4 for Command and 8 for Shift, once the Changes tab holds the keyboard, or the element `holder` finds where it is named. */
+  const pressKey = async (key: { code: string; key: string; windowsVirtualKeyCode: number }, modifiers: number, holder = "#changes"): Promise<void> => {
+    await app.key(holder, { ...key, modifiers });
   };
 
   /** The controls of a file's lines that stand off the top of their drawn line, each by the numbers it comments on. The gutter draws one element beside each of the file's lines, in their order, after a hidden one that holds its width, and none beside a hunk's head. A press of a control comments on the line beside it only where the two stand together. A file the tab is drawing again is not drawn. */
@@ -118,8 +116,8 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   const offLineIn = (fileOf: string): string =>
     `(() => { const file = ${fileOf}; if (file === null) return ["the file is not drawn"]; const lines = [...file.querySelectorAll(".cm-line:not(.diff-hunk)")]; return [...file.querySelectorAll(".diff-comment .cm-gutterElement")].filter((element) => element.style.visibility !== "hidden").flatMap((element, at) => { const control = element.querySelector(".line-comment-add"); const line = lines[at]; return line !== undefined && Math.abs(line.getBoundingClientRect().top - element.getBoundingClientRect().top) <= 1 ? [] : [String(control?.dataset.old) + "/" + String(control?.dataset.new)]; }); })()`;
 
-  /** Types words where the keyboard is, as an input method commits them. */
-  const type = (text: string): Promise<unknown> => app.cdp("Input.insertText", { text });
+  /** Types words where the keyboard is in the Changes tab, as an input method commits them. */
+  const type = (text: string): Promise<unknown> => app.type("#changes", text);
 
   /** Edits a comment's words from a second client of the daemon, as another window does, and waits for its answer. */
   const editElsewhere = async (commentId: number, text: string): Promise<void> => {
@@ -232,8 +230,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await arrow("ArrowUp");
     expect([await focused(), await stops()]).toEqual(["2/undefined", ["2/undefined"]]);
     expect(await app.evaluate(`document.querySelector("#changes .line-comment-composer")`)).toBeNull();
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 });
+    await app.key("#changes", KEYS.Enter);
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer under the removed line, opened by Enter");
     // Enter put the keyboard in the composer's field; Shift and Tab bring it back to the gutter's stop, as a person does, and each Shift with ArrowDown stretches the span by a line and leaves the keyboard on the gutter.
     expect(await app.evaluate(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`)).toBe(true);
@@ -301,14 +298,16 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     // The Korean lines selected and the comment key: the composer over both, saved by Return with the Command key.
     await scrollTo("notes.txt");
     await app.evaluate(`(() => { const lines = document.querySelectorAll(${JSON.stringify(`${file("notes.txt")} .cm-line.diff-added`)}); const range = document.createRange(); range.setStart(lines[0].firstChild, 0); range.setEnd(lines[1].firstChild, 2); getSelection().removeAllRanges(); getSelection().addRange(range); })()`);
-    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1);
+    // The comment key is the window's, wherever the page holds the keyboard.
+    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1, "body");
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 2 lines" && document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer over the selected Korean lines");
     await type(WORDS.korean);
     await pressKey({ code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 }, 4);
     await app.until(`document.querySelector(${JSON.stringify(`${file("notes.txt")} .line-comment[data-comment="3"] .line-comment-text`)})?.textContent === ${JSON.stringify(WORDS.korean)}`, "the card of the Korean span");
     // One line selected and the comment key.
     await app.evaluate(`(() => { const line = document.querySelector(${JSON.stringify(`${file("notes.txt")} .cm-line.diff-added`)}); const range = document.createRange(); range.setStart(line.firstChild, 0); range.setEnd(line.firstChild, 3); getSelection().removeAllRanges(); getSelection().addRange(range); })()`);
-    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1);
+    // The comment key is the window's, wherever the page holds the keyboard.
+    await pressKey({ code: "KeyC", key: "c", windowsVirtualKeyCode: 67 }, 4 | 1, "body");
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer over the selected line");
     await type(WORDS.gone);
     await pressKey({ code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 }, 4);
@@ -498,7 +497,11 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     }
     expect(walked).toEqual(Array.from({ length: 100 }, (_, at) => String(at + 5)));
     // A press of the person's pointer on the page leaves the keyboard there, and the editor's next drawing of its gutters does not take it back.
-    await press("#changes .changes-says");
+    // The press lands on no control: the words of the first comment of the list of comments, which the cases before left open over the tab's sentence and its count of files. The words hold none, and the press waits until they stand, hold still and nothing covers their middle.
+    const words = "#changes .line-comments-list .line-comment-text";
+    await drawn(words);
+    await app.evaluate(`document.querySelector(${JSON.stringify(words)}).scrollIntoView({ block: "center" })`);
+    await app.click(words);
     expect(await focusedLine()).toBe("BODY");
     const at = await app.evaluate<number>(`document.querySelector("#changes").scrollTop`);
     await app.evaluate(`document.querySelector("#changes").scrollTop = document.querySelector("#changes").scrollHeight`);

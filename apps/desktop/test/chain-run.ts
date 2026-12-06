@@ -73,27 +73,28 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
     }
     return undefined;
   };
+  // Each wait below takes the bound its caller names, `WAIT_MS` where it names none: the files of the layers `process` and `pty` keep it under their case limit of 20 s, and a built-app file passes the harness's bound for a state, `built-app.ts#STATE_MS` (issue #970).
   return {
     socket,
     messages,
     send: (message: object) => socket.send(JSON.stringify(message)),
     until,
     workItem,
-    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true) =>
-      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>))),
+    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true, ms = WAIT_MS) =>
+      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), ms),
     /** The work item's chain once it is in the state, as the newest lists carry it. */
-    chain: (id: number, state: Chain["state"]) =>
+    chain: (id: number, state: Chain["state"], ms = WAIT_MS) =>
       until(() => {
         const chain = workItem(id)?.chain;
         return chain?.state === state ? chain : undefined;
-      }),
+      }, ms),
     /** The first message that answers a request: the one the daemon sends with the request's id. */
-    asked: async (message: Extract<ClientMessage, { requestId: number }>): Promise<Extract<ServerMessage, { requestId: number }>> => {
+    asked: async (message: Extract<ClientMessage, { requestId: number }>, ms = WAIT_MS): Promise<Extract<ServerMessage, { requestId: number }>> => {
       socket.send(JSON.stringify(message));
-      return until(() => messages.find((m): m is Extract<ServerMessage, { requestId: number }> => "requestId" in m && m.requestId === message.requestId));
+      return until(() => messages.find((m): m is Extract<ServerMessage, { requestId: number }> => "requestId" in m && m.requestId === message.requestId), ms);
     },
     /** Starts the work item's chain at the daemon, as a person's word does (`Daemon#startChain`): `done` once it has started and this client holds the lists the start sent, which carry the chain as running, or the sentence the daemon refused the start with. The case holds the daemon and starts the chain with no press, as the daemon's own pass over the chains does: the press of the way back to a cleared inspection, `startInspection`, starts only a chain the work item offers (`shared/new-inspection.ts`). The call returns in the case's own process before the socket delivers those lists, and a list sent before the start may still arrive after it, so the client waits for the start's own. */
-    startChain: async (id: number): Promise<string> => {
+    startChain: async (id: number, ms = WAIT_MS): Promise<string> => {
       if (d === undefined) throw new Error("this client was given no daemon to start a chain at");
       const from = messages.length;
       try {
@@ -101,7 +102,7 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
       }
-      await until(() => (messages.slice(Math.min(from, messages.length)).some((m) => m.type === "inbox" && [...m.workItems, ...m.archived].find((item) => item.id === id)?.chain?.state === "running") ? true : undefined));
+      await until(() => (messages.slice(Math.min(from, messages.length)).some((m) => m.type === "inbox" && [...m.workItems, ...m.archived].find((item) => item.id === id)?.chain?.state === "running") ? true : undefined), ms);
       return "done";
     },
   };
@@ -311,9 +312,12 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * `world` names a world of `standingWorld` or `stageWorld` that the case's
  * file or group built once (`worlds.ts#world`): the daemon then starts on a
  * copy of it, which the titles name, and no option of the build is given.
+ *
+ * `readyMs` bounds the wait for the daemon's `ready`, `WAIT_MS` where none is
+ * given, and a built-app file gives `built-app.ts#STATE_MS`.
  */
-export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> } } = {}) {
-  const { root, gate, apart, linked, branchless, bound, world: from, ...daemonOptions } = options;
+export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; readyMs?: number } = {}) {
+  const { root, gate, apart, linked, branchless, bound, world: from, readyMs, ...daemonOptions } = options;
   const building: BuildOptions = { root, gate, apart, linked, branchless, bound };
   let built: StandingWorld;
   if (from === undefined) {
@@ -349,7 +353,7 @@ export async function standing(cleanups: Cleanups, titles: string[], options: Pa
   };
   const { d, url } = await start();
   const c = await client({ url, d }, cleanups);
-  await c.message("ready");
+  await c.message("ready", () => true, readyMs);
   return { made, runDir, d, url, c, workItems, start, remote, gh };
 }
 

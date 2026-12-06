@@ -19,6 +19,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
+import { answered, listDrawnAt } from "./answered-acts";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
@@ -79,14 +80,6 @@ describe("the control of a new inspection at the view's foot in the built app", 
   const press = async (selector: string): Promise<void> => {
     await app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`, 30_000);
     await app.click(selector);
-  };
-
-  /** Waits until what git reads of a worktree holds, as long as the file's waits for what the window draws wait: the daemon stages a hunk in the worktree's turn, which comes late on a slow machine. */
-  const gitHolds = async (holds: () => boolean, what: string): Promise<void> => {
-    for (const deadline = Date.now() + 30_000; !holds(); ) {
-      if (Date.now() >= deadline) throw new Error(`git never showed ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
   };
 
   beforeAll(async () => {
@@ -175,11 +168,14 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(BAR)}).hidden`)).toBe(true);
 
     // The first hunk is staged by its control and committed from the bar: the commit lapses the inspection.
-    await press(HUNK);
-    await gitHolds(() => git(twice, "diff", "--cached", "--unified=0").includes("+line 2, changed"), "the first hunk of lines.txt staged");
+    await answered(app, "stage", () => press(HUNK));
+    expect(git(twice, "diff", "--cached", "--unified=0")).toContain("+line 2, changed");
     expect(git(twice, "diff", "--cached", "--unified=0")).not.toContain("line 11, changed");
+    // Each press of the bar waits for the tab drawn from the list read after the act before it, since that drawing moves the bar (./answered-acts.ts).
+    await app.until(listDrawnAt(git(twice, "rev-parse", "HEAD").trim()), "the tab drawn from the list read after the stage");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the second line"`);
     await press('#changes .commit-bar button[data-hand-act="commit"]');
+    await answered(app, "commit");
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed") && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && !document.querySelector("${BAR} .new-inspection").hidden && !document.querySelector("#view-inspection .new-inspection").hidden`, "the lapse, and New inspection in the bar's place and at the foot", 60_000);
     expect(git(twice, "show", "--unified=0", "--format=", "HEAD")).not.toContain("line 11, changed");
     const firstHand = git(twice, "rev-parse", "HEAD").trim();
@@ -189,21 +185,25 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(await offered("#view-inspection")).toMatchObject({ words: "New inspection", offered: "new", shown: true });
 
     // A press while the other hunk stands is refused, and the sentence stands under the control in both places.
+    await app.until(listDrawnAt(firstHand), "the tab drawn from the list read at the first commit by hand");
     await press(`${BAR} .new-inspection button`);
     await app.until(`document.querySelector("${BAR} .new-inspection .refusal").textContent.includes("at lines.txt") && document.querySelector("#view-inspection .new-inspection .refusal").textContent.includes("at lines.txt")`, "the refusal under the control in the bar and at the foot", 30_000);
     expect(roles.prompts).toEqual([]);
 
     // The other hunk is staged and committed from the bar too, and the next press brings the inspection back to cleared.
     await app.until(`document.querySelectorAll(${JSON.stringify(HUNK)}).length === 1`, "the other hunk of lines.txt, with its staging control", 30_000);
-    await press(HUNK);
-    await gitHolds(() => git(twice, "diff", "--cached", "--unified=0").includes("+line 11, changed"), "the other hunk of lines.txt staged");
+    await answered(app, "stage", () => press(HUNK));
+    expect(git(twice, "diff", "--cached", "--unified=0")).toContain("+line 11, changed");
+    await app.until(listDrawnAt(firstHand), "the tab drawn from the list read after the second stage");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the eleventh line"`);
     await press('#changes .commit-bar button[data-hand-act="commit"]');
-    // The bar says a commit once the daemon's commit has landed, and says the first commit until then, so git is read once it names another.
-    await app.until(`(() => { const said = /^Committed (\\w+)\\.$/u.exec(document.querySelector("#changes .commit-bar .hand-said")?.textContent ?? ""); return said !== null && !${JSON.stringify(firstHand)}.startsWith(said[1]); })()`, "the other hunk's commit said", 30_000);
+    // The bar said the first commit until the daemon answered this one, and git is read once it has.
+    await answered(app, "commit");
     expect(git(twice, "status", "--porcelain")).toBe("");
     const handHead = git(twice, "rev-parse", "HEAD").trim();
-    await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "New inspection in the bar's place again", 30_000);
+    expect(handHead).not.toBe(firstHand);
+    expect(await app.evaluate(`document.querySelector("#changes .commit-bar .hand-said")?.textContent`)).toBe(`Committed ${handHead.slice(0, 7)}.`);
+    await app.until(`${listDrawnAt(handHead)} && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "the tab drawn from the list read at the second commit by hand, and New inspection in the bar's place again", 30_000);
     // The two commits by hand are small, so the chain runs the gate first. While the gate runs, no session runs and the head has not moved, so nothing reads the tab's list again: the control stands in neither place, and the bar's place still says the lapse.
     await press(`${BAR} .new-inspection button`);
     await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse", 30_000);

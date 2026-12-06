@@ -24,6 +24,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
 import { clockAt } from "../src/renderer/view/adoptions";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { BUNDLE } from "./chain-command-run";
 import { githubStandIn } from "./github-stand-in";
 import { git, temporaryRepository } from "./repositories";
@@ -171,8 +172,7 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     await type("review");
     await value(`(() => { window.__taken = []; document.addEventListener("keydown", (event) => window.__taken.push(event.defaultPrevented)); document.getElementById("adoptions-words").focus(); })()`);
     expect(await value<boolean>(`document.getElementById("adoptions-list").disabled`)).toBe(true);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await app.key("#adoptions-words", KEYS.Enter);
     await app.until(`document.querySelectorAll("#adoptions-found li").length === 1`, "the result of the search", 40_000);
     expect(await text("adoptions-search-says")).toBe(`GitHub's search finds 1 repository that carries the topic owlery-workflow and matches "review", the last pushed first.`);
     expect(await entries("adoptions-found")).toEqual([{ title: "flows-owner/flows", lines: ["Review workflows for small teams", "4 stars. Last pushed 2026-12-04."], failed: null, offer: "List" }]);
