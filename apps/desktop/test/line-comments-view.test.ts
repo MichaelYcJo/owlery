@@ -44,10 +44,12 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   /** The page's value of a card's or a row's words, by the comment's id, in the place `under` selects. */
   const textsIn = (under: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(`${under} .line-comment-text`)})].map((text) => text.textContent)`);
 
-  /** Opens the work item's view and its Changes tab, and waits for a file's lines. */
+  /** Opens the work item's view and its Changes tab, and waits for a file's lines. The daemon reads the branch some time after a commit, and the tab reads its list again where the head it holds moves, which draws every file again, so the tab opens once the view's facts name the branch's head and its changed files. */
   const openChanges = async (path: string): Promise<void> => {
     await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"]')`, "the work item's line", 30_000);
     await app.click(`#repositories button[data-work-item="${String(shown.id)}"]`);
+    const head = git(shown.worktree, "rev-parse", "HEAD").trim();
+    await app.until(`(() => { const hash = document.querySelector("#view-detail section.commits .hash")?.textContent ?? ""; return hash !== "" && ${JSON.stringify(head)}.startsWith(hash) && document.querySelector("#view-detail section.files .path") !== null; })()`, "the view's facts at the branch's head", 30_000);
     await app.until(`document.querySelector("#place-tabs .tab.changes")`, "the Changes tab");
     await app.click("#place-tabs .tab.changes .label");
     await scrollTo(path);
@@ -60,20 +62,31 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.until(`document.querySelector(${JSON.stringify(`${file(path)} .line-comment-add[data-new]`)})`, `the lines of ${path} with their controls`, 30_000);
   };
 
-  /** Presses an element of the tab once it is scrolled into the tab's middle, as a person scrolls to what they press. */
+  /** Waits until the element `selector` finds stands in the page: the tab draws a file's lines only once they arrive, and draws them again after it reads its list again. */
+  const drawn = (selector: string): Promise<void> => app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`, 30_000);
+
+  /** Gives the keyboard to the element `selector` finds, once it is drawn. */
+  const focusOn = async (selector: string): Promise<void> => {
+    await drawn(selector);
+    await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+  };
+
+  /** Presses an element of the tab once it is drawn and scrolled into the tab's middle, as a person scrolls to what they press. */
   const press = async (selector: string): Promise<void> => {
+    await drawn(selector);
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
     await app.click(selector);
   };
 
   /** A press with the Shift key held of a line's control below the open composer. The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control stands below it, and then presses it as `press` does. */
   const shiftClick = async (selector: string): Promise<void> => {
-    await app.until(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer").getBoundingClientRect().bottom - 1`, "the line's control under the composer");
+    await app.until(`document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer")?.getBoundingClientRect().bottom - 1`, "the line's control under the composer");
     await shiftPress(selector);
   };
 
-  /** A press with the Shift key held of a line's control, once it is scrolled into the tab's middle. */
+  /** A press with the Shift key held of a line's control, once it is drawn and scrolled into the tab's middle. */
   const shiftPress = async (selector: string): Promise<void> => {
+    await drawn(selector);
     await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
@@ -117,7 +130,10 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
   const tapSent = (): Promise<unknown> =>
     app.evaluate(`(() => { window.__sentKinds = []; const real = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { window.__sentKinds.push(JSON.parse(data).type); return real.call(this, data); }; })()`);
   /** Presses a button twice in one turn of the page, as a double click or a held key does before the daemon answers the first press. */
-  const pressTwice = (selector: string): Promise<boolean> => app.evaluate(`(() => { const button = document.querySelector(${JSON.stringify(selector)}); button.click(); button.click(); return true; })()`);
+  const pressTwice = async (selector: string): Promise<boolean> => {
+    await drawn(selector);
+    return app.evaluate(`(() => { const button = document.querySelector(${JSON.stringify(selector)}); button.click(); button.click(); return true; })()`);
+  };
 
   /** Waits for the bar's count to say `words`. */
   const counted = (words: string): Promise<void> => app.until(`document.querySelector("#changes .line-comments-count")?.textContent === ${JSON.stringify(words)}`, `the count "${words}"`);
@@ -191,7 +207,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     const stops = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(story)})].filter((control) => control.tabIndex === 0).map((control) => String(control.dataset.old) + "/" + String(control.dataset.new))`);
     const arrow = (key: "ArrowDown" | "ArrowUp", modifiers = 0): Promise<void> => pressKey({ code: key, key, windowsVirtualKeyCode: key === "ArrowDown" ? 40 : 38 }, modifiers);
     expect(await stops()).toEqual(["1/1"]);
-    await app.evaluate(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-add[data-old="1"]`)}).focus()`);
+    await focusOn(`${file("story.txt")} .line-comment-add[data-old="1"]`);
     await arrow("ArrowUp");
     expect(await focused()).toBe("1/1");
     await arrow("ArrowDown");
@@ -220,7 +236,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.evaluate(FRAMES_PAST);
     expect(await app.evaluate(`document.activeElement === document.body`)).toBe(true);
     // With no composer open, Shift with ArrowDown opens one under the next line and keeps the keyboard on the gutter, so a second stretches it.
-    await app.evaluate(`document.querySelector(${JSON.stringify(`${file("story.txt")} .line-comment-add[data-old="1"]`)}).focus()`);
+    await focusOn(`${file("story.txt")} .line-comment-add[data-old="1"]`);
     await arrow("ArrowDown", 8);
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === "A comment on 1 line"`, "the composer under the removed line, opened by Shift and ArrowDown");
     expect(await focused()).toBe("2/undefined");
@@ -317,9 +333,9 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
       return holding;
     };
     // The edit left for "Refresh", which the bar's draw takes away, takes the keyboard back no more.
-    await app.evaluate(`document.querySelector("#changes .changes-bar button.quiet").focus()`);
+    await focusOn("#changes .changes-bar button.quiet");
     expect(await moveHead()).toBe("the page");
-    await app.evaluate(`document.querySelector(${JSON.stringify(listEdit)}).focus()`);
+    await focusOn(listEdit);
     expect(await moveHead()).toBe("the edit");
     await app.evaluate(`document.querySelector("#changes .line-comments-list").dataset.before = ""`);
     await editElsewhere(2, WORDS.elsewhere);
@@ -450,7 +466,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
       await app.evaluate(FRAMES_PAST);
     };
     await app.evaluate(FRAMES_PAST);
-    await app.evaluate(`document.querySelector(${JSON.stringify(long(1))}).focus()`);
+    await focusOn(long(1));
     for (let move = 0; move < 3; move += 1) await down();
     expect([await focusedLine(), await stops()]).toEqual(["4", ["4"]]);
     // The tab scrolled to the file's end and back: the editor drops the first lines' controls and draws them again.
@@ -460,7 +476,7 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await app.until(`document.querySelector(${JSON.stringify(long(4))})`, "the fourth line's control drawn again");
     expect(await stops()).toEqual(["4"]);
     // From the stop's control, a hundred presses of ArrowDown walk the gutter while the editor draws its elements again for the lines it moves, and the keyboard stays on each line's control.
-    await app.evaluate(`document.querySelector(${JSON.stringify(long(4))}).focus()`);
+    await focusOn(long(4));
     const walked: string[] = [];
     for (let move = 0; move < 100; move += 1) {
       await down();
