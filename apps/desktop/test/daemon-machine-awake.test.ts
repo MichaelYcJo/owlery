@@ -16,6 +16,7 @@ import type { KeepAwake } from "../src/shared/protocol-machine";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, paneWorkWorld } from "./daemon-run";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -23,8 +24,7 @@ const paneWork = world(paneWorkWorld);
 
 describe("keeping the Mac awake", () => {
   const START = { type: "start", cols: 80, rows: 24 };
-  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const told = (c: { messages: ServerMessage[] }): KeepAwake[] => c.messages.flatMap((m) => (m.type === "keepAwake" ? [m.keepAwake] : []));
+  const told =(c: { messages: ServerMessage[] }): KeepAwake[] => c.messages.flatMap((m) => (m.type === "keepAwake" ? [m.keepAwake] : []));
   const stateOf = (m: Extract<ServerMessage, { type: "inbox" }>, id: number) => m.sessions.find((s) => s.id === id)?.state;
 
   /** A holder that starts no process: it counts the holds asked of it and those released, keeps whether each held the display too, counts the wakes of the display, and `lose` ends the last hold as a child that ended by itself does. */
@@ -146,7 +146,7 @@ describe("keeping the Mac awake", () => {
     c.socket.close();
     bystander.socket.close();
     // A wait that measures time on purpose: the idle limit passes within it once both clients left, and a second call of `onIdle` would have come in it too.
-    await pause(400);
+    await pause(400, "the idle limit and a second onIdle");
     expect(idle).toBe(1);
     expect(seen).toMatchObject({ held: 1, released: 0 });
     await d.close();
@@ -284,10 +284,10 @@ describe("keeping the Mac awake", () => {
     await c.message("keepAwake", (m) => m.keepAwake.choice === "never");
     const fourth = await ask("fourth").turn;
     // A wait that measures time on purpose: the heavy command holds its turn within it, and under `never` nothing is held.
-    await pause(100);
+    await pause(100, "the heavy command's turn");
     fourth?.end();
     // A wait that measures time on purpose: a hold or a wake at the turn's end would have come within it.
-    await pause(100);
+    await pause(100, "no hold at the turn's end");
     expect(seen).toMatchObject({ held: 4, released: 4, displays: [true, false, true, false], wakes: 3 });
   });
 
@@ -298,7 +298,7 @@ describe("keeping the Mac awake", () => {
     await c.message("keepAwake", (m) => m.keepAwake.held);
     await d.close();
     // A wait that measures time on purpose: a hold after the close, at the pane's end, would have come within it.
-    await pause(300);
+    await pause(300, "no hold after the close");
     expect(seen).toMatchObject({ held: 1, released: 1 });
   });
 

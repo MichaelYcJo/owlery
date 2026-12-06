@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { OutputBuffer } from "../src/daemon/buffer";
@@ -19,6 +19,7 @@ import { temporaryRepository } from "./repositories";
 import { clean, roles } from "./chain-roles";
 import { client as chainClient, standing } from "./chain-run";
 import { TOKEN, cleanups, daemon, client, daemonWithWorkItem, PROOFER, proofersAnswer, withScratch, paneWorkWorld } from "./daemon-run";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -69,8 +70,7 @@ describe("the daemon's local server", () => {
 
 describe("the agent's notice", () => {
   const NOTICE = "The fake agent is old.";
-  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const told = (c: { messages: ServerMessage[] }): (string | null)[] => c.messages.flatMap((m) => (m.type === "agentNotice" ? [m.notice] : []));
+  const told =(c: { messages: ServerMessage[] }): (string | null)[] => c.messages.flatMap((m) => (m.type === "agentNotice" ? [m.notice] : []));
 
   /** A fake adapter whose notices are answered by the case: each call waits for the answer the case gives it, by the call's place. */
   function asked() {
@@ -86,7 +86,7 @@ describe("the agent's notice", () => {
     const c = await client(current.url);
     expect((await c.message("ready")).agentNotice).toBeNull();
     // A wait that measures time on purpose: a notice the daemon read would have been told within it.
-    await pause(100);
+    await pause(100, "no notice told");
     expect(told(c)).toEqual([]);
   });
 
@@ -118,14 +118,14 @@ describe("the agent's notice", () => {
     expect((await second.message("ready")).agentNotice).toBe(NOTICE);
     await second.until(() => (asks() === 3 ? true : undefined));
     // A wait that measures time on purpose: a client told of the same notice again would have been told within it.
-    await pause(50);
+    await pause(50, "no notice told again");
     expect([told(first), told(second)]).toEqual([[], []]);
     answer(2, null);
     for (const c of [first, second]) expect(await c.message("agentNotice")).toEqual({ type: "agentNotice", notice: null });
     const third = await client(url);
     expect((await third.message("ready")).agentNotice).toBeNull();
     // A wait that measures time on purpose: a fourth ask of the adapter would have come within it.
-    await pause(50);
+    await pause(50, "no fourth ask");
     expect(asks()).toBe(3);
     expect([told(first), told(second), told(third)]).toEqual([[null], [null], []]);
   });
@@ -163,7 +163,7 @@ describe("the agent's notice", () => {
     await first.message("agentNotice", (m) => m.notice === null);
     answer(1, NOTICE);
     // A wait that measures time on purpose: the first hello's late answer would have been told within it.
-    await pause(50);
+    await pause(50, "no late answer told");
     expect(told(first)).toEqual([null]);
     expect((await (await client(url)).message("ready")).agentNotice).toBeNull();
   });
@@ -191,7 +191,7 @@ describe("idle exit", () => {
     await c.message("ready");
     c.socket.close();
     // A wait that measures time on purpose: the idle limit of 100 ms passes within it, and a second call of `onIdle` would have come in it too.
-    await new Promise((r) => setTimeout(r, 400));
+    await pause(400, "the idle limit and a second onIdle");
     expect(idle).toBe(1);
   });
 
@@ -204,7 +204,7 @@ describe("idle exit", () => {
     await c.message("started");
     c.socket.close();
     // A wait that measures time on purpose: the idle limit of 100 ms passes within it, and the daemon, which runs a pane, calls `onIdle` in none of it.
-    await new Promise((r) => setTimeout(r, 400));
+    await pause(400, "the idle limit while a pane runs");
     expect(idle).toBe(0);
   });
 
@@ -228,9 +228,9 @@ describe("idle exit", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     c.socket.close();
     // A wait that measures time on purpose: the text arrives 300 ms after the adapter's start and the result 300 ms after that, and the adapter starts only once git has named the repository's folder the proofer's commands are refused.
-    await new Promise((r) => setTimeout(r, 450));
+    await pause(450, "the idle limit while the session works");
     expect(idle).toBe(0);
-    await vi.waitFor(() => expect(idle).toBe(1), { timeout: 5000, interval: 50 });
+    await until(() => (idle === 1 ? true : undefined), "one call of onIdle once the session ended", { read: () => idle });
   });
 
   // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) mirrors this exit over the lists a `ready` carries, so its cases read the lists the daemon really sends.

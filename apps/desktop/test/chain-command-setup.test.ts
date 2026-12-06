@@ -26,6 +26,7 @@ import { BRANCH, commandOn, commandWorld, writeAlone } from "./chain-command-run
 import { DIRECTORY, cleanups, read, routesKept, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
+import { pause } from "./waits";
 
 /** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
 const greetWork = world(() => commandWorld());
@@ -190,7 +191,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await count(1)).toEqual([ended]);
     expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 1 });
     expect(await count(2)).toEqual([ended, ended]);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A wait that measures time on purpose: a stage line an `owed` told with no pane named would have come within it.
+    await pause(200, "no stage line with no pane named");
     expect(told).toEqual([ended, ended]);
     expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The records owe nothing more: the work item's route takes no inspection, and `gate` records a check of the inspector module. Ask `owed` for the step.\n" });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1"]);

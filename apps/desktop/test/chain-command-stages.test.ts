@@ -30,7 +30,7 @@ import { workflowReader } from "../src/daemon/workflow-choice";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
 import { TODAY, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough, writeAlone } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
@@ -558,8 +558,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.run(["inspect", answer, "--inspected-by", "the session", "--model", "owl-large"])).toMatchObject({ code: 1 });
     await step(["inspect", answer, "--inspected-by", "agent-inspector", "--model", "owl-large"], ended);
     expect(await step(["owed"], ended)).toMatchObject({ step: "cleared" });
-    // A refused call told nothing, so the daemon read each line the calls told and no other.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A refused call told nothing, so the daemon read each line the calls told and no other: a line a refused call told stands before the last ones.
+    await until(() => (told.length >= lines.length ? true : undefined), "each line the calls told", { read: () => told });
     expect(told).toEqual(lines);
     // Each stage line names the model `owed` printed for its stage: the workflow's for a round, and the person's default for the fix pass and the inspection.
     expect(told.filter((line) => line.is === "stage").map((line) => (line as Extract<StageLine, { is: "stage" }>).model)).toEqual(["opus", "sonnet", "opus", "haiku"]);
@@ -575,7 +575,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"], { OWLERY_PANE_ID: "nine" })).toEqual({ step: "ceiling", round: 1, ceiling: 1, open: [1] });
     const ended: StageLine = { is: "stage-ended", folder: on.repo };
     await count(2);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A wait that measures time on purpose: a stage line an `owed` told for a pane that names no whole number would have come within it.
+    await pause(200, "no stage line for a pane with no number");
     expect(told).toEqual([ended, ended]);
   });
 
@@ -641,7 +642,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
       [BROAD_GATE_NAME, "waiting"],
     ]);
     (await other.turn)?.end();
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A wait that measures time on purpose: a second run that did not wait for the load would have written its record within it.
+    await pause(200, "the second run's wait for the load");
     expect(existsSync(join(once.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
     load.now = 3;
     const end = await gate;
