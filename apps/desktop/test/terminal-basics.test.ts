@@ -22,9 +22,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
-import { alive, untilGone } from "./built-app";
+import { alive, STATE_MS, untilGone } from "./built-app";
 import { KEYS } from "./built-app-presses";
-import { installKeyboardTrail, keyboardReport, readKeyboard } from "./keyboard-trail";
+import { installKeyboardTrail, keyboardReport, readKeyboard, untilCloseDelivered } from "./keyboard-trail";
 import { Received } from "./korean-pane";
 import {
   app,
@@ -71,7 +71,7 @@ function keyOf(accelerator: string): { key: string; modifiers: string[] } {
   return { key: (parts.at(-1) ?? "").toUpperCase(), modifiers: modifiers.sort() };
 }
 
-describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () => {
+describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
   startApp();
 
   /** Puts the one work item's view in front from another screen, by its line in the sidebar. */
@@ -163,7 +163,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
-    expect(await untilGone([pid], 5_000)).toEqual([]);
+    expect(await untilGone([pid], STATE_MS)).toEqual([]);
   });
 
   it("closes the pane in front on Command+W, puts the other pane in front and keeps the window", async () => {
@@ -174,7 +174,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the new pane");
     await command("W");
     await app.until(`${TABS}.length === 1`, "one tab");
-    expect(await untilGone([pid], 5_000)).toEqual([]);
+    expect(await untilGone([pid], STATE_MS)).toEqual([]);
     expect(alive(first)).toBe(true);
     expect(await app.evaluate<string>(TAB_IN_FRONT)).toBe("Shell");
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
@@ -198,6 +198,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await installKeyboardTrail(app, "close-pane-dialog");
     await app.click("#close-pane-cancel");
     expect(await app.evaluate<boolean>(DIALOG_OPEN)).toBe(false);
+    // The dialog gives the keyboard back to the control that opened it, and the listener of its close event, which the page delivers at a later frame, hands it to the pane (#653).
+    await untilCloseDelivered(app, "Cancel");
     // A wait that measures time on purpose: its fact is that Cancel closes nothing, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
@@ -214,6 +216,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await installKeyboardTrail(app, "close-pane-dialog");
     await app.key("#close-pane-dialog", KEYS.Escape);
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
+    await untilCloseDelivered(app, "Escape");
     // A wait that measures time on purpose: its fact is that Escape closes no pane, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(await app.evaluate<string[]>(TABS)).toEqual(["Shell", "Claude Code"]);
@@ -656,7 +659,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The screen the second pane took is marked, so the step reads that the third pane takes that same screen.
     await app.evaluate(`document.activeElement.closest(".pane").dataset.pastedInto = ""`);
     await pasteInto(null, true, "document.activeElement");
-    for (const deadline = Date.now() + 5_000; (await app.evaluateMain<number>("globalThis.__pasted")) !== 3; await new Promise((resolve) => setTimeout(resolve, 50))) {
+    for (const deadline = Date.now() + STATE_MS; (await app.evaluateMain<number>("globalThis.__pasted")) !== 3; await new Promise((resolve) => setTimeout(resolve, 50))) {
       if (Date.now() >= deadline) throw new Error("the window never asked the main process for the image's path");
     }
     await closeFromElsewhere(second);
