@@ -45,9 +45,9 @@
 // each failing file alone and goes on where it passes over each of them, and
 // otherwise exits with the suite's code (`scripts/gate-reruns.mjs`). Once the
 // suite has passed, at once or past those reruns, the gate runs once more,
-// with the window's page slowed, the built-app files that the change it read
-// for its decision reaches under `apps/desktop/test/`, and exits as that run
-// decides (`scripts/gate-slowed.mjs`). Where no base stood, the gate read no
+// slowed, the files of the layers `process`, `pty` and `app` that the change
+// it read for its decision reaches under `apps/desktop/test/`, and exits as
+// those runs decide (`scripts/gate-slowed.mjs`). Where no base stood, the gate read no
 // change, so it lists no file to run slowed and fails after the suite passed.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeSync } from "node:fs";
@@ -252,9 +252,9 @@ function notice() {
 /**
  * Runs the suite with the gate's own output and error output, and where it
  * failed, its reruns (`scripts/gate-reruns.mjs#reruns`). Where it passed, at
- * once or past its reruns, it gives the exit code of the slowed run of the
- * built-app files the change since `base` reaches
- * (`scripts/gate-slowed.mjs#slowed`), and otherwise the reruns' code. `base`
+ * once or past its reruns, it gives the exit code of the slowed runs of the
+ * files of the layers `process`, `pty` and `app` the change since `base`
+ * reaches (`scripts/gate-slowed.mjs#slowed`), and otherwise the reruns' code. `base`
  * is the base the gate's decision read the change from, `{ ref, sha, named }`,
  * or null where no base stood. The record of its failures stands in a folder
  * made for the run, which is removed after it, as it is where a signal ends

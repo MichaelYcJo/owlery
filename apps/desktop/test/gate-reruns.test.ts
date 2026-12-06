@@ -178,8 +178,8 @@ describe("a file that failed in the whole run and passes alone (S1, S6)", () => 
     const unrouted = await changed();
     const printed = gate(unrouted, record);
     expect(printed.status).toBe(0);
-    // After the notes, the slowed run of the gate past its reruns says the change reaches no built-app file (`scripts/gate-slowed.mjs`).
-    expect(printed.said).toMatch(/\nNo OWLERY_GATE_NOTES was given and no work item's routing names topic, so the notes are printed only\.\nThe change since origin\/release\/v0\.3\.2 at [0-9a-f]{12} reaches no built-app file under apps\/desktop\/test\/, so no file runs slowed\.\n$/u);
+    // After the notes, the slowed runs of the gate past its reruns say the change reaches no file of the three layers (`scripts/gate-slowed.mjs`).
+    expect(printed.said).toMatch(/\nNo OWLERY_GATE_NOTES was given and no work item's routing names topic, so the notes are printed only\.\nThe change since origin\/release\/v0\.3\.2 at [0-9a-f]{12} reaches no file of the layers process, pty and app under apps\/desktop\/test\/, so no file runs slowed\.\n$/u);
     expect(git(unrouted.repo, "status", "--porcelain")).toBe(" M apps/desktop/src/x.ts\n");
   });
 });

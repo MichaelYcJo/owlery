@@ -90,8 +90,8 @@ export const PATH_READERS = {
   // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite.
   "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts"],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check.test.ts"],
-  // A configuration of the guards' cases imports it by its absolute path, and a case copies it.
-  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
+  // A configuration of the guards' cases, and one of the slowed process's, imports it by its absolute path, and a case copies it.
+  "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/slowed-process.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],
   "apps/desktop/src/renderer/themes.css": ["apps/desktop/test/appearance.test.ts"],
   // A case reads every module of the window's page and the page itself.
