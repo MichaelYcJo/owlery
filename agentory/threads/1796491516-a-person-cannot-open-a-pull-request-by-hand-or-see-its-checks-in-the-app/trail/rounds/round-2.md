@@ -79,6 +79,13 @@ and the built-app cases of the control in `apps/desktop/test/open-pull-request-v
 
 Item (3) of the *Judgments of the run* row of phase 3 is the orchestrator's to rewrite once the fold lands. It states the decision and its grounds, and the frame then carries the fact.
 
+
+```iadd
+verdict: fixed 60799893cd0ec07ea2a5b56d48d7d36dd73f52a4
+answer: The orchestrator's fold rewrites *Scope* item 13 of `frame/design.md` to name `apps/desktop/test/open-pull-request-way-back-view.test.ts` for the built-app case of #66's control beside the refusal, beside the control's cases in `open-pull-request-view.test.ts`, and phase 3's *Verified by* cell of `frame/plan.md` to name that file among `test:app`'s.
+location: `agentory/threads/1796491516-a-person-cannot-open-a-pull-request-by-hand-or-see-its-checks-in-the-app/frame/design.md`
+```
+
 ### 3. Nothing keeps a pressed pull request's body in step after a later inspection where the routing sends the chain to no pull request
 
 ```iadd
