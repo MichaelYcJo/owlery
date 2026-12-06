@@ -23,9 +23,10 @@
 // file runs alone once, in the record's order, through the app's `test` script, whose
 // launcher takes the machine's turn for a `pty` or built-app file. The first
 // that fails again ends the reruns, and the gate fails with the whole run's
-// code. Where each passes, the gate passes, with one note line for each file,
-// which holds the load when the whole run ended and when the file's own run
-// ended:
+// code. Where each passes, the gate goes on as after a suite that passed, to
+// its slowed run (`scripts/gate-slowed.mjs`), with one note line for each
+// file, which holds the load when the whole run ended and when the file's own
+// run ended:
 // in the file `NOTES_VARIABLE` names where the gate's runner gives one,
 // otherwise appended to the `trail/gate.md` of the work item whose routing
 // names HEAD's branch, and otherwise printed only. A signal that ends the
@@ -195,8 +196,8 @@ async function harness(/** @type {boolean} */ tested) {
   }
 }
 
-/** The test files under `TESTS` that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. */
-async function reading(/** @type {string[]} */ paths) {
+/** The test files under `TESTS` that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. The gate's slowed run lists its files with it too (`scripts/gate-slowed.mjs`). */
+export async function reading(/** @type {string[]} */ paths) {
   // Loaded where it is asked for: it loads vitest, which the job that runs the gate's `--decide` has not installed. The specifier is a literal, so the listing follows the gate's imports to it (`apps/desktop/scripts/import-closure.mjs`).
   const { testsReading } = await import("../apps/desktop/scripts/tests-reading.mjs");
   const top = process.cwd();
@@ -236,9 +237,10 @@ function written(/** @type {string[]} */ lines, /** @type {{ workItem: string | 
 }
 
 /**
- * The gate's exit code after a whole run that exited `status`, not 0, and
+ * The reruns' exit code after a whole run that exited `status`, not 0, and
  * whose record stands at `record`: 0 where each failing file passed alone
- * and the work's change reaches none of them, and `status` otherwise. `whole`
+ * and the work's change reaches none of them, after which the gate goes on
+ * as after a suite that passed, and `status` otherwise. `whole`
  * is the load when the whole run ended. `base` gives the nearest base, or
  * null, `changed` the paths the change since a ref holds, of the pathspecs
  * given where any is, `head` HEAD's commit, `where` the work item's

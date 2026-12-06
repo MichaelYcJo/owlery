@@ -103,3 +103,16 @@ export async function readKeyboard(app: BuiltApp, has: string, what: string): Pr
   if (await app.evaluate<boolean>(`Boolean(${has})`)) return;
   throw new Error(`the keyboard was not ${what}; ${await keyboardReport(app)}`);
 }
+
+/**
+ * Waits, the harness's bound for a state, until the trail notes that the
+ * dialog's close event reached the page. The page delivers the event at a
+ * frame after the close, and its listener hands the keyboard on, so a case
+ * that reads the keyboard after a close reads it after this wait. On the
+ * hosted runner a read made a fixed moment after "Cancel" came before the
+ * event, with the keyboard still on the control that opened the dialog
+ * (issue #653).
+ */
+export async function untilCloseDelivered(app: BuiltApp, after: string): Promise<void> {
+  await app.until(`window.__keyboardTrail?.closeAt != null`, `the dialog's close event in the page after ${after}`);
+}

@@ -1,0 +1,250 @@
+// layer: app
+// The presses of the built app's harness (`apps/desktop/test/built-app-presses.ts`,
+// issue #970). Each case lays a stage of its own over the window's page, a
+// fixed layer above everything the app drew, and presses what stands on it
+// through `BuiltApp`: a press waits until its element stands in the page, is
+// enabled and holds still, a key and typed text wait until the element they
+// name holds the keyboard, a press that never can fails with each condition
+// that did not hold, a raw press through `cdp` is refused and goes through
+// `rawInput`, and a wait for a state that names no bound waits `STATE_MS`.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
+import { KEYS, NOT_INPUT_SAYS, REFUSED_SAYS } from "./built-app-presses";
+
+/** How long a change the stage makes to an element waits, in milliseconds, after the press was asked for. A press that does not wait arrives within it. */
+const LATER_MS = 300;
+
+/** A bound short on purpose, for a press whose fact is the message it fails with: the conditions it names hold for the whole bound. */
+const FAILS_MS = 1_000;
+
+/** How long, in real time, a case of the bound lets a wait run once it moved the wait's clock to a millisecond short of the bound. */
+const SEEN_MS = 1_500;
+
+describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
+  let app: BuiltApp | undefined;
+  beforeAll(async () => {
+    app = await BuiltApp.start({});
+  }, 60_000);
+  afterAll(async () => {
+    await app?.stop();
+  }, STOP_MS);
+
+  /**
+   * Lays `html` on a stage that covers the window above everything the app
+   * drew, in place of the stage before, and runs `script` once it stands.
+   * Each element the stage holds counts the clicks, the context menus and the
+   * keys that reach it in `window.__reached`, by its id.
+   */
+  async function stage(html: string, script = ""): Promise<BuiltApp> {
+    const started = app as BuiltApp;
+    await started.evaluate(`(() => {
+      document.getElementById("presses-stage")?.remove();
+      const stage = document.createElement("div");
+      stage.id = "presses-stage";
+      stage.style.cssText = "position: fixed; inset: 0; z-index: 2147483646; background: white;";
+      stage.innerHTML = ${JSON.stringify(html)};
+      document.body.append(stage);
+      window.__reached = {};
+      const count = (event, kind) => { const id = event.target.id; window.__reached[id + " " + kind] = (window.__reached[id + " " + kind] ?? 0) + 1; };
+      stage.addEventListener("click", (event) => count(event, "click"));
+      stage.addEventListener("contextmenu", (event) => { event.preventDefault(); count(event, "contextmenu"); });
+      stage.addEventListener("keydown", (event) => count(event, "key " + event.key));
+      ${script}
+    })()`);
+    return started;
+  }
+
+  /** What reached the stage's elements, by the element's id and the kind of event. */
+  const reached = (started: BuiltApp): Promise<Record<string, number>> => started.evaluate("window.__reached");
+
+  /** The style of a button the cases press: a box of its own at a place of the stage. */
+  const AT = (left: number, top: number): string => `position: absolute; left: ${String(left)}px; top: ${String(top)}px; width: 120px; height: 40px;`;
+
+  it("clicks an element drawn after the press was asked for, once it stands in the page (A1)", async () => {
+    const started = await stage("", `setTimeout(() => { const late = document.createElement("button"); late.id = "late"; late.textContent = "Late"; late.style.cssText = ${JSON.stringify(AT(40, 40))}; document.getElementById("presses-stage").append(late); }, ${String(LATER_MS)});`);
+    await started.click("#late");
+    expect(await reached(started)).toEqual({ "late click": 1 });
+  });
+
+  it("clicks an element that stood with no box, once it has one (A1)", async () => {
+    const started = await stage(`<button id="shown" style="${AT(40, 40)} display: none;">Shown</button>`, `setTimeout(() => { document.getElementById("shown").style.display = "block"; }, ${String(LATER_MS)});`);
+    await started.click("#shown");
+    expect(await reached(started)).toEqual({ "shown click": 1 });
+  });
+
+  it("clicks an element that moves for a few frames once it holds still, and not while it moves (A1)", async () => {
+    const started = await stage(
+      `<button id="mover" style="${AT(40, 40)}">Mover</button>`,
+      `const mover = document.getElementById("mover");
+       window.__moves = 0;
+       mover.addEventListener("pointerdown", () => { window.__movesAtPress = window.__moves; });
+       const step = () => { if (window.__moves === 12) return; window.__moves += 1; mover.style.left = String(40 + window.__moves * 40) + "px"; requestAnimationFrame(step); };
+       requestAnimationFrame(step);`,
+    );
+    await started.click("#mover");
+    expect(await started.evaluate("window.__movesAtPress")).toBe(12);
+    expect(await reached(started)).toEqual({ "mover click": 1 });
+  });
+
+  it("clicks a disabled element once it is enabled (A1)", async () => {
+    const started = await stage(`<button id="off" disabled style="${AT(40, 40)}">Off</button>`, `setTimeout(() => { document.getElementById("off").disabled = false; }, ${String(LATER_MS)});`);
+    await started.click("#off");
+    expect(await reached(started)).toEqual({ "off click": 1 });
+  });
+
+  it('clicks an element under an aria-disabled="true" once the mark is gone (A1)', async () => {
+    const started = await stage(
+      `<div id="busy" aria-disabled="true"><button id="inside" style="${AT(40, 40)}">Inside</button></div>`,
+      `document.getElementById("inside").addEventListener("pointerdown", () => { window.__busyAtPress = document.getElementById("busy").getAttribute("aria-disabled"); });
+       setTimeout(() => { document.getElementById("busy").removeAttribute("aria-disabled"); }, ${String(LATER_MS)});`,
+    );
+    await started.click("#inside");
+    expect(await started.evaluate("window.__busyAtPress")).toBeNull();
+    expect(await reached(started)).toEqual({ "inside click": 1 });
+  });
+
+  it("clicks an element another covered, once it is uncovered (A1)", async () => {
+    const started = await stage(`<button id="under" style="${AT(40, 40)}">Under</button><div id="cover" style="${AT(20, 20)} width: 200px; height: 100px;"></div>`, `setTimeout(() => { document.getElementById("cover").remove(); }, ${String(LATER_MS)});`);
+    await started.click("#under");
+    expect(await reached(started)).toEqual({ "under click": 1 });
+  });
+
+  it("presses the right button and holds the modifier keys where the case asks, with the pointer brought there first (A1)", async () => {
+    const started = await stage(
+      `<button id="menu" style="${AT(40, 40)}">Menu</button>`,
+      `const menu = document.getElementById("menu");
+       menu.addEventListener("pointermove", () => { window.__moved = true; });
+       menu.addEventListener("contextmenu", (event) => { window.__held = [event.shiftKey, event.metaKey]; });`,
+    );
+    await started.click("#menu", { button: "right", modifiers: 8, pointerFirst: true });
+    expect(await started.evaluate("[window.__moved === true, window.__held]")).toEqual([true, [true, false]]);
+    expect(await reached(started)).toEqual({ "menu contextmenu": 1 });
+  });
+
+  it("fails a press that never can, naming the selector and each condition that did not hold, and what stands at a covered element's middle (A2)", async () => {
+    const started = await stage(
+      `<button id="covered" disabled style="${AT(40, 40)}">Covered</button><div id="cover" style="${AT(20, 20)} width: 200px; height: 100px;"></div>
+       <div id="flat" style="${AT(40, 200)} height: 0px;"></div>
+       <button id="restless" style="${AT(40, 300)}">Restless</button>
+       <div id="held" aria-disabled="true"><button id="busy" style="${AT(40, 400)}">Busy</button></div>`,
+      `const restless = document.getElementById("restless");
+       let frames = 0;
+       const step = () => { if (!restless.isConnected) return; frames += 1; restless.style.left = String(40 + (frames % 2) * 40) + "px"; requestAnimationFrame(step); };
+       requestAnimationFrame(step);`,
+    );
+    await expect(started.click("#nowhere", {}, FAILS_MS)).rejects.toThrow("the click of #nowhere was not sent in 1 s: no element of it stands in the page");
+    await expect(started.click("#covered", {}, FAILS_MS)).rejects.toThrow('the click of #covered was not sent in 1 s: at its middle stands div#cover; it is disabled');
+    await expect(started.click("#flat", {}, FAILS_MS)).rejects.toThrow("the click of #flat was not sent in 1 s: its element has no box: it is 120 by 0");
+    await expect(started.click("#restless", {}, FAILS_MS)).rejects.toThrow("the click of #restless was not sent in 1 s: its box was not the same at two frames in a row");
+    await expect(started.click("#busy", {}, FAILS_MS)).rejects.toThrow('the click of #busy was not sent in 1 s: div#held saying "Busy", which holds it, holds aria-disabled="true"');
+    expect(await reached(started)).toEqual({});
+  });
+
+  it("sends a key and typed text only once the element named holds the keyboard, and names where the keyboard is where it never does (A3)", async () => {
+    const started = await stage(
+      `<input id="field" style="${AT(40, 40)}"><input id="other" style="${AT(40, 120)}"><input id="never" style="${AT(40, 200)}">`,
+      `document.getElementById("other").focus();
+       setTimeout(() => { document.getElementById("field").focus(); }, ${String(LATER_MS)});`,
+    );
+    await started.key("#field", KEYS.Escape);
+    expect(await reached(started)).toEqual({ "field key Escape": 1 });
+    await started.evaluate(`void (document.getElementById("other").focus(), setTimeout(() => document.getElementById("field").focus(), ${String(LATER_MS)}))`);
+    await started.type("#field", "typed words");
+    expect(await started.evaluate(`[document.getElementById("field").value, document.getElementById("other").value]`)).toEqual(["typed words", ""]);
+    await expect(started.key("#never", KEYS.Enter, FAILS_MS)).rejects.toThrow("the key Enter of #never was not sent in 1 s: the keyboard is on input#field");
+    await expect(started.type("#never", "lost", FAILS_MS)).rejects.toThrow('the text "lost" of #never was not sent in 1 s: the keyboard is on input#field');
+    expect(await started.evaluate(`document.getElementById("never").value`)).toBe("");
+  });
+
+  it("sends a key down as keyDown where it types text, as rawKeyDown where it types none, and as the stroke names it otherwise, with the modifier keys on both", async () => {
+    // Each key notes the field's value at its release: a key down as rawKeyDown types none of its text.
+    const started = await stage(`<input id="field" style="${AT(40, 40)}">`, `const field = document.getElementById("field"); field.focus(); window.__keys = []; field.addEventListener("keydown", (event) => window.__keys.push([event.key, event.metaKey])); field.addEventListener("keyup", (event) => window.__keys.push(["up " + event.key, event.metaKey, field.value]));`);
+    await started.key("#field", { ...KEYS.Space, modifiers: 0 });
+    await started.key("#field", { ...KEYS.Space, down: "rawKeyDown" });
+    await started.key("#field", { ...KEYS.Backspace, down: "keyDown" });
+    await started.key("#field", { ...KEYS.ArrowLeft, modifiers: 4 });
+    expect(await started.evaluate("window.__keys")).toEqual([
+      [" ", false],
+      ["up  ", false, " "],
+      [" ", false],
+      ["up  ", false, " "],
+      ["Backspace", false],
+      ["up Backspace", false, ""],
+      ["ArrowLeft", true],
+      ["up ArrowLeft", true, ""],
+    ]);
+  });
+
+  it("refuses an Input method through cdp before anything is sent, and sends one through rawInput as the page stands (A4)", async () => {
+    const started = await stage(`<button id="off" disabled style="${AT(40, 40)}">Off</button><div id="cover" style="${AT(20, 200)}"></div><input id="field" style="${AT(40, 300)}">`, `document.getElementById("field").focus(); document.getElementById("cover").addEventListener("pointerdown", () => { window.__coverPressed = true; });`);
+    expect(() => started.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...KEYS.Escape })).toThrow(REFUSED_SAYS("Input.dispatchKeyEvent"));
+    expect(() => started.cdp("Input.insertText", { text: "refused" })).toThrow(REFUSED_SAYS("Input.insertText"));
+    // A key sent after the refusal is the first to arrive: the refused one was never sent.
+    await started.key("#field", KEYS.Enter);
+    expect(await reached(started)).toEqual({ "field key Enter": 1 });
+    expect(await started.evaluate(`document.getElementById("field").value`)).toBe("");
+    // The raw press arrives where it is sent, on what stands there.
+    const at = await started.evaluate<{ x: number; y: number }>(`(() => { const box = document.getElementById("cover").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    await started.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
+    await started.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    expect(await started.evaluate("window.__coverPressed")).toBe(true);
+    expect(() => started.rawInput("Runtime.evaluate", { expression: "1" })).toThrow(NOT_INPUT_SAYS("Runtime.evaluate"));
+  });
+
+  it("names in a failed wait where the last click's release landed, where its element moved away at the press, and names no click where a press of the right button reached its element", async () => {
+    const started = await stage(
+      `<button id="away" style="${AT(40, 40)}">Away</button><div id="behind" style="${AT(0, 0)} width: 400px; height: 200px; z-index: -1;"></div><button id="right" style="${AT(40, 300)}">Right</button>`,
+      `const away = document.getElementById("away"); away.addEventListener("pointerdown", () => { away.style.left = "260px"; });`,
+    );
+    await started.click("#away");
+    // A bound short on purpose: the case's fact is the failed wait's message.
+    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow('the window never showed nothing; the last click aimed at #away and its press arrived on it, its release landed on div#behind, and no click reached it');
+    await started.click("#right", { button: "right" });
+    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow(/^the window never showed nothing$/u);
+  });
+
+  /**
+   * Whether `wait`, which names no bound, still waits one millisecond before
+   * `STATE_MS` from its call and has failed at `STATE_MS`, as the harness's
+   * clock reads it. The case moves the clock the waits read, `Date`, and
+   * leaves the timers alone, so each wait goes on reading the page as it
+   * does, and the case spends about two seconds where the bound is 30 s.
+   * The clock stands still from the call, so the wait takes its deadline at
+   * the time the case moves from.
+   */
+  async function boundOf(wait: () => Promise<void>): Promise<{ before: boolean; at: string }> {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const called = Date.now();
+      let ended: Error | "passed" | undefined;
+      const waiting = wait().then(
+        () => (ended = "passed"),
+        (error: Error) => (ended = error),
+      );
+      vi.setSystemTime(called + STATE_MS - 1);
+      // Real time, in which the wait reads the page and its clock a few times over, slowed or not.
+      await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
+      const before = ended === undefined;
+      vi.setSystemTime(called + STATE_MS);
+      await waiting;
+      return { before, at: ended instanceof Error ? ended.message : String(ended) };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it(`waits ${String(STATE_MS / 1000)} s for a state, for a press and for the keyboard, where the case names no bound (A5)`, async () => {
+    const started = await stage(`<input id="field" style="${AT(40, 40)}">`);
+    // The bound is the 30 s the frame's H4 names.
+    expect(STATE_MS).toBe(30_000);
+    expect(await boundOf(() => started.until("false", "nothing"))).toEqual({ before: true, at: expect.stringMatching(/^the window never showed nothing/u) });
+    expect(await boundOf(() => started.click("#nowhere"))).toEqual({ before: true, at: "the click of #nowhere was not sent in 30 s: no element of it stands in the page" });
+    expect(await boundOf(() => started.key("#field", KEYS.Enter))).toEqual({ before: true, at: expect.stringMatching(/^the key Enter of #field was not sent in 30 s: the keyboard is on /u) });
+    expect(await boundOf(() => started.type("#field", "never"))).toEqual({ before: true, at: expect.stringMatching(/^the text "never" of #field was not sent in 30 s: the keyboard is on /u) });
+  });
+
+  it(`waits ${String(STATE_MS / 1000)} s for a reloaded page to show what the case names, where it names no bound (A5)`, async () => {
+    const started = app as BuiltApp;
+    expect(await boundOf(() => started.reload("false", "nothing"))).toEqual({ before: true, at: expect.stringMatching(/^the window never showed nothing/u) });
+  });
+});

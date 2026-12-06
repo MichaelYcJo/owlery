@@ -30,7 +30,7 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import { type SessionInfo, TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
@@ -140,7 +140,7 @@ async function archiveWithItsFolderRemoved(): Promise<void> {
   const created = (await listed()).workItems.find((item) => item.title === ARCHIVED);
   if (!created) throw new Error(`the daemon lists no work item ${ARCHIVED}`);
   await listed({ type: "renameWorkItem", requestId: 960, id: created.id, title: ARCHIVED, branch: true });
-  for (const deadline = Date.now() + 15_000; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
+  for (const deadline = Date.now() + STATE_MS; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
     if (Date.now() >= deadline) throw new Error(`the rename gave ${ARCHIVED} no branch`);
   }
   write(created.worktree, ARCHIVED_UNTRACKED.path, ARCHIVED_UNTRACKED.text);
@@ -164,7 +164,7 @@ export const openForm = async (name: string): Promise<void> => {
   await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
   if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) !== made.repo) {
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: made.repo });
+    await app.type("#work-item-repo", made.repo);
   }
   const branch = `document.getElementById("work-item-branch").textContent`;
   const later = `${branch}.startsWith("No branch yet. The first commit or a rename makes owlery/")`;
@@ -172,7 +172,7 @@ export const openForm = async (name: string): Promise<void> => {
   const generated = await app.evaluate<string>(branch);
   if (name === "") return;
   await app.click("#work-item-title");
-  await app.cdp("Input.insertText", { text: name });
+  await app.type("#work-item-title", name);
   await app.until(`${later} && ${branch} !== ${JSON.stringify(generated)}`, `the branch of ${name}`);
 };
 
@@ -387,7 +387,7 @@ export function startApp(): void {
         // A stored work item has no pane that runs, and the queued one only the ended Claude Code pane its record lists: a second client of the daemon starts one of its kind, which the run waits for as a pane that runs, and its events follow.
         const id = STORED.indexOf(title) + 1;
         await listed({ type: "start", kind, cols: 80, rows: 24, requestId: id, workItemId: id });
-        for (const deadline = Date.now() + 15_000; !(await listed()).sessions.some((session) => session.workItemId === id && session.kind === kind && session.alive); await new Promise((resolve) => setTimeout(resolve, 100))) {
+        for (const deadline = Date.now() + STATE_MS; !(await listed()).sessions.some((session) => session.workItemId === id && session.kind === kind && session.alive); await new Promise((resolve) => setTimeout(resolve, 100))) {
           if (Date.now() >= deadline) throw new Error(`the daemon started no pane of ${title}`);
         }
         for (const event of events) feed(createdPane(await listed(), title).id, event);
@@ -397,7 +397,7 @@ export function startApp(): void {
         // A branch of the repository whose name starts with the hotfix prefix, which the person picks for the work item, as the form's "Branch" checks one out: the work item stands on it, and Owlery made none.
         git(made.repo, "branch", HOTFIX_BRANCH, "main");
         await listed({ type: "createWorkItem", requestId: 800, repo: made.repo, title, branch: HOTFIX_BRANCH, kind, cols: 80, rows: 24 });
-        for (const deadline = Date.now() + 15_000; (await listed()).workItems.find((item) => item.title === title)?.hotfix?.prefix !== "hotfix/"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+        for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.title === title)?.hotfix?.prefix !== "hotfix/"; await new Promise((resolve) => setTimeout(resolve, 100))) {
           if (Date.now() >= deadline) throw new Error(`${title} was never read on a hotfix branch`);
         }
         continue;
@@ -415,7 +415,7 @@ export function startApp(): void {
       const created = (await listed()).workItems.find((item) => item.title === title);
       if (!created) throw new Error(`the daemon lists no work item ${title}`);
       await listed({ type: "renameWorkItem", requestId: 900 + created.id, id: created.id, title, branch: true });
-      for (const deadline = Date.now() + 15_000; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      for (const deadline = Date.now() + STATE_MS; !(await listed()).workItems.find((item) => item.id === created.id)?.branch; await new Promise((resolve) => setTimeout(resolve, 100))) {
         if (Date.now() >= deadline) throw new Error(`the rename gave ${title} no branch`);
       }
       if (setup === null) continue;
@@ -424,7 +424,7 @@ export function startApp(): void {
       if (setup === "running") continue;
       // The setup pane waits for the code its command ends with, on a line.
       await listed({ type: "input", id: begun.paneId, data: `${SETUP_ENDS_WITH}\n` });
-      for (const deadline = Date.now() + 15_000; (await setupOf(title))?.state !== "succeeded"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      for (const deadline = Date.now() + STATE_MS; (await setupOf(title))?.state !== "succeeded"; await new Promise((resolve) => setTimeout(resolve, 100))) {
         if (Date.now() >= deadline) throw new Error(`the setup of ${title} never succeeded: ${JSON.stringify(await setupOf(title))}`);
       }
     }
@@ -439,7 +439,7 @@ export function startApp(): void {
     if (!shown) throw new Error(`the daemon lists no work item ${SHOWN}`);
     commitFile(shown.worktree, "redirect.ts");
     commitFile(shown.worktree, "redirect.test.ts");
-    await app.until(`document.querySelectorAll("#view-detail .commit").length === 2 && document.querySelectorAll("#view-detail .file").length === 2`, "the two commits and the two changed files", 15_000);
+    await app.until(`document.querySelectorAll("#view-detail .commit").length === 2 && document.querySelectorAll("#view-detail .file").length === 2`, "the two commits and the two changed files");
     // The commits no other branch holds on the branch of the work item whose stage waits for the machine, for its delete dialog. They are made before the look, so no line says them since it.
     const toDelete = (await listed()).workItems.find((item) => item.title === QUEUED);
     if (!toDelete) throw new Error(`the daemon lists no work item ${QUEUED}`);
@@ -454,7 +454,7 @@ export function startApp(): void {
     if (!offered?.baseCommit) throw new Error(`the daemon lists no work item ${OFFERED} with its base commit`);
     commitFile(offered.worktree, "filter.ts");
     commitInspection(offered.worktree, { workItem: OFFERED_RECORDS, branch: branchOf(offered), base: offered.baseCommit });
-    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === offered.id)?.inspection?.state !== "cleared"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === offered.id)?.inspection?.state !== "cleared"; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`the inspection of ${OFFERED} never read cleared`);
     }
 
@@ -473,7 +473,7 @@ export function startApp(): void {
     const wayBack = [["round", 2, againLapsedBy], ["gate", 2, againRound], ["inspection", 2, againGated]] as const;
     const backAt = Date.now();
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), wayBack.map(([kind, round, head], at) => `${JSON.stringify({ ...chainEntry(again, kind, round, backAt + at * 5 * 60_000), head })}\n`).join(""), { mode: 0o600 });
-    for (let deadline = Date.now() + 20_000, now = await listed(); now.workItems.find((workItem) => workItem.id === again.id)?.inspection?.state !== "cleared"; now = await listed()) {
+    for (let deadline = Date.now() + STATE_MS, now = await listed(); now.workItems.find((workItem) => workItem.id === again.id)?.inspection?.state !== "cleared"; now = await listed()) {
       if (Date.now() >= deadline) throw new Error(`the inspection of ${CLEARED_AGAIN} never read cleared again`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -484,12 +484,12 @@ export function startApp(): void {
     const lookAsked = Date.now();
     await listed({ type: "looked" });
     const lookTaken = (): boolean => existsSync(lookFile) && (JSON.parse(readFileSync(lookFile, "utf8")) as { at: number }).at >= lookAsked;
-    for (const deadline = Date.now() + 10_000; !lookTaken(); await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; !lookTaken(); await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error("the daemon wrote no look taken at the second client's `looked`");
     }
 
     // The parked work item stands as the run stored it: the daemon reads the two questions of its record, and its line waits for the person.
-    await app.until(`document.querySelector('${PARKED_LINE} .state-icon.waiting')`, "the parked work item as one that needs the person", 15_000);
+    await app.until(`document.querySelector('${PARKED_LINE} .state-icon.waiting')`, "the parked work item as one that needs the person");
 
     // The two decisions the look does not hold, committed to the record of the work item whose setup failed in one commit after the look, so its line counts them beside its reversal and its badge counts the commit.
     const uploads = (await listed()).workItems.find((workItem) => workItem.title === UPLOADS);
@@ -497,7 +497,7 @@ export function startApp(): void {
     write(uploads.worktree, uploadsRecord, DECIDED_FOR_UPLOADS.slice(1).reduce(withDecision, readFileSync(join(uploads.worktree, uploadsRecord), "utf8")));
     commitAll(uploads.worktree, "chore: record two decisions made without asking");
     const ofUploads = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === uploads.id);
-    for (let deadline = Date.now() + 20_000, now = await ofUploads(); now?.decisions.length !== DECIDED_FOR_UPLOADS.length || now.newCommits !== (uploads.newCommits ?? 0) + 1; now = await ofUploads()) {
+    for (let deadline = Date.now() + STATE_MS, now = await ofUploads(); now?.decisions.length !== DECIDED_FOR_UPLOADS.length || now.newCommits !== (uploads.newCommits ?? 0) + 1; now = await ofUploads()) {
       if (Date.now() >= deadline) throw new Error(`${UPLOADS} never read with its ${String(DECIDED_FOR_UPLOADS.length)} decisions and one more commit: ${JSON.stringify({ decisions: now?.decisions, newCommits: now?.newCommits })}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -510,7 +510,7 @@ export function startApp(): void {
     git(building.worktree, "add", "agentory");
     git(building.worktree, "commit", "--quiet", "-m", "chore: record the ruling during the build of phase 2", "-m", `IADD-Routing: ${BUILDING_RECORDS}`);
     const ofBuilding = async (): Promise<WorkItem | undefined> => (await listed()).workItems.find((workItem) => workItem.id === building.id);
-    for (let deadline = Date.now() + 20_000, now = await ofBuilding(); now?.decisions.length !== 1; now = await ofBuilding()) {
+    for (let deadline = Date.now() + STATE_MS, now = await ofBuilding(); now?.decisions.length !== 1; now = await ofBuilding()) {
       if (Date.now() >= deadline) throw new Error(`${BUILDING} never read with its heavy decision: ${JSON.stringify(now?.decisions)}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -541,7 +541,7 @@ export function startApp(): void {
     lapsedRoundAt = git(lapsed.worktree, "rev-parse", `${lapsedClearedAt}^`).trim();
     lapsedBy = commitFile(lapsed.worktree, AFTER_THE_INSPECTION);
     const inspectionOfLapsed = async (): Promise<WorkItem["inspection"]> => (await listed()).workItems.find((workItem) => workItem.id === lapsed.id)?.inspection ?? null;
-    for (let deadline = Date.now() + 20_000, inspection = await inspectionOfLapsed(); inspection?.state !== "lapsed" || inspection.commit !== lapsedClearedAt; inspection = await inspectionOfLapsed()) {
+    for (let deadline = Date.now() + STATE_MS, inspection = await inspectionOfLapsed(); inspection?.state !== "lapsed" || inspection.commit !== lapsedClearedAt; inspection = await inspectionOfLapsed()) {
       if (Date.now() >= deadline) throw new Error(`the inspection of ${LAPSED} never read lapsed at ${lapsedClearedAt}: ${JSON.stringify(inspection)}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -553,12 +553,12 @@ export function startApp(): void {
     // Three more panes of the work item at review, whose tabs a person marked green, blue and pink, as its tab's menu marks them, and the blue one renamed. Its own pane keeps no colour.
     const panesOf = async (): Promise<SessionInfo[]> => (await listed()).sessions.filter((session) => session.workItemId === atReview.id).sort((a, b) => a.id - b.id);
     for (const [at] of TAB_COLOURS.entries()) await listed({ type: "start", requestId: 20 + at, kind: "shell", cols: 80, rows: 24, workItemId: atReview.id });
-    for (const deadline = Date.now() + 10_000; (await panesOf()).length !== 1 + TAB_COLOURS.length; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await panesOf()).length !== 1 + TAB_COLOURS.length; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`${AT_REVIEW} never held ${String(1 + TAB_COLOURS.length)} panes: ${JSON.stringify(await panesOf())}`);
     }
     const added = (await panesOf()).slice(1);
     for (const [at, colour] of TAB_COLOURS.entries()) await listed({ type: "setPane", requestId: 30 + at, id: added[at]?.id ?? 0, colour, ...(colour === "blue" ? { name: MARKED_NAME } : {}) });
-    for (const deadline = Date.now() + 10_000; (await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await panesOf()).map((pane) => pane.colour ?? "").join() !== `,${TAB_COLOURS.join()}`; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`the tabs of ${AT_REVIEW} never held their colours: ${JSON.stringify(await panesOf())}`);
     }
     // Its route was left to the orchestrator, which judged the whole Owl Chain and applied two models inside the scene's ranges, so the view's facts show the judgment, the models and their grounds.
@@ -569,7 +569,7 @@ export function startApp(): void {
     const routed = commitAll(shown.worktree, "chore: declare the work item's routing");
     write(shown.worktree, `agentory/threads/${SHOWN_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${SHOWN_RECORDS}`, `${routed} against main`));
     commitAll(shown.worktree, "chore: record review round 1");
-    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4 && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)} && document.body.textContent.includes(${JSON.stringify(`judged by the orchestrator on ${TODAY}: ${SHOWN_GROUNDS}`)}) && [...document.querySelectorAll("#view-fact-list dt")].some((term) => term.textContent === "Models")`, "the shown work item's round as recorded, the two commits of its records, and its issue and its models among its facts", 20_000);
+    await app.until(`document.querySelector('${place("proofer")} .note')?.textContent === "1 round" && document.querySelectorAll("#view-detail .commit").length === 4 && document.querySelector("#view-fact-list .fact-link")?.textContent === ${JSON.stringify(SHOWN_ISSUE_FACT)} && document.body.textContent.includes(${JSON.stringify(`judged by the orchestrator on ${TODAY}: ${SHOWN_GROUNDS}`)}) && [...document.querySelectorAll("#view-fact-list dt")].some((term) => term.textContent === "Models")`, "the shown work item's round as recorded, the two commits of its records, and its issue and its models among its facts");
 
     // The work item made on "Review only": its routing, which the form's route writes, and a round that left no finding, each in a commit of its own as a chain commits them.
     const reviewed = (await listed()).workItems.find((item) => item.title === REVIEWED);
@@ -578,7 +578,7 @@ export function startApp(): void {
     const reviewedRouting = commitAll(reviewed.worktree, "chore: declare the work item's routing");
     write(reviewed.worktree, `agentory/threads/${REVIEWED_RECORDS}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${REVIEWED_RECORDS}`, `${reviewedRouting} against main`));
     const reviewedAt = commitAll(reviewed.worktree, "chore: record review round 1");
-    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === reviewed.id)?.reviewed !== reviewedAt; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === reviewed.id)?.reviewed !== reviewedAt; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`${REVIEWED} was never read as reviewed at ${reviewedAt}`);
     }
 
@@ -587,14 +587,14 @@ export function startApp(): void {
     if (!inspected) throw new Error(`the daemon lists no work item ${INSPECTED}`);
     write(inspected.worktree, `agentory/threads/${INSPECTED_RECORDS}/routing.md`, routingText(INSPECTED_RECORDS, branchOf(inspected), TODAY, null, { route: "inspection", destination: "pull-request", answered: TODAY }));
     commitAll(inspected.worktree, "chore: declare the work item's routing");
-    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === inspected.id)?.route?.route !== "inspection"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === inspected.id)?.route?.route !== "inspection"; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`${INSPECTED} was never read on the inspection alone`);
     }
     // The work item made on "Direct, no records": one commit and no records, as one agent's change in its pane leaves it.
     const direct = (await listed()).workItems.find((item) => item.title === DIRECT);
     if (!direct) throw new Error(`the daemon lists no work item ${DIRECT}`);
     commitFile(direct.worktree, "README.md");
-    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === direct.id)?.newCommits !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await listed()).workItems.find((item) => item.id === direct.id)?.newCommits !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`${DIRECT} was never read with its one commit`);
     }
 
@@ -607,7 +607,7 @@ export function startApp(): void {
     write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/routing.md`, judgedRoutingText(leftDirect, judgment, built, TODAY));
     write(judgedDirect.worktree, `agentory/threads/${JUDGED_DIRECT_RECORDS}/${RECORD_FILE}`, withStep("", lookStep(judgment)));
     const judgedAt = commitAll(judgedDirect.worktree, "chore: record the orchestrator's judgment of the work item's route");
-    for (const deadline = Date.now() + 20_000; ; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; ; await new Promise((resolve) => setTimeout(resolve, 100))) {
       const read = (await listed()).workItems.find((item) => item.id === judgedDirect.id);
       if (read?.reviewed === judgedAt && read.route?.route === "direct" && read.steps?.length === 1) break;
       if (Date.now() >= deadline) throw new Error(`${JUDGED_DIRECT} was never read as judged direct and reviewed at ${judgedAt} with its step: ${JSON.stringify({ route: read?.route, reviewed: read?.reviewed, steps: read?.steps })}`);
@@ -617,11 +617,11 @@ export function startApp(): void {
     const running = (await listed()).machine?.agents.running;
     if (running === undefined) throw new Error("the daemon sends no machine");
     await listed({ type: "setCaps", requestId: 1, agents: running });
-    for (const deadline = Date.now() + 10_000; (await listed()).machine?.agents.set !== running; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await listed()).machine?.agents.set !== running; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`the daemon never kept the cap on agents at ${String(running)}`);
     }
     await listed({ type: "answerQuestions", requestId: 2, workItemId: QUEUED_ID, answers: [{ questionId: queuedQuestion, answer: "The window's size and its theme." }] });
-    for (const deadline = Date.now() + 20_000; (await listed()).machine?.agents.queue.length !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await listed()).machine?.agents.queue.length !== 1; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`the chain of ${QUEUED} never had a stage wait for the machine: ${JSON.stringify({ agents: (await listed()).machine?.agents, chain: (await listed()).workItems.find((item) => item.id === QUEUED_ID)?.chain })}`);
     }
     // An untracked file at a nested path and the ignored `.env` in that work item's worktree, for its delete dialog. They are written once its stage waits: the daemon resumes a chain only in a worktree whose every change a commit holds, and an untracked file is such a change.
@@ -640,13 +640,13 @@ export function startApp(): void {
       });
       socket.write(`${JSON.stringify({ is: "ask", folder, name, place, alone: false })}\n`);
     }
-    for (const deadline = Date.now() + 10_000; (await listed()).machine?.heavy.queue.length !== 2; await new Promise((resolve) => setTimeout(resolve, 100))) {
+    for (const deadline = Date.now() + STATE_MS; (await listed()).machine?.heavy.queue.length !== 2; await new Promise((resolve) => setTimeout(resolve, 100))) {
       if (Date.now() >= deadline) throw new Error(`the two heavy commands never stood in the queue: ${JSON.stringify((await listed()).machine?.heavy)}`);
     }
 
     // The page loads again, and opens on the summary of the look taken before the inspections. The new page is a new document, and its focus is emulated again. Its preload tells it again that the app started in the background, so it keeps its notifications and raises none of the system's.
     await app.cdp("Page.reload");
-    await app.until(`document.getElementById("summary-screen")?.hidden === false`, "the summary in front of the page loaded again", 20_000);
+    await app.until(`document.getElementById("summary-screen")?.hidden === false`, "the summary in front of the page loaded again");
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   }, 240_000);
 

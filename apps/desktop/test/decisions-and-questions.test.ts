@@ -35,7 +35,7 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STATE_MS, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
 import { heldGit } from "./chain-run";
 import { type Cleanups } from "./chain-work-item";
@@ -90,13 +90,12 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   const keyboardOn = (): Promise<{ on: string; value: string; checked: boolean; question: string | null }> =>
     app.evaluate(`(() => { const e = document.activeElement; return { on: e?.id || e?.name || e?.className || e?.tagName || "", value: e?.value ?? "", checked: e?.checked === true, question: e?.closest?.("[data-question]")?.dataset.question ?? null }; })()`);
 
-  /** A key pressed and let go. It types nothing. */
-  async function press(code: string, virtualKey: number): Promise<void> {
-    const key = { code, key: code, windowsVirtualKeyCode: virtualKey };
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  /** A key pressed and let go, once the element `holder` finds holds the keyboard. It types nothing. */
+  async function press(holder: string, code: string, virtualKey: number): Promise<void> {
+    await app.key(holder, { code, key: code, windowsVirtualKeyCode: virtualKey });
   }
-  const tab = (): Promise<void> => press("Tab", 9);
+  /** Tab, from wherever the page holds the keyboard. */
+  const tab = (): Promise<void> => press("body", "Tab", 9);
 
   /** Opens the view of a work item by a click on its line in the inbox. */
   async function openView(workItemId: number, title: string): Promise<void> {
@@ -176,7 +175,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   it("opens on the summary with the lists that changed since the look while the daemon's read of an inspection waits, joins that inspection given since the look when the read ends, counted first and its line first, the decision the look does not hold counted apart, shows on the lines the count of the decisions not yet seen and a parked work item's question, lists every decision in its view, the last first, with who decided, its age and what became of one that no longer stands, names the line of the record that was not read, reverses a decision with a typed message, takes the answers of the parked one by the keyboard alone, draws no section for a question the look holds as answered, and commits each word as a commit of the record alone", async () => {
     // The look holds two of the first work item's three decisions, no question of the second and no inspection of the fourth, so one decision is new, the parked work item changed and the fourth's inspection was given. The daemon's read of the fourth's inspection waits, so its `ready` went out without that inspection: the summary opens on the two others, and the fourth has no line and no strong title in the sidebar.
     await app.until(`document.getElementById("summary-screen").hidden === false`, "the summary");
-    for (let waits = 0; waits < 100 && !heldInspection.waiting(); waits++) await new Promise((resolve) => setTimeout(resolve, 100));
+    for (const deadline = Date.now() + STATE_MS; !heldInspection.waiting() && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
     expect(heldInspection.waiting()).toBe(true);
     const deltaStrong = (): Promise<boolean> => app.evaluate(`document.querySelector('.side-item[data-work-item="4"] .title').classList.contains("changed")`);
     expect(await text("#summary-sentence")).toBe("1 needs you. 1 decision made without asking.");
@@ -226,7 +225,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     await app.until(`document.getElementById("reverse-dialog").open`, "the dialog that reverses a decision");
     expect(await text("#reverse-decision")).toBe("Default taken: Start the branch from main.");
     expect((await keyboardOn()).on).toBe("reverse-message");
-    await app.cdp("Input.insertText", { text: `  ${MESSAGE} ` });
+    await app.type("#reverse-message", `  ${MESSAGE} `);
     await app.click("#reverse-submit");
     await app.until(`!document.getElementById("reverse-dialog").open`, "the dialog closed at the daemon's done");
     await app.until(`document.querySelectorAll("#view-detail .decisions li.decision.reversed").length === 2`, "the decision as reversed");
@@ -261,18 +260,17 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     // From here the keyboard alone: Tab reaches the first question's chosen option, the arrow chooses the one above it.
     for (let presses = 0; presses < 80 && (await keyboardOn()).on !== "question-1"; presses++) await tab();
     expect(await keyboardOn()).toEqual({ on: "question-1", value: "1", checked: true, question: "1" });
-    await press("ArrowUp", 38);
+    await press("#questions", "ArrowUp", 38);
     expect(await chosen()).toEqual(["0", null]);
     // Tab passes the first question's field for another answer and the second question's options, and words typed in its field choose "Another answer".
     for (let presses = 0; presses < 10 && !(await keyboardOn().then((at) => at.on === "other-answer" && at.question === "2")); presses++) await tab();
     expect(await keyboardOn()).toMatchObject({ on: "other-answer", question: "2" });
-    await app.cdp("Input.insertText", { text: TYPED });
+    await app.type("#questions", TYPED);
     expect(await chosen()).toEqual(["0", "other"]);
     // Tab reaches "Send answers", and Enter presses it.
     await tab();
     expect((await keyboardOn()).on).toBe("questions-submit");
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter" });
+    await app.key("#questions-submit", { windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", text: "\r" });
     await app.until(`document.getElementById("questions-head").textContent === "Answered"`, "the section as answered");
     expect(await text("#questions-error")).toBe("");
     expect(await app.evaluate(`document.getElementById("questions").classList.contains("waiting")`)).toBe(false);
@@ -300,8 +298,8 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     for (const [name, subject] of [["alpha", "chore: record the person's reversal of decision 1"], ["beta", "chore: record the person's answers"]] as const) {
       const worktree = join(made.root, name);
       const newest = (): string => git(worktree, "log", "-1", "--format=%s%n%b").trim();
-      // The commit is made after the daemon's `done`, so the case waits for it.
-      for (let waits = 0; waits < 50 && newest().split("\n")[0] !== subject; waits++) await new Promise((resolve) => setTimeout(resolve, 100));
+      // The commit is made after the daemon's `done`, so the case waits for it, and on git itself: the window draws no sign of it. The work item records no base commit, so the daemon reads no commit of its branch to list, and `wordOwed` is null while the first try runs as after it.
+      for (const deadline = Date.now() + STATE_MS; newest().split("\n")[0] !== subject && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
       expect(newest()).toBe(`${subject}\nIADD-Routing: 1-${name}`);
       expect(git(worktree, "show", "--name-only", "--format=", "HEAD").trim()).toBe(`agentory/threads/1-${name}/${RECORD_FILE}`);
       expect(git(worktree, "rev-list", "--count", "HEAD").trim()).toBe("2");

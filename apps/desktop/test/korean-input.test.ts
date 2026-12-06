@@ -8,7 +8,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, endNow, STOP_MS, untilGone } from "./built-app";
+import { BuiltApp, endNow, STATE_MS, STOP_MS, untilGone } from "./built-app";
 import {
   barText,
   compositionView,
@@ -58,7 +58,7 @@ describe.skipIf(TYPED)("the receiver", () => {
   });
 });
 
-describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 }, () => {
+describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 60_000 }, () => {
   let app: BuiltApp;
   let repository: ReturnType<typeof temporaryRepository>;
   let received: Received;
@@ -146,7 +146,8 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 },
     const typing = await Typing.start(app);
     await typing.replay(upToSyllable);
     // What reaches the pane where the system ends a composition: the composing syllable is committed where it stands, by no step, and the page sees no blur.
-    await app.cdp("Input.insertText", { text: syllable });
+    // A composition's end is sent as the page stands, as the system sends it.
+    await app.rawInput("Input.insertText", { text: syllable });
     await typing.replay(afterSyllable);
     // The line's bytes are read so that no later reading holds them.
     await received.next(Buffer.byteLength(`${first.text}\r`));
@@ -172,12 +173,12 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 },
     // The app and the daemon ended when asked to: none had to be killed.
     expect(await app.stop()).toEqual([]);
     // The receiver ends with the daemon that held its terminal.
-    expect(await untilGone([daemon!, receiver], 5_000)).toEqual([]);
+    expect(await untilGone([daemon!, receiver], STATE_MS)).toEqual([]);
     repository.remove();
     expect(existsSync(app.userData)).toBe(false);
     expect(existsSync(repository.base)).toBe(false);
     // The harness's stop, and the receiver's wait after it.
-  }, STOP_MS + 5_000);
+  }, STOP_MS + STATE_MS);
 });
 
 describe.skipIf(TYPED)("the typed run, without a person", () => {
