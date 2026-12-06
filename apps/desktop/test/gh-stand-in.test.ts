@@ -10,8 +10,9 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { VIEW_FIELDS } from "../src/daemon/github";
-import { ghStandIn, PULL_REQUEST_URL, until } from "./chain-run";
+import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { type Cleanups } from "./chain-work-item";
+import { until } from "./waits";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -57,7 +58,7 @@ async function waitingCall(): Promise<{ folder: string; repo: string; gh: Return
       await ended;
     }
   });
-  await until(() => (existsSync(waits) ? true : undefined));
+  await until(() => (existsSync(waits) ? true : undefined), "the stand-in's mark that its call waits");
   return { folder, repo: made.repo, gh, call, ended };
 }
 

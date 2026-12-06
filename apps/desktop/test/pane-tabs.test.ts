@@ -14,7 +14,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deleteSays } from "../src/renderer/view/removal";
-import { alive, FRAMES_PAST, STATE_MS, untilGone } from "./built-app";
+import { alive, FRAMES_PAST, untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import { app, asSecondClient, closeFromElsewhere, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, startApp, TAB_IN_FRONT, TABS } from "./terminal-pane";
 
 describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {

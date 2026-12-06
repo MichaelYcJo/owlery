@@ -14,7 +14,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { alive, BuiltApp, STATE_MS, untilGone } from "./built-app";
+import { alive, BuiltApp, untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import { LOGIN, PROJECT } from "./view-fixtures";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

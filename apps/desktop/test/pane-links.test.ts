@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
-import { formPlanOf, STATE_MS } from "./built-app";
+import { formPlanOf } from "./built-app";
+import { STATE_MS } from "./waits";
 import {
   app,
   CARD_SHOWN,

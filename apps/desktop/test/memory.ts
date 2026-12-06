@@ -8,7 +8,8 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { basename, join } from "node:path";
 import { startsInBackground } from "../src/main/background";
-import { BuiltApp, endNow, formPlanOf, STATE_MS, untilGone } from "./built-app";
+import { BuiltApp, endNow, formPlanOf, untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import { git, temporaryRepository } from "./repositories";
 
 /** The pane's process: `SHELL` for the app the measurement starts. */

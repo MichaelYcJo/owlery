@@ -6,7 +6,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type BuiltApp, formPlanOf, STATE_MS } from "./built-app";
+import { type BuiltApp, formPlanOf } from "./built-app";
+import { STATE_MS } from "./waits";
 
 /** One call of the debugging port. A recorded event of a person's typing becomes one of these. */
 export type Step =

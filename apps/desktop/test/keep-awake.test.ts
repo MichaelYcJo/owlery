@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdAwakeFor, wakeDisplayFor, wantsAwake } from "../src/daemon/keep-awake";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
-import { BuiltApp, STATE_MS } from "./built-app";
+import { BuiltApp } from "./built-app";
+import { STATE_MS } from "./waits";
 import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];

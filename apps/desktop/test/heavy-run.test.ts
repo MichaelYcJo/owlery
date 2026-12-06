@@ -20,8 +20,9 @@ import { MachineTurns } from "../src/daemon/machine-turns";
 import { MARKER } from "../src/shared/protocol-repository";
 import { inside } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, takeTurn, tellStage, turnGiver } from "../src/daemon/turn-socket";
-import { standing, until } from "./chain-run";
+import { standing } from "./chain-run";
 import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
+import { until } from "./waits";
 import { BUNDLE, commandOn } from "./chain-command-run";
 import { branchOf, temporaryRepository } from "./repositories";
 
@@ -60,10 +61,10 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
     cleanups.push(() => server.close());
 
     const holding = runner(worktree, stood.runDir, out, ["hold"]);
-    await until(() => (existsSync(join(out, "hold.started")) ? true : undefined));
+    await until(() => (existsSync(join(out, "hold.started")) ? true : undefined), "the mark that the held command started");
     expect(holding.said).toEqual([]);
     const test = runner(worktree, stood.runDir, out, ["test", "--", "a b", "it's"]);
-    await until(() => (test.said.length > 0 ? true : undefined));
+    await until(() => (test.said.length > 0 ? true : undefined), "a line the waiting test command said", { read: () => test.said });
     expect(test.said).toEqual([waitingSays("test", 0)]);
     expect(await stood.c.until(() => stood.c.workItem(item.id)?.machineWait ?? undefined)).toEqual({ name: "test", since: NOW, ahead: 0 });
 
@@ -96,12 +97,12 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
     const asked = [];
     for (const folder of [loose.repo, built.worktree, reviewed.worktree]) {
       const run = runner(folder, stood.runDir, out, ["mark"]);
-      await until(() => (run.said.length > 0 ? true : undefined));
+      await until(() => (run.said.length > 0 ? true : undefined), `a line the command in ${folder} said`, { read: () => run.said });
       asked.push(run);
     }
     // Each ask that comes goes before those of a later place, and each runner says so as the count before it grows.
     const [first] = asked as [(typeof asked)[number]];
-    await until(() => (first.said.length === 3 ? true : undefined));
+    await until(() => (first.said.length === 3 ? true : undefined), "three lines the first command said", { read: () => first.said });
     expect(asked.map(({ said }) => said)).toEqual([
       [waitingSays("mark", 0), waitingSays("mark", 1), waitingSays("mark", 2)],
       [waitingSays("mark", 0), waitingSays("mark", 1)],
@@ -109,7 +110,7 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
     ]);
     // An ask of the last place moves none of those that wait, and none of them says its count again.
     const later = runner(loose.repo, stood.runDir, out, ["mark"]);
-    await until(() => (later.said.length > 0 ? true : undefined));
+    await until(() => (later.said.length > 0 ? true : undefined), "a line the later command said", { read: () => later.said });
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect([...asked, later].map(({ said }) => said.length)).toEqual([3, 2, 1, 1]);
     expect(later.said).toEqual([waitingSays("mark", 3)]);
@@ -130,14 +131,14 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
     const asked = Date.now();
     const readings: number[] = [];
     const holding = runner(item.worktree, stood.runDir, out, ["hold"], {}, (bytes) => readings.push(bytes));
-    await until(() => (readings.some((bytes) => bytes > 64 * 1024 * 1024) ? true : undefined), 50_000);
+    await until(() => (readings.some((bytes) => bytes > 64 * 1024 * 1024) ? true : undefined), "a reading of the held command's memory above 64 MiB", { ms: 50_000, read: () => readings });
     const released = Date.now();
     writeFileSync(join(out, "hold.go"), "");
     expect(await holding.end).toEqual({ code: 4, out: "", err: "" });
     const runs = await until(() => {
       const kept = readHeavyRuns(stood.runDir);
       return kept.length > 0 ? kept : undefined;
-    });
+    }, "a run the heavy runs' file keeps");
     expect(runs).toEqual([
       {
         repo: stood.made.repo,
@@ -166,7 +167,7 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
     const taken = await takeTurn(join(stood.runDir, TURN_SOCKET), { folder: item.worktree, name: "gone", place: "build", alone: false }, () => {});
     expect(taken.held).toBe(true);
     if (taken.held) expect(await taken.end()).toBeNull();
-    const gone = await until(() => readHeavyRuns(stood.runDir)[1]);
+    const gone = await until(() => readHeavyRuns(stood.runDir)[1], "a second run the heavy runs' file keeps", { read: () => readHeavyRuns(stood.runDir) });
     expect(gone).toMatchObject({ workItemId: item.id, name: "gone", exitCode: null, peakMemory: null });
   });
 
@@ -219,7 +220,7 @@ describe("the runner of heavy commands", { timeout: 60_000 }, () => {
     const server = await TurnServer.listen(join(stood.runDir, TURN_SOCKET), giver);
     const held = giver.ask({ folder: out, name: "held", place: "gate" });
     const run = runner(item.worktree, stood.runDir, out, ["test"]);
-    await until(() => (run.said.length > 0 ? true : undefined));
+    await until(() => (run.said.length > 0 ? true : undefined), "a line the test command said", { read: () => run.said });
     expect(existsSync(join(out, "test.ran"))).toBe(false);
     await server.close();
     expect(await run.end).toEqual({ code: 0, out: "", err: "" });

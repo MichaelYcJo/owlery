@@ -29,8 +29,8 @@ import { workItemInspection } from "../src/daemon/inspection-state";
 import { workflowReader } from "../src/daemon/workflow-choice";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
-import { until } from "./chain-run";
 import { TODAY, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { until } from "./waits";
 import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough, writeAlone } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
@@ -511,7 +511,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     cleanups.push(() => server.close());
     const held = turns.ask({ folder: on.folder, name: "test", place: "build" });
     const gate = on.run(["gate"]);
-    await until(() => (on.told.length > 0 ? true : undefined));
+    await until(() => (on.told.length > 0 ? true : undefined), "a stage line the gate told", { read: () => on.told });
     expect(on.told).toEqual([waitingSays(BROAD_GATE_NAME, 0)]);
     expect(turns.queue()).toEqual([
       { folder: on.folder, name: "test", place: "build", since: expect.any(Number), state: "running" },
@@ -630,11 +630,11 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const once = await commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3' });
     const turns = await answering(once, 20_000);
     const gate = once.run(["gate"]);
-    await until(() => (existsSync(join(once.folder, "gate.failed")) ? true : undefined));
+    await until(() => (existsSync(join(once.folder, "gate.failed")) ? true : undefined), "the mark of the gate's first, failed run");
     // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and then for the load.
     const other = turns.ask({ folder: once.folder, name: "test", place: "build" });
     writeFileSync(join(once.folder, "go"), "");
-    await until(() => (once.told.length > 0 ? true : undefined));
+    await until(() => (once.told.length > 0 ? true : undefined), "a stage line the gate's second run told", { read: () => once.told });
     expect(once.told).toEqual([waitingSays(BROAD_GATE_NAME, 0)]);
     expect(turns.queue().map(({ name, state }) => [name, state])).toEqual([
       ["test", "running"],

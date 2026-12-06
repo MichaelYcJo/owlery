@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BuiltApp, buildApp, STATE_MS, untilGone } from "./built-app";
+import { BuiltApp, buildApp, untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import { footprintsOf, listed, splitProcesses, sums, unread } from "./memory";
 
 /** The parts of a launch, in the order they are taken. */

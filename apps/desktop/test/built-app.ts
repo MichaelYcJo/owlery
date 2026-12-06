@@ -13,6 +13,8 @@ import { WINDOW_SIZE } from "../src/main/window-size";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { ownPath } from "./own-repository";
 import { slowingOf, slowPage } from "./slowed-page";
+// `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
+import { PAGE_POLL_MS, STATE_MS, until } from "./waits";
 
 const APP_DIR = join(__dirname, "..");
 
@@ -34,15 +36,6 @@ const KILLED_MS = 5_000;
 
 /** The longest `stop` takes, and a margin: what a hook or a case that awaits it gives itself. Vitest gives a hook 10 s unless it names another time. */
 export const STOP_MS = APP_END_MS + KILLED_MS + 10_000;
-
-/**
- * The bound of a wait for a state: of `BuiltApp#until` and `BuiltApp#reload`,
- * and of the presses' waits for their element (`built-app-presses.ts`),
- * where the case names no other. The hosted runner takes a built-app file
- * about twice as long as the owner's Mac, where the files already gave their
- * waits for a drawing 30 s (issue #970).
- */
-export const STATE_MS = 30_000;
 
 /** An expression for `evaluate` that settles two frames after it starts. An observer's callback, a `ResizeObserver`'s among them, runs at the frame after the layout that changed what it observes, after that frame's `requestAnimationFrame` callbacks: a case that awaits this before it acts, as a person would, acts after the window's own answer to a change it made or saw, and a case that awaits it after a drawing reads what that answer left. */
 export const FRAMES_PAST = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
@@ -491,15 +484,11 @@ export class BuiltApp {
    * release of it landed; a message that names no click is one whose last
    * click reached its element, or one whose page could not be read. Where the
    * page has loaded anew since the app's start or the case's last `reload`,
-   * the message says that too.
+   * the message says that too. The wait is `waits.ts#until`'s, which reads the
+   * page every `PAGE_POLL_MS`.
    */
   async until(expression: string, what: string, ms = STATE_MS): Promise<void> {
-    const deadline = Date.now() + ms;
-    for (;;) {
-      if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}`);
-      await sleep(100);
-    }
+    await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}` });
   }
 
   /**

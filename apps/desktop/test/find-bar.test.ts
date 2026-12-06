@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { STATE_MS } from "./built-app";
+import { STATE_MS } from "./waits";
 import { Received } from "./korean-pane";
 import {
   app,

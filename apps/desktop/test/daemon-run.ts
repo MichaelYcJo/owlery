@@ -25,6 +25,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
+import { described, STATE_MS, until } from "./waits";
 
 export const TOKEN = "t".repeat(64);
 /** A session whose agent has sent no event and whose silent start is not over, whose session just started, or whose kind reports no state. */
@@ -107,26 +108,19 @@ export async function client(url: string, token: string | null = TOKEN) {
   });
   if (token !== null) socket.send(JSON.stringify({ type: "hello", token }));
   cleanups.push(() => socket.close());
-  // The 5 seconds is a give-up, not a wait: the poll returns as soon as what it looks for is there. On 2026-11-27, in
-  // three runs of the account-change group beside eight `yes` loops on a 12-core Mac (load average up to 15), the
-  // longest of the group's polls took 278 ms.
-  const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
-    const end = Date.now() + ms;
-    for (;;) {
-      const found = find();
-      if (found !== undefined) return found;
-      if (Date.now() > end) throw new Error(`timed out; got ${JSON.stringify(messages)}`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  };
+  // Each wait of the client is a wait of `waits.ts` for a state, under the bound its caller names, `STATE_MS` where it names
+  // none, and its message names the messages the client held. Before issue #977 the client gave up after 5 s, and cases
+  // gave up under load with time left to them (#627, #642).
+  const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages });
   return {
     socket,
     messages,
     send: (message: object) => socket.send(JSON.stringify(message)),
     closed: () => closed,
-    until,
+    /** Waits until the find gives something, and names the find's source where it never does. */
+    until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true) =>
-      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>))),
+      waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`),
   };
 }
 

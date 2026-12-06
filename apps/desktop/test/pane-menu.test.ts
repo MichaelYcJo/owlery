@@ -10,7 +10,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { STATE_MS, untilGone } from "./built-app";
+import { untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import { Received } from "./korean-pane";
 import {
   app,

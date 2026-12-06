@@ -8,7 +8,8 @@
 // that did not hold, a raw press through `cdp` is refused and goes through
 // `rawInput`, and a wait for a state that names no bound waits `STATE_MS`.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { STATE_MS } from "./waits";
 import { KEYS, NOT_INPUT_SAYS, REFUSED_SAYS } from "./built-app-presses";
 
 /** How long a change the stage makes to an element waits, in milliseconds, after the press was asked for. A press that does not wait arrives within it. */

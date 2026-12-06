@@ -1,16 +1,17 @@
 // layer: process
 // The bound each wait of `chain-run.ts`'s client takes: the one its caller
-// names, as a built-app file names `built-app.ts#STATE_MS`, and 20 s where it
-// names none, which the files of the layers `process` and `pty` keep under
-// their case limit (issue #970). Each case's client talks to a server that
-// answers nothing, so each wait runs to its bound. The client's cases move
-// `Date` alone, so the bound is read without waiting it out, and the case of
-// `standing` names a short bound and waits it out on the real clock.
+// names, and `waits.ts#STATE_MS` where it names none, in every layer (issues
+// #970 and #977). Each case's client talks to a server that answers nothing,
+// so each wait runs to its bound, and its message names what it waited for.
+// The client's cases move `Date` alone, so the bound is read without waiting
+// it out, and the case of `standing` names a short bound and waits it out on
+// the real clock.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import type { Daemon } from "../src/daemon/daemon";
 import { client, standing } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
+import { STATE_MS } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -18,10 +19,10 @@ afterEach(async () => {
 });
 
 /** The bound where a case names none. */
-const DEFAULT_MS = 20_000;
+const DEFAULT_MS = STATE_MS;
 
-/** A bound a case names: the 30 s of `built-app.ts#STATE_MS`, which a built-app file names. */
-const NAMED_MS = 30_000;
+/** A bound a case names, longer than `STATE_MS`. */
+const NAMED_MS = 45_000;
 
 /** Real time in which a wait reads its clock many times over. */
 const SEEN_MS = 300;
@@ -64,22 +65,23 @@ async function boundOf(wait: () => Promise<unknown>, ms: number): Promise<{ befo
 }
 
 describe("the bound of each wait of the chain client", () => {
-  it("waits 20 s where the case names no bound", async () => {
+  it("waits `STATE_MS` where the case names no bound, and names what it waited for", async () => {
     const c = await silentClient();
-    expect(await boundOf(() => c.message("ready"), DEFAULT_MS)).toEqual({ before: true, after: "timed out" });
+    expect(await boundOf(() => c.message("ready"), DEFAULT_MS)).toEqual({ before: true, after: "timed out after 30000 ms waiting for a message `ready` that `() => true` takes" });
+    expect(await boundOf(() => c.until(() => undefined), DEFAULT_MS)).toEqual({ before: true, after: "timed out after 30000 ms waiting for `() => undefined`" });
   });
 
   it("waits the bound the case names, for a message, a chain's state, a request's answer and a chain's start", async () => {
     const c = await silentClient();
-    expect(await boundOf(() => c.message("ready", () => true, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
-    expect(await boundOf(() => c.chain(1, "running", NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
-    expect(await boundOf(() => c.asked({ type: "stopGate", requestId: 1, workItemId: 1 }, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
-    expect(await boundOf(() => c.startChain(1, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
+    expect(await boundOf(() => c.message("ready", () => true, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out after 45000 ms waiting for a message `ready` that `() => true` takes" });
+    expect(await boundOf(() => c.chain(1, "running", NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out after 45000 ms waiting for work item 1's chain running" });
+    expect(await boundOf(() => c.asked({ type: "stopGate", requestId: 1, workItemId: 1 }, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out after 45000 ms waiting for the answer to the request 1, a `stopGate`" });
+    expect(await boundOf(() => c.startChain(1, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out after 45000 ms waiting for the lists the start sent, with work item 1's chain running" });
   });
 
-  // The case's limit stands past the 20 s where the case names no bound, so a `standing` that drops the bound it is given fails at the measure and not at the limit.
-  it("waits the bound the case names for the `ready` of the daemon `standing` starts", { timeout: 30_000 }, async () => {
-    // The daemon takes another token than the client gives, so it never says `ready` to it, and the wait ends at the bound the case names, far inside the 20 s where it names none.
+  // The case's limit, `waits.ts#CASE_MS`, stands past `STATE_MS`, so a `standing` that drops the bound it is given fails at the measure and not at the limit.
+  it("waits the bound the case names for the `ready` of the daemon `standing` starts", async () => {
+    // The daemon takes another token than the client gives, so it never says `ready` to it, and the wait ends at the bound the case names, far inside the bound where it names none.
     const from = performance.now();
     await expect(standing(cleanups, ["Waiting work"], { token: "o".repeat(64), readyMs: SHORT_MS })).rejects.toThrow("timed out");
     const took = performance.now() - from;

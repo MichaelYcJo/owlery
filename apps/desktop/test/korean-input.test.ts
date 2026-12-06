@@ -8,7 +8,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, endNow, STATE_MS, STOP_MS, untilGone } from "./built-app";
+import { BuiltApp, endNow, STOP_MS, untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import {
   barText,
   compositionView,
