@@ -98,8 +98,9 @@ export const PATH_READERS = {
   "apps/desktop/src/renderer": ["apps/desktop/test/themes.test.ts"],
   // A case compares Owlery's own workflow with the one a setup writes.
   ".github/workflows/owlery-inspection.yml": ["apps/desktop/test/records-place-workflow.test.ts"],
+  // A case reads the install's bound in the workflow, and a case hands its path to the listing of the test files that read given paths.
+  ".github/workflows/check.yml": ["apps/desktop/test/check-workflow.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   // Paths a case hands the listing of the test files that read given paths, whose answer for each it holds.
-  ".github/workflows/check.yml": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/press.ts": ["apps/desktop/test/tests-reading.test.ts"],
