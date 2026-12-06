@@ -15,10 +15,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { alive, BuiltApp, untilGone } from "./built-app";
-import { CASE_MS, until } from "./waits";
+import { until } from "./waits";
 import { LOGIN, PROJECT } from "./view-fixtures";
 
-describe("an archive through a daemon of an earlier build, in the built app", { timeout: CASE_MS }, () => {
+describe("an archive through a daemon of an earlier build, in the built app", () => {
   let app: BuiltApp | undefined;
   let standIn: ChildProcess | undefined;
   let dir: string | undefined;

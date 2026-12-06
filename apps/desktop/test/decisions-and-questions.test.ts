@@ -68,7 +68,7 @@ const MODELS = "Builds: Haiku. Review rounds: Sonnet, the orchestrator's choice 
 const MESSAGE = "기본값 말고 release에서 시작해 주세요";
 const TYPED = "둘 다 아니고, rebase로";
 
-describe("the decisions and the questions in the built app", { timeout: 60_000 }, () => {
+describe("the decisions and the questions in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   /** The commit the fourth work item's inspection binds, once the case has committed its records. */

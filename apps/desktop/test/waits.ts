@@ -1,13 +1,13 @@
 // The waits of the suite, in every layer: one wait for a state, its twin
 // whose running out is a result and not a failure, and one wait
 // that measures time on purpose, with the bound for a state, the polls'
-// interval and the case limit of the layers `process` and `pty`. A wait on a
+// interval and the case limit of the layers `process`, `pty` and `app`. A wait on a
 // state ends when the state comes, so a slow run waits longer and a fast run
 // no longer than it needs (`docs/testing.md` *Waits*). The bound is one for
 // every layer: on the hosted runner a file takes about twice the owner's
 // Mac's time, and before issue #977 the daemon's client gave up after 5 s and
 // the chain's after 20 s, so a wait could give up with time left to its case
-// (#627, #642). The case limit of the layers `process` and `pty` is twice the
+// (#627, #642). The case limit of the layers `process`, `pty` and `app` is twice the
 // bound, so a wait that runs out names what it read before Vitest ends the
 // case. The bound and the case limit stand in `apps/desktop/scripts/state-bound.mjs`, which the
 // configuration reads, and this module gives them on. A wait reads nothing

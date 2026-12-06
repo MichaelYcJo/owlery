@@ -3,8 +3,9 @@
 // fact is what the suite's wiring does to a file of a layer: the setup files
 // each project loads and the limit it gives a case. Each fixture file opens
 // with its layer's line, and the run holds the projects of the layers the
-// fixture's files name. A fixture case writes what it read to the folder
-// `FIXTURE_OUT` names in its environment.
+// fixture's files name, the `app` project's with no global setup. A fixture
+// case writes what it read to the folder `FIXTURE_OUT` names in its
+// environment.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +39,9 @@ export function runUnderProjects(files: Record<string, string>, cleanups: (() =>
   }
   mkdirSync(join(root, "node_modules"));
   symlinkSync(join(APP_DIR, "node_modules", "vitest"), join(root, "node_modules", "vitest"));
-  writeFileSync(join(root, "vitest.config.mts"), `import { defineConfig } from "vitest/config";\nimport { projectsOf } from ${JSON.stringify(ownPath("apps/desktop/vitest.config.mts", __filename))};\nexport default defineConfig({ test: { projects: projectsOf(${JSON.stringify(root)}) } });\n`);
+  // The `app` project's global setup builds the app's own `dist/`, which no fixture case starts, and a build beside a
+  // running built-app file rewrites the files its app loads (`app-build.ts`), so the fixture's projects run without it.
+  writeFileSync(join(root, "vitest.config.mts"), `import { defineConfig } from "vitest/config";\nimport { projectsOf } from ${JSON.stringify(ownPath("apps/desktop/vitest.config.mts", __filename))};\nexport default defineConfig({ test: { projects: projectsOf(${JSON.stringify(root)}).map((project) => ({ ...project, test: { ...project.test, globalSetup: [] } })) } });\n`);
   const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_TEST_SLOW"].includes(name)));
   const run = spawnSync(process.execPath, [VITEST, "run"], { cwd: root, env: { ...own, ...env, ELECTRON_RUN_AS_NODE: "1", FIXTURE_OUT: out }, encoding: "utf8", timeout: 60_000 });
   return { out, printed: `exit ${String(run.status)}\n${run.stdout}\n${run.stderr}` };

@@ -5,8 +5,8 @@
 // case that reads a bound moves `Date` alone, so the bound is read without
 // waiting it out. The last group runs fixture files under the
 // configuration's own projects in a vitest of their own
-// (`fixture-projects.ts`): a case of each of the layers `process` and `pty`
-// reads its own limit, and a case that Vitest ends at its limit while a wait
+// (`fixture-projects.ts`): a case of each of the layers `process`, `pty` and
+// `app` reads its own limit, and a case that Vitest ends at its limit while a wait
 // of the module still polls is followed by a case that counts the polls.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -119,6 +119,7 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
     run = runUnderProjects(
       {
         "limit.test.ts": limit("pty"),
+        "app-limit.test.ts": limit("app"),
         "ended.test.ts": [
           "// layer: process",
           'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
@@ -145,10 +146,10 @@ describe("the waits in a run of the configuration's projects (A5, A6)", () => {
     );
   }, 90_000);
 
-  it("gives a case of the layers process and pty twice the bound as its limit", () => {
+  it("gives a case of the layers process, pty and app twice the bound as its limit", () => {
     expect(CASE_MS).toBe(STATE_MS * CASE_LIMIT_RATIO);
     expect(CASE_LIMIT_RATIO).toBe(2);
-    expect([wrote("process-limit"), wrote("pty-limit")]).toEqual([String(CASE_MS), String(CASE_MS)]);
+    expect([wrote("process-limit"), wrote("pty-limit"), wrote("app-limit")]).toEqual([String(CASE_MS), String(CASE_MS), String(CASE_MS)]);
   });
 
   it("reads nothing more once Vitest has ended the case that made the wait, under the cases after it", () => {

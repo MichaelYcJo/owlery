@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { holdAwakeFor, wakeDisplayFor, wantsAwake } from "../src/daemon/keep-awake";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { BuiltApp } from "./built-app";
-import { CASE_MS, pause, until } from "./waits";
+import { pause, until } from "./waits";
 import { standIn } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
@@ -64,7 +64,7 @@ describe("when the daemon wants the Mac awake", () => {
 });
 
 // The program ships with macOS, and the daemon is given this holder on macOS alone (src/daemon/main.ts).
-describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep", { timeout: CASE_MS }, () => {
+describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep", () => {
   it("runs one `/usr/bin/caffeinate -i -w` for the process it is given, and ends it at the release without reporting the hold lost", async () => {
     const pid = watched();
     let lost = 0;

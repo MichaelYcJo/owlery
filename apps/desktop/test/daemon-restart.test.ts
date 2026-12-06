@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./built-app";
-import { CASE_MS, pause, STATE_MS, until } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 import { ANSWER_WAIT_MS } from "../src/renderer/view/connection";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { clean, commitInspection, roles } from "./chain-roles";
@@ -86,7 +86,7 @@ const DIALOG_OPEN = `document.getElementById("daemon-dialog")?.open === true`;
 /** What the dialog shows: its head, the sessions it names, its button's words, and the id of the element the keyboard is on. */
 const DIALOG = `({ head: document.getElementById("daemon-head").textContent, sessions: document.getElementById("daemon-sessions").hidden ? [] : [...document.querySelectorAll("#daemon-sessions li")].map((line) => line.textContent), button: document.getElementById("daemon-submit").textContent, keyboard: document.activeElement?.id })`;
 
-describe("a restart of the daemon in the built app", { timeout: CASE_MS }, () => {
+describe("a restart of the daemon in the built app", () => {
   let app: BuiltApp;
   let repository: ReturnType<typeof temporaryRepository>;
   let received: string;
@@ -213,7 +213,7 @@ describe("a restart of the daemon in the built app", { timeout: CASE_MS }, () =>
   });
 });
 
-describe("a complete quit in the built app", { timeout: CASE_MS }, () => {
+describe("a complete quit in the built app", () => {
   let app: BuiltApp;
   let repository: ReturnType<typeof temporaryRepository>;
   let received: string;
@@ -245,7 +245,7 @@ describe("a complete quit in the built app", { timeout: CASE_MS }, () => {
   });
 });
 
-describe("a request a daemon of an earlier build leaves unanswered, in the built app", { timeout: CASE_MS }, () => {
+describe("a request a daemon of an earlier build leaves unanswered, in the built app", () => {
   let app: BuiltApp | undefined;
   /** The stand-in for a daemon of an earlier build, which the case started. */
   let standIn: ChildProcess | undefined;
@@ -316,7 +316,7 @@ describe("a request a daemon of an earlier build leaves unanswered, in the built
   });
 });
 
-describe("the daemon's log of how a daemon ended", { timeout: CASE_MS }, () => {
+describe("the daemon's log of how a daemon ended", () => {
   /** The time `Date#toISOString` writes. */
   const TIME = String.raw`(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)`;
   const started: number[] = [];
@@ -413,7 +413,7 @@ describe("the daemon's log of how a daemon ended", { timeout: CASE_MS }, () => {
   });
 });
 
-describe("the inspection after a restart of the daemon", { timeout: CASE_MS }, () => {
+describe("the inspection after a restart of the daemon", () => {
   const cleanups: Cleanups = [];
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -456,7 +456,7 @@ describe("the inspection after a restart of the daemon", { timeout: CASE_MS }, (
   });
 });
 
-describe("the person's change of the route across a close of the daemon", { timeout: CASE_MS }, () => {
+describe("the person's change of the route across a close of the daemon", () => {
   const cleanups: Cleanups = [];
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();

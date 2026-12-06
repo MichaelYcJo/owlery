@@ -72,7 +72,7 @@ function keyOf(accelerator: string): { key: string; modifiers: string[] } {
   return { key: (parts.at(-1) ?? "").toUpperCase(), modifiers: modifiers.sort() };
 }
 
-describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /** Puts the one work item's view in front from another screen, by its line in the sidebar. */

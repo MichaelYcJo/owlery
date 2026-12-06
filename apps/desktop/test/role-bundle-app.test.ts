@@ -184,7 +184,7 @@ describe("the built app's role bundle", () => {
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
     expect(readFileSync(rulesFile, "utf8")).toContain("## 19 A change rewrites the text it amends in place, and writes nothing that goes stale\n");
-  }, 60_000);
+  });
 
   it("is what the built daemon stops a work item's first step with, before any session starts, where the list of accepted inspectors on the base leaves out the module its workflow names (acceptance row 3 of #352, H5)", async () => {
     const made = temporaryRepository();
@@ -211,7 +211,7 @@ describe("the built app's role bundle", () => {
     const commit = git(made.repo, "rev-parse", "--short=7", base).trim();
     expect(workItems.find((item) => item.id === stored.id)?.chain?.says).toBe(refusalSays({ is: "listed", names: ["m"] }, "owl-chain", stored.baseBranch === null ? commit : `${base} at ${commit}`));
     expect(existsSync(join(made.base, "sessions"))).toBe(false);
-  }, 60_000);
+  });
 
   it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {
     const made = temporaryRepository();
@@ -258,7 +258,7 @@ describe("the built app's role bundle", () => {
     ]);
     expect(readFileSync(join(runDir, "pane-head.md"), "utf8")).toBe(paneHead());
     expect(readFileSync(launcher, "utf8")).toContain(` '${join(built, "chain.js")}' "$@"`);
-  }, 60_000);
+  });
 });
 
 // The window's status line against the daemon the app starts, whose adapter finds a stand-in for the CLI through a stand-in for the login shell.

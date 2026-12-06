@@ -46,7 +46,7 @@ import {
   untilReplayDrawn,
 } from "./terminal-pane";
 
-describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /** What the menu holds, from its top: an item's words and its keys, or "-" for a rule. */

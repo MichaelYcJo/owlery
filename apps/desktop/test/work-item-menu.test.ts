@@ -74,7 +74,7 @@ import { commitFile, git } from "./repositories";
  */
 const PAST_THE_PAUSE = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), ${String(SUBMENU_LEAVE_MS + 200)}))`;
 
-describe("the menus in the built app", { timeout: 60_000 }, () => {
+describe("the menus in the built app", () => {
   startApp();
 
   /** The items a repository's menu holds. */

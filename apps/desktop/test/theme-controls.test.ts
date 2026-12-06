@@ -42,7 +42,7 @@ interface Shown {
   terminal: string | null;
 }
 
-describe("the theme and the appearance in the built app", { timeout: 60_000 }, () => {
+describe("the theme and the appearance in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   // The folder of the stand-in for the CLI, where a case holds its login.

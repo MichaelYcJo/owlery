@@ -16,7 +16,7 @@ import { type Cleanups } from "./chain-work-item";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
-describe("the control that opens a work item's pull request in the built app", { timeout: 60_000 }, () => {
+describe("the control that opens a work item's pull request in the built app", () => {
   const cleanups: Cleanups = [];
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;

@@ -35,7 +35,7 @@ import {
   untilReplayDrawn,
 } from "./terminal-pane";
 
-describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /**

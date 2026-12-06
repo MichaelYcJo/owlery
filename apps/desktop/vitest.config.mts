@@ -45,7 +45,10 @@ export function projectsOf(root: string): TestProjectInlineConfiguration[] {
     // (issue #118). On 2026-11-29 three at once passed each trial in which no case rebuilt `dist/`, two of them beside eight
     // busy processes at loads up to 9.5 (issue #376). The run builds `dist/` once, before the first of them
     // (`test/app-build.ts`), since a build beside a running file rewrites the files its app loads.
-    { extends: true, test: { name: "app", include: files.app, env: { OWLERY_TEST_LAYER: "app" }, setupFiles: [reachGuard, runningCase], globalSetup: [appBuild], maxWorkers: 3, sequence: { groupOrder: 1 } } },
+    // A built-app case takes the limit of the layers `process` and `pty`, since its waits take the same bound for a state:
+    // under Vitest's 5 s, a case that named no limit of its own ended before its wait of `STATE_MS` could name what it read,
+    // and each built-app file kept a copy of the limit (issue #977).
+    { extends: true, test: { name: "app", include: files.app, env: { OWLERY_TEST_LAYER: "app" }, setupFiles: [reachGuard, runningCase], globalSetup: [appBuild], maxWorkers: 3, sequence: { groupOrder: 1 }, testTimeout: CASE_MS } },
   ];
   return projects.filter(({ test }) => (test?.include?.length ?? 0) > 0);
 }

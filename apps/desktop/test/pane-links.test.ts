@@ -75,7 +75,7 @@ const FILE_ROWS =
  */
 const PAST_THE_CARD_TIMERS = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), 600))`;
 
-describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /** The panes the cases opened so far. A daemon numbers the panes it starts from 1. */

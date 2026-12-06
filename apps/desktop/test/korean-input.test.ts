@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BuiltApp, endNow, STOP_MS, untilGone } from "./built-app";
-import { CASE_MS, STATE_MS } from "./waits";
+import { STATE_MS } from "./waits";
 import {
   barText,
   compositionView,
@@ -59,7 +59,7 @@ describe.skipIf(TYPED)("the receiver", () => {
   });
 });
 
-describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: CASE_MS }, () => {
+describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
   let app: BuiltApp;
   let repository: ReturnType<typeof temporaryRepository>;
   let received: Received;

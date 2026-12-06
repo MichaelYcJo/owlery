@@ -44,7 +44,7 @@ const ZONE = framer("Which time zone do the times of the screen take?", "The mac
 const TYPED = "둘 다 아니고, 하루만 보관";
 const COMPOSED = "날짜는 한국 시간으로";
 
-describe("the question screen in the built app", { timeout: 60_000 }, () => {
+describe("the question screen in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
 
