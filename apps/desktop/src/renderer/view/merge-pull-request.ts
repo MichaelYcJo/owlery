@@ -1,5 +1,5 @@
-// The words and the values of the merge button in a work item's view, at the
-// foot of its pull request section: "Merge" at a cleared head or on a hotfix
+// The words and the values of the merge button in a work item's view, after
+// its pull request section's rows: "Merge" at a cleared head or on a hotfix
 // branch, with how many pull requests merged that way, disabled with
 // why where the merge is not offered, and "Archive" once the pull request
 // merged (`../../shared/merge-offer.ts#mergeOffer`), with what GitHub says of
@@ -18,7 +18,7 @@ export interface MergeShown {
   /** The button's words. */
   label: string;
   disabled: boolean;
-  /** The sentence beside the button: what a press does, with what GitHub says of the merge, or why the merge is not offered. */
+  /** The sentence above the button: what a press does, with what GitHub says of the merge, or why the merge is not offered. */
   says: string;
   /** The daemon's refusal of the last press, or empty. */
   refused: string;

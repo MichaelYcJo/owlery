@@ -10,7 +10,7 @@
 import type { MergeState } from "./protocol-github";
 import type { WorkItem } from "./protocol-work-item";
 
-/** What GitHub said of the merge at the last read, as a sentence beside the button says it: a conflict with the base, a merge the base's rules block, a head out of date with the base, or nothing. It disables nothing, since GitHub is the one that refuses. */
+/** What GitHub said of the merge at the last read, as the button's sentence says it: a conflict with the base, a merge the base's rules block, a head out of date with the base, or nothing. It disables nothing, since GitHub is the one that refuses. */
 export type GitHubSays = "conflict" | "blocked" | "behind" | null;
 
 /** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head, or on a hotfix branch with its prefix, with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */

@@ -320,7 +320,7 @@ export function showInspection(workItem: WorkItem): void {
  * none in an app started in the background.
  */
 export function showPullRequest(workItem: WorkItem): void {
-  // The control that opens the pull request and the merge button stand in the same elements, the merge's where the pull request is open or merged and the control's where none is, and the section shows while either does.
+  // The control that opens the pull request and the merge button stand in the same elements, the merge's where the pull request is open or merged and the control's where none is stored open or merged, and the section shows while either does.
   const offered = showOpenPullRequest(workItem);
   const merging = showMerge(workItem);
   byId("pull-request-offer").hidden = !offered && !merging;
