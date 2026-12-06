@@ -77,9 +77,9 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
     await app.click("#new-work-item");
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: made.repo });
+    await app.type("#work-item-repo", made.repo);
     await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: "Alpha" });
+    await app.type("#work-item-title", "Alpha");
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
     // Create creates nothing before the form shows the plan of its folder. The press waits for the plan of the name typed (`built-app.ts#formPlanOf`).
     await app.until(formPlanOf("Alpha"), "the plan of the folder for Alpha");
@@ -465,13 +465,14 @@ describe("the theme and the appearance in the built app", { timeout: 60_000 }, (
       });
     });
     try {
-      await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+      // The press and its release are sent as the page stands, apart: the case's fact is what the window draws while the button is down.
+      await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
       // A folder handed over that holds no login is named by its last name.
       other.send(JSON.stringify({ type: "addAccount", requestId: 1, folder: home }));
       await app.until("window.tookHome", "the window's socket taking the accounts message that lists Home");
       // The window took the accounts, and holds the dialog's drawing while the button is down.
       const drawnWhilePressed = await app.evaluate<boolean>(homeDrawn);
-      await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
       await app.until(`document.querySelector('#accounts-list li[data-account="1"] input') !== null`, "the rename field of the account the login named");
       expect(drawnWhilePressed).toBe(false);
       await app.until(homeDrawn, "the account Home in the dialog after the release");

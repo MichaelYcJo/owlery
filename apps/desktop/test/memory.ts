@@ -391,7 +391,7 @@ async function untilPrinters(main: number, daemon: number, count: number): Promi
 async function fill(app: BuiltApp, id: string, text: string): Promise<void> {
   await app.click(`#${id}`);
   await app.evaluate(`document.getElementById(${JSON.stringify(id)}).select()`);
-  await app.cdp("Input.insertText", { text });
+  await app.type(`#${id}`, text);
 }
 
 /** Waits for the view to show `tabs` tabs, the last of them in front with the one terminal that is displayed. */

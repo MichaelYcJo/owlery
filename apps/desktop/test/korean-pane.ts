@@ -74,18 +74,19 @@ export function withEnter(line: Line): Step[] {
   return line.source === "typed" ? line.steps : [...line.steps, ...ENTER];
 }
 
+/** One step of a typing, sent as the page stands: a composition's steps follow each other as the person's input method sent them, with no wait between them. */
 function call(app: BuiltApp, step: Step): Promise<unknown> {
   switch (step.type) {
     case "imeKey":
-      return app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 229, code: step.code, key: "Process" });
+      return app.rawInput("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 229, code: step.code, key: "Process" });
     case "compose":
-      return app.cdp("Input.imeSetComposition", { text: step.text, selectionStart: step.text.length, selectionEnd: step.text.length });
+      return app.rawInput("Input.imeSetComposition", { text: step.text, selectionStart: step.text.length, selectionEnd: step.text.length });
     case "commit":
-      return app.cdp("Input.insertText", { text: step.text });
+      return app.rawInput("Input.insertText", { text: step.text });
     case "key":
-      return app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: step.keyCode, code: step.code, key: step.key, ...(step.text === undefined ? {} : { text: step.text }) });
+      return app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: step.keyCode, code: step.code, key: step.key, ...(step.text === undefined ? {} : { text: step.text }) });
     case "keyUp":
-      return app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: step.keyCode, code: step.code, key: step.key ?? "Process" });
+      return app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: step.keyCode, code: step.code, key: step.key ?? "Process" });
   }
 }
 
@@ -174,9 +175,9 @@ export async function openReceiverPane(app: BuiltApp, repo: string, receivedFile
   await app.click("#new-work-item");
   await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
   await app.click("#work-item-repo");
-  await app.cdp("Input.insertText", { text: repo });
+  await app.type("#work-item-repo", repo);
   await app.click("#work-item-title");
-  await app.cdp("Input.insertText", { text: "Korean input" });
+  await app.type("#work-item-title", "Korean input");
   // The kind's menu is the system's own, which the debugging port does not reach, so the choice is set on the field.
   await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
   // Create creates nothing before the form shows the plan of its folder. The press waits for the plan of the name typed (`built-app.ts#formPlanOf`).

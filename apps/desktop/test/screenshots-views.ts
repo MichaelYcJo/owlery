@@ -13,6 +13,7 @@ import { JUDGED_LABEL } from "../src/shared/protocol-route";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
+import { KEYS } from "./built-app-presses";
 import { git } from "./repositories";
 import type { View } from "./screenshots";
 import { ASK_OPTION, REMEMBERED_SAYS } from "../src/renderer/view/create-choice";
@@ -174,6 +175,8 @@ const commitToScene = (files: Record<string, string>, subject: string): void => 
  * was the strip's own (#560).
  */
 const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
+  // The middle is the waited press's own point, and its wait names what stands there where it never is the element's.
+  if (at === "middle") return app.click(selector, { button: "right" });
   const pointOf = `(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
     const box = element.getBoundingClientRect();
@@ -189,8 +192,9 @@ const rightPress = async (selector: string, at: "middle" | "bottom left"): Promi
     throw new Error(`the press of the right button at the ${at} of ${selector} would land on ${under ?? "it only after the wait ended"}`);
   }
   const { x, y } = await app.evaluate<{ x: number; y: number }>(pointOf);
-  await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
-  await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+  // A press at the bottom left of the box is a place of it the waited press does not take, so it goes raw, after the wait above.
+  await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
+  await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
 };
 
 /** Presses the item of the open menu that says `label`. */
@@ -224,12 +228,10 @@ async function pickOneIssue(): Promise<void> {
   await app.click("#work-item-issue");
   await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
   for (const row of [0, 1]) {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.key("#work-item-issue", KEYS.ArrowDown);
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
   }
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-  await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await app.key("#work-item-issue", KEYS.Enter);
   await app.until(`document.getElementById("work-item-issue-list").hidden && document.querySelectorAll("#work-item-issue-picks li").length === 1`, "the form with one issue picked");
 }
 
@@ -269,11 +271,10 @@ export const show: Record<View, () => Promise<void>> = {
   find: async () => {
     await show.view();
     // Command+F, as a person's key arrives: the bar opens over the pane in front, the Claude Code pane, whose lines name the login's files three times.
-    const key = { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" };
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    // The key is the window's, wherever the page holds the keyboard.
+    await app.key("body", { modifiers: 4, windowsVirtualKeyCode: 70, code: "KeyF", key: "f" });
     await app.until(`document.getElementById("find-bar").hidden === false && document.activeElement === document.getElementById("find-field")`, "the find bar with the keyboard in its field");
-    await app.cdp("Input.insertText", { text: "login" });
+    await app.type("#find-field", "login");
     await app.until(`document.getElementById("find-count").textContent === "1 of 3" && document.querySelectorAll("#stage .pane:not([hidden]) .xterm-find-result-decoration").length === 4`, 'the find bar over the pane, with the three matches of "login" marked and the newest in front');
   },
   parked: async () => {
@@ -327,12 +328,10 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.activeElement === document.querySelector("#changes .line-comment-composer textarea")`, "the composer under the Korean file's line 3");
     // The editor moves a line's gutter under the composer at its next measure, after the composer is drawn, so the press waits until the control of line 4 stands below the composer.
     await app.until(`document.querySelector(${JSON.stringify(lineControl(4))}).getBoundingClientRect().top >= document.querySelector("#changes .line-comment-composer").getBoundingClientRect().bottom - 1`, "the control of the Korean file's line 4 under the composer");
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(lineControl(4))}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 8 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 8 });
+    await app.click(lineControl(4), { modifiers: 8 });
     await app.until(`document.querySelector("#changes .line-comment-composer .line-comment-span")?.textContent === ${JSON.stringify(spanSays(2))} && document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.comment-span').length === 2`, "the composer over the Korean file's lines 3 and 4, each set apart");
     await app.evaluate(`document.querySelector("#changes .line-comment-composer textarea").focus()`);
-    await app.cdp("Input.insertText", { text: COMPOSED });
+    await app.type("#changes .line-comment-composer textarea", COMPOSED);
     await app.until(`document.querySelector("#changes .line-comment-composer textarea")?.value === ${JSON.stringify(COMPOSED)}`, "the person's words in the composer");
   },
   comments: async () => {
@@ -515,8 +514,7 @@ export const show: Record<View, () => Promise<void>> = {
     // The focus in "Issue" lists the repository's open issues, and ↓ highlights the first, which the shown work item carries.
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2 && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Assigned to you,Newest open issues" && document.getElementById("work-item-issues-head").textContent === "Open issues of owner/project" && document.querySelector('#work-item-issues li[role="option"] .carried')?.textContent === ${JSON.stringify(`Work item ${SHOWN} carries it`)}`, "the form's list of the two open issues, the one assigned to the person first, naming the shown work item, which carries it");
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+    await app.key("#work-item-issue", KEYS.ArrowDown);
     await app.until(`document.querySelector('#work-item-issues li[role="option"]')?.getAttribute("aria-selected") === "true"`, "the first issue highlighted");
   },
   "issues-found": async () => {
@@ -525,7 +523,7 @@ export const show: Record<View, () => Promise<void>> = {
     // A word no listed issue holds, typed into "Issue", is searched on GitHub once the typing pauses, and the stand-in's search finds one issue past the list.
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
-    await app.cdp("Input.insertText", { text: FOUND_WORD });
+    await app.type("#work-item-issue", FOUND_WORD);
     await app.until(`[...document.querySelectorAll('#work-item-issues li[role="option"] .number')].map((number) => number.textContent).join() === ${JSON.stringify(`#${String(FOUND_ISSUE)}`)} && [...document.querySelectorAll("#work-item-issues li.group")].map((group) => group.textContent).join() === "Found on GitHub" && document.getElementById("work-item-issues-foot").textContent === ""`, "the issue the search found, under Found on GitHub, with the search ended");
   },
   "issues-picked": async () => {
@@ -535,11 +533,9 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#work-item-issue");
     await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]').length === 2`, "the form's list of the two open issues");
     for (const row of [0, 1]) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "ArrowDown", key: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await app.key("#work-item-issue", KEYS.ArrowDown);
       await app.until(`document.querySelectorAll('#work-item-issues li[role="option"]')[${String(row)}]?.getAttribute("aria-selected") === "true"`, `issue ${String(row + 1)} of the list highlighted`);
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, text: "\r" });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+      await app.key("#work-item-issue", { ...KEYS.Enter, modifiers: 4 });
       await app.until(`document.querySelectorAll("#work-item-issue-picks li").length === ${String(row + 1)}`, `${String(row + 1)} issues picked`);
     }
     await app.click("#work-item-dialog h2.head");
@@ -724,13 +720,11 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   },
   find: async () => {
     // Escape in the bar's field closes it, with its marks.
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.key("#find-field", KEYS.Escape);
     await app.until(`document.getElementById("find-bar").hidden === true`, "the find bar closed");
   },
   menu: async () => {
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 });
+    await app.key(MENU, KEYS.Escape);
     await app.until(`!document.querySelector('${MENU}')`, "the menu closed");
   },
   // The worktree and the index of the lapsed work item are put back as the scene made them, the field emptied, the tab brought back to its branch and the sheet to the front, so the next appearance's views find them so.

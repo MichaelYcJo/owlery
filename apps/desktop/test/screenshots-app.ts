@@ -164,7 +164,7 @@ export const openForm = async (name: string): Promise<void> => {
   await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
   if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) !== made.repo) {
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: made.repo });
+    await app.type("#work-item-repo", made.repo);
   }
   const branch = `document.getElementById("work-item-branch").textContent`;
   const later = `${branch}.startsWith("No branch yet. The first commit or a rename makes owlery/")`;
@@ -172,7 +172,7 @@ export const openForm = async (name: string): Promise<void> => {
   const generated = await app.evaluate<string>(branch);
   if (name === "") return;
   await app.click("#work-item-title");
-  await app.cdp("Input.insertText", { text: name });
+  await app.type("#work-item-title", name);
   await app.until(`${later} && ${branch} !== ${JSON.stringify(generated)}`, `the branch of ${name}`);
 };
 

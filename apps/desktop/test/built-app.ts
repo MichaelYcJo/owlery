@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
+import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { ownPath } from "./own-repository";
 import { slowingOf, slowPage } from "./slowed-page";
 
@@ -33,6 +34,15 @@ const KILLED_MS = 5_000;
 
 /** The longest `stop` takes, and a margin: what a hook or a case that awaits it gives itself. Vitest gives a hook 10 s unless it names another time. */
 export const STOP_MS = APP_END_MS + KILLED_MS + 10_000;
+
+/**
+ * The bound of a wait for a state: of `BuiltApp#until` and `BuiltApp#reload`,
+ * and of the presses' waits for their element (`built-app-presses.ts`),
+ * where the case names no other. The hosted runner takes a built-app file
+ * about twice as long as the owner's Mac, where the files already gave their
+ * waits for a drawing 30 s (issue #970).
+ */
+export const STATE_MS = 30_000;
 
 /** An expression for `evaluate` that settles two frames after it starts. An observer's callback, a `ResizeObserver`'s among them, runs at the frame after the layout that changed what it observes, after that frame's `requestAnimationFrame` callbacks: a case that awaits this before it acts, as a person would, acts after the window's own answer to a change it made or saw, and a case that awaits it after a drawing reads what that answer left. */
 export const FRAMES_PAST = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
@@ -361,9 +371,37 @@ export class BuiltApp {
     return this.child.pid as number;
   }
 
-  /** One call of the debugging port, answered with its result. */
+  /**
+   * One call of the debugging port, answered with its result. It throws,
+   * sending nothing, for a method of the `Input` domain: a case presses the
+   * window through `click`, `key` and `type`, which wait for what they press,
+   * and sends a press of the page as it stands through `rawInput`.
+   */
   cdp<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    if (isInput(method)) throw new Error(REFUSED_SAYS(method));
     return this.page.call<T>(method, params);
+  }
+
+  /**
+   * One call of the debugging port's `Input` domain, sent as the page stands,
+   * with no wait: for a press whose fact is the page as it stands, such as a
+   * press of a disabled control, a second press while the first waits for its
+   * answer, a press at a place of a terminal's screen, a hover, a drag, a
+   * wheel or a composition. It throws, sending nothing, for any other method.
+   */
+  rawInput<T = unknown>(method: string, params: Record<string, unknown>): Promise<T> {
+    if (!isInput(method)) throw new Error(NOT_INPUT_SAYS(method));
+    return this.page.call<T>(method, params);
+  }
+
+  /** The page's session as the presses call it. */
+  private get send(): Call {
+    return (method, params) => this.page.call(method, params);
+  }
+
+  /** `evaluate`, as the presses call it. */
+  private get read(): <T>(expression: string) => Promise<T> {
+    return (expression) => this.evaluate(expression);
   }
 
   /** The value of an expression in the window's page. A promise is awaited. Where it fails and the page has loaded anew since the case's last reload, the message says so. */
@@ -407,7 +445,7 @@ export class BuiltApp {
    * every other call of the app. `what` names `shown` in the message of a
    * wait that ran out.
    */
-  async reload(shown: string, what: string, ms = 15_000): Promise<void> {
+  async reload(shown: string, what: string, ms = STATE_MS): Promise<void> {
     const deadline = Date.now() + ms;
     const mark = `${Date.now()}-${this.documents + 1}`;
     try {
@@ -422,7 +460,7 @@ export class BuiltApp {
       } catch (error) {
         if (!(error instanceof PortError && error.navigated)) throw error;
       }
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}`);
+      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await missedPress(this.read)}`);
       await sleep(100);
     }
     this.documents += 1;
@@ -447,96 +485,44 @@ export class BuiltApp {
 
   /**
    * Waits until an expression of the page is true, and says `what` never came
-   * where it is not within `ms`. Where the last `click` did not click the
+   * where it is not within `ms`, `STATE_MS` unless the case names another.
+   * Where the last `click` did not click the
    * element it aimed at, the message says so too, and where the press and the
    * release of it landed; a message that names no click is one whose last
    * click reached its element, or one whose page could not be read. Where the
    * page has loaded anew since the app's start or the case's last `reload`,
    * the message says that too.
    */
-  async until(expression: string, what: string, ms = 15_000): Promise<void> {
+  async until(expression: string, what: string, ms = STATE_MS): Promise<void> {
     const deadline = Date.now() + ms;
     for (;;) {
       if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await this.missedPress()}${await this.loadedAnew()}`);
+      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}`);
       await sleep(100);
     }
   }
 
   /**
    * A click of the mouse in the middle of the element a selector finds, as a
-   * person's click arrives. The element's middle is read in one call, and the
-   * press and the release arrive in two more, so what the page draws between
-   * any two of them can move the element away from the press or from the
-   * release, and a release away from the press raises no click on the element.
-   * The page notes what the press and the release arrived on, and whether a
-   * click reached the element, for `until` to name where it missed.
+   * person's click arrives, once the element stands in the page, is enabled
+   * and holds still, `ms` at most (`built-app-presses.ts#pressElement`). `press`
+   * names another button, the modifier keys held, and whether the pointer
+   * comes there first. The page notes what the press and the release arrived
+   * on, and whether a click reached the element, for `until` to name where it
+   * missed.
    */
-  async click(selector: string): Promise<void> {
-    const at = await this.evaluate<{ x: number; y: number }>(
-      `(() => {
-        const selector = ${JSON.stringify(selector)};
-        const element = document.querySelector(selector);
-        const box = element.getBoundingClientRect();
-        // One press is noted at a time: the last click's.
-        window.__builtAppPress?.stop();
-        const listened = [["pointerdown", arrived], ["pointerup", released], ["click", clicked]];
-        const press = { selector, arrived: false, missed: null, released: false, releaseMissed: null, clicked: false, stop: () => { for (const [type, listener] of listened) window.removeEventListener(type, listener, true); } };
-        // The element the selector finds when an event arrives is the one aimed at too, where the page drew it anew in between.
-        const aimed = (on) => element.contains(on) || document.querySelector(selector)?.contains(on);
-        // An element as its tag, its id, its classes and the first of its words.
-        const named = (on) => {
-          const name = on instanceof Element ? on.tagName.toLowerCase() + (on.id ? "#" + on.id : "") + (typeof on.className === "string" && on.className.trim() !== "" ? "." + on.className.trim().split(/\\s+/).join(".") : "") : String(on);
-          const words = (on.textContent ?? "").trim().replace(/\\s+/g, " ").slice(0, 40).trim();
-          return words === "" ? name : name + ' saying "' + words + '"';
-        };
-        // Each listener takes the first event of its type after the press, so a later press of another kind notes nothing here.
-        function arrived(event) {
-          window.removeEventListener("pointerdown", arrived, true);
-          press.arrived = true;
-          if (!aimed(event.target)) press.missed = named(event.target);
-        }
-        function released(event) {
-          if (!press.arrived) return;
-          window.removeEventListener("pointerup", released, true);
-          press.released = true;
-          if (!aimed(event.target)) press.releaseMissed = named(event.target);
-        }
-        // The page raises a click on the element under both the press and the release, so a release away from the press clicks something else or nothing.
-        function clicked(event) {
-          if (!press.released) return;
-          press.stop();
-          press.clicked = aimed(event.target);
-        }
-        for (const [type, listener] of listened) window.addEventListener(type, listener, true);
-        window.__builtAppPress = press;
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      })()`,
-    );
-    await this.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-    await this.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+  click(selector: string, press: MousePress = {}, ms = STATE_MS): Promise<void> {
+    return pressElement(this.send, this.read, selector, press, ms);
   }
 
-  /**
-   * Where the last `click` did not click the element it aimed at, the words a failed wait adds to say so: its press raised no
-   * pointerdown in the page, or landed on something else, or it arrived on the element and no click reached the element after
-   * it, with where its release landed. Nothing where the click reached the element, and nothing where the page cannot be read.
-   */
-  private async missedPress(): Promise<string> {
-    try {
-      const press = await this.evaluate<{ selector: string; arrived: boolean; missed: string | null; released: boolean; releaseMissed: string | null; clicked: boolean } | null>(
-        `window.__builtAppPress ? (({ selector, arrived, missed, released, releaseMissed, clicked }) => ({ selector, arrived, missed, released, releaseMissed, clicked }))(window.__builtAppPress) : null`,
-      );
-      if (!press || press.clicked) return "";
-      const aimed = `; the last click aimed at ${press.selector}`;
-      // A press outside the page, past its edge for one, raises no pointerdown in it.
-      if (!press.arrived) return `${aimed} and no pointerdown of its press reached the page`;
-      if (press.missed !== null) return `${aimed} and its press landed on ${press.missed}`;
-      const release = !press.released ? "no pointerup of its release reached the page" : press.releaseMissed === null ? "its release arrived on it too" : `its release landed on ${press.releaseMissed}`;
-      return `${aimed} and its press arrived on it, ${release}, and no click reached it`;
-    } catch {
-      return "";
-    }
+  /** A press and a release of a key, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#pressKey`). */
+  key(holder: string, stroke: KeyStroke, ms = STATE_MS): Promise<void> {
+    return pressKey(this.send, this.read, holder, stroke, ms);
+  }
+
+  /** Words typed as an input method commits them, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#typeText`). */
+  type(holder: string, text: string, ms = STATE_MS): Promise<void> {
+    return typeText(this.send, this.read, holder, text, ms);
   }
 
   /**
@@ -610,8 +596,6 @@ export class BuiltApp {
  * named alone, since a fold of the sidebar is expanded too and Escape does not fold it.
  */
 const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"], [role="combobox"][aria-expanded="true"]')].map((part) => part.tagName === "DIALOG" ? "the dialog " + (part.id || "with no id") : part.getAttribute("role") === "combobox" ? "the list of " + (part.id || "a field with no id") : "the menu " + JSON.stringify(part.getAttribute("aria-label") ?? part.id))`;
-/** Escape, as `Input.dispatchKeyEvent` takes it. */
-const ESCAPE = { code: "Escape", key: "Escape", windowsVirtualKeyCode: 27 };
 
 /**
  * The `afterEach` hook of a file whose cases share one started app, which
@@ -631,8 +615,8 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined): (context: T
     // A press closes one thing at most, a submenu before its menu among them, and the window holds a few at once.
     for (let press = 0; open.length > 0 && press < 10; press += 1) {
       const before = JSON.stringify(open);
-      await started.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...ESCAPE });
-      await started.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...ESCAPE });
+      // Escape goes to whatever holds the keyboard, which the page's body holds.
+      await started.key("body", KEYS.Escape);
       const deadline = Date.now() + 2_000;
       do {
         await sleep(100);

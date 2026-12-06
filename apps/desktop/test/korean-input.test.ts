@@ -146,7 +146,8 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 30_000 },
     const typing = await Typing.start(app);
     await typing.replay(upToSyllable);
     // What reaches the pane where the system ends a composition: the composing syllable is committed where it stands, by no step, and the page sees no blur.
-    await app.cdp("Input.insertText", { text: syllable });
+    // A composition's end is sent as the page stands, as the system sends it.
+    await app.rawInput("Input.insertText", { text: syllable });
     await typing.replay(afterSyllable);
     // The line's bytes are read so that no later reading holds them.
     await received.next(Buffer.byteLength(`${first.text}\r`));

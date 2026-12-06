@@ -90,13 +90,12 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   const keyboardOn = (): Promise<{ on: string; value: string; checked: boolean; question: string | null }> =>
     app.evaluate(`(() => { const e = document.activeElement; return { on: e?.id || e?.name || e?.className || e?.tagName || "", value: e?.value ?? "", checked: e?.checked === true, question: e?.closest?.("[data-question]")?.dataset.question ?? null }; })()`);
 
-  /** A key pressed and let go. It types nothing. */
-  async function press(code: string, virtualKey: number): Promise<void> {
-    const key = { code, key: code, windowsVirtualKeyCode: virtualKey };
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  /** A key pressed and let go, once the element `holder` finds holds the keyboard. It types nothing. */
+  async function press(holder: string, code: string, virtualKey: number): Promise<void> {
+    await app.key(holder, { code, key: code, windowsVirtualKeyCode: virtualKey });
   }
-  const tab = (): Promise<void> => press("Tab", 9);
+  /** Tab, from wherever the page holds the keyboard. */
+  const tab = (): Promise<void> => press("body", "Tab", 9);
 
   /** Opens the view of a work item by a click on its line in the inbox. */
   async function openView(workItemId: number, title: string): Promise<void> {
@@ -226,7 +225,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     await app.until(`document.getElementById("reverse-dialog").open`, "the dialog that reverses a decision");
     expect(await text("#reverse-decision")).toBe("Default taken: Start the branch from main.");
     expect((await keyboardOn()).on).toBe("reverse-message");
-    await app.cdp("Input.insertText", { text: `  ${MESSAGE} ` });
+    await app.type("#reverse-message", `  ${MESSAGE} `);
     await app.click("#reverse-submit");
     await app.until(`!document.getElementById("reverse-dialog").open`, "the dialog closed at the daemon's done");
     await app.until(`document.querySelectorAll("#view-detail .decisions li.decision.reversed").length === 2`, "the decision as reversed");
@@ -261,18 +260,17 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
     // From here the keyboard alone: Tab reaches the first question's chosen option, the arrow chooses the one above it.
     for (let presses = 0; presses < 80 && (await keyboardOn()).on !== "question-1"; presses++) await tab();
     expect(await keyboardOn()).toEqual({ on: "question-1", value: "1", checked: true, question: "1" });
-    await press("ArrowUp", 38);
+    await press("#questions", "ArrowUp", 38);
     expect(await chosen()).toEqual(["0", null]);
     // Tab passes the first question's field for another answer and the second question's options, and words typed in its field choose "Another answer".
     for (let presses = 0; presses < 10 && !(await keyboardOn().then((at) => at.on === "other-answer" && at.question === "2")); presses++) await tab();
     expect(await keyboardOn()).toMatchObject({ on: "other-answer", question: "2" });
-    await app.cdp("Input.insertText", { text: TYPED });
+    await app.type("#questions", TYPED);
     expect(await chosen()).toEqual(["0", "other"]);
     // Tab reaches "Send answers", and Enter presses it.
     await tab();
     expect((await keyboardOn()).on).toBe("questions-submit");
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter" });
+    await app.key("#questions-submit", { windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", text: "\r" });
     await app.until(`document.getElementById("questions-head").textContent === "Answered"`, "the section as answered");
     expect(await text("#questions-error")).toBe("");
     expect(await app.evaluate(`document.getElementById("questions").classList.contains("waiting")`)).toBe(false);

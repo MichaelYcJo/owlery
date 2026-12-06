@@ -22,6 +22,7 @@ import { subjectOf } from "../src/daemon/adoption";
 import { CHANGED_SAYS } from "../src/daemon/daemon-adoptions";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { BUNDLE } from "./chain-command-run";
 import { git, temporaryRepository } from "./repositories";
 
@@ -152,8 +153,7 @@ describe("the dialog of a repository's shared workflows in the built app", { tim
     await value(`(() => { window.__sentTypes = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { window.__sentTypes.push(JSON.parse(data).type); return send.call(this, data); }; })()`);
     // Return in the field of an address lists the source, as the press of "List" does.
     await value(`document.getElementById("adoptions-address").focus()`);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await app.key("#adoptions-address", KEYS.Enter);
     await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing", 40_000);
     // The window sends its count of who uses a source as it takes the listing, so it has sent it by now where it sends it at all: a source at a `file://` address is asked nothing of GitHub.
     expect(await value<string[]>(`window.__sentTypes`)).toEqual(["listSource"]);

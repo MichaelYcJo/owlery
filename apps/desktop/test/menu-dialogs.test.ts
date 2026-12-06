@@ -296,7 +296,7 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await value<boolean>(`document.querySelector('${line(ARCHIVED, 2)} .folder-removed') === null`)).toBe(true);
     expect(await order(SIDEBAR)).toEqual([1]);
     await app.evaluate(`document.activeElement?.blur()`);
-    await press("KeyM", 77);
+    await press("body", "KeyM", 77);
     await menuShown();
     expect(await menuLabel()).toBe("Menu of Third name");
     await pressItem("Restore");
@@ -448,7 +448,8 @@ describe("the menus in the built app", { timeout: 30_000 }, () => {
     expect(await cut(deep, ".path")).toEqual([true, deep]);
     // A turn of the wheel, as a person scrolls, comes to rest with no row cut at the list's top or its foot.
     await value(`void (() => { const list = ${COMMITS}; window.__rested = null; list.addEventListener("scrollend", () => { window.__rested = list.scrollTop; }); })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...(await middleOf(COMMITS)), deltaX: 0, deltaY: 37 });
+    // A wheel is sent as the page stands: the press's wait has no wheel of its own.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseWheel", ...(await middleOf(COMMITS)), deltaX: 0, deltaY: 37 });
     await app.until(`window.__rested !== null`, "the commits' list at rest after the wheel");
     const rested = await value<number>(`window.__rested`);
     expect([rested > 0, rested % row]).toEqual([true, 0]);

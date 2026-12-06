@@ -51,9 +51,9 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
     await app.click("#new-work-item");
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: made.repo });
+    await app.type("#work-item-repo", made.repo);
     await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: title });
+    await app.type("#work-item-title", title);
     // The kind's menu is the system's own, which the debugging port does not reach, so the choice is set on the field.
     await app.evaluate(`document.getElementById("work-item-kind").value = ${JSON.stringify(kind)}`);
     // Create creates nothing before the form shows the plan of its folder. The press waits for the plan of the name typed (`built-app.ts#formPlanOf`).
@@ -133,7 +133,7 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
     await app.click("#new-work-item");
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
     await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: "Gamma" });
+    await app.type("#work-item-title", "Gamma");
 
     feed("Stop");
     await app.until(`window.__notifications.length === 2`, "a second notification");
@@ -176,9 +176,7 @@ describe("a click on a notification in the built app", { timeout: 30_000 }, () =
     /** A key pressed by its place on the keyboard, with the Shift key held where `shift` says so, with the keyboard on no field, and the line selected after it. */
     const pressed = async (code: "KeyJ" | "KeyK", virtualKey: number, shift: boolean): Promise<number> => {
       await app.evaluate(`document.activeElement?.blur()`);
-      const key = { code, key: shift ? code.slice(3) : code.slice(3).toLowerCase(), windowsVirtualKeyCode: virtualKey, modifiers: shift ? 8 : 0 };
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+      await app.key("body", { code, key: shift ? code.slice(3) : code.slice(3).toLowerCase(), windowsVirtualKeyCode: virtualKey, modifiers: shift ? 8 : 0 });
       return app.evaluate<number>(`Number(document.querySelector("#inbox-screen button.line.selected").dataset.workItem)`);
     };
     const [alpha, beta, delta] = [groups[0]?.[0], groups[1]?.[0], groups[1]?.[1]];

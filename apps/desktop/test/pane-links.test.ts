@@ -94,8 +94,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   /** A click on the link of a row of the pane in front, with the modifier keys held, as a person's click arrives: the pointer comes over the link first. Afterwards the pointer is over no link. */
   async function clickLink(row: number, modifiers: number, column = 9): Promise<void> {
     const at = await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers });
+    // A link is a place of the terminal's screen, so the click is sent as the page stands, once the pointer is over the link.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers });
     await pointAway();
   }
 
@@ -164,10 +165,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
 
   /** A press of a row of the card, as a person's arrives: the pointer comes onto the row first. */
   async function pressCardRow(row: number): Promise<void> {
-    const at = await cardRow(row);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+    await app.evaluate(`[...document.querySelectorAll("#link-card button")].forEach((button, at) => button.toggleAttribute("data-pressed-here", at === ${row}))`);
+    await app.click("#link-card button[data-pressed-here]", { pointerFirst: true });
   }
 
   /** Each address and each path the opener was handed so far, a line each. */
@@ -262,7 +261,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The pointer goes from the link onto the card, and the card stays under it.
     await restOn(9, 0);
     const shownAt = await app.evaluate<number>(`document.getElementById("link-card").getBoundingClientRect().left`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await cardRow(0)) });
+    // A hover, sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await cardRow(0)) });
     // A wait that measures time on purpose: its fact is that the card stays past `CARD_LEAVE_MS`, which a card the pointer left would not.
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
@@ -287,23 +287,25 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       ["Control", "ControlLeft", 17, 2],
       ["Alt", "AltLeft", 18, OPTION],
     ] as const) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code, key, modifiers });
+      // The key's press and its release are sent as the page stands, apart: the case reads the card between them.
+      await app.rawInput("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code, key, modifiers });
       expect(await app.evaluate<boolean>(CARD_SHOWN), `the card after a press of ${key} by itself`).toBe(true);
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code, key });
+      await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code, key });
     }
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(true);
     // Any other key pressed in the pane takes the card away at once, and the pane's process still receives it.
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 65, code: "KeyA", key: "a", text: "a" });
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 65, code: "KeyA", key: "a", text: "a" });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 65, code: "KeyA", key: "a" });
+    await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 65, code: "KeyA", key: "a" });
     // Its byte is the first the process receives, so no modifier key pressed by itself sent one in its key handler: the terminal's key handling and `attachCustomKeyEventHandler` send a key's byte within the press's own handler, so the bytes go the way `handedBeforeKey` says, in the order the keys were pressed.
     expect((await received.through("a")).toString("hex"), "the bytes up to the key A, after the modifier keys by themselves").toBe(Buffer.from("a").toString("hex"));
 
     // So does a press of the mouse outside the card, on the link itself too.
     const on = await restOn(9, 0);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
+    // The press and its release are sent as the page stands, apart, at a place of the terminal's screen: the case reads the card between them.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });
     await pointAway();
     expect(await openedNoMore(2)).toEqual(before);
   });
@@ -438,9 +440,9 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // The page loaded again since the first work item, so the form holds no folder.
     expect(await app.evaluate<string>(`document.getElementById("work-item-repo").value`)).toBe("");
     await app.click("#work-item-repo");
-    await app.cdp("Input.insertText", { text: repository.repo });
+    await app.type("#work-item-repo", repository.repo);
     await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: "Second item" });
+    await app.type("#work-item-title", "Second item");
     await app.evaluate(`document.getElementById("work-item-kind").value = "shell"`);
     // Create creates nothing before the form shows the plan of its folder. The press waits for the plan of the name typed (`built-app.ts#formPlanOf`).
     await app.until(formPlanOf("Second item"), "the plan of the folder for Second item");

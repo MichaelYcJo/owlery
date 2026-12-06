@@ -23,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, untilGone } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { installKeyboardTrail, keyboardReport, readKeyboard } from "./keyboard-trail";
 import { Received } from "./korean-pane";
 import {
@@ -38,6 +39,7 @@ import {
   OPTION,
   openPane,
   PANE_HAS_KEYBOARD,
+  PANE_IN_FRONT,
   pasted,
   pidOf,
   press,
@@ -210,8 +212,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(false);
     await installKeyboardTrail(app, "close-pane-dialog");
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.key("#close-pane-dialog", KEYS.Escape);
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
     // A wait that measures time on purpose: its fact is that Escape closes no pane, and the daemon would have taken the pane off its lists by then.
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -262,8 +263,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.until(DIALOG_OPEN, "the dialog again, at Command+W");
     await installKeyboardTrail(app, "close-pane-dialog");
     expect(await keyboardReport(app)).toContain("; no press reached the page; ");
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 27, code: "Escape", key: "Escape" });
+    await app.key("#close-pane-dialog", KEYS.Escape);
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Escape");
     expect(await keyboardReport(app)).toContain("; a press reached the page; ");
     await app.evaluate(`void (window.__keyboardTrail.stop(), delete window.__keyboardTrail)`);
@@ -310,7 +310,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = (${element}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     // The mask's 1 is a copy, the one thing a drag of files from another app allows.
     const data = { items: [], files, dragOperationsMask: 1 };
-    for (const type of ["dragEnter", "dragOver", "drop"]) await app.cdp("Input.dispatchDragEvent", { type, ...at, data });
+    // A drag is sent as the page stands: the press's wait has no drag of its own.
+    for (const type of ["dragEnter", "dragOver", "drop"]) await app.rawInput("Input.dispatchDragEvent", { type, ...at, data });
   }
 
   it("sends a line feed for Shift+Enter, and what the terminal sends for Enter and for Option+Enter", async () => {
@@ -385,7 +386,8 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await app.evaluate("document.activeElement.blur()");
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector("#stage .pane:not([hidden])").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     const data = { items: [{ mimeType: "text/plain", data: "dragged text" }], dragOperationsMask: 1 };
-    for (const type of ["dragEnter", "dragOver", "drop"]) await app.cdp("Input.dispatchDragEvent", { type, ...at, data });
+    // A drag is sent as the page stands: the press's wait has no drag of its own.
+    for (const type of ["dragEnter", "dragOver", "drop"]) await app.rawInput("Input.dispatchDragEvent", { type, ...at, data });
     // A pane that took the drop would have taken the keyboard.
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(false);
     await app.click("#stage .pane:not([hidden])");
@@ -575,8 +577,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
       ["ArrowRight", 39, "05"],
       ["Backspace", 8, "15"],
     ] as const) {
-      await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: virtualKey, code: key, key, modifiers: COMMAND });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: virtualKey, code: key, key, modifiers: COMMAND });
+      await app.key(PANE_IN_FRONT, { windowsVirtualKeyCode: virtualKey, code: key, key, modifiers: COMMAND });
       expect((await received.next(1)).toString("hex"), `${key} with the Command key`).toBe(byte);
     }
   });
@@ -624,7 +625,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await pasteInto(null, true, `document.getElementById("find-field")`);
     expect(await handedMeanwhile()).toBe("");
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(1);
-    await press("Escape", 27);
+    await press("#find-field", "Escape", 27);
     await app.until(`document.getElementById("find-bar").hidden && ${PANE_HAS_KEYBOARD}`, "the find bar closed, with the keyboard in the pane");
 
     // "Paste" of the menu: the clipboard holds no text, so the pane is handed the image's path.
@@ -634,8 +635,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(2);
 
     // Control+V reaches the program as its byte, and the window does nothing else with it.
-    await app.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", windowsVirtualKeyCode: 86, code: "KeyV", key: "v", modifiers: 2 });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 86, code: "KeyV", key: "v", modifiers: 2 });
+    await app.key(PANE_IN_FRONT, { windowsVirtualKeyCode: 86, code: "KeyV", key: "v", modifiers: 2 });
     expect((await received.next(1)).toString("hex")).toBe("16");
     expect(await handedMeanwhile()).toBe("");
     expect(await app.evaluateMain<number>("globalThis.__pasted")).toBe(2);

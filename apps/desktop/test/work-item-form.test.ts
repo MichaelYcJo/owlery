@@ -39,6 +39,7 @@ import { ISSUE_NEEDS_RECORDS } from "../src/renderer/view/issue-field";
 import { slugFor } from "../src/daemon/worktrees";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { RECEIVER } from "./korean-pane";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -210,14 +211,14 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
 
     // A folder outside any repository: the daemon's refusal stands in the branch's place, and not in the window's status line.
     await app.click("#work-item-repo");
-    await app.cdp("Input.insertText", { text: clone.base });
+    await app.type("#work-item-repo", clone.base);
     await shows(`${clone.base} is not inside a git repository`);
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-plan").classList.contains("failed")`)).toBe(true);
     expect(await app.evaluate<boolean>(`document.getElementById("status").classList.contains("notice")`)).toBe(false);
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-base").disabled`)).toBe(true);
 
     await app.evaluate(`document.getElementById("work-item-repo").select()`);
-    await app.cdp("Input.insertText", { text: clone.repo });
+    await app.type("#work-item-repo", clone.repo);
     await shows(later(`owlery/${generated}`));
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-plan").classList.contains("failed")`)).toBe(false);
     // The branch's name is set apart from the words around it.
@@ -252,7 +253,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   it("shows the branch of a name as it is typed, and asks the remote nothing for it", async () => {
     laterCommit = commitFile(clone.origin, "later.txt");
     await app.click("#work-item-title");
-    await app.cdp("Input.insertText", { text: "Fix login" });
+    await app.type("#work-item-title", "Fix login");
     await shows(later("owlery/fix-login"));
     expect(await text("work-item-worktree")).toBe(join(clone.root, "project", "fix-login"));
     // The plan of the new name lists the same base, which the form asked for once since it opened.
@@ -263,8 +264,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   it("creates a work item named by the generated name, from the base the person chose, with no branch: the clone gains none, and the window says No branch yet in the sans in the preview and the view's head, with no inspection and no pull request section", async () => {
     // The name is emptied with a key, as a person empties it.
     await app.evaluate(`document.getElementById("work-item-title").select()`);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 8, code: "Backspace", key: "Backspace" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 8, code: "Backspace", key: "Backspace" });
+    await app.key("#work-item-title", { ...KEYS.Backspace, down: "keyDown" });
     expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe("");
     await shows(later(`owlery/${generated}`));
     // The two menus are the system's own, which the debugging port does not reach, so each choice is set on its field.
@@ -354,11 +354,9 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
   const PICKS = `[...document.querySelectorAll("#work-item-issue-picks li")].map((item) => item.querySelector(".number").textContent + " " + item.querySelector(".title").textContent)`;
   /** What the field says under itself. */
   const issueSays = `document.querySelector("#work-item-issue-says .says").textContent`;
-  /** A key pressed in the page, as a person's arrives. */
+  /** A key pressed in the form, as a person's arrives, once the form holds the keyboard. */
   const press = async (key: "ArrowDown" | "Enter" | "Escape" | "Backspace"): Promise<void> => {
-    const code = { ArrowDown: 40, Enter: 13, Escape: 27, Backspace: 8 }[key];
-    await app.cdp("Input.dispatchKeyEvent", { type: key === "Enter" ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" ? { text: "\r" } : {}) });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+    await app.key("#work-item-dialog", KEYS[key]);
   };
   /** The addresses the opener was handed, in order, once it was handed `count`, five seconds at most. */
   const opened = async (count: number): Promise<string[]> => {
@@ -435,8 +433,9 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
 
     // The line's menu holds the same opening.
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#inbox-lines button.line[data-work-item="${id}"] .title').getBoundingClientRect(); return { x: box.x + 4, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
+    // A press near the title's start is a place of it, not its middle, so it is sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "right", clickCount: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "right", clickCount: 1 });
     await app.until(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].some((item) => item.textContent === "Open issue #41 on GitHub")`, "the menu's item that opens the issue");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('[role="menu"] [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Open issue #41 on GitHub"); })()`);
     await app.click(`[role="menu"] [role="menuitem"][data-pressed-here]`);
@@ -450,7 +449,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`${ROWS}.length === 2`, "the two open issues");
     // The case before made a work item from issue 41, and the issue can still be picked.
     expect(await rows()).toEqual([`#41 | ${REDIRECT.title} | bug · dana | Work item ${REDIRECT.title} carries it`, `#43 | ${EXPORT.title} | enhancement`]);
-    await app.cdp("Input.insertText", { text: "9" });
+    await app.type("#work-item-issue", "9");
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#9"`, "the closed issue 9, read by its number");
     expect(await rows()).toEqual([`#9 | ${CLOSED.title} | sam | closed`]);
     await app.click('#work-item-issues li[role="option"]');
@@ -458,10 +457,10 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     expect(await app.evaluate<string>(`document.getElementById("work-item-title").value`)).toBe(CLOSED.title);
     await app.click("#work-item-issue-clear");
     await app.until(`document.getElementById("work-item-issue-picks").hidden && document.getElementById("work-item-issue").value === "" && !document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 2 && document.activeElement === document.getElementById("work-item-issue")`, "the pick cleared, and the list open again");
-    await app.cdp("Input.insertText", { text: "#12" });
+    await app.type("#work-item-issue", "#12");
     await app.until(`${ROWS}.length === 0 && ${issueSays} === "#12 is a pull request's number, and a work item starts from an issue"`, "that 12 is a pull request's number");
     await app.evaluate(`document.getElementById("work-item-issue").select()`);
-    await app.cdp("Input.insertText", { text: EXPORT.url });
+    await app.type("#work-item-issue", EXPORT.url);
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#43" && ${ROWS}[0].getAttribute("aria-selected") === "true"`, "the listed issue 43 for its pasted address, highlighted");
     // Escape closes the list and leaves the form open, and the next Escape closes the form.
     await press("Escape");
@@ -476,8 +475,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.click("#work-item-issue");
     await app.until(`${ROWS}.length === 2`, "the two open issues");
     const commandReturn = async (): Promise<void> => {
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4, text: "\r" });
-      await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 4 });
+      await app.key("#work-item-issue", { ...KEYS.Enter, modifiers: 4 });
     };
     const hidden = `["work-item-title-field", "work-item-branch-field", "work-item-kind-field"].map((id) => document.getElementById(id).hidden)`;
     await press("ArrowDown");
@@ -488,7 +486,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`]))} && !document.getElementById("work-item-issue-list").hidden && ${ROWS}[1].querySelector(".picked")?.textContent === "Picked"`, "the issue added, marked in the list that stays open");
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
     expect(await app.evaluate<[string, string]>(`[document.getElementById("work-item-title").value, document.getElementById("work-item-create").textContent]`)).toEqual([EXPORT.title, "Create"]);
-    await app.cdp("Input.insertText", { text: "9" });
+    await app.type("#work-item-issue", "9");
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#9" && ${ROWS}[0].getAttribute("aria-selected") === "true"`, "the closed issue 9, highlighted");
     await commandReturn();
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "two issues picked, and the button that creates two work items");
@@ -502,8 +500,9 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     // A press with ⌘ held adds the issue as ⌘Return does.
     await app.until(`!document.getElementById("work-item-issue-list").hidden && ${ROWS}.length === 1`, "the list open again on the words typed");
     const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = ${ROWS}[0].getBoundingClientRect(); return { x: box.x + 8, y: box.y + box.height / 2 }; })()`);
-    await app.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 4 });
-    await app.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 4 });
+    // A press near the row's start is a place of it, not its middle, so it is sent as the page stands.
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers: 4 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers: 4 });
     await app.until(`JSON.stringify(${PICKS}) === ${JSON.stringify(JSON.stringify([`#43 ${EXPORT.title}`, `#9 ${CLOSED.title}`]))} && document.getElementById("work-item-create").textContent === "Create 2 work items"`, "the second issue added by a press with ⌘ held");
     // With two issues picked Create hands both over, so the route's sentence of the models stands too, as the route is "Whole Owl Chain".
     expect(await app.evaluate<string>(`document.getElementById("work-item-route-models").textContent`)).toBe(ROUTE_MODELS_SAY);
@@ -590,7 +589,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#38" && ${GROUPS}.join() === "Found on GitHub"`, "the issue the search found, under Found on GitHub");
     expect(await rows()).toEqual([`#38 | ${SCROLL.title}`]);
     expect(await searched(1)).toEqual([search("scroll")]);
-    await app.cdp("Input.insertText", { text: "s" });
+    await app.type("#work-item-issue", "s");
     expect(await searched(2)).toEqual([search("scroll"), search("scrolls")]);
     await press("Backspace");
     await app.until(`document.getElementById("work-item-issue").value === "scroll" && ${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#38"`, "the words before, with the answer the search gave them");
@@ -609,13 +608,13 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
       await openForm();
       await app.click("#work-item-issue");
       await app.until(`${ROWS}.length === 2`, "the two open issues");
-      await app.cdp("Input.insertText", { text: "zebra" });
+      await app.type("#work-item-issue", "zebra");
       await app.until(`${issueSays} === "gh is not logged in to GitHub, so Owlery cannot search the issues: run \`gh auth login\` in a terminal, then type the words again" && document.getElementById("work-item-issues-foot").textContent === ""`, "the search's refusal under the field");
     } finally {
       rmSync(join(ghFolder, "search.exit"));
     }
     await press("Backspace");
-    await app.cdp("Input.insertText", { text: "a" });
+    await app.type("#work-item-issue", "a");
     await app.until(`${ROWS}.length === 1 && ${ROWS}[0].querySelector(".number").textContent === "#38" && ${GROUPS}.join() === "Found on GitHub"`, "the same words searched again, and found");
     await press("Escape");
     await app.until(`document.getElementById("work-item-issue-list").hidden && document.getElementById("work-item-dialog").open`, "the list closed and the form open");
@@ -741,7 +740,7 @@ describe("the new work item form in the built app", { timeout: CREATION_MS + 30_
       await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
       if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) !== clone.repo) {
         await app.evaluate(`document.getElementById("work-item-repo").select()`);
-        await app.cdp("Input.insertText", { text: clone.repo });
+        await app.type("#work-item-repo", clone.repo);
       }
       const name = await app.evaluate<string>(`document.getElementById("work-item-title").placeholder`);
       await app.until(`[${JSON.stringify(later(`owlery/${name}`))}, ${JSON.stringify(later(`owlery/${name}-2`))}].includes(document.getElementById("work-item-branch").textContent)`, "the branch of the new opening's name");

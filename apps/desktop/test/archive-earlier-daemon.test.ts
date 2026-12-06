@@ -75,18 +75,10 @@ describe("an archive through a daemon of an earlier build, in the built app", { 
     app = started;
     /** Each message the stand-in received, in order. */
     const received = (): { type: string; [field: string]: unknown }[] => (existsSync(join(folder, "received")) ? readFileSync(join(folder, "received"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { type: string }) : []);
-    /** A press of a mouse button in the middle of what `expression` finds, as a person's press arrives. */
-    const press = async (expression: string, button: "left" | "right"): Promise<void> => {
-      const at = await started.evaluate<{ x: number; y: number }>(`(() => { const box = (${expression}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-      await started.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button, clickCount: 1 });
-      await started.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button, clickCount: 1 });
-    };
-    const line = `document.querySelector('#repositories button[data-work-item="${String(LOGIN.id)}"]')`;
-    await started.until(`${line} !== null`, "the work item's line in the sidebar");
-    await press(line, "right");
+    await started.click(`#repositories button[data-work-item="${String(LOGIN.id)}"]`, { button: "right" });
     const item = `[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Archive")`;
-    await started.until(`${item} !== undefined`, `the work item's menu with "Archive"`);
-    await press(item, "left");
+    await started.until(`${item} !== undefined && (${item}.toggleAttribute("data-pressed-here", true), true)`, `the work item's menu with "Archive"`);
+    await started.click('[role="menu"] [role="menuitem"][data-pressed-here]');
 
     const archived = await eventually(() => received().find(({ type }) => type === "archiveWorkItem"), "the archive the window sends");
     expect(archived).toEqual({ type: "archiveWorkItem", requestId: expect.any(Number), id: LOGIN.id, running: { panes: [], headless: [] } });

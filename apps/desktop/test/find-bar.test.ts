@@ -21,11 +21,11 @@ import {
   numbered,
   openPane,
   PANE_HAS_KEYBOARD,
+  PANE_IN_FRONT,
   pidOf,
   press,
   pressMenuItem,
   receivedFile,
-  rightPress,
   selected,
   SHIFT,
   startApp,
@@ -109,7 +109,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
   async function findText(text: string): Promise<void> {
     await command("F");
     await app.until(`${FIND_OPEN} && ${FIELD_HAS_KEYBOARD} && document.getElementById("find-field").selectionEnd - document.getElementById("find-field").selectionStart === document.getElementById("find-field").value.length`, "the find bar's field with what it holds selected");
-    await app.cdp("Input.insertText", { text });
+    await app.type("#find-field", text);
   }
 
   /** Closes the pane in front from its menu and waits for the one tab that is left. */
@@ -125,7 +125,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     // It stands over the top right corner of the pane's screen.
     const placed = await app.evaluate<{ top: number; right: number }>(`(() => { const bar = document.getElementById("find-bar").getBoundingClientRect(); const pane = document.querySelector("#stage .pane:not([hidden])").getBoundingClientRect(); return { top: Math.round(bar.top - pane.top), right: Math.round(pane.right - bar.right) }; })()`);
     expect(placed).toEqual({ top: 0, right: 0 });
-    await app.cdp("Input.insertText", { text: "owlneedle" });
+    await app.type("#find-field", "owlneedle");
     await app.until(`${FIND_COUNT} === "1 of 1"`, "the one match");
     // The terminal scrolled up from the end of its output to the match.
     expect(await app.evaluate<boolean>(`(() => { const bar = document.querySelector("#stage .pane:not([hidden]) .xterm-scrollable-element > .scrollbar.vertical"); const slider = bar?.querySelector(".slider"); return slider !== undefined && slider !== null && slider.offsetTop + slider.offsetHeight < bar.clientHeight - 1; })()`)).toBe(true);
@@ -230,7 +230,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<string>(FIND_COUNT)).toBe("More than 1,000 matches");
     expect(await app.evaluate<string[]>("window.__findErrors")).toEqual([]);
-    await press("Escape", 27);
+    await press("#find-field", "Escape", 27);
     await closeThePane();
   });
 
@@ -239,7 +239,7 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await findText("owlescape");
     await app.until(`${FIND_COUNT} === "1 of 2"`, "the two matches");
     // The selection is read before any key reaches the terminal, since a key typed there ends the terminal's selection itself.
-    await press("Escape", 27);
+    await press("#find-field", "Escape", 27);
     await app.until(`!(${FIND_OPEN})`, "the bar closed");
     expect(await app.evaluate<boolean>(PANE_HAS_KEYBOARD)).toBe(true);
     expect(await marksDrawn(0)).toEqual([]);
@@ -247,14 +247,14 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     expect(await selected()).toBeNull();
     // The Escape in the field reached no program, and the next key typed does.
     expect((await handed.next(0)).toString("hex")).toBe("");
-    await app.cdp("Input.insertText", { text: "k" });
+    await app.type(PANE_IN_FRONT, "k");
     expect((await handed.next(1)).toString("utf8")).toBe("k");
     // With the keyboard in the terminal, Escape is the program's, and the bar stays.
     await command("F");
     await app.until(`${FIND_OPEN} && ${FIELD_HAS_KEYBOARD}`, "the find bar open again");
     await app.evaluate(`document.querySelector("#stage .pane:not([hidden]) .xterm-helper-textarea").focus()`);
     await app.until(PANE_HAS_KEYBOARD, "the keyboard in the terminal");
-    await press("Escape", 27);
+    await press(PANE_IN_FRONT, "Escape", 27);
     expect((await handed.next(1)).toString("hex")).toBe("1b");
     expect(await app.evaluate<boolean>(FIND_OPEN)).toBe(true);
     await closeThePane();
@@ -264,10 +264,10 @@ describe("a terminal pane's basics in the built app", { timeout: 30_000 }, () =>
     await paneWith(["owlleaves here"]);
     await pressMenuItem("Find…");
     await app.until(`${FIND_OPEN} && ${FIELD_HAS_KEYBOARD}`, "the find bar from the menu");
-    await app.cdp("Input.insertText", { text: "owlleaves" });
+    await app.type("#find-field", "owlleaves");
     await app.until(`${FIND_COUNT} === "1 of 1"`, "the one match");
     // A press of the right button on the bar opens no menu.
-    await rightPress(await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.getElementById("find-count").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`));
+    await app.click("#find-count", { button: "right", pointerFirst: true });
     // A wait that measures time on purpose: its fact is that no menu opens, and a menu the press opened would stand by then.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await app.evaluate<boolean>(MENU_OPEN)).toBe(false);

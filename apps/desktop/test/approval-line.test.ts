@@ -35,6 +35,7 @@ import type { RouteChoice } from "../src/shared/protocol-route";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { commitInspection, roundRecord } from "./chain-roles";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -524,8 +525,7 @@ describe("the approval line in the built app", { timeout: 120_000 }, () => {
     expect(await picked()).toEqual({ front: true, marked: [], rounds: 0, none: `The records at ${head} hold no stage of the crafter's.`, lit: [], inView: true });
     // The keyboard: the proofer's place takes the ring, and Return presses it.
     await app.evaluate(`document.querySelector('#view-detail section.approval .place[data-role="proofer"] button.press').focus()`);
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", text: "\r" });
-    await app.cdp("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter" });
+    await app.key('#view-detail section.approval .place[data-role="proofer"] button.press', KEYS.Enter);
     await app.until(`document.querySelector("#back .round.marked")`, "the proofer's round marked by Return");
     expect(await app.evaluate(`(() => { const focused = document.activeElement; return [focused.closest(".place")?.dataset.role ?? null, focused.matches(":focus-visible"), getComputedStyle(focused).outlineStyle]; })()`)).toEqual(["proofer", true, "solid"]);
     // A list that arrives while the place holds the keyboard draws the right column again, and the keyboard stays on the place: another work item renamed by the second client, and named back.
