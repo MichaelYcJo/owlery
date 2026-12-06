@@ -51,7 +51,7 @@ The frame holds for phase 2, with the gaps written below. H3 and H4, and *Scope*
 
 ### Statements of the tree the range made stale
 
-The read of the range below found two comments outside it that stated `until`'s and `reload`'s old default of 15 s as the present, and `0bcb4648b` corrects both: `work-item-form.test.ts`'s note on `CREATION_MS` now says 15 s was `until`'s default then, and `built-app-navigation.test.ts`'s note on `RELOADING_MS` now gives a reload 30 s and the case about 90 s at most, within its group's 120 s. `CREATION_MS` itself, 30 s, now equals the bound, and *Scope* item 4 of phase 3 reads it.
+The read of the phase's range against HEAD, which the hand-back gives, found two comments outside it that stated `until`'s and `reload`'s old default of 15 s as the present, and `0bcb4648b` corrects both: `work-item-form.test.ts`'s note on `CREATION_MS` now says 15 s was `until`'s default then, and `built-app-navigation.test.ts`'s note on `RELOADING_MS` now gives a reload 30 s and the case about 90 s at most, within its group's 120 s. `CREATION_MS` itself, 30 s, now equals the bound, and *Scope* item 4 of phase 3 reads it.
 
 ### Seen red
 
