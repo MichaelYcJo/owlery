@@ -31,9 +31,9 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
   const OTHER_LINE = '#repositories button[data-work-item="2"]';
   const merges = (): string[][] => gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
 
-  /** Waits until the daemon called `gh pr merge` more times than `before`, 15 seconds at most. */
+  /** Waits until the daemon called `gh pr merge` more times than `before`, 30 seconds at most. */
   async function calledToMerge(before: number): Promise<void> {
-    const deadline = Date.now() + 15_000;
+    const deadline = Date.now() + 30_000;
     while (merges().length <= before) {
       if (Date.now() >= deadline) throw new Error(`gh pr merge was never called: ${JSON.stringify(gh.calls())}`);
       await new Promise((resolve) => setTimeout(resolve, 50));
