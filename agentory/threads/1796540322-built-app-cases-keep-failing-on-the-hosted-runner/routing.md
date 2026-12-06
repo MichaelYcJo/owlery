@@ -30,3 +30,7 @@ And on 2026-12-06, after asking "왜이렇게 계속 실패가 많아지는거�
 - **Branch:** cut from `origin/release/v0.5.0` at `a66c29e41` on 2026-12-06.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.51.0.
+
+## The hosted runs, 2026-12-06
+
+At `c92d7b068` the draft pull request's `app` job failed `new-inspection-view.test.ts` in its first attempt of three, after five earlier runs had passed. The orchestrator proposed fixing that failure in this work, merging once the `app` job passes one run at the final head, and leaving the hosted failures that follow to #977 and #981. The owner answered "그렇게하자", and then: "977에서 전체적으로 지금까지발생했던 원격러너와 테스트관련 이슈들을 기반으로 리팩토링하는게 우선일거같아".
