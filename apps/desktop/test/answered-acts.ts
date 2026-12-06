@@ -62,8 +62,11 @@ const NOTE_INDEX_ACTS = `void (() => {
  * Waits, the harness's bound for a state, until the daemon has answered the
  * act the case pressed. For a commit, the case pressed it before the call.
  * For a stage or an unstage, the call presses through `press`, and waits until
- * the press sent at least one act, each of them `act`, and the daemon answered
- * each. The case reads git once after it, with no deadline of its own.
+ * the press sent an act, `act`, and the daemon answered it, a refusal among
+ * the answers. A press of a staging control sends one act
+ * (src/renderer/stage-controls.ts), so the wait reads the first act sent after
+ * the call began. The case reads git once after it, with no deadline of its
+ * own.
  */
 export async function answered(app: BuiltApp, act: "commit"): Promise<void>;
 export async function answered(app: BuiltApp, act: "stage" | "unstage", press: () => Promise<unknown>): Promise<void>;
@@ -77,5 +80,5 @@ export async function answered(app: BuiltApp, act: GitAct, press?: () => Promise
   await app.evaluate(NOTE_INDEX_ACTS);
   const from = await app.evaluate<number>(`window.__indexActs.sent.length`);
   await press();
-  await app.until(`(() => { const acts = window.__indexActs; const sent = acts.sent.slice(${String(from)}); return sent.length > 0 && sent.every((each) => each.act === ${JSON.stringify(act)} && acts.answered.has(each.requestId)); })()`, what);
+  await app.until(`(() => { const acts = window.__indexActs; const sent = acts.sent[${String(from)}]; return sent !== undefined && sent.act === ${JSON.stringify(act)} && acts.answered.has(sent.requestId); })()`, what);
 }
