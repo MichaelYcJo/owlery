@@ -208,6 +208,8 @@ describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
       return Date.now() - begun;
     };
     const times = await Promise.all([failsAfter(() => started.until("false", "nothing")), failsAfter(() => started.click("#nowhere")), failsAfter(() => started.key("#field", KEYS.Enter)), failsAfter(() => started.type("#field", "never"))]);
+    // The bound is the 30 s the frame's H4 names.
+    expect(STATE_MS).toBe(30_000);
     for (const time of times) expect(time).toBeGreaterThanOrEqual(STATE_MS);
     // Each wait reads the page at least every two frames, and four reads in turn take a second or so.
     for (const time of times) expect(time).toBeLessThan(STATE_MS + 5_000);
