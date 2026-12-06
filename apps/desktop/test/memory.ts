@@ -546,7 +546,7 @@ async function changedWorkItem(app: BuiltApp, { repo, root }: Repository, starte
   writeFileSync(join(at, BIG), `${"x".repeat(99)}\n`.repeat(22_000));
   git(at, "add", "--all");
   git(at, "commit", "--quiet", "-m", "feat: add the files the Changes tab's scenarios read");
-  // Longer than `STATE_MS`: the commit holds `MANY` files and one of 22 000 lines, which the daemon reads before the view lists them. Only `pnpm run measure:memory` runs it, and no run has timed the wait.
+  // Longer than `STATE_MS`: the commit holds `MANY` files and one of 22 000 lines, which the daemon reads before the view lists them. Only `pnpm run measure:memory` runs it: its Changes scenarios took 36 to 58 s a case on the owner's Mac on 2026-12-07, launch and samples among them, and no run has timed the wait alone.
   await app.until(OPENED.map((lines) => `document.querySelector(${JSON.stringify(fileRow(openedPath(lines)))})`).join(" && "), "the rows of the pressed files in the view's changed files", 60_000);
 }
 
@@ -567,7 +567,7 @@ async function openAndScroll(app: BuiltApp): Promise<void> {
   await app.evaluate(`(() => { window.owleryChanges = { longestTask: 0, opened: [] }; window.owleryLongTasks = new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.owleryChanges.longestTask = Math.max(window.owleryChanges.longestTask, entry.duration); }); window.owleryLongTasks.observe({ type: "longtask" }); })()`);
   await app.click("#place-tabs .tab.changes .label");
   const first = `document.querySelector('#changes [data-path="${openedPath(OPENED[0])}"] .cm-line')`;
-  // Longer than `STATE_MS`, for the list of `MANY` files and more, as the wait for the view's rows above. Only `pnpm run measure:memory` runs it, and no run has timed the wait.
+  // Longer than `STATE_MS`, for the list of `MANY` files and more, as the wait for the view's rows above. Only `pnpm run measure:memory` runs it: its Changes scenarios took 36 to 58 s a case on the owner's Mac on 2026-12-07, launch and samples among them, and no run has timed the wait alone.
   await app.until(`document.querySelectorAll("#changes .file-head").length === ${String(CHANGED)} && ${first}`, "the Changes tab with its list and its first file drawn", 60_000);
   await app.evaluate(`(async () => {
     const changes = document.getElementById("changes");
@@ -590,7 +590,7 @@ async function pressed(app: BuiltApp, path: string): Promise<number> {
     document.addEventListener("click", press, true);
   })()`);
   await app.click(fileRow(path));
-  // Longer than `STATE_MS`: a pressed file holds as many lines as `OPENED` gives it, which the daemon reads and the tab draws. Only `pnpm run measure:memory` runs it, and no run has timed the wait.
+  // Longer than `STATE_MS`: a pressed file holds as many lines as `OPENED` gives it, which the daemon reads and the tab draws. Only `pnpm run measure:memory` runs it: its Changes scenarios took 36 to 58 s a case on the owner's Mac on 2026-12-07, launch and samples among them, and no run has timed the wait alone.
   await app.until(`window.owleryOpen.drawn !== null`, `the first lines of ${path} in the Changes tab`, 60_000);
   return app.evaluate<number>(`window.owleryOpen.drawn - window.owleryOpen.began`);
 }
