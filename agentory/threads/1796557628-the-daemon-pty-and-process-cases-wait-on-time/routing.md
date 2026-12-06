@@ -24,3 +24,7 @@ The owner's words that delegate the work. In this session on 2026-12-05, in the 
 - **Branch:** cut from `origin/release/v0.5.0` at `c4da00e31` on 2026-12-06.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.51.0.
+
+## Models
+
+On 2026-12-06 the owner asked "977 fable로 안해도될 사이즈야?", read the orchestrator's recommendation, and answered "너의 권장대로하자". The recommendation: the framer, the crafters of the wait phases, the proofers and the inspector run on Opus, the default of every role; the crafter of the phase that finds and removes dead, useless and duplicated cases runs on Fable, since that phase judges meaning across the whole suite and a wrong removal drops a case that pins a rule. Both models hold a context of 1M tokens, so the work's size is met by its phases and not by the model; Fable costs twice Opus per token.
