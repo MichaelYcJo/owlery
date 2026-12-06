@@ -1,12 +1,14 @@
 // The control in a work item's view that opens its pull request (H7 of #64):
 // the button `data-pull-request-act="open"`, its sentence in the element
-// `data-pull-request-says`, the element `data-way-back` after it, where #66's
-// control stands, and the daemon's refusal of a press under them, all in the
-// view's pull request section. Its words stand in
+// `data-pull-request-says`, the element `data-way-back` after it, which holds
+// a control of #66's way back of its own (./new-inspection), shown where the
+// work item offers an inspection, and the daemon's refusal of a press under
+// them, all in the view's pull request section. Its words stand in
 // `./view/open-pull-request.ts`; the daemon's press in
 // `../daemon/daemon-open-pull-request.ts`.
 import type { PullRequestOpened } from "../shared/protocol-open-pull-request";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { newInspectionIn } from "./new-inspection";
 import { byId, held, request, send } from "./shared";
 import { openPullRequestWords } from "./view/open-pull-request";
 
@@ -14,6 +16,9 @@ const offer = byId("pull-request-offer");
 const says = offer.querySelector<HTMLElement>("[data-pull-request-says]")!;
 const button = offer.querySelector<HTMLButtonElement>('[data-pull-request-act="open"]')!;
 const refused = byId("pull-request-refused");
+// #66's control in the section's place of the way back, drawn with the control for the same work item.
+const wayBack = newInspectionIn();
+offer.querySelector<HTMLElement>("[data-way-back]")!.append(wayBack.element);
 
 // The press under way of each work item, by the work item's id: its request's id.
 const pressing = new Map<number, number>();
@@ -37,7 +42,7 @@ export function initOpenPullRequest(drawView: () => void): void {
   });
 }
 
-/** Draws the control for the work item, and says whether it is shown: it is hidden where the press offers nothing. */
+/** Draws the control for the work item, with #66's control in the place of the way back, and says whether it is shown: it is hidden where the press offers nothing. */
 export function showOpenPullRequest(workItem: WorkItem): boolean {
   shownFor = workItem.id;
   const count = held.repositories.find((repository) => repository.id === workItem.repoId)?.hotfixPullRequests ?? 0;
@@ -48,6 +53,7 @@ export function showOpenPullRequest(workItem: WorkItem): boolean {
   button.disabled = !words.enabled;
   says.textContent = words.says;
   refused.textContent = words.answer;
+  wayBack.draw(workItem);
   return true;
 }
 

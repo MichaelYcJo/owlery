@@ -31,6 +31,11 @@ describe("the control that opens a work item's pull request", () => {
     expect(words).toEqual({ label: "Open pull request", enabled: true, says: "The head commit holds no inspection, so the pull request does not open. The work item's pane takes the inspection through its chain.", answer: "" });
   });
 
+  it("leaves the pane's chain out of the refusal's sentence where #66's control stands beside it with a new inspection (acceptance row 3, phase 3)", () => {
+    const lapsed = item({ inspection: { state: "lapsed", commit: CLEARED, why: null } });
+    expect(openPullRequestWords(lapsed, 0, IDLE)?.says).toBe("The inspection cleared at `ccccccc` lapsed, so the pull request does not open.");
+  });
+
   it("turns the control off while its press is under way, shows the daemon's refusal under it and the window's own sentence for a daemon of an earlier build, and offers nothing for a work item whose pull request is open (acceptance rows 9 and 12)", () => {
     const cleared = item({ inspection: { state: "cleared", commit: CLEARED, why: null } });
     expect(openPullRequestWords(cleared, 0, { pressing: true, answer: null })).toMatchObject({ label: "Opening…", enabled: false });
