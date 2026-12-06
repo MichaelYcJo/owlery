@@ -34,7 +34,7 @@
 
 **`built-app.ts#endNow` keeps its own loop (departure from *Scope* item 6's "every wait").** It runs in a signal's handler and at the process's `exit`, where no turn of the event loop comes, so it blocks with `Atomics.wait` and cannot hand its work to a promise. Its comment says so.
 
-**The `app` project has no case limit of its own.** `apps/desktop/vitest.config.mts` sets `testTimeout` for `process` and `pty` alone, so a built-app case without a limit takes Vitest's 5 s. Phase 5's rule, that a limit equal to `CASE_MS` is removed, therefore holds for the `process` and `pty` layers only, and a built-app limit of 60 s becomes `CASE_MS` in place of going. Judged against phase 5's rule and the configuration.
+**The `app` project had no case limit of its own at `c5a8d4e2b`; the second pass gave it `CASE_MS`, below.** `apps/desktop/vitest.config.mts` sets `testTimeout` for `process` and `pty` alone, so a built-app case without a limit takes Vitest's 5 s. Phase 5's rule, that a limit equal to `CASE_MS` is removed, therefore holds for the `process` and `pty` layers only, and a built-app limit of 60 s becomes `CASE_MS` in place of going. Judged against phase 5's rule and the configuration.
 
 **A wait on the page's own clock stands where the fact is a timer of the page.** `menu-dialogs.test.ts` and `daemon-restart.test.ts` each wait in the page, with `setTimeout` and a frame after it, past the page's own wait (`PLAN_WAIT_MS`, `ANSWER_WAIT_MS`), so a slowed page has run its timer before the case reads that a sentence did not come. Judged against *Scope* item 6, which names this for the wait of 600 ms.
 
@@ -59,3 +59,91 @@
 - After the read of the range, a third commit reworded `built-app.ts#endNow`'s comment, took out a blank line of `korean-pane.ts`, gave `menu-dialogs.test.ts`' `beforeAll` the limit `CASE_MS` with a comment naming `STATE_MS`, and commented `role-session.test.ts`' wait of 280 s: `pnpm run typecheck` exit 0, and `menu-dialogs` alone exit 0, 16 passed.
 
 **Not run, and why.** `role-session.test.ts` runs only on a person's own login (`gaps.md`); without its switches the file loaded and skipped its 6 cases, exit 0. The whole `app` layer, at full speed and slowed, which the listing names for `built-app.ts` and `waits.ts`, is the broad gate's (contract rule 2). The heavy command `screenshots`: the subset changed no path its entry of `Check inputs` selects.
+
+**The second pass (read in the diff `bfef9cba..HEAD`, executed by the runs below).** It took what *What the subset left, for a later pass* and `gaps.md` *Not done* listed: the inline polls and fixed waits of the built-app files and of `screenshots-app.ts`, the built-app bounds above `STATE_MS` with no comment of why, and the built-app case limits, the `app` project's own limit among them. It holds five commits of code: `132fa0d7`, `c9d118fc`, `613bd545`, `c6aed0c0` and `efc635fa`. The orchestrator's fold at `bfef9cba` gave the `app` project `testTimeout: CASE_MS` (G17, *Judgments of the run*, "Phase 6's first pass" item (4)), and the second pass built it, so a built-app limit equal to `CASE_MS` goes where the first pass wrote `CASE_MS`.
+
+**The frame holds for the second pass (read, at `bfef9cba`).** *Scope* item 6 and H3 state each rule the pass applied: the bound for a state, the comment of why above `STATE_MS`, `within` for a wait whose running out is a result, the comment for a fixed wait, and the rule on case limits with its measured times. Each coordinate the first pass's list names stood where it says.
+
+**The `app` project takes `CASE_MS` as its case limit (`132fa0d7`, judged against G17 and H3).** `apps/desktop/vitest.config.mts` gives the `app` project `testTimeout: CASE_MS`, with a comment of why. A built-app limit equal to `CASE_MS` went: 25 describe limits of `60_000` or `CASE_MS` in 19 files, the first pass's `CASE_MS` limits among them, and three case limits of `60_000` in `role-bundle-app.test.ts`. `waits.test.ts`' case "gives a case of the layers process, pty and app twice the bound as its limit" reads the limit of each of the three projects through a fixture file of each layer. It was seen red before the configuration changed: `expected [ '60000', '60000', '5000' ] to deeply equal [ '60000', '60000', '60000' ]`.
+
+**The fixture's projects run without the `app` project's global setup (a gap of the frame, filled).** `fixture-projects.ts` runs fixture files under `projectsOf`, and a fixture of the layer `app` would have run `app-build.ts`, which builds the app's own `dist/`. No fixture case starts the app, and a build beside a running built-app file rewrites the files its app loads. The generated configuration therefore sets `globalSetup: []` on each project, with a comment. The frame names the fixture's case and not its setup.
+
+**Each wait the second pass moved, and what it became (row A7 for these files; `c9d118fc`).**
+
+| File | The wait before | What it became |
+|---|---|---|
+| `screenshots-app.ts` | 20 inline loops, `for (deadline …)` over `listed()`, `setupOf`, `panesOf` and the other reads, one of them with a bound of 60 s | 20 calls of `until` with `poll: 100` and a `fails` that names what was read; the wait for the pull request read cleared takes `PR_POLL_MS + STATE_MS`, with a comment of why |
+| `approval-line.test.ts` | 8 inline loops on the work item's branch, route, commits, inspection and pane stage | `until` with the value read; the stage's sentence through a `printed()` read with `fails` |
+| `decisions-and-questions.test.ts` | a loop on the held inspection; a poll of git's newest commit | `until`, the second with `poll: 100` and the commit read |
+| `diff-view.test.ts` | a loop of 50 ms on the stand-in editor's note | `until` |
+| `find-bar.test.ts` | two reads that answer with what there is; four fixed waits | `within` with `PAGE_POLL_MS`, keeping the last value; four `pause` calls under the comment |
+| `pane-menu.test.ts` | the paste read, the held lines read, the scrollback loop; a 15 s loop on a key | `within` twice, `until` for the scrollback; the key's loop through `until`, so it takes `STATE_MS` where it took 15 s; two `pause` calls |
+| `terminal-basics.test.ts` | eight fixed waits; a poll of `__pasted` | eight `pause` calls with a reason; `until` with `fails` |
+| `role-bundle-app.test.ts` | the discovery, out-file and message polls | `until`, the message with a `fails` naming what came |
+| `built-app-navigation.test.ts` | `untilLoadedElsewhere`'s loop | `until` with `PAGE_POLL_MS` and `fails` |
+| `theme-controls.test.ts`, `pane-links.test.ts` | a read of what was saved or opened | `within`; `pane-links`' wait that a link opened nothing more is a `pause` |
+| `work-item-form.test.ts`, `work-item-form-choice.test.ts` | `CREATION_MS`, 30 s, in each file; reads of the opened list and the search | `CREATION_MS` gone, so each creation takes `STATE_MS`; the reads through `within`; one `pause` |
+| `hand-git-view.test.ts`, `pane-tabs.test.ts`, `question-screen.test.ts`, `screenshots.test.ts`, `built-app-presses.test.ts` | fixed waits | `pause` under the comment "A wait that measures time on purpose", five of them with a comment new to this pass |
+| `shared-github-dialog.test.ts` | a loop on the held `gh` | `until` |
+
+**Bounds equal to `STATE_MS` went, and bounds above it went or carry their why (`c9d118fc`, judged against *Scope* item 6).** 89 literal bounds of `30_000` passed to `BuiltApp#until` went, each being `STATE_MS`: `hand-git-view` 31, `diff-view` 16, `new-inspection-view` 13, `line-comments-view` 9, `screenshots-views.ts` 6, `inspection-sheet-view` 5, `open-pull-request-way-back-view` 4, `gate-line-view` 3 and `open-pull-request-view` 2. The bounds above `STATE_MS` with no comment went: seven of 40 s each in `adoptions-dialog` and `shared-github-dialog`, and one of 45 s in `work-item-menu`. Two bounds above `STATE_MS` stay, each with a comment that names a fact of the daemon and not a measured time. `screenshots-app.ts`' wait for the pull request read cleared takes `PR_POLL_MS + STATE_MS`, since the daemon reads a pull request whose checks are pending again `PR_POLL_MS`, 30 s, after its last read. `work-item-form.test.ts`' creation during a fetch takes `STATE_MS + 10_000`, since the daemon gives the remote ten seconds and the creation joins that fetch. Both values stood at the base, as 60 s and `CREATION_MS + 10_000`.
+
+**`BuiltApp#reload` takes its bound from the call (`613bd545`, a fix of the first pass's move).** The first pass moved `reload`'s loop to `until`, whose bound counts from the start of the wait, after the page has been asked to reload. `built-app-presses.test.ts`' case "waits 30 s for a reloaded page to show what the case names" moves the clock from the call, as `boundOf`'s docstring states, so the wait's deadline never came and the case ran to its limit of 120 s, at full speed and slowed (executed: "Test timed out in 120000ms."). `reload` now takes a deadline at the call and hands `until` what is left of it. After the fix, the case took 1.6 s and the file passed at full speed and slowed.
+
+**The built-app case limits above `CASE_MS` (`c6aed0c0` and `efc635fa`, judged against *Scope* item 6 and H3).** The list was rebuilt at `c9d118fc` from a `grep` of the 41 built-app files and their helpers for each `{ timeout: N }` and each `}, N);`. Each limit was judged by phase 5's third pass's rule. A limit far over twice the case's slowed time comes down to about twice that time, rounded up to ten seconds, and is removed where that is `CASE_MS` or less. A limit at or under twice the slowed time stays. A limit stays above the longest wait the case holds. Hook limits stay. The times are each file's longest case, from runs alone with `--reporter=verbose` on 2026-12-07, at full speed and with `OWLERY_TEST_SLOW=1`; the runs of `launch` and `memory` are their measurements, which run at full speed only, since a slowed run would change what they measure.
+
+| File and limit | Limit before | Full / slowed | After |
+|---|---|---|---|
+| `adoptions-dialog`, describe | 120 s | 1.6 s / 3.9 s | removed |
+| `approval-line`, describe | 120 s | 6.1 s / 6.0 s | removed |
+| `built-app-navigation`, describe | 120 s | 28.0 s / 34.3 s, and 55.8 s / 49.9 s in the rerun, the slow reload case; the others under 0.5 s | 120 s on the slow reload case alone; its comment of `RELOADING_MS` names the hosted runs of 47 to 108 s and these two |
+| `built-app-presses`, describe | 120 s | 6.1 s / 6.2 s after the fix of `reload` | removed |
+| `daemon-restart`, the plain Quit case | `APP_END_MS + STOP_MS + 30_000` | 1.6 s / 1.8 s | kept, with a comment: the case holds waits of `APP_END_MS` and `STOP_MS` in turn, which can each pass near their bound |
+| `daemon-restart`, the earlier daemon's case | 90 s | 21.2 s / 21.9 s | removed |
+| `diff-view`, describe | 180 s | 2.9 s / 5.1 s | removed |
+| `gate-line-view`, describe | 120 s | 0.9 s / 1.0 s | removed |
+| `hand-git-view`, describe | 180 s | 6.2 s / 8.9 s | removed |
+| `inspection-sheet-view`, describe | 120 s | 3.7 s / 4.5 s | removed |
+| `keep-awake`, the built app's describe | 120 s | 1.1 s / 1.3 s | removed |
+| `line-comments-view`, describe | 240 s | 12.5 s / 23.1 s; the walk of a hundred lines 10.0 s / 72.0 s, and 72.4 s slowed in the rerun | 150 s on the walk case alone, with a comment; the others take `CASE_MS` |
+| `machine-dialog`, three describes | 120 s each | 0.5, 1.6 and 0.4 s / 3.3, 7.9 and 1.2 s | removed |
+| `new-inspection-view`, describe | 120 s | 9.7 s / 11.9 s | removed |
+| `open-pull-request-way-back-view`, describe | 150 s | 4.3 s / 4.9 s | removed |
+| `role-bundle-app`, two describes | 120 s each | 0.9 and 0.7 s / 1.0 and 0.8 s | removed |
+| `shared-github-dialog`, describe | 120 s | 1.4 s / 3.3 s | removed |
+| `slowed-page`, two describes | 120 s each | 2.1 and 0.7 s / 2.1 and 0.7 s | removed |
+| `work-item-form`, the fetch case | `CREATION_MS + 40_000` | 10.2 s / 10.5 s | removed; its longest wait, `STATE_MS + 10_000`, stands under `CASE_MS` |
+| `work-item-form-choice`, the two fetch cases | `CREATION_MS + 40_000` | 13.9 and 10.3 s / 16.3 and 10.7 s | removed |
+| `work-item-menu`, the route case | 90 s | 5.4 s / 12.5 s | removed |
+| `screenshots.test.ts`, its case | 300 s | 91.6 s / 229.7 s | kept, under twice the slowed time, with a comment |
+| `launch.test.ts`, two cases | 600 s | ten launches 14.2 s, ten resets 13.1 s | `Math.max(CASE_MS, runs * 3_000)`, with a comment: the count of runs is the environment's, so the limit follows it |
+| `memory.test.ts`, each scenario | 300 s | 32 to 36 s; `changes-open` 71.6 s, `changes-after` 71.1 s | 150 s, with a comment; it stays above `memory.ts`' waits of 60 s |
+
+**`role-bundle-app.test.ts`' first case lost its limit of 30 s (a departure from the letter).** The rule says a limit under `CASE_MS` goes up to it. The case's own comment named that limit as room past Vitest's 5 s, so the limit went and the case takes the project's `CASE_MS`; the comment now says the case runs past Vitest's 5 s, under the layer's limit.
+
+**`pane-menu.test.ts`' wait for the pane that came back taking a key took 15 s, and takes `STATE_MS` now (judged against *Scope* item 6).** Its 15 s named no fact of the case, and a wait for a state takes `STATE_MS`.
+
+**Each class of changed sign was seen to fail (executed, at `c6aed0c0`; each file's `git hash-object` the same before and after: `96dce5a43fa68d5d71b0c57ec8323b7ca44c89f5` for `pane-menu.test.ts`, `399dba2ffe6b6c178abc3c0514cd1470650f161f` for `find-bar.test.ts`).**
+- A loop moved to `until`: `agentic mutate` of `pane-menu.test.ts` with the key's find never true, run on the case "holds again the 3,000 lines …": red, with "timed out after 30000 ms waiting for the pane that came back taking a key; the last value read was undefined".
+- A read moved to `within`: `agentic mutate` of `find-bar.test.ts` with the front match's index left unset: red, the file's run failing in 33.5 s. The batch's second mutant, which named a variable that did not exist, was red with a thrown error and proves no sign.
+- The `app` project's limit: `waits.test.ts`, red before `vitest.config.mts` changed, above.
+- `reload`'s bound from the call: `built-app-presses.test.ts` red at `c6aed0c0`'s parent `c9d118fc`, above, and green after `613bd545`.
+
+**`diff-view.test.ts` failed in one run of three at full speed, and the pass's change does not touch the cause (executed and read).** The case "reads its source again when the branch's head moves …" read the tab's scroll at 5493.5 where it expected 5469.5, at `diff-view.test.ts:305`, in the first full run. The two other full runs and the three slowed runs passed. The pass's change of the file removed bound arguments equal to the default and moved one poll to `until`, and line 305 compares two reads of `scrollTop` across a redraw. The case's own comment for the read after Refresh names the same cause: the files drawn as they come near the screen can move the scroll between two reads. The read before Refresh has no such guard. It is a leftover for `agentory/follow-up.md`, named in the hand-back.
+
+**What the second pass left (read, at HEAD).** The presses' own loop of `built-app-presses.ts` is phase 9's, as the spawn prompt gives it. The daemon signs that do not exist yet are phase 7's, as the first pass named them. A `grep` of the 51 built-app files and helpers for `new Promise(… setTimeout`, `setTimeout(resolve`, `Date.now() + `, `deadline`, `for (;;)` and `while (` prints 15 lines. Of those, `built-app-presses.ts` holds the presses' loop and `built-app.ts` holds `endNow`, both left on purpose. `reload` holds the deadline it hands `until`. `built-app-navigation.test.ts` holds the slow reload's own span, `RELOADING_MS`, and a page-side timer the case sends as an act. `korean-pane.ts`, `terminal-pane.ts` and `memory.ts` hold page-side turns and scrolls. One line is a docstring. The only case limits above `CASE_MS` with no comment of why are none: each left above it carries its measured time or the person's run.
+
+**The second pass's runs (executed).** Each run was in `apps/desktop`, alone, through the session's lock, under `OWLERY_BACKGROUND=1 caffeinate -s -i`, with `--reporter=verbose`.
+- `pnpm run typecheck`: exit 0 after each commit.
+- `waits.test.ts` and `running-case.test.ts` after `132fa0d7`: exit 0, 11 passed.
+- Alone at full speed and slowed, at `c9d118fc`, each exit 0 in both modes: `archive-dialogs`, `archive-earlier-daemon`, `records-dialog`, `question-screen`, `notification-click`, `open-pull-request-view`, `open-pull-request-way-back-view`, `theme-controls`, `pane-tabs`, `pane-menu`, `pane-links`, `find-bar`, `terminal-basics`, `keep-awake` (6 passed), `korean-input`, `menu-dialogs`, `machine-dialog` (11 passed), `slowed-page`, `built-app-navigation`, `daemon-restart` (12 passed), `decisions-and-questions`, `adoptions-dialog`, `shared-github-dialog`, `role-bundle-app` (6 passed), `gate-line-view`, `new-inspection-view`, `inspection-sheet-view`, `approval-line`, `hand-git-view`, `line-comments-view`, `work-item-form`, `work-item-form-choice` and `work-item-menu`. `diff-view` exited 1 at full speed, above, and 0 slowed. `built-app-presses` exited 1 in both modes, above.
+- After `613bd545`, alone at full speed and slowed, each exit 0 in both modes: `built-app-presses` (14 passed), `built-app-navigation`, `pane-links`, `slowed-page`, `terminal-basics` and `hand-git-view`, the readers of `reload`.
+- After `c6aed0c0`, alone at full speed and slowed, each exit 0 in both modes: `line-comments-view`, `diff-view` twice, `daemon-restart`, `work-item-form-choice`, `work-item-form` and `work-item-menu`.
+- The heavy command `screenshots`, `pnpm --filter @owlery/desktop run screenshots --reporter=verbose` from the top with `OWLERY_SCREENSHOT_DIR` in the pass's scratch, at `c6aed0c0`: exit 0, 1 passed, 118 files written, the case 91.6 s; and with `OWLERY_TEST_SLOW=1`: exit 0, the case 229.7 s. The work item commits no shot, so no shot was opened or compared.
+- `OWLERY_MEASURE_LAUNCH=1 … test/launch.test.ts`: exit 0, 2 passed and 18 skipped. `OWLERY_MEASURE_MEMORY=1 OWLERY_MEMORY_RUNS=1 … test/memory.test.ts`: exit 0, 11 passed and 31 skipped.
+- The files the listing prints for `fixture-projects.ts`, `screenshots-app.ts` and `screenshots-views.ts` beyond those above, alone at full speed and slowed, each exit 0: `citations` (15 passed), `file-sizes`, `waits`, `running-case`; and `built-app.test.ts` of the layer `process`, which reads `built-app.ts`.
+- After `efc635fa`, alone: `built-app-presses` at full speed and slowed, exit 0, 14 passed each; `OWLERY_MEASURE_LAUNCH=1 … test/launch.test.ts`, exit 0, ten launches 13.8 s and ten resets 12.8 s; `OWLERY_MEASURE_MEMORY=1 OWLERY_MEMORY_SCENARIOS=changes-open,changes-after OWLERY_MEMORY_RUNS=1 … test/memory.test.ts`, exit 0, 71.1 s and 70.4 s under the limit of 150 s; and `launch.test.ts`, `memory.test.ts` and `screenshots.test.ts` together without their switches, exit 0, 49 passed and 3 skipped.
+
+**Not run, and why.** The whole `app` layer under the project's new limit, and the files the listing prints for `vitest.config.mts`, `waits.ts`, `built-app.ts` and `state-bound.mjs` beyond those above, are the broad gate's run (contract rule 2); `gaps.md` *Not verified* names them. `role-session.test.ts` and `pane-session.test.ts` run only on a person's own login, as the first pass named them.
+
+**Sizes of the second pass (for the proofer; executed).** `node scripts/file-sizes-notice.mjs --grew bfef9cba` printed "No file under apps/desktop/src or apps/desktop/test grew past the guide of 800 lines since the merge base with bfef9cba."
