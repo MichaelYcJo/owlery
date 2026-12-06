@@ -197,11 +197,8 @@ describe("a run of each layer's file (A1)", () => {
       const faked = ran.slowed.faked[layer];
       expect(faked, `the slowed run printed:\n${ran.slowed.printed}`).toBeDefined();
       if (faked === undefined) continue;
-      // About 10 blocks fall in the span of real time; a busy machine starts the next run late and gives fewer.
-      expect(faked.blocks, layer).toBeGreaterThanOrEqual(4);
-      expect(faked.timers, layer).toBe(0);
-      // A slowing scheduled on the fake clock blocks 30 ms for each 10 ms the case advances, 3 s for this advance.
-      expect(faked.advanceMs, layer).toBeLessThan(SLOWED_PROCESS.blockMs * 5);
+      // About 10 blocks fall in the span of real time, and a busy machine starts the next run late and gives fewer. A slowing scheduled on the fake clock gives about one, stands as a fake timer, and blocks `blockMs` for each `runMs` the case advances, 3 s for this advance.
+      expect([faked.blocks >= 4, faked.timers, faked.advanceMs < SLOWED_PROCESS.blockMs * 5], `${layer}: ${JSON.stringify(faked)}`).toEqual([true, 0, true]);
     }
   });
 
