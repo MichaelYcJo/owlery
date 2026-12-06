@@ -75,6 +75,20 @@ describe("the control of a new inspection at the view's foot in the built app", 
       };
     })()`);
 
+  /** Presses the element `selector` finds with the pointer, once it is drawn. */
+  const press = async (selector: string): Promise<void> => {
+    await app.until(`document.querySelector(${JSON.stringify(selector)}) !== null`, `${selector} drawn`, 30_000);
+    await app.click(selector);
+  };
+
+  /** Waits until what git reads of a worktree holds, as long as the file's waits for what the window draws wait: the daemon stages a hunk in the worktree's turn, which comes late on a slow machine. */
+  const gitHolds = async (holds: () => boolean, what: string): Promise<void> => {
+    for (const deadline = Date.now() + 30_000; !holds(); ) {
+      if (Date.now() >= deadline) throw new Error(`git never showed ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
+
   beforeAll(async () => {
     made = temporaryRepository();
     write(made.repo, "agentory/README.md", `${MARKER}\n`);
@@ -116,7 +130,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     };
     app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
-    await app.click(`#repositories button[data-work-item="1"]`);
+    await press(`#repositories button[data-work-item="1"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)}`, `the view of ${TITLE}`);
   }, 120_000);
 
@@ -134,16 +148,16 @@ describe("the control of a new inspection at the view's foot in the built app", 
 
     // A change no commit holds: the start refuses, and the sentence stands under the button.
     write(worktree, "notes.txt", "A note\n");
-    await app.click("#view-inspection .new-inspection button");
+    await press("#view-inspection .new-inspection button");
     const refused = "The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first.";
-    await app.until(`document.querySelector("#view-inspection .new-inspection .refusal").textContent === ${JSON.stringify(refused)}`, "the refusal under the button");
+    await app.until(`document.querySelector("#view-inspection .new-inspection .refusal").textContent === ${JSON.stringify(refused)}`, "the refusal under the button", 30_000);
     expect(await drawn()).toMatchObject({ shown: true, words: "New inspection", off: false, refusal: refused });
     expect(await app.evaluate<string>(`document.getElementById("inspection-says").textContent`)).toBe("");
     expect(await app.evaluate(`getComputedStyle(document.querySelector("#view-inspection .new-inspection .refusal")).display`)).not.toBe("none");
 
     // With the change gone, the press starts the chain, which stops at its first stage that starts an agent. The stopped chain leaves the inspection lapsed, so the button stands again, on, with no sentence under it.
     rmSync(join(worktree, "notes.txt"));
-    await app.click("#view-inspection .new-inspection button");
+    await press("#view-inspection .new-inspection button");
     await app.until(`document.getElementById("inspection-says").textContent !== "" && !document.querySelector("#view-inspection .new-inspection").hidden`, "the stopped chain's sentence and the control at the view's foot", 60_000);
     expect(await drawn()).toMatchObject({ shown: true, words: "New inspection", off: false, refusal: "" });
   });
@@ -151,9 +165,9 @@ describe("the control of a new inspection at the view's foot in the built app", 
   it("offers New inspection in the commit bar's place of the way back and at the view's foot once one hunk of two is committed from the Changes tab, says the refusal of a press while the other hunk stands under both, and brings the inspection back to cleared at the press after that hunk is committed too, which the inbox line reads (acceptance row 13)", async () => {
     const BAR = "#changes .commit-bar [data-way-back]";
     const HUNK = '#changes [data-path="lines.txt"] .cm-line.diff-hunk button[data-index-act="stage"]';
-    await app.click(`#repositories button[data-work-item="2"]`);
+    await press(`#repositories button[data-work-item="2"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TWICE)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ")`, `the view of ${TWICE}, cleared`, 30_000);
-    await app.click("#place-tabs .tab.changes .label");
+    await press("#place-tabs .tab.changes .label");
     await app.until(`document.querySelector("#changes .changes-bar select")`, "the Changes tab", 30_000);
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
     await app.until(`document.querySelectorAll(${JSON.stringify(HUNK)}).length === 2`, "the two hunks of lines.txt, each with its staging control", 30_000);
@@ -161,58 +175,52 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(BAR)}).hidden`)).toBe(true);
 
     // The first hunk is staged by its control and committed from the bar: the commit lapses the inspection.
-    await app.click(HUNK);
-    for (let deadline = Date.now() + 10_000; !git(twice, "diff", "--cached", "--unified=0").includes("+line 2, changed"); ) {
-      if (Date.now() >= deadline) throw new Error("the first hunk of lines.txt was never staged");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    await press(HUNK);
+    await gitHolds(() => git(twice, "diff", "--cached", "--unified=0").includes("+line 2, changed"), "the first hunk of lines.txt staged");
     expect(git(twice, "diff", "--cached", "--unified=0")).not.toContain("line 11, changed");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the second line"`);
-    await app.click('#changes .commit-bar button[data-hand-act="commit"]');
+    await press('#changes .commit-bar button[data-hand-act="commit"]');
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed") && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && !document.querySelector("${BAR} .new-inspection").hidden && !document.querySelector("#view-inspection .new-inspection").hidden`, "the lapse, and New inspection in the bar's place and at the foot", 60_000);
     expect(git(twice, "show", "--unified=0", "--format=", "HEAD")).not.toContain("line 11, changed");
+    const firstHand = git(twice, "rev-parse", "HEAD").trim();
     const offered = (where: string): Promise<{ words: string; offered: string; shown: boolean; says: string }> =>
       app.evaluate(`(() => { const control = document.querySelector("${where} .new-inspection"); const button = control.querySelector("button"); return { words: button.textContent, offered: button.dataset.offered, shown: getComputedStyle(control).display !== "none", says: control.closest("[data-way-back]")?.querySelector(".way-back-says")?.textContent ?? "" }; })()`);
     expect(await offered(BAR)).toEqual({ words: "New inspection", offered: "new", shown: true, says: `A commit after the cleared commit ${twiceCleared.slice(0, 7)} lapsed the inspection.` });
     expect(await offered("#view-inspection")).toMatchObject({ words: "New inspection", offered: "new", shown: true });
 
     // A press while the other hunk stands is refused, and the sentence stands under the control in both places.
-    await app.click(`${BAR} .new-inspection button`);
+    await press(`${BAR} .new-inspection button`);
     await app.until(`document.querySelector("${BAR} .new-inspection .refusal").textContent.includes("at lines.txt") && document.querySelector("#view-inspection .new-inspection .refusal").textContent.includes("at lines.txt")`, "the refusal under the control in the bar and at the foot", 30_000);
     expect(roles.prompts).toEqual([]);
 
     // The other hunk is staged and committed from the bar too, and the next press brings the inspection back to cleared.
     await app.until(`document.querySelectorAll(${JSON.stringify(HUNK)}).length === 1`, "the other hunk of lines.txt, with its staging control", 30_000);
-    await app.click(HUNK);
-    for (let deadline = Date.now() + 10_000; !git(twice, "diff", "--cached", "--unified=0").includes("+line 11, changed"); ) {
-      if (Date.now() >= deadline) throw new Error("the other hunk of lines.txt was never staged");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    await press(HUNK);
+    await gitHolds(() => git(twice, "diff", "--cached", "--unified=0").includes("+line 11, changed"), "the other hunk of lines.txt staged");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the eleventh line"`);
-    await app.click('#changes .commit-bar button[data-hand-act="commit"]');
-    for (let deadline = Date.now() + 10_000; git(twice, "status", "--porcelain") !== ""; ) {
-      if (Date.now() >= deadline) throw new Error("the other hunk of lines.txt was never committed");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    await press('#changes .commit-bar button[data-hand-act="commit"]');
+    // The bar says a commit once the daemon's commit has landed, and says the first commit until then, so git is read once it names another.
+    await app.until(`(() => { const said = /^Committed (\\w+)\\.$/u.exec(document.querySelector("#changes .commit-bar .hand-said")?.textContent ?? ""); return said !== null && !${JSON.stringify(firstHand)}.startsWith(said[1]); })()`, "the other hunk's commit said", 30_000);
+    expect(git(twice, "status", "--porcelain")).toBe("");
     const handHead = git(twice, "rev-parse", "HEAD").trim();
     await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "New inspection in the bar's place again", 30_000);
     // The two commits by hand are small, so the chain runs the gate first. While the gate runs, no session runs and the head has not moved, so nothing reads the tab's list again: the control stands in neither place, and the bar's place still says the lapse.
-    await app.click(`${BAR} .new-inspection button`);
-    await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse", 10_000);
+    await press(`${BAR} .new-inspection button`);
+    await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse", 30_000);
     expect({ head: git(twice, "rev-parse", "HEAD").trim(), sessions: roles.prompts.length }).toEqual({ head: handHead, sessions: 0 });
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot", 90_000);
     // The inspector's session alone ran, and its verdict clears the head the two commits by hand left.
     expect(roles.prompts.length).toBe(1);
     expect(git(twice, "show", `HEAD:agentory/threads/${TWICE_RECORDS}/inspection.md`)).toContain(`target: ${handHead} against`);
-    await app.click("#nav-inbox");
+    await press("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('#inbox-lines button[data-work-item="2"] .mark[data-inspection="cleared"]')`, "the inbox line of the second work item, cleared", 30_000);
   });
 
   it("stands the commit bar's place of the way back with First inspection alone where the work item offers a first inspection and no lapse is said (acceptance row 13, H2)", async () => {
     const BAR = "#changes .commit-bar [data-way-back]";
-    await app.click(`#repositories button[data-work-item="3"]`);
+    await press(`#repositories button[data-work-item="3"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FIRST)} && !document.querySelector("#view-inspection .new-inspection").hidden`, `the view of ${FIRST}, with its control at the foot`, 30_000);
-    await app.click("#place-tabs .tab.changes .label");
+    await press("#place-tabs .tab.changes .label");
     await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false`, "the bar's place of the way back", 30_000);
     expect(
       await app.evaluate(`(() => { const place = document.querySelector(${JSON.stringify(BAR)}); const button = place.querySelector(".new-inspection button"); return { says: place.querySelector(".way-back-says").hidden, words: button.textContent, offered: button.dataset.offered, shown: getComputedStyle(place.querySelector(".new-inspection")).display !== "none" }; })()`),
