@@ -1,0 +1,39 @@
+# Implementation Plan: the roadmap sorts a new issue into hardening or after launch, which the triage of 2026-12-05 emptied into milestones 7 to 10 (#922)
+
+Planned by the session on 2026-12-07: the issue names the file, the two places in it and what each says after the change, so no framer and no `frame/design.md`. The work item's subject is the policy document itself, so the change is written there in place, both editions alike, and states no `## Rule changes`.
+
+## Technical context
+
+Read at `85dab025b` (the tip of `release/v0.5.0`) on 2026-12-07.
+
+- `docs/roadmap.md` *Releases and the tracker*, the table of milestones named by goal (the one opening `| Milestone | Goal |`): it names `after launch: first findings and conveniences` and `hardening: boundaries and edge cases` as milestones an issue goes to, and names none of the four themed milestones.
+- The same section, the list a new issue is sorted by (the paragraph opening **A new issue takes the first milestone below whose test it meets**): test 4 sends a defect or a gap a person met to `after launch: first findings and conveniences`, and test 5 a boundary or an edge case building found to `hardening: boundaries and edge cases`.
+- `docs/roadmap.ko.md` holds the same table and list at the same lines. `node scripts/documents-check.mjs` refuses a twin whose count of lines opening with `#` or with `|` differs from the English edition's.
+- The four milestones, as their GitHub descriptions state them (`gh api repos/MichaelYcJo/owlery/milestones/<n>`, read 2026-12-07), each set by the owner on 2026-12-05 in the triage #922 quotes:
+  - `milestone 7: the window, its panes and the inspection sheet` (number 26): what a person sees and touches in the app: the work item's view, the inbox and lists, dialogs and Settings, the terminal panes and their tabs, and the inspection sheet with the records it shows.
+  - `milestone 8: the chain and its records` (number 27): the stages of the chain (frame, build, review rounds, gate, inspection) and their prompts, the records they write and read, the settle, workflows and inspector modules, and the method's documents.
+  - `milestone 9: the daemon, git and accounts` (number 28): the daemon's lifecycle, restarts, recovery and run folder; git, worktrees, branches and pull requests; accounts, sessions, CLI adapters and hooks.
+  - `milestone 10: tests, measurements and cost` (number 29): the test suite, its flakes and its time, CI on the hosted runner, measurements of memory and time, and the ledger, limits and models.
+- `hardening: boundaries and edge cases` (number 8) and `after launch: first findings and conveniences` (number 10) each hold no open issue on 2026-12-07 (8 and 6 closed issues). The triage moved their open issues, and those with no milestone, into the four milestones by theme, and pulled the blockers of the move to Owlery's daemon into milestones 4 and 5 (#922).
+- Out of this work: the sentences of `docs/roadmap.md` that record where an issue stood at a past date (*Why this order* item 4, the rows of 0.0.3 and 0.1.0 in the releases' table). They are history, and stay as they are.
+
+## Phases
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | In both editions of `docs/roadmap.md`: the table of milestones named by goal names milestones 7 to 10, each with its goal as the list above gives it, and no longer offers `after launch` and `hardening` as milestones an issue goes to; one sentence beside the table says what became of the two (their open issues moved by theme into milestones 7 to 10 on 2026-12-05, the blockers of the move to the daemon into milestones 4 and 5, and both are closed). Tests 4 and 5 of the sorting list become: an issue that blocks a milestone of a row of [Milestones](#milestones) still open (4 or 5 today) goes to that milestone, as the triage placed the blockers of the move to the daemon, and an issue that blocks neither goes to the themed milestone of its subject, from 7 to 10. The Korean edition says the same, with as many `#` and `|` lines | `node scripts/documents-check.mjs` from the repository's top: exit 0; `git grep -n -e 'after launch: first findings' -e 'hardening: boundaries' -- docs/roadmap.md docs/roadmap.ko.md` prints only the lines of history named under *Technical context* and the sentence that says what became of the two; the test files `node apps/desktop/scripts/tests-reading.mjs docs/roadmap.md docs/roadmap.ko.md` prints, run through the launcher | |
+
+After the pull request merges into `release/v0.5.0`, the orchestrator closes the milestones `hardening: boundaries and edge cases` and `after launch: first findings and conveniences` where each still holds no open issue (the issue's fourth *Done when* item).
+
+## Overlap with the release
+
+Read on 2026-12-07 after `git fetch --all --prune`. No other work item of the release changes `docs/roadmap.md` or `docs/roadmap.ko.md` on its branch (`git diff --stat origin/release/v0.5.0...<branch>` for #977 and #67 printed nothing). #977's `## Rule changes` change the bullet of *Releases and the tracker* on rerun jobs at the settle, a bullet this work does not touch, and the settle groups both under the section in merge order.
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #977 | `docs/roadmap.md` *Releases and the tracker*, other paragraphs, at the settle | either | the paragraphs do not overlap, and #977 changes the document only through its `## Rule changes` |
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
