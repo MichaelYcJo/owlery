@@ -124,7 +124,6 @@ export function bundleEntries(desktop) {
  */
 export function builtAppReading(paths, { desktop, top, cache = new Map() }) {
   const given = paths.map((path) => path.replace(/\/+$/u, ""));
-  if (given.length === 0) return [];
   const fromTop = (/** @type {string} */ file) => relative(top, file).split(sep).join("/");
   const bundled = bundleEntries(desktop).flatMap((entry) => importClosure(join(desktop, entry), cache).map(fromTop));
   if (!given.some((path) => bundled.some((file) => isUnder(file, path)))) return [];
