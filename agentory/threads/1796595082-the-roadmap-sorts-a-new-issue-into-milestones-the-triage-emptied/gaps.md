@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| That `docs/roadmap.md` and `docs/roadmap.ko.md` say the same: the check counts lines opening with `#` or `\|` only, and the Korean wording was read, not compared by a tool | the review chain's proofer |
+| closed That `docs/roadmap.md` and `docs/roadmap.ko.md` say the same: the check counts lines opening with `#` or `\|` only, and the Korean wording was read, not compared by a tool | `trail/rounds/round-1.md` *Confirmations* read each changed sentence of the Korean edition against the English at `c59e6689`, and `trail/rounds/round-2.md` read the fix's sentences at `a0b33b3d`: each says the same |
 | That the two old milestones hold no open issue when the pull request merges, and their closing | the orchestrator, after the merge (`frame/plan.md` below the phase table) |
 
 ## Not done
