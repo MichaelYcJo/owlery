@@ -78,6 +78,8 @@ describe("#66's control beside the refusal of the control that opens a pull requ
   const SAYS = `document.querySelector("[data-pull-request-says]")?.textContent`;
   const WAY_BACK = `document.querySelector("#pull-request-offer [data-way-back] .new-inspection")`;
   const SHOWN = `(${WAY_BACK} !== null && !${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display !== "none" && getComputedStyle(${WAY_BACK}.parentElement).display !== "none")`;
+  /** The control hidden and drawn as nothing, and its place drawn as nothing too, so the section holds no empty place of the way back. */
+  const GONE = `(${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display === "none" && getComputedStyle(${WAY_BACK}.parentElement).display === "none")`;
 
   it("stands New inspection beside the sentence of a lapsed head's refusal, which then names no pane's chain; a press of Open pull request is refused with nothing pushed, a press of New inspection brings the inspection back to cleared, and Open pull request then opens the pull request at the cleared head (acceptance row 3, *Done when* 3)", async () => {
     await app.click(`#repositories button[data-work-item="1"]`);
@@ -94,7 +96,7 @@ describe("#66's control beside the refusal of the control that opens a pull requ
 
     // The press of New inspection in the section starts the chain: the gate, then the inspector, whose verdict clears the head the commit by hand left.
     await app.click("#pull-request-offer [data-way-back] .new-inspection button");
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && !${SHOWN}`, "the inspection cleared again, the control offering the cleared head, and no New inspection in the section", 120_000);
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && ${GONE}`, "the inspection cleared again, the control offering the cleared head, and New inspection and its place drawn as nothing in the section", 120_000);
     const head = git(worktree, "rev-parse", "HEAD").trim();
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
     expect(roles.prompts.length).toBe(1);
