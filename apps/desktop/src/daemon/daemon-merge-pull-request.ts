@@ -2,14 +2,17 @@
 // person's own merge of the work item's open pull request, through their
 // `gh`, outside the chain (docs/iadd.md, "What holds for every workflow" 7).
 // At the press it reads the branch's head with git, the inspection there and
-// the pull request with `gh pr view` again, merges only where
+// the pull request with `gh pr view` again, and the base's hotfix prefix
+// (`hotfix-prefix.ts#basePrefix`), merges only where
 // `../shared/merge-offer.ts#mergeOffer` offers the merge at what it read and
 // the pull request's head on GitHub is the branch's head, and names that head
 // to GitHub with `--match-head-commit`, so GitHub refuses a commit that
 // landed after the read. The routing's `Merge` row, the base the person chose
 // and the branches the person merges do not hold it, and it reads no check
 // GitHub lists: GitHub enforces the base's required checks, and its refusal is
-// the press's answer. The root (`daemon.ts#Daemon`) builds it once and passes
+// the press's answer. A merge on a hotfix branch without a cleared inspection
+// is kept with the repository before the press answers
+// (`repositories.ts#RepositoryStore.addHotfixMerge`). The root (`daemon.ts#Daemon`) builds it once and passes
 // it the state it reads and the acts of other subjects it calls
 // (`MergePullRequestUses`).
 //
@@ -27,6 +30,7 @@ import { workItemDirectory } from "./decision-record";
 import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { type GitHubCli, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
+import { basePrefix, hotfixBranch } from "./hotfix-prefix";
 import type { Held, RepositoryStore } from "./repositories";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -37,7 +41,7 @@ export interface MergePullRequestOptions {
 /** The state of the daemon the press reads and writes, and the acts of other subjects it calls, each by name. */
 export interface MergePullRequestUses {
   /** The repositories and their work items, whose pull request the press stores. */
-  store: Pick<RepositoryStore, "workItem" | "setWorkItem">;
+  store: Pick<RepositoryStore, "workItem" | "setWorkItem" | "addHotfixMerge">;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id: its head, and the head that owes the step `reviewed` where the route takes no inspection. */
@@ -84,8 +88,8 @@ export class MergePullRequestSubject {
     const before = this.lastPress.get(workItemId) ?? Promise.resolve();
     const running = before.then(async () => {
       try {
-        const merged = await this.press(workItemId);
-        this.uses.send(socket, { type: "pullRequestMerged", requestId, workItemId, number: merged.number, url: merged.url, under: "cleared" });
+        const { merged, under } = await this.press(workItemId);
+        this.uses.send(socket, { type: "pullRequestMerged", requestId, workItemId, number: merged.number, url: merged.url, under });
         this.uses.broadcastInbox();
       } catch (error) {
         this.uses.send(socket, { type: "error", requestId, message: error instanceof Refused ? error.message : sentence(error instanceof Error ? error.message : String(error)) });
@@ -119,9 +123,11 @@ export class MergePullRequestSubject {
    * head. Where `gh pr merge` fails it refuses with what `gh` printed; where
    * it goes through it stores the pull request as `gh pr view` reads it
    * again, or the one it read with its state `merged` where that read fails,
-   * and gives it. A press the daemon's close ended stores nothing.
+   * and gives it with the offer it merged under, `cleared` or `hotfix`; a
+   * merge under `hotfix` is kept with the repository first. A press the
+   * daemon's close ended stores nothing.
    */
-  private async press(workItemId: number): Promise<PullRequest> {
+  private async press(workItemId: number): Promise<{ merged: PullRequest; under: "cleared" | "hotfix" }> {
     const held = this.runnable(workItemId);
     const { repository, item } = held;
     const branch = item.branch as string;
@@ -131,11 +137,12 @@ export class MergePullRequestSubject {
     if (stored.state === "closed") throw new Refused(`Pull request #${String(stored.number)} is closed, so it does not merge.`);
     const head = await branchHead(repository.folder, branch);
     if (head === null) throw new Refused(`The branch ${branch} is gone, so Owlery does not merge pull request #${String(stored.number)}.`);
-    const inspection = await this.uses.inspectionOf(item, head);
+    const [inspection, prefix] = await Promise.all([this.uses.inspectionOf(item, head), basePrefix(item.worktree, item.baseBranch)]);
+    const hotfix = hotfixBranch(prefix, branch);
     const reading = this.uses.branches.get(item.id);
     const reviewed = reading?.head === head ? reading.reviewed : null;
     const commitMarks = await this.lapseMarks(item, head, inspection);
-    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, pullRequest: stored });
+    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: stored });
     const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), item.worktree, "merge the pull request"), ended: this.closing.signal };
     const now = this.options.now ?? Date.now;
     const { held: _, mergeState: __, ...kept } = stored;
@@ -149,7 +156,7 @@ export class MergePullRequestSubject {
     this.store(item.id, read);
     if (read.state === "merged") throw new Refused(`Pull request #${String(read.number)} merged already.`);
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
-    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, pullRequest: read });
+    const under = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: read });
     if (read.head !== head) throw new Refused(`The head of pull request #${String(read.number)} on GitHub is ${short(read.head)}, and the branch's head is ${short(head)}, so Owlery does not merge it. Push the branch, or bring GitHub's head into it.`);
     let method;
     try {
@@ -174,9 +181,10 @@ export class MergePullRequestSubject {
     }
     if (merged.state !== "merged") merged = { ...merged, state: "merged" };
     if (this.closing.signal.aborted) throw new Refused("The daemon closed before Owlery stored the merge.");
-    // The answer goes before the lists that carry the merge (`mergePullRequest`).
+    // The answer goes before the lists that carry the merge (`mergePullRequest`), and the record of a hotfix merge before the answer.
+    if (under === "hotfix") this.uses.store.addHotfixMerge(repository.id, { workItemId: item.id, branch, number: merged.number, url: merged.url, at: now() });
     this.uses.store.setWorkItem(item.id, { pullRequest: merged });
-    return merged;
+    return { merged, under };
   }
 
   /** The work item, where a press can run in it now: listed, not archived, not being deleted, with its folder and a branch, with no chain running and no pane's stage standing. It throws the sentence of the first that fails. */
@@ -203,11 +211,12 @@ export class MergePullRequestSubject {
     }
   }
 
-  /** Refuses with the offer's sentence where what the merge offers at the values given is not to merge (`mergeOffer`). */
-  private refuseOffer(item: Parameters<typeof mergeOffer>[0]): void {
+  /** Refuses with the offer's sentence where what the merge offers at the values given is not to merge (`mergeOffer`), and gives what it merges under otherwise. */
+  private refuseOffer(item: Parameters<typeof mergeOffer>[0]): "cleared" | "hotfix" {
     const offer = mergeOffer(item);
     if (offer === null || offer.is === "archive") throw new Refused("Owlery offers no merge of this pull request.");
     if (offer.is === "refused") throw new Refused(offer.why);
+    return offer.is;
   }
 
   /** Stores the pull request with the work item, where the daemon has not closed and the work item is still listed, and sends every client the lists where it changed. */

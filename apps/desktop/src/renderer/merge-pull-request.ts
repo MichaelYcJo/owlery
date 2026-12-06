@@ -28,7 +28,8 @@ const pullRequestKey = (workItem: WorkItem): string => JSON.stringify({ ...workI
 export function showMerge(workItem: WorkItem): void {
   const refusal = refusals.get(workItem.id);
   if (refusal !== undefined && refusal.pullRequest !== pullRequestKey(workItem)) refusals.delete(workItem.id);
-  const shown = mergeShown(workItem, { pressing: [...pressed.values()].includes(workItem.id), refusal: refusals.get(workItem.id)?.said ?? null });
+  const hotfixMerges = held.repositories.find((repository) => repository.id === workItem.repoId)?.hotfixMerges ?? 0;
+  const shown = mergeShown(workItem, { pressing: [...pressed.values()].includes(workItem.id), refusal: refusals.get(workItem.id)?.said ?? null }, hotfixMerges);
   place.hidden = shown === null;
   shownFor = shown === null ? undefined : { workItemId: workItem.id, act: shown.act };
   if (shown === null) return;

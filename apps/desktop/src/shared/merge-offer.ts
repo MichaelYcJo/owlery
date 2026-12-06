@@ -5,15 +5,16 @@
 // button (`renderer/merge-pull-request.ts`). The press is the person's own
 // merge (docs/iadd.md, "What holds for every workflow" 7), so neither the
 // routing's `Merge` row, the base the person chose nor the branches the
-// person merges change what is offered.
+// person merges change what is offered. A hotfix branch (`WorkItem.hotfix`,
+// read from the base's hotfix prefix) merges without a cleared inspection.
 import type { MergeState } from "./protocol-github";
 import type { WorkItem } from "./protocol-work-item";
 
 /** What GitHub said of the merge at the last read, as a sentence beside the button says it: a conflict with the base, a merge the base's rules block, a head out of date with the base, or nothing. It disables nothing, since GitHub is the one that refuses. */
 export type GitHubSays = "conflict" | "blocked" | "behind" | null;
 
-/** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */
-export type MergeOffer = { is: "archive" } | { is: "cleared"; github: GitHubSays } | { is: "refused"; why: string };
+/** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head, or on a hotfix branch with its prefix, with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */
+export type MergeOffer = { is: "archive" } | { is: "cleared"; github: GitHubSays } | { is: "hotfix"; prefix: string; github: GitHubSays } | { is: "refused"; why: string };
 
 /** The sentence of a pull request that GitHub holds as a draft. */
 export const DRAFT_SAYS = "The pull request is a draft, so it does not merge until it is marked ready on GitHub.";
@@ -50,14 +51,16 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * no branch, stores no pull request or a closed one, or the daemon holds no
  * reading of its branch (`inspection` absent); `archive` where the pull
  * request merged; and for an open one, `refused` with `DRAFT_SAYS` where it
- * is a draft, `cleared` where the inspection is cleared at the head, and
+ * is a draft, `cleared` where the inspection is cleared at the head,
+ * `hotfix` with its prefix where the branch is a hotfix branch, and
  * `refused` otherwise, with the sentence of the lapse, which names the
  * commit that lapsed it where the work item's marks name one, of a route
  * that took no inspection, or of no inspection at all. A pull request stored by a
  * daemon of an earlier build, with no `draft`, reads as no draft, and a work
- * item such a daemon sends with no `pullRequest` as one that stores none.
+ * item such a daemon sends with no `pullRequest` as one that stores none, and
+ * one it sends with no `hotfix` as one on no hotfix branch.
  */
-export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "reviewed" | "commitMarks">): MergeOffer | null {
+export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "reviewed" | "commitMarks" | "hotfix">): MergeOffer | null {
   const { inspection } = item;
   // A daemon of an earlier build sends no pull request, which reads as none.
   const pullRequest = (item.pullRequest as WorkItem["pullRequest"] | undefined) ?? null;
@@ -65,6 +68,7 @@ export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullR
   if (pullRequest.state === "merged") return { is: "archive" };
   if (pullRequest.draft === true) return { is: "refused", why: DRAFT_SAYS };
   if (inspection?.state === "cleared") return { is: "cleared", github: githubSays(pullRequest.mergeState) };
+  if (item.hotfix != null) return { is: "hotfix", prefix: item.hotfix.prefix, github: githubSays(pullRequest.mergeState) };
   if (inspection?.state === "lapsed") return { is: "refused", why: lapsedSays(inspection.why, item.commitMarks?.find((mark) => mark.by === "lapse")?.commit ?? null) };
   return { is: "refused", why: typeof item.reviewed === "string" ? REVIEWED_SAYS : NO_INSPECTION_SAYS };
 }

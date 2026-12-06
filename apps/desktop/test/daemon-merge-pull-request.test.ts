@@ -13,7 +13,7 @@ import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
-import { type Cleanups, commitAll, head, write } from "./chain-work-item";
+import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
 import { git, writeStore } from "./repositories";
 import { world } from "./worlds";
 
@@ -27,6 +27,15 @@ const clearedWork = world(() => stageWorld("cleared"));
 
 /** What `gh pr view` answers for the pull request at the head given, open into `main` and no draft, with the fields given. */
 const viewed = (at: string, more: Record<string, unknown> = {}) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], ...more }) });
+
+/** A branch the base's `config.json`, which names no `Hotfix prefix`, makes a hotfix branch under the default prefix `hotfix/`. */
+const HOTFIX = "hotfix/login";
+
+/** The repository's lists of pull requests merged and opened under the hotfix exception, as the store holds them. */
+const hotfixKept = (file: string): { hotfixMerges?: unknown; hotfixPullRequests?: unknown } => {
+  const { hotfixMerges, hotfixPullRequests } = (JSON.parse(readFileSync(file, "utf8")) as { repositories: { hotfixMerges?: unknown; hotfixPullRequests?: unknown }[] }).repositories[0]!;
+  return { ...(hotfixMerges === undefined ? {} : { hotfixMerges }), ...(hotfixPullRequests === undefined ? {} : { hotfixPullRequests }) };
+};
 
 /** The calls of `gh pr merge` the stand-in noted. */
 const merges = (calls: string[][]): string[][] => calls.filter(([group, call]) => group === "pr" && call === "merge");
@@ -88,6 +97,34 @@ describe("the press of Merge", () => {
     expect(listed === -1 || listed > answered).toBe(true);
     expect(p.c.workItem(p.a.id)?.state).toMatchObject({ is: "finished", why: "merged" });
     expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ state: "merged", head: p.at, base: "main" });
+    // A merge under the cleared inspection is no hotfix merge.
+    expect(hotfixKept(p.file).hotfixMerges).toBeUndefined();
+  });
+
+  it("merges on a hotfix branch whose head holds no cleared inspection, under a base whose config.json names no prefix, at the head with --match-head-commit, answers hotfix, and keeps the merge with the repository before it answers, which the lists count apart from the pull requests opened that way; a merge GitHub refused keeps none (scenario 6, acceptance rows 6 and 14, H5)", async () => {
+    const p = await pressing(() => ({}), {}, { branch: HOTFIX }, (worktree) => git(worktree, "branch", "-m", HOTFIX));
+    expect(await p.c.until(() => p.c.workItem(p.a.id)?.hotfix ?? undefined)).toEqual({ prefix: "hotfix/" });
+    expect(p.c.workItem(p.a.id)?.inspection?.state).not.toBe("cleared");
+    p.gh.answer("view", viewed(p.at));
+    p.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "SQUASH" }) });
+    p.gh.answer("merge", { err: "GraphQL: Required status check \"inspection\" is expected. (mergePullRequest)", exit: 1 });
+    expect(await p.press(1)).toMatchObject({ type: "error", requestId: 1 });
+    expect(hotfixKept(p.file).hotfixMerges).toBeUndefined();
+    p.gh.answer("merge", { held: true });
+    const answer = p.press(2);
+    await p.c.until(() => (merges(p.gh.calls()).length === 2 ? true : undefined));
+    p.gh.answer("view", viewed(p.at, { state: "MERGED", mergedAt: "2026-12-06T10:00:00Z" }));
+    p.gh.release("merge");
+    expect(await answer).toEqual({ type: "pullRequestMerged", requestId: 2, workItemId: p.a.id, number: 1, url: PULL_REQUEST_URL, under: "hotfix" });
+    // The entry is written before the answer is sent.
+    expect(hotfixKept(p.file)).toEqual({ hotfixMerges: [{ workItemId: p.a.id, branch: HOTFIX, number: 1, url: PULL_REQUEST_URL, at: NOW }] });
+    expect(merges(p.gh.calls()).at(-1)).toEqual(["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", p.at]);
+    const lists = await p.c.until(() => {
+      const newest = p.c.messages.filter((m) => m.type === "inbox").at(-1) as Extract<ServerMessage, { type: "inbox" }> | undefined;
+      return newest?.repositories[0]?.hotfixMerges === 1 ? newest : undefined;
+    });
+    expect(lists.repositories[0]?.hotfixPullRequests ?? 0).toBe(0);
+    expect(lists.workItems.find((item) => item.id === p.a.id)?.pullRequest?.state).toBe("merged");
   });
 
   it("stores the pull request merged where the read after the merge fails", async () => {

@@ -33,6 +33,19 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ pullRequest: { ...OPEN, draft: true } }), IDLE)).toMatchObject({ disabled: true, says: DRAFT_SAYS });
   });
 
+  it("offers Merge on a hotfix branch with no cleared inspection, with a sentence that says it merges without one because of the branch's prefix and how many pull requests merged that way in the repository, then what GitHub says (acceptance row 6)", () => {
+    const hotfix = { prefix: "hotfix/" };
+    const lead = "Merges pull request #12 into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix `hotfix/`.";
+    expect(mergeShown(item({ hotfix, inspection: null }), IDLE, 0)).toEqual({ act: "merge", label: "Merge", disabled: false, says: `${lead} No pull request has merged that way in this repository yet.`, refused: "" });
+    expect(mergeShown(item({ hotfix, inspection: null }), IDLE, 1)?.says).toBe(`${lead} 1 pull request has merged that way in this repository.`);
+    expect(mergeShown(item({ hotfix, inspection: null, pullRequest: { ...OPEN, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" } } }), IDLE, 3)?.says).toBe(`${lead} 3 pull requests have merged that way in this repository. GitHub reports a conflict with main.`);
+    expect(mergeShown(item({ hotfix, inspection: null }), { pressing: true, refusal: null }, 3)).toMatchObject({ label: "Merging…", disabled: true });
+    // A cleared head on a hotfix branch merges under the inspection, and its sentence says so.
+    expect(mergeShown(item({ hotfix }), IDLE, 3)?.says).toBe(MERGES);
+    // A window whose daemon sends no count reads it as 0.
+    expect(mergeShown(item({ hotfix, inspection: null }), IDLE)?.says).toBe(`${lead} No pull request has merged that way in this repository yet.`);
+  });
+
   it("reads Merging… and stands disabled while the daemon has not answered a press", () => {
     expect(mergeShown(item(), { pressing: true, refusal: null })).toMatchObject({ label: "Merging…", disabled: true, says: MERGES });
   });

@@ -52,6 +52,20 @@ describe("mergeOffer", () => {
     expect(mergeOffer(item({ inspection: null, reviewed: null }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
   });
 
+  it("offers the merge on a hotfix branch whose head holds no cleared inspection, lapsed or none, with its prefix and what GitHub says; a cleared head merges under cleared and a draft is refused on a hotfix branch too, and a work item a daemon of an earlier build sends with no hotfix field reads as no hotfix branch (acceptance rows 6 and 11)", () => {
+    const hotfix = { prefix: "hotfix/" };
+    expect(mergeOffer(item({ hotfix, inspection: LAPSED }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+    expect(mergeOffer(item({ hotfix: { prefix: "urgent/" }, inspection: null }))).toEqual({ is: "hotfix", prefix: "urgent/", github: null });
+    expect(mergeOffer(item({ hotfix, inspection: null, reviewed: "c".repeat(40) }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+    expect(mergeOffer(item({ hotfix, inspection: null, pullRequest: { ...OPEN, mergeState: { mergeable: "MERGEABLE", status: "BEHIND" } } }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: "behind" });
+    expect(mergeOffer(item({ hotfix }))).toEqual({ is: "cleared", github: null });
+    expect(mergeOffer(item({ hotfix, inspection: null, pullRequest: { ...OPEN, draft: true } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
+    expect(mergeOffer(item({ hotfix, inspection: null, pullRequest: { ...OPEN, state: "merged" } }))).toEqual({ is: "archive" });
+    expect(mergeOffer(item({ hotfix: null, inspection: null }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
+    const { hotfix: _, ...older } = item({ inspection: null });
+    expect(mergeOffer(older)).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
+  });
+
   it("says what GitHub says of the merge beside an offer it does not disable", () => {
     expect(mergeOffer(item({ pullRequest: { ...OPEN, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" } } }))).toEqual({ is: "cleared", github: "conflict" });
     expect(mergeOffer(item({ pullRequest: { ...OPEN, draft: true, mergeState: { mergeable: "CONFLICTING", status: "DIRTY" } } }))).toEqual({ is: "refused", why: DRAFT_SAYS });

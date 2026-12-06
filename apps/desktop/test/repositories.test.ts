@@ -446,6 +446,34 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps each pull request a press of Merge merged under the hotfix exception with its repository, apart from those opened under it, once by its number, after its work item is archived and gone, writes them, and reads a repository written before they were kept as holding none and refuses a list that does not read (H5, acceptance rows 11 and 14)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const entry = { workItemId: item.id, branch: "hotfix/login", number: 7, url: "https://github.com/owner/project/pull/7", at: 5 };
+    const second = { ...entry, number: 8, url: "https://github.com/owner/project/pull/8", at: 9 };
+    expect(store.repository(1)?.hotfixMerges).toBeUndefined();
+    expect(store.addHotfixMerge(1, entry)).toBe(true);
+    expect(store.addHotfixMerge(1, { ...entry, at: 6 })).toBe(false);
+    expect(store.addHotfixMerge(9, entry)).toBeUndefined();
+    // Each entry is written as it is kept, before anything else writes the store.
+    expect(new RepositoryStore(dir).repository(1)?.hotfixMerges).toEqual([entry]);
+    // The pull requests opened under the exception are another list, which a merge does not grow.
+    expect(store.repository(1)?.hotfixPullRequests).toBeUndefined();
+    store.setWorkItem(item.id, { archivedAt: 7 });
+    expect(store.addHotfixMerge(1, second)).toBe(true);
+    store.removeWorkItem(item.id);
+    expect(new RepositoryStore(dir).repository(1)?.hotfixMerges).toEqual([entry, second]);
+    const before = { id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [] };
+    const written = (repository: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] });
+    writeFileSync(join(dir, "repositories.json"), written(before));
+    expect(new RepositoryStore(dir).repository(1)?.hotfixMerges).toBeUndefined();
+    for (const wrong of [{}, [{ ...entry, number: "7" }], [{ ...entry, at: null }], "7"]) {
+      writeFileSync(join(dir, "repositories.json"), written({ ...before, hotfixMerges: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("sets what a person sets on a repository, its name, its icon, its base and whether it is hidden, writes the store, and says whether anything is another than it was", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
