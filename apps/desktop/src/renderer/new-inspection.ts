@@ -1,11 +1,12 @@
 // The control of the way back to a cleared inspection: a button, "New
 // inspection" or "First inspection", where the work item offers one, and the
-// sentence of a refused press under it. It stands in two places: after the
-// words of the inspection's place at a work item's view's foot, which
-// ./column places and draws again with the foot, and in the commit bar's
-// place of the way back, which ./commit-bar draws with the bar. A press of
-// either sends the daemon a `startInspection`, which starts the work item's
-// chain, and the window's one press is drawn in both places. What it says is
+// sentence of a refused press under it. It stands after the words of the
+// inspection's place at a work item's view's foot, which ./column places and
+// draws again with the foot, in the commit bar's place of the way back, which
+// ./commit-bar draws with the bar, and in the pull request section's place of
+// the way back, which ./open-pull-request draws with its control. A press of
+// any of them sends the daemon a `startInspection`, which starts the work item's
+// chain, and the window's one press is drawn in every place. What it says is
 // a function of ./view/new-inspection.
 import type { WorkItem } from "../shared/protocol-work-item";
 import { part, request, send } from "./shared";
@@ -89,7 +90,7 @@ export function drawNewInspection(workItem: WorkItem): void {
   drawn(foot, workItem);
 }
 
-/** A control of its own for a commit bar's place of the way back, and what draws it for the bar's work item. */
+/** A control of its own for a place of the way back, the commit bar's or the pull request section's, and what draws it for that place's work item. */
 export function newInspectionIn(): { element: HTMLElement; draw: (workItem: WorkItem) => void } {
   const drawing = made();
   return { element: drawing.element, draw: (workItem) => drawn(drawing, workItem) };

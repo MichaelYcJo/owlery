@@ -225,7 +225,7 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     "",
     `The person left the route to you. Choose one, by the rule of your definition: ${held.map((route) => ROUTE_RUNS[route]).join("; ")}.${held.length === JUDGED_ROUTES.length ? "" : ` The work item's workflow runs the skeleton ${given.skeleton ?? OWL_CHAIN_SKELETON}, which holds these routes alone: an answer that names another route stops the chain.`}`,
     "",
-    `The person chose "${chose}"${merge}. A route with no inspection ends at the branch whatever the destination: Owlery opens a pull request only at a cleared head, and merges only an inspected one.`,
+    `The person chose "${chose}"${merge}. A route with no inspection ends at the branch whatever the destination: the Owl Chain opens no pull request without a cleared inspection, and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check unless the branch is a hotfix branch.`,
     "",
     "Your answer holds one `iadd` block, written so:",
     "",

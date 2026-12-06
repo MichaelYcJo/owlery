@@ -69,6 +69,19 @@ export interface WorktreeSize {
   measuredAt: number;
 }
 
+/** A pull request a person's press opened, or tied, under the hotfix exception (H6 of #64): its work item by its id, which the store may no longer hold, its branch, its number and address, and the daemon's clock when the press stored it. */
+export interface HotfixPullRequest {
+  workItemId: number;
+  branch: string;
+  number: number;
+  url: string;
+  at: number;
+}
+
+function isHotfixPullRequest(value: unknown): value is HotfixPullRequest {
+  return isRecord(value) && typeof value.workItemId === "number" && typeof value.branch === "string" && typeof value.number === "number" && typeof value.url === "string" && typeof value.at === "number";
+}
+
 /** A repository as the store keeps it, with its work items inside it. */
 export interface StoredRepository {
   id: number;
@@ -87,6 +100,8 @@ export interface StoredRepository {
   accountId: number | null;
   /** The patterns of the branches the person merges, as its settings name them (`shared/protocol-route.ts#matchesBranch`), or null where the person named none, which reads as `PERSON_MERGES_DEFAULT`. Never empty. */
   personMerges: string[] | null;
+  /** The pull requests a press opened or tied under the hotfix exception, the oldest first, each once by its number; absent where none was, and in a store an earlier build wrote. */
+  hotfixPullRequests?: HotfixPullRequest[];
 }
 
 /** What a creation hands the store: the repository's folder, and what the work item's branch and worktree are, and whether Owlery made the branch. */
@@ -177,7 +192,8 @@ function isStoredRepository(value: unknown): value is WrittenRepository {
     Array.isArray(value.workItems) &&
     value.workItems.every(isStoredWorkItem) &&
     (value.accountId === undefined || isNumberOrNull(value.accountId)) &&
-    (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges))
+    (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges)) &&
+    (value.hotfixPullRequests === undefined || (Array.isArray(value.hotfixPullRequests) && value.hotfixPullRequests.every(isHotfixPullRequest)))
   );
 }
 
@@ -376,7 +392,7 @@ export class RepositoryStore {
     }
     if (isStored(value)) this.counts = countsOf(value);
     // Only the fields of the store, whatever else the file's entries carry.
-    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges } of repositories) {
+    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests } of repositories) {
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       this.held.push({
         id,
@@ -390,6 +406,7 @@ export class RepositoryStore {
         workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at } : null, ports: ports ? { first: ports.first, count: ports.count } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
+        ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
       });
     }
     // A file with no counts, and one whose counts stand below an id it holds, gives no id twice either.
@@ -612,6 +629,22 @@ export class RepositoryStore {
       return removed;
     }
     return undefined;
+  }
+
+  /**
+   * Keeps a pull request a press opened or tied under the hotfix exception
+   * with the repository, after those it holds, and writes the store. It
+   * answers whether it kept it: false where the repository holds one of that
+   * number already. Undefined where no repository has the id.
+   */
+  addHotfixPullRequest(id: number, entry: HotfixPullRequest): boolean | undefined {
+    const repository = this.repository(id);
+    if (!repository) return undefined;
+    const held = repository.hotfixPullRequests ?? [];
+    if (held.some(({ number }) => number === entry.number)) return false;
+    repository.hotfixPullRequests = [...held, { ...entry }];
+    this.write();
+    return true;
   }
 
   /** The repository of a folder, not hidden: the one held, or a new one. Nothing is written here. */

@@ -204,9 +204,10 @@ whose workflow runs no review round is offered the inspection alone and
 `direct`, and an answer that names a route your prompt does not offer stops
 the chain: where a ground below points to a route you are not offered,
 choose the offered route that runs the most. A route with no inspection, `review` or
-`direct`, ends at the branch: Owlery opens a pull request only at a cleared
-head and merges only an inspected one, and a pull request a person opens
-from the branch fails the inspection's check. Read what your prompt names:
+`direct`, ends at the branch: the Owl Chain opens no pull request without
+a cleared inspection and merges only an inspected one, and a pull request a
+person opens from the branch fails the inspection's check unless the branch
+is a hotfix branch. Read what your prompt names:
 the issue's record, what the branch changed with the count of its build,
 or that nothing is built yet, the policy documents the change touches, the
 records of earlier work items under the records root, the costs your

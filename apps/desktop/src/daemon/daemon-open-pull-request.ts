@@ -1,0 +1,192 @@
+// A person's press that opens a work item's pull request, one subject of the
+// daemon (H4 of #64): outside the chain, at a cleared head, or on a hotfix
+// branch without a cleared inspection (`hotfix-prefix.ts`). It reads again at
+// the press what the window drew the control from
+// (`../shared/pull-request-offer.ts`), sends the head through the module the
+// chain's pull request stage sends through (`pull-request-send.ts`), stores
+// the pull request with the work item, so the watch reads its checks as it
+// reads the chain's (`daemon-pull-request.ts`), and keeps each pull request
+// it opened or tied on a hotfix branch with the repository
+// (`repositories.ts#RepositoryStore.addHotfixPullRequest`). The root
+// (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
+// reads that other subjects share and the acts of other subjects it calls
+// (`OpenPullRequestUses`).
+import type { WebSocket } from "ws";
+import type { PullRequest } from "../shared/protocol-github";
+import type { OpenPullRequest, OpenedUnder, PullRequestOpened } from "../shared/protocol-open-pull-request";
+import type { ServerMessage } from "../shared/protocol";
+import { pullRequestOffer } from "../shared/pull-request-offer";
+import { branchHead } from "./branch-since-base";
+import { commitNamed } from "./commit-reads";
+import type { PullRequestSubject } from "./daemon-pull-request";
+import type { ReadsSubject } from "./daemon-reads";
+import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
+import { workItemDirectory } from "./decision-record";
+import { PR_POLL_MS } from "./github";
+import { basePrefix, hotfixBranch } from "./hotfix-prefix";
+import type { Ledger } from "./ledger";
+import { type SendBody, clearedBody, sendHead } from "./pull-request-send";
+import type { RepositoryStore } from "./repositories";
+
+/** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
+export interface OpenPullRequestOptions {
+  now?: () => number;
+  prPollMs?: number;
+}
+
+/** The state of the daemon the press reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface OpenPullRequestUses {
+  /** The repositories and their work items. */
+  store: RepositoryStore;
+  /** The cost ledger, whose entries of a work item a cleared head's body carries. */
+  ledger: Pick<Ledger, "read">;
+  /** The work items whose chain is running, by their ids. */
+  chains: ReadonlyMap<number, unknown>;
+  /** What was last read of each work item's branch, by the work item's id. */
+  branches: ReadonlyMap<number, BranchReading>;
+  /** When the watch next reads each work item's open pull request, by the work item's id, on the system's clock. */
+  pullRequestDue: Map<number, number>;
+  /** Fired once the daemon's close has waited for the commits under way: it ends the press's calls of git and `gh`. */
+  ending: { readonly signal: AbortSignal };
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** The acts of other subjects the press calls, by the name the root holds each subject under. */
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "workItemOf" | "paneStageOf">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "pullRequestBodyFile" | "scheduleWatch">;
+  inspectionOf: ReadsSubject["inspectionOf"];
+  /** Sends one client a message. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Sends every client the lists, after any change of a work item. */
+  broadcastInbox: () => void;
+}
+
+/** What a press gives where it stored the pull request: the answer's fields after its request's id. */
+type Pressed = Omit<PullRequestOpened, "type" | "requestId">;
+
+export class OpenPullRequestSubject {
+  // The press under way of each work item, by the work item's id: a press waits for the one before it, so one pull request opens for two presses at once.
+  private readonly presses = new Map<number, Promise<void>>();
+  private readonly store: OpenPullRequestUses["store"];
+  private readonly ledger: OpenPullRequestUses["ledger"];
+  private readonly chains: OpenPullRequestUses["chains"];
+  private readonly branches: OpenPullRequestUses["branches"];
+  private readonly pullRequestDue: OpenPullRequestUses["pullRequestDue"];
+  private readonly ending: OpenPullRequestUses["ending"];
+  private readonly isClosed: OpenPullRequestUses["isClosed"];
+  private readonly workItems: OpenPullRequestUses["workItems"];
+  private readonly pullRequest: OpenPullRequestUses["pullRequest"];
+  private readonly inspectionOf: OpenPullRequestUses["inspectionOf"];
+  private readonly send: OpenPullRequestUses["send"];
+  private readonly broadcastInbox: OpenPullRequestUses["broadcastInbox"];
+
+  constructor(
+    private readonly options: OpenPullRequestOptions,
+    uses: OpenPullRequestUses,
+  ) {
+    this.store = uses.store;
+    this.ledger = uses.ledger;
+    this.chains = uses.chains;
+    this.branches = uses.branches;
+    this.pullRequestDue = uses.pullRequestDue;
+    this.ending = uses.ending;
+    this.isClosed = uses.isClosed;
+    this.workItems = uses.workItems;
+    this.pullRequest = uses.pullRequest;
+    this.inspectionOf = uses.inspectionOf;
+    this.send = uses.send;
+    this.broadcastInbox = uses.broadcastInbox;
+  }
+
+  /** The presses under way, which the daemon's close waits for. */
+  underWay(): Promise<void>[] {
+    return [...this.presses.values()];
+  }
+
+  /**
+   * Takes a client's `openPullRequest`: the press runs after any press of
+   * the same work item under way, and the client is answered with
+   * `pullRequestOpened` once the pull request is stored, before the lists
+   * that carry it, or with an `error` that holds the refusal's sentence.
+   */
+  openAtRequest(socket: WebSocket, message: OpenPullRequest): void {
+    const { requestId, workItemId } = message;
+    const before = this.presses.get(workItemId) ?? Promise.resolve();
+    const press = before.then(async () => {
+      try {
+        const pressed = await this.press(workItemId);
+        this.send(socket, { type: "pullRequestOpened", requestId, ...pressed });
+        this.broadcastInbox();
+      } catch (error) {
+        this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    });
+    this.presses.set(workItemId, press);
+    void press.finally(() => {
+      if (this.presses.get(workItemId) === press) this.presses.delete(workItemId);
+    });
+  }
+
+  /**
+   * One press. It refuses, calling neither git's push nor `gh`, a work item
+   * the daemon does not keep, one that is archived, being deleted or lost
+   * its folder (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), one with
+   * no branch, one whose daemon's chain runs, and one for which a pane's
+   * stage stands, since either may open the pull request itself. It then
+   * reads the branch's head, the inspection there and the base's hotfix
+   * prefix again, and refuses where `pullRequestOffer` gives nothing, with
+   * why, or a refusal, with its sentence. At a cleared head it sends the
+   * body the chain's pull request stage sends (`pull-request-send.ts#clearedBody`),
+   * and on a hotfix branch the hotfix body. It stores the pull request with
+   * the work item, has the watch read it again after the shorter wait, and
+   * under `hotfix` keeps it with the repository where the repository holds
+   * none of its number. A daemon that closed meanwhile stores nothing. It
+   * throws the refusal's sentence, and where git or `gh` refused a sentence
+   * that holds their first line.
+   */
+  private async press(workItemId: number): Promise<Pressed> {
+    const refused = (why: string): Error => new Error(`The pull request does not open: ${why}.`);
+    const held = this.store.workItem(workItemId);
+    if (!held) throw refused(`no work item ${String(workItemId)}`);
+    const gone = this.workItems.whyNoRun(workItemId);
+    if (gone !== null) throw refused(gone);
+    const { item, repository } = held;
+    const branch = item.branch;
+    if (branch === null) throw refused(`work item ${String(item.id)} has no branch yet`);
+    if (this.chains.has(item.id)) throw refused(`the chain of work item ${String(item.id)} runs, and its pull request stage opens the pull request`);
+    if (this.workItems.paneStageOf(item) !== null) throw refused(`a stage of a pane's chain stands in work item ${String(item.id)}, and that chain opens the pull request`);
+    const head = await branchHead(repository.folder, branch);
+    if (head === null) throw refused(`the branch ${branch} is gone`);
+    const [inspection, prefix] = await Promise.all([this.inspectionOf(item, head), basePrefix(item.worktree, item.baseBranch)]);
+    const reading = this.branches.get(item.id);
+    const offer = pullRequestOffer({ ...this.workItems.workItemOf(held), inspection, hotfix: hotfixBranch(prefix, branch), commitMarks: reading?.head === head ? reading.marks : [] });
+    // The offer gives nothing here only for a stored pull request that is open or merged: the press read the inspection, and the work item stands, not archived, with its branch.
+    if (offer === null) throw refused(item.pullRequest === null ? `work item ${String(item.id)} offers no pull request` : `pull request #${String(item.pullRequest.number)} of work item ${String(item.id)} is ${item.pullRequest.state}`);
+    if (offer.offers === "refused") throw new Error(offer.says);
+    const under: OpenedUnder = offer.offers;
+    const directory = workItemDirectory(item.worktree, branch);
+    if (under === "cleared" && directory === null) throw refused(`work item ${String(item.id)}'s worktree holds no directory of its records for the branch ${branch}`);
+    const from = item.baseBranch !== null && (await commitNamed(item.worktree, item.baseBranch)) !== null ? item.baseBranch : (item.baseCommit ?? head);
+    const body = (): Promise<SendBody> => (offer.offers === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: offer.prefix }) : clearedBody(item.worktree, directory ?? "", head, this.ledger.read(item.id, item.createdAt)));
+    const file = this.pullRequest.pullRequestBodyFile(item.id);
+    let sent: Awaited<ReturnType<typeof sendHead>>;
+    try {
+      // A login shell with no gh is refused here, with the sentence that names it.
+      const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, bodyFile: file.file, body });
+    } catch (error) {
+      if (this.isClosed()) throw refused("the daemon closed");
+      throw refused((error instanceof Error ? error.message : String(error)).replace(/\.+$/u, ""));
+    } finally {
+      file.remove();
+    }
+    if (this.isClosed()) throw refused("the daemon closed");
+    const now = this.options.now ?? Date.now;
+    const pullRequest: PullRequest = { ...sent.viewed, pushed: head, readAt: now(), failure: null };
+    this.store.setWorkItem(item.id, { pullRequest });
+    // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait.
+    this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
+    this.pullRequest.scheduleWatch();
+    if (under === "hotfix") this.store.addHotfixPullRequest(repository.id, { workItemId: item.id, branch, number: sent.viewed.number, url: sent.viewed.url, at: now() });
+    return { workItemId: item.id, number: sent.viewed.number, url: sent.viewed.url, opened: sent.opened, under };
+  }
+}

@@ -1,8 +1,9 @@
 // The words and values of the control of the way back to a cleared
 // inspection, which stands after the words of the inspection's place at a
-// work item's view's foot and in the commit bar's place of the way back
-// (../new-inspection): what its button says for the inspection the work item
-// offers (shared/new-inspection.ts), whether a press waits for the daemon's
+// work item's view's foot and in the places of the way back of the commit bar
+// and of the pull request section (../new-inspection): what its button says
+// for the inspection the work item offers (shared/new-inspection.ts),
+// whether a press waits for the daemon's
 // answer, the refusal that stands under it, and whether the bar's place
 // stands. Like every module of this folder, it draws nothing.
 import { type InspectionOffer, inspectionOffer } from "../../shared/new-inspection";

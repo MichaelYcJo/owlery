@@ -36,7 +36,7 @@ import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, p
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
-import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED } from "./screenshots-scene";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -393,6 +393,15 @@ export function startApp(): void {
         for (const event of events) feed(createdPane(await listed(), title).id, event);
         continue;
       }
+      if (title === HOTFIXED) {
+        // A branch of the repository whose name starts with the hotfix prefix, which the person picks for the work item, as the form's "Branch" checks one out: the work item stands on it, and Owlery made none.
+        git(made.repo, "branch", HOTFIX_BRANCH, "main");
+        await listed({ type: "createWorkItem", requestId: 800, repo: made.repo, title, branch: HOTFIX_BRANCH, kind, cols: 80, rows: 24 });
+        for (const deadline = Date.now() + 15_000; (await listed()).workItems.find((item) => item.title === title)?.hotfix?.prefix !== "hotfix/"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+          if (Date.now() >= deadline) throw new Error(`${title} was never read on a hotfix branch`);
+        }
+        continue;
+      }
       // Before the form opens, since the form names the setup its plan read and the creation runs that one alone.
       nameSetup(setup);
       await openForm(title);
@@ -440,6 +449,15 @@ export function startApp(): void {
       git(toDelete.worktree, "commit", "--quiet", "-m", subject);
     }
 
+    // The inspection of the work item that offers "Open pull request" at a cleared head, committed before the look, so the summary does not count it as given since the look, and no pull request is stored for it.
+    const offered = (await listed()).workItems.find((item) => item.title === OFFERED);
+    if (!offered?.baseCommit) throw new Error(`the daemon lists no work item ${OFFERED} with its base commit`);
+    commitFile(offered.worktree, "filter.ts");
+    commitInspection(offered.worktree, { workItem: OFFERED_RECORDS, branch: branchOf(offered), base: offered.baseCommit });
+    for (const deadline = Date.now() + 20_000; (await listed()).workItems.find((item) => item.id === offered.id)?.inspection?.state !== "cleared"; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      if (Date.now() >= deadline) throw new Error(`the inspection of ${OFFERED} never read cleared`);
+    }
+
     // The work item cleared again: the records of a chain that cleared it, a commit by hand that lapses that inspection, and the way back as the daemon's chain commits it, round 2 on that commit, the gate's run on round 2's commit and the second run, which clears that commit. The ledger holds the way back's three stages, each at the commit it started at. It is cleared again before the look, so the summary does not count it.
     const again = (await listed()).workItems.find((workItem) => workItem.title === CLEARED_AGAIN);
     if (!again?.baseCommit) throw new Error(`the daemon lists no work item ${CLEARED_AGAIN} with its base commit`);
@@ -460,7 +478,7 @@ export function startApp(): void {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    // The look the summary is read against, taken before any inspection but that of the work item cleared again: a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
+    // The look the summary is read against, taken before any inspection but those of the work item cleared again and of the work item that offers "Open pull request": a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (data !== '{"type":"looked"}') send.call(this, data); }; })()`);
     const lookFile = join(app.userData, "run", "last-look.json");
     const lookAsked = Date.now();
