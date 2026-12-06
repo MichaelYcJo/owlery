@@ -305,20 +305,22 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     const listEdit = '#changes .line-comments-list .line-comment-row[data-comment="3"] textarea';
     await press('#changes .line-comments-list .line-comment-row[data-comment="3"] .line-comment-edit');
     await app.until(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)})`, "the edit in the list's row");
-    /** Commits nothing from a shell, which moves the head, and waits until the tab has drawn its bar and read its list again. */
-    const moveHead = async (): Promise<void> => {
+    /** Commits nothing from a shell, which moves the head, and gives where the keyboard stands once the tab has drawn its bar and read its list again, with each ask of a file's lines held back until then, so no file drawn again gives the keyboard back first. */
+    const moveHead = async (): Promise<string> => {
+      await app.evaluate(`(() => { const send = WebSocket.prototype.send; window.sendBeforeTheHold = send; window.heldReads = []; WebSocket.prototype.send = function (data) { if (String(data).includes('"type":"readDiffFile"')) window.heldReads.push(() => send.call(this, data)); else send.call(this, data); }; })()`);
       await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
       git(shown.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head from a shell");
       await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && !document.querySelector("#changes .changes-reading")`, "the bar drawn again after the head moved", 30_000);
       await app.evaluate(FRAMES_PAST);
+      const holding = await app.evaluate<string>(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)}) ? "the edit" : document.activeElement === document.body ? "the page" : document.activeElement.outerHTML.slice(0, 80)`);
+      await app.evaluate(`(() => { WebSocket.prototype.send = window.sendBeforeTheHold; for (const read of window.heldReads.splice(0)) read(); })()`);
+      return holding;
     };
     // The edit left for "Refresh", which the bar's draw takes away, takes the keyboard back no more.
     await app.evaluate(`document.querySelector("#changes .changes-bar button.quiet").focus()`);
-    await moveHead();
-    expect(await app.evaluate(`document.activeElement === document.body`)).toBe(true);
+    expect(await moveHead()).toBe("the page");
     await app.evaluate(`document.querySelector(${JSON.stringify(listEdit)}).focus()`);
-    await moveHead();
-    expect(await app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(listEdit)})`)).toBe(true);
+    expect(await moveHead()).toBe("the edit");
     await app.evaluate(`document.querySelector("#changes .line-comments-list").dataset.before = ""`);
     await editElsewhere(2, WORDS.elsewhere);
     await app.until(`document.querySelector("#changes .line-comments-list") && !document.querySelector("#changes .line-comments-list[data-before]")`, "the list drawn again");
