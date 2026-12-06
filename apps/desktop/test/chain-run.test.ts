@@ -3,8 +3,9 @@
 // names, as a built-app file names `built-app.ts#STATE_MS`, and 20 s where it
 // names none, which the files of the layers `process` and `pty` keep under
 // their case limit (issue #970). Each case's client talks to a server that
-// answers nothing, so each wait runs to its bound, and the case moves `Date`
-// alone, so the bound is read without waiting it out.
+// answers nothing, so each wait runs to its bound. The client's cases move
+// `Date` alone, so the bound is read without waiting it out, and the case of
+// `standing` names a short bound and waits it out on the real clock.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import type { Daemon } from "../src/daemon/daemon";
@@ -25,8 +26,8 @@ const NAMED_MS = 30_000;
 /** Real time in which a wait reads its clock many times over. */
 const SEEN_MS = 300;
 
-/** Real time in which `standing` builds its world and starts its daemon before it waits for `ready`. */
-const BUILT_MS = 10_000;
+/** A bound short enough to wait out on the real clock, for `standing`'s wait for `ready`. */
+const SHORT_MS = 500;
 
 /** A client of a server that takes the client's messages and sends nothing, with a daemon whose start of a chain does nothing. */
 async function silentClient() {
@@ -38,8 +39,8 @@ async function silentClient() {
   return client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
 }
 
-/** Starts the wait with `Date` held, and says whether it still waited 1 ms before `ms` had passed, and how it ended 1 ms after. `settle` is the real time the wait takes before it reads its clock first. */
-async function boundOf(wait: () => Promise<unknown>, ms: number, settle = SEEN_MS): Promise<{ before: boolean; after: string }> {
+/** Starts the wait with `Date` held, and says whether it still waited 1 ms before `ms` had passed, and how it ended 1 ms after. */
+async function boundOf(wait: () => Promise<unknown>, ms: number): Promise<{ before: boolean; after: string }> {
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     const called = Date.now();
@@ -48,9 +49,10 @@ async function boundOf(wait: () => Promise<unknown>, ms: number, settle = SEEN_M
       () => (ended = "passed"),
       (error: Error) => (ended = error.message.split(";")[0]),
     );
-    // Real time with `Date` held, in which a wait that awaits something before it reads its clock, as the start of a chain does, reads it at `called`.
-    await new Promise((resolve) => setTimeout(resolve, settle));
+    // A wait that awaits something before it reads its clock, as the start of a chain awaits the stub daemon's, reads it within this turn of the event loop, at `called`.
+    await new Promise((resolve) => setImmediate(resolve));
     vi.setSystemTime(called + ms - 1);
+    // A wait that measures time on purpose: the wait under test reads its clock many times in this span, and its fact is that it does not end in it.
     await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
     const before = ended === undefined;
     vi.setSystemTime(called + ms + 1);
@@ -75,8 +77,13 @@ describe("the bound of each wait of the chain client", () => {
     expect(await boundOf(() => c.startChain(1, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out" });
   });
 
-  it("waits the bound the case names for the `ready` of the daemon `standing` starts", { timeout: 40_000 }, async () => {
-    // The daemon takes another token than the client gives, so it never says `ready` to it.
-    expect(await boundOf(() => standing(cleanups, ["Waiting work"], { token: "o".repeat(64), readyMs: NAMED_MS }), NAMED_MS, BUILT_MS)).toEqual({ before: true, after: "timed out" });
+  // The case's limit stands past the 20 s where the case names no bound, so a `standing` that drops the bound it is given fails at the measure and not at the limit.
+  it("waits the bound the case names for the `ready` of the daemon `standing` starts", { timeout: 30_000 }, async () => {
+    // The daemon takes another token than the client gives, so it never says `ready` to it, and the wait ends at the bound the case names, far inside the 20 s where it names none.
+    const from = performance.now();
+    await expect(standing(cleanups, ["Waiting work"], { token: "o".repeat(64), readyMs: SHORT_MS })).rejects.toThrow("timed out");
+    const took = performance.now() - from;
+    expect(took).toBeGreaterThanOrEqual(SHORT_MS);
+    expect(took).toBeLessThan(DEFAULT_MS / 2);
   });
 });
