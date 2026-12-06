@@ -5,7 +5,7 @@
 // merges through a stand-in for `gh` the case gives, the inbox's line says
 // "Merged" and the section offers "Archive", whose press opens the archive dialog, and
 // GitHub's refusal of a press stands under the button of its own work item
-// though the view drew another work item while `gh` answered. The
+// though the view drew another work item since. The
 // app starts in the background, its login shell a stand-in that names the
 // stand-in for `gh` first on its `PATH`, so nothing reaches GitHub and no
 // shell of the person's or agent starts.
@@ -73,27 +73,23 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
 
-  it("keeps GitHub's refusal of a press under the button of its own work item, though the view drew another work item while gh answered (scenario 5)", async () => {
+  it("keeps GitHub's refusal of a press under the button of its own work item, though the view drew another work item since (scenario 5)", async () => {
     const said = "GitHub did not merge pull request #1: gh pr merge exited with code 1: GraphQL: Pull Request is not mergeable (mergePullRequest).";
     await app.until(`document.querySelector('${LINE}')`, "the work item's line");
     await app.click(LINE);
     await app.until(`document.getElementById("pull-request-act").textContent === "Merge" && !document.getElementById("pull-request-act").disabled`, '"Merge", pressable');
-    gh.answer("merge", { held: true });
+    gh.answer("merge", { err: "GraphQL: Pull Request is not mergeable (mergePullRequest)", exit: 1 });
     const before = merges().length;
     await app.click("#pull-request-act");
     await calledToMerge(before);
-    // The other work item's view is in front, with its own "Merge", when GitHub refuses.
+    await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(said)}`, "GitHub's refusal under the first work item's button");
+    // The other work item's view draws no refusal: read once the refusal is known to have reached the window (docs/testing.md, "A wait for something not to arrive").
     await app.click(OTHER_LINE);
     await app.until(`document.getElementById("view-title").textContent === "Other work" && document.getElementById("pull-request-act").textContent === "Merge"`, "the other work item's view with its Merge");
-    gh.answer("merge", { err: "GraphQL: Pull Request is not mergeable (mergePullRequest)", exit: 1 });
-    const pid = gh.heldBy(gh.calls().map(([group, call]) => `${group ?? ""} ${call ?? ""}`).lastIndexOf("pr merge") + 1);
-    gh.release("merge");
-    // The refusal reaches the window once the call of gh has ended.
-    while (pid !== null && (() => { try { process.kill(pid, 0); return true; } catch { return false; } })()) await new Promise((resolve) => setTimeout(resolve, 50));
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(await app.evaluate<string>(`document.getElementById("pull-request-refused").textContent`)).toBe("");
+    // The first work item's view draws its refusal again, though the view drew another work item since. A refusal that comes while another work item is in front is the case of `merge-pull-request.test.ts`, which reads it with no wait.
     await app.click(LINE);
-    await app.until(`document.getElementById("view-title").textContent === "Cleared work" && document.getElementById("pull-request-refused").textContent === ${JSON.stringify(said)}`, "GitHub's refusal under the first work item's button");
+    await app.until(`document.getElementById("view-title").textContent === "Cleared work" && document.getElementById("pull-request-refused").textContent === ${JSON.stringify(said)}`, "GitHub's refusal under the first work item's button again");
     expect(await app.evaluate<[string, boolean]>(`[document.getElementById("pull-request-act").textContent, document.getElementById("pull-request-act").disabled]`)).toEqual(["Merge", false]);
     // The work item's next press takes its refusal back while it waits for gh.
     gh.answer("merge", { held: true });
