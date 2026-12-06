@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { TerminalSession, terminalEnv } from "../src/daemon/pty";
+import { until } from "./waits";
 
 /**
  * The descriptors of this process that name a pseudo-terminal, as `lsof` lists them, each as "<descriptor> <name>".
@@ -78,13 +79,9 @@ describe("TerminalSession", () => {
     for (const session of killed) session.kill();
     await Promise.all(ended);
     // A terminal's own descriptor closes once its output is read to the end, which may follow the exit.
-    const giveUp = Date.now() + 3000;
-    let left = terminalDescriptors().filter((open) => !before.includes(open));
-    while (left.length > 0 && Date.now() < giveUp) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      left = terminalDescriptors().filter((open) => !before.includes(open));
-    }
-    expect(left).toEqual([]);
+    const left = (): string[] => terminalDescriptors().filter((open) => !before.includes(open));
+    // Each read runs `lsof`, another process, so the reads stand 100 ms apart.
+    await until(() => (left().length > 0 ? undefined : true), "no pseudo-terminal left open", { poll: 100, read: left });
   });
 
   it("leaves no pseudo-terminal open in this process after a start whose spawn fails", () => {

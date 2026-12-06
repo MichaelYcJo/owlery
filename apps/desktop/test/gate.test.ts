@@ -12,13 +12,14 @@ import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, LISTING_LIMIT_MS,
 import { paneCommands, setupPaneCommand } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { MARKER } from "../src/shared/protocol-repository";
-import { alive, untilGone } from "./built-app";
+import { alive } from "./built-app";
 import { clean, roles } from "./chain-roles";
 import { TOKEN, client, standing } from "./chain-run";
 import { type Cleanups, NOW, commitAll, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const folders: string[] = [];
 const cleanups: Cleanups = [];
@@ -38,15 +39,13 @@ const ENV = { PATH: "/usr/bin:/bin" };
 
 /** A file's text once the file stands with a line in it. */
 async function written(file: string): Promise<string> {
-  const end = Date.now() + 10_000;
-  while (!(existsSync(file) && readFileSync(file, "utf8").includes("\n"))) {
-    if (Date.now() > end) throw new Error(`${file} was not written`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  return readFileSync(file, "utf8");
+  return until(() => (existsSync(file) && readFileSync(file, "utf8").includes("\n") ? readFileSync(file, "utf8") : undefined), `a line written to ${file}`);
 }
 
-describe("a broad gate's command", { timeout: 30_000 }, () => {
+/** Waits until none of the processes runs. */
+const gone = (pids: readonly number[]): Promise<true> => until(() => (pids.some(alive) ? undefined : true), "the command's processes ended", { read: () => pids.filter(alive) });
+
+describe("a broad gate's command", () => {
   it("runs through /bin/sh in the folder given, with no terminal on its input or on either output stream, an input that reads as ended, and the environment given and no other", async () => {
     const cwd = folder();
     const command = 'pwd -P; for fd in 0 1 2; do if [ -t $fd ]; then echo "$fd terminal"; else echo "$fd none"; fi; done; cat; echo "read ended"; env | grep -E "^(GIVEN|HOME|TERM)="';
@@ -85,7 +84,7 @@ describe("a broad gate's command", { timeout: 30_000 }, () => {
     expect(pids.map(alive)).toEqual([true, true]);
     await gate.stop();
     expect(await gate.ended).toMatchObject({ exitCode: null, signal: "SIGTERM", error: null });
-    expect(await untilGone(pids, 5_000)).toEqual([]);
+    await gone(pids);
     // A stop of a command that has ended signals nothing and settles.
     await gate.stop();
   });
@@ -101,7 +100,7 @@ describe("a broad gate's command", { timeout: 30_000 }, () => {
     expect(Date.now() - before).toBeGreaterThanOrEqual(190);
     expect(Date.now() - before).toBeLessThan(1_500);
     expect(await gate.ended).toMatchObject({ exitCode: null, signal: "SIGKILL" });
-    expect(await untilGone(pids, 5_000)).toEqual([]);
+    await gone(pids);
     expect([GATE_KILL_AFTER_MS, GATE_LIMIT_MS]).toEqual([2000, 60 * 60_000]);
   });
 
@@ -111,7 +110,7 @@ describe("a broad gate's command", { timeout: 30_000 }, () => {
     const end = await startGate({ command: "(sleep 2; echo late) & echo $! > child; echo done", cwd, env: ENV }).ended;
     expect(Date.now() - before).toBeLessThan(1_500);
     expect(end).toEqual({ exitCode: 0, signal: null, error: null, output: "done\n" });
-    await untilGone([Number(await written(join(cwd, "child")))], 5_000);
+    await gone([Number(await written(join(cwd, "child")))]);
   });
 
   it("ends with why no process started where the folder does not stand, and a stop of it settles", async () => {
@@ -123,7 +122,7 @@ describe("a broad gate's command", { timeout: 30_000 }, () => {
   });
 });
 
-describe("the listing of the test files that read given paths (#472)", { timeout: 30_000 }, () => {
+describe("the listing of the test files that read given paths (#472)", () => {
   it("runs the command once in the folder given with each path one word after it, quoted for the shell, and gives its exit code and what it printed", async () => {
     const cwd = folder();
     const end = await runListing({ command: "printf '%s|'", paths: ["src/my part.ts", "it's.ts", "$HOME;x"], cwd, env: ENV });
@@ -156,7 +155,7 @@ function shell(body: string): string {
   return standIn(path, body);
 }
 
-describe("a broad gate's environment", { timeout: 30_000 }, () => {
+describe("a broad gate's environment", () => {
   it("is a pane's without the two variables that say a terminal stands, with the path given, and with the daemon's own path where none is given", () => {
     const base = { PATH: "/own/bin:/project/node_modules/.bin", HOME: "/home/me", TERM: "xterm", COLORTERM: "truecolor", CLAUDECODE: "1", npm_config_prefix: "/x" };
     expect(gateEnvironment(base, "/login/bin:/usr/bin")).toEqual({ PATH: "/login/bin:/usr/bin", HOME: "/home/me", LANG: "en_US.UTF-8" });
@@ -209,7 +208,7 @@ describe("a broad gate's environment", { timeout: 30_000 }, () => {
 });
 
 // The daemon's own run of a gate, on a temporary repository whose command is a stand-in the case names.
-describe("the broad gate as the daemon runs it", { timeout: 60_000 }, () => {
+describe("the broad gate as the daemon runs it", () => {
   type Client = Awaited<ReturnType<typeof client>>;
   /** What a `readGateOutput` is answered with: the text, or the error's sentence. */
   async function output(c: Client, id: number, requestId: number): Promise<string> {
@@ -218,11 +217,7 @@ describe("the broad gate as the daemon runs it", { timeout: 60_000 }, () => {
   }
   /** Waits until a file stands. */
   async function stands(file: string): Promise<void> {
-    const end = Date.now() + 10_000;
-    while (!existsSync(file)) {
-      if (Date.now() > end) throw new Error(`${file} does not stand`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    await until(() => (existsSync(file) ? true : undefined), `${file} standing`);
   }
   /** Has the daemon's own process name the stand-in as the person's shell until the case ends. */
   function asShell(path: string): void {

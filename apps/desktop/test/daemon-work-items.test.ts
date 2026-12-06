@@ -15,6 +15,7 @@ import { branchOf, commitFile, git, temporaryClone, writeStore } from "./reposit
 import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
 import { repository, withWorkItem, settled } from "./daemon-work-items-cases";
+import { pause } from "./waits";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -267,11 +268,11 @@ describe("what a person sets on a work item", () => {
     // The rename waits in git's switch. A commit made now is one the reads find, and their turn to give the work item a branch waits behind the rename's.
     commitFile(worktree, "first.txt");
     // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the rename still waits.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "reads of several intervals while the rename waits");
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     // A wait that measures time on purpose: the reads' turns that waited behind the rename end within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "the reads' turns behind the rename");
     const listed = c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter((w) => w.branch !== null).map((w) => [w.branch, w.ownsBranch]) : []));
     expect(listed.length).toBeGreaterThan(0);
     expect(new Set(listed.map((pair) => JSON.stringify(pair)))).toEqual(new Set([JSON.stringify(["owlery/fix-the-login-bug", true])]));
@@ -286,13 +287,13 @@ describe("what a person sets on a work item", () => {
     // The creation waits in `git worktree add`, and the reads' turns to give work item 1 a branch at this commit wait behind it.
     commitFile(worktree, "first.txt");
     // A wait that measures time on purpose: the reads of several intervals find the commit within it, while the creation still waits.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "reads of several intervals while the creation waits");
     c.send({ type: "archiveWorkItem", requestId: 2, id: 1, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 2);
     held.release();
     await c.message("workItemCreated", (m) => m.requestId === 1);
     // A wait that measures time on purpose: a branch made by a read's turn that waited behind the creation would stand within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a branch made by a read's turn behind the creation");
     // The creation picked no branch, so it made none either.
     expect(branches()).toBe("main\n");
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("HEAD");
@@ -335,7 +336,7 @@ describe("what a person sets on a work item", () => {
     // Git's own rename takes the old name away a moment before the daemon hears that it ended. The case stretches that moment: the branch leaves its old name here, and the reads of several intervals pass.
     git(made.repo, "branch", "-M", branchOf(workItem), "owlery/elsewhere");
     // A wait that measures time on purpose: the reads of several intervals pass within it while the branch has left its old name.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "reads of several intervals with the branch renamed");
     expect(c.messages).toEqual([{ type: "done", requestId: 2 }]);
     c.messages.length = 0;
     git(made.repo, "branch", "-M", "owlery/elsewhere", branchOf(workItem));
@@ -358,7 +359,7 @@ describe("what a person sets on a work item", () => {
     // The read that waited now asks git for the old name, which is gone.
     held.release();
     // A wait that measures time on purpose: a list read from the old name would have been sent within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a list read from the old name");
     expect(c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.map((w) => [w.branch, w.newCommits, w.commits?.length]) : []))).toEqual([["owlery/second-name", 1, 1]]);
   });
 

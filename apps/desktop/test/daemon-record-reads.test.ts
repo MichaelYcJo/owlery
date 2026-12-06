@@ -13,6 +13,7 @@ import { withApplied, withCarried, withDecision, withReversal } from "../src/dae
 import { git, temporaryRepository } from "./repositories";
 import { issueRecordText } from "../src/daemon/issue-record";
 import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand } from "./daemon-run";
+import { pause } from "./waits";
 
 describe("the decisions made without asking", () => {
   const DEFAULT = { kind: "default", says: "Start from main.", grounds: "frame/questions.md Q1 states main as its default." } as const;
@@ -126,7 +127,7 @@ describe("the decisions made without asking", () => {
     await settled(lc);
     lc.messages.length = 0;
     // A wait that measures time on purpose: a pass that sent something would have sent it within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a pass that sent something");
     expect(lc.messages).toEqual([]);
   });
 
@@ -420,7 +421,7 @@ describe("what a work item's records say of its chain", () => {
     await settled(c);
     c.messages.length = 0;
     // A wait that measures time on purpose: a pass that sent something would have sent it within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a pass that sent something");
     expect(c.messages).toEqual([]);
 
     // A record that reads otherwise is sent, and a reason is cut at 2000 characters.

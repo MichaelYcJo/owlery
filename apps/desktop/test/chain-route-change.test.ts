@@ -21,6 +21,7 @@ import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, hea
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
+import { pause } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -30,7 +31,7 @@ afterEach(async () => {
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
 
-describe("the person's change of the route in the work item's view, as the work item's chain meets it", { timeout: 60_000 }, () => {
+describe("the person's change of the route in the work item's view, as the work item's chain meets it", () => {
   /** Puts the repository whose main checkout is `repo` on the Owl Chain, as the view reads it at a change of a work item's route. */
   const onOwlChain = (repo: string): void => {
     mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
@@ -67,8 +68,6 @@ describe("the person's change of the route in the work item's view, as the work 
       release: () => release(),
     };
   };
-  /** A wait that measures time on purpose: a chain the commit started would have begun a stage within it. */
-  const aWhile = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 500));
 
   it("commits nothing during the round the change was sent in, commits the round's record at its target, and the next turn commits the routing before it reads the head, whose step under the inspection alone is the gate, with no fix pass and no round 2 (#393 scenario 10)", async () => {
     const proofer = holding("proofer");
@@ -105,7 +104,7 @@ describe("the person's change of the route in the work item's view, as the work 
     await changed(c, 1, a.id, { route: "inspection", destination: "pull-request" });
     expect(await c.until(() => c.workItem(a.id)?.routeOwed ?? undefined)).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
     // A wait that measures time on purpose: a commit of the change that did not wait for the chain would start within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a commit of the change that did not wait for the chain");
     held.release();
     const chain = await c.chain(a.id, "rested");
     expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
@@ -238,7 +237,8 @@ describe("the person's change of the route in the work item's view, as the work 
     await changed(c, 1, a.id, { route: "review", destination: "stop" });
     await c.until(() => (subjects(a.worktree).length === before.length + 1 ? true : undefined));
     expect(subjects(a.worktree)).toEqual([...before, CHANGED]);
-    await aWhile();
+    // A wait that measures time on purpose: a chain the commit started would have begun a stage within it.
+    await pause(500, "a stage of a chain the commit started");
     expect(c.workItem(a.id)?.chain).toEqual(rests);
     expect(subjects(a.worktree)).toEqual([...before, CHANGED]);
   });
@@ -264,7 +264,8 @@ describe("the person's change of the route in the work item's view, as the work 
       const started = noting.started.length;
       await changed(c, 1, a.id, { route: "whole", destination: "pull-request" });
       await c.until(() => (subjects(a.worktree).length === before.length + 1 ? true : undefined));
-      await aWhile();
+      // A wait that measures time on purpose: a chain the commit started would have begun a stage within it.
+      await pause(500, "a stage of a chain the commit started");
       expect([build, c.workItem(a.id)?.chain, noting.started.length, subjects(a.worktree)]).toEqual([build, rests, started, [...before, CHANGED]]);
     }
   });

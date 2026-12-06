@@ -20,6 +20,7 @@ import { heldGit } from "./chain-run";
 import { chainCommand } from "../src/daemon/chain-command";
 import { cleanups, client, PROOFER, withWorkItems, logged, handedOver } from "./daemon-run";
 import { standIn } from "./stand-ins";
+import { pause } from "./waits";
 
 describe("the commit of the person's change of the route in the work item's view", () => {
   /** The day the cases' daemon gives a change, on the person's clock. */
@@ -83,7 +84,7 @@ describe("the commit of the person's change of the route in the work item's view
     return session.id;
   };
   /** A wait that measures time on purpose: turns of the pass within it would commit a change that nothing holds back. */
-  const turnsOfThePass = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10 * QUICK.wordPassMs));
+  const turnsOfThePass = (): Promise<void> => pause(10 * QUICK.wordPassMs, "turns of the pass that would commit a change nothing holds back");
 
   it("commits the change at the message where nothing runs: the head's commit holds routing.md alone, written over the worktree's edit of it, with the subject and the trailer, every other change of the worktree stands as it stood, done comes before the lists that carry the change, and the store holds no change owed (#393 scenarios 9, 14, 18 and 19)", async () => {
     const { c, made, runDir, workItems } = await withWorkItems(["Routed"], { now: () => NOW });
@@ -292,7 +293,7 @@ describe("the commit of the person's change of the route in the work item's view
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     await routeRests(c, a.id, { waits: "retry", why: "the hook says no" });
     // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
-    await new Promise((resolve) => setTimeout(resolve, 3 * QUICK.wordRetryMs));
+    await pause(3 * QUICK.wordRetryMs, "two waits of the retry");
     expect([commitsIn(a.worktree), readFileSync(routing, "utf8"), status(a.worktree)]).toEqual([before, stood, []]);
     expect(said.filter((line) => line.includes("the hook says no"))).toHaveLength(1);
     expect(said[0]).toMatch(/^the person's change of work item \d+'s route was not committed: /u);
@@ -486,7 +487,7 @@ describe("the commit of the person's change of the route in the work item's view
     standIn(join(made.repo, ".git", "hooks", "pre-commit"), `perl -MTime::HiRes=time -e 'printf "%d\\n", time * 1000' >> '${times}'\nexit 1`);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     const ran = (): number[] => (existsSync(times) ? readFileSync(times, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
-    await c.until(() => (ran().length >= 4 ? true : undefined), 15_000);
+    await c.until(() => (ran().length >= 4 ? true : undefined));
     const [first, second, third, fourth] = ran() as [number, number, number, number];
     expect([second - first >= RETRY_MS, third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS]).toEqual([true, true, true]);
   });

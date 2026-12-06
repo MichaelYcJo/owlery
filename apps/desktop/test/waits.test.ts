@@ -36,7 +36,7 @@ async function boundOf(wait: () => Promise<unknown>, ms: number): Promise<{ befo
     );
     vi.setSystemTime(called + ms - 1);
     // A wait that measures time on purpose: the wait under test reads its clock many times in this span, and its fact is that it does not end in it.
-    await new Promise((resolve) => setTimeout(resolve, SEEN_MS));
+    await pause(SEEN_MS, "many reads of the clock 1 ms short of the bound");
     const before = ended === undefined;
     vi.setSystemTime(called + ms + 1);
     await waiting;

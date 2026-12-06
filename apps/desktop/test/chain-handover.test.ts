@@ -26,6 +26,7 @@ import { client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -252,7 +253,7 @@ describe("a hand-over waits for the machine (#55, scenario 4)", () => {
 });
 
 describe("a hand-over runs from its creation to its pull request (#55, scenario 1)", () => {
-  it("names the framer and the crafter in its routing, parks on the frame's batch, starts once the batch is answered with no other message, builds each phase, runs round 1, the orchestrator's fold, which finds no design to change, its fix pass, round 2, the broad gate, the inspection and the pull request stage, and the body's sheet holds the frame and each phase with their costs", { timeout: 60_000 }, async () => {
+  it("names the framer and the crafter in its routing, parks on the frame's batch, starts once the batch is answered with no other message, builds each phase, runs round 1, the orchestrator's fold, which finds no design to change, its fix pass, round 2, the broad gate, the inspection and the pull request stage, and the body's sheet holds the frame and each phase with their costs", async () => {
     const usage: Usage = { costUsd: 0.25, converted: true, models: [{ model: "fake", inputTokens: 1000, outputTokens: 200, cacheReadTokens: 3000, cacheWriteTokens: 400, costUsd: 0.25 }] };
     const { adapter, started } = noted(handed({ frame: () => ({ phases: 2, asks: ASKS }), proofer: findsPart, crafter: buildsAndFixes, usage }));
     const { c, gh, hand } = await handing(adapter);
@@ -320,7 +321,7 @@ describe("a request's work items wait for its batch, and its answer starts them 
     const requests = ids.map((id) => c.workItem(id)?.request ?? null);
     expect(requests[0] !== requests[1] && requests.every((request) => request !== null)).toBe(true);
     // A wait that measures time on purpose: a start of either chain would list it running within it.
-    await new Promise((r) => setTimeout(r, 500));
+    await pause(500, "a start of either chain");
     expect([ids.map((id) => c.workItem(id)?.chain?.state), started]).toEqual([["stopped", "stopped"], []]);
   });
 
@@ -344,7 +345,7 @@ describe("a request's work items wait for its batch, and its answer starts them 
     expect(states.includes("stopped")).toBe(false);
     // A wait that measures time on purpose: the run's end asked the request to start, and a start of the chain that rests at its end would list it running within it.
     const rested = c.messages.length;
-    await new Promise((r) => setTimeout(r, 500));
+    await pause(500, "a start of the chain that rests at its end");
     const after = c.messages.slice(rested).flatMap((m) => (m.type === "inbox" ? [m.workItems.find((item) => item.id === id)?.chain?.state] : []));
     expect(after.filter((state) => state !== "rested")).toEqual([]);
   });
@@ -527,7 +528,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
   /** The decisions of the kind `fold` the work item's record holds at the branch's head. */
   const foldsAt = (worktree: string): string[] => readDecisionRecord(git(worktree, "show", `HEAD:${DIRECTORY}/decisions.md`)).decisions.flatMap(({ kind, decided }) => (kind === "fold" ? [decided] : []));
 
-  it("commits a fold of the kind `fold`, runs the framer of round 1, which rewrites the frame with a `Reframed … after round 1.` line under the mark, commits it, then runs the fix pass on the reframed frame, and the body's table lists the fold and the reframe among round 1's stages; the fold's prompt names each open finding with the kind its committed record gives (S3 of #700's first work item)", { timeout: 60_000 }, async () => {
+  it("commits a fold of the kind `fold`, runs the framer of round 1, which rewrites the frame with a `Reframed … after round 1.` line under the mark, commits it, then runs the fix pass on the reframed frame, and the body's table lists the fold and the reframe among round 1's stages; the fold's prompt names each open finding with the kind its committed record gives (S3 of #700's first work item)", async () => {
     // A proofer whose findings each hold a `kind:` line, which the fold's prompt names.
     const findsGap = (given: Parameters<typeof proofs>[0]): string => findsPart(given).replaceAll("severity: must\n", "severity: must\nkind: frame gap\n");
     const { adapter, started } = noted(handed({ orchestrator: folds, proofer: findsGap, crafter: buildsAndFixes }));
@@ -553,7 +554,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     expect(bodyStages(body)).toEqual(["| Framer", "| Build of phase 1", "| Round 1", "| Judgment after round 1", "| Reframe after round 1", "| Fix pass on round 1", "| Round 2", "| Broad gate", "| Inspector"]);
   });
 
-  it("commits a fold of no finding and runs the fix pass with no frame stage where the orchestrator answers no", { timeout: 60_000 }, async () => {
+  it("commits a fold of no finding and runs the fix pass with no frame stage where the orchestrator answers no", async () => {
     const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
     const { c, hand } = await handing(adapter);
     const id = await hand("whole");
@@ -566,7 +567,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     expect(foldsAt(c.workItem(id)?.worktree ?? "")).toEqual(["Round 1's open findings change no design."]);
   });
 
-  it("asks no second fold for the round where a reframe that left no `Reframed` line stopped the chain and the person starts it again: the framer of round 1 runs again, and the fix pass follows", { timeout: 60_000 }, async () => {
+  it("asks no second fold for the round where a reframe that left no `Reframed` line stopped the chain and the person starts it again: the framer of round 1 runs again, and the fix pass follows", async () => {
     let reframes = 0;
     const frame = (prompt: string): Frame => (/^The reframe after review round /u.test(prompt) && ++reframes === 1 ? { unmarked: true } : {});
     const { adapter, started } = noted(handed({ orchestrator: folds, frame, proofer: findsPart, crafter: buildsAndFixes }));

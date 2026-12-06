@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { agentEventFor } from "../src/daemon/agent-events";
 import { type ServerMessage } from "../src/shared/protocol";
 import { NO_STATE, NO_MARKS, daemon, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -32,7 +33,7 @@ describe("sessions", () => {
     first.socket.close();
 
     // A wait that measures time on purpose: "second" is printed within it, while no client is connected.
-    await new Promise((r) => setTimeout(r, 500));
+    await pause(500, "a line printed while no client is connected");
     const second = await client(url);
     const ready = await second.message("ready");
     expect(ready.sessions).toEqual([{ id: session.id, kind: "claude", alive: true, workItemId: 1, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE }]);
@@ -56,7 +57,7 @@ describe("sessions", () => {
     const second = await client(url);
     await second.message("ready");
     // A wait that measures time on purpose: the pane prints more of its lines within it, between the second client's `ready` and its attach, so the replay and the live output each hold some.
-    await new Promise((r) => setTimeout(r, 150));
+    await pause(150, "lines printed between the ready and the attach");
     second.send({ type: "attach", id: session.id });
     await second.until(() => (second.messages.some((m) => m.type === "output" && m.data.includes("line-39")) || second.messages.some((m) => m.type === "replay" && m.data.includes("line-39")) ? true : undefined));
     const drawn = second.messages.flatMap((m) => (m.type === "replay" || m.type === "output") && m.id === session.id ? [m.data] : []).join("");
@@ -94,7 +95,7 @@ describe("sessions", () => {
     leaves.send({ type: "input", id: session.id, data: "two\n" });
     await stays.until(() => printed(stays, "got-two."));
     // A wait that measures time on purpose: a line sent to the client that detached would have arrived within it.
-    await new Promise((r) => setTimeout(r, 200));
+    await pause(200, "a line sent to the client that detached");
     expect(leaves.messages.filter((m) => m.type === "output" && m.data.includes("two"))).toEqual([]);
 
     leaves.send({ type: "attach", id: session.id });

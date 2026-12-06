@@ -23,6 +23,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { cleanups, client, logged } from "./daemon-run";
 import { answer, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
+import { pause } from "./waits";
 
 describe("a Claude Code pane after its daemon", () => {
   it("keeps the conversation a pane's own hook command named in the run folder past its daemon, and the next daemon on the run folder lists the pane with its name and colour as one whose process ended, offers its resume through the tree's pane kinds with no conversation's id over the protocol, and resumes it on that conversation in the same pane, the cut turn's line first, and logs its first hook event (Done when 1 and 7; S1, S2, S4, S15; Scope item 10)", async () => {
@@ -321,7 +322,7 @@ describe("a Claude Code pane after its daemon", () => {
     expect(await answer(c, 8)).toEqual({ type: "error", requestId: 8, message: "A resume of the pane waits already." });
     const lines = await staying.launches(ended.pane.id, 3);
     // A wait that measures time on purpose: a second process would have written its start within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a second process's start");
     expect(await staying.launches(ended.pane.id, 0)).toEqual(lines);
     expect(lines.filter((line) => line.startsWith("start "))).toHaveLength(2);
   });

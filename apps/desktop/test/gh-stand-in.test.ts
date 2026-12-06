@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { ghStandIn, PULL_REQUEST_URL } from "./chain-run";
 import { type Cleanups } from "./chain-work-item";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -62,7 +62,7 @@ async function waitingCall(): Promise<{ folder: string; repo: string; gh: Return
   return { folder, repo: made.repo, gh, call, ended };
 }
 
-describe("the stand-in for gh", { timeout: 30_000 }, () => {
+describe("the stand-in for gh", () => {
   it("ends a call that waits at its lock within a second of its folder's removal, with an exit code other than 0 and nothing printed", async () => {
     const { folder, ended } = await waitingCall();
     // The folder goes in one step, its lock with it, so the call cannot take the lock between the removal of the lock and that of the folder.
@@ -70,7 +70,7 @@ describe("the stand-in for gh", { timeout: 30_000 }, () => {
     renameSync(folder, gone);
     removeFolder(gone);
     // A wait that measures time on purpose: the fact is that the call ends within one poll of the lock's wait, and a second holds a hundred polls of 0.01 s.
-    const within = await Promise.race([ended, new Promise<"still running">((resolve) => setTimeout(() => resolve("still running"), 1000))]);
+    const within = await Promise.race([ended, pause(1000, "a hundred polls of the lock's wait").then(() => "still running" as const)]);
     expect(within).not.toBe("still running");
     const { code, out, err } = within as Ended;
     expect(code).not.toBe(0);

@@ -7,10 +7,11 @@
 // sentence the person can act on. No case reaches GitHub.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issueOf, issuesOf, listIssues, pickedOf, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -157,7 +158,7 @@ describe("the calls of gh issue", () => {
     const { cli, calls } = calling({ sleep: 30, out: JSON.stringify({ ...VIEWED, body: "b", comments: [] }) });
     const ending = new AbortController();
     const reading = refusal(readPickedIssue({ ...cli, ended: ending.signal }, 7));
-    await vi.waitFor(() => expect(calls()).toHaveLength(1), { timeout: 5000, interval: 20 });
+    await until(() => (calls().length === 1 ? true : undefined), "the call of gh", { read: calls });
     const before = Date.now();
     ending.abort();
     expect(await reading).toBe("the signal SIGTERM ended gh issue view");
