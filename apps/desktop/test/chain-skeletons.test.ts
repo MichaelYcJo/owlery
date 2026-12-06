@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { JUDGED_ROWS, routingText } from "../src/daemon/chain/routing";
 import { ChainStop } from "../src/daemon/chain/says";
-import { skeletonOf, skeletonRefusesSays, stagesRun, stepUnder } from "../src/daemon/chain/skeletons";
+import { commentsRefusedSays, skeletonOf, skeletonRefusesSays, stagesRun, stepUnder } from "../src/daemon/chain/skeletons";
 import { type Standing, type Step, gateHolds, stepOwed } from "../src/daemon/chain/step";
 import { GATE_FILE, INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { Verdict } from "../src/daemon/inspection-records";
@@ -23,7 +23,7 @@ import { A, B, DIRECTORY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [] };
 
 /** A check of the module beyond the broad gate. */
 const LINT = { name: "lint", command: { config: "lint" } };
@@ -74,6 +74,9 @@ function stageOfStep(step: Step): StageName | null {
     case "fix-pass":
     case "inspection":
       return step.is;
+    // The pass of a batch of line comments runs as a fix pass.
+    case "comments":
+      return "fix-pass";
     default:
       return null;
   }
@@ -132,6 +135,18 @@ describe("the step under inspection-alone", () => {
     expect(stepUnder("inspection-alone", { ...NOTHING, openQuestion: true })).toEqual({ is: "parked" });
     // A judgment that names a route of rounds still stops the next step.
     expect(() => stepUnder("inspection-alone", { ...NOTHING, left: { judged: { day: "2026-12-04", read: null, by: "orchestrator", grounds: "Small." } } })).toThrow(ChainStop);
+  });
+});
+
+describe("the pass of a batch of line comments under each skeleton", () => {
+  it("is owed under a skeleton that holds a fix pass, and refused, naming the batch and the skeleton, under one that holds none", () => {
+    const comments = { batch: 4, open: [2] };
+    for (const skeleton of SKELETON_NAMES) {
+      const standing = { ...NOTHING, ...(rowsHeld(skeleton)[0] ?? {}), built: true, comments };
+      if (SKELETONS[skeleton].stages.some(({ stage }) => stage === "fix-pass")) expect(stepUnder(skeleton, standing), skeleton).toEqual({ is: "comments", batch: 4, open: [2] });
+      else expect(() => stepUnder(skeleton, standing), skeleton).toThrow(new ChainStop(commentsRefusedSays(skeleton, 4)));
+    }
+    expect(commentsRefusedSays("inspection-alone", 4)).toBe("the work item holds batch 4 of the person's line comments, and its workflow runs the skeleton inspection-alone, which holds no fix pass to run their pass as");
   });
 });
 

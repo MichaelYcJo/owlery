@@ -32,6 +32,7 @@ import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
 import type { Ledger } from "./ledger";
+import type { LineCommentStore } from "./line-comments";
 import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
@@ -124,6 +125,8 @@ export interface WorkItemsUses {
   readBranchNow: (workItemId: number) => void;
   /** Removes what is kept of a work item's broad gate. */
   dropGateOutput: (workItemId: number) => void;
+  /** The store of the pending line comments, which a delete drops a work item's comments from and the lists count. */
+  comments: Pick<LineCommentStore, "count" | "drop">;
   /** Ends the command of a work item's broad gate, where one runs, and gives the promise of its end. */
   stopGate: (workItemId: number, by: "limit" | "request" | "daemon", why: string) => Promise<void> | undefined;
   /** The bounds of every commit the daemon makes. */
@@ -168,6 +171,7 @@ export class WorkItemsSubject {
   private readonly queueChange: WorkItemsUses["queueChange"];
   private readonly readBranchNow: WorkItemsUses["readBranchNow"];
   private readonly dropGateOutput: WorkItemsUses["dropGateOutput"];
+  private readonly comments: WorkItemsUses["comments"];
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly commitBounds: WorkItemsUses["commitBounds"];
   private readonly dropPaneRecords: WorkItemsUses["dropPaneRecords"];
@@ -203,6 +207,7 @@ export class WorkItemsSubject {
     this.queueChange = uses.queueChange;
     this.readBranchNow = uses.readBranchNow;
     this.dropGateOutput = uses.dropGateOutput;
+    this.comments = uses.comments;
     this.stopGate = uses.stopGate;
     this.commitBounds = uses.commitBounds;
     this.dropPaneRecords = uses.dropPaneRecords;
@@ -401,6 +406,7 @@ export class WorkItemsSubject {
     }
     this.times.drop(ids);
     this.record.flushTimes();
+    this.comments.drop(ids);
   }
 
   /**
@@ -538,6 +544,7 @@ export class WorkItemsSubject {
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
       paneStage: this.paneStageOf(item),
+      lineComments: this.comments.count(item.id),
     };
   }
 

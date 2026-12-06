@@ -147,8 +147,9 @@ export const STAGE_KINDS = ["round", "fix-pass", "inspection"] as const;
 /**
  * A line the chain command tells the daemon, which the daemon answers with
  * nothing: `stage`, the stage `owed` handed the session of the pane `pane`
- * names in the worktree whose top `folder` is, with its kind and round and
- * the model `owed` printed for it, null where it printed none; or
+ * names in the worktree whose top `folder` is, with its kind and round, of 1
+ * or more, or of 0 for a fix pass, and the model `owed` printed for it, null
+ * where it printed none; or
  * `stage-ended`, that the stage of that worktree ended.
  */
 export type StageLine = { is: "stage"; folder: string; pane: number; kind: (typeof STAGE_KINDS)[number]; round: number; model: string | null } | { is: "stage-ended"; folder: string };
@@ -162,7 +163,8 @@ function stageLineOf(line: string): StageLine | null {
   if (typeof folder !== "string" || folder === "") return null;
   if (is === "stage-ended") return { is, folder };
   const named = STAGE_KINDS.find((stage) => stage === kind);
-  if (is !== "stage" || !wholeNumber(pane) || named === undefined || !wholeNumber(round) || round < 1) return null;
+  // A fix pass of round 0 is the pass of a batch of the person's line comments before any round (`comment-stages.ts#commentsRound`).
+  if (is !== "stage" || !wholeNumber(pane) || named === undefined || !wholeNumber(round) || round < (named === "fix-pass" ? 0 : 1)) return null;
   return { is, folder, pane, kind: named, round, model: typeof model === "string" && model !== "" ? model : null };
 }
 

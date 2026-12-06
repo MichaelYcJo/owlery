@@ -1,6 +1,7 @@
 // The inspection sheet, composed once for the window and for the pull
 // request's body: from what a work item's committed records say
-// (`BackRecords`) and the ledger's entries of its stages, the inspection's record
+// (`BackRecords`) and the ledger's entries of its stages, the earlier
+// inspections with what their ways back cost, the inspection's record
 // as rows, the sentences at its head, one part for each round with its
 // findings and the stages that ran for it, the stages after the rounds, the
 // sums, the sessions outside the chain, the refused calls and the lines not
@@ -89,8 +90,17 @@ export interface RoundPart {
   stages: StageLine[];
 }
 
+/** An earlier inspection's part: its run with the commit it cleared, the line that names the commit that lapsed it with its subject and the words of a commit made outside the chain, and the sentence on what its way back cost, null where nothing lapsed it. */
+export interface EarlierPart {
+  run: string;
+  lapsedBy: { says: string; subject: string; outside: string | null } | null;
+  cost: string | null;
+}
+
 /** The inspection sheet, as plain values. */
 export interface Back {
+  /** The earlier inspections, the oldest first, which the window draws above the inspection's record and the pull request's body does not write. */
+  earlier: EarlierPart[];
   /** The inspection's record as rows, and none where the records hold no inspection. */
   record: { label: string; value: string }[];
   /** The line of a lapsed inspection that names the commit that lapsed it, and the commit's subject. */
@@ -137,6 +147,9 @@ const CONVERTED_SAYS = "A converted cost is the usage priced at API prices, and 
 
 /** What the back says of the costs where the records hold a round or a verdict and the ledger holds no stage of the work item's chain: the daemon ran none of the stages, so it holds no cost of them. */
 const OUTSIDE_DAEMON_SAYS = "The stages of this chain ran outside Owlery's daemon, in a pane's session or in another tool, and Owlery read no cost of them.";
+
+/** The words after the subject of a commit that lapsed an earlier inspection and carries no routing trailer. */
+const MADE_OUTSIDE_SAYS = "Made outside the chain";
 
 /** A count of a noun, the noun in the plural where the count is not 1. */
 function counted(count: number, noun: string, plural = `${noun}s`): string {
@@ -254,6 +267,26 @@ function costsOf(entries: readonly LedgerEntry[]): string | null {
   const sum = (usages: readonly Usage[]): number => usages.reduce((total, usage) => total + (usage.costUsd ?? 0), 0);
   const parts = [...(converted.length > 0 ? [`${costWords(sum(converted))} converted`] : []), ...(charged.length > 0 ? [`${costWords(sum(charged))} charged`] : [])];
   return parts.length === 0 ? null : joined(parts);
+}
+
+/**
+ * An earlier inspection's part. Its way back's sum is of the entries of the
+ * chain's stages whose head is a commit of its way back: an entry that names
+ * no head, as a line written before entries named it, counts toward none.
+ * Where no entry's head is one, the stages ran outside the daemon.
+ */
+function earlierPart(earlier: NonNullable<BackRecords["earlier"]>[number], chained: readonly LedgerEntry[]): EarlierPart {
+  const run = `Run ${String(earlier.run)} cleared \`${shown(earlier.commit)}\``;
+  const { lapsedBy } = earlier;
+  if (lapsedBy === null) return { run, lapsedBy: null, cost: null };
+  const from = `The stages from \`${shown(lapsedBy.commit)}\` on`;
+  const ran = chained.filter(({ head }) => head !== undefined && head !== null && earlier.wayBack.includes(head));
+  const cost = costsOf(ran);
+  return {
+    run,
+    lapsedBy: { says: `Lapsed by \`${shown(lapsedBy.commit)}\``, subject: lapsedBy.subject, outside: lapsedBy.outsideChain ? MADE_OUTSIDE_SAYS : null },
+    cost: ran.length === 0 ? `${from} ran outside Owlery's daemon, and Owlery read no cost of them.` : cost === null ? `${from} reported no cost.` : `${from} cost ${cost}.`,
+  };
 }
 
 /** A finding's close in words. */
@@ -407,6 +440,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
     ...(unreadLedger === 0 ? [] : [`${counted(unreadLedger, "line")} of the ledger ${unreadLedger === 1 ? "was" : "were"} not read.`]),
   ];
   return {
+    earlier: (records.earlier ?? []).map((earlier) => earlierPart(earlier, chained)),
     record: rows,
     lapsedBy: records.lapsedBy === null ? null : { says: `Lapsed by \`${shown(records.lapsedBy.commit)}\``, subject: records.lapsedBy.subject },
     head: headOf(records.rounds, record !== null),

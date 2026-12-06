@@ -94,6 +94,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Reword the hero's two lines", kind: "shell", events: [], setup: null },
   { title: "Group the history by week", kind: "shell", events: [], setup: null },
   { title: "Stop the export dropping the last row", kind: "shell", events: [], setup: null },
+  { title: "Resize the avatars on upload", kind: "shell", events: [], setup: null },
   { title: "Run the built-app files one at a time", kind: "claude", events: [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "PreToolUse", tool_name: "Bash" }], setup: "running" },
 ];
 /**
@@ -284,6 +285,14 @@ export const FINISHED_FILES: Record<string, string> = {
   "feature.txt": "A greeting\nA second line\nA third line\n",
   "docs/내보내기.md": "# 기록 내보내기\n\n작업 기록을 한 파일로 내보냅니다.\nCSV와 JSON 두 가지 형식을 고를 수 있습니다.\n",
 };
+/** The finished work item's pending line comments on its branch's changes, in the order the run leaves them once its inspection is given: each file, the new side's first and last line of its span, and the person's words. The fix leaves `feature.txt` one line long. One comment is in Korean, on the Korean file's heading. */
+export const FINISHED_COMMENTS = [
+  { path: "feature.txt", first: 1, last: 1, text: "Greet the person by name." },
+  { path: "docs/내보내기.md", first: 1, last: 1, text: "제목에 무엇을 내보내는지 적어 주세요." },
+  { path: "docs/내보내기.md", first: 4, last: 4, text: "Name the formats in a list." },
+] as const;
+/** The words the composer holds in its view, over the Korean file's lines 3 and 4. */
+export const COMPOSED = "Say what the export leaves out.";
 /** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
 export const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
 /** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none, and the fix pass ran in a pane's session, which the daemon read no session of. */
@@ -304,6 +313,17 @@ export const LAPSED = "Cache the user avatars";
 export const LAPSED_RECORDS = "1795396354-cache-the-user-avatars";
 /** The file of the commit that lapses the inspection, which the inspection's sentence names. */
 export const AFTER_THE_INSPECTION = "avatars.ts";
+/** The work item whose inspection a commit by hand lapsed and the way back cleared again: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, a commit by hand of `RESIZED` after them, which carries no routing trailer, and the way back's records, round 2, the broad gate's run and a second run that clears round 2's commit. The ledger holds the way back's round, gate and inspection, each started at a commit of it. Its view is the view "cleared-again" (#66). */
+export const CLEARED_AGAIN = "Resize the avatars on upload";
+export const CLEARED_AGAIN_RECORDS = "1795396359-resize-the-avatars-on-upload";
+export const RESIZED = "resize.ts";
+/** What the views `staging` and `staged` write in the lapsed work item's worktree, by path: the file whose commit lapsed its inspection, changed in one hunk, and an untracked file beside it. The view `staged` stages the first and its leave takes both away. */
+export const BY_HAND: Record<string, string> = {
+  [AFTER_THE_INSPECTION]: "export const AVATAR_SIZE = 64;\n\nexport function avatarUrl(user: { id: string }): string {\n  return `/avatars/${user.id}.png?size=${String(AVATAR_SIZE)}`;\n}\n",
+  "avatar-cache.ts": "const cached = new Map<string, string>();\n\nexport function cachedAvatar(id: string): string | undefined {\n  return cached.get(id);\n}\n",
+};
+/** The message the view `staged` types in the commit bar. */
+export const BY_HAND_MESSAGE = "Size the avatars at 64 pixels";
 /** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
 export const REVIEWED = "Trim the log's timestamps";
 export const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";

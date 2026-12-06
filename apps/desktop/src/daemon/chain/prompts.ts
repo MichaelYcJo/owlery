@@ -33,6 +33,13 @@ export interface StagePrompt {
   diff: string;
 }
 
+/** A cleared inspection a later commit lapsed, as a round's prompt names it: the run whose verdict cleared, counted from 1 in the inspection's order, the commit it cleared, whole, and each commit after it on the head's own line that changed a path other than the work item's closing records, the oldest first, whole, with its subject. */
+export interface LapsedRun {
+  run: number;
+  commit: string;
+  commits: readonly { commit: string; subject: string }[];
+}
+
 /** The whole of what a stage's agent is given. */
 export function promptText(prompt: StagePrompt): string {
   return prompt.diff === "" ? prompt.shown : `${prompt.shown}\n${prompt.diff}`;
@@ -97,11 +104,17 @@ function workflowChangedLines(changed: WorkflowChanged | null): string[] {
   ];
 }
 
+/** The line of a round's or an inspection's prompt that names the records of the batches of the person's line comments `batches` that `unread` says no party has read, and says how each comment and its close are read, `how` ending the sentence. */
+function batchesLine(unread: string, batches: readonly string[], how: string): string {
+  return `- The person's line comments ${unread} read, in ${batches.map((path) => `\`${path}\``).join(", ")}: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment${how}.`;
+}
+
 /**
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
- * decisions where one stands, the paths the reviewed commits changed, the
+ * decisions where one stands, the inspection the round follows where
+ * `lapsed` names one, the paths the reviewed commits changed, the
  * files of the work item's workflow the branch changed where `changed` names
  * any (`workflowChangedLines`), and the diff, cut at `PROMPT_DIFF_CHARS`
  * characters with a line that says so. Every path but the worktree's is from
@@ -109,8 +122,26 @@ function workflowChangedLines(changed: WorkflowChanged | null): string[] {
  * no file of that worktree, and names no place for the proofer's commands:
  * the daemon appends the scratch folder it makes when the session starts
  * (`daemon-role-sessions.ts#withScratch`).
+ *
+ * `lapsed` is the cleared inspection a later commit lapsed, where the head
+ * holds one (`build-stages.ts#lapseOf`): its run, the commit it cleared and
+ * each commit after that commit that changed a path other than the work
+ * item's closing records, the oldest first, with its subject. The prompt
+ * names them, so the round of the way back to a cleared inspection knows
+ * which of its commits are new since the inspection. Absent or null gives
+ * no line.
+ *
+ * `batches` is the records of the batches of the person's line comments the
+ * round reads, those the last round record's target does not hold
+ * (`step.ts#Standing.batchesAfter`). The prompt names them after the
+ * inspection the round follows, and says that each comment is the person's
+ * finding and each close the crafter's answer, which the round reads as it
+ * reads the closes of a round record (`batchesLine`). Absent or empty gives
+ * no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[] }): StagePrompt {
+  const lapsed = given.lapsed ?? null;
+  const batches = given.batches ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -121,6 +152,8 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     `- Your record's target line: \`target: ${given.target}\``,
     given.earlier.length === 0 ? "- Earlier round records: none, this is the first round" : `- Earlier round records: ${given.earlier.map((round) => `\`${rounds}/${roundFile(round)}\``).join(", ")}`,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
+    ...(lapsed === null ? [] : [`- The inspection this round follows: run ${String(lapsed.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${lapsed.commit}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`, ...lapsed.commits.map(({ commit, subject }) => `  - \`${commit}\` ${subject}`)]),
+    ...(batches.length === 0 ? [] : [batchesLine("no round has", batches, " as you read the closes of a round record, and raise a finding of your own where one does not hold")]),
     "",
     `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${rounds}/${roundFile(given.round)}\` and commits it. Write no file of that worktree: read its files.`,
     "",
@@ -284,6 +317,14 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * left its base. The target line is the caller's either way, so the verdict
  * still names the inspected commit against the base.
  *
+ * `batches` is the records of the batches of the person's line comments the
+ * run reads where the route takes no review round: those the commit of the
+ * newest verdict block that clears does not hold, and every batch where none
+ * clears (`stage-records.ts#inspectionStage`). The prompt names them after
+ * the inspection the run follows, and says that each comment is the person's
+ * finding and each close the crafter's answer (`batchesLine`). Absent or
+ * empty gives no line.
+ *
  * `gate` is the commit the gate's newest run passed on where it is not the
  * inspected commit, and null where it is: the prompt then names it under the
  * gate's record, and says that no path of the gate's input differs between
@@ -328,7 +369,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; batches?: readonly string[] }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
@@ -351,6 +392,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...(given.changelog ? [`- The changelog fragment: \`${given.directory}/changelog.md\``] : []),
     given.issue ? `- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${given.directory}/${ISSUE_FILE}\`` : "- The issue: the work item names none, so no issue's text is among what you read",
     ...(given.earlier === null ? [] : [`- The inspection this run follows: run ${String(given.earlier.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${given.earlier.commit}\`, and a commit after it lapsed that inspection`]),
+    ...((given.batches ?? []).length === 0 ? [] : [batchesLine("no review round and no cleared inspection has", given.batches ?? [], "")]),
     ...(owed.length === 0 ? [] : [`- ${CONFIRMS_OWED_LINE} ${owed.map((name) => `\`${name}\``).join(", ")}`]),
     ...(given.notes === true ? [`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`] : []),
     ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
@@ -486,7 +528,7 @@ export const HEAVY_RUNS_NAMED = 20;
  */
 export interface HeavyRuns {
   directory: string;
-  since: { commit: string; stage: { phase: number } | { round: number } | null };
+  since: { commit: string; stage: { phase: number } | { round: number } | { batch: number } | null };
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
   tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
@@ -520,7 +562,7 @@ function namedCut(items: readonly string[]): string {
 export function heavyRunsLines(given: HeavyRuns): string[] {
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const { stage } = given.since;
-  const where = stage === null ? "where the branch left its base" : "phase" in stage ? `where the build of phase ${String(stage.phase)} was recorded` : `where the fix pass of round ${String(stage.round)} was recorded`;
+  const where = stage === null ? "where the branch left its base" : "phase" in stage ? `where the build of phase ${String(stage.phase)} was recorded` : "batch" in stage ? `where the fix pass of line comments, batch ${String(stage.batch)}, was recorded` : `where the fix pass of round ${String(stage.round)} was recorded`;
   const runs = given.runs.map(({ name, command, input, changed, refused, files }) => {
     const reads = refused === null ? namedCut(input) : `every path outside the work item's directory, since ${refused}`;
     const moved = changed.length === 0 ? "no path of its input changed." : `its input changed in ${namedCut(changed)}.`;

@@ -5,7 +5,9 @@
 // work item's inspector module the records owe, the broad gate or another,
 // in its turn on the machine and records a pass; and `body`, which writes
 // the pull request body's sections from the records and counts its
-// screenshots' links. On the daemon's turn
+// screenshots' links. The subcommand that commits the pass of a batch of
+// line comments, `comments`, stands in `chain-command-comments.ts` and
+// reads the step through this module's exports. On the daemon's turn
 // socket `owed` tells the stage it handed, or that the stage ended where it
 // handed none, and the four that commit a role's answer tell that the stage
 // ended once the record is committed. What each reads of where it runs is
@@ -40,6 +42,7 @@ import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
 import { modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
+import { commentsRound, commentsStage } from "./comment-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
@@ -102,7 +105,7 @@ function handed(context: CommandContext, workflow: Workflow, workItem: string, s
 }
 
 /** The order's reading of the work item at the head, as a run of a chain reads it. */
-async function standingHere(at: Here & { directory: string }, base: ChainBase): Promise<Standing> {
+export async function standingHere(at: Here & { directory: string }, base: ChainBase): Promise<Standing> {
   return standingOf(at.worktree, at.directory, at.head, base.named, "worktree");
 }
 
@@ -113,7 +116,7 @@ async function standingHere(at: Here & { directory: string }, base: ChainBase): 
  * not read, and the skeleton's `ChainStop`, which the command ends with as
  * the sentence of a chain's stop, with nothing written.
  */
-async function owedHere(context: CommandContext, at: Here, standing: Standing): Promise<{ workflow: Workflow; step: Step }> {
+export async function owedHere(context: CommandContext, at: Here, standing: Standing): Promise<{ workflow: Workflow; step: Step }> {
   const workflow = await workflowHere(context, at);
   return { workflow, step: stepUnder(workflow.skeleton, standing) };
 }
@@ -137,7 +140,7 @@ export const BUILD_IN_A_PANE = {
 } as const;
 
 /** The step a subcommand records, which the records must owe. It throws a `chain-command-here.ts#Refusal` that names the step they owe where it is another. */
-function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extract<Step, { is: K }> {
+export function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extract<Step, { is: K }> {
   if (step.is === is) return step as Extract<Step, { is: K }>;
   const owed =
     step.is === "parked"
@@ -154,8 +157,10 @@ function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string): Extr
                 ? BUILD_OWED.build(step.phase)
                 : step.is === "unplanned"
                   ? BUILD_OWED.unplanned
-                  : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
-  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "round" ? "a review round" : is === "gate" ? "a check of the inspector module" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
+                  : step.is === "comments"
+                    ? `the pass of the person's line comments, batch ${String(step.batch)}`
+                    : stageName(step.is, step.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase());
+  throw new Refusal(`The records owe ${owed}, and \`${subcommand}\` records ${is === "fix-pass" ? "a fix pass" : is === "comments" ? "the pass of a batch of line comments" : is === "round" ? "a review round" : is === "gate" ? "a check of the inspector module" : is === "route" ? "the orchestrator's judgment of the route" : "the inspection"}. Ask \`owed\` for the step.`);
 }
 
 /** The text of the file a subcommand is handed, by its path from the folder the command is run in. */
@@ -169,12 +174,12 @@ function answerOf(context: CommandContext, file: string | undefined, subcommand:
 }
 
 /** The work item's directory, which every subcommand but `owed` and `start` needs. */
-function declared(at: Here): Here & { directory: string } {
+export function declared(at: Here): Here & { directory: string } {
   if (at.directory === null) throw new Refusal(`No directory of the worktree's records names the branch ${at.branch}. \`start\` declares the work item's routing.`);
   return { ...at, directory: at.directory };
 }
 
-const placeOf = (at: Here & { directory: string }): Place => ({ worktree: at.worktree, branch: at.branch, directory: at.directory });
+export const placeOf = (at: Here & { directory: string }): Place => ({ worktree: at.worktree, branch: at.branch, directory: at.directory });
 
 /** The round the person's word names in `--persons-word`, or null where the call gives none. It throws a `chain-command-here.ts#Refusal` with the usage for a value that is no round number in digits. */
 function personsWord(options: ReadonlyMap<string, string>): number | null {
@@ -209,14 +214,16 @@ function paneOf(context: CommandContext): number | null {
 }
 
 /** Tells the daemon a stage line on its turn socket (`turn-socket.ts#tellStage`), with nothing said where no daemon listens. */
-function tell(context: CommandContext, line: StageLine): Promise<void> {
+export function tell(context: CommandContext, line: StageLine): Promise<void> {
   return tellStage(turnSocket(context), line);
 }
 
 /**
  * Prints the step the records owe at the head under the work item's
  * skeleton (`owedHere`), and
- * for a round, a fix pass and an inspection writes the stage's prompt and its role's
+ * for a round, a fix pass, the pass of a batch of the person's line
+ * comments, which prints `batch` and `open` and is handed as the crafter's
+ * fix pass, and an inspection writes the stage's prompt and its role's
  * rules file into the run folder, and prints the stage's agent as the
  * work item's workflow names it and the model in force with its rung
  * (`handed`). For the step `fix-pass` it also prints `chains`: each open
@@ -292,7 +299,12 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
   await acceptedHere(at, base);
-  const routed = (await routedHere(at)).get(ROLE_OF[step.is].stage) ?? null;
+  const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
+  // The pass of a batch of line comments is the crafter's, at the stage of the kind `fix-pass` of the newest round, or of round 0 (`comment-stages.ts#commentsRound`).
+  if (step.is === "comments") {
+    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    return { printed: { step: "comments", batch: step.batch, open: step.open, ...given }, stage: { kind: "fix-pass", round: commentsRound(standing), model: given.model } };
+  }
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
   if (step.is === "inspection") await inspectorHere(at, base, workflow);
   if (step.is === "round") {

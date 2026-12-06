@@ -10,7 +10,7 @@ import type { Repository } from "../shared/protocol-repository";
 import type { Inspection } from "../shared/protocol-chain";
 import type { LineIs, WorkItem } from "../shared/protocol-work-item";
 import type { StageModels } from "../shared/stage-models";
-import { STAGE_COLUMNS, type Back, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
+import { STAGE_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
 import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
@@ -714,12 +714,26 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
   return element;
 }
 
+/** The earlier inspections as rows of a list of records, the oldest first, or nothing where none stands: each its run with its commit, the commit that lapsed it with its subject and the words of a commit made outside the chain, and what its way back cost. */
+function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
+  if (earlier.length === 0) return [];
+  const list = document.createElement("ol");
+  list.className = "earlier";
+  list.append(...earlier.map(({ run, lapsedBy, cost }) => {
+    const lapse = lapsedBy === null ? [] : [withCode("lapse", lapsedBy.says, "p")];
+    if (lapsedBy !== null) lapse[0]?.append(" ", withCode("subject", lapsedBy.subject), ...(lapsedBy.outside === null ? [] : [" ", part("made-outside", lapsedBy.outside)]));
+    return item("earlier-run", withCode("run", run, "p"), ...lapse, ...(cost === null ? [] : [withCode("cost", cost, "p")]));
+  }));
+  return [list];
+}
+
 /**
  * The inspection sheet as the window draws it in the back's place
  * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
  * the work item's `inspection` as the lists carry it, or the words of its route
  * where `untaken` gives them (./view/inspection, `untakenSays`), with the words of its state,
- * a lapsed inspection's sentence and the commit that lapsed it; the inspection's record;
+ * a lapsed inspection's sentence and the commit that lapsed it; the earlier
+ * inspections; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
  * sums; the line of the sessions outside the chain; the sentence on a
  * converted cost; the refused calls; and the lines not read. Where `back` is
@@ -743,7 +757,7 @@ export function backParts(back: Back | string, inspection: Inspection | null | u
   const head = document.createElement("header");
   head.className = "back-head";
   head.append(markPlace("view", inspection, untaken), words);
-  const parts: HTMLElement[] = [...(acts?.noStage ? [withCode("no-stage", acts.noStage, "p")] : []), head];
+  const parts: HTMLElement[] = [...(acts?.noStage ? [withCode("no-stage", acts.noStage, "p")] : []), head, ...earlierList(back.earlier)];
   if (back.record.length > 0) {
     const record = document.createElement("dl");
     record.className = "back-record";

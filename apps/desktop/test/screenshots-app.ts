@@ -17,6 +17,7 @@ import { takenWorkSays } from "../src/daemon/chain/standing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { GATE_OUTPUT_FOLDER } from "../src/daemon/gate";
+import { gateText } from "../src/daemon/inspection-records";
 import { PANES_FILE } from "../src/daemon/pane-records";
 import { MARKER } from "../src/shared/protocol-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
@@ -31,11 +32,11 @@ import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { chainEntry, commitInspection, commitClearedAfterAFix, parkedOnAQuestion, roundRecord } from "./chain-roles";
+import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
-import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH } from "./screenshots-scene";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -65,6 +66,9 @@ const asking: Socket[] = [];
 export let lapsedClearedAt = "";
 export let lapsedRoundAt = "";
 export let lapsedBy = "";
+/** The commit the first inspection of the work item cleared again names, and the commit by hand that lapsed it, once the run has committed them. */
+export let againClearedAt = "";
+export let againLapsedBy = "";
 /** A role's place of the approval line in the view's right column. */
 export const place = (role: string): string => `#view-detail section.approval .place[data-role="${role}"]`;
 /** The work items, the sessions and the machine the daemon lists, read as a second client of it, which then hands the daemon `told` where it is given. */
@@ -454,7 +458,27 @@ export function startApp(): void {
       if (Date.now() >= deadline) throw new Error(`the inspection of ${OFFERED} never read cleared`);
     }
 
-    // The look the summary is read against, taken before any inspection: a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
+    // The work item cleared again: the records of a chain that cleared it, a commit by hand that lapses that inspection, and the way back as the daemon's chain commits it, round 2 on that commit, the gate's run on round 2's commit and the second run, which clears that commit. The ledger holds the way back's three stages, each at the commit it started at. It is cleared again before the look, so the summary does not count it.
+    const again = (await listed()).workItems.find((workItem) => workItem.title === CLEARED_AGAIN);
+    if (!again?.baseCommit) throw new Error(`the daemon lists no work item ${CLEARED_AGAIN} with its base commit`);
+    const againDirectory = `agentory/threads/${CLEARED_AGAIN_RECORDS}`;
+    againClearedAt = commitInspection(again.worktree, { workItem: CLEARED_AGAIN_RECORDS, branch: branchOf(again), base: again.baseCommit });
+    againLapsedBy = commitFile(again.worktree, RESIZED);
+    write(again.worktree, `${againDirectory}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${CLEARED_AGAIN_RECORDS}`, `${againLapsedBy} against main`));
+    const againRound = commitAll(again.worktree, "chore: record review round 2");
+    write(again.worktree, `${againDirectory}/trail/gate.md`, gateText(readFileSync(join(again.worktree, againDirectory, "trail", "gate.md"), "utf8"), CLEARED_AGAIN_RECORDS, { head: againRound, base: again.baseCommit }));
+    const againGated = commitAll(again.worktree, "chore: record the broad gate's run");
+    write(again.worktree, `${againDirectory}/inspection.md`, inspectionWith(readFileSync(join(again.worktree, againDirectory, "inspection.md"), "utf8"), CLEARED_AGAIN_RECORDS, 2, `${againRound} against main`));
+    commitAll(again.worktree, "chore: record the inspector's verdict");
+    const wayBack = [["round", 2, againLapsedBy], ["gate", 2, againRound], ["inspection", 2, againGated]] as const;
+    const backAt = Date.now();
+    appendFileSync(join(app.userData, "run", "ledger.jsonl"), wayBack.map(([kind, round, head], at) => `${JSON.stringify({ ...chainEntry(again, kind, round, backAt + at * 5 * 60_000), head })}\n`).join(""), { mode: 0o600 });
+    for (let deadline = Date.now() + 20_000, now = await listed(); now.workItems.find((workItem) => workItem.id === again.id)?.inspection?.state !== "cleared"; now = await listed()) {
+      if (Date.now() >= deadline) throw new Error(`the inspection of ${CLEARED_AGAIN} never read cleared again`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    // The look the summary is read against, taken before any inspection but those of the work item cleared again and of the work item that offers "Open pull request": a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (data !== '{"type":"looked"}') send.call(this, data); }; })()`);
     const lookFile = join(app.userData, "run", "last-look.json");
     const lookAsked = Date.now();
@@ -501,6 +525,12 @@ export function startApp(): void {
     for (let deadline = Date.now() + 60_000, now = await ofFinished(); now?.inspection?.state !== "cleared" || now.pullRequest?.head !== clearedAt || now.pullRequest.checks !== "passed" || now.pullRequest.failure !== null; now = await ofFinished()) {
       if (Date.now() >= deadline) throw new Error(`${FINISHED} never read cleared with its pull request at the cleared commit: ${JSON.stringify({ inspection: now?.inspection, pullRequest: now?.pullRequest })}`);
       await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+
+    // The finished work item's pending line comments, left on its branch's changes once its branch holds the cleared commit, from a second client of the daemon.
+    for (const [at, { path, first, last, text }] of FINISHED_COMMENTS.entries()) {
+      const answer = await answerTo({ type: "addLineComment", requestId: 950 + at, workItemId: finished.id, source: { kind: "branch" }, path, start: { side: "new", line: first }, end: { side: "new", line: last }, text });
+      if (answer.type !== "lineComments") throw new Error(`the daemon refused the comment on ${path}: ${JSON.stringify(answer)}; the file as the daemon reads it now: ${JSON.stringify(await answerTo({ type: "readDiffFile", requestId: 960 + at, workItemId: finished.id, source: { kind: "branch" }, path }))}`);
     }
 
     // The lapsed work item's inspection: the records of a chain that cleared it, committed with git in its worktree, and one commit after them, which lapses the inspection. The ledger holds no entry of it.

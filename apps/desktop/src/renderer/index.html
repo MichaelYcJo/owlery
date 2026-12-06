@@ -68,7 +68,7 @@
       /* A screen that is not in front carries `hidden`, whatever its own display is. */
       [hidden] { display: none !important; }
       button { border: 0; background: none; font: inherit; color: inherit; cursor: default; }
-      button:disabled { opacity: 0.45; }
+      button:disabled, #changes .commit-bar button[aria-disabled="true"], #changes .index-act[aria-disabled="true"] { opacity: 0.45; }
       h1, h2, h3, p, ul, dl { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; }
       ul { list-style: none; }
       /* The keyboard's focus is a ring, on every control: inside the control's edge, on the control's own ground, and outside the edge of the main button, whose fill would hide it. */
@@ -82,8 +82,8 @@
       .primary:active:enabled { background: var(--main-pressed); }
       .primary:focus-visible { outline-offset: 2px; }
       .quiet { background: var(--control); font-weight: 500; }
-      .quiet:hover:enabled { background: var(--control-hover); transition: background-color var(--motion); }
-      .quiet:active:enabled { background: var(--control-pressed); }
+      .quiet:hover:enabled:not([aria-disabled="true"]) { background: var(--control-hover); transition: background-color var(--motion); }
+      .quiet:active:enabled:not([aria-disabled="true"]) { background: var(--control-pressed); }
       /* A label of a part: a sentence's letters, small and heavy, in the muted ink. */
       .caption { font-size: var(--size-caption); font-weight: 600; color: var(--ink-muted); }
       .hint { font-size: var(--size-caption); color: var(--ink-faint); }
@@ -486,6 +486,12 @@
       #back .back-head .words { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
       #back .why, #back .lapsed-by { overflow-wrap: anywhere; }
       #back .lapsed-by .subject { color: var(--ink-muted); }
+      /* The earlier inspections stand above the record as rows of a list of records, each with the list's rule: the run and its commit in the face of a fact, the commit that lapsed it with its subject, and the words of a commit made outside the chain, in the muted ink. */
+      #back .earlier { margin: var(--space-7) 0 0; padding: 0; list-style: none; }
+      #back .earlier-run { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); }
+      #back .earlier-run .run { font-family: var(--font-fact); }
+      #back .earlier-run .lapse, #back .earlier-run .cost { overflow-wrap: anywhere; }
+      #back .earlier-run .subject, #back .earlier-run .made-outside { color: var(--ink-muted); }
       #back .back-record { display: grid; grid-template-columns: var(--fact-label) minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: var(--space-7) 0 0; }
       #back .back-record dt { color: var(--ink-muted); }
       #back .back-record dd { margin: 0; overflow-wrap: anywhere; }
@@ -536,7 +542,21 @@
       #changes .changes-says { flex-basis: 100%; color: var(--ink-muted); overflow-wrap: anywhere; }
       #changes .changes-sum { display: block; padding: var(--space-2) 0 var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
       #changes .changes-reading, #changes .file-reading, #changes .finding-reading { color: var(--ink-muted); }
-      #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed { color: var(--state-failed); overflow-wrap: anywhere; }
+      #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed, #changes .index-refused { color: var(--state-failed); overflow-wrap: anywhere; }
+      #changes .index-refused { flex-basis: 100%; white-space: pre-wrap; }
+      /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back: while the inspection is lapsed its sentence, in the colour of the state that needs the person, which "Inspection lapsed" draws, and where the work item offers an inspection "New inspection" or "First inspection" after it on the same line where the line has room, with the refusal of its last press under the button in the muted ink, which takes no room where none stands; then what the daemon said of the last act, git's lines as git printed them. */
+      #changes .commit-bar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3) var(--space-4); }
+      #changes .commit-bar textarea { flex: 1; min-width: 12rem; box-sizing: border-box; min-height: var(--control-height); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; resize: vertical; }
+      #changes .commit-bar textarea::placeholder { color: var(--ink-faint); }
+      #changes .commit-bar textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      #changes .commit-bar .way-back, #changes .commit-bar .hand-said { flex-basis: 100%; margin: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #changes .commit-bar .way-back { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
+      #changes .commit-bar .way-back[hidden], #changes .commit-bar .way-back [hidden] { display: none; }
+      #changes .commit-bar .way-back-says { margin: 0; color: var(--state-waiting); }
+      #changes .commit-bar .new-inspection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+      #changes .commit-bar .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
+      #changes .commit-bar .new-inspection .refusal:empty { display: none; }
+      #changes .commit-bar .hand-refused { color: var(--state-failed); white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--size-caption); }
       #changes .diff-file { margin-bottom: var(--space-6); }
       #changes .file-head { display: flex; align-items: center; gap: var(--space-4); min-height: var(--detail-line); background: var(--ground-raised); box-shadow: var(--line-edge); padding: 0 var(--space-3); }
       #changes .file-head .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
@@ -550,6 +570,8 @@
       #changes .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
       #changes .cm-content { caret-color: transparent; }
       #changes .cm-line.diff-hunk { color: var(--ink-muted); background: var(--hover); }
+      /* A hunk's staging control stands at the end of its head row, in the row's own height, so the drawing's lines keep their places. */
+      #changes .cm-line.diff-hunk .index-act { height: auto; margin-left: var(--space-5); padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--size-caption); line-height: inherit; vertical-align: baseline; }
       #changes .cm-line.diff-added { background: color-mix(in srgb, var(--added) 16%, transparent); }
       #changes .cm-line.diff-added::before { content: "+"; position: absolute; margin-left: -1ch; color: var(--added); }
       #changes .cm-line.diff-removed { background: var(--selected); color: var(--ink-muted); }
@@ -558,6 +580,31 @@
       #changes .cm-line[data-no-newline]::after { content: "No newline at end of file"; margin-left: var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); }
       #changes .cm-line.diff-marked { background: var(--mark); }
       #changes .cm-selectionBackground { background: var(--mark) !important; }
+      /* The line comments: a control on each drawn line in a gutter of its own, the span the composer comments on set apart, the composer and the cards under their lines, and the count, the send and the list of the pending comments at the bar's end. */
+      #changes .diff-comment .cm-gutterElement { display: flex; align-items: center; justify-content: center; }
+      #changes .line-comment-add { width: 2ch; height: 100%; min-height: 1.5em; padding: 0; border-radius: var(--radius-control); color: transparent; font-family: var(--font-mono); line-height: 1; }
+      #changes .diff-comment .cm-gutterElement:hover .line-comment-add, #changes .line-comment-add:focus-visible { color: var(--ink-muted); }
+      #changes .line-comment-add:hover { background: var(--hover); color: var(--ink); transition: background-color var(--motion); }
+      #changes .line-comment-add:active { background: var(--pressed); }
+      #changes .cm-line.comment-span { background: var(--mark); }
+      #changes .comment-place { padding: var(--space-2) var(--space-4) var(--space-3); }
+      #changes .line-comment, #changes .line-comment-composer { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--ground-raised); box-shadow: var(--line-edge); font-family: var(--font-ui); font-size: var(--size-second); line-height: 1.38; white-space: normal; color: var(--ink); cursor: default; }
+      #changes .line-comment-where, #changes .line-comment-span { display: block; margin: 0 0 var(--space-2); font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-muted); }
+      #changes .line-comment-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+      #changes .line-comment-acts { display: flex; gap: var(--space-3); margin-top: var(--space-3); }
+      #changes .line-comment textarea, #changes .line-comment-composer textarea, #changes .line-comments-list textarea { display: block; box-sizing: border-box; width: 100%; min-height: 4.5em; padding: var(--space-3); border: 0; border-radius: var(--radius-control); background: var(--control); box-shadow: var(--control-edge); color: var(--ink); font: inherit; resize: vertical; }
+      #changes textarea:focus { outline: none; }
+      #changes textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      #changes .line-comment-refused, #changes .line-comments-said.failed, #changes .line-comments-refused { margin: var(--space-2) 0 0; color: var(--state-failed); overflow-wrap: anywhere; }
+      /* The sentence of the last send or removal stands in the flow, on a row of its own under the count and the send at the bar's end, so the rows under the bar's first row, #63's commit bar among them, move down under it and nothing of them is covered. */
+      #changes .line-comments { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-3); margin-left: auto; max-width: 36em; }
+      #changes .line-comments-count { font-variant-numeric: tabular-nums; }
+      #changes .line-comments-count[aria-expanded="true"] { background: var(--selected); box-shadow: var(--selected-edge); }
+      #changes .line-comments-said { flex-basis: 100%; margin: 0; text-align: right; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #changes .line-comments-list { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 3; box-sizing: border-box; width: min(32em, 80vw); max-height: 60vh; overflow-y: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
+      #changes .line-comment-row { padding: var(--space-3) 0; }
+      #changes .line-comment-row + .line-comment-row { border-top: 1px solid var(--rule); }
+      #changes .line-comments-none, #changes .line-comments-reading { display: block; color: var(--ink-muted); }
       /* The finding's file over the fix's diff, each half scrolling on its own. */
       #changes .finding-split { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); }
       #changes .finding-file, #changes .finding-fix { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
@@ -639,6 +686,11 @@
       /* The sentence of the work item's chain stands under the inspection's words, and takes no room where no chain ran. */
       #view-inspection .says { margin-top: var(--space-3); font-size: var(--size-second); line-height: 1.4; overflow-wrap: anywhere; color: var(--ink); }
       #view-inspection .says:empty { display: none; }
+      /* "New inspection" or "First inspection", where the work item offers one, after the inspection's words at the foot's end, with the refusal of its last press under it in the muted ink, which takes no room where none stands. */
+      #view-inspection .new-inspection { flex: 0 1 40%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); margin-left: auto; }
+      #view-inspection .new-inspection[hidden] { display: none; }
+      #view-inspection .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); text-align: right; overflow-wrap: anywhere; }
+      #view-inspection .new-inspection .refusal:empty { display: none; }
       /* The work item's pull request, under the inspection's place, as GitHub last answered: rows of a list of records. The first row is its number and its state, and opens it; then the result of its checks, then one row for each check with its mark, its name and its state's word, which opens the check where GitHub gave it an address. How many more checks GitHub listed, why Owlery holds a merge the person delegated to it, and why the last read failed, stand under the rows. A long list scrolls inside the section. */
       #view-pull-request { flex: none; display: flex; flex-direction: column; box-sizing: border-box; max-height: 30%; overflow: auto; padding: var(--space-3) var(--space-6) var(--space-5); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-pull-request .row { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: var(--space-1) var(--space-2); border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
