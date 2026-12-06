@@ -8,14 +8,16 @@
 // everything go when the tab leaves the front. In place of a source it shows
 // a finding's file where a place of the inspection sheet opened one
 // (./finding-view). What it says is ./view/diff, and a file's lines are drawn
-// by ./diff-editor. The staging controls of a file's head and a hunk's head
-// row, where the keyboard stands among them across a read again, and what the
-// bar says of a refused act, are ./stage-controls'.
+// by ./diff-editor, with the line comments' controls (./line-comments). The
+// staging controls of a file's head and a hunk's head row, where the keyboard
+// stands among them across a read again, and what the bar says of a refused
+// act, are ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type Drawing, drawHunks } from "./diff-editor";
 import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeFindingAnswer, takeFindingRefusal } from "./finding-view";
+import { commentControls, drawCommented, dropComments } from "./line-comments";
 import { byId, held, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
 import { commitBar } from "./commit-bar";
@@ -158,6 +160,8 @@ function bar(workItem: WorkItem, value: string, more: { value: string; label: st
     showView();
   });
   element.append(chooser, refresh);
+  // A finding's file takes no comments (`frame/design.md` of #65, *Scope* item 18).
+  if (findingAsked() === undefined) element.append(commentControls(workItem));
   const answer = findingAsked() === undefined && asked?.workItemId === workItem.id ? asked.answer : null;
   if (answer !== null) element.append(withCode("changes-says", sourceSays(answer, workItem, Date.now()), "p"));
   if (findingAsked() !== undefined) return element;
@@ -246,7 +250,10 @@ function drawBody(workItem: WorkItem, place: FilePlace, body: DiffFileBody): voi
   if (focus !== null) asked!.focus = null;
   if (body.kind === "text") {
     const controls = asked === undefined ? null : indexControls(workItem.id, asked.source, () => readAgain(workItem.id));
-    place.drawing = drawHunks(place.body, body.hunks, controls?.hunk(place.entry.path));
+    const control = controls?.hunk(place.entry.path);
+    // A file's place stands only in a list the daemon answered, whose source and sides its comments are matched against.
+    const answer = asked?.answer;
+    place.drawing = asked === undefined || answer == null ? drawHunks(place.body, body.hunks, { control }) : drawCommented(place.body, workItem, place.entry.path, body.hunks, asked.source, answer.sides.to, control);
     if (focus !== null) giveHunkKeyboard(focus, place.element, place.body);
     return;
   }
@@ -322,6 +329,7 @@ export function openFinding(workItemId: number, opening: FindingOpening): void {
 /** Lets the tab's answers go and empties its place, as when a pane comes in front or the view is left. */
 export function dropChanges(): void {
   dropFiles();
+  dropComments();
   if (asked !== undefined && asked.answer === null && asked.refusal === null) letGoAsks.add(asked.listRequest);
   dropFinding();
   asked = undefined;

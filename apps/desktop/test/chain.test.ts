@@ -34,7 +34,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -385,6 +385,32 @@ describe("the step a chain owes", () => {
     const skipped = { ...crafter, review: "straight to the PR" as const, left: judgment(null), built: true };
     expect(stepOwed({ ...skipped, phases: phases(false, true) })).toEqual({ is: "build", phase: 2, of: 2, last: true });
     expect(stepOwed({ ...skipped, phases: phases(false, false) })).toEqual({ is: "route", built: true });
+  });
+
+  it("is the pass of the person's line comments on the batch the records name, with its open comments, after the question that parks, the judgment of the route and the frame, and before the build, every round, fix pass, gate and inspection; and once no batch holds an open comment, the step the records owe without one (acceptance row 8)", () => {
+    const comments = { batch: 2, open: [1, 3] };
+    const pass = { is: "comments", batch: 2, open: [1, 3] };
+    const phases = [{ phase: 1, open: true, commit: null }];
+    const before: Partial<Standing>[] = [
+      {},
+      { built: true },
+      { planning: "framer", implementation: "crafter", framed: true, phases },
+      { planning: "framer", framed: true },
+      { rounds: [round(1, closedRecord(1, `${A} against main`, { 1: null }))] },
+      { rounds: SETTLED },
+      { rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING },
+      { review: "straight to the PR", built: true },
+      { inspection: "none", rounds: SETTLED },
+      { rounds: SETTLED, reversals: [REVERSAL] },
+      { left: judgment(A), built: true },
+    ];
+    for (const more of before) {
+      expect(stepOwed({ ...NOTHING, ...more, comments }), JSON.stringify(more)).toEqual(pass);
+      expect(stepOwed({ ...NOTHING, ...more }).is, JSON.stringify(more)).not.toBe("comments");
+    }
+    expect(stepOwed({ ...NOTHING, comments, openQuestion: true })).toEqual({ is: "parked" });
+    expect(stepOwed({ ...NOTHING, comments, left: { judged: null } })).toEqual({ is: "route", built: false });
+    expect(stepOwed({ ...NOTHING, comments, planning: "framer" })).toEqual({ is: "frame" });
   });
 });
 

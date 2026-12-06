@@ -87,6 +87,7 @@ function owedSays(step: Exclude<Step, { is: "cleared" }>, commit: string): strin
   if (step.is === "build") return `${stageName("build", step.phase)} is owed ${after}.`;
   if (step.is === "unplanned") return `A plan for the crafter to build to is owed ${after}.`;
   if (step.is === "reviewed") return `The work item's route takes no inspection, so the order owes none ${after}.`;
+  if (step.is === "comments") return `The pass of the person's line comments, batch ${String(step.batch)}, is owed ${after}.`;
   return `${stageName(step.is, step.round)} is owed ${after}.`;
 }
 

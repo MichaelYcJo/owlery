@@ -10,8 +10,12 @@
 // joined by commas, and a drawn line carries `data-old` and `data-new` where
 // it has that side's number, the places where later controls of a hunk and a
 // line stand. A drawing given a hunk's control draws it at the end of each
-// hunk's head, as the stage controls give it (./stage-controls).
-import { EditorState, RangeSetBuilder } from "@codemirror/state";
+// hunk's head, as the stage controls give it (./stage-controls). A drawing
+// given a line's hook draws a third gutter of a control for each line, which
+// Tab reaches once and the arrows move within, and puts elements under its
+// lines and sets a span of them apart, where the line comments
+// (./line-comments) ask.
+import { EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, lineNumbers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
 
@@ -20,6 +24,28 @@ export interface Drawing {
   /** Scrolls the drawing's line `line`, from 1, into the middle of the screen. */
   scrollToLine(line: number): void;
   destroy(): void;
+}
+
+/** A drawn line of a file's diff: its place among the drawing's rows, from 0, its number on each side, null on the side it does not stand on, and its text. */
+export interface DrawnLine {
+  at: number;
+  old: number | null;
+  new: number | null;
+  text: string;
+}
+
+/** What the controls of a drawing's lines are given: the words of a line's control, and the act of its press, `extend` where the Shift key was held, and `byArrow` where Shift and an arrow pressed it from the gutter, which keeps the keyboard there. */
+export interface LineHook {
+  says(line: DrawnLine): string;
+  press(line: DrawnLine, extend: boolean, byArrow: boolean): void;
+}
+
+/** A drawing of a file's hunks with the places of the controls of its lines. */
+export interface HunksDrawing extends Drawing {
+  /** The drawn line a node of the page stands in, or the drawn line with the numbers `where` names, or null for a hunk's head, for a node outside the drawing's lines and for numbers no drawn line has. */
+  lineAt(where: Node | { old: number | null; new: number | null }): DrawnLine | null;
+  /** Puts each element under the drawn line whose numbers it names, and an element whose numbers no drawn line has under the drawing's last line, and sets apart the lines whose places run from `span.from` to `span.to`, in place of what the last call put there. */
+  place(under: readonly { line: { old: number | null; new: number | null }; element: HTMLElement }[], span: { from: number; to: number } | null): void;
 }
 
 /** One row of a diff's document: a hunk's head, or one of its lines with its numbers on each side. */
@@ -75,6 +101,94 @@ function rowMarks(rows: readonly Row[], state: EditorState, control?: (at: numbe
   return marks.finish();
 }
 
+/**
+ * The keyboard of a drawing's comment gutter, which Tab reaches once: the
+ * place of the line whose control holds the gutter's one stop, the control
+ * that takes the keyboard taking the stop, and the move of the keyboard to the
+ * control of the next or the previous drawn line, which gives that line, or
+ * null where no drawn line stands that way; and the keyboard leaving a
+ * control for `to`, null where it went to no element.
+ */
+interface GutterKeys {
+  stop(): number;
+  took(at: number): void;
+  move(from: number, step: 1 | -1): DrawnLine | null;
+  left(to: EventTarget | null): void;
+}
+
+/** A line's control in the comment gutter: a button that says its line and acts on its press. Only the control of the gutter's stop is a stop of Tab; ArrowDown and ArrowUp move the keyboard to the next and the previous line's control, and with Shift held press it as a press with Shift does. */
+class CommentMarker extends GutterMarker {
+  constructor(
+    private readonly line: DrawnLine,
+    private readonly hook: LineHook | null,
+    private readonly keys: GutterKeys | null,
+  ) {
+    super();
+  }
+  override eq(other: GutterMarker): boolean {
+    return other instanceof CommentMarker && other.line.at === this.line.at && other.hook === this.hook && other.keys === this.keys;
+  }
+  override toDOM(): Node {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "line-comment-add";
+    button.textContent = "+";
+    const { hook, keys, line } = this;
+    if (hook === null || keys === null) return button;
+    button.dataset.at = String(line.at);
+    if (line.old !== null) button.dataset.old = String(line.old);
+    if (line.new !== null) button.dataset.new = String(line.new);
+    button.setAttribute("aria-label", hook.says(line));
+    button.title = hook.says(line);
+    button.tabIndex = keys.stop() === line.at ? 0 : -1;
+    button.addEventListener("click", (event) => hook.press(line, event.shiftKey, false));
+    button.addEventListener("focus", () => keys.took(line.at));
+    button.addEventListener("focusout", (event) => keys.left(event.relatedTarget));
+    button.addEventListener("keydown", (event) => {
+      if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.altKey || event.metaKey || event.ctrlKey) return;
+      event.preventDefault();
+      const next = keys.move(line.at, event.key === "ArrowDown" ? 1 : -1);
+      if (next !== null && event.shiftKey) hook.press(next, true, true);
+    });
+    return button;
+  }
+}
+
+/**
+ * An element the line comments put under a line, which takes its own events.
+ * It stands in a block of its own, `comment-place`, which the page spaces with
+ * padding: the editor counts a block's height without its margins, so a margin
+ * of the element would move every line of the gutter after it off its line.
+ */
+class ElementWidget extends WidgetType {
+  constructor(private readonly element: HTMLElement) {
+    super();
+  }
+  override eq(other: WidgetType): boolean {
+    return other instanceof ElementWidget && other.element === this.element;
+  }
+  override toDOM(): HTMLElement {
+    const place = document.createElement("div");
+    place.className = "comment-place";
+    place.append(this.element);
+    return place;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** The marks the line comments put in a drawing: the elements under its lines and the span set apart. */
+const setPlaced = StateEffect.define<DecorationSet>();
+const placed = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setPlaced)) return effect.value;
+    return value;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 /** What every drawing shares: its lines are split at "\n" alone, as git and the daemon split them, so a carriage return a line holds stays in its text and the document holds one line for each row; and it is read-only, and the person can select its text but not change it. Its colours are the page's, in ./index.html. */
 const READ_ONLY = [EditorState.lineSeparator.of("\n"), EditorState.readOnly.of(true), EditorView.editable.of(false)];
 
@@ -91,8 +205,8 @@ function drawingOf(view: EditorView): Drawing {
   };
 }
 
-/** Draws a file's hunks in `parent`, as one read-only document with the old and the new numbers of each line in two gutters, and where `control` is given, the control it makes for each hunk at the end of the hunk's head. */
-export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], control?: (hunk: DiffHunk) => HTMLElement): Drawing {
+/** Draws a file's hunks in `parent`, as one read-only document with the old and the new numbers of each line in two gutters; where `control` is given, the control it makes for each hunk at the end of the hunk's head; and where `hook` is given, a control for each line in a third gutter. */
+export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], { hook = null, control }: { hook?: LineHook | null; control?: (hunk: DiffHunk) => HTMLElement } = {}): HunksDrawing {
   const rows = rowsOf(hunks);
   const state = EditorState.create({ doc: rows.map((row) => row.text).join("\n"), extensions: READ_ONLY });
   const numberOn = (side: "old" | "new") =>
@@ -104,8 +218,77 @@ export function drawHunks(parent: HTMLElement, hunks: readonly DiffHunk[], contr
       },
       initialSpacer: () => new NumberMarker(String(Math.max(0, ...rows.map((row) => (row.kind === "hunk" ? 0 : (row[side] ?? 0)))))),
     });
-  const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), EditorView.decorations.of(rowMarks(rows, state, control === undefined ? undefined : (at) => control(hunks[at]!)))] }) });
-  return drawingOf(view);
+  const drawnAt = (at: number): DrawnLine | null => {
+    const row = rows[at];
+    return row === undefined || row.kind === "hunk" ? null : { at, old: row.old, new: row.new, text: row.text };
+  };
+  // The gutter is one stop of Tab, as a toolbar is: its stop starts on the first drawn line's control and follows the control that last took the keyboard, so Tab passes a file's lines in one press on its way to the hunks' controls.
+  let stop = rows.findIndex((row) => row.kind !== "hunk");
+  // The editor takes a gutter's control out of the page as it draws the gutter again for the lines it moved, in its update: by its element's place among the lines it draws, or by the whole gutters while it syncs a viewport that moved far (`@codemirror/view` 6.44.2, `GutterElement.setMarkers` and `gutterView.syncGutters`). A control that held the keyboard then leaves it on the page. `held` says that a control holds it, as far as the person's acts say: a control's focus sets it, the keyboard's move to another element clears it at once, and its move to no element clears it once the turn of the page's work has ended, so a loss in the editor's update, whose listeners run in that same turn, still finds it set, and a press of the person's pointer on the page does not.
+  let held = false;
+  const controlAt = (at: number): HTMLElement | null => view.dom.querySelector(`.cm-gutter.diff-comment .line-comment-add[data-at="${String(at)}"]`);
+  const keys: GutterKeys = {
+    stop: () => stop,
+    took(at) {
+      stop = at;
+      held = true;
+      for (const control of view.dom.querySelectorAll<HTMLElement>(".cm-gutter.diff-comment .line-comment-add[data-at]")) control.tabIndex = control.dataset.at === String(at) ? 0 : -1;
+    },
+    move(from, step) {
+      let at = from + step;
+      while (rows[at]?.kind === "hunk") at += step;
+      const line = drawnAt(at);
+      if (line === null) return null;
+      // The editor draws the lines near the screen and a margin past its edges, and the control that holds the keyboard stands on the screen, so the next drawn line's control is drawn.
+      controlAt(at)?.focus();
+      return line;
+    },
+    left(to) {
+      if (to !== null) held = false;
+      else queueMicrotask(() => (held = false));
+    },
+  };
+  const onPage = (): boolean => document.activeElement === null || document.activeElement === document.body;
+  // At the end of each of the editor's updates, the stop's control takes back the keyboard the update left on the page, once the update has ended and the editor has drawn the control again. The turn's work that clears `held` runs before that take, which reads `held` at the update's end.
+  const giveBack = EditorView.updateListener.of(() => {
+    if (held && onPage()) queueMicrotask(() => controlAt(stop)?.focus({ preventScroll: true }));
+  });
+  const comments = hook === null ? [] : [gutter({ class: "diff-comment", lineMarker: (view, block) => {
+    const line = drawnAt(view.state.doc.lineAt(block.from).number - 1);
+    return line === null ? null : new CommentMarker(line, hook, keys);
+  }, initialSpacer: () => new CommentMarker({ at: -1, old: null, new: null, text: "" }, null, null) }), giveBack];
+  const rowsMarked = rowMarks(rows, state, control === undefined ? undefined : (at) => control(hunks[at]!));
+  const view = new EditorView({ parent, state: EditorState.create({ doc: state.doc, extensions: [...READ_ONLY, numberOn("old"), numberOn("new"), ...comments, EditorView.decorations.of(rowsMarked), placed] }) });
+  if (hook !== null) {
+    // The editor hides its gutters from a screen reader, and the line controls stand in one, so a drawing with controls shows the gutters and hides the numbers' two alone, which a control's words already say. The editor sets its gutters' `aria-hidden` once, as it builds them (`@codemirror/view` 6.44.2), and builds them once for a drawing whose gutters do not change.
+    view.dom.querySelector(".cm-gutters")?.removeAttribute("aria-hidden");
+    for (const numbers of view.dom.querySelectorAll(".cm-gutter.diff-old, .cm-gutter.diff-new")) numbers.setAttribute("aria-hidden", "true");
+  }
+  return {
+    ...drawingOf(view),
+    lineAt(where) {
+      if (!(where instanceof Node)) return drawnAt(rows.findIndex((row) => row.kind !== "hunk" && row.old === where.old && row.new === where.new));
+      if (!view.contentDOM.contains(where)) return null;
+      return drawnAt(view.state.doc.lineAt(view.posAtDOM(where)).number - 1);
+    },
+    place(under, span) {
+      const marks: Range<Decoration>[] = [];
+      const unplaced = new Set(under);
+      rows.forEach((row, at) => {
+        const line = view.state.doc.line(at + 1);
+        if (span !== null && at >= span.from && at <= span.to && row.kind !== "hunk") marks.push(Decoration.line({ class: "comment-span" }).range(line.from));
+        for (const each of under) {
+          if (row.kind !== "hunk" && row.old === each.line.old && row.new === each.line.new) {
+            unplaced.delete(each);
+            marks.push(Decoration.widget({ widget: new ElementWidget(each.element), block: true, side: 1 }).range(line.to));
+          }
+        }
+      });
+      // An element is never lost from the page: one whose line the drawing no longer holds stands under its last line.
+      for (const { element } of unplaced) marks.push(Decoration.widget({ widget: new ElementWidget(element), block: true, side: 1 }).range(view.state.doc.length));
+      view.dispatch({ effects: setPlaced.of(Decoration.set(marks, true)) });
+    },
+  };
 }
 
 /** Draws a file's text in `parent`, whole and read-only, with its line numbers, and the lines from `marked.first` to `marked.last` marked where they are given. */

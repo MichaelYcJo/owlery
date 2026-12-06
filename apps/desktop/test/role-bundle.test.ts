@@ -754,7 +754,10 @@ describe("the role bundle", () => {
     // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
     expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
     expect(pane).toContain("run `route <file>`");
-    expect(pane).toContain("For `route`, `round`, `fix-pass` and `inspection`, `owed` prints these values beside the step:");
+    expect(pane).toContain("For `route`, `round`, `fix-pass`, `comments` and `inspection`, `owed` prints these values beside the step:");
+    // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
+    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, and run `comments --by <id>`. |");
+    expect(pane).toContain("`comments --by <id>` commits the record once every comment holds one.");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
   });

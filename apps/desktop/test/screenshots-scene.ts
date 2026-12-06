@@ -282,6 +282,14 @@ export const FINISHED_FILES: Record<string, string> = {
   "feature.txt": "A greeting\nA second line\nA third line\n",
   "docs/내보내기.md": "# 기록 내보내기\n\n작업 기록을 한 파일로 내보냅니다.\nCSV와 JSON 두 가지 형식을 고를 수 있습니다.\n",
 };
+/** The finished work item's pending line comments on its branch's changes, in the order the run leaves them once its inspection is given: each file, the new side's first and last line of its span, and the person's words. The fix leaves `feature.txt` one line long. One comment is in Korean, on the Korean file's heading. */
+export const FINISHED_COMMENTS = [
+  { path: "feature.txt", first: 1, last: 1, text: "Greet the person by name." },
+  { path: "docs/내보내기.md", first: 1, last: 1, text: "제목에 무엇을 내보내는지 적어 주세요." },
+  { path: "docs/내보내기.md", first: 4, last: 4, text: "Name the formats in a list." },
+] as const;
+/** The words the composer holds in its view, over the Korean file's lines 3 and 4. */
+export const COMPOSED = "Say what the export leaves out.";
 /** The stages of the finished work item's chain, in the order they ended: four agents' turns and the gate. */
 export const FINISHED_STAGES = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
 /** The session each agent's stage of the finished chain ran in, as its agent named it, by the stage's place in `FINISHED_STAGES`: invented ids of the form Claude Code gives a conversation. The gate runs no agent and names none, and the fix pass ran in a pane's session, which the daemon read no session of. */

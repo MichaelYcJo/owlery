@@ -569,6 +569,31 @@
       #changes .cm-line[data-no-newline]::after { content: "No newline at end of file"; margin-left: var(--space-4); font-family: var(--font-fact); color: var(--ink-muted); }
       #changes .cm-line.diff-marked { background: var(--mark); }
       #changes .cm-selectionBackground { background: var(--mark) !important; }
+      /* The line comments: a control on each drawn line in a gutter of its own, the span the composer comments on set apart, the composer and the cards under their lines, and the count, the send and the list of the pending comments at the bar's end. */
+      #changes .diff-comment .cm-gutterElement { display: flex; align-items: center; justify-content: center; }
+      #changes .line-comment-add { width: 2ch; height: 100%; min-height: 1.5em; padding: 0; border-radius: var(--radius-control); color: transparent; font-family: var(--font-mono); line-height: 1; }
+      #changes .diff-comment .cm-gutterElement:hover .line-comment-add, #changes .line-comment-add:focus-visible { color: var(--ink-muted); }
+      #changes .line-comment-add:hover { background: var(--hover); color: var(--ink); transition: background-color var(--motion); }
+      #changes .line-comment-add:active { background: var(--pressed); }
+      #changes .cm-line.comment-span { background: var(--mark); }
+      #changes .comment-place { padding: var(--space-2) var(--space-4) var(--space-3); }
+      #changes .line-comment, #changes .line-comment-composer { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--ground-raised); box-shadow: var(--line-edge); font-family: var(--font-ui); font-size: var(--size-second); line-height: 1.38; white-space: normal; color: var(--ink); cursor: default; }
+      #changes .line-comment-where, #changes .line-comment-span { display: block; margin: 0 0 var(--space-2); font-family: var(--font-fact); font-size: var(--size-caption); color: var(--ink-muted); }
+      #changes .line-comment-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+      #changes .line-comment-acts { display: flex; gap: var(--space-3); margin-top: var(--space-3); }
+      #changes .line-comment textarea, #changes .line-comment-composer textarea, #changes .line-comments-list textarea { display: block; box-sizing: border-box; width: 100%; min-height: 4.5em; padding: var(--space-3); border: 0; border-radius: var(--radius-control); background: var(--control); box-shadow: var(--control-edge); color: var(--ink); font: inherit; resize: vertical; }
+      #changes textarea:focus { outline: none; }
+      #changes textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      #changes .line-comment-refused, #changes .line-comments-said.failed, #changes .line-comments-refused { margin: var(--space-2) 0 0; color: var(--state-failed); overflow-wrap: anywhere; }
+      /* The sentence of the last send or removal stands in the flow, on a row of its own under the count and the send at the bar's end, so the rows under the bar's first row, #63's commit bar among them, move down under it and nothing of them is covered. */
+      #changes .line-comments { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-3); margin-left: auto; max-width: 36em; }
+      #changes .line-comments-count { font-variant-numeric: tabular-nums; }
+      #changes .line-comments-count[aria-expanded="true"] { background: var(--selected); box-shadow: var(--selected-edge); }
+      #changes .line-comments-said { flex-basis: 100%; margin: 0; text-align: right; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #changes .line-comments-list { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 3; box-sizing: border-box; width: min(32em, 80vw); max-height: 60vh; overflow-y: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); }
+      #changes .line-comment-row { padding: var(--space-3) 0; }
+      #changes .line-comment-row + .line-comment-row { border-top: 1px solid var(--rule); }
+      #changes .line-comments-none, #changes .line-comments-reading { display: block; color: var(--ink-muted); }
       /* The finding's file over the fix's diff, each half scrolling on its own. */
       #changes .finding-split { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); }
       #changes .finding-file, #changes .finding-fix { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
