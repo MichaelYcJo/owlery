@@ -348,6 +348,8 @@ describe("the caps on the machine", () => {
     asked[0]!.answer(1000);
     await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 1000 * 1024);
     await until(() => (asked.length >= 2 ? true : undefined), "the second measure", { read: () => asked.map((each) => each.folder) });
+    // A wait that measures time on purpose: a measure of the worktree whose size is stored would have begun within it.
+    await pause(50, "no measure of a stored size beside the second");
     expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree]);
     asked[1]!.answer(null);
     // A wait that measures time on purpose: the store is written within it once the second measure gave no size.
@@ -358,6 +360,8 @@ describe("the caps on the machine", () => {
     const { workItem } = await c.message("workItemCreated", (m) => m.requestId === 1);
     expect(workItem.setup).toBeNull();
     await until(() => (asked.length >= 3 ? true : undefined), "the new work item's measure", { read: () => asked.map((each) => each.folder) });
+    // A wait that measures time on purpose: a measure of any worktree but the new work item's would have begun within it.
+    await pause(100, "no other measure beside the new work item's");
     expect(asked.map((each) => each.folder)).toEqual([first.worktree, second.worktree, workItem.worktree]);
     asked[2]!.answer(3000);
     expect((await c.message("machine", (m) => m.machine.worktrees.perWorktreeBytes === 3000 * 1024)).machine.worktrees.standing).toBe(4);

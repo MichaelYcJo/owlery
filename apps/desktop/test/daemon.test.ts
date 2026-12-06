@@ -70,7 +70,7 @@ describe("the daemon's local server", () => {
 
 describe("the agent's notice", () => {
   const NOTICE = "The fake agent is old.";
-  const told =(c: { messages: ServerMessage[] }): (string | null)[] => c.messages.flatMap((m) => (m.type === "agentNotice" ? [m.notice] : []));
+  const told = (c: { messages: ServerMessage[] }): (string | null)[] => c.messages.flatMap((m) => (m.type === "agentNotice" ? [m.notice] : []));
 
   /** A fake adapter whose notices are answered by the case: each call waits for the answer the case gives it, by the call's place. */
   function asked() {

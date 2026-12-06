@@ -17,7 +17,7 @@ import { pause } from "./waits";
 
 // Each case's daemon reads a stored pull request through a stand-in for gh, so no case reaches GitHub.
 describe("the watch of an open pull request", () => {
-  const VIEW =["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS];
+  const VIEW = ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS];
   const SECOND_URL = "https://github.com/owner/project/pull/2";
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
 
