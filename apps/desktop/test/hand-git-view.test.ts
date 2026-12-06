@@ -179,6 +179,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     // The list read again holds no fresh.txt, and the keyboard stands on the next file's control.
     await keyboardOn('#changes [data-path="two.txt"] .file-head button', "the keyboard on two.txt's control, fresh.txt gone from the list");
     expect(await app.evaluate(`!document.querySelector('#changes [data-path="fresh.txt"]')`)).toBe(true);
+    // The file's lines are read after the list is drawn, so its hunks' controls stand in the page only once they arrive, and the keyboard stays on the file's control meanwhile.
+    await app.until(`document.querySelector('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button') !== null && document.activeElement === document.querySelector('#changes [data-path="two.txt"] .file-head button')`, "two.txt's lines drawn again, the keyboard still on its control", 30_000);
     // Tab goes on from there, past the one stop of the file's line comment controls, to the hunk's control inside the file's drawing, and Enter presses it.
     await tabOn('#changes [data-path="two.txt"] .cm-line.diff-hunk[data-hunk="8,5,8,5"] button');
     await press("Enter");
