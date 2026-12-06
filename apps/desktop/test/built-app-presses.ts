@@ -106,8 +106,8 @@ function standingExpression(selector: string, keyboard: boolean, button: "left" 
     const unmet = [];
     const box = element.getBoundingClientRect();
     if (!(box.width > 0 && box.height > 0)) unmet.push("its element has no box: it is " + box.width + " by " + box.height);
-    if (element !== first) unmet.push("its element was another at the frame before");
-    else if (before !== boxOf(element)) unmet.push("its box was not the same at two frames in a row");
+    // The box is the one the selector found at each frame, so an element the page drew anew in the same place holds still.
+    if (before !== boxOf(element)) unmet.push("its box was not the same at two frames in a row");
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     if (!${String(keyboard)}) {
       const hit = document.elementFromPoint(at.x, at.y);

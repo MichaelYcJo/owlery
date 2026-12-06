@@ -154,20 +154,21 @@ describe("the presses of the built app's harness", { timeout: 120_000 }, () => {
   });
 
   it("sends a key down as keyDown where it types text, as rawKeyDown where it types none, and as the stroke names it otherwise, with the modifier keys on both", async () => {
-    const started = await stage(`<input id="field" style="${AT(40, 40)}">`, `const field = document.getElementById("field"); field.focus(); window.__keys = []; field.addEventListener("keydown", (event) => window.__keys.push([event.key, event.metaKey])); field.addEventListener("keyup", (event) => window.__keys.push(["up " + event.key, event.metaKey]));`);
+    // Each key notes the field's value at its release: a key down as rawKeyDown types none of its text.
+    const started = await stage(`<input id="field" style="${AT(40, 40)}">`, `const field = document.getElementById("field"); field.focus(); window.__keys = []; field.addEventListener("keydown", (event) => window.__keys.push([event.key, event.metaKey])); field.addEventListener("keyup", (event) => window.__keys.push(["up " + event.key, event.metaKey, field.value]));`);
     await started.key("#field", { ...KEYS.Space, modifiers: 0 });
+    await started.key("#field", { ...KEYS.Space, down: "rawKeyDown" });
     await started.key("#field", { ...KEYS.Backspace, down: "keyDown" });
     await started.key("#field", { ...KEYS.ArrowLeft, modifiers: 4 });
-    expect(await started.evaluate("[window.__keys, document.getElementById('field').value]")).toEqual([
-      [
-        [" ", false],
-        ["up  ", false],
-        ["Backspace", false],
-        ["up Backspace", false],
-        ["ArrowLeft", true],
-        ["up ArrowLeft", true],
-      ],
-      "",
+    expect(await started.evaluate("window.__keys")).toEqual([
+      [" ", false],
+      ["up  ", false, " "],
+      [" ", false],
+      ["up  ", false, " "],
+      ["Backspace", false],
+      ["up Backspace", false, ""],
+      ["ArrowLeft", true],
+      ["up ArrowLeft", true, ""],
     ]);
   });
 
