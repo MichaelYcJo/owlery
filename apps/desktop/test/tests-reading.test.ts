@@ -5,8 +5,9 @@
 // build or a fix pass. Some cases run the script from the repository's top
 // over this repository, and others run its listing over a folder of fixture
 // files, whose test files in one of them each write a file if they are ever
-// loaded. The last group reads the built-app files the listing names for the
-// app's own code, and the line it says for a path that names nothing.
+// loaded. A later group reads the built-app files the listing names for the
+// app's own code, and the line it says for a path that names nothing, and the
+// last reads the files it names for a path a project's setup file reaches.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -217,5 +218,59 @@ describe("the built-app files and the paths that name nothing", () => {
     const read = JSON.parse(ran.stdout) as string[][];
     const app = builtApp();
     expect(Object.fromEntries(all.map((path, at) => [path, read[at]]))).toEqual(Object.fromEntries([...paths.reached.map((path) => [path, app]), ...paths.unreached.map((path) => [path, []])]));
+  }, 60_000);
+});
+
+describe("the files of a project whose setup file a path reaches (A25)", () => {
+  it("names every file of a project for a path that is one of its setup or global setup files, that such a file's imports reach at any depth, or a folder that holds one, and no file of a project whose setup files it does not reach, loading none of them", () => {
+    const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
+    cleanups.push(() => rmSync(top, { recursive: true, force: true }));
+    const marks = join(top, "marks");
+    mkdirSync(marks);
+    const loaded = (name: string): string => `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(marks, name))}, "loaded");\n`;
+    // Two projects: `one` loads a setup file that imports a module, and `two` a global setup file. No test file imports either.
+    const files: Record<string, string> = {
+      "pkg/vitest.config.mjs": 'export default { test: { projects: [{ test: { name: "one", include: ["test/one/*.test.ts"], setupFiles: ["./setup/one.ts"] } }, { test: { name: "two", include: ["test/two/*.test.ts"], globalSetup: ["./setup/global.ts"] } }] } };\n',
+      "pkg/setup/one.ts": `import { deep } from "./deep";\n${loaded("one")}export const one = deep;\n`,
+      "pkg/setup/deep.ts": `${loaded("deep")}export const deep = 1;\n`,
+      "pkg/setup/global.ts": `${loaded("global")}export default function setup() {}\n`,
+      "pkg/src/other.ts": "export const other = 1;\n",
+      "pkg/test/one/a.test.ts": loaded("a"),
+      "pkg/test/one/b.test.ts": `import { other } from "../../src/other";\n${loaded("b")}export const seen = other;\n`,
+      "pkg/test/two/c.test.ts": loaded("c"),
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(top, path)), { recursive: true });
+      writeFileSync(join(top, path), text);
+    }
+    const listing = (paths: string[]): string => {
+      const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [], within: {} });
+      const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write((await testsReading(${JSON.stringify(paths)}, ${given})).join("\\n"));\n`;
+      const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+      expect(ran.status, ran.stderr).toBe(0);
+      return ran.stdout;
+    };
+    const listed = Object.fromEntries(["pkg/setup/one.ts", "pkg/setup/deep.ts", "pkg/setup/global.ts", "pkg/setup", "pkg/src/other.ts"].map((path) => [path, listing([path])]));
+    expect(listed).toEqual({
+      "pkg/setup/one.ts": "pkg/test/one/a.test.ts\npkg/test/one/b.test.ts",
+      "pkg/setup/deep.ts": "pkg/test/one/a.test.ts\npkg/test/one/b.test.ts",
+      "pkg/setup/global.ts": "pkg/test/two/c.test.ts",
+      "pkg/setup": "pkg/test/one/a.test.ts\npkg/test/one/b.test.ts\npkg/test/two/c.test.ts",
+      // A module a test file imports and no setup file reaches names its importer alone.
+      "pkg/src/other.ts": "pkg/test/one/b.test.ts",
+    });
+    expect(readdirSync(marks)).toEqual([]);
+  }, 120_000);
+
+  it("names every file of the layers process and pty, and no built-app file, for this repository's module that slows the process of those two layers, a setup file of their projects", () => {
+    const ran = spawnSync(process.execPath, [SCRIPT, "apps/desktop/test/slowed-process.ts"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    const lines = ran.stdout.split("\n").filter((line) => line !== "");
+    const layers = filesByLayer(APP_DIR);
+    const fromTop = (files: string[]): string[] => files.map((file) => `apps/desktop/${file}`);
+    expect(layers.process).not.toEqual([]);
+    expect(layers.pty).not.toEqual([]);
+    expect(lines).toEqual(expect.arrayContaining([...fromTop(layers.process), ...fromTop(layers.pty)]));
+    expect(fromTop(layers.app).filter((file) => lines.includes(file))).toEqual([]);
   }, 60_000);
 });
