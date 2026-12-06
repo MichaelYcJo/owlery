@@ -8,7 +8,7 @@ import { readDiscovery } from "../src/daemon/discovery";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
-import { STATE_MS } from "./waits";
+import { until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
@@ -208,14 +208,10 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
         const head = (id) => { const shown = document.getElementById(id); return shown && shown.offsetParent !== null ? shown.textContent : null; };
         return { queueHead: head("machine-heavy-head"), queue: list("heavy-queue"), ranHead: head("machine-ran-head"), ran: list("heavy-ran") };
       })()`);
-    /** Waits, the harness's bound for a state at most, until what the askers heard holds. */
-    const until = async (heard: () => boolean): Promise<void> => {
-      for (const deadline = Date.now() + STATE_MS; !heard(); await new Promise((resolve) => setTimeout(resolve, 50))) if (Date.now() >= deadline) throw new Error("the daemon did not answer the askers on its turn socket");
-    };
     const held = await asking("/elsewhere/scratch", "test");
     const waits = await asking("/elsewhere/other", "install");
     try {
-      await until(() => held.heard.some((line) => line.includes('"turn"')) && waits.heard.some((line) => line.includes('"waits"')));
+      await until(() => (held.heard.some((line) => line.includes('"turn"')) && waits.heard.some((line) => line.includes('"waits"')) ? true : undefined), "the daemon's answers to the askers on its turn socket", { poll: 50, fails: () => "the daemon did not answer the askers on its turn socket" });
       await open();
       await app.until(`document.querySelectorAll("#machine-caps .heavy-ran li").length === 1 && document.querySelectorAll("#machine-caps .heavy-queue li").length === 2`, "the heavy commands in the dialog");
       expect(await heavy()).toEqual({
@@ -227,7 +223,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
       await type("heavyCommands", "2");
       await save();
       expect(limits()).toBe('{"heavyCommands":2}');
-      await until(() => waits.heard.some((line) => line.includes('"turn"')));
+      await until(() => (waits.heard.some((line) => line.includes('"turn"')) ? true : undefined), "the turn the daemon gives the waiting asker", { poll: 50, fails: () => "the daemon did not answer the askers on its turn socket" });
       await open();
       await app.until(`[...document.querySelectorAll("#machine-caps .heavy-queue li")].every((entry) => entry.textContent.includes("Running"))`, "both heavy commands running");
       expect((await heavy()).queue).toEqual(["scratch / Running · test · less than a minute", "other / Running · install · less than a minute"]);
