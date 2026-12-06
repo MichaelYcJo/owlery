@@ -23,6 +23,7 @@ The frame holds for phase 1, with one exception about H1 that is written below. 
 
 - `apps/desktop/test/repository-gate.test.ts`: each case whose suite passes now ends its output with the slowed run's line that the change reaches no built-app file (`NONE_SLOWED`). The case with no base now reads exit 1 and the line of the gap above.
 - `apps/desktop/test/gate-reruns.test.ts`: the case whose reruns pass and print their notes now reads the slowed run's line after the notes.
+- `apps/desktop/test/built-app-navigation.test.ts`: the slow page's case puts back `runRate()` and no longer 1 (*Scope* item 7). The comment above its `afterEach` said the throttle was set back to 1, and it now says the run's own rate. The read of the phase's range against HEAD found that comment after `86897505f`, and the comment changed in the commit after it.
 - `scripts/gate-reruns.mjs`: its header and `reruns`' docstring said that the gate passes where each file passes alone. They now say that the gate goes on to its slowed run, as `scripts/gate.mjs`'s header does.
 - `scripts/suite-reads.mjs`: `PATH_READERS` names `apps/desktop/test/gate-slowed.test.ts` among the readers of `scripts/gate.mjs`, which the new case reaches by its path.
 

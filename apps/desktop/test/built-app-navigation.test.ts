@@ -19,7 +19,7 @@ describe("the built app's harness where the window's page navigates", { timeout:
 
   /** The body of the slow page's case, which outlasts the case where Vitest ends it at its timeout. */
   let slowReloads: Promise<void> | undefined;
-  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body starts no reload past `RELOADING_MS`, which has passed by the group's timeout, and this waits for it to end, its throttle set back to 1 included. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`. The body that ran out of time has at most the reload it started left to run, since the group's timeout can come only where a call of that reload's turn hangs.
+  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body starts no reload past `RELOADING_MS`, which has passed by the group's timeout, and this waits for it to end, its throttle set back to the run's own rate included. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`. The body that ran out of time has at most the reload it started left to run, since the group's timeout can come only where a call of that reload's turn hangs.
   afterEach(async () => {
     await slowReloads?.catch(() => undefined);
     slowReloads = undefined;
