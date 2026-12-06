@@ -21,7 +21,7 @@ The owner's words that delegate the work. In the one batch of release 0.5.0's re
 - **Implementation: a crafter**: the session holds #977's run at the same time, and both editions of the policy document a crafter rewrites are what the review chain reads.
 - **Review: the review chain**: it changes `docs/roadmap.md` and `docs/roadmap.ko.md`, which every orchestrator reads to sort an issue, so it is not small by *A small change*.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answers above.
-- **Order:** the owner put #977 first. This work changes only the milestones' table and the sorting list of `docs/roadmap.md` *Releases and the tracker*, which no other work item of the release changes on its branch; #977's `## Rule changes` change another bullet of the same section at the settle. So it is built beside #977 and merges when it is cleared.
+- **Order:** the owner put #977 first. This work changes, in `docs/roadmap.md` *Releases and the tracker* and its Korean edition, the milestones' table, a sentence after it, the sorting list, and the sentences on issues #73, #279 and #280, none of which another work item of the release changes on its branch; #977's `## Rule changes` change another bullet of the same section at the settle. So it is built beside #977 and merges when it is cleared.
 - **Branch:** cut from `origin/release/v0.5.0` at `85dab025b` on 2026-12-07.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.51.4.
