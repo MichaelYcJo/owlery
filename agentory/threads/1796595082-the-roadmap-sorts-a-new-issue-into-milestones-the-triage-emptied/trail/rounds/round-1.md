@@ -171,6 +171,12 @@ The search above printed `frame/plan.md:18` and `frame/plan.md:24`. The fix also
 The sentences of the section on issues #73, #279 and #280 name no milestone, since each states where an issue stands, a state outside the branch.
 ```
 
+```iadd
+verdict: fixed ded323cc
+location: `agentory/threads/1796595082-the-roadmap-sorts-a-new-issue-into-milestones-the-triage-emptied/frame/plan.md`
+answer: The session that planned the work folded both paste-ready texts into `frame/plan.md`: *Technical context* names the rows of 0.2.0 and 0.2.2 among the dated history, and phase 1's *Delivers* names the sentences on issues #73, #279 and #280, with findings 1 and 2's wording of the closing sentence and of test 4. The row of *Judgments of the run* dated 2026-12-07 records the fold.
+```
+
 ## Confirmations
 
 What matched: the four new rows of the table of milestones named by goal (`docs/roadmap.md:83` to `86`) match, word for word, the first sentence of the GitHub descriptions of milestones 26 to 29, read with `gh api` this round. The Korean rows (`docs/roadmap.ko.md:83` to `86`) say the same. The rows of `after launch` and `hardening` are gone from both tables, which meets the issue's first *Done when* item apart from what finding 1 corrects.
