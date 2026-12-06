@@ -6,7 +6,7 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { type DaemonOptions } from "../src/daemon/daemon";
@@ -15,7 +15,8 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { temporaryRepository } from "./repositories";
 import { cleanups, client, NONE_RUNNING, PROOFER, startedWith, watchedGit, heldGit } from "./daemon-run";
-import { pause, told, withWorkItem, watched } from "./daemon-role-sessions-cases";
+import { told, withWorkItem, watched } from "./daemon-role-sessions-cases";
+import { pause, until } from "./waits";
 
 describe("headless sessions", () => {
   it("stops every run still going when the daemon closes, and none of them again at its limit", async () => {
@@ -24,12 +25,12 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "One", PROOFER);
     await d.startRoleSession(workItem.id, "Two", PROOFER);
     // Each run starts once git has named the repository's folder the proofer's commands are refused.
-    await vi.waitFor(() => expect(seen.started).toHaveLength(2), { timeout: 5000, interval: 50 });
+    await until(() => (seen.started.length === 2 ? true : undefined), "both runs started", { read: () => seen.started });
     expect(seen.stopped).toBe(0);
     await d.close();
     expect(seen.stopped).toBe(2);
     // A wait that measures time on purpose: a stop after the close would have come within it.
-    await pause(400);
+    await pause(400, "no stop after the close");
     expect(seen.stopped).toBe(2);
   });
 
@@ -46,7 +47,8 @@ describe("headless sessions", () => {
           ...run,
           stop: async () => {
             await run.stop();
-            await pause(300);
+            // A wait that measures time on purpose: the stand-in's process ends this long after its stop, and the close waits for that end.
+            await pause(300, "the stand-in's end after its stop");
             ended++;
           },
         };
@@ -71,7 +73,7 @@ describe("headless sessions", () => {
       start: async (options, listener) => {
         asked++;
         // A wait that measures time on purpose: the stand-in's run starts a moment after it is asked for, once the daemon has closed.
-        await pause(150);
+        await pause(150, "the stand-in's start after the close");
         const run = await inner.start(options, listener);
         return {
           ...run,
@@ -85,11 +87,11 @@ describe("headless sessions", () => {
     const { daemon: d, workItem } = await withWorkItem({ roleAdapter });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     // The adapter is asked once git has named the repository's folder the proofer's commands are refused and the head the run starts on.
-    await vi.waitFor(() => expect(asked).toBe(1), { timeout: 5000, interval: 20 });
+    await until(() => (asked === 1 ? true : undefined), "the adapter asked once", { read: () => asked });
     await d.close();
     expect(stopped).toBe(0);
     // The run starts once the adapter's own wait has passed.
-    await vi.waitFor(() => expect(stopped).toBe(1), { timeout: 5000, interval: 50 });
+    await until(() => (stopped === 1 ? true : undefined), "the late run stopped", { read: () => stopped });
   });
 
   /**
@@ -110,7 +112,7 @@ describe("headless sessions", () => {
     const { adapter, seen } = watched();
     const { daemon: d, workItem, noted, held } = await heldInWorktree('[ "$1" = rev-parse ] && [ "$3" = --git-common-dir ]', { roleAdapter: adapter });
     const headless = await d.startRoleSession(workItem.id, "Q", PROOFER);
-    await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+    await until(() => (held.waiting() ? true : undefined), "the held read of the repository's folder");
     const heads = (): string[] => noted.noted().filter((line) => line.startsWith("rev-parse --verify HEAD^{commit}"));
     // The session's launch read the head once, for the routing and the work item's workflow, before the session began (#347).
     expect(heads()).toEqual(["rev-parse --verify HEAD^{commit}"]);
@@ -118,7 +120,7 @@ describe("headless sessions", () => {
     held.release();
     await closing;
     // A wait that measures time on purpose: a git or a start after the close would have come within it.
-    await pause(400);
+    await pause(400, "no git and no start after the close");
     expect(heads()).toEqual(["rev-parse --verify HEAD^{commit}"]);
     expect(seen.started).toEqual([]);
     // The close entered the session still working, and the start it ended changes no session's state after it.
@@ -131,12 +133,12 @@ describe("headless sessions", () => {
     const second = `{ [ -e "$(dirname "$0")/head-read" ] || { touch "$(dirname "$0")/head-read"; false; }; }`;
     const { daemon: d, workItem, held } = await heldInWorktree(`[ "$1" = rev-parse ] && [ "$2" = --verify ] && [ "$3" = "HEAD^{commit}" ] && ${second}`, { roleAdapter: adapter });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
-    await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+    await until(() => (held.waiting() ? true : undefined), "the held read of the head");
     const closing = d.close();
     held.release();
     await closing;
     // A wait that measures time on purpose: a start after the close would have come within it.
-    await pause(400);
+    await pause(400, "no start after the close");
     expect(seen.started).toEqual([]);
   });
 
@@ -186,13 +188,13 @@ describe("headless sessions", () => {
   it("stops at its limit a session whose adapter is still starting, once it has started, and leaves alone a session that ended before its limit", async () => {
     const inner = quickOrSlow();
     let stopped = 0;
-    // The prompt "Slow to start?" waits for its adapter for 400 ms, past the limit.
+    // A wait that measures time on purpose: the prompt "Slow to start?" waits for its adapter for 400 ms, past the limit.
     const roleAdapter: RoleAdapter = {
       name: "fake",
       features: ["role-tools", "permission-requests"],
       notice: () => Promise.resolve(null),
       start: async (options, listener) => {
-        if (startedWith(options) === "Slow to start?") await pause(400);
+        if (startedWith(options) === "Slow to start?") await pause(400, "a start past the limit");
         const run = await inner.adapter.start(options, listener);
         return {
           ...run,
@@ -211,7 +213,7 @@ describe("headless sessions", () => {
     expect(stopped).toBe(0);
     await c.until(() => (stopped === 1 ? true : undefined));
     // A wait that measures time on purpose: a second stop would have come within it.
-    await pause(300);
+    await pause(300, "no second stop");
     expect(stopped).toBe(1);
     expect(told(c).filter((h) => h.id === quick.id).map((h) => h.state)).toEqual(["working", "working", "finished"]);
   });
@@ -236,7 +238,7 @@ describe("headless sessions", () => {
     one.send({ type: "stopHeadless", requestId: 6, id: 99 });
     expect(await one.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: "no headless session 99" });
     // A wait that measures time on purpose: a message for the requests before would have arrived within it, and a second stop would have come.
-    await pause(100);
+    await pause(100, "no message for the requests before");
     expect(one.messages.slice(before).map((m) => m.type)).toEqual(["done", "done", "error"]);
     expect(seen.stopped).toBe(1);
     expect((await (await client(url)).message("ready")).headless).toEqual([finished, failed]);
@@ -267,7 +269,7 @@ describe("headless sessions", () => {
     const slow = await start("Slow?");
     for (const prompt of ["A", "B"]) await finishedOne(await start(prompt));
     // A wait that measures time on purpose: a session dropped for the bound would have been told within it.
-    await pause(50);
+    await pause(50, "no session dropped");
     expect(dropped(one)).toEqual([]);
     const fourth = await start("C");
     await finishedOne(fourth);
@@ -296,7 +298,7 @@ describe("headless sessions", () => {
     const headless = await d.startRoleSession(next.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "finished");
     // A wait that measures time on purpose: a `headlessDropped` would have arrived within it.
-    await pause(100);
+    await pause(100, "no headlessDropped");
     expect(c.messages.some((m) => m.type === "headlessDropped")).toBe(false);
     expect((await (await client(url)).message("ready")).headless.map((h) => h.id)).toEqual([headless.id]);
   });
@@ -324,7 +326,7 @@ describe("headless sessions", () => {
     const before = c.messages.length;
     exitFirst();
     // A wait that measures time on purpose: a message for the dropped session's late exit would have arrived within it.
-    await pause(100);
+    await pause(100, "no message for the late exit");
     expect(c.messages.slice(before)).toEqual([]);
     expect((await (await client(url)).message("ready")).headless.map((h) => [h.id, h.errorOutput])).toEqual([[2, ""]]);
   });
@@ -358,7 +360,7 @@ describe("headless sessions", () => {
     let before = c.messages.length;
     rejects[0]!();
     // A wait that measures time on purpose: a message for the run that started once its session was stopped would have arrived within it.
-    await pause(100);
+    await pause(100, "no message for the stopped session's run");
     expect(toldSince(before)).toEqual([]);
     expect(await listed()).toEqual([[first, "the session was stopped at a request before it finished", "request"]]);
     // A session stopped while its adapter starts, then dropped by the bound once a later session ended.
@@ -371,7 +373,7 @@ describe("headless sessions", () => {
     before = c.messages.length;
     rejects[1]!();
     // A wait that measures time on purpose: a message for the run that started once its session was dropped would have arrived within it.
-    await pause(100);
+    await pause(100, "no message for the dropped session's run");
     expect(toldSince(before)).toEqual([]);
     expect((await listed()).map(([id]) => id)).toEqual([third]);
   });

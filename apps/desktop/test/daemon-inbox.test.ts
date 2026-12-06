@@ -22,7 +22,8 @@ import { temporaryRepository } from "./repositories";
 import { ASLEEP, TOKEN, NO_MARKS, UNSET, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, runFolderWithWorkItem, branchedByRename, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
 import { stageWorld, standing } from "./chain-run";
 import { world } from "./worlds";
-import { type Inbox, START, pause, repository, commit, inboxes, stateOf } from "./daemon-inbox-cases";
+import { type Inbox, START, repository, commit, inboxes, stateOf } from "./daemon-inbox-cases";
+import { pause } from "./waits";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
 const paneWork = world(paneWorkWorld);
@@ -110,7 +111,7 @@ describe("the inbox", () => {
     });
     expect((await (await client(url)).message("ready")).sessions).toEqual([kept]);
     // A wait that measures time on purpose: the pane is gone from the lists, so nothing says later that it ended: no `exit` within it, and no exit line in its output.
-    await pause(200);
+    await pause(200, "no exit of a pane gone from the lists");
     expect(c.messages.filter((m) => m.type === "exit")).toEqual([]);
     expect(c.messages.filter((m) => m.type === "output" && m.data.includes("process exited"))).toEqual([]);
     expect(inboxes(c).at(-1)?.sessions).toEqual([kept]);
@@ -223,7 +224,7 @@ describe("the inbox", () => {
     commit(workItem.worktree, "one.txt");
     expect(watched.calls("commit")).toBe(1);
     // A wait that measures time on purpose: it holds ten intervals and more with nobody connected, and the pane still alive.
-    await pause(200);
+    await pause(200, "ten intervals with nobody connected");
     expect(watched.calls("rev-list")).toBe(0);
     const second = await client(url);
     expect((await second.message("ready")).workItems[0]?.newCommits).toBe(1);
@@ -240,14 +241,14 @@ describe("the inbox", () => {
     first.messages.length = 0;
     commit(workItem.worktree, "one.txt");
     // A wait that measures time on purpose: the interval is not over within it, so nothing reads the commit.
-    await pause(300);
+    await pause(300, "a span inside the interval");
     // No inbox: the interval is not over, so nothing read the commit.
     expect(inboxes(first)).toEqual([]);
     const second = await client(url);
     expect((await second.message("ready")).workItems[0]?.newCommits).toBe(1);
     await first.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     // A wait that measures time on purpose: an inbox for the count would have come within it.
-    await pause(100);
+    await pause(100, "no inbox for the count");
     // The client that said hello has the count in its `ready`, and is sent no inbox for it, before or after.
     expect(second.messages.map((m) => m.type)).toEqual(["ready"]);
   });
@@ -286,7 +287,7 @@ describe("the inbox", () => {
     await c.message("done", (m) => m.requestId === 1);
     expect(c.messages.slice(from)).toEqual([{ type: "inbox", ...lists }, { type: "done", requestId: 1 }]);
     // A wait that measures time on purpose: an inbox for the other client would have come within it.
-    await pause(100);
+    await pause(100, "no inbox for the other client");
     expect(other.messages.slice(otherFrom)).toEqual([]);
   });
 
@@ -299,12 +300,10 @@ describe("the inbox", () => {
     const c = await client(url);
     expect((await c.message("ready")).workItems[0]?.newCommits).toBeNull();
     await c.until(() => (held.waiting() ? true : undefined));
-    // A wait that measures time on purpose: the held read waits within it, so the commit is made while it runs.
-    await pause(100);
     commit(workItem.worktree, "two.txt");
     c.send({ type: "readLists", requestId: 1 });
     // A wait that measures time on purpose: the `readLists` arrives within it, while the read is held.
-    await pause(100);
+    await pause(100, "the readLists's arrival while the read is held");
     held.release();
     await c.message("done", (m) => m.requestId === 1);
     const answer = c.messages.at(-2) as Inbox;
@@ -324,7 +323,7 @@ describe("the inbox", () => {
       closed = true;
     });
     // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
-    await pause(300);
+    await pause(300, "a close that waits for no read");
     expect(closed).toBe(false);
     held.release();
     await closing;
@@ -347,7 +346,7 @@ describe("the inbox", () => {
     c.send({ type: "readLists", requestId: 1 });
     expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: "The work items were not read again: the clock cannot be read." });
     // A wait that measures time on purpose: a message beyond the error would have come within it.
-    await pause(100);
+    await pause(100, "no message beyond the error");
     expect(c.messages.slice(from).map((m) => m.type)).toEqual(["error"]);
   });
 
