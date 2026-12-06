@@ -52,6 +52,8 @@ const OFFERED_ID = WORK_ITEMS.findIndex(({ title }) => title === OFFERED) + 1;
 const HOTFIXED_ID = WORK_ITEMS.findIndex(({ title }) => title === HOTFIXED) + 1;
 /** The dialog's line of the scene's hotfix prefix: the default, as the scene's `config.json` names none, and no pull request opened under it, as no view presses the button. */
 const HOTFIX_LINE = "Hotfix prefix: `hotfix/`, since `agentory/config.json` holds no `Hotfix prefix` key. No pull request has opened from Owlery on a hotfix branch without a cleared inspection.";
+/** The dialog's line after it, which counts the merge the run stores under the hotfix exception (`HOTFIX_MERGE`). */
+const HOTFIX_MERGED_LINE = "1 pull request has merged from Owlery on a hotfix branch without a cleared inspection.";
 /** The sentence of the hotfix work item's control: the prefix, and that no pull request has opened that way in the scene's repository. */
 const HOTFIX_SAYS = `The branch's name starts with the hotfix prefix \`hotfix/\`, so the pull request opens without a cleared inspection, and its check \`inspection\` concludes neutral until one is cleared. ${hotfixCountSays(0)}`;
 const INSPECTED_ID = WORK_ITEMS.findIndex(({ title }) => title === INSPECTED) + 1;
@@ -654,7 +656,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
     await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === "Records and check…"); })()`);
     await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
-    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-2).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it", 20_000);
+    await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-holds").hidden && [...document.querySelectorAll("#records-holds li")].map((line) => line.textContent).slice(-3).join("|") === ${JSON.stringify(`${ACCEPTED_LINE}|${HOTFIX_LINE}|${HOTFIX_MERGED_LINE}`)}`, "the dialog of the records place of a repository that holds every part, with its list of accepted inspectors beside its broad gate command, and its hotfix prefix with how many pull requests opened under it", 20_000);
   },
   "check-move": async () => {
     await show.inbox();
@@ -736,6 +738,22 @@ export const show: Record<View, () => Promise<void>> = {
     const lapsing = commitFile(finishedCleared.worktree, "merge-lapsed.ts");
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)})`, "the merge button disabled, with the sentence of the lapse", 30_000);
+    await app.evaluate(`document.getElementById("pull-request-merge").scrollIntoView({ block: "end" })`);
+  },
+  "merge-hotfix": async () => {
+    // The finished work item's view once a commit after the cleared one lapsed its inspection and the base's `config.json` names the hotfix prefix its branch starts with: "Merge" stands pressable, and its sentence names the prefix and counts the merge the run stores under that exception.
+    finishedCleared = await finishedHead();
+    commitFile(finishedCleared.worktree, "merge-hotfix.ts");
+    const branch = git(finishedCleared.worktree, "branch", "--show-current").trim();
+    const prefix = branch.slice(0, branch.indexOf("/") + 1);
+    if (prefix === "") throw new Error(`the finished work item's branch ${branch} has no prefix that ends with a slash`);
+    const file = join(made.repo, CONFIG);
+    writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), "Hotfix prefix": prefix }, null, 2)}\n`);
+    git(made.repo, "add", CONFIG);
+    git(made.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
+    const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
+    await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count", 30_000);
     await app.evaluate(`document.getElementById("pull-request-merge").scrollIntoView({ block: "end" })`);
   },
   merged: async () => {
@@ -916,6 +934,14 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   },
   "merge-lapsed": async () => {
     // The commit that lapsed the inspection is taken back, and the view offers the merge at the cleared head again, as every other view draws it.
+    if (finishedCleared === null) return;
+    git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
+    finishedCleared = null;
+    await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again", 30_000);
+  },
+  "merge-hotfix": async () => {
+    // The prefix and the commit after the cleared one are taken back, and the view offers the merge at the cleared head again, as every other view draws it.
+    git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
     if (finishedCleared === null) return;
     git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
     finishedCleared = null;
