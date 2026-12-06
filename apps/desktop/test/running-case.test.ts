@@ -5,6 +5,8 @@
 // configuration's own projects in a vitest of its own (`fixture-projects.ts`):
 // a case that Vitest ends at its limit, whose body and timer read on after
 // the end, a case that passes and leaves a timer, and the hooks between them.
+// The fixture loads the module only within a case's body, so what it reads
+// is the mark the setup file made.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -50,10 +52,12 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
           'import { appendFileSync } from "node:fs";',
           'import { join } from "node:path";',
           'import { afterEach, it } from "vitest";',
-          `const { runningCase } = await import(${running});`,
+          "// The file loads the module only in its first case's body, so each mark it reads is the setup file's.",
+          "let runningCase: () => unknown = () => undefined;",
           'const note = (where: string): void => appendFileSync(join(process.env.FIXTURE_OUT ?? "", "notes"), `${where} ${JSON.stringify(runningCase() ?? null)}\\n`);',
           'afterEach(() => note("afterEach"));',
           'it("first", { timeout: 300 }, async () => {',
+          `  ({ runningCase } = await import(${running}));`,
           '  setTimeout(() => note("first-timer"), 600);',
           "  await new Promise((resolve) => setTimeout(resolve, 900));",
           '  note("first-body");',
