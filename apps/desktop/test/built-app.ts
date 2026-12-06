@@ -172,8 +172,8 @@ export function endNow(pids: readonly number[], ms: number): number[] {
     }
   };
   for (const pid of pids) signal(pid, "SIGTERM");
-  // The one wait of the suite that does not go through `waits.ts#until`: a signal's handler gets no turn of the event loop,
-  // which every wait of that module takes between its reads, so this one blocks the thread between them.
+  // A wait that does not go through `waits.ts`: a signal's handler gets no turn of the event loop, which every wait of
+  // that module takes between its reads, so this one blocks the thread between them.
   const deadline = Date.now() + ms;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   while (pids.some(running) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 50);

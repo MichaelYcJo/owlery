@@ -72,7 +72,7 @@ import { CASE_MS } from "./waits";
 describe("the menus in the built app", { timeout: CASE_MS }, () => {
   startApp();
 
-  // The cases read the first work item muted and named "Renamed here", and the second named "Third name": the archive's dialog and the screen of the archived work items name "Third name", the cases of the delete dialog and of the removal's dialog read the first work item's mark and the session of "Renamed here", the group's case reads the menu of a muted work item, and the removal of the clone's repository lists both names. The set-up mutes and renames them as a person does, from the work item's menu and in the rename dialog, which leaves each branch as it was. Its waits take up to the 15 seconds of `BuiltApp.until` each, past Vitest's 10-second bound for a hook, so it is bounded at 60 seconds, which holds four of them at their bound.
+  // The cases read the first work item muted and named "Renamed here", and the second named "Third name": the archive's dialog and the screen of the archived work items name "Third name", the cases of the delete dialog and of the removal's dialog read the first work item's mark and the session of "Renamed here", the group's case reads the menu of a muted work item, and the removal of the clone's repository lists both names. The set-up mutes and renames them as a person does, from the work item's menu and in the rename dialog, which leaves each branch as it was. Its waits take up to `STATE_MS`, the bound of `BuiltApp`'s waits and presses, each, past Vitest's 10-second bound for a hook, so it is bounded at `CASE_MS`, which holds two of them at their bound.
   beforeAll(async () => {
     await rightPress(line(SIDEBAR, 1));
     await menuShown();
@@ -88,7 +88,7 @@ describe("the menus in the built app", { timeout: CASE_MS }, () => {
     await app.click("#rename-submit");
     await app.until(`!document.getElementById("rename-dialog").open`, "the rename dialog closed");
     await app.until(`document.querySelector('${line(SIDEBAR, 2)} .title').textContent === "Third name"`, "the new title in the sidebar");
-  }, 60_000);
+  }, CASE_MS);
 
   /** The lines of the screen that lists a repository's archived work items. */
   const ARCHIVED = "#archived-lines";

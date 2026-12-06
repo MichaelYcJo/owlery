@@ -292,6 +292,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     }
     placed?.(workItem.worktree, kept);
     await daemon.startRoleSession(workItem.id, prompt, role);
+    // Longer than `STATE_MS`: the session runs to its end, on the person's login or against the stand-in model; only their runs of this file time it.
     const headless: HeadlessInfo = (await message("headless", (m) => m.headless.state !== "working", 280_000)).headless;
 
     // What the run's record is written from: the session as the daemon holds it, and what its result line says it cost.

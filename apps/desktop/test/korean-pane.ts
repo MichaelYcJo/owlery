@@ -193,7 +193,6 @@ export async function openReceiverPane(app: BuiltApp, repo: string, receivedFile
   await until(() => (existsSync(receivedFile) ? true : undefined), "the receiver started by the pane's process", { poll: 100, fails: () => "the pane's process did not start the receiver" });
 }
 
-
 /** The bytes the receiver was handed, read a line at a time. */
 export class Received {
   private read = 0;
