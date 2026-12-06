@@ -60,7 +60,6 @@ export function showOpenPullRequest(workItem: WorkItem): boolean {
   const words = openPullRequestWords(workItem, count, { pressing: pressing.has(workItem.id), answer: answers.get(workItem.id) ?? null });
   button.hidden = words === null;
   if (words === null) return false;
-  offer.hidden = false;
   button.textContent = words.label;
   button.disabled = !words.enabled;
   says.textContent = words.says;

@@ -88,7 +88,7 @@ describe("#66's control beside the refusal of the control that opens a pull requ
     const refusal = `The inspection cleared at \`${clearedAt.slice(0, 7)}\` lapsed at \`${lapsedBy.slice(0, 7)}\`, so the pull request does not open. \`greeting.txt\` changed after the cleared commit \`${clearedAt.slice(0, 7)}\`.`;
     await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)} && ${SHOWN} && ${WAY_BACK}.querySelector("button").textContent === "New inspection" && !${WAY_BACK}.querySelector("button").disabled`, "the refusal's sentence with New inspection beside it in the pull request section", 30_000);
     // The control stands after the sentence and before the button.
-    expect(await app.evaluate(`Boolean(document.querySelector("[data-pull-request-says]").compareDocumentPosition(${WAY_BACK}) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(${WAY_BACK}.compareDocumentPosition(document.querySelector('[data-pull-request-act="open"]')) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
+    expect(await app.evaluate(`Boolean(document.querySelector("[data-pull-request-says]").compareDocumentPosition(${WAY_BACK}) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(${WAY_BACK}.compareDocumentPosition(document.querySelector('[data-pull-request-act="open"]')) & Node.DOCUMENT_POSITION_FOLLOWING) && document.getElementById("pull-request-act").hidden`)).toBe(true);
 
     // The press of Open pull request is refused with the same sentence, and nothing is pushed or asked of gh.
     await app.click('[data-pull-request-act="open"]');

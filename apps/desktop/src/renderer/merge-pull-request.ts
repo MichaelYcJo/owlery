@@ -38,7 +38,6 @@ export function showMerge(workItem: WorkItem): boolean {
   button.hidden = shown === null;
   shownFor = shown === null ? undefined : { workItemId: workItem.id, act: shown.act };
   if (shown === null) return false;
-  place.hidden = false;
   button.dataset.pullRequestAct = shown.act;
   button.textContent = shown.label;
   button.disabled = shown.disabled;
