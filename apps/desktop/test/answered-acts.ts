@@ -5,29 +5,77 @@
 // worktree's turn and answers only once git has exited, so on a slower
 // machine the act lands later than a few seconds after the press, and a read
 // of git before the answer can also meet the daemon's own chain between its
-// `git add` and its `git commit` (#963). A pressed staging control holds
-// `aria-disabled="true"` until the daemon answers its act, and the tab then
-// draws its list anew (src/renderer/stage-controls.ts). The commit bar's
-// "Commit" holds `aria-disabled="true"` while its commit is on its way, and
-// the answer, a commit or a refusal, takes the mark away
-// (src/renderer/commit-bar.ts). A press through `BuiltApp`'s presses returns
-// once the page has handled it, so the mark stands by then.
+// `git add` and its `git commit` (#963).
+//
+// The commit bar's "Commit" holds `aria-disabled="true"` while its commit is
+// on its way, and only the answer, a commit or a refusal, takes the mark
+// away: the window keeps one bar for each work item through every drawing of
+// the tab (src/renderer/commit-bar.ts). A press through `BuiltApp`'s presses
+// returns once the page has handled it, so the mark stands by then.
+//
+// A pressed staging control's mark stands on the control alone
+// (src/renderer/stage-controls.ts), and the tab draws its controls anew
+// before the answer where the work item's key moves, a pane's state among
+// it, where a file's lines are let go and drawn again, and at a press of
+// "Refresh" (src/renderer/diff-view.ts). The mark would then go with no
+// answer. So the sign of a stage's or an unstage's answer is the daemon's
+// own message: the page notes each `changeIndex` it sends on its socket and
+// the id of each answer the daemon sends back, a refusal among them, and the
+// wait reads those notes.
 import type { BuiltApp } from "./built-app";
 
 /** An act a person presses in the Changes tab that the daemon carries out in git. */
 export type GitAct = "stage" | "unstage" | "commit";
 
-/** The page's expression that holds once no staging control of the Changes tab waits for the daemon's answer to its act. */
-const INDEX_ANSWERED = `!document.querySelector('#changes button[data-index-act][aria-disabled="true"]')`;
+/** The page's expression that holds once the daemon has answered the last commit pressed in the commit bar. */
+const COMMIT_ANSWERED = `document.querySelector('#changes .commit-bar button[data-hand-act="commit"]')?.getAttribute("aria-disabled") !== "true"`;
 
-/** The page's expression for each act that holds once the daemon has answered the last one pressed. */
-export const ANSWERED: Record<GitAct, string> = {
-  stage: INDEX_ANSWERED,
-  unstage: INDEX_ANSWERED,
-  commit: `document.querySelector('#changes .commit-bar button[data-hand-act="commit"]')?.getAttribute("aria-disabled") !== "true"`,
-};
+/**
+ * The page's script that notes, in `window.__indexActs`, each `changeIndex`
+ * the page sends on a socket, with its act and its request's id, and the
+ * request's id of each message the daemon sends back on that socket that
+ * answers a request. Its first run in a page puts it in place, and a later
+ * run in the same page does nothing, so a page loaded again takes it anew.
+ */
+const NOTE_INDEX_ACTS = `void (() => {
+  if (window.__indexActs !== undefined) return;
+  const acts = (window.__indexActs = { sent: [], answered: new Set() });
+  const heard = new WeakSet();
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    const message = typeof data === "string" && data.includes('"type":"changeIndex"') ? JSON.parse(data) : null;
+    if (message !== null && message.type === "changeIndex") {
+      acts.sent.push({ act: message.act, requestId: message.requestId });
+      if (!heard.has(this)) {
+        heard.add(this);
+        this.addEventListener("message", (event) => {
+          const answer = JSON.parse(String(event.data));
+          if (typeof answer.requestId === "number") acts.answered.add(answer.requestId);
+        });
+      }
+    }
+    return send.call(this, data);
+  };
+})()`;
 
-/** Waits, the harness's bound for a state, until the window shows that the daemon answered the `act` the case pressed last. The case reads git once after it, with no deadline of its own. */
-export async function answered(app: BuiltApp, act: GitAct): Promise<void> {
-  await app.until(ANSWERED[act], `the daemon's answer to the ${act} the case pressed`);
+/**
+ * Waits, the harness's bound for a state, until the daemon has answered the
+ * act the case pressed. For a commit, the case pressed it before the call.
+ * For a stage or an unstage, the call presses through `press`, and waits until
+ * the press sent at least one act, each of them `act`, and the daemon answered
+ * each. The case reads git once after it, with no deadline of its own.
+ */
+export async function answered(app: BuiltApp, act: "commit"): Promise<void>;
+export async function answered(app: BuiltApp, act: "stage" | "unstage", press: () => Promise<unknown>): Promise<void>;
+export async function answered(app: BuiltApp, act: GitAct, press?: () => Promise<unknown>): Promise<void> {
+  const what = `the daemon's answer to the ${act} the case pressed`;
+  if (act === "commit") {
+    await app.until(COMMIT_ANSWERED, what);
+    return;
+  }
+  if (press === undefined) throw new Error(`a ${act} is pressed through the wait for its answer, which notes the acts the press sends`);
+  await app.evaluate(NOTE_INDEX_ACTS);
+  const from = await app.evaluate<number>(`window.__indexActs.sent.length`);
+  await press();
+  await app.until(`(() => { const acts = window.__indexActs; const sent = acts.sent.slice(${String(from)}); return sent.length > 0 && sent.every((each) => each.act === ${JSON.stringify(act)} && acts.answered.has(each.requestId)); })()`, what);
 }

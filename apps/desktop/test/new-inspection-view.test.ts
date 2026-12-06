@@ -168,8 +168,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(BAR)}).hidden`)).toBe(true);
 
     // The first hunk is staged by its control and committed from the bar: the commit lapses the inspection.
-    await press(HUNK);
-    await answered(app, "stage");
+    await answered(app, "stage", () => press(HUNK));
     expect(git(twice, "diff", "--cached", "--unified=0")).toContain("+line 2, changed");
     expect(git(twice, "diff", "--cached", "--unified=0")).not.toContain("line 11, changed");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the second line"`);
@@ -190,8 +189,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
 
     // The other hunk is staged and committed from the bar too, and the next press brings the inspection back to cleared.
     await app.until(`document.querySelectorAll(${JSON.stringify(HUNK)}).length === 1`, "the other hunk of lines.txt, with its staging control", 30_000);
-    await press(HUNK);
-    await answered(app, "stage");
+    await answered(app, "stage", () => press(HUNK));
     expect(git(twice, "diff", "--cached", "--unified=0")).toContain("+line 11, changed");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the eleventh line"`);
     await press('#changes .commit-bar button[data-hand-act="commit"]');

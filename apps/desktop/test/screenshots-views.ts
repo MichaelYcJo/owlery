@@ -382,9 +382,8 @@ export const show: Record<View, () => Promise<void>> = {
     const lapsedAt = (await listed()).workItems.find((workItem) => workItem.id === LAPSED_ID);
     if (!lapsedAt) throw new Error(`the daemon lists no work item ${LAPSED}`);
     if (!(await app.evaluate<boolean>(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && !!document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"]')`))) await show.staging();
-    await app.click(`#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]`);
     // Git is read once the daemon has answered the stage.
-    await answered(app, "stage");
+    await answered(app, "stage", () => app.click(`#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]`));
     const staged = git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim();
     if (staged !== AFTER_THE_INSPECTION) throw new Error(`the index holds ${JSON.stringify(staged)} after the stage of the hunk of ${AFTER_THE_INSPECTION}`);
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.focus(); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
