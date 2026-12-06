@@ -329,9 +329,10 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
  * resolution changed a path, or cannot be read. The prompt also names each
  * file of the work item's workflow that the head changed since the commit it
- * last shared with the base (`workflow-choice.ts#workflowChanged`), and the
+ * last shared with the base (`workflow-choice.ts#workflowChanged`), the
  * cleared inspection a later commit lapsed, where the head holds one
- * (`lapseOf`).
+ * (`lapseOf`), and the batches of the person's line comments the last round
+ * record's target does not hold (`Standing.batchesAfter`).
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree } = place;
@@ -339,7 +340,7 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
   const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed, lapsed: await lapseOf(worktree, standing) });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter });
 }
 
 /**

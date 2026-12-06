@@ -3,8 +3,11 @@
 // command (`src/daemon/chain-command-comments.ts` and the step `comments`
 // of `owed`): `owed` hands the crafter's prompt of the batch, and `comments`
 // commits the record the pass closed, or refuses it with the sentence the
-// daemon's chain stops with. Each case calls the subcommands in a temporary
-// repository, in the case's own process, and reads the commits they made.
+// daemon's chain stops with; and the way back after the pass (#66): the
+// verifying round `owed` hands whatever the count, and the prompts of that
+// round and of an inspection on a route with no round, each naming the
+// batch. Each case calls the subcommands in a temporary repository, in the
+// case's own process, and reads the commits they made.
 // No case starts an agent or reaches a remote.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,10 +15,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { commentsLeftOpen } from "../src/daemon/comment-stages";
-import { clean, commitFix, givenRound } from "./chain-roles";
+import { clean, commitFix, givenInspection, givenRound, runSection } from "./chain-roles";
 import { TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
-import { type Owed, commandOn, commandWorld } from "./chain-command-run";
-import { DIRECTORY, cleanups, read, stagesTold } from "./chain-command-cases";
+import { type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
+import { DIRECTORY, cleanups, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
 
@@ -37,17 +40,28 @@ function twoComments(main: string): BatchComment[] {
   ];
 }
 
+/** The repository of `greetWork` whose `Small change` bound is 50 lines, so a one-line fix is small. */
+const smallWork = world(() => commandWorld("true", 50));
+
 /** Declares the routing, commits a second file, then batch 1 as the person's send commits it, and gives the batch's record. */
 async function sent(on: Awaited<ReturnType<typeof commandOn>>, start: string[] = []): Promise<string> {
   await on.said(["start", ...start]);
   write(on.repo, "docs/notes.md", "# Notes\n");
   commitAll(on.repo, "docs: note the greeting");
+  return batchSent(on);
+}
+
+/** Commits batch 1 as the person's send commits it, at the head as it stands, and gives the batch's record. */
+function batchSent(on: Awaited<ReturnType<typeof commandOn>>): string {
   const text = batchRecordText({ workItem: "1795388700-greet", batch: 1, sent: TODAY, head: head(on.repo), comments: twoComments(on.main) });
   write(on.repo, RECORD, text);
   git(on.repo, "add", "--all");
   git(on.repo, "commit", "--quiet", "-m", "chore: record the person's line comments, batch 1", "-m", "IADD-Routing: 1795388700-greet");
   return text;
 }
+
+/** The line of a round's prompt that names batch 1 (`chain/prompts.ts#roundPrompt`). */
+const ROUND_READS_BATCH = `- The person's line comments no round has read, in \`${RECORD}\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment as you read the closes of a round record, and raise a finding of your own where one does not hold.`;
 
 /** The record with a close block of each verdict given under the comment of its number. */
 function closed(text: string, closes: Record<number, string>): string {
@@ -185,5 +199,58 @@ describe("the pass of a batch of line comments in a pane", () => {
     commitAll(on.repo, "chore: name a head the repository does not hold");
     writeFileSync(join(on.repo, RECORD), closed(lost, { 1: "rejected", 2: "rejected" }));
     expect(await on.run(["comments", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `the batch's record names the head \`${"d".repeat(40)}\`, and the repository holds no such commit`)}\n` });
+  });
+});
+
+describe("the way back after a batch of line comments in a pane (#66)", () => {
+  it("owes, after a cleared inspection, a batch and its pass small by count, the verifying round on the commits after round 1's target, whose prompt file names the batch; round 2's target then holds the batch, so the gate and the inspection follow and clear the new head (acceptance rows 3 and 12)", async () => {
+    const on = await commandOn(cleanups, { world: smallWork });
+    await inspectThrough(on);
+    const firstTarget = /^target: ([0-9a-f]+) against /mu.exec(read(join(on.repo, recordOf(1))))?.[1];
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared", round: 1 });
+    const text = batchSent(on);
+    expect(await on.said(["owed"])).toMatchObject({ step: "comments", batch: 1, open: [1, 2] });
+    const fix = commitFix(on.repo);
+    writeFileSync(join(on.repo, RECORD), closed(text, { 1: `fixed ${fix}`, 2: "rejected" }));
+    await on.said(["comments", "--by", "agent-crafter"]);
+    const round = await on.said(["owed"]);
+    const roundHead = head(on.repo);
+    expect(round).toMatchObject({ step: "round", round: 2, target: `${roundHead}, fixes ${firstTarget ?? "round 1's target"}..${roundHead}` });
+    expect(read(round.prompt).split("\n")).toContain(ROUND_READS_BATCH);
+    await on.said(["round", on.answer("round-2.md", clean(givenRound(read(round.prompt))))]);
+    const recorded = head(on.repo);
+    expect(await on.said(["owed"])).toMatchObject({ step: "gate", round: 2 });
+    await on.said(["gate"]);
+    const inspection = await on.said(["owed"]);
+    expect(inspection).toMatchObject({ step: "inspection", round: 2, run: 2, commit: recorded });
+    expect(read(inspection.prompt)).not.toContain("line comments");
+    await on.said(["inspect", on.answer("inspection-2.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared", round: 2, commit: recorded });
+  });
+
+  it("names in round 1's prompt each batch the branch holds, where a batch was sent and passed before any round", async () => {
+    const on = await commandOn(cleanups, { world: smallWork });
+    const text = await sent(on);
+    writeFileSync(join(on.repo, RECORD), closed(text, { 1: "rejected", 2: "rejected" }));
+    await on.said(["comments", "--by", "agent-crafter"]);
+    const round = await on.said(["owed"]);
+    expect(round).toMatchObject({ step: "round", round: 1 });
+    expect(read(round.prompt).split("\n")).toContain(ROUND_READS_BATCH);
+  });
+
+  it("names, under a route with no review round, each batch the cleared inspection's commit does not hold in the prompt of the inspection the pass owes, and none in a run before the batch (Scope item 5)", async () => {
+    const on = await commandOn(cleanups, { world: smallWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' } });
+    await on.said(["start"]);
+    await on.said(["gate"]);
+    const first = await on.said(["owed"]);
+    expect(first).toMatchObject({ step: "inspection", round: 0, run: 1 });
+    expect(read(first.prompt)).not.toContain("line comments");
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(first.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    const text = batchSent(on);
+    writeFileSync(join(on.repo, RECORD), closed(text, { 1: "rejected", 2: "rejected" }));
+    await on.said(["comments", "--by", "agent-crafter"]);
+    const second = await on.said(["owed"]);
+    expect(second).toMatchObject({ step: "inspection", round: 0, run: 2 });
+    expect(read(second.prompt).split("\n")).toContain(`- The person's line comments no review round and no cleared inspection has read, in \`${RECORD}\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment.`);
   });
 });

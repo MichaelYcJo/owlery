@@ -206,7 +206,8 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * commit reads as built. The batches of the person's line comments in
  * `trail/comments/` are read as that commit holds them, and the lowest that
  * holds a comment with no close block is the one a pass is owed on
- * (`Standing.comments`, `batchesOwed`). A
+ * (`Standing.comments`, `batchesOwed`); those the last round record's
+ * target does not hold are listed (`Standing.batchesAfter`). A
  * round record that only the worktree holds is not read: a round reads a
  * committed tree, and the next round reads what a commit holds. The record
  * of decisions is read as the worktree holds it, committed or not, where
@@ -371,7 +372,32 @@ export async function standingOf(worktree: string, directory: string, head: stri
     carried: carriedOf(decisions?.decisions ?? []),
     built,
     comments: await batchesOwed(worktree, head, from(directory)),
+    batchesAfter: await batchesSince(worktree, head, from(directory), last?.target.commit ?? null),
   };
+}
+
+/** The records of the batches of the person's line comments that the commit `commit` holds in the folder `trail/comments/` of the work item's directory `item`, with their numbers, from the worktree's top, the lowest batch first. A file whose name is no batch's is left out. */
+async function batchRecords(worktree: string, commit: string, item: string): Promise<{ batch: number; path: string }[]> {
+  const numbered = (await filesAt(worktree, commit, join(item, COMMENTS_FOLDER))).flatMap((path) => {
+    const batch = batchNumber(path.slice(path.lastIndexOf("/") + 1));
+    return batch === null ? [] : [{ batch, path }];
+  });
+  return numbered.sort((a, b) => a.batch - b.batch);
+}
+
+/**
+ * The records of the batches of the person's line comments that the commit
+ * `head` holds in the folder `trail/comments/` of the work item's directory
+ * `item` and the commit `since` does not, from the worktree's top, the
+ * lowest batch first, and every batch `head` holds where `since` is null. A
+ * file whose name is no batch's is not read. The step owed reads it from the
+ * last round record's target (`Standing.batchesAfter`), and the inspection
+ * of a route with no review round from the commit its newest cleared verdict
+ * names (`stage-records.ts#inspectionStage`).
+ */
+export async function batchesSince(worktree: string, head: string, item: string, since: string | null): Promise<string[]> {
+  const held = since === null ? new Set<string>() : new Set((await batchRecords(worktree, since, item)).map(({ path }) => path));
+  return (await batchRecords(worktree, head, item)).map(({ path }) => path).filter((path) => !held.has(path));
 }
 
 /**
@@ -385,12 +411,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
  * block names another number than its file.
  */
 export async function batchesOwed(worktree: string, head: string, item: string): Promise<{ batch: number; open: number[] } | null> {
-  const numbered = (await filesAt(worktree, head, join(item, COMMENTS_FOLDER))).flatMap((path) => {
-    const batch = batchNumber(path.slice(path.lastIndexOf("/") + 1));
-    return batch === null ? [] : [{ batch, path }];
-  });
-  numbered.sort((a, b) => a.batch - b.batch);
-  for (const { batch, path } of numbered) {
+  for (const { batch, path } of await batchRecords(worktree, head, item)) {
     const record = readBatchRecord((await fileAt(worktree, head, path)) ?? "");
     const refused = firstRefusal(record, path);
     if (refused !== null) throw new ChainStop(refused);
