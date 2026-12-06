@@ -20,11 +20,12 @@
 // which files each run takes and how, and runs each once, in the background
 // (`OWLERY_BACKGROUND=1`), with `OWLERY_TEST_SLOW=1`: first the `process` and
 // `pty` files in a launcher run of their own, the app's `test`,
-// `node scripts/test-in-electron.mjs <files>` in `apps/desktop`, whose
-// processes `apps/desktop/test/slowed-process.ts` slows; then the built-app
-// files through the app's `test:app`,
-// `node scripts/test-in-electron.mjs --project app <files>`, whose app's page
-// `apps/desktop/test/slowed-page.ts` slows at each start. Each launcher takes
+// `node scripts/test-in-electron.mjs --all <files>` in `apps/desktop`, whose
+// launcher runs the files it is given and whose processes
+// `apps/desktop/test/slowed-process.ts` slows; then the built-app files
+// through the app's `test:app`,
+// `node scripts/test-in-electron.mjs --project app --all <files>`, whose app's
+// page `apps/desktop/test/slowed-page.ts` slows at each start. Each launcher takes
 // the machine's turn where its files hold a `pty` or a built-app file. The
 // gate passes where each run passed, and otherwise fails with the code of
 // the first run that failed, and no file of a run runs again alone, since a
