@@ -19,6 +19,7 @@ import type { GateSubject } from "./daemon-gate";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
 import type { MachineSubject } from "./daemon-machine";
+import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
@@ -59,6 +60,7 @@ export interface Subjects {
   archive: ArchiveSubject;
   creation: CreationSubject;
   gate: GateSubject;
+  openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
   /** The chain's start's handler: the press of the way back to a cleared inspection. */
   chainStart: Pick<ChainStartSubject, "startInspection">;
   reads: ReadsSubject;
@@ -70,7 +72,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, chainStart, reads, diffs, lineComments, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, openPullRequest, chainStart, reads, diffs, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -134,6 +136,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readLoss: (socket, message) => workItems.readLoss(socket, message),
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
+    openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),
     startInspection: (socket, message) => chainStart.startInspection(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),

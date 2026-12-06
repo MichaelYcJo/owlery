@@ -1,12 +1,9 @@
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { Changes, CommitInfo, CommitMark, WorkItemPorts, WorkItemRoles } from "../shared/protocol-work-item";
+import type { WorkItemPorts } from "../shared/protocol-work-item";
 import type { Decision, DecisionKind } from "../shared/protocol-decisions";
 import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-sessions";
 import type { RoleStage } from "../shared/protocol-roles";
-import type { Inspection, TakenWork } from "../shared/protocol-chain";
-import type { WorkItemRoute } from "../shared/protocol-route";
-import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { StageModelsStore } from "./stage-models";
@@ -32,7 +29,7 @@ import { RouteSubject } from "./daemon-route";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
 import { SharedGitHubSubject } from "./daemon-shared-github";
-import { WorkItemsSubject } from "./daemon-work-items";
+import { type BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
 import { ReadsSubject } from "./daemon-reads";
@@ -43,6 +40,7 @@ import { HandGitSubject } from "./daemon-hand-git";
 import { TurnBounds } from "./turn-bounds";
 import { snapshotFolder, snapshotWorktree } from "./worktree-snapshot";
 import { PullRequestSubject } from "./daemon-pull-request";
+import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { ChainStageSubject } from "./daemon-chain-stage";
 import { ChainRunSubject } from "./daemon-chain-run";
@@ -216,6 +214,8 @@ export class Daemon {
   private readonly turns: TurnBounds;
   // The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with.
   private readonly pullRequest: PullRequestSubject;
+  // A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`).
+  private readonly openPullRequest: OpenPullRequestSubject;
   // The chain's start: the start of a work item's chain, after a creation and by a hand-over among it, the resume of a chain that rests, the start again of a chain the daemon's end cut, the hold of a request's batch, why a chain cannot start, and the write of a chain's state.
   private readonly chainStart: ChainStartSubject;
   // The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, where they are written, and the listing a crafter's stage runs.
@@ -264,8 +264,8 @@ export class Daemon {
   private readonly routeHeld = new Set<number>();
   // The work items a try of the pass to commit their change of the route runs for, by their ids.
   private readonly routeRunning = new Set<number>();
-  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), the route and who plans and who builds read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`) and how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`).
-  private readonly branches = new Map<number, { head: string; commits: CommitInfo[] | null; changes: Changes | null; inspection: Inspection | null; marks: CommitMark[]; route: WorkItemRoute | null; reviewed: string | null; roles: WorkItemRoles | null; skeleton: SkeletonName | null; took: TakenWork | null; buildCommits: number | null }>();
+  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), the route and who plans and who builds read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
+  private readonly branches = new Map<number, BranchReading>();
   // The work items whose branch is being renamed, by their ids. What a read of the commits finds under the old name meanwhile is dropped.
   private readonly renaming = new Set<number>();
   // The work items an archive is under way for, by their ids. Each is archived once the wait for its panes is over, and for an archive that removes the folder once the folder is removed, so no pane and no headless session starts in one meanwhile.
@@ -628,6 +628,7 @@ export class Daemon {
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });
+    this.openPullRequest = new OpenPullRequestSubject(options, { store: this.store, ledger: this.ledger, chains: this.chains, branches: this.branches, pullRequestDue: this.pullRequestDue, ending: this.ending, isClosed: () => this.closed, workItems: this.workItems, pullRequest: this.pullRequest, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.chainStage = new ChainStageSubject(options, {
       store: this.store,
       chainStaged: this.chainStaged,
@@ -684,7 +685,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -851,8 +852,8 @@ export class Daemon {
     clearTimeout(waitTimer);
     this.ending.abort();
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    // A read of git under way, of the commits or of one branch, and the watch's turn, whose calls of gh the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
-    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching].map((read) => read?.catch(() => undefined));
+    // A read of git under way, of the commits or of one branch, the watch's turn and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
+    const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
     await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, diffsRead, commentsSent, snapshotsWritten]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;

@@ -198,8 +198,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles`, no `skeleton` and no `buildCommits`.
-    const { inspection: _inspection, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, ...read } = workItem;
+    // Nor an inspection, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`.
+    const { inspection: _inspection, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, hotfix: _hotfix, ...read } = workItem;
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
     // The count went with the reading, in the same message, and no message held the count of the gone head beside no reading.
@@ -285,6 +285,18 @@ describe("the inbox", () => {
     git(worktree, "switch", "--quiet", "-c", "fix/x");
     expect(await branched(c)).toMatchObject({ branch: "fix/x", ownsBranch: false });
     expect(branches()).toBe("feature\nfix/x\nmain\n");
+  });
+
+  it("reads the base's hotfix prefix at the creation of a work item with no branch, so a hotfix branch its worktree's HEAD takes up at the base commit carries its hotfix reading, though the head did not move (H3 of #64)", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Urgent", kind: "shell", cols: 80, rows: 24 });
+    const { workItem } = await c.message("workItemCreated");
+    expect([workItem.branch, workItem.hotfix]).toEqual([null, null]);
+    git(workItem.worktree, "switch", "--quiet", "-c", "hotfix/x");
+    expect(await branched(c)).toMatchObject({ branch: "hotfix/x", aheadOfBase: 0, hotfix: { prefix: "hotfix/" } });
   });
 
   it("makes no branch at the base commit of a work item whose base branch was deleted, though no ref holds that commit then, and makes it at a commit made in the worktree after", async () => {

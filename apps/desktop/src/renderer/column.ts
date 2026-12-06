@@ -11,6 +11,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
 import { chainList, chainSays, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { untakenSays } from "./view/inspection";
+import { showOpenPullRequest } from "./open-pull-request";
 import { inspectionShown } from "./view/inspection-words";
 import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { stageAhead } from "./view/machine";
@@ -307,7 +308,8 @@ export function showInspection(workItem: WorkItem): void {
 
 /**
  * Draws the view's work item's pull request under the inspection's place (./view/facts,
- * `pullRequestFacts`), or hides the section where it has none: its number
+ * `pullRequestFacts`), and the control that opens one where the press offers
+ * it (`./open-pull-request.ts`), or hides the section where it has neither: its number
  * and its state on a row that opens it, the result of its checks, a row for
  * each check, which opens the check where GitHub gave it an address, how
  * many more checks GitHub listed, why Owlery holds a merge it was delegated,
@@ -317,9 +319,13 @@ export function showInspection(workItem: WorkItem): void {
  */
 export function showPullRequest(workItem: WorkItem): void {
   const facts = pullRequestFacts(workItem);
-  pullRequestSection.hidden = facts === null;
+  // The control that opens the pull request stands in the section too, so the section shows while either does.
+  const offered = showOpenPullRequest(workItem);
+  pullRequestSection.hidden = facts === null && !offered;
   pullRequestUrl = facts?.url;
+  for (const part of [byId("pull-request-open"), byId("pull-request-checks")]) part.hidden = facts === null;
   if (facts === null) {
+    for (const id of ["pull-request-more", "pull-request-held", "pull-request-failure"]) byId(id).textContent = "";
     pullRequestList.replaceChildren();
     return;
   }

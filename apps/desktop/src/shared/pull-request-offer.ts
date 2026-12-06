@@ -1,0 +1,54 @@
+// What a person's press of the view's control offers for a work item's pull
+// request (H5 of #64), read from the work item as the daemon lists it alone,
+// so the window draws the control from it and the daemon reads it again at
+// the press (`daemon/daemon-open-pull-request.ts`) and refuses where it gives
+// nothing or a refusal. Owlery's chain opens no pull request without a
+// cleared inspection; a person's press opens one at a cleared head, and on a
+// hotfix branch (`daemon/hotfix-prefix.ts`) without one. Beside a refusal
+// stands the way back that #66's control offers (`./new-inspection.ts`).
+import { type InspectionOffer, inspectionOffer } from "./new-inspection";
+import type { WorkItem } from "./protocol-work-item";
+
+/** What the press offers: the cleared head by its commit, the hotfix branch by its prefix, or a refusal with the sentence that says why and the inspection #66's control offers beside it, null where it offers none. */
+export type PullRequestOffer = { offers: "cleared"; commit: string } | { offers: "hotfix"; prefix: string } | { offers: "refused"; says: string; wayBack: InspectionOffer | null };
+
+/** The sentence a refusal ends with where #66's control offers no way back beside it: where the way to a cleared inspection stands. */
+const PANE_TAKES_IT = "The work item's pane takes the inspection through its chain.";
+
+/** A commit as a sentence names it: its first seven characters. */
+const short = (commit: string): string => commit.slice(0, 7);
+
+/**
+ * What the press offers for the work item: nothing where it is archived,
+ * has no branch, its stored pull request is open or merged, or the daemon
+ * holds no reading of its branch (`inspection` absent); the cleared head
+ * where its head holds a cleared inspection; otherwise the hotfix branch
+ * where `hotfix` reads one, and a refusal where it does not, an absent
+ * `hotfix` read as none. The refusal names the commit that lapsed the
+ * inspection, or the newest verdict that cleared nothing, where the records
+ * at the head name one (`commitMarks`), and carries the inspection #66's
+ * control offers for the work item (`inspectionOffer`); where it offers
+ * none, the sentence ends by naming the pane's chain.
+ */
+export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "recorded" | "reviewed" | "route">>): PullRequestOffer | null {
+  if (item.archivedAt !== null || item.branch === null || item.inspection === undefined) return null;
+  if (item.pullRequest !== null && item.pullRequest.state !== "closed") return null;
+  const { inspection } = item;
+  if (inspection?.state === "cleared") return { offers: "cleared", commit: inspection.commit };
+  if (item.hotfix) return { offers: "hotfix", prefix: item.hotfix.prefix };
+  const way = inspectionOffer(item);
+  const wayBack = "offers" in way ? way.offers : null;
+  return { offers: "refused", says: wayBack === null ? `${whyNot(item)} ${PANE_TAKES_IT}` : whyNot(item), wayBack };
+}
+
+/** Why the head opens no pull request, as the records at the head say it. */
+function whyNot({ inspection, commitMarks = [] }: Pick<WorkItem, "inspection" | "commitMarks">): string {
+  if (inspection?.state === "lapsed") {
+    const lapse = commitMarks.find((mark) => mark.by === "lapse");
+    const at = lapse === undefined ? "" : ` at \`${short(lapse.commit)}\``;
+    return [`The inspection cleared at \`${short(inspection.commit)}\` lapsed${at}, so the pull request does not open.`, inspection.why].filter((part) => part !== null).join(" ");
+  }
+  const verdict = commitMarks.find((mark) => mark.by === "verdict");
+  if (verdict?.by === "verdict" && verdict.is !== "cleared") return `The newest verdict, \`${verdict.is}\` at \`${short(verdict.commit)}\`, clears nothing, so the pull request does not open.`;
+  return "The head commit holds no inspection, so the pull request does not open.";
+}

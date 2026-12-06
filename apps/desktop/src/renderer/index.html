@@ -694,6 +694,7 @@
       /* The work item's pull request, under the inspection's place, as GitHub last answered: rows of a list of records. The first row is its number and its state, and opens it; then the result of its checks, then one row for each check with its mark, its name and its state's word, which opens the check where GitHub gave it an address. How many more checks GitHub listed, why Owlery holds a merge the person delegated to it, and why the last read failed, stand under the rows. A long list scrolls inside the section. */
       #view-pull-request { flex: none; display: flex; flex-direction: column; box-sizing: border-box; max-height: 30%; overflow: auto; padding: var(--space-3) var(--space-6) var(--space-5); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-pull-request .row { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: var(--detail-line); padding: var(--space-1) var(--space-2); border-radius: var(--radius-line); box-shadow: var(--line-edge); text-align: left; }
+      #view-pull-request .row[hidden] { display: none; }
       #view-pull-request button.row:hover { background: var(--hover); transition: background-color var(--motion); }
       #view-pull-request button.row:active { background: var(--pressed); }
       #pull-request-number { font-weight: 600; color: var(--ink-strong); }
@@ -705,6 +706,17 @@
       #pull-request-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
       #pull-request-more:empty, #pull-request-held:empty, #pull-request-failure:empty { display: none; }
+      /* The control that opens the work item's pull request, where the press offers it: its sentence, the place of the way back to a cleared inspection, the main button at the end of the line, and the daemon's refusal of a press. */
+      #pull-request-offer { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0; }
+      #pull-request-offer[hidden] { display: none; }
+      #pull-request-offer [data-pull-request-says] { color: var(--ink); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-offer [data-way-back]:not(:has(> .new-inspection:not([hidden]))) { display: none; }
+      #pull-request-offer .new-inspection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+      #pull-request-offer .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #pull-request-offer .new-inspection .refusal:empty { display: none; }
+      #pull-request-offer [data-pull-request-act] { align-self: flex-end; }
+      #pull-request-refused { color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-refused:empty { display: none; }
 
       /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the check the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
       #view-chain { flex: none; box-sizing: border-box; min-height: 0; max-height: 40%; overflow: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); }
@@ -1115,6 +1127,12 @@
           </span>
         </section>
         <section id="view-pull-request" aria-label="Pull request" hidden>
+          <div id="pull-request-offer" hidden>
+            <p data-pull-request-says></p>
+            <div data-way-back></div>
+            <button type="button" class="primary" data-pull-request-act="open">Open pull request</button>
+            <p id="pull-request-refused" role="alert"></p>
+          </div>
           <button type="button" id="pull-request-open" class="row"><span id="pull-request-number"></span><span id="pull-request-state"></span></button>
           <p id="pull-request-checks" class="row"></p>
           <ul id="pull-request-list"></ul>

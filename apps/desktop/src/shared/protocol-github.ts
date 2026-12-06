@@ -32,7 +32,7 @@ export interface PullRequest {
   state: "open" | "merged" | "closed";
   /** The commit GitHub held as the pull request's head at the last read. */
   head: string;
-  /** The commit the pull request stage last pushed, or, for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found. */
+  /** The commit the pull request stage or a person's press last pushed; for a pull request the watch found open for a work item that owes a merge and the daemon pushed none of, its head when it was found; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
   pushed: string;
   /** The result of its checks: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";

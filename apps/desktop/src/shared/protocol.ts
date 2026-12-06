@@ -19,9 +19,10 @@
 // `protocol-hand-git.ts`; a work item's pending line comments in
 // `protocol-line-comments.ts`; the machine in `protocol-machine.ts`; a
 // repository's shared workflows and inspector modules in
-// `protocol-adoption.ts`; the conversations the agent's CLI keeps for a
-// repository's folders in `protocol-conversations.ts`; and what a work item
-// offers at its inspection's place in `new-inspection.ts`.
+// `protocol-adoption.ts`; the press that opens a work item's pull request in
+// `protocol-open-pull-request.ts`; the conversations the agent's CLI keeps
+// for a repository's folders in `protocol-conversations.ts`; and what a work
+// item offers at its inspection's place in `new-inspection.ts`.
 import type { Account } from "./protocol-accounts";
 import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
@@ -32,6 +33,7 @@ import type { IndexAct } from "./protocol-hand-git";
 import type { LedgerEntry } from "./protocol-ledger";
 import type { LineComment, SpanEnd } from "./protocol-line-comments";
 import type { HeavyRan, KeepAwake, KeepAwakeChoice, Machine, PlanDisk } from "./protocol-machine";
+import type { OpenPullRequest, PullRequestOpened } from "./protocol-open-pull-request";
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
 import type { RouteChoice } from "./protocol-route";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
@@ -160,6 +162,8 @@ export type ClientMessage =
   | { type: "runSetup"; requestId: number; workItemId: number; cols: number; rows: number; setupCommand?: string | null }
   // Ends the command of the check the work item's gate runs, the broad gate or another check of its inspector module: the daemon signals the command's process group to end and kills it where it has not exited two seconds later, the gate's stage is `failed`, nothing is committed, and the chain is `stopped`. A gate that waits for its turn on the machine has its ask ended and no command starts, and its stage fails and its chain stops the same way. The daemon answers with `done`, and with an `error` where no gate of the work item runs or waits.
   | { type: "stopGate"; requestId: number; workItemId: number }
+  // A person's press of "Open pull request" in a work item's view (H4 of #64, `daemon/daemon-open-pull-request.ts`). The daemon reads the work item's inspection at its branch's head and the base's hotfix prefix again, and opens the pull request at a cleared head, or on a hotfix branch without one, or ties the branch's one open pull request, through the person's `gh`. It answers with `pullRequestOpened` once the pull request is stored with the work item, and with an `error` that holds its sentence where `pull-request-offer.ts#pullRequestOffer` offers nothing or a refusal, where the work item is archived, being deleted or lost its folder, where its daemon's chain runs or a pane's stage stands, and where git or `gh` refused. A daemon of an earlier build answers with an `error` that carries `unknown`.
+  | OpenPullRequest
   // Asks for what the command of the work item's newest gate, the run of one check of its inspector module, printed, of a run that ended. The daemon answers with a `gateOutput`, and with an `error` for an id it lists no work item under and for a work item with no kept output: one no gate ran for, one whose newest gate still runs or was running when its daemon ended, and one whose newest gate's command printed nothing.
   | { type: "readGateOutput"; requestId: number; workItemId: number }
   // Stops a headless session that is working: its run is stopped, and it is `failed`, with `stopped` set to `request`. A session that is not working is left as it is. The daemon answers with `done`, and with an `error` for an id it does not list.
@@ -210,6 +214,8 @@ export type ClientMessage =
   | { type: "resize"; id: number; cols: number; rows: number };
 
 export type ServerMessage =
+  // Answers an `openPullRequest` once the pull request is stored with the work item, before the `inbox` that carries it.
+  | PullRequestOpened
   // `repositories` holds every repository the daemon keeps, the hidden among them, in the order they were added. `workItems` holds the work items that are not archived, and `archived` the archived ones. `lastLook` is the look as it stood when the client said hello, or null where no client ever sent `looked`. A daemon of a build before the repositories sends neither `repositories` nor `archived`. A daemon that can hold nothing, and a daemon of an earlier build, send no `keepAwake`, and a client reads its absence as a daemon that offers no such choice. `agentNotice` is what the adapter last said a person should know of its agent, such as that the installed one is older than the oldest version checked, as a sentence the window shows as it is, or null where it said nothing or has not answered yet. A daemon of an earlier build sends none, and a client reads its absence as null. `storeNotice` says, as a sentence the window shows as it is, that the daemon could not read its `repositories.json` at its start, and where it kept the file aside or that it could not move it; it stands unchanged while the daemon runs. A daemon that read its file or found none, and a daemon of an earlier build, send none, and a client reads its absence as nothing to say. `accounts` holds every account the daemon keeps, System default first and then the others in the order they were added, and `defaultAccountId` names the default one. A daemon of an earlier build sends neither, and a client reads their absence as a daemon that keeps no accounts. `refreshesUsage` is whether the role adapter refreshes an account's usage (`refreshUsage`), and a client reads its absence as no. `machine` is what the daemon read of the machine and the caps it keeps there. A daemon given no reader of the machine, and a daemon of an earlier build, send none, and a client reads its absence as a daemon that keeps no cap. `stageModels` holds each stage with the person's default model of it, the model its workflow names and the ends of the person's range of it (src/shared/stage-models.ts). A daemon of an earlier build sends none, and a client reads its absence as a daemon that keeps no default model; one that sends the stages with no ends is a daemon that keeps no range. `answersUnknown` says that the daemon answers a request whose type it does not know with an `error` that carries `unknown`. A daemon of an earlier build sends none, and a client reads its absence as a daemon that leaves such a request unanswered.
   | { type: "ready"; sessions: SessionInfo[]; repositories: Repository[]; workItems: WorkItem[]; archived: WorkItem[]; paneKinds: PaneKindInfo[]; headless: HeadlessInfo[]; lastLook: Look | null; keepAwake?: KeepAwake; agentNotice: string | null; storeNotice?: string; accounts?: Account[]; defaultAccountId?: number; refreshesUsage?: boolean; machine?: Machine; stageModels?: StageModels; answersUnknown?: true }
   // The whole of the four lists, sent to every client whenever one of them changes, and to the client that sent a `readLists` alone, as its answer, before that request's `done`.
