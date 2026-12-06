@@ -284,13 +284,13 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     const opened = stood.gh.bodies()[stood.gh.calls().findIndex((call) => call[1] === "create")] ?? "";
     const [name] = readdirSync(join(worktree, "agentory", "threads"));
     const records = `agentory/threads/${name ?? ""}`;
-    /** Commits round 2 on the branch's head, the gate's run 2 on round 2's record and the inspection's run 2 of it, and gives the commits of round 2's record and of the inspection. */
-    const clear = (): { reviewed: string; cleared: string } => {
-      write(worktree, `${records}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${name ?? ""}`, `${head(worktree)} against main`));
-      const reviewed = commitAll(worktree, "chore: record review round 2");
+    /** Commits round `run` on the branch's head, a run of the gate on that round's record and the inspection's run `run` of it, and gives the commits of the round's record and of the inspection. The first clear after the press is run 2. */
+    const clear = (run = 2): { reviewed: string; cleared: string } => {
+      write(worktree, `${records}/trail/rounds/round-${String(run)}.md`, roundRecord(`# Review round ${String(run)}: ${name ?? ""}`, `${head(worktree)} against main`));
+      const reviewed = commitAll(worktree, `chore: record review round ${String(run)}`);
       write(worktree, `${records}/trail/gate.md`, gateText(readFileSync(join(worktree, records, "trail", "gate.md"), "utf8"), name ?? "", { head: reviewed, base: git(stood.made.repo, "rev-parse", "main").trim() }));
       commitAll(worktree, "chore: record the broad gate's run");
-      write(worktree, `${records}/inspection.md`, inspectionWith(readFileSync(join(worktree, records, "inspection.md"), "utf8"), name ?? "", 2, `${reviewed} against main`));
+      write(worktree, `${records}/inspection.md`, inspectionWith(readFileSync(join(worktree, records, "inspection.md"), "utf8"), name ?? "", run, `${reviewed} against main`));
       return { reviewed, cleared: commitAll(worktree, "chore: record the inspector's verdict") };
     };
     /** Waits for two more of the watch's reads of the pull request, so the read after the change the case made has ended. */
@@ -361,6 +361,16 @@ describe("a person's press that opens a work item's pull request", { timeout: 60
     await twoReads();
     expect(tries()).toBe(1);
     expect([stood.c.workItem(1)?.pullRequest?.head, stood.c.workItem(1)?.pullRequest?.pushed === cleared]).toEqual([cleared, false]);
+    // The wait holds the head that failed alone: a later cleared head the person pushes within it is rewritten at the next read.
+    write(worktree, "feature.txt", "A greeting, by hand, twice.\n");
+    commitAll(worktree, "fix: greet by hand again");
+    const later = clear(3);
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === later.reviewed ? true : undefined));
+    stood.gh.answer("edit", { out: "" });
+    git(worktree, "push", "--quiet", "origin", `${later.cleared}:refs/heads/owlery/cleared-work`);
+    carries(later.cleared, opened);
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === later.cleared ? true : undefined));
+    expect(tries()).toBe(2);
   });
 
   it("has the watch try a failed rewrite of a head again once the rest wait has passed, so a gh pr edit that failed once leaves no body behind its cleared head", async () => {
