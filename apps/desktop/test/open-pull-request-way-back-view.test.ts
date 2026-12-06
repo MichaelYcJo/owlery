@@ -74,7 +74,7 @@ describe("#66's control beside the refusal of the control that opens a pull requ
     made?.remove();
   }, STOP_MS);
 
-  const OFFER = `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled`;
+  const OFFER = `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && !document.querySelector('[data-pull-request-act="open"]').hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled`;
   const SAYS = `document.querySelector("[data-pull-request-says]")?.textContent`;
   const WAY_BACK = `document.querySelector("#pull-request-offer [data-way-back] .new-inspection")`;
   const SHOWN = `(${WAY_BACK} !== null && !${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display !== "none" && getComputedStyle(${WAY_BACK}.parentElement).display !== "none")`;
@@ -105,7 +105,7 @@ describe("#66's control beside the refusal of the control that opens a pull requ
 
     // The press of Open pull request now pushes the cleared head and opens the pull request at the stand-in, with the inspection in its body.
     await app.click('[data-pull-request-act="open"]');
-    await app.until(`document.getElementById("pull-request-offer").hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`, "the pull request in place of the control", 30_000);
+    await app.until(`document.querySelector('[data-pull-request-act="open"]').hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`, "the pull request in place of the control", 30_000);
     expect(branches()).toContain(`${branch} ${head}`);
     const created = gh.calls().findIndex((call) => call[1] === "create");
     expect(created).toBeGreaterThanOrEqual(0);

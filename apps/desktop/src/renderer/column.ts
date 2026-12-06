@@ -314,17 +314,18 @@ export function showInspection(workItem: WorkItem): void {
  * and its state on a row that opens it, the result of its checks, a row for
  * each check, which opens the check where GitHub gave it an address, how
  * many more checks GitHub listed, why Owlery holds a merge it was delegated,
- * why the last read failed, and at its foot the merge button
- * (./merge-pull-request, `showMerge`). Each address
+ * why the last read failed, and after them, in the elements the two share,
+ * the control or the merge button (./merge-pull-request, `showMerge`). Each address
  * goes to the main process, which opens an `http` or `https` one alone, and
  * none in an app started in the background.
  */
 export function showPullRequest(workItem: WorkItem): void {
-  showMerge(workItem);
-  const facts = pullRequestFacts(workItem);
-  // The control that opens the pull request stands in the section too, so the section shows while either does.
+  // The control that opens the pull request and the merge button stand in the same elements, the merge's where the pull request is open or merged and the control's where none is, and the section shows while either does.
   const offered = showOpenPullRequest(workItem);
-  pullRequestSection.hidden = facts === null && !offered;
+  const merging = showMerge(workItem);
+  byId("pull-request-offer").hidden = !offered && !merging;
+  const facts = pullRequestFacts(workItem);
+  pullRequestSection.hidden = facts === null && !offered && !merging;
   pullRequestUrl = facts?.url;
   for (const part of [byId("pull-request-open"), byId("pull-request-checks")]) part.hidden = facts === null;
   if (facts === null) {

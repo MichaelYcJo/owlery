@@ -30,7 +30,7 @@ import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
 const MODEL_CELLS = [["Round 1", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Fix pass on round 1", modelText(PANE_MODEL)], ["Round 2", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "proofer", stage: "round" }).model))], ["Broad gate", ""], ["Inspector", modelText(String(stageFor(WORKFLOW_OF_THE_BUNDLE, { role: "inspector", stage: "inspection" }).model))]];
 const FINISHED_ID = WORK_ITEMS.findIndex(({ title }) => title === FINISHED) + 1;
 /** The merge button of the view's pull request, as its act, its label, whether it is disabled and its sentence, with bars between them, and what the finished work item's view draws there while its inspection is cleared and GitHub reads its pull request clean (`src/renderer/view/merge-pull-request.ts`). */
-const MERGE_DRAWN = `(() => { const act = document.getElementById("pull-request-act"); return document.getElementById("pull-request-merge").hidden ? "" : [act.dataset.pullRequestAct, act.textContent, act.disabled, document.getElementById("pull-request-says").textContent].join("|"); })()`;
+const MERGE_DRAWN = `(() => { const act = document.getElementById("pull-request-act"); return act.hidden || document.getElementById("pull-request-offer").hidden ? "" : [act.dataset.pullRequestAct, act.textContent, act.disabled, document.querySelector("#pull-request-offer [data-pull-request-says]").textContent].join("|"); })()`;
 const MERGE_SAYS = `merge|Merge|false|Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh, at the head where the inspection is cleared.`;
 /** The file whose presence has the stand-in for gh read the finished work item's pull request as conflicting (`fixtures/sample-gh/gh`). */
 const CONFLICT_FILE = (): string => join(app.userData, "run", "sample-gh.conflict");
@@ -732,7 +732,7 @@ export const show: Record<View, () => Promise<void>> = {
     await show.finished();
     await app.click("#refresh-lists");
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(`${MERGE_SAYS} GitHub reports a conflict with main.`)}`, "the merge button with GitHub's sentence of a conflict");
-    await app.evaluate(`document.getElementById("pull-request-merge").scrollIntoView({ block: "end" })`);
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   "merge-lapsed": async () => {
     // The finished work item's view once a commit after the cleared one lapsed its inspection: the button stands disabled, and its sentence names the commit that lapsed it.
@@ -740,7 +740,7 @@ export const show: Record<View, () => Promise<void>> = {
     const lapsing = commitFile(finishedCleared.worktree, "merge-lapsed.ts");
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|The inspection lapsed at the commit \`${lapsing.slice(0, 7)}\`, so the pull request does not merge.`)})`, "the merge button disabled, with the sentence of the lapse", 30_000);
-    await app.evaluate(`document.getElementById("pull-request-merge").scrollIntoView({ block: "end" })`);
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   "merge-hotfix": async () => {
     // The finished work item's view once a commit after the cleared one lapsed its inspection and the base's `config.json` names the hotfix prefix its branch starts with: "Merge" stands pressable, and its sentence names the prefix and counts the merge the run stores under that exception.
@@ -756,13 +756,13 @@ export const show: Record<View, () => Promise<void>> = {
     const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count", 30_000);
-    await app.evaluate(`document.getElementById("pull-request-merge").scrollIntoView({ block: "end" })`);
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
   merged: async () => {
     // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged.
     await app.click(`#repositories button[data-work-item="${MERGED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0`, "the view of the merged work item with its inspection sheet drawn, offering Archive", 30_000);
-    await app.evaluate(`document.getElementById("pull-request-merge").scrollIntoView({ block: "end" })`);
+    await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
 };
 
