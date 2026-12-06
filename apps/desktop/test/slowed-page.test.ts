@@ -16,12 +16,23 @@ import { runRate, SLOW_VARIABLE, SLOWED, slowingOf } from "./slowed-page";
 const FRAME_AFTER = `new Promise((done) => { const asked = performance.now(); requestAnimationFrame(() => done(performance.now() - asked)); })`;
 
 /**
- * The page's expression that settles with whether the callback of a frame
- * that was requested and then cancelled ran. A wait that measures time on
- * purpose: its fact is that the callback does not run within three times the
- * lateness, by which a callback that was not cancelled has run.
+ * The page's expression that settles with whether each of two cancelled
+ * callbacks ran: `atOnce`, cancelled as soon as it was requested, and
+ * `inFrame`, cancelled by the callback of a frame requested just before it,
+ * which runs once the late frames have asked the page for both frames where
+ * the page drew no frame in between, and before either of them otherwise. A
+ * wait that measures time on purpose: its fact is that neither callback runs
+ * within three times the lateness, by which a callback that was not
+ * cancelled has run.
  */
-const CANCELLED_RAN = `new Promise((done) => { let ran = false; const id = requestAnimationFrame(() => { ran = true; }); cancelAnimationFrame(id); setTimeout(() => done(ran), ${SLOWED.lateFramesMs * 3}); })`;
+const CANCELLED_RAN = `new Promise((done) => {
+  const ran = { atOnce: false, inFrame: false };
+  cancelAnimationFrame(requestAnimationFrame(() => { ran.atOnce = true; }));
+  let later;
+  requestAnimationFrame(() => cancelAnimationFrame(later));
+  later = requestAnimationFrame(() => { ran.inFrame = true; });
+  setTimeout(() => done(ran), ${SLOWED.lateFramesMs * 3});
+})`;
 
 /** The page's expression that settles with the time, in milliseconds, a fixed loop takes on the page's main thread. Its result reads the loop's value, so the engine cannot leave the loop out. */
 const LOOP = `(() => { const start = performance.now(); let value = 0; for (let step = 0; step < 20_000_000; step += 1) value = (value * 31 + step) % 1_000_003; return performance.now() - start + (value < 0 ? 1 : 0); })()`;
@@ -81,7 +92,7 @@ describe("the built app started with OWLERY_TEST_SLOW=1", { timeout: 120_000 }, 
   /** Reads the slowing in the page's document as it stands. */
   async function slowed(started: BuiltApp, document: string): Promise<void> {
     for (let frame = 0; frame < 3; frame += 1) expect(await started.evaluate<number>(FRAME_AFTER), `${document}, frame ${frame + 1}`).toBeGreaterThanOrEqual(SLOWED.lateFramesMs);
-    expect(await started.evaluate<boolean>(CANCELLED_RAN), document).toBe(false);
+    expect(await started.evaluate<{ atOnce: boolean; inFrame: boolean }>(CANCELLED_RAN), document).toEqual({ atOnce: false, inFrame: false });
     // The rate is six, and a throttle the system adds under load slows both loops alike, so half of it is the bound.
     expect(await timesLonger(started, 1), document).toBeGreaterThan(SLOWED.rate / 2);
   }

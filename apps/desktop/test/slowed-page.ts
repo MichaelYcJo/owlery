@@ -40,12 +40,11 @@ export function runRate(env: NodeJS.ProcessEnv = process.env): number {
  * The page's script that makes each `requestAnimationFrame` callback run `ms`
  * after the page asked for it, at the first frame after that time, and keeps
  * `cancelAnimationFrame` cancelling it before and after its frame was asked
- * for. A document it already ran in is left as it is.
+ * of the page. It runs once in each document: `slowPage` evaluates it in the
+ * one that stands and adds it to each new one.
  */
 function lateFrames(ms: number): string {
   return `(() => {
-    if (window.__builtAppLateFrames !== undefined) return;
-    window.__builtAppLateFrames = ${ms};
     const request = window.requestAnimationFrame.bind(window);
     const cancel = window.cancelAnimationFrame.bind(window);
     const held = new Map();

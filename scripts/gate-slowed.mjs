@@ -67,7 +67,7 @@ export async function slowed(given) {
   let files = [];
   if (tests.length > 0) {
     try {
-      files = (await reading(tests)).filter((path) => path.startsWith(TESTS) && isBuiltApp(path));
+      files = (await reading(tests)).filter(isBuiltApp);
     } catch (error) {
       say(`The listing of the built-app files the ${change} reaches under ${TESTS} failed: ${(error instanceof Error ? error.message : String(error)).split("\n").join(" ")}, so no file runs slowed and the gate fails.`);
       return 1;

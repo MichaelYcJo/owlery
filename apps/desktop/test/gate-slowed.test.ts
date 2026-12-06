@@ -5,9 +5,10 @@
 // once for the file: a commit on `main`, a release branch one commit further
 // on, with remote-tracking branches of `origin` for both, and the branch
 // `topic` cut from it. Its test folder holds the built-app files `a.test.ts`,
-// which reads `helper.ts`, and `c.test.ts`, and the file `b.test.ts` of the
-// layer `logic`. The gate's commands are a stand-in `pnpm` first on PATH: the
-// suite's whole run exits with the code a case gives it, and the slowed run
+// which reads `helper.ts` and the product's `src/x.ts`, and `c.test.ts`, and
+// the file `b.test.ts` of the layer `logic`. The gate's commands are a
+// stand-in `pnpm` first on PATH: the suite's whole run exits with the code a
+// case gives it, or takes the stand-in away first, and the slowed run
 // notes the two variables it was given, and exits with the code a
 // case gives it or ends the gate by a signal. The gate runs `scripts/gate.mjs`
 // itself, and its listing of the files a change reaches is this checkout's,
@@ -45,14 +46,18 @@ function commitAll(repo: string, subject: string): void {
 }
 
 /**
- * The stand-in `pnpm`: it notes each call. The suite's whole run exits with
- * `SUITE_EXIT`. Any other call is the slowed run: it notes the two variables
+ * The stand-in `pnpm`: it notes each call. The suite's whole run removes the
+ * stand-in where `SUITE_TAKES_PNPM` is set, and exits with `SUITE_EXIT`. Any
+ * other call is the slowed run: it notes the two variables
  * it was given, then ends the gate by a signal where
  * `SLOWED_ENDS_GATE` is set, and otherwise exits with `SLOWED_EXIT`.
  */
 const PNPM = [
   'printf "%s\\n" "$*" >> "$PNPM_CALLS"',
-  'if [ "$1" = "-r" ]; then exit "${SUITE_EXIT:-0}"; fi',
+  'if [ "$1" = "-r" ]; then',
+  '  if [ -n "$SUITE_TAKES_PNPM" ]; then rm "$0"; fi',
+  '  exit "${SUITE_EXIT:-0}"',
+  "fi",
   'printf "%s %s\\n" "${OWLERY_TEST_SLOW-unset}" "${OWLERY_BACKGROUND-unset}" >> "$PNPM_SLOWED"',
   'if [ -n "$SLOWED_ENDS_GATE" ]; then kill -TERM "$PPID"; exec sleep 30; fi',
   'exit "${SLOWED_EXIT:-0}"',
@@ -68,7 +73,7 @@ function built() {
   write(made.repo, "apps/desktop/vitest.config.mts", 'export default { test: { include: ["test/**/*.test.ts"] } };\n');
   write(made.repo, "apps/desktop/src/x.ts", "export const x = 1;\n");
   write(made.repo, "apps/desktop/test/helper.ts", "export const helper = 1;\n");
-  write(made.repo, "apps/desktop/test/a.test.ts", '// layer: app\nimport { helper } from "./helper";\nexport const a = helper;\n');
+  write(made.repo, "apps/desktop/test/a.test.ts", '// layer: app\nimport { x } from "../src/x";\nimport { helper } from "./helper";\nexport const a = helper + x;\n');
   write(made.repo, "apps/desktop/test/b.test.ts", '// layer: logic\nimport { helper } from "./helper";\nexport const b = helper;\n');
   write(made.repo, "apps/desktop/test/c.test.ts", "// layer: app\nexport const c = 1;\n");
   commitAll(made.repo, "first documents and code");
@@ -161,6 +166,7 @@ describe("a suite that passed, and a change that reaches built-app files (A9)", 
 describe("a change that reaches no built-app file, and a gate that runs none (A9)", () => {
   it("says the change reaches no built-app file and runs none, for a change of the product's code alone and for one that reaches a test file of another layer alone", async () => {
     const since = (copy: Copy): string => `The change since ${RELEASE} at ${copy.release.slice(0, 12)}`;
+    // a.test.ts imports src/x.ts, and the slowed run reads the change's paths under apps/desktop/test/ alone.
     const code = await repository.copy(cleanups);
     write(code.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
     const ran = gate(code);
@@ -199,6 +205,15 @@ describe("a change that reaches no built-app file, and a gate that runs none (A9
     write(unbased.repo, "apps/desktop/test/c.test.ts", "// layer: app\nexport const c = 2;\n");
     const ran = gate(unbased);
     expect([ran.status, ran.pnpm, ran.said]).toEqual([1, ["-r run check"], "No remote-tracking branch origin/main or origin/release/* stands to read the work's change from, so the built-app files it reaches cannot be listed, no file runs slowed and the gate fails.\n"]);
+  });
+
+  it("fails with a line that says so where the slowed run could not start", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/test/c.test.ts", "// layer: app\nexport const c = 2;\n");
+    // The suite's run takes the stand-in away, and the folders left on PATH hold git and no pnpm.
+    const ran = gate(copy, { SUITE_TAKES_PNPM: "1", PATH: `${copy.bin}:/usr/bin:/bin` });
+    expect([ran.status, ran.pnpm]).toEqual([1, ["-r run check"]]);
+    expect(ran.said).toBe(`${naming(`The change since ${RELEASE} at ${copy.release.slice(0, 12)}`, ["test/c.test.ts"])}The slowed run could not start: spawn pnpm ENOENT, so the gate fails.\n`);
   });
 });
 
