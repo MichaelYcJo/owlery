@@ -406,6 +406,8 @@ export const show: Record<View, () => Promise<void>> = {
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged", 30_000);
   },
   "cleared-again": async () => {
+    // The scene's twenty-two work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
+    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
     const earlier = `document.querySelector("#back .earlier-run")`;
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(CLEARED_AGAIN)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && ${earlier}?.querySelector(".run").textContent === ${JSON.stringify(`Run 1 cleared ${againClearedAt.slice(0, 7)}`)} && ${earlier}.querySelector(".lapse").textContent === ${JSON.stringify(`Lapsed by ${againLapsedBy.slice(0, 7)} add ${RESIZED} Made outside the chain`)} && ${earlier}.querySelector(".cost").textContent === ${JSON.stringify(`The stages from ${againLapsedBy.slice(0, 7)} on cost $0.56 converted.`)} && document.querySelector("#back .back-record")`, `the view of ${CLEARED_AGAIN} with its sheet in front, the earlier inspection above the record, its commit by hand made outside the chain and what its way back cost`);
@@ -766,6 +768,10 @@ export const show: Record<View, () => Promise<void>> = {
 
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
 export const leave: Partial<Record<View, () => Promise<void>>> = {
+  "cleared-again": async () => {
+    // The sidebar's list is scrolled back to its top, as every other view draws it.
+    await app.evaluate(`(() => { let list = document.querySelector('#repositories button[data-work-item]'); while (list !== null && list.scrollHeight <= list.clientHeight) list = list.parentElement; if (list !== null) list.scrollTop = 0; })()`);
+  },
   // Cancel closes the composer and keeps nothing, and a press of the count closes the list.
   comment: async () => {
     await app.click("#changes .line-comment-composer .line-comment-cancel");
