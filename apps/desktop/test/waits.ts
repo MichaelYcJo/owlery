@@ -1,0 +1,81 @@
+// The waits of the suite, in every layer: one wait for a state and one wait
+// that measures time on purpose, with the bound for a state, the polls'
+// interval and the case limit of the layers `process` and `pty`. A wait on a
+// state ends when the state comes, so a slow run waits longer and a fast run
+// no longer than it needs (`docs/testing.md` *Waits*). The bound is one for
+// every layer: on the hosted runner a file takes about twice the owner's
+// Mac's time, and before issue #977 the daemon's client gave up after 5 s and
+// the chain's after 20 s, so a wait could give up with time left to its case
+// (#627, #642). The case limit of the layers `process` and `pty` is twice the
+// bound, so a wait that runs out names what it read before Vitest ends the
+// case. The bound and the case limit stand in `state-bound.mjs`, which the
+// configuration reads, and this module gives them on. A wait reads nothing
+// more once Vitest has ended the case that made it (`running-case.ts`). The
+// cases stand in `apps/desktop/test/waits.test.ts`.
+import { runningCase } from "./running-case";
+import { STATE_MS } from "./state-bound.mjs";
+
+export { CASE_LIMIT_RATIO, CASE_MS, STATE_MS } from "./state-bound.mjs";
+
+/** How long a wait for a state lets pass between two reads of a state the case's own process holds, in milliseconds. */
+export const POLL_MS = 20;
+
+/** How long a wait for a state lets pass between two reads of the built app's page, in milliseconds: each read is a call to another process, whose main thread a slowed run slows six times. */
+export const PAGE_POLL_MS = 100;
+
+/** How a wait for a state waits: its bound where it is longer than `STATE_MS`, its interval, what it read last for its message, and the message itself where the caller words it. */
+export type Wait<T> = {
+  /** The bound, in milliseconds; `STATE_MS` where none is given. */
+  ms?: number;
+  /** The time between two reads, in milliseconds; `POLL_MS` where none is given. */
+  poll?: number;
+  /** What the message names as the last value read, where the find's own value, which stays undefined until the state comes, says nothing. */
+  read?: () => unknown;
+  /** The whole message of a wait that ran out, where the caller words it, given the find's last value. */
+  fails?: (last: T | undefined) => string | Promise<string>;
+};
+
+/** A value as a message names it: its JSON, cut to its last 3000 characters. */
+function shown(value: unknown): string {
+  if (value === undefined) return "undefined";
+  const text = JSON.stringify(value) ?? String(value);
+  return text.length > 3000 ? `…${text.slice(-3000)}` : text;
+}
+
+/**
+ * Waits until `find` gives a value other than undefined, and gives it. It
+ * reads `find` at once and then every `poll`, and where the value has not
+ * come within `ms` it fails with a message that names `what` it waited for
+ * and the last value it read: `read`'s where the caller gives one, and
+ * otherwise `find`'s. Where the case whose body made the call has ended, at
+ * its limit or otherwise, it reads nothing more and never settles, so the
+ * ended body stops there and acts no more under the cases after it.
+ */
+export async function until<T>(find: () => T | undefined | Promise<T | undefined>, what: string, { ms = STATE_MS, poll = POLL_MS, read, fails }: Wait<T> = {}): Promise<T> {
+  const made = runningCase();
+  const deadline = Date.now() + ms;
+  for (;;) {
+    if (made?.ended === true) return new Promise<T>(() => undefined);
+    const last = await find();
+    if (last !== undefined) return last;
+    if (Date.now() >= deadline) throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(read === undefined ? last : read())}` : await fails(last));
+    await new Promise((resolve) => setTimeout(resolve, poll));
+  }
+}
+
+/**
+ * A wait that measures time on purpose: it lets `ms` pass, for the reason
+ * `why` gives, which a case reads at the call. Its fact is a span of time,
+ * such as a timer the case asserts did not fire, and not a state, which
+ * `until` waits for.
+ */
+export function pause(ms: number, why: string): Promise<void> {
+  if (why.trim() === "") throw new Error(`a wait of ${ms} ms that measures time on purpose names no reason`);
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** The source of `find`, its whitespace collapsed and cut to 300 characters, which names what a client's wait waited for where its caller gives no words. */
+export function described(find: (...args: never[]) => unknown): string {
+  const text = String(find).replace(/\s+/gu, " ").trim();
+  return `\`${text.length > 300 ? `${text.slice(0, 300)}…` : text}\``;
+}
