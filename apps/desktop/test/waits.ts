@@ -8,14 +8,14 @@
 // the chain's after 20 s, so a wait could give up with time left to its case
 // (#627, #642). The case limit of the layers `process` and `pty` is twice the
 // bound, so a wait that runs out names what it read before Vitest ends the
-// case. The bound and the case limit stand in `state-bound.mjs`, which the
+// case. The bound and the case limit stand in `apps/desktop/scripts/state-bound.mjs`, which the
 // configuration reads, and this module gives them on. A wait reads nothing
 // more once Vitest has ended the case that made it (`running-case.ts`). The
 // cases stand in `apps/desktop/test/waits.test.ts`.
 import { runningCase } from "./running-case";
-import { STATE_MS } from "./state-bound.mjs";
+import { STATE_MS } from "../scripts/state-bound.mjs";
 
-export { CASE_LIMIT_RATIO, CASE_MS, STATE_MS } from "./state-bound.mjs";
+export { CASE_LIMIT_RATIO, CASE_MS, STATE_MS } from "../scripts/state-bound.mjs";
 
 /** How long a wait for a state lets pass between two reads of a state the case's own process holds, in milliseconds. */
 export const POLL_MS = 20;

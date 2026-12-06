@@ -1,6 +1,6 @@
 // layer: process
 // The bound each wait of `chain-run.ts`'s client takes: the one its caller
-// names, and `waits.ts#STATE_MS` where it names none, in every layer (issues
+// names, and `state-bound.mjs#STATE_MS` where it names none, in every layer (issues
 // #970 and #977). Each case's client talks to a server that answers nothing,
 // so each wait runs to its bound, and its message names what it waited for.
 // The client's cases move `Date` alone, so the bound is read without waiting
@@ -82,7 +82,7 @@ describe("the bound of each wait of the chain client", () => {
     expect(await boundOf(() => c.startChain(1, NAMED_MS), NAMED_MS)).toEqual({ before: true, after: "timed out after 45000 ms waiting for the lists the start sent, with work item 1's chain running" });
   });
 
-  // The case's limit, `waits.ts#CASE_MS`, stands past `STATE_MS`, so a `standing` that drops the bound it is given fails at the measure and not at the limit.
+  // The case's limit, `state-bound.mjs#CASE_MS`, stands past `STATE_MS`, so a `standing` that drops the bound it is given fails at the measure and not at the limit.
   it("waits the bound the case names for the `ready` of the daemon `standing` starts", async () => {
     // The daemon takes another token than the client gives, so it never says `ready` to it, and the wait ends at the bound the case names, far inside the bound where it names none.
     const from = performance.now();

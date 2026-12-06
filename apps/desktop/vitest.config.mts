@@ -2,7 +2,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
 import { filesByLayer } from "./scripts/layers.mjs";
-import { CASE_MS } from "./test/state-bound.mjs";
+import { CASE_MS } from "./scripts/state-bound.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -35,7 +35,7 @@ export function projectsOf(root: string): TestProjectInlineConfiguration[] {
     { extends: true, test: { name: "logic", include: files.logic, env: { OWLERY_TEST_LAYER: "logic" }, setupFiles: [processGuard, reachGuard, runningCase], alias: [ptyGuard] } },
     // A case that starts git or a script several times took 5 to 6 seconds while other agents' suites and builds ran beside it
     // on the same Mac (load average above 15), past Vitest's 5-second default, and each broad gate met another such case
-    // (issues #161 and #164). The limit is twice the bound of a wait for a state, `test/state-bound.mjs#CASE_MS`, so a wait that runs out
+    // (issues #161 and #164). The limit is twice the bound of a wait for a state, `scripts/state-bound.mjs#CASE_MS`, so a wait that runs out
     // names what it read before Vitest ends the case: under a limit of 20 s a case ended with no message (issue #977).
     { extends: true, test: { name: "process", include: files.process, env: { OWLERY_TEST_LAYER: "process" }, setupFiles: [reachGuard, slowedProcess, runningCase], alias: [ptyGuard], testTimeout: CASE_MS } },
     { extends: true, test: { name: "pty", include: files.pty, env: { OWLERY_TEST_LAYER: "pty" }, setupFiles: [reachGuard, slowedProcess, runningCase], testTimeout: CASE_MS } },

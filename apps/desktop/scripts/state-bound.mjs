@@ -1,9 +1,12 @@
 // The bound of a wait for a state and the case limit of the layers `process`
-// and `pty`, which `waits.ts` gives every case and `vitest.config.mts` reads
-// for the projects' limit. They stand in a module of their own, in plain
-// JavaScript, since the configuration's loader warns at each run for a
-// TypeScript module the configuration imports in this package, which is not
-// one of ES modules (issue #977).
+// and `pty`, which `apps/desktop/test/waits.ts` gives every case and
+// `apps/desktop/vitest.config.mts` reads for the projects' limit (issue
+// #977). They stand in a module of their own, in plain JavaScript, since the
+// configuration's loader warns at each run for a TypeScript module the
+// configuration imports in this package, which is not one of ES modules. The
+// module stands under `scripts/` beside `layers.mjs`, the configuration's
+// other import, so the broad gate reads a change of it as one of the suite's
+// harness (`scripts/gate-reruns.mjs#HARNESS`).
 
 /**
  * The bound of a wait for a state, in milliseconds, where the case names no

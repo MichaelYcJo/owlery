@@ -53,7 +53,7 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
     }
     return undefined;
   };
-  // Each wait below takes the bound its caller names, `waits.ts#STATE_MS` where it names none, in every layer (issue #977).
+  // Each wait below takes the bound its caller names, `state-bound.mjs#STATE_MS` where it names none, in every layer (issue #977).
   return {
     socket,
     messages,
@@ -298,7 +298,7 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * file or group built once (`worlds.ts#world`): the daemon then starts on a
  * copy of it, which the titles name, and no option of the build is given.
  *
- * `readyMs` bounds the wait for the daemon's `ready`, `waits.ts#STATE_MS`
+ * `readyMs` bounds the wait for the daemon's `ready`, `state-bound.mjs#STATE_MS`
  * where none is given.
  */
 export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; readyMs?: number } = {}) {
