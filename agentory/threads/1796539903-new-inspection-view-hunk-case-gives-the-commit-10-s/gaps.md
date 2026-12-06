@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| Phase 1: the hosted runner's `app` job at the head that carries this phase, where the case failed on #968's run 47618538998. The crafter ran the file on this machine at normal speed, with the daemon's commit held 12 s by a hook and with the renderer slowed, and `test:app` once, as `trail/phases/phase-1.md` states; no machine of this build is the hosted runner. | the orchestrator, which reads the pull request's `app` job as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
+| Phase 1: the hosted runner's `app` job at the head that carries this phase, where the case failed at `new-inspection-view.test.ts:194:41` in the first attempt of #968's run 47618538998 of `check`, whose `app` job 145984217410 failed; the run's third attempt passed, as `gh run view 47618538998 --attempt 1` and `gh run view 47618538998` print. The crafter ran the file on this machine at normal speed, with the daemon's commit held 12 s by a hook and with the renderer slowed, and `test:app` once, as `trail/phases/phase-1.md` states; no machine of this build is the hosted runner. | the orchestrator, which reads the pull request's `app` job as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
 | Phase 1: the whole desktop suite and the broad gate over the phase's head. The crafter ran `apps/desktop/test/new-inspection-view.test.ts`, the files that read it (`apps/desktop/test/citations.test.ts` and `apps/desktop/test/file-sizes.test.ts`), copies of it in a scratch clone, `test:app` once and the typecheck. | the orchestrator, at the broad gate (`skills/verify/orchestration.md` *The broad gate*) |
 
 ## Not done
