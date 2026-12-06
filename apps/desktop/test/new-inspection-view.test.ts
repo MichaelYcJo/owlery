@@ -19,7 +19,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
-import { answered } from "./answered-acts";
+import { answered, listDrawnAt } from "./answered-acts";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
@@ -171,6 +171,8 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await answered(app, "stage", () => press(HUNK));
     expect(git(twice, "diff", "--cached", "--unified=0")).toContain("+line 2, changed");
     expect(git(twice, "diff", "--cached", "--unified=0")).not.toContain("line 11, changed");
+    // Each press of the bar waits for the tab drawn from the list read after the act before it, since that drawing moves the bar (./answered-acts.ts).
+    await app.until(listDrawnAt(git(twice, "rev-parse", "HEAD").trim()), "the tab drawn from the list read after the stage");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the second line"`);
     await press('#changes .commit-bar button[data-hand-act="commit"]');
     await answered(app, "commit");
@@ -183,6 +185,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(await offered("#view-inspection")).toMatchObject({ words: "New inspection", offered: "new", shown: true });
 
     // A press while the other hunk stands is refused, and the sentence stands under the control in both places.
+    await app.until(listDrawnAt(firstHand), "the tab drawn from the list read at the first commit by hand");
     await press(`${BAR} .new-inspection button`);
     await app.until(`document.querySelector("${BAR} .new-inspection .refusal").textContent.includes("at lines.txt") && document.querySelector("#view-inspection .new-inspection .refusal").textContent.includes("at lines.txt")`, "the refusal under the control in the bar and at the foot", 30_000);
     expect(roles.prompts).toEqual([]);
@@ -191,6 +194,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await app.until(`document.querySelectorAll(${JSON.stringify(HUNK)}).length === 1`, "the other hunk of lines.txt, with its staging control", 30_000);
     await answered(app, "stage", () => press(HUNK));
     expect(git(twice, "diff", "--cached", "--unified=0")).toContain("+line 11, changed");
+    await app.until(listDrawnAt(firstHand), "the tab drawn from the list read after the second stage");
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the eleventh line"`);
     await press('#changes .commit-bar button[data-hand-act="commit"]');
     // The bar said the first commit until the daemon answered this one, and git is read once it has.
@@ -199,7 +203,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     const handHead = git(twice, "rev-parse", "HEAD").trim();
     expect(handHead).not.toBe(firstHand);
     expect(await app.evaluate(`document.querySelector("#changes .commit-bar .hand-said")?.textContent`)).toBe(`Committed ${handHead.slice(0, 7)}.`);
-    await app.until(`document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "New inspection in the bar's place again", 30_000);
+    await app.until(`${listDrawnAt(handHead)} && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && document.querySelector("${BAR} .new-inspection button")?.disabled === false`, "the tab drawn from the list read at the second commit by hand, and New inspection in the bar's place again", 30_000);
     // The two commits by hand are small, so the chain runs the gate first. While the gate runs, no session runs and the head has not moved, so nothing reads the tab's list again: the control stands in neither place, and the bar's place still says the lapse.
     await press(`${BAR} .new-inspection button`);
     await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse", 30_000);

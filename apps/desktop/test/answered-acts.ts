@@ -22,6 +22,15 @@
 // own message: the page notes each `changeIndex` it sends on its socket and
 // the id of each answer the daemon sends back, a refusal among them, and the
 // wait reads those notes.
+//
+// An answer is not yet the tab a press of the bar meets. At a commit's,
+// a stage's or an unstage's answer, and where the head moves, the tab reads
+// its list again and draws its bar anew, and draws the sentence of its source
+// above the commit bar only once the list answered, which moves the bar a line
+// down (src/renderer/diff-view.ts). A press of the bar before then can meet
+// the bar moving between the press's last read of the page and its send, as
+// the hosted run of #970's pull request showed, so such a press waits for
+// `listDrawnAt` first.
 import type { BuiltApp } from "./built-app";
 
 /** An act a person presses in the Changes tab that the daemon carries out in git. */
@@ -81,4 +90,9 @@ export async function answered(app: BuiltApp, act: GitAct, press?: () => Promise
   const from = await app.evaluate<number>(`window.__indexActs.sent.length`);
   await press();
   await app.until(`(() => { const acts = window.__indexActs; const sent = acts.sent[${String(from)}]; return sent !== undefined && sent.act === ${JSON.stringify(act)} && acts.answered.has(sent.requestId); })()`, what);
+}
+
+/** The page's expression that holds once the Changes tab stands drawn from the list it read at `head`, the commit git holds: the view's newest commit is `head`, no read of the list waits, and the bar says its source. A case waits for it, once the act before has been answered, before it presses in the tab's bar. */
+export function listDrawnAt(head: string): string {
+  return `(() => { const hash = document.querySelector("#view-detail section.commits .hash")?.textContent ?? ""; return hash !== "" && ${JSON.stringify(head)}.startsWith(hash) && !document.querySelector("#changes .changes-reading") && document.querySelector("#changes .changes-says") !== null; })()`;
 }

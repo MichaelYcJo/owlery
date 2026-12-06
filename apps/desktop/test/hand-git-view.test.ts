@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
-import { answered } from "./answered-acts";
+import { answered, listDrawnAt } from "./answered-acts";
 import { commitInspection } from "./chain-roles";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
@@ -336,6 +336,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     const bare = join(made.base, "origin.git");
     git(made.base, "init", "--quiet", "--bare", bare);
     git(made.repo, "remote", "add", "origin", bare);
+    // A press of the bar waits for the tab drawn from the list read after the act before it, since that drawing moves the bar (./answered-acts.ts).
+    await app.until(listDrawnAt(commit), "the tab drawn from the list read at the commit");
     await app.click('#changes .commit-bar button[data-hand-act="push"]');
     await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent === ${JSON.stringify(`Pushed ${commit.slice(0, 7)} to ${item.branch ?? ""} on origin.`)}`, "the push said", 30_000);
     expect(git(bare, "rev-parse", `refs/heads/${item.branch ?? ""}`).trim()).toBe(commit);
@@ -345,6 +347,8 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     const cleared = commitInspection(item.worktree, { workItem: "stage-by-hand", branch: item.branch ?? "", base: item.baseCommit ?? "" });
     const ITEM = `#repositories button[data-work-item="${String(item.id)}"]`;
     await app.until(`document.querySelector('${ITEM} .mark[data-inspection="cleared"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === true`, "the work item cleared, and the place of the way back empty", 60_000);
+    // The pointer's presses below are measured at "Commit" as the bar stands once the list read at the inspection's commit is drawn.
+    await app.until(listDrawnAt(git(item.worktree, "rev-parse", "HEAD").trim()), "the tab drawn from the list read at the inspection's commit");
     writeFileSync(join(item.worktree, "two.txt"), `${LINES.join("\n")}\n`);
     git(item.worktree, "add", "two.txt");
     // A hook that holds the commit two seconds, so the pointer and the presses after the first arrive while it is on its way.
@@ -402,6 +406,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     writeFileSync(join(item.worktree, "hooked.txt"), "let x;\n");
     git(item.worktree, "add", "hooked.txt");
     await typeMessage("Refused by a hook");
+    await app.until(listDrawnAt(git(item.worktree, "rev-parse", "HEAD").trim()), "the tab drawn from the list read at the head the shell's commit moved");
     await app.click('#changes .commit-bar button[data-hand-act="commit"]');
     await app.until(`document.querySelector("#changes .commit-bar .hand-refused")`, "the refusal in the bar", 30_000);
     expect(await barSaid()).toContain("lint: unused variable `x`");
@@ -416,6 +421,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     git(item.worktree, "add", "later.txt");
     await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { send.call(this, String(data).replace('"type":"commitStaged"', '"type":"commitStagedOfALaterBuild"')); }; })()`);
     await typeMessage("Never committed");
+    await app.until(listDrawnAt(head), "the tab drawn from the list read after the refused commit");
     await app.click('#changes .commit-bar button[data-hand-act="commit"]');
     // The bar may still say the hook's refusal of the case before, so the wait is for the window's sentence itself.
     await app.until(`document.querySelector("#changes .commit-bar .hand-refused")?.textContent === ${JSON.stringify(UNKNOWN_REQUEST_SAYS)}`, "the window's sentence in the bar", 30_000);
