@@ -37,10 +37,19 @@ export function slowedProcessOf(env: NodeJS.ProcessEnv = process.env): typeof SL
 }
 
 /**
+ * The real `setTimeout`, taken when the module loads, before the file's first
+ * case. Vitest's fake timers replace the global one, so a slowing that
+ * scheduled its blocks through it would block by the time a case advances the
+ * fake clock: `blockMs` of real time for each `runMs` advanced.
+ */
+const realTimeout = globalThis.setTimeout;
+
+/**
  * Blocks this process's main thread for `slowing.blockMs` after each
- * `slowing.runMs` it runs, from now to its end, and gives its mark. A process
- * slows once: where it holds a mark, as when a second test file runs in it,
- * it gives that mark and starts nothing. The timer keeps no process alive.
+ * `slowing.runMs` it runs, from now to its end, and gives its mark. The blocks
+ * go by real time alone, under a case's fake timers too. A process slows
+ * once: where it holds a mark, as when a second test file runs in it, it
+ * gives that mark and starts nothing. The timer keeps no process alive.
  */
 export function slowProcess(slowing: typeof SLOWED_PROCESS): SlowedMark {
   const marks = globalThis as typeof globalThis & { [SLOWED_MARK]?: SlowedMark };
@@ -53,9 +62,9 @@ export function slowProcess(slowing: typeof SLOWED_PROCESS): SlowedMark {
   const cycle = (): void => {
     Atomics.wait(cell, 0, 0, slowing.blockMs);
     mark.blocks += 1;
-    setTimeout(cycle, slowing.runMs).unref();
+    realTimeout(cycle, slowing.runMs).unref();
   };
-  setTimeout(cycle, slowing.runMs).unref();
+  realTimeout(cycle, slowing.runMs).unref();
   return mark;
 }
 

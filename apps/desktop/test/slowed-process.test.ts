@@ -5,9 +5,13 @@
 // fixture file of each of the four layers, in a vitest of their own: once
 // with `OWLERY_TEST_SLOW=1`, once without it and once with another value.
 // The `app` project runs with no global setup, since its setup builds the
-// app and no fixture case starts it. Each fixture case reads its own process
-// for 600 ms: the mark the slowing leaves, each gap between timers of 1 ms it
-// awaits, and the CPU its process used, and writes them to a file of the run.
+// app and no fixture case starts it. Each fixture file's first case reads its
+// own process for 600 ms: the mark the slowing leaves, each gap between
+// timers of 1 ms it awaits, and the CPU its process used. Its second case
+// reads the same process under Vitest's fake timers: the blocks that came in
+// a span of real time, the fake timers that stand, and the real time an
+// advance of the fake clock took. Each writes what it read to a file of the
+// run.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,8 +30,14 @@ const WINDOW_MS = 600;
 /** A gap between two timers of 1 ms at least this long holds a block; a process that runs as it should gives none near it. */
 const BLOCK_GAP_MS = 15;
 
+/** How long the fixture's case under fake timers awaits a real timer, in milliseconds, and how far it then advances the fake clock. */
+const FAKED = { windowMs: 400, advanceMs: 1_000 } as const;
+
 /** What a fixture case of a layer read of its own process. */
 type Seen = { layer: string; markedAtStart: boolean; again: boolean | null; mark: SlowedMark | null; wall: number; cpuMs: number; gaps: number[] };
+
+/** What the fixture's case under fake timers read: the blocks in its span of real time, the fake timers that stood after it, and the real time the advance of the fake clock took. */
+type Faked = { blocks: number; timers: number; advanceMs: number };
 
 /** Each run's name, and the value of `OWLERY_TEST_SLOW` it is given, or undefined for none. */
 const RUNS = { slowed: "1", absent: undefined, other: "true" } as const;
@@ -44,9 +54,12 @@ function fixture(layer: string): string {
     `// layer: ${layer}`,
     'import { writeFileSync } from "node:fs";',
     'import { join } from "node:path";',
-    'import { it } from "vitest";',
+    'import { it, vi } from "vitest";',
     `const MARK = Symbol.for(${JSON.stringify(SLOWED_MARK.description)});`,
     "const markOf = () => (globalThis as Record<symbol, unknown>)[MARK] ?? null;",
+    "// The real timer and clock, taken before any case fakes them.",
+    "const realTimeout = setTimeout;",
+    "const realNow = performance.now.bind(performance);",
     'it("reads its own process", async () => {',
     "  const held = markOf();",
     "  const markedAtStart = held !== null;",
@@ -66,12 +79,28 @@ function fixture(layer: string): string {
     "  const seen = { layer: process.env.OWLERY_TEST_LAYER, markedAtStart, again, mark: markOf(), wall: last - start, cpuMs: (used.user + used.system) / 1000, gaps };",
     `  writeFileSync(join(process.env.SLOWED_OUT ?? "", ${JSON.stringify(`${layer}.json`)}), JSON.stringify(seen));`,
     "});",
+    'it("reads its own process under fake timers", async () => {',
+    "  vi.useFakeTimers();",
+    "  try {",
+    "    const blocksOf = () => (markOf() as { blocks: number } | null)?.blocks ?? 0;",
+    "    const before = blocksOf();",
+    `    await new Promise((resolve) => realTimeout(resolve, ${FAKED.windowMs}));`,
+    "    const blocks = blocksOf() - before;",
+    "    const timers = vi.getTimerCount();",
+    "    const start = realNow();",
+    `    vi.advanceTimersByTime(${FAKED.advanceMs});`,
+    "    const faked = { blocks, timers, advanceMs: realNow() - start };",
+    `    writeFileSync(join(process.env.SLOWED_OUT ?? "", ${JSON.stringify(`${layer}-faked.json`)}), JSON.stringify(faked));`,
+    "  } finally {",
+    "    vi.useRealTimers();",
+    "  }",
+    "});",
     "",
   ].join("\n");
 }
 
 /** Runs the fixture files once with `slow` as `OWLERY_TEST_SLOW`, or with none, and gives what each layer's case read, with what the run printed. */
-function runOnce(root: string, slow: string | undefined): { seen: Partial<Record<string, Seen>>; printed: string } {
+function runOnce(root: string, slow: string | undefined): { seen: Partial<Record<string, Seen>>; faked: Partial<Record<string, Faked>>; printed: string } {
   const out = realpathSync(mkdtempSync(join(tmpdir(), "owlery-slowed-out-")));
   folders.push(out);
   // The fixture run is a vitest of its own, so it is given none of the variables this run's vitest set for its worker, and no slowing but its own.
@@ -83,14 +112,20 @@ function runOnce(root: string, slow: string | undefined): { seen: Partial<Record
     timeout: 60_000,
   });
   const seen: Partial<Record<string, Seen>> = {};
+  const faked: Partial<Record<string, Faked>> = {};
   for (const layer of LAYERS) {
     try {
       seen[layer] = JSON.parse(readFileSync(join(out, `${layer}.json`), "utf8")) as Seen;
     } catch {
       // The layer's case wrote nothing, which its assertion names with what the run printed.
     }
+    try {
+      faked[layer] = JSON.parse(readFileSync(join(out, `${layer}-faked.json`), "utf8")) as Faked;
+    } catch {
+      // As above, for the case under fake timers.
+    }
   }
-  return { seen, printed: `exit ${String(run.status)}\n${run.stdout}\n${run.stderr}` };
+  return { seen, faked, printed: `exit ${String(run.status)}\n${run.stdout}\n${run.stderr}` };
 }
 
 /** The gaps that hold a block, and the time the process ran between two of them, each the sum of the gaps between. */
@@ -115,7 +150,7 @@ function median(values: number[]): number {
 }
 
 describe("a run of each layer's file (A1)", () => {
-  const ran = {} as Record<Run, { seen: Partial<Record<string, Seen>>; printed: string }>;
+  const ran = {} as Record<Run, ReturnType<typeof runOnce>>;
 
   beforeAll(() => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "owlery-slowed-process-")));
@@ -157,6 +192,19 @@ describe("a run of each layer's file (A1)", () => {
     }
   });
 
+  it("blocks a process or a pty file by real time alone under Vitest's fake timers: the blocks go on while real time passes, no fake timer stands for them, and an advance of the fake clock blocks nothing", () => {
+    for (const layer of ["process", "pty"]) {
+      const faked = ran.slowed.faked[layer];
+      expect(faked, `the slowed run printed:\n${ran.slowed.printed}`).toBeDefined();
+      if (faked === undefined) continue;
+      // About 10 blocks fall in the span of real time; a busy machine starts the next run late and gives fewer.
+      expect(faked.blocks, layer).toBeGreaterThanOrEqual(4);
+      expect(faked.timers, layer).toBe(0);
+      // A slowing scheduled on the fake clock blocks 30 ms for each 10 ms the case advances, 3 s for this advance.
+      expect(faked.advanceMs, layer).toBeLessThan(SLOWED_PROCESS.blockMs * 5);
+    }
+  });
+
   it("blocks nothing in a file of the layer logic or app, nor in any layer where OWLERY_TEST_SLOW is absent or holds another value", () => {
     for (const run of Object.keys(RUNS) as Run[]) {
       for (const layer of LAYERS) {
@@ -164,6 +212,7 @@ describe("a run of each layer's file (A1)", () => {
         const seen = ran[run].seen[layer];
         expect(seen, `the ${run} run printed:\n${ran[run].printed}`).toBeDefined();
         expect([seen?.layer, seen?.markedAtStart, seen?.again, seen?.mark], `${run} ${layer}`).toEqual([layer, false, null, null]);
+        expect(ran[run].faked[layer]?.blocks, `${run} ${layer} under fake timers`).toBe(0);
       }
     }
   });
