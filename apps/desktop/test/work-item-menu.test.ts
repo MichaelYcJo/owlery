@@ -65,6 +65,15 @@ import {
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
 
+/**
+ * A wait that measures time on purpose, on the page's own clock: it ends past
+ * `SUBMENU_LEAVE_MS` from now and a frame after, so the submenu's pause that
+ * the pointer's last move armed has run out first, and a read after it sees
+ * whether the pause closed the submenu. A sleep of the suite's own clock
+ * could end before the page's timers on a page that runs slow (issue #970).
+ */
+const PAST_THE_PAUSE = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), ${String(SUBMENU_LEAVE_MS + 200)}))`;
+
 describe("the menus in the built app", { timeout: 60_000 }, () => {
   startApp();
 
@@ -280,11 +289,11 @@ describe("the menus in the built app", { timeout: 60_000 }, () => {
     // The pointer opened it, and the keyboard stays where it was.
     expect(await itemInFocus()).toBe("Settings");
     await pointerTo(await itemAt("Finder"));
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await app.evaluate(PAST_THE_PAUSE);
     expect(await submenuStands()).toBe(true);
     // On its way to a lower item of the submenu the pointer crosses the menu's next item, and the submenu waits for it.
     expect(await crossToCopyPathAndBack()).toEqual({ onCopyPath: true, back: true });
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await app.evaluate(PAST_THE_PAUSE);
     expect(await submenuStands()).toBe(true);
     // Where the pointer rests on another item of the menu, the submenu closes once the pause has run out, as the page's own clock times it, which rounds to a part of a millisecond.
     await timeTheClose();
