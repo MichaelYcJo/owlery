@@ -18,6 +18,7 @@ import { filesByLayer } from "../scripts/layers.mjs";
 import { TURN_PORT, heavyRun, takeTurn, turnPort } from "../scripts/suite-turn.mjs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
+import { described, until as untilState } from "./waits";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
 const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
@@ -33,16 +34,8 @@ function folder(): string {
   return dir;
 }
 
-/** Gives `find`'s answer once it gives one, and throws after 30 s, which leaves room for a busy runner. */
-async function until<T>(find: () => T | undefined): Promise<T> {
-  const end = Date.now() + 30_000;
-  for (;;) {
-    const found = find();
-    if (found !== undefined) return found;
-    if (Date.now() > end) throw new Error("timed out");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
+/** Gives `find`'s answer once it gives one, and names the find's source where it never does. */
+const until = <T>(find: () => T | undefined | Promise<T | undefined>): Promise<T> => untilState(find, described(find));
 
 /** A port of the loopback address nothing listened on a moment ago, for the case's own turn. */
 async function freePort(): Promise<number> {
@@ -434,18 +427,17 @@ describe("the launcher's turn", { timeout: 60_000 }, () => {
     standIn(join(bin, "xcrun"), "sleep 3\nexit 1");
     const first = launch([pty], { port, dist, out, mark: "a", env: { PATH: `${bin}:/usr/bin:/bin` } });
     // A connection the holder accepts, whose line the case does not wait for.
-    for (;;) {
-      const accepted = await new Promise<boolean>((resolve) => {
-        const socket = createConnection({ port, host: "127.0.0.1" });
-        socket.on("connect", () => {
-          socket.destroy();
-          resolve(true);
-        });
-        socket.on("error", () => resolve(false));
-      });
-      if (accepted) break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await until(
+      () =>
+        new Promise<true | undefined>((resolve) => {
+          const socket = createConnection({ port, host: "127.0.0.1" });
+          socket.on("connect", () => {
+            socket.destroy();
+            resolve(true);
+          });
+          socket.on("error", () => resolve(undefined));
+        }),
+    );
     const second = launch(["--all"], { port, dist, out, mark: "b" });
     await until(() => (second.said().length > 0 ? true : undefined));
     expect([second.said(), marked("b.started")]).toEqual([[expect.stringMatching(waits("the whole suite", pty))], false]);

@@ -24,6 +24,7 @@ import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -438,16 +439,6 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
   };
   /** What gh pr view answers for the pull request at the head given, into `release/x`, each check named passed, `inspection` alone where none are named. */
   const viewAt = (at: string, more: Record<string, unknown> = {}, names = ["inspection"]) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "release/x", mergedAt: null, statusCheckRollup: names.map((name) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: null })), ...more }) });
-  /** Waits for a value where no client is connected to wait on. */
-  const until = async <T,>(find: () => T | undefined, ms = 20_000): Promise<T> => {
-    const end = Date.now() + ms;
-    for (;;) {
-      const found = find();
-      if (found !== undefined) return found;
-      if (Date.now() > end) throw new Error("timed out");
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  };
   /** Puts the repository whose main checkout is `repo` on the Owl Chain, as the window reads it at a change of a work item's route. */
   const onOwlChain = (repo: string): void => {
     mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
@@ -473,7 +464,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     stood.gh.answer("view", viewAt(at));
     stood.gh.answer("repo", { out: JSON.stringify({ defaultBranchRef: { name: "main" }, viewerDefaultMergeMethod: "MERGE" }) });
     const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
-    await until(() => (merges(stood.gh).length > 0 ? true : undefined));
+    await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
     stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-29T10:00:00Z" }));
     expect(stood.gh.calls().slice(0, 4).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr view", "repo view", "pr merge"]);
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
@@ -485,7 +476,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     expect(late.workItem(a.id)?.pullRequest).not.toHaveProperty("inspected");
     const calls = stood.gh.calls().length;
     // A wait that measures time on purpose: a merged pull request is read no more, and merged no more.
-    await new Promise((r) => setTimeout(r, 500));
+    await pause(500, "no read of a merged pull request");
     expect(stood.gh.calls()).toHaveLength(calls);
     expect(merges(stood.gh)).toHaveLength(1);
     // A pull request that merged leaves no step of the route to run, so the work item's view changes none (#393 scenario 32).
@@ -713,7 +704,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     d.agentEvent(session.id, "Stop", {});
     await c.until(() => (c.workItem(a.id)?.routeOwed === null ? true : undefined));
     // A wait that measures time on purpose: a commit of the change, or the chain it would start, would land within it.
-    await new Promise((r) => setTimeout(r, 1000));
+    await pause(1000, "no commit of the dropped change");
     const stored = JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; routeChange?: unknown }[] }[] };
     const routeChange = stored.repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === a.id)?.routeChange;
     expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain, routeChange]).toEqual([at, [], rests, null]);
@@ -743,7 +734,7 @@ describe("the pull request stage of a work item's chain", { timeout: 60_000 }, (
     writeFileSync(go, "");
     await c.until(() => (head(a.worktree) !== at ? true : undefined));
     // A wait that measures time on purpose: the chain the commit would start again would run within it.
-    await new Promise((r) => setTimeout(r, 1500));
+    await pause(1500, "no chain started again after the merge");
     expect([git(a.worktree, "log", "--format=%s", `${at}..HEAD`).trim(), c.workItem(a.id)?.chain, noting.started.slice(before).map(({ role }) => role?.role)]).toEqual(["chore: record the person's change of the work item's route", rests, []]);
   });
 

@@ -42,6 +42,7 @@ import { startModelStandIn } from "./model-stand-in";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 /** The run, started by `pnpm run pane:first-start`. */
 const RUN = process.env.OWLERY_PANE_FIRST_START === "1";
@@ -79,23 +80,23 @@ function startPane(command: string, args: string[], cwd: string, env: NodeJS.Pro
   return { session, printed: () => printed, exited: () => exited };
 }
 
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** Waits until `holds` reads true of what the pane drew, and fails naming the last of it where the pane ends or `ms` passes first. */
-async function until(pane: Pane, what: string, holds: (screen: string) => boolean, ms: number): Promise<void> {
-  const end = Date.now() + ms;
-  while (!holds(drawn(pane.printed()))) {
-    if (pane.exited()) throw new Error(`the pane ended before ${what}; it drew last: ${drawn(pane.printed()).slice(-600)}`);
-    if (Date.now() > end) throw new Error(`no ${what} within ${String(ms)} ms; the pane drew last: ${drawn(pane.printed()).slice(-600)}`);
-    await pause(100);
-  }
+async function drawnUntil(pane: Pane, what: string, holds: (screen: string) => boolean, ms: number): Promise<void> {
+  await until(
+    () => {
+      if (holds(drawn(pane.printed()))) return true;
+      if (pane.exited()) throw new Error(`the pane ended before ${what}; it drew last: ${drawn(pane.printed()).slice(-600)}`);
+      return undefined;
+    },
+    what,
+    { ms, fails: () => `no ${what} within ${String(ms)} ms; the pane drew last: ${drawn(pane.printed()).slice(-600)}` },
+  );
 }
 
 /** Ends the pane's process and waits for it to be gone, so nothing of it writes in a folder after. */
 async function endPane(pane: Pane): Promise<void> {
   if (!pane.exited()) pane.session.kill();
-  const end = Date.now() + 20_000;
-  while (!pane.exited() && Date.now() < end) await pause(100);
+  await until(() => pane.exited() || undefined, "the pane's end after its kill");
 }
 
 /** The JSON object a state file holds. */
@@ -140,7 +141,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     // Before the furnishing: the CLI stops at the theme screen, which is the hold of the issue.
     const before = startPane(cli, [], work, env);
     cleanups.push(() => endPane(before));
-    await until(before, "the theme screen", (screen) => THEME_SCREEN.test(screen) || TRUST_QUESTION.test(screen), 60_000);
+    await drawnUntil(before, "the theme screen", (screen) => THEME_SCREEN.test(screen) || TRUST_QUESTION.test(screen), 60_000);
     expect(drawn(before.printed()), "the CLI draws the theme screen under a folder with a login and no mark").toMatch(THEME_SCREEN);
     await endPane(before);
     expect(stateOf(accountState)[FIRST_START_MARK]).toBeUndefined();
@@ -157,7 +158,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
 
     const after = startPane(cli, [], work, env);
     cleanups.push(() => endPane(after));
-    await until(after, "the question of trust or the session", (screen) => TRUST_QUESTION.test(screen) || THEME_SCREEN.test(screen) || SECURITY_NOTES.test(screen) || /forshortcuts/u.test(screen), 60_000);
+    await drawnUntil(after, "the question of trust or the session", (screen) => TRUST_QUESTION.test(screen) || THEME_SCREEN.test(screen) || SECURITY_NOTES.test(screen) || /forshortcuts/u.test(screen), 60_000);
     const screen = drawn(after.printed());
     expect(screen, "the theme screen is not drawn").not.toMatch(THEME_SCREEN);
     expect(screen, "the security notes are not drawn").not.toMatch(SECURITY_NOTES);
@@ -210,7 +211,7 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     const { command, args, env } = paneCommands(process.env, settings, server.socketPath)("claude", 1, { continueLatest: false, folder: repo, base: null, accountDir: ACCOUNT, configDir: ACCOUNT });
     const pane = startPane(command, args, repo, { ...withoutPaneVariables(process.env), ...env });
     cleanups.push(() => endPane(pane));
-    await until(pane, "the session's start or the question of trust", (screen) => started() || TRUST_QUESTION.test(screen) || THEME_SCREEN.test(screen) || SECURITY_NOTES.test(screen), 90_000);
+    await drawnUntil(pane, "the session's start or the question of trust", (screen) => started() || TRUST_QUESTION.test(screen) || THEME_SCREEN.test(screen) || SECURITY_NOTES.test(screen), 90_000);
     const screen = drawn(pane.printed());
     expect(screen, "the theme screen is not drawn").not.toMatch(THEME_SCREEN);
     expect(screen, "the security notes are not drawn").not.toMatch(SECURITY_NOTES);

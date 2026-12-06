@@ -41,6 +41,7 @@ import { TerminalSession, terminalEnv } from "../src/daemon/pty";
 import { startModelStandIn } from "./model-stand-in";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
+import { pause, STATE_MS, until } from "./waits";
 
 /** The run, started by `pnpm run pane:memory`. */
 const RUN = process.env.OWLERY_PANE_MEMORY === "1";
@@ -179,38 +180,44 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     cleanups.push(() => pane.kill());
     pane.onData((data) => (printed += data));
     pane.onExit(() => (exited = true));
-    const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-    const until = async (what: string, holds: () => boolean, ms: number): Promise<void> => {
-      const end = Date.now() + ms;
-      while (!holds()) {
-        if (exited) throw new Error(`the pane ended before ${what}; it printed last: ${drawn(printed).slice(-600)}`);
-        if (Date.now() > end) throw new Error(`no ${what} within ${String(ms)} ms; the hooks sent ${events.map((event) => event.name).join(", ")}`);
-        await pause(100);
-      }
+    /** Waits until `holds`, and fails naming what the pane printed last where it ends first, or the hooks' events where `ms` passes. */
+    const paneUntil = async (what: string, holds: () => boolean, ms?: number): Promise<void> => {
+      await until(
+        () => {
+          if (holds()) return true;
+          if (exited) throw new Error(`the pane ended before ${what}; it printed last: ${drawn(printed).slice(-600)}`);
+          return undefined;
+        },
+        what,
+        { ms, fails: () => `no ${what} within ${String(ms ?? STATE_MS)} ms; the hooks sent ${events.map((event) => event.name).join(", ")}` },
+      );
     };
     const seen = (name: string): HookEvent[] => events.filter((event) => event.name === name);
 
     // Claude Code asks once whether a folder it has not seen is trusted. The line the dialog opens on differs by folder, so the choice is moved onto "Yes" before it is confirmed.
-    await until("the session's start or the question of trust", () => seen("SessionStart").length > 0 || /trustthisfolder/iu.test(drawn(printed)), 60_000);
+    await paneUntil("the session's start or the question of trust", () => seen("SessionStart").length > 0 || /trustthisfolder/iu.test(drawn(printed)), 60_000);
     if (seen("SessionStart").length === 0) {
       for (let moved = 0; moved < 3 && !/❯(?:\d\.)?Yes/u.test(drawn(printed.slice(printed.lastIndexOf("❯")))); moved += 1) {
         // Control-N moves a choice of Claude Code down one line.
         pane.write("\u000e");
-        await pause(1000);
+        // A wait that measures time on purpose: the CLI redraws the dialog within it, and gives no sign of the redraw but the drawing the loop reads.
+        await pause(1000, "the dialog's redraw after a move");
       }
       expect(drawn(printed.slice(printed.lastIndexOf("❯"))), "the question of trust stands on Yes").toMatch(/❯(?:\d\.)?Yes/u);
       pane.write("\r");
-      await until("the session's start", () => seen("SessionStart").length > 0, 60_000);
+      await paneUntil("the session's start", () => seen("SessionStart").length > 0, 60_000);
     }
-    await pause(4000);
+    // A wait that measures time on purpose: the CLI takes its prompt's input within it after the session's start, which no hook event marks.
+    await pause(4000, "the prompt's readiness after the session's start");
 
     const name = `owlery-pane-memory-${String(Date.now())}.md`;
     const line = `Owlery's pane memory check of ${new Date().toISOString()}.`;
     pane.write(`Save one memory now: with a single Write tool call, create the new file ${name} directly in your auto-memory directory, holding the line "${line}". Do not read, create or change any other file, MEMORY.md among them, and make no other tool call. Then stop.`);
-    await pause(1000);
+    // A wait that measures time on purpose: the CLI takes the pasted text within it, so the return that follows sends it and is not read as part of it.
+    await pause(1000, "the prompt's paste before its return");
     pane.write("\r");
     // A question holds the turn, so the wait ends at the first question as at the turn's end.
-    await until("the turn's end or a question", () => seen("Stop").length > 0 || seen("PermissionRequest").length > 0, 180_000);
+    await paneUntil("the turn's end or a question", () => seen("Stop").length > 0 || seen("PermissionRequest").length > 0, 180_000);
     expect(
       seen("PermissionRequest").map((event) => [event.payload.tool_name, event.payload.tool_input]),
       "the session asked a person",
@@ -231,9 +238,10 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
     rmSync(file);
 
     pane.write("/exit");
-    await pause(1000);
+    // A wait that measures time on purpose: the CLI takes the command's text within it, so the return that follows sends it.
+    await pause(1000, "the command's text before its return");
     pane.write("\r");
-    await until("the pane's end", () => exited, 20_000).catch(() => pane.kill());
+    await until(() => exited || undefined, "the pane's end after /exit").catch(() => pane.kill());
   }
 
   it.skipIf(ACCOUNT === "")("writes a memory file in the real memory folder with no question in a real Claude Code pane under the account OWLERY_PANE_ACCOUNT names, and its hook events arrive (H2, S1, S5)", async () => {
