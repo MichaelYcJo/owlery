@@ -206,6 +206,18 @@ Out:
 
 - change
   file: docs/testing.md
+  section: The runs of a work item
+  from: A built-app file reads the built app, which no import names, so its run is the heavy command `test:app`, owed where a path its entry of `Check inputs` selects changed.
+  to: A built-app file reads the built app, which no import of its own names, so the listing names every built-app file for a path the graph of the app bundle's entries in `apps/desktop/build.mjs` reaches. A path the build copies or runs and no entry's graph reaches, such as `src/renderer/index.html`, `src/renderer/themes.css`, `assets/` and `role-bundle/`, gets no built-app file from the listing, and for it, as for every path its entry of `Check inputs` selects, the built-app files run as the heavy command `test:app`.
+    check: apps/desktop/test/tests-reading.test.ts
+- change
+  file: docs/testing.ko.md
+  section: 작업 하나가 거치는 실행
+  from: 빌드한 앱 파일은 어떤 import도 짚지 않는 빌드한 앱을 읽으므로, 그 실행은 무거운 명령 `test:app`이고, `Check inputs`의 그 항목이 고르는 경로가 바뀌었을 때 돌려야 합니다.
+  to: 빌드한 앱 파일은 자기 import가 짚지 않는 빌드한 앱을 읽으므로, 이 명령은 `apps/desktop/build.mjs`가 묶는 앱 번들의 진입점 그래프가 닿는 경로마다 빌드한 앱 파일을 모두 꼽습니다. 빌드가 복사하거나 실행할 뿐 어느 진입점 그래프도 닿지 않는 경로, 곧 `src/renderer/index.html`, `src/renderer/themes.css`, `assets/`, `role-bundle/` 같은 경로에는 빌드한 앱 파일을 꼽지 않고, 그런 경로와 `Check inputs`의 그 항목이 고르는 모든 경로에는 빌드한 앱 파일을 무거운 명령 `test:app`으로 돌립니다.
+    check: apps/desktop/test/tests-reading.test.ts
+- change
+  file: docs/testing.md
   section: Waits
   from: A wait on a state, such as `apps/desktop/test/chain-run.ts#until` or a wait for a client's message, ends when the state comes, so a slow run waits longer and a fast run no longer than it needs.
   to: A wait on a state, such as `apps/desktop/test/waits.ts#until` or a wait for a client's message, ends when the state comes, so a slow run waits longer and a fast run no longer than it needs.
