@@ -50,7 +50,7 @@ const LAPSING = "feat: add `later`";
 /** The model each agent's stage of the cleared work item names in the ledger. */
 const MODEL = "claude-opus-4-1";
 
-describe("the inspection sheet in the built app", { timeout: 120_000 }, () => {
+describe("the inspection sheet in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let cleared: WorkItem;

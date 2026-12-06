@@ -143,7 +143,7 @@ describe.skipIf(process.platform !== "darwin")("the hold on the Mac's idle sleep
 });
 
 // The window's control and its status line against the daemon the app starts, which holds through the real program.
-describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", () => {
   it("offers the three choices in the sidebar's foot, shows the daemon's, and says in the status line that the daemon holds while its one `caffeinate` child runs", async () => {
     // No work item and no pane: the app starts once, in the background, with a user data folder of its own.
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.

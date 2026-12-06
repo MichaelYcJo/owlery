@@ -53,7 +53,7 @@ interface Drawn {
   after: boolean;
 }
 
-describe("the control of a new inspection at the view's foot in the built app", { timeout: 120_000 }, () => {
+describe("the control of a new inspection at the view's foot in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let worktree = "";

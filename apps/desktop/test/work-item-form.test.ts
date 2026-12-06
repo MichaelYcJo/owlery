@@ -781,7 +781,7 @@ describe("the new work item form in the built app", () => {
     expect(await app.evaluate<boolean>(`document.getElementById("status").classList.contains("notice")`)).toBe(false);
   });
 
-  it("creates while the fetch is under way, and says in the status line that the branch could not be fetched", { timeout: STATE_MS + 40_000 }, async () => {
+  it("creates while the fetch is under way, and says in the status line that the branch could not be fetched", async () => {
     unanswering = unansweringOrigin(clone);
     const { name, worktree } = await openForm();
     await says("Fetching origin/main…");

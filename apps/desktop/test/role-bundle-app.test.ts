@@ -254,7 +254,7 @@ describe("the built app's role bundle", () => {
 });
 
 // The window's status line against the daemon the app starts, whose adapter finds a stand-in for the CLI through a stand-in for the login shell.
-describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
+describe("the built app's notice of an old CLI", () => {
   it("says in the status line that the CLI the daemon found is older than the oldest version checked, says it again in a page loaded anew, and shows the daemon's state once the CLI is a checked version", async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-old-cli-")));
     const script = (name: string, body: string): string => {
@@ -306,7 +306,7 @@ describe("the built app's notice of an old CLI", { timeout: 120_000 }, () => {
 });
 
 // The window's status line against the daemon the app starts on a run folder whose `repositories.json` holds no JSON.
-describe("the built app's notice of a kept repositories file", { timeout: 120_000 }, () => {
+describe("the built app's notice of a kept repositories file", () => {
   it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` it could not read", async () => {
     // The login shell names no CLI, so the person's own Claude Code is not read.
     const app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), "{ not json", { mode: 0o600 }) });

@@ -25,7 +25,7 @@ const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each
 const LONGEST_STATUS = "Daemon running, 3 agents of 3, 1 waiting, keeping the Mac awake";
 
 // One start of the app, in the background, with a user data folder of its own and the machine the harness gives every start in place of the one the suite runs on.
-describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built app", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built app", () => {
   let app: BuiltApp;
   const limits = (): string | null => {
     const file = join(app.userData, "run", "limits.json");
@@ -239,7 +239,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
 });
 
 // A second start, on a disk nearly full: 10.2 GB free, and a work item whose worktree is measured at 440 MB in the run folder.
-describe.skipIf(process.platform !== "darwin")("the new work item form and the stage of a work item's view, in the built app on a disk nearly full", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("the new work item form and the stage of a work item's view, in the built app on a disk nearly full", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   // No person set a cap on worktrees, so the cap is the proposal: the one that stands, and none more that the 0.2 GB past the 10 GB kept free holds at 440 MB.
@@ -336,7 +336,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
 });
 
 // A third start, whose login shell is the stand-in of the screenshot run, which names the stand-in for the CLI (fixtures/sample-pane.sh, fixtures/sample-cli.sh), so a Claude Code pane and a chain's stage run no `claude` of the person's. The cap on agents is 1, set in the run folder before the start. The work item is stored parked on one question, whose answer has the daemon resume its chain at round 1, the proofer's.
-describe.skipIf(process.platform !== "darwin")("the sessions that wait for the machine, in the Machine dialog and the delete dialog of the built app", { timeout: 120_000 }, () => {
+describe.skipIf(process.platform !== "darwin")("the sessions that wait for the machine, in the Machine dialog and the delete dialog of the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let questionId = 0;

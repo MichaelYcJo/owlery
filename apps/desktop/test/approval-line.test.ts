@@ -66,7 +66,7 @@ const STORED_SAYS = "Review round 1 failed: the session was stopped at a request
 /** The view's right column and the inbox's preview, each with the element its section stands in, which scrolls. */
 const WHERE = { view: { detail: "#view-detail", column: "#view-scroll" }, preview: { detail: "#inbox-preview-detail", column: "#inbox-screen .preview-body" } } as const;
 
-describe("the approval line in the built app", { timeout: 120_000 }, () => {
+describe("the approval line in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   /** The work item whose line the records fill. */

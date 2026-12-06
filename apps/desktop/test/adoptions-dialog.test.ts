@@ -45,7 +45,7 @@ function commit(folder: string, files: Record<string, string>, subject: string):
   return git(folder, "rev-parse", "HEAD").trim();
 }
 
-describe("the dialog of a repository's shared workflows in the built app", { timeout: 120_000 }, () => {
+describe("the dialog of a repository's shared workflows in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let source: ReturnType<typeof temporaryRepository>;

@@ -60,7 +60,7 @@ const FOUND = JSON.stringify([{ fullName: "flows-owner/flows", description: "Rev
 /** One hit of `gh search code` whose copy of `path` in `repository` names the source, as the frame's probe printed one. */
 const hit = (path: string, repository: string) => ({ path, repository: { nameWithOwner: repository }, textMatches: [{ fragment: `  "source": {\n    "repository": "${SOURCE}",`, matches: [{ text: "github" }] }] });
 
-describe("the dialog's search of GitHub, its count and its mark in the built app", { timeout: 120_000 }, () => {
+describe("the dialog's search of GitHub, its count and its mark in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let source: ReturnType<typeof temporaryRepository>;

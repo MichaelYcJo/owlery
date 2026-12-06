@@ -40,7 +40,7 @@ const KEYS = {
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
 } as const;
 
-describe("the staging controls and the commit bar of the Changes tab in the built app", { timeout: 180_000 }, () => {
+describe("the staging controls and the commit bar of the Changes tab in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let item: WorkItem;

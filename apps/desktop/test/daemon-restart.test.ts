@@ -186,7 +186,8 @@ describe("a restart of the daemon in the built app", () => {
     expect(named(bystanderDir)).toBe(bystander.pid);
   });
 
-  // The app's own quit, the harness's stop and the waits around them.
+  // The app's own quit, the harness's stop and the waits around them: the limit is the sum of the bounds of the waits that
+  // can each pass near their bound, `APP_END_MS` and `STOP_MS`, and a margin. Alone and slowed the case took 2 s on 2026-12-07 (issue #977).
   it("leaves the daemon and its sessions running at a plain Quit, and the harness then ends the daemon the run folder names", { timeout: APP_END_MS + STOP_MS + 30_000 }, async () => {
     const daemon = app.daemonPid() as number;
     // A pane of the new daemon: the receiver writes its process id anew.
@@ -261,7 +262,7 @@ describe("a request a daemon of an earlier build leaves unanswered, in the built
     if (standInDir) rmSync(standInDir, { recursive: true, force: true });
   }, 60_000);
 
-  it('ends within 15 seconds a press of the refresh button that a daemon without `answersUnknown` does not answer, with the sentence that names "Restart Daemon…" in the status line, and keeps that daemon, whose lists show a live pane; and a refusal that says the daemon does not know the request ends the wait of the press it answers, and shows the window\'s sentence for it', { timeout: 90_000 }, async () => {
+  it('ends within 15 seconds a press of the refresh button that a daemon without `answersUnknown` does not answer, with the sentence that names "Restart Daemon…" in the status line, and keeps that daemon, whose lists show a live pane; and a refusal that says the daemon does not know the request ends the wait of the press it answers, and shows the window\'s sentence for it', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-earlier-daemon-")));
     standInDir = dir;
     // What a daemon of a build before `answersUnknown` sends at a hello: lists with one live pane, so the load keeps it. It answers the first `readLists` with nothing, refuses the second at once as a request it does not know, as a daemon of a later build would, and notes each message it receives in `received`.

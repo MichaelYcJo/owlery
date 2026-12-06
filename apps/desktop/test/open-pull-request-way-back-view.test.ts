@@ -28,7 +28,7 @@ import { standIn } from "./stand-ins";
 const TITLE = "Greet back";
 const RECORDS = "1796491517-greet-back";
 
-describe("#66's control beside the refusal of the control that opens a pull request in the built app", { timeout: 150_000 }, () => {
+describe("#66's control beside the refusal of the control that opens a pull request in the built app", () => {
   const cleanups: Cleanups = [];
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;

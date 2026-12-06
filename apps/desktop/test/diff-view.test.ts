@@ -46,7 +46,7 @@ const RETURNED = ["progress 10%\rprogress 20%", "the line after"];
 /** The editors of the main process's list this Mac holds; the first is kept as the one chosen in Settings. */
 const EDITORS = installedApps(existsSync, homedir()).flatMap(({ name, kind }) => (kind === "editor" ? [name] : []));
 
-describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
+describe("the Changes tab in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let shown: WorkItem;

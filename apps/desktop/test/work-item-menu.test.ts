@@ -509,7 +509,7 @@ describe("the menus in the built app", () => {
     }
   });
 
-  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", { timeout: 90_000 }, async () => {
+  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", async () => {
     // The base holds the records place, so the work item's directory can be declared in its worktree.
     mkdirSync(join(routed.repo, "agentory"));
     writeFileSync(join(routed.repo, "agentory", "README.md"), `${MARKER}\n`);

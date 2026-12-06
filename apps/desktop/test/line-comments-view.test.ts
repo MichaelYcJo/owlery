@@ -35,7 +35,7 @@ const KOREAN = ["첫 줄은 인사입니다.", "둘째 줄은 이름입니다."]
 /** The words of the comments, in the order the case leaves them. */
 const WORDS = { line: "Say the second line as it was.", span: "Keep the old words of these lines.", korean: "이 두 줄을 한 줄로 합쳐 주세요.", gone: "Remove this one.", elsewhere: "Keep the old words of these three lines." };
 
-describe("the line comments of the Changes tab in the built app", { timeout: 240_000 }, () => {
+describe("the line comments of the Changes tab in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let shown: WorkItem;
@@ -461,7 +461,9 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     await counted("2 comments");
   });
 
-  it("keeps the gutter's one stop of Tab on the control that last held the keyboard after the editor drew its line again, as it does for a line scrolled away and back, and keeps the keyboard on the gutter through a walk of a hundred lines (acceptance row 1)", async () => {
+  // The walk of a hundred presses, each with two frames, is the case's time: 10 s alone and 72 s alone and slowed on 2026-12-07,
+  // and the limit is about twice that (issue #977).
+  it("keeps the gutter's one stop of Tab on the control that last held the keyboard after the editor drew its line again, as it does for a line scrolled away and back, and keeps the keyboard on the gutter through a walk of a hundred lines (acceptance row 1)", { timeout: 150_000 }, async () => {
     // A file of four hundred lines, whose first lines the editor stops drawing once the tab is scrolled to its end.
     await app.evaluate(`document.querySelector("#changes .changes-bar").dataset.before = ""`);
     writeFileSync(join(shown.worktree, "long.txt"), Array.from({ length: 400 }, (_, at) => `line ${String(at + 1)}`).join("\n") + "\n");

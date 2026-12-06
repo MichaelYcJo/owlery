@@ -38,7 +38,7 @@ interface Drawn {
   printed: string | null;
 }
 
-describe("the gate's line in the built app, under a module whose checks are the broad gate and lint", { timeout: 120_000 }, () => {
+describe("the gate's line in the built app, under a module whose checks are the broad gate and lint", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   /** The files the two commands wait for, and the commands. */
