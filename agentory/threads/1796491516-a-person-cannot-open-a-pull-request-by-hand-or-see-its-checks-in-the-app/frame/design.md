@@ -66,11 +66,11 @@ Each item is read in the words the issue's re-triage of 2026-11-28 gives it, and
 4. **On a hotfix branch the app creates the pull request without a cleared inspection and says that it does so because of the prefix.** This work: *Scope* items 5, 6 and 8, acceptance row 4.
 5. **The prefix is a per-repository setting with `hotfix/` as its default, and `docs/architecture.md` names where it lives.** This work: H1, *Scope* items 1 and 10, and `## Rule changes` on `docs/architecture.md` *Records are committed to the repository*.
 6. **On a hotfix branch with no cleared inspection the check `inspection` ends as neutral, and its title says the inspection was skipped for a hotfix branch.** This work: H2, *Scope* item 2, acceptance row 6. GitHub's reading of a required neutral check is G6 and `frame/questions.md` Q1.
-7. **When such a branch is cleared later (#66), the check on its head turns to cleared.** The check passes a ready pull request whose head holds a cleared inspection, hotfix branch or not (H2, acceptance row 7), and #66's way back pushes the cleared head to the open pull request.
+7. **When such a branch is cleared later (#66), the check on its head turns to cleared.** The check passes a ready pull request whose head holds a cleared inspection, hotfix branch or not (H2, acceptance row 7), and #66's way back pushes the cleared head to the open pull request where `Destination` reads "open the pull request"; under any other routing the person pushes it, and the daemon's watch then rewrites the body's sections for that head.
 8. **Each pull request opened under the hotfix exception is recorded with its work item, and the app shows how many there have been in the repository.** This work: H6, *Scope* items 7, 8 and 10, acceptance row 4.
 9. **A pull request opened by hand is tied to its work item, and the inbox line shows it.** The press stores it with the work item (H4), and the line reads a stored pull request as it stands (G2). Acceptance rows 1 and 8.
 10. **The view shows the pull request's checks, the check `inspection` among them, each with its state and a link, updating without a restart.** The tree, once the press stores the pull request (G2), and the press makes the watch read it again after the shorter wait. Acceptance row 14.
-11. **The check `inspection` on a hand-made pull request gives the same verdict it gives on one the chain opened.** The check reads the committed records and the body, and the press sends the body the stage composes for the same head (*Scope* item 6). Acceptance row 2.
+11. **The check `inspection` on a hand-made pull request gives the same verdict it gives on one the chain opened.** The check reads the committed records and the body, and the press sends the body the stage composes for the same head (*Scope* item 6). After a later cleared head the person pushes, the daemon's watch rewrites that body's sections for it, as the stage rewrites a pull request the chain opened. Acceptance row 2.
 12. **Owlery writes no review on the pull request.** The press calls `gh` only to list, create, edit and read a pull request (acceptance row 14).
 
 ## What the daemon could do beyond the issue
@@ -195,6 +195,19 @@ The daemon outlives the window and sees every work item, record, hook event, cos
   section: 순서는 코드가, 판단은 orchestrator가
   to: **사람이 작업 화면에서 누르면 체인 밖에서, PR 단계가 하는 푸시와 `gh` 호출로 작업의 PR을 엽니다.** 데몬은 누르는 순간 브랜치 head의 검수를 다시 읽습니다. head가 합격했거나 hotfix 브랜치이면 그 커밋을 그 id로, 강제하지 않고 푸시하고, 브랜치의 열린 PR을 늘어놓은 다음, `gh pr create`로 하나를 열거나 열려 있는 것을 묶고, 그것을 작업과 함께 저장합니다. 그래서 감시는 체인의 PR을 읽듯 그것을 읽습니다. 합격한 head에서는 PR 단계가 짓는 본문을, 둘이 함께 부르는 한 가지 짓기로 보냅니다. routing이 어떤 `Destination`을 말하든, 누름은 사람 자신의 행동입니다. 데몬의 체인이 돌거나 칸의 단계가 서 있는 동안에는 거절하고, 한 작업의 누름은 한 번에 하나씩 돌립니다. 합격한 검수 없이 hotfix 브랜치에서 열거나 묶은 PR은 하나하나 데몬의 저장소에 그 저장소와 함께 남고, 작업보다 오래 갑니다.
     check: apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pull-request-send.test.ts
+
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: The daemon rewrites both sections each time a cleared inspection sends the stage to an open pull request, so neither falls behind the records.
+  to: The daemon rewrites both sections each time a cleared inspection sends the stage to an open pull request, and each time its watch reads an open pull request at a head the daemon did not send that is the branch's head and holds a cleared inspection, so neither falls behind the records whatever `Destination` the routing names.
+    check: apps/desktop/test/daemon-open-pull-request.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 검수가 합격해 이 단계가 열린 PR에 다시 올 때마다 데몬은 두 구역을 모두 다시 쓰므로, 어느 쪽도 기록보다 뒤처지지 않습니다.
+  to: 검수가 합격해 이 단계가 열린 PR에 다시 올 때마다, 그리고 데몬의 감시가 데몬이 보내지 않은 head에 있는 열린 PR을 읽었는데 그 head가 브랜치의 head이고 합격한 검수를 가질 때마다 데몬은 두 구역을 모두 다시 쓰므로, 라우팅의 `Destination`이 무엇이든 어느 쪽도 기록보다 뒤처지지 않습니다.
+    check: apps/desktop/test/daemon-open-pull-request.test.ts
 
 ## Removes
 
