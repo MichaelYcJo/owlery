@@ -497,7 +497,12 @@ describe("the line comments of the Changes tab in the built app", { timeout: 240
     }
     expect(walked).toEqual(Array.from({ length: 100 }, (_, at) => String(at + 5)));
     // A press of the person's pointer on the page leaves the keyboard there, and the editor's next drawing of its gutters does not take it back.
-    await press("#changes .changes-says");
+    // The press lands on no control: at the middle of the tab's sentence stands a row of the open list of comments, which holds none there, so the press is sent as the page stands.
+    await drawn("#changes .changes-says");
+    await app.evaluate(`document.querySelector("#changes .changes-says").scrollIntoView({ block: "center" })`);
+    const says = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector("#changes .changes-says").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...says, button: "left", clickCount: 1 });
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...says, button: "left", clickCount: 1 });
     expect(await focusedLine()).toBe("BODY");
     const at = await app.evaluate<number>(`document.querySelector("#changes").scrollTop`);
     await app.evaluate(`document.querySelector("#changes").scrollTop = document.querySelector("#changes").scrollHeight`);
