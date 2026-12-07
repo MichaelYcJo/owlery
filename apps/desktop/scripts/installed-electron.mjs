@@ -6,6 +6,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+/** `value` as one word of a POSIX shell's command line, whatever it holds, as `src/daemon/hooks.ts#shellQuote` writes it. */
+function shellWord(/** @type {string} */ value) {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
 /**
  * The sentence that names what keeps the installed Electron from starting, or
  * null where it can start. `resolveElectron` gives the path of the package's
@@ -23,7 +28,7 @@ export function electronProblem(/** @type {NodeJS.ProcessEnv} */ env, /** @type 
     if (/** @type {NodeJS.ErrnoException} */ (error).code !== "MODULE_NOT_FOUND") throw error;
     return `Electron cannot start, because its package is not installed and this workspace's dependencies are not; run \`pnpm install\` in ${top}.`;
   }
-  const restore = `node ${join(folder, "install.js")}`;
+  const restore = `node ${shellWord(join(folder, "install.js"))}`;
   const pathFile = join(folder, "path.txt");
   // Electron's `index.js` reads an empty `path.txt` as a missing one.
   const named = existsSync(pathFile) ? readFileSync(pathFile, "utf8") : "";

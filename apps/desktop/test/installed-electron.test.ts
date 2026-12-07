@@ -47,7 +47,15 @@ const BINARY = { "path.txt": "Electron.app/Contents/MacOS/Electron", "dist/Elect
 describe("the installed Electron's check", () => {
   it("names a missing path.txt and dist/, the package's folder as an absolute path, and the command that restores them", () => {
     const pkg = electronPackage();
-    expect(electronProblem({}, () => pkg.index, pkg.top)).toBe(`Electron cannot start, because path.txt and dist/ are missing in ${pkg.folder}, where Electron's download did not run or did not finish; restore them with \`node ${pkg.folder}/install.js\`.`);
+    expect(electronProblem({}, () => pkg.index, pkg.top)).toBe(`Electron cannot start, because path.txt and dist/ are missing in ${pkg.folder}, where Electron's download did not run or did not finish; restore them with \`node '${pkg.folder}/install.js'\`.`);
+  });
+
+  it("writes the command as one word of a POSIX shell's line where the package's folder holds a space and a quote", () => {
+    const pkg = electronPackage();
+    const odd = join(pkg.top, "My Projects", "it's");
+    mkdirSync(odd, { recursive: true });
+    writeFileSync(join(odd, "index.js"), "");
+    expect(electronProblem({}, () => join(odd, "index.js"), pkg.top)).toContain(`restore them with \`node '${odd}/install.js'\`.`.replace("it's", "it'\\''s"));
   });
 
   it("reads an empty path.txt as a missing one, as Electron's own index.js does", () => {
@@ -58,7 +66,7 @@ describe("the installed Electron's check", () => {
   it("names the binary path.txt names where that file is not under dist/, even where dist/ holds another file", () => {
     const pkg = electronPackage({ "path.txt": "Electron.app/Contents/MacOS/Electron", "dist/version": "45.3.3" });
     expect(electronProblem({}, () => pkg.index, pkg.top)).toBe(
-      `Electron cannot start, because the binary ${pkg.folder}/dist/Electron.app/Contents/MacOS/Electron, which ${pkg.folder}/path.txt names, is missing under dist/ in ${pkg.folder}, where Electron's download did not run or did not finish; restore it with \`node ${pkg.folder}/install.js\`.`,
+      `Electron cannot start, because the binary ${pkg.folder}/dist/Electron.app/Contents/MacOS/Electron, which ${pkg.folder}/path.txt names, is missing under dist/ in ${pkg.folder}, where Electron's download did not run or did not finish; restore it with \`node '${pkg.folder}/install.js'\`.`,
     );
   });
 
@@ -121,6 +129,19 @@ describe("the launcher before it loads Electron", () => {
     const { launcher } = launcherTree(pkg.folder);
     const run = launch(launcher);
     expect([run.status, run.stderr.includes(`the binary ${pkg.folder}/dist/Electron.app/Contents/MacOS/Electron`), pkg.loaded(), pkg.downloaded()]).toEqual([1, true, false, false]);
+  });
+
+  it("writes the sentence before it takes the machine's turn, in a run that would take one", () => {
+    const pkg = electronPackage();
+    const { launcher, top } = launcherTree(pkg.folder);
+    // A word that selects a `pty` file makes the run heavy, and a port that is no port has the turn write its own line to the error output.
+    mkdirSync(join(top, "apps", "desktop", "test"));
+    writeFileSync(join(top, "apps", "desktop", "test", "held.test.ts"), "// layer: pty\n");
+    const { OWLERY_TEST_TURN: _held, ELECTRON_OVERRIDE_DIST_PATH: _override, ...rest } = process.env;
+    void _held;
+    void _override;
+    const run = spawnSync(process.execPath, [launcher, "held"], { encoding: "utf8", env: { ...rest, ELECTRON_RUN_AS_NODE: "1", OWLERY_TEST_TURN_PORT: "no port" } });
+    expect([run.status, run.stderr]).toEqual([1, `${electronProblem({}, () => pkg.index, "")}\n`]);
   });
 
   it("writes the sentence that names pnpm install at the repository's top where no Electron package is installed", () => {
