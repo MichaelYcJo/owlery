@@ -45,6 +45,12 @@ or a left-to-the-build row:
   at `agents/crafter.md:262-264`.
 ```
 
+```iadd
+verdict: fixed 08ae8aac
+answer: Built to the folded frame (`frame/design.md` rows S1 and S5, G13 and G14; `frame/plan.md` *Alternatives considered* and the paragraph under *Phases*; *Judgments of the run*, the last row), which adds no unit: the fix rewrites the body of rule 22 and the case of *Scope* item 6. Rule 22 now names three ways: the `Edit` that puts the old text back; for a run that needs a file the change added or removed, or the whole tree of the commit, the restore through an index file of the scratch folder (`GIT_INDEX_FILE`, `read-tree HEAD`, `restore --source=<commit> --staged --worktree`, the same restore with `--source=HEAD`, the status clean at both ends), which keeps the worktree's own index and the installed dependencies; and the scratch folder's `git show` and `git clone --no-local`, with the clone's limit stated and the run across a change of what the repository installs labelled `unverified`. The bar paragraph and rule 15, the verify skill's and the crafter's citations stand as they were. `agents/crafter.md` is unchanged: its `new?` run reaches the base as rule 22 states, which now names the way that reaches the whole base. The case pins the new strings (`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`, the status line with `--untracked-files=all`, `--source=<commit> --staged --worktree`, `--source=HEAD`, the own index and the dependencies, the clone's limit, the `unverified` sentence) and bars `git restore` and `GIT_INDEX_FILE` from the three citing texts. Each new guard was seen red with only its string removed, and the failing line read for that guard: 8 mutants of the text, each by one replacement in the shipped file, restored from a copy in the scratch folder after each run, 8 red, each failing on the line that names the guard (executed, `fix-1/red.py` and `fix-1/red.out` under the pass's scratch folder; the mutants were by hand and not by `agentic mutate`, and every one was red, so none survived). The case passed 10 of 10 with the fix (executed). The sentences that stated "two ways" are repaired: `changelog.md` line 5 now states three, and `gaps.md`'s S5 row states both runs' interruption and the index; its `test:app` row now covers the fix pass too. `trail/phases/phase-1.md` line 8 still reads "the two ways" of rule 22's first paragraph, which was true of its commit `eda2ca00`; HEAD holds three, and the record stays as it reads. The frame statements the fold changed were the framer's, and no statement of the frame is false of HEAD that the read found. The suite files that read the built app (`role-bundle-app`, `screenshots`, `screenshot-command`, `gate-line-view`, `shared-github-dialog`) and `test:app` were not run after this pass: `unverified`, the orchestrator's broad gate answers, in a row of `gaps.md` `## Not verified`.
+location: `apps/desktop/role-bundle/skills/agent-contract/SKILL.md`, `apps/desktop/test/role-bundle-shared-skills.test.ts`, `agentory/threads/1796602703-a-crafter-shows-a-case-red-with-git-stash-every-worktree-shares/changelog.md`, `agentory/threads/1796602703-a-crafter-shows-a-case-red-with-git-stash-every-worktree-shares/gaps.md`
+```
+
 ### 2. `skills/verify/SKILL.md` *2. Able to fail* sends a bug fix's run "when the change is reverted" to older code with no citation of rule 22
 
 ```iadd
@@ -73,6 +79,11 @@ as contract rule 22 states. A check that has never been seen red is a
 counterfeit pass. This is the condition generic gates skip, and the one
 that catches assertion-free tests, mocked-away behavior, and wrong-file
 test runs.
+```
+
+```iadd
+verdict: fixed da53112b
+answer: Took the paste-ready fix as it reads, after reading it against the frame (`frame/design.md` row S3 sends a party at each step that reaches older code to rule 22, and the fold of finding 1 does not touch it) and the code: the section's two runs, "fails when the change is reverted" and the new test's run against the pre-change code, are covered by one sentence that cites rule 22 for a run against the code before the change or with the change reverted, and the earlier citation after "pre-change code" is removed so rule 22 is cited once. The sentence states none of rule 22's ways, so the case's strings `git restore`, `GIT_INDEX_FILE`, `git clone`, `git stash`, `git worktree add` and `git show` stay out of the section, and the `rule 22` match stands (executed, the case passed). Its new guard, `git restore` barred in the section, was seen red with the string added (M8 in `fix-1/red.out`). The evidence command of the finding, run again at HEAD, prints the lines the finding accounts for, the section's own at `skills/verify/SKILL.md:38-42` now reading the citation, and the rule 22 lines of the contract it did not print before; none is a run of older code left without the citation. `08ae8aac` re-wrapped the paragraph and changed no word.
 ```
 
 ## Confirmations
