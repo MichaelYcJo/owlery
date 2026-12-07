@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { type Asked, MachineTurns, type TurnPlace, overLoad, untilCalm } from "../src/daemon/machine-turns";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
-import { until, within } from "./waits";
+import { within } from "./waits";
 
 const AT = 1_795_388_700_000;
 
@@ -207,10 +207,11 @@ describe("the turns on the machine", () => {
     let load: number | null = CORES * 2;
     const calm = { waitMs: 300, pollMs: 10 };
     const calmed = settledOf(untilCalm(() => load, CORES, calm));
-    // Each bound below is the case's fact, a span of the calm wait of 300 ms: the wait is not over within it, or is over within it, whatever the load.
+    // Each bound below is the case's fact, a span measured against the calm wait of 300 ms: the wait is not over within it, or is over within it, by the load or by its bound.
     expect(await within(calmed, { ms: 100 })).toBeUndefined();
     load = CORES;
-    expect(await until(calmed, "the calm wait's end once the load is at the cores")).toBe(true);
+    // Over within 100 ms of the load at the cores, before the calm wait's bound, so by the load.
+    expect(await within(calmed, { ms: 100 })).toBe(true);
     load = CORES * 2;
     const late = settledOf(untilCalm(() => load, CORES, calm));
     expect(await within(late, { ms: 150 })).toBeUndefined();
