@@ -11,5 +11,4 @@
 
 ## Not done
 
-- **A case that pins the check before the machine's turn (phase 2).** The three launcher cases of `installed-electron.test.ts` run with no turn, so a check moved after the turn and the temporary folder would pass them. A case would need a port that the turn's holder listens on, as `suite-turn.test.ts` makes. The order is the frame's H1 ("before it takes the machine's turn") and the real runs of S4 to S7 show no turn waited, but no case holds it. Left because the check's place is the first act of `main()` and the three sentences are what a reader of H1 acts on.
 - **The module was written before its cases (phase 2).** The module `installed-electron.mjs` stood before `installed-electron.test.ts`, against test-first. The cases were shown red by `agentic mutate` afterwards, as `trail/phases/phase-2.md` states.
