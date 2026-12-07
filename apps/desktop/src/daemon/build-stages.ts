@@ -413,8 +413,9 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * the head the order was read at (`standing.head`), so that a pass that
  * amended, rebased or reset a commit of the branch leaves no record committed
  * on the rewritten branch, the worktree holds no change outside the work
- * item's directory, the record in the worktree is `committed` byte for byte,
- * since the pass edits no line of it, the answer closes each finding once
+ * item's directory, no line of the record in the worktree differs from
+ * `committed` (`chain/answers.ts#firstDifference`), since the pass edits no
+ * line of it, the answer closes each finding once
  * and only one the record holds open, the reader refuses no line of the
  * written record, and each `fixed <commit>` names a commit the branch's head
  * holds and the round's target does not, which changed a path its finding's

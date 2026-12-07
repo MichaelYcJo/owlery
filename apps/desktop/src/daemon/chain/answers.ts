@@ -283,13 +283,22 @@ export interface PassReading extends FindingsRecord {
 /** The round record as a fix pass's record is read and written. */
 export const ROUND_PASS: PassReading = { read: readRoundRecord, ...ROUND_RECORD_NAMES };
 
-/** The 1-based line at which two texts first differ, read line by line, a line's end among it. */
-function firstDifference(a: string, b: string): number {
-  const left = a.split(/(?<=\n)/u);
-  const right = b.split(/(?<=\n)/u);
+/**
+ * The 1-based line at which two texts first differ, read line by line, a
+ * line's end not among it, since a checkout that writes the committed text
+ * with other line ends (`.gitattributes` `eol=crlf`) changes no line of it;
+ * null where no line differs. A text that lost or gained the end of its last
+ * line differs at the line after it. A pass's record is compared with the
+ * committed one so where the pass is recorded (`passedRecord`) and where its
+ * prompt is built (`build-stages.ts#fixPassStage`,
+ * `comment-stages.ts#commentsStage`).
+ */
+export function firstDifference(a: string, b: string): number | null {
+  const left = a.split(/\r\n|\r|\n/u);
+  const right = b.split(/\r\n|\r|\n/u);
   let index = 0;
   while (index < left.length && index < right.length && left[index] === right[index]) index += 1;
-  return index + 1;
+  return index === left.length && index === right.length ? null : index + 1;
 }
 
 /**
@@ -300,9 +309,10 @@ function firstDifference(a: string, b: string): number {
  * and places, the lowest finding first, and the numbers of the findings
  * still open. `left` is the record as the worktree holds it after the pass,
  * null where none stands, and `path` names it from the worktree's top. It
- * throws a `ChainStop` where `left` is not `committed` byte for byte, since a
- * pass edits no line of the record, a blank line or a line end among them,
- * naming the first line that differs, where the record no longer stands,
+ * throws a `ChainStop` where a line of `left` differs from `committed`
+ * (`firstDifference`), since a pass edits no line of the record, a blank
+ * line among them and a line's end not, naming the first line that differs,
+ * where the record no longer stands,
  * each ending with `closesRule`, and with each refusal of `closesOf` and of
  * the writer. `reading` is the record's reader and what a sentence calls the
  * record and one of its findings: the round record's for a fix pass
@@ -312,7 +322,8 @@ function firstDifference(a: string, b: string): number {
 export function passedRecord(given: { committed: string; left: string | null; path: string; answer: string }, reading: PassReading): { text: string; closes: ClosedFinding[]; open: number[] } {
   const { committed, left } = given;
   if (left === null) throw new ChainStop(`${reading.record} no longer stands at ${given.path}: ${closesRule(reading)}`);
-  if (left !== committed) throw new ChainStop(`${reading.record} at ${given.path} differs from the committed one at line ${String(firstDifference(committed, left))}: ${closesRule(reading)}`);
+  const differs = firstDifference(committed, left);
+  if (differs !== null) throw new ChainStop(`${reading.record} at ${given.path} differs from the committed one at line ${String(differs)}: ${closesRule(reading)}`);
   const closes = closesOf(given.answer, reading.read(committed).findings, reading);
   const text = withCloses(committed, closes, reading, "the pass's");
   const placed = new Set(closes.map(({ finding }) => finding));

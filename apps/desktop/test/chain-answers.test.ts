@@ -171,14 +171,20 @@ describe("the record a pass's closes make (#869 S1, S2, S4, S5)", () => {
     expect(second.closes.map(({ finding }) => finding)).toEqual([2]);
   });
 
-  it("is refused where the record in the worktree is not the committed one byte for byte, naming the first line that differs and saying what the pass writes instead, a close block appended by hand among it (S4)", () => {
+  it("is refused where a line of the record in the worktree is not the committed one's, naming the first line that differs and saying what the pass writes instead, a close block appended by hand among it, and taken where the two differ in their line ends alone (S4, round 1's finding 1)", () => {
     const answer = closing(1, `verdict: fixed ${B}`);
     expect(refused(answer, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: null }))).toBe(`the round record at ${PATH} differs from the committed one at line 19: ${RULE}`);
     expect(refused(answer, committed.replace("severity: must", "severity: should"))).toBe(`the round record at ${PATH} differs from the committed one at line 12: ${RULE}`);
-    // A blank line, and a line's end, are lines of the record too.
+    // A blank line is a line of the record too.
     expect(refused(answer, committed.replace("## Findings\n", "## Findings\n\n"))).toBe(`the round record at ${PATH} differs from the committed one at line 9: ${RULE}`);
-    expect(refused(answer, committed.replaceAll("\n", "\r\n"))).toBe(`the round record at ${PATH} differs from the committed one at line 1: ${RULE}`);
+    // A line's end is none: a checkout that converts line ends, whole or in part, changes no line of the record.
+    expect(refused(answer, committed.replaceAll("\n", "\r\n"))).toBe("taken");
+    expect(refused(answer, committed.replace("## Findings\n\n", "## Findings\r\n\r"))).toBe("taken");
     expect(refused(answer, `${committed}The finding was wrong from the start.\n`)).toMatch(new RegExp(`^the round record at ${PATH} differs from the committed one at line \\d+: `, "u"));
+    // A record that lost its last line's end, or its last lines, changed a line.
+    expect(refused(answer, committed.slice(0, -1))).toMatch(new RegExp(`^the round record at ${PATH} differs from the committed one at line \\d+: `, "u"));
+    const cut = committed.indexOf("### 2.");
+    expect(refused(answer, committed.slice(0, cut))).toBe(`the round record at ${PATH} differs from the committed one at line ${String(committed.slice(0, cut).split("\n").length)}: ${RULE}`);
     expect(refused(answer, null)).toBe(`the round record no longer stands at ${PATH}: ${RULE}`);
     expect(refused(answer)).toBe("taken");
   });

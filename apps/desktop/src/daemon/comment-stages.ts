@@ -82,8 +82,8 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * `IADD-Built-By:` with `builtBy` where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`), where each of these holds: the
  * worktree holds no change outside the work item's directory; the record
- * in the worktree is `committed` byte for byte, since the pass edits no line
- * of it, the answer closes each comment once and only one the record holds
+ * in the worktree differs from `committed` in no line
+ * (`chain/answers.ts#firstDifference`), since the pass edits no line of it, the answer closes each comment once and only one the record holds
  * open, and the reader refuses no line of the written record; every comment
  * then holds a close block (`commentsLeftOpen`); and each `fixed <commit>`
  * names a commit the worktree's head holds and the batch's `head:` does not.
