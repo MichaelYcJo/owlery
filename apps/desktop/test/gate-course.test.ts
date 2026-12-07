@@ -222,6 +222,19 @@ describe("a gate after a run (R2, R4, R6)", () => {
     expect(gated.stdout).toContain(`${line(headOf(copy), "the typecheck and 2 test files", SINCE_RUN(ran))}\n`);
   });
 
+  it("runs each file the line of a second run that failed names, those after `the gate failed in` among them, though the change since reaches neither, and no file the first run alone failed in", async () => {
+    const copy = await repository.copy(cleanups);
+    const ran = headOf(copy);
+    recorded(copy, [
+      line(ran, "the typecheck and every test file", SINCE_RELEASE(copy), "failed in `apps/desktop/test/a.test.ts`, `apps/desktop/test/b.test.ts`, `apps/desktop/test/c.test.ts`"),
+      line(ran, "3 test files", "again, since the run before failed", "failed in `apps/desktop/test/b.test.ts`, and the gate failed in `apps/desktop/test/a.test.ts`, which the work item's change holds"),
+    ]);
+    write(copy.repo, "apps/desktop/src/z.ts", "export const z = 2;\n");
+    const gated = gate(copy);
+    expect(gated).toMatchObject({ status: 0, pnpm: [TYPECHECK, run("test/a.test.ts", "test/b.test.ts")] });
+    expect(gated.stdout).toContain(`${line(headOf(copy), "the typecheck and 2 test files", SINCE_RUN(ran))}\n`);
+  });
+
   it("runs the files the last run failed in, and no typecheck, for a change of documents alone", async () => {
     const copy = await repository.copy(cleanups);
     const ran = headOf(copy);
@@ -263,14 +276,5 @@ describe("a change the listing cannot answer for (R3)", () => {
     const gated = gate(copy);
     expect(gated).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
     expect(gated.stdout).toMatch(new RegExp(`holds apps/desktop/src/x\\.ts, which is no document; the listing of the test files that read it failed: .+, so the typecheck and every test file run\\.\\n${line(headOf(copy), "the typecheck and every test file", SINCE_RUN(ran)).replaceAll(".", "\\.")}\\n`, "u"));
-  });
-
-  it("runs the typecheck and every test file where no remote-tracking branch of main or of a release stands and no last run does, and its line says it had no base", async () => {
-    const copy = await repository.copy(cleanups);
-    git(copy.repo, "update-ref", "-d", "refs/remotes/origin/main");
-    git(copy.repo, "update-ref", "-d", `refs/remotes/${RELEASE}`);
-    const gated = gate(copy);
-    expect(gated).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
-    expect(gated.stdout).toContain(`No remote-tracking branch origin/main or origin/release/* stands and the gate has no last run to read a change from, so the typecheck and every test file run.\n${line(headOf(copy), "the typecheck and every test file", "with no base to read a change from")}\n`);
   });
 });

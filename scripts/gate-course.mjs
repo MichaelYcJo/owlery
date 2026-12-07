@@ -44,8 +44,10 @@
 // with the nearest remote-tracking branch and HEAD, with each path the
 // working tree changes, whatever the last run. Where the second run passed
 // and the work item's change holds a file that failed in the first, the gate
-// fails with the first run's code; where the second run failed, with its own.
-// A failure the reporter's record places on no file ends the gate with the
+// fails with the first run's code; where the second run failed, with its own,
+// and its line names after the files that failed in it each file of the work
+// item's change that failed in the first run and passed in the second, which
+// the next gate then runs again with them. A failure the reporter's record places on no file ends the gate with the
 // run's code and no second run. Each run that ends with its files' result
 // gives one line (`scripts/gate-record.mjs`); a typecheck that fails and a
 // failure placed on no file give none, and a line that cannot be written ends
@@ -475,19 +477,20 @@ export async function course(/** @type {(line: string) => void} */ say) {
     const rerun = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...found.files.map((file) => file.slice(APP.length))], { ...process.env, [FAILURES_VARIABLE]: second });
     const ended = loadNow();
     if (rerun.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${rerun.error.message}`);
-    if (rerun.status !== 0) {
-      const still = failing(second);
-      if ("why" in still) {
-        say(`${still.why}, so the gate writes no line for the second run and fails with its code, ${rerun.status}.`);
-        return rerun.status;
-      }
-      if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: [], load: loadOf(again, ended) })) return 1;
-      say(`The second run failed, so the gate fails with its code, ${rerun.status}.`);
+    /** @type {{ files: string[] } | { why: string }} */
+    const still = rerun.status === 0 ? { files: [] } : failing(second);
+    if ("why" in still) {
+      say(`${still.why}, so the gate writes no line for the second run and fails with its code, ${rerun.status}.`);
       return rerun.status;
     }
     const work = base === null ? [] : changedPaths(base.ref);
-    const heldFiles = found.files.filter((file) => work.includes(file));
-    if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: [], held: heldFiles, load: loadOf(again, ended) })) return 1;
+    // A file of the work item's change that failed in the first run and passed in the second fails the gate whichever way the second run ended, so the line the next gate reads names it.
+    const heldFiles = found.files.filter((file) => !still.files.includes(file) && work.includes(file));
+    if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: heldFiles, load: loadOf(again, ended) })) return 1;
+    if (rerun.status !== 0) {
+      say(`The second run failed, so the gate fails with its code, ${rerun.status}.`);
+      return rerun.status;
+    }
     if (heldFiles.length > 0) {
       say(`The work item's change${base === null ? "" : ` since ${base.ref}`} holds ${heldFiles.join(", ")}, which failed in the first run, so the gate fails with that run's code, ${ran.status}.`);
       return ran.status;

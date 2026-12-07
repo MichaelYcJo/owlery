@@ -12,14 +12,16 @@
 // branch's name or `its last run` and the first 12 characters of the commit
 // the change was read from, `with no base to read a change from`, or, for a
 // second run, `again, since the run before failed`. `<result>` is `passed`,
-// `failed in` with each failing file's path from the repository's top in
-// backticks, separated by a comma and a space, or, for a second run that
-// passed where the work item's change holds a file that failed in the first,
-// `passed, and the gate failed in <those files>, which the work item's change
-// holds`. `<load>` is the machine's 1-minute load when the run started and
-// when it ended, with the count of cores (`scripts/gate-load.mjs`), the
-// sentence that it was not read, or nothing where the gate ran neither the
-// typecheck nor a test file.
+// or `failed in` with each failing file's path from the repository's top in
+// backticks, separated by a comma and a space. Where a file failed in the
+// first run, passed in the second and the work item's change holds it, the
+// second run's result goes on, after `passed` or after its own failing files,
+// with `, and the gate failed in <those files>, which the work item's change
+// holds`, so the line of a second run names each file of that change that
+// failed in either run of its gate. `<load>` is the machine's 1-minute load
+// when the run started and when it ended, with the count of cores
+// (`scripts/gate-load.mjs`), the sentence that it was not read, or nothing
+// where the gate ran neither the typecheck nor a test file.
 //
 // The line goes to the file `OWLERY_GATE_NOTES` names where the gate's
 // runner gives one, whose text the daemon's chain writes above the run block
@@ -64,12 +66,14 @@ export function loadOf(/** @type {{ load: number | null, cores: number | null }}
 /**
  * The line of a run: at `head`, with the typecheck where `typecheck`, of
  * `files` test files or `every`, over `range`, with the files it `failed` in,
- * or where it passed the files the gate `held` it failed over, and `load`.
+ * then the files the work item's change holds that the gate `held` it failed
+ * over, and `load`.
  * @param {{ head: string, typecheck: boolean, files: number | "every", range: string, failed: string[], held: string[], load: string }} run
  */
 export function lineOf(run) {
   const count = run.files === "every" ? "every test file" : run.files === 0 ? "no test file" : run.files === 1 ? "1 test file" : `${run.files} test files`;
-  const result = run.failed.length > 0 ? `failed in ${quoted(run.failed)}` : run.held.length > 0 ? `passed, and the gate failed in ${quoted(run.held)}, which the work item's change holds` : "passed";
+  const own = run.failed.length > 0 ? `failed in ${quoted(run.failed)}` : "passed";
+  const result = run.held.length > 0 ? `${own}, and the gate failed in ${quoted(run.held)}, which the work item's change holds` : own;
   return `The gate at ${run.head.slice(0, 12)} ran ${run.typecheck ? "the typecheck and " : ""}${count} ${run.range}: ${result}.${run.load}`;
 }
 
@@ -80,7 +84,7 @@ const PATHS = "`[^`]+`(?:, `[^`]+`)*";
 const LINE = new RegExp(
   "^The gate at ([0-9a-f]{12}) ran (?:the typecheck and )?(?:no test file|1 test file|(?:[2-9]|[1-9][0-9]+) test files|every test file) " +
     "(?:for the change since (?:its last run|\\S+) at [0-9a-f]{12}|with no base to read a change from|again, since the run before failed): " +
-    `(passed|passed, and the gate failed in ${PATHS}, which the work item's change holds|failed in ${PATHS})\\.` +
+    `((?:passed|failed in ${PATHS})(?:, and the gate failed in ${PATHS}, which the work item's change holds)?)\\.` +
     "(?: The 1-minute load was [0-9]+\\.[0-9]{2} when the run started and [0-9]+\\.[0-9]{2} when it ended, on [1-9][0-9]* cores\\.| The machine's load was not read\\.)?$",
   "u",
 );
