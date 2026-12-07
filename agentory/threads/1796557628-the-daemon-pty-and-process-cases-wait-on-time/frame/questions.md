@@ -9,6 +9,7 @@ The judgments the ticket left open that the tree answered, each with its grounds
 - Where the daemon's signs stand for the non-window layers, and where the daemon gives none whether it should: `frame/design.md` G4, *Scope* items 8 and 10, and *What the daemon could do beyond the issue*.
 - How the gate runs the changed files of the two layers under a load like the hosted runner's, its cost and its turn: `frame/design.md` G3 and H2, and `plan.md` *Alternatives considered*, the rows on the slowed run.
 - Where the wait helpers and time constants stand: `frame/design.md` H3, H4 and *Scope* item 7.
+- Whether the waits and the case limit of the layer `logic` come in: `plan.md` *Alternatives considered*, the rows on the layer `logic`, with `frame/design.md` G18.
 - Whether the `output` after a stopped session's `error` is a defect (#905's question): `frame/design.md` G5.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
