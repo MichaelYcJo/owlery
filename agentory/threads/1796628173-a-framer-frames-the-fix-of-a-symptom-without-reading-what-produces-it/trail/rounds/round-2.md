@@ -61,6 +61,12 @@ where the person's answer to that row takes the narrowing.
 Where what produces it stands in the repository, or a run of the repository's own adds to it, and it is not what the issue asks to change, the frame frames the change of what produces it, and the fix of the symptom alone is a `rejected` row of *Alternatives considered*. Where what produces it stands outside the repository, such as a host or a service the repository does not run, and no run of the repository's own adds to it, `## Grounding` says where it stands, and the frame frames the fix of the symptom. Where what produces the symptom stands in the repository and the framer judges that the owner may want the work kept to the symptom, a row of `frame/questions.md` whose `Who can answer` cell reads `a person` offers that narrowing, with the frame as written as its default, and the work keeps to that symptom only where the owner's answer to that row takes the narrowing. A wait, a retry, a longer limit or a rerun answers a symptom: its row of *Alternatives considered* says what produces the delay or the failure, and a frame that chooses one in place of the change of what produces it says there why the work does not make that change.
 ```
 
+```iadd
+verdict: fixed 92cf8630
+answer: The paste-ready texts of this finding were taken as written into `apps/desktop/role-bundle/agents/framer.md` (the rule paragraph whole) and `CLAUDE.md` (the rule's sentences after its first, up to "Twice a frame fixed the symptom"). The rule now splits on where what produces the symptom stands: in the repository, or added to by a run of the repository's own, the frame frames the change of it and the fix of the symptom alone is a `rejected` row; outside the repository with no run of the repository's own adding to it, `## Grounding` says where it stands and the frame frames the fix of the symptom. `CLAUDE.md` now carries the `rejected` row as `framer.md` does. The five test files that read the two texts are run again by the orchestrator before the gate.
+location: `apps/desktop/role-bundle/agents/framer.md`, `CLAUDE.md`
+```
+
 ### 2. The fixed rule narrows the frame "after a reframe that the person's answer calls for", where the bundle's reframe follows only a review round and the plugin folds an owner's answer instead
 
 ```iadd
@@ -91,6 +97,12 @@ where the person's answer to that row takes the narrowing.
 
 ```markdown
 and the work keeps to that symptom only where the owner's answer to that row takes the narrowing
+```
+
+```iadd
+verdict: fixed 92cf8630
+answer: Taken with finding 1's texts, which hold this finding's paste-ready clause: both texts now say the work keeps to the symptom only where the person's answer to that row takes the narrowing, and neither names a reframe.
+location: `apps/desktop/role-bundle/agents/framer.md`, `CLAUDE.md`
 ```
 
 ## Confirmations
