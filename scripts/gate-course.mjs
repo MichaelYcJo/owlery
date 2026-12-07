@@ -47,12 +47,13 @@
 // fails with the first run's code; where the second run failed, with its own,
 // and its line names after the files that failed in it each file of the work
 // item's change that failed in the first run and passed in the second, which
-// the next gate then runs again with them. A failure the reporter's record places on no file ends the gate with the
-// run's code and no second run. Each run that ends with its files' result
-// gives one line (`scripts/gate-record.mjs`); a typecheck that fails and a
-// failure placed on no file give none, and a line that cannot be written ends
-// the gate with 1. The gate runs no file slowed, waits on no reading of the
-// load, and makes no third run.
+// the next gate then runs again with them. A failure the reporter's record
+// places on no file ends the gate with the run's code and no second run. Each
+// run that ends with its files' result gives one line
+// (`scripts/gate-record.mjs`); a typecheck that fails and a failure placed on
+// no file give none, and a line that cannot be written ends the gate with 1.
+// The gate runs no file slowed, waits on no reading of the load, and makes no
+// third run.
 //
 // A call of git that fails ends the gate at 1 with the call and what git
 // wrote, but for the questions `asked` puts, where a failure is the answer
