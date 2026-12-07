@@ -189,10 +189,10 @@ describe("the role bundle's shared texts", () => {
 
   it("states in rule 22 the three ways to older code that write nothing another worktree reads and the bar on the stash, the worktree add and a branch or tag, and sends rule 15, the verify skill and the crafter's run at the base to it without stating them again", () => {
     const rule = section("skills/agent-contract/SKILL.md", "## 22 Run older code without writing what the repository's other worktrees read");
-    // The ways: an Edit that puts the old text back, in the worktree after a commit; or the scratch folder.
+    // The ways: an Edit that puts the old text back, in the worktree after a commit; an index file of the scratch folder; or a copy in the scratch folder.
     for (const said of ["`Edit`", "`git show <commit>:<path>`", "`git -C <worktree> diff --quiet -- <file>`", "`git clone --no-local`", "your scratch folder"]) expect(rule, said).toContain(said);
     // The second way: an index file of the scratch folder, a restore to the commit and back, and the status clean at both ends.
-    for (const said of ["`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`", "`git -C <worktree> status --porcelain=v1 --untracked-files=all` prints nothing", "--source=<commit> --staged --worktree", "--source=HEAD", "the worktree's own index keeps the head's tree throughout", "the installed dependencies among them, stay where the run reads them"]) expect(rule, said).toContain(said);
+    for (const said of ["`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`", "`git -C <worktree> status --porcelain=v1 --untracked-files=all` prints nothing", "--source=<commit> --staged --worktree", "--source=HEAD", "the worktree's own index keeps the head's tree throughout", "the installed dependencies among them, stay where the run reads them", "The run follows, without the variable.", "never export it", "Write the variable before each of the `read-tree`, the restore and the way back", "an assignment that is not exported leaves the restore on the worktree's own index"]) expect(rule, said).toContain(said);
     // The clone's limit, and the run across a change of what the repository installs.
     for (const said of ["A clone holds no file git ignores, so it serves a reading, or a run that needs none of those files.", "such as its lockfile", "label the run `unverified`, as rule 4 does"]) expect(rule, said).toContain(said);
     // The bar, with its reason.

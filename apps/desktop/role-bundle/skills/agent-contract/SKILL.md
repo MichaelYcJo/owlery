@@ -297,14 +297,18 @@ Second, in your own worktree, for a run that needs a file the change added or
 removed, or the whole tree of that commit, such as a run of a file at the base.
 Once `git -C <worktree> status --porcelain=v1 --untracked-files=all` prints
 nothing, an index file in your scratch folder takes the head's tree:
-`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`. With that
-variable set, `git -C <worktree> restore --source=<commit> --staged --worktree -- <paths>`
+`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`. Then
+`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> restore --source=<commit> --staged --worktree -- <paths>`
 sets the paths the run needs, or `:/` for the whole tree, to that commit. The
-run follows. The same restore with `--source=HEAD` sets them back, and the
-status prints nothing again. The restores write no file of the repository's git
-folder, and the worktree's own index keeps the head's tree throughout. The
-files git ignores, the installed dependencies among them, stay where the run
-reads them.
+run follows, without the variable. The same restore with `--source=HEAD`, the
+variable written before it again, sets them back, and the status prints
+nothing again. Write the variable before each of the `read-tree`, the restore
+and the way back, and never export it: a run that carries it sends every git
+command of the run, in any repository, to that index file, and an assignment
+that is not exported leaves the restore on the worktree's own index. The
+restores write no file of the repository's git folder, and the worktree's own
+index keeps the head's tree throughout. The files git ignores, the installed
+dependencies among them, stay where the run reads them.
 
 Third, in your scratch folder: `git show <commit>:<path>` written into a file,
 or a `git clone --no-local` of the worktree checked out at that commit. A clone
