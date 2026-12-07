@@ -449,7 +449,8 @@ export class PullRequestSubject {
    * (`decision-record-text.ts#owedWords`), with the base the person chose, the
    * work item's stored base as GitHub names it (`github.ts#pushTarget`),
    * which git reads in the worktree only where the person chose the merge.
-   * Where the merge is owed and does not wait (`mergeWaits`) it calls
+   * Where the merge is owed, does not wait (`mergeWaits`) and the branch's
+   * head, read again just before the merge, is still the head it read, it calls
    * `gh pr merge` with the method and `--match-head-commit` at that head
    * (`github.ts#mergePullRequest`), and reads the pull request again where
    * the merge went through. A merge asked once at a head with the checks GitHub
@@ -485,8 +486,10 @@ export class PullRequestSubject {
     const asked = JSON.stringify([head, viewed.list, viewed.listCount]);
     const earlier = this.mergeAsks.get(item.id);
     if (earlier?.asked === asked) return earlier.held === null ? read : { ...read, held: earlier.held };
-    // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored or its commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again.
+    // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again.
     if (this.mergeWaits(item.id)) return read;
+    const now = await branchHead(repository.folder, item.branch).catch(() => null);
+    if (now !== head || this.mergeWaits(item.id)) return read;
     try {
       await mergePullRequest(cli, viewed.url, owed.method, head);
     } catch (error) {
@@ -512,7 +515,9 @@ export class PullRequestSubject {
    * chain runs, which the commit starts again (`daemon-route.ts#RouteSubject.commitRouteChange`).
    * A turn of the watch leaves out, as the turn starts, a work item whose
    * chain runs (`watched`), and this reads both again after the reads the
-   * merge took.
+   * merge took. Between the commit's clear of the change and the start of
+   * the chain it queues, neither holds, so `mergeRead` also reads the
+   * branch's head again and merges nothing where it moved.
    */
   private mergeWaits(workItemId: number): boolean {
     return this.chains.has(workItemId) || (this.store.workItem(workItemId)?.item.routeChange ?? null) !== null;
