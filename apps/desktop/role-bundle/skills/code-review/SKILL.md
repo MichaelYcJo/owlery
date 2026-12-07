@@ -290,8 +290,9 @@ are written in*).
   `severity:` line and holding its `kind:`, `location:` and `evidence:`
   lines, and a `regression:` or `reopens:` line where one is owed, and a
   `recurs:` line where *Earlier rounds* owes one. The round writes no
-  close block: a finding with none is open, and the fix pass appends it with
-  its `verdict:` and `answer:` lines. The check refuses a finding whose block
+  close block: a finding with none is open, and the fix pass hands it back
+  in its answer, with its `verdict:` and `answer:` lines, for Owlery to
+  place in the finding's section. The check refuses a finding whose block
   is missing or lacks a line it holds one of.
 - `evidence:` names what the claim rests on: `executed` and each command
   the round ran, or `read` and each `path:line` it opened. A claim that
