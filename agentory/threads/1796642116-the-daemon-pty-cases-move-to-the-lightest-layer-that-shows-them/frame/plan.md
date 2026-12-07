@@ -63,4 +63,4 @@ No migration, variable or dependency. No file under `apps/desktop/src` changes, 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-07 | Which phases release 0.5.0 takes: phases 1 and 2 are built in this work item; phases 3 and 4 move out to #1020 | "그렇게넣어" (the owner, 2026-12-07, answering the recommendation to take work item (3)'s phases 1 and 2 and work item (5)'s phase 1 in release 0.5.0 and leave the rest to the next release) |  *Phases* rows 3 and 4; #1020 |
