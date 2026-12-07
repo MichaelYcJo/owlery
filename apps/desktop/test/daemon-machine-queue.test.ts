@@ -193,7 +193,11 @@ describe("the caps on the machine", () => {
   it("starts a queued session where a measure raises the proposal above the agents that run", async () => {
     // 2 GB of memory and 6 performance cores: 1,024 MB at 679 MB an agent proposes 1, and at 100 MB, once five are measured, 6.
     const small: MachineReading = { ...READING, memoryBytes: 2 * 1024 ** 3 };
-    const machine: MachineReader = { read: () => small, sizeOf: () => Promise.resolve(null), memoryOf: async (pids) => new Map(pids.map((pid) => [pid, 100 * 1024])) };
+    // The measure is held until the case has read the session queued: a measure that landed before the start raised the proposal first, and the session started at once (#925).
+    let measure = (): void => undefined;
+    const measured = new Promise<void>((resolve) => (measure = resolve));
+    cleanups.push(() => measure());
+    const machine: MachineReader = { read: () => small, sizeOf: () => Promise.resolve(null), memoryOf: async (pids) => (await measured, new Map(pids.map((pid) => [pid, 100 * 1024]))) };
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const { runDir } = await runFolderWithWorkItem(made, "Pane work");
@@ -206,6 +210,7 @@ describe("the caps on the machine", () => {
     await c.message("started", (m) => m.requestId === 1);
     const headless = await d.startRoleSession(1, "Which file?", PROOFER);
     expect(headless.state).toBe("queued");
+    measure();
     await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "finished");
     expect(starts).toEqual(["Which file?"]);
   });

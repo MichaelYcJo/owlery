@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { TerminalSession, terminalEnv } from "../src/daemon/pty";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 
 /**
  * The descriptors of this process that name a pseudo-terminal, as `lsof` lists them, each as "<descriptor> <name>".
@@ -20,17 +20,20 @@ function terminalDescriptors(): string[] {
   return found;
 }
 
-function collect(session: TerminalSession, until: (out: string) => boolean, timeoutMs = 5000): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let out = "";
-    const timer = setTimeout(() => reject(new Error(`timed out; got: ${JSON.stringify(out)}`)), timeoutMs);
-    session.onData((chunk) => {
-      out += chunk;
-      if (until(out)) {
-        clearTimeout(timer);
-        resolve(out);
-      }
-    });
+/**
+ * Waits under the one bound for a state until what the session printed meets
+ * `done`, and gives it. Where it never does, the failure names what the
+ * session printed and whether its process had exited, and with which code: in
+ * a gate under load the wait gave up after 5 s with nothing read, and the
+ * failure could not tell a late output from none (#642).
+ */
+function collect(session: TerminalSession, done: (out: string) => boolean): Promise<string> {
+  let out = "";
+  let exited: number | undefined;
+  session.onData((chunk) => (out += chunk));
+  session.onExit((code) => (exited = code));
+  return until(() => (done(out) ? out : undefined), "the session's output", {
+    fails: () => `timed out after ${String(STATE_MS)} ms waiting for the session's output; it printed ${JSON.stringify(out)}, and its process ${exited === undefined ? "had not exited" : `had exited with code ${String(exited)}`}`,
   });
 }
 

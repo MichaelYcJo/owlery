@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach } from "vitest";
+import { afterEach, expect } from "vitest";
 import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -388,6 +388,20 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
   const requestId = refused++;
   c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId, workItemId: 999 });
   await c.message("error", (m) => m.requestId === requestId);
+}
+
+/**
+ * Waits for the answer `done` to the request `requestId`, and gives the first
+ * lists the daemon sent after it, which carry what the request changed: the
+ * daemon answers a request before those lists. Lists it sent for something
+ * else before the answer, such as its read of the branches, are passed over:
+ * on the hosted runner such lists reached a case before the answer, and the
+ * case that read the first lists it held failed (#832).
+ */
+export async function listedAfter(c: Awaited<ReturnType<typeof client>>, requestId: number): Promise<Extract<ServerMessage, { type: "inbox" }>> {
+  const done = await c.message("done", (m) => m.requestId === requestId);
+  expect(done).toEqual({ type: "done", requestId });
+  return c.until(() => c.messages.slice(c.messages.indexOf(done) + 1).find((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox"));
 }
 
 /** Makes a work item's directory in its worktree, uncommitted: the records root with its marker, and a `routing.md` under `threads/<name>` that names the work item's branch. Gives the directory. */

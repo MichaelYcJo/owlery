@@ -239,7 +239,8 @@ describe("headless sessions", () => {
     expect(await one.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: "no headless session 99" });
     // A wait that measures time on purpose: a message for the requests before would have arrived within it, and a second stop would have come.
     await pause(100, "no message for the requests before");
-    expect(one.messages.slice(before).map((m) => m.type)).toEqual(["done", "done", "error"]);
+    // Every message but a pane's `output`: the work item's shell pane prints its own, which a loaded run delivered inside the wait, and a headless session sends none (#905).
+    expect(one.messages.slice(before).flatMap((m) => (m.type === "output" ? [] : [[m.type, "requestId" in m ? m.requestId : null]]))).toEqual([["done", 4], ["done", 5], ["error", 6]]);
     expect(seen.stopped).toBe(1);
     expect((await (await client(url)).message("ready")).headless).toEqual([finished, failed]);
   });
@@ -327,7 +328,8 @@ describe("headless sessions", () => {
     exitFirst();
     // A wait that measures time on purpose: a message for the dropped session's late exit would have arrived within it.
     await pause(100, "no message for the late exit");
-    expect(c.messages.slice(before)).toEqual([]);
+    // Every message but a pane's `output`: the work item's shell pane prints its own, which a slowed run delivered inside the wait, as #905's case met.
+    expect(c.messages.slice(before).filter((m) => m.type !== "output")).toEqual([]);
     expect((await (await client(url)).message("ready")).headless.map((h) => [h.id, h.errorOutput])).toEqual([[2, ""]]);
   });
 

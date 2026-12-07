@@ -528,6 +528,10 @@ describe("the commit of a person's word", () => {
     await rests(c, a.id, { waits: "retry", why: "the hook says no" });
     // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
     await pause(3 * QUICK.wordRetryMs, "two waits of the retry");
+    // The next try is held before it stages the record, so the case reads the index between two tries: a try under way holds the record staged
+    // between its `git add` and its reset, and a loaded run read it there (#586).
+    const next = heldGit(cleanups, repository.base, '[ "$1" = add ]');
+    await c.until(() => (next.waiting() ? true : undefined));
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^the person's word was not committed: /);
     expect(said[0]).toContain("the hook says no");
@@ -536,6 +540,7 @@ describe("the commit of a person's word", () => {
     expect(status(a.worktree)).toEqual(stood);
 
     rmSync(refusing);
+    next.release();
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);

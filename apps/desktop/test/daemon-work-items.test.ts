@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createWorktree } from "../src/daemon/worktrees";
 import { branchOf, commitFile, git, temporaryClone, writeStore } from "./repositories";
-import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld } from "./daemon-run";
+import { cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, clone, daemonWithoutBranch, NONE_RUNNING, noBranchWorld, listedAfter } from "./daemon-run";
 import { world } from "./worlds";
 import { repository, withWorkItem, settled } from "./daemon-work-items-cases";
 import { pause } from "./waits";
@@ -27,9 +27,7 @@ describe("what a person sets on a work item", () => {
     const other = await client(url);
     await other.message("ready");
     c.send({ type: "setWorkItem", requestId: 1, id: workItem.id, pinned: true });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(inbox.workItems).toEqual([{ ...workItem, pinned: true }]);
     // Every client is told, and the one that asked alone is answered.
     expect((await other.message("inbox")).workItems).toEqual([{ ...workItem, pinned: true }]);
@@ -72,9 +70,7 @@ describe("what a person sets on a work item", () => {
     const other = await client(url);
     await other.message("ready");
     c.send({ type: "addGroup", requestId: 1, repoId: 1, name: "  Later " });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(inbox.repositories.map((r) => r.groups)).toEqual([[{ id: 1, name: "Later" }]]);
     // Every client is told, and the one that asked alone is answered.
     expect((await other.message("inbox")).repositories[0]?.groups).toEqual([{ id: 1, name: "Later" }]);
@@ -107,8 +103,7 @@ describe("what a person sets on a work item", () => {
     await c.message("inbox", (m) => m.repositories[0]?.groups.length === 1);
     c.messages.length = 0;
     c.send({ type: "setWorkItem", requestId: 2, id: workItem.id, groupId: 1 });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
+    const inbox = await listedAfter(c, 2);
     expect(inbox.workItems).toEqual([{ ...workItem, groupId: 1 }]);
     // A pin leaves the group, and the group leaves the pin.
     c.send({ type: "setWorkItem", requestId: 3, id: workItem.id, pinned: true });
@@ -148,9 +143,7 @@ describe("what a person sets on a work item", () => {
     const made = repository();
     const { c, runDir, workItem } = await withWorkItem(made);
     c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "  Second name ", branch: false });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     expect(inbox.workItems).toEqual([{ ...workItem, title: "Second name" }]);
     expect(git(made.repo, "branch", "--list", "owlery/*").trim()).toBe("+ owlery/first-name");
     // The name outlives the daemon.
@@ -183,8 +176,7 @@ describe("what a person sets on a work item", () => {
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     c.messages.length = 0;
     c.send({ type: "renameWorkItem", requestId: 1, id: workItem.id, title: "Second name", branch: true });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
+    const inbox = await listedAfter(c, 1);
     expect(inbox.workItems).toMatchObject([{ id: workItem.id, title: "Second name", branch: "owlery/second-name", worktree: workItem.worktree, newCommits: 1, commits: [{ subject: "add work.txt" }] }]);
     expect(git(workItem.worktree, "symbolic-ref", "HEAD").trim()).toBe("refs/heads/owlery/second-name");
     expect(git(made.repo, "rev-parse", "refs/heads/owlery/second-name").trim()).toBe(commit);

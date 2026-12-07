@@ -294,10 +294,17 @@ describe("the commit of the person's change of the route in the work item's view
     await routeRests(c, a.id, { waits: "retry", why: "the hook says no" });
     // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
     await pause(3 * QUICK.wordRetryMs, "two waits of the retry");
+    // The next try is held at its first read of where the worktree stands, before it writes the routing, once a try has reset what it staged,
+    // so the case reads the worktree between two tries: a try under way holds the routing written and staged until its reset, and a loaded run
+    // read it there (#580). A try reads where the worktree stands again after it writes the routing, so the read that follows a reset is held.
+    const reset = join(made.base, "a-try-reset");
+    const next = heldGit(cleanups, made.base, `{ [ "$1" != reset ] || touch '${reset}'; [ "$1" = rev-parse ] && [ "$2" = --git-path ] && [ -e '${reset}' ]; }`);
+    await c.until(() => (next.waiting() ? true : undefined));
     expect([commitsIn(a.worktree), readFileSync(routing, "utf8"), status(a.worktree)]).toEqual([before, stood, []]);
     expect(said.filter((line) => line.includes("the hook says no"))).toHaveLength(1);
     expect(said[0]).toMatch(/^the person's change of work item \d+'s route was not committed: /u);
     rmSync(refusing);
+    next.release();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree).subject).toBe(CHANGED);
     await routeRests(c, a.id, null);
@@ -480,16 +487,23 @@ describe("the commit of the person's change of the route in the work item's view
 
   it("tries a change whose commit keeps failing again after a wait that doubles at each failure (#393 scenario 22)", async () => {
     const RETRY_MS = 300;
-    const { c, made, workItems } = await withWorkItems(["Retried"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: RETRY_MS });
+    const { c, made, workItems } = await withWorkItems(["Retried"], { wordPassMs: QUICK.wordPassMs, wordRetryMs: RETRY_MS, commitPollMs: 30 });
     const a = workItems[0]!;
     declared(made, a);
+    // The daemon reads the branch's head the declaration moved before the change, so no read of that move brings a try before its wait is over:
+    // a loaded run read it after the first failure, and the next try came early (#580, #667).
+    const head = git(a.worktree, "rev-parse", "HEAD").trim();
+    await c.until(() => (lastOf(c, a.id)?.commits?.some(({ hash }) => head.startsWith(hash)) ? true : undefined));
     const times = join(made.base, "hook-times");
     standIn(join(made.repo, ".git", "hooks", "pre-commit"), `perl -MTime::HiRes=time -e 'printf "%d\\n", time * 1000' >> '${times}'\nexit 1`);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     const ran = (): number[] => (existsSync(times) ? readFileSync(times, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
-    await c.until(() => (ran().length >= 4 ? true : undefined));
-    const [first, second, third, fourth] = ran() as [number, number, number, number];
-    expect([second - first >= RETRY_MS, third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS]).toEqual([true, true, true]);
+    // The gaps are read from the second try. The daemon's turn of the pass can start a try while the request's own first try is under way,
+    // since that try is not marked as running, and the two fail one after the other: the wait after the second failure is then twice the first,
+    // as it is after a second try that came alone, so the same three lower bounds hold either way.
+    await c.until(() => (ran().length >= 5 ? true : undefined));
+    const [, second, third, fourth, fifth] = ran() as [number, number, number, number, number];
+    expect([third - second >= 2 * RETRY_MS, fourth - third >= 4 * RETRY_MS, fifth - fourth >= 8 * RETRY_MS]).toEqual([true, true, true]);
   });
 
   /** Commits the work item's routing, waits until the daemon's read of the branch holds that commit, so the failed try is made at the head it stays at, stores its change, which a `pre-commit` hook refuses, waits until `routeOwed` carries the failure and every try queued meanwhile has ended, and takes the hook away. Gives the count of the branch's commits before the change. The daemon reads the branch at `commitPollMs`, which the case keeps short. */

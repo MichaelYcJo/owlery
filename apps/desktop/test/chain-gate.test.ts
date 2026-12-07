@@ -290,9 +290,10 @@ describe("the broad gate of a work item's chain", () => {
       expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`iadd\nrun: `);
       expect(record).not.toContain("The first run failed.");
       expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
-      // Each run has its line in the runs' file: the first over the load it started at, with the memory read while it waited for `go`, and the second alone, which ends too soon for a reading to be sure.
+      // Each run has its line in the runs' file: the first over the load it started at, and the second alone, which ends too soon for a reading to be sure.
+      // The first run's memory is a number, or null where it ended before the sampler's first read came back: a loaded run met that (#510).
       expect(readHeavyRuns(stood.runDir).filter((run) => run.name === BROAD_GATE_NAME)).toMatchObject([
-        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakMemory: expect.any(Number) },
+        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakMemory: expect.toSatisfy((peak: unknown) => peak === null || typeof peak === "number", "a number, or null") },
         { workItemId: item.id, exitCode: 0, load: 3, beside: false, alone: true },
       ]);
     });
