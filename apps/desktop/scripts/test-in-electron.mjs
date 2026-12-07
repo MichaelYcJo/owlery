@@ -4,12 +4,16 @@
 // It writes and runs once the wrapper each stand-in of the cases links to
 // (`test/stand-ins.ts`). A run that can hold a `pty` or built-app file takes
 // the machine's turn after that and before vitest starts (`suite-turn.mjs`).
+// Before any of that it checks the installed Electron (`installed-electron.mjs`)
+// and, where the binary is missing, names it and ends with 1; the install
+// downloads the binary, and this script downloads none.
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { electronProblem } from "./installed-electron.mjs";
 import { suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
@@ -127,8 +131,15 @@ function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, 
 }
 
 async function main() {
-  const electron = createRequire(import.meta.url)("electron");
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  // Before Electron's package is loaded, which downloads a binary it finds missing, and before the machine's turn and vitest.
+  const require = createRequire(import.meta.url);
+  const problem = electronProblem(process.env, () => require.resolve("electron"), join(root, "..", ".."));
+  if (problem !== null) {
+    process.stderr.write(`${problem}\n`);
+    process.exit(1);
+  }
+  const electron = require("electron");
   // vitest does not export its CLI entry, so it is reached by path.
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
   const words = process.argv.slice(2);
