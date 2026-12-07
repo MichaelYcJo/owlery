@@ -612,6 +612,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
       expect(started[0]?.role).toEqual({ role: "crafter", stage: "fix-pass" });
       expect(givenFix(started[0]?.prompt ?? "")).toEqual({ record, open: [1] });
+      // The worktree and its index hold the round record as committed, so the stage wrote nothing back.
+      expect(started[0]?.prompt).not.toContain(REWRITTEN);
     });
 
     it("starts with a verifying round where the records hold a closed round 1 and no round 2: its target is the head, with the range from round 1's target to the head", async () => {
@@ -651,19 +653,35 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect(status(a.worktree)).toEqual([]);
     });
 
-    it("starts a fix pass the daemon's end cut between Owlery's write of its record and the record's commit on the record as committed, and records the closes of the pass that ran after the cut and none of the cut pass's (#869 S12)", async () => {
-      const { adapter, started } = noted(roles({ crafter: () => closesBlock(1, "rejected") }));
+    it("starts a fix pass the daemon's end cut between the `git add` of Owlery's text of its record and the record's commit on the record as committed in the worktree and in the index: the pass's prompt names no draft, the crafter's own commit carries none of the cut pass's text, and the closes of the pass that ran after the cut are recorded and none of the cut pass's (#869 S12)", async () => {
+      let before: string[] = [];
+      let fix = "";
+      const { adapter, started } = noted(
+        roles({
+          crafter: (cwd) => {
+            before = status(cwd);
+            fix = commitFix(cwd);
+            return closesBlock(1, `fixed ${fix}`);
+          },
+        }),
+      );
       const { c, a, record } = await withRoundOne({ roleAdapter: adapter }, false);
       const committed = readFileSync(join(a.worktree, record), "utf8");
-      // The worktree as that cut leaves it: the cut pass's fix on the branch, and Owlery's text of its record, the fix's close placed, written and not committed.
+      // The worktree as that cut leaves it: the cut pass's fix on the branch, and Owlery's text of its record, the fix's close placed, written and staged by `commitPaths`' `git add` and not committed.
       const cut = commitFix(a.worktree);
       writeFileSync(join(a.worktree, record), passedRecord({ committed, left: committed, path: record, answer: closesBlock(1, `fixed ${cut}`) }, ROUND_PASS).text);
-      expect(status(a.worktree)).toEqual([` M ${record}`]);
+      git(a.worktree, "add", "--", record);
+      expect(status(a.worktree)).toEqual([`M  ${record}`]);
       expect(await c.startChain(a.id)).toBe("done");
       const chain = await settled(c, a.id);
+      // The index held the cut pass's text too, and a crafter's `git commit` would carry it.
+      expect(before).toEqual([]);
       expect([chain.state, chain.stages.map(({ kind, round, state }) => [kind, round, state])[0]]).toEqual(["rested", ["fix-pass", 1, "finished"]]);
       expect(started[0]?.prompt).toContain(`\n${REWRITTEN}\n`);
-      expect(git(a.worktree, "show", `HEAD:${record}`)).toBe(committed.replace(WHY, `${WHY}${closeBlock("rejected")}`));
+      expect(started[0]?.prompt).not.toContain("An earlier stage left these paths uncommitted.");
+      expect(git(a.worktree, "show", "--name-only", "--format=", fix).trim()).toBe("feature.txt");
+      expect(git(a.worktree, "show", `${fix}:${record}`)).toBe(committed);
+      expect(git(a.worktree, "show", `HEAD:${record}`)).toBe(committed.replace(WHY, `${WHY}${closeBlock(`fixed ${fix}`)}`));
       expect(git(a.worktree, "show", `HEAD:${record}`)).not.toContain(cut);
     });
 

@@ -326,12 +326,14 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await on.said(["start"]);
     const first = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
-    // A close block an earlier pass appended by hand, which no commit holds, is written back before `owed` hands the pass, and the prompt says so (#869 S13).
+    // A close block an earlier pass appended by hand, which no commit holds, and which the index holds too, as a cut between the `git add` of a record and its commit leaves it, is written back in both before `owed` hands the pass, and the prompt says so and names no draft (#869 S12, S13).
     const roundText = read(join(on.repo, recordOf(1)));
     closeFinding(on.repo, recordOf(1), 1, "rejected");
+    git(on.repo, "add", "--", recordOf(1));
     const pass = await on.said(["owed"]);
     expect(pass).toMatchObject({ step: "fix-pass", round: 1, open: [1], agent: "owlery:crafter", model: "opus", from: "workflow" });
-    expect(read(join(on.repo, recordOf(1)))).toBe(roundText);
+    expect([read(join(on.repo, recordOf(1))), status(on.repo)]).toEqual([roundText, []]);
+    expect(read(pass.prompt)).not.toContain("An earlier stage left these paths uncommitted.");
     // A record the worktree no longer holds is written back too.
     rmSync(join(on.repo, recordOf(1)));
     expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");

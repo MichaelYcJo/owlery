@@ -89,9 +89,11 @@ describe("the pass of a batch of line comments in a pane", () => {
     // A draft an earlier stage left in the work item's directory is named to the crafter; the record of decisions, where the person's words wait for their commit, is not.
     write(on.repo, `${DIRECTORY}/draft.md`, "A draft.\n");
     write(on.repo, `${DIRECTORY}/decisions.md`, "# Decisions\n");
-    // A close block an earlier pass appended to the batch's record by hand, which no commit holds, is written back before the pass and is no draft of it (#869 S13).
+    // A close block an earlier pass appended to the batch's record by hand, which no commit holds, and which the index holds too, as a cut between the `git add` of a record and its commit leaves it, is written back in both before the pass and is no draft of it (#869 S12, S13).
     writeFileSync(join(on.repo, RECORD), `${text}\n\`\`\`iadd\nverdict: rejected\nanswer: Appended by hand.\n\`\`\`\n`);
+    git(on.repo, "add", "--", RECORD);
     const owed = await on.said(["owed"]);
+    expect(status(on.repo)).toEqual([`?? ${DIRECTORY}/decisions.md`, `?? ${DIRECTORY}/draft.md`]);
     expect(owed).toMatchObject({ step: "comments", batch: 1, open: [1, 2], agent: "owlery:crafter", model: "opus", from: "workflow" });
     const prompt = read(owed.prompt);
     expect(prompt).toContain(`\`${RECORD}\``);

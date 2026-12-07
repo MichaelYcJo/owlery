@@ -148,8 +148,9 @@ describe("the pass of a batch of line comments in the daemon's chain", { timeout
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     const sent = sentBatch(a.worktree, branchOf(a));
-    // A close block a pass under an earlier build appended to the record by hand, which no commit holds.
+    // A close block a pass under an earlier build appended to the record by hand, which no commit holds, and which the index holds too, as a cut between the `git add` of a record and its commit leaves it.
     writeFileSync(join(a.worktree, RECORD), `${sent}\n\`\`\`iadd\nverdict: rejected\nanswer: Appended by hand.\n\`\`\`\n`);
+    git(a.worktree, "add", "--", RECORD);
     refuseOnce(a.worktree, "chore: record the fix pass of line comments, batch 1");
 
     expect(await c.startChain(a.id)).toBe("done");
@@ -160,12 +161,16 @@ describe("the pass of a batch of line comments in the daemon's chain", { timeout
     expect(first).toContain("\n- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer.\n");
     expect(first).not.toContain("An earlier stage left these paths uncommitted.");
     expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("fix: end the greeting");
+    // The crafter's own commit carries none of the record's text the index held.
+    expect(git(a.worktree, "show", "--name-only", "--format=", "HEAD").trim()).toBe("feature.txt");
     expect(status(a.worktree)).toEqual([]);
 
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
     const again = started.filter(({ role }) => role?.role === "crafter");
     expect(again[1]?.prompt).toContain(`- The chain's last pass stopped: ${sentence}. Read why before you hand back your answer.\n`);
+    // The worktree and its index held the record as committed, so the second pass's stage wrote nothing back.
+    expect(again[1]?.prompt).not.toContain("so Owlery wrote it back before the pass");
     expect(readBatchRecord(git(a.worktree, "show", `HEAD~1:${RECORD}`)).comments.map(({ number, close: closed }) => [number, closed?.verdict])).toEqual([[1, "fixed"], [2, "fixed"], [3, "rejected"]]);
   });
 

@@ -26,6 +26,7 @@ import { isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
+import { gitIn } from "./worktree-git";
 
 /** The round the pass of a batch is entered under in the chain's stages and the ledger, as a stage of the kind `fix-pass`: the newest round record's at the pass's start, or 0 where none stands. */
 export function commentsRound(standing: Pick<Standing, "rounds">): number {
@@ -64,15 +65,23 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * kind `fix-pass` stopped with where the daemon's chain gives one
  * (`stopped`). Before it lists those paths it writes the batch's record
  * over the worktree's where a line of the worktree's differs from it or none
- * stands, as `build-stages.ts#fixPassStage` writes a round record, and the
- * prompt then says so. It gives the record it read with the prompt.
+ * stands, or where the index holds it otherwise than the worktree's head,
+ * and then takes its path out of the index again, as
+ * `build-stages.ts#fixPassStage` writes a round record, and the prompt then
+ * says so. It gives the record it read with the prompt.
  */
 export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, lists: Lists, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await commentsCommitted(place, standing, step);
   const file = join(place.directory, COMMENTS_FOLDER, batchFile(step.batch));
+  const path = relative(place.worktree, file);
   const left = repositoryFileText(file);
-  const rewritten = left === null || firstDifference(committed, left) !== null;
-  if (rewritten) writeRecordFile(place.worktree, file, committed);
+  // A cut between `commitPaths`' `git add` and its commit leaves Owlery's text in the index as well as in the file.
+  const staged = (await gitIn(place.worktree, ["diff", "--cached", "--quiet", "--", path])).failed;
+  const rewritten = staged || left === null || firstDifference(committed, left) !== null;
+  if (rewritten) {
+    writeRecordFile(place.worktree, file, committed);
+    await gitIn(place.worktree, ["reset", "--quiet", "--", path]);
+  }
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();

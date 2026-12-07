@@ -35,6 +35,7 @@ import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from
 import { mergesAfter, roundChanges } from "./round-commits";
 import { workflowChanged } from "./workflow-choice";
 import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { gitIn } from "./worktree-git";
 
 /**
  * What a caller gives a crafter's stage to run the command of `Tests
@@ -407,7 +408,13 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
  * round record the pass's closes are placed in (`fixPassCommitted`). Before
  * it lists those paths it writes that round record over the worktree's where
  * a line of the worktree's differs from it or none stands
- * (`chain/answers.ts#firstDifference`), and the prompt then says so: the
+ * (`chain/answers.ts#firstDifference`), or where the index holds the record
+ * otherwise than the worktree's head, as a cut between `git add` and
+ * `git commit` of `worktree-stands.ts#commitPaths` leaves it, and then takes
+ * the record's path out of the index again, so the index holds it as the
+ * head does and a crafter's commit carries none of it. The order reads the
+ * standing at the worktree's head before a pass, so that head holds the
+ * record as `committed` does. The prompt then says so: the
  * worktree's round record is Owlery's alone to write, so a text of it no
  * commit holds is a pass's close blocks under an earlier build, or Owlery's
  * text of a pass whose record commit did not land, which the pass's recorder
@@ -416,9 +423,15 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
   const file = join(place.directory, ROUNDS_FOLDER, roundFile(step.round));
+  const path = relative(place.worktree, file);
   const left = repositoryFileText(file);
-  const rewritten = left === null || firstDifference(committed, left) !== null;
-  if (rewritten) writeRecordFile(place.worktree, file, committed);
+  // A cut between `commitPaths`' `git add` and its commit leaves Owlery's text in the index as well as in the file.
+  const staged = (await gitIn(place.worktree, ["diff", "--cached", "--quiet", "--", path])).failed;
+  const rewritten = staged || left === null || firstDifference(committed, left) !== null;
+  if (rewritten) {
+    writeRecordFile(place.worktree, file, committed);
+    await gitIn(place.worktree, ["reset", "--quiet", "--", path]);
+  }
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
