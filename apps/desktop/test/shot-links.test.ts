@@ -254,7 +254,7 @@ describe("the section of the screenshots' links in a body", () => {
   });
 });
 
-describe("the body the chain command writes", { timeout: 60_000 }, () => {
+describe("the body the chain command writes", () => {
   it("writes the section of the screenshots' links after the two others into the file of the chain command's `body`, and refuses, naming the file, and writes no file where the body's count refuses one (S9, S11)", async () => {
     const on = await commandOn(cleanups);
     await on.said(["start"]);

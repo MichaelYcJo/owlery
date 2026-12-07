@@ -29,6 +29,7 @@ import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commit
 import { branchOf, git, traced } from "./repositories";
 import { world } from "./worlds";
 import { removeFolder } from "./remove-folder";
+import { pause, until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -38,8 +39,7 @@ afterEach(async () => {
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
 
-// Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
-describe("a work item's chain", { timeout: 60_000 }, () => {
+describe("a work item's chain", () => {
   /** A stage as a chain lists one that ended. */
   const ended = (kind: ChainStage["kind"], round: number, headlessId: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId, refusals: 0, gate: null, ...more });
   /** The stage of a broad gate whose command, the stand-in `true`, passed after the round given. */
@@ -173,7 +173,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       closed = true;
     });
     // A wait that measures time on purpose: a close that does not wait for the read resolves well within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a close that does not wait for the read");
     expect(closed).toBe(false);
     held.release();
     await closing;
@@ -276,11 +276,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     expect(await c.startChain(a.id)).toBe("done");
     c.socket.close();
     // No client is connected, so the daemon's own request to exit says when the chain has rested.
-    const end = Date.now() + 30_000;
-    while (idle === 0) {
-      expect(Date.now()).toBeLessThan(end);
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    await until(() => (idle === 0 ? undefined : true), "the daemon's own request to exit", { read: () => holds });
     // A hold from the chain's start to its rest, and no exit asked before it: between two stages no session works, git runs for longer than the idle wait of 1 ms, and the hold and the daemon both stood. The broad gate is a heavy command, so for its turn the hold is replaced by one that holds the display too, each release followed at once by the next hold.
     expect(holds).toEqual(["held", "released", "held with the display", "released", "held", "released", "asked to exit"]);
     const later = await client(url, cleanups);
@@ -382,7 +378,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Start from the release branch." });
     await c.message("done", (m) => m.requestId === 2);
     // A wait that measures time on purpose: a commit of the reversal that did not wait for the chain would start within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a commit of the reversal that did not wait for the chain");
     held.release();
     // The reversal stands written, and no commit of its own carried it.
     expect([commitsAfterMain(a.worktree).length, status(a.worktree)]).toEqual([before, [`?? ${directory}/decisions.md`]]);
@@ -482,7 +478,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     const started = c.startChain(a.id).then((said) => (answer = said));
     await c.until(() => (held.waiting() ? true : undefined));
     // A wait that measures time on purpose: a start that did not wait for the commit would answer within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a start that did not wait for the commit");
     expect(answer).toBeUndefined();
     held.release();
     expect(await started).toBe("done");
@@ -502,7 +498,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     await d.startChain(a.id, true);
     await c.until(() => (held.waiting() ? true : undefined));
     // A wait that measures time on purpose: a chain that told its clients more before its first read ended would have told them within it.
-    await new Promise((r) => setTimeout(r, 200));
+    await pause(200, "more told before the chain's first read ended");
     const chain = c.workItem(a.id)?.chain;
     expect([chain?.state, chain?.says, chain?.stages]).toEqual(["running", "Owlery is reading the work item's records.", []]);
     held.release();
@@ -539,7 +535,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
     let answer: string | undefined;
     const started = c.startChain(a.id).then((said) => (answer = said));
     // A wait that measures time on purpose: a start that did not wait would have answered by now, since its reads of the worktree take a fraction of this.
-    await new Promise((r) => setTimeout(r, 1500));
+    await pause(1500, "a start that did not wait");
     expect([answer, c.workItem(a.id)?.chain ?? null]).toEqual([undefined, null]);
     held.release();
     await c.message("done", (m) => m.requestId === 1);

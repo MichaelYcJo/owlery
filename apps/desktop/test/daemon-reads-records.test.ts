@@ -22,7 +22,7 @@ import { world } from "./worlds";
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
 
-describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
+describe("the inspection a work item's head holds", () => {
   const NAME = "1795396351-cleared-work";
   /** A daemon whose one work item's branch the case clears by committing the records, and the work item once the lists carry its inspection as `cleared`. */
   async function cleared() {
@@ -171,7 +171,7 @@ describe("the inspection a work item's head holds", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the work a branch took from another work item's branch", { timeout: 60_000 }, () => {
+describe("the work a branch took from another work item's branch", () => {
   it("sends `took` at the head that merged another work item's branch the base does not hold, with the merge, the commit it took, its work item and the sentence, and null once the branch is reset to the commit before the merge (scenario 5 of #457)", async () => {
     const { made, c, workItems } = await standing(cleanups, ["Took work"], { commitPollMs: 50 });
     const a = workItems[0]!;
@@ -233,7 +233,7 @@ describe("the work a branch took from another work item's branch", { timeout: 60
   });
 });
 
-describe("the records of the back of an inspection", { timeout: 60_000 }, () => {
+describe("the records of the back of an inspection", () => {
   const NAME = "1795400730-cleared-work";
   const headOf = (folder: string): string => git(folder, "rev-parse", "HEAD").trim();
 

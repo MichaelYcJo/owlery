@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, readDiscovery } from "../src/daemon/discovery";
 import { daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "../src/main/daemon-client";
 import { alive } from "./built-app";
+import { pause, until } from "./waits";
 
 const dirs: string[] = [];
 const pids: number[] = [];
@@ -45,9 +46,6 @@ async function refusal(runDir: string, daemonScript: string, timeoutMs?: number)
   throw new Error("ensureDaemon resolved");
 }
 
-// Longer than the 10 seconds `ensureDaemon` waits by default, so a case that waits them out fails on what it expects.
-const WAIT = 15_000;
-
 describe("ensureDaemon", () => {
   it("gives the discovery of the daemon it started", async () => {
     const dir = scratch();
@@ -76,7 +74,7 @@ describe("ensureDaemon", () => {
     const { message, ms } = await refusal(dir, daemon);
     expect(message).toBe(`the daemon did not start: listen EINVAL: no socket (exit code 3); see ${join(dir, "daemon.log")}`);
     expect(ms).toBeLessThan(3000);
-  }, WAIT);
+  });
 
   it("names the exit code alone where the daemon wrote nothing in this start, whatever an earlier start left in the log", async () => {
     const dir = scratch();
@@ -84,13 +82,13 @@ describe("ensureDaemon", () => {
     const { message } = await refusal(dir, script(dir, `process.exit(4);`));
     expect(message).toBe(`the daemon did not start (exit code 4); see ${join(dir, "daemon.log")}`);
     expect(readFileSync(join(dir, "daemon.log"), "utf8")).toBe("an earlier start's line\n");
-  }, WAIT);
+  });
 
   it("names the signal where one ended the daemon", async () => {
     const dir = scratch();
     const { message } = await refusal(dir, script(dir, `process.kill(process.pid, "SIGKILL"); setTimeout(() => {}, 30000);`));
     expect(message).toBe(`the daemon did not start (signal SIGKILL); see ${join(dir, "daemon.log")}`);
-  }, WAIT);
+  });
 
   it("refuses a daemon that lives and does not answer once the wait is over, with the log's path alone", async () => {
     const dir = scratch();
@@ -105,7 +103,7 @@ describe("ensureDaemon", () => {
     expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
     expect(ms).toBeGreaterThanOrEqual(600);
     expect(ms).toBeLessThan(3000);
-  }, WAIT);
+  });
 });
 
 /**
@@ -117,11 +115,7 @@ async function started(dir: string, file: string, wrote: string): Promise<number
   const child = spawn(process.execPath, [file], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: dir }, stdio: "ignore" });
   const pid = child.pid as number;
   pids.push(pid);
-  const deadline = Date.now() + 10_000;
-  while (!existsSync(join(dir, wrote))) {
-    if (Date.now() >= deadline) throw new Error(`the script did not write ${wrote}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await until(() => (existsSync(join(dir, wrote)) ? true : undefined), `the script's ${wrote}`);
   return pid;
 }
 
@@ -203,17 +197,17 @@ describe("stopDaemon", () => {
     names(dir, { port, token: "t", pid });
     await stopDaemon(dir);
     expect(alive(pid)).toBe(false);
-  }, WAIT);
+  });
 
   it("signals nobody where nothing answers at the file's address: the process the file names lives on", async () => {
     const dir = scratch();
     const pid = await started(dir, script(dir, `require("node:fs").writeFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "up"), ""); setTimeout(() => {}, 30000);`), "up");
     names(dir, { port: await deadPort(), token: "t", pid });
     await stopDaemon(dir);
-    // A signal that was sent has ended the process by now: the stop waits for the process it signalled.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // A wait that measures time on purpose: a signal that was sent has ended the process within it, since the stop waits for the process it signalled.
+    await pause(300, "a signal the stop sent");
     expect(alive(pid)).toBe(true);
-  }, WAIT);
+  });
 
   it("is done at once where the run folder holds no daemon.json", async () => {
     await expect(stopDaemon(scratch())).resolves.toBeUndefined();
@@ -224,9 +218,10 @@ describe("stopDaemon", () => {
     const { pid, port } = await standingIn(dir, "its own");
     names(dir, { port, token: "another", pid });
     await stopDaemon(dir);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // A wait that measures time on purpose: a signal that was sent has ended the process within it, since the stop waits for the process it signalled.
+    await pause(300, "a signal the stop sent");
     expect(alive(pid)).toBe(true);
-  }, WAIT);
+  });
 
   it("fails with the process's id where the daemon outlives the wait, and signals nothing else", async () => {
     const dir = scratch();
@@ -238,7 +233,7 @@ describe("stopDaemon", () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(400);
     expect(alive(pid)).toBe(true);
     expect(readFileSync(join(dir, "signals"), "utf8")).toBe("t");
-  }, WAIT);
+  });
 });
 
 /** What a daemon that runs nothing lists in its `ready`: a pane that ended, which keeps its last state, headless sessions that ended, and chains that do not run. */
@@ -328,7 +323,7 @@ describe("daemonForLoad", () => {
     expect(found.token).toBe("this");
     expect(otherBuild(found, app)).toBe(false);
     expect(readDiscovery(dir)).toEqual(found);
-  }, WAIT);
+  });
 
   it("keeps a daemon of the script's own build that runs nothing, signals it nothing, starts nothing, asks it for no lists, and gives it", async () => {
     const dir = scratch();
@@ -341,7 +336,7 @@ describe("daemonForLoad", () => {
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
     // One hello, `ensureDaemon`'s: the lists of a daemon of the script's own build are not asked for.
     expect(readFileSync(join(dir, "hellos"), "utf8")).toBe("h");
-  }, WAIT);
+  });
 
   it.each([...RUNS, ["no lists", {}] as [string, object]])("keeps a daemon of another build whose ready holds %s, signals it nothing, starts nothing, and gives it", async (_what, lists) => {
     const dir = scratch();
@@ -351,7 +346,7 @@ describe("daemonForLoad", () => {
     expect(alive(kept.pid)).toBe(true);
     expect(existsSync(join(dir, "signals"))).toBe(false);
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
-  }, WAIT);
+  });
 
   it.each([
     ["of one build", "0a1b"],
@@ -371,7 +366,7 @@ describe("daemonForLoad", () => {
     expect(await daemonForLoad(dir, thisBuild(dir), replaced)).toEqual({ port: second.port, token: "second", pid: second.pid, ...(build === undefined ? {} : { build }) });
     expect(alive(second.pid)).toBe(true);
     expect(existsSync(join(own, "signals"))).toBe(false);
-  }, WAIT);
+  });
 
   it("starts nothing where the stop of a daemon it replaces fails, and rejects with the stop's sentence", async () => {
     const dir = scratch();
@@ -381,5 +376,5 @@ describe("daemonForLoad", () => {
     expect(readFileSync(join(dir, "signals"), "utf8")).toBe("t");
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
     expect(readDiscovery(dir)?.pid).toBe(stays.pid);
-  }, WAIT);
+  });
 });

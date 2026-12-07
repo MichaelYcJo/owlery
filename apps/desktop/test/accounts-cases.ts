@@ -17,6 +17,7 @@ import type { HeadlessInfo, SessionInfo } from "../src/shared/protocol-sessions"
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { standInFrom } from "./stand-ins";
+import { described, STATE_MS, until } from "./waits";
 
 const TOKEN = "t".repeat(64);
 export const SYSTEM_DEFAULT = { id: 0, name: "System default", made: false, folder: null, signedIn: null, loginEndsAt: null, limits: [], refresh: null };
@@ -91,30 +92,23 @@ export async function client(url: string) {
   });
   socket.send(JSON.stringify({ type: "hello", token: TOKEN }));
   cleanups.push(() => socket.close());
-  const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
-    const end = Date.now() + ms;
-    for (;;) {
-      const found = find();
-      if (found !== undefined) return found;
-      if (Date.now() > end) throw new Error(`timed out; got ${JSON.stringify(messages)}`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  };
+  const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages });
   let nextRequest = 1000;
   /** Sends a request and gives the daemon's answer to it: its `done`, its `error`, its `workItemCreated` or its `started`. */
   const request = (message: object) => {
     const requestId = nextRequest++;
     socket.send(JSON.stringify({ ...message, requestId }));
     type Answer = Extract<ServerMessage, { type: "done" | "error" | "workItemCreated" | "started" }>;
-    return until(() => messages.find((m): m is Answer => (m.type === "done" || m.type === "error" || m.type === "workItemCreated" || m.type === "started") && m.requestId === requestId));
+    return waited(() => messages.find((m): m is Answer => (m.type === "done" || m.type === "error" || m.type === "workItemCreated" || m.type === "started") && m.requestId === requestId), `the answer to request ${String(requestId)}`);
   };
   return {
     messages,
-    until,
+    /** Waits until the find gives something, and names the find's source where it never does. */
+    until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
     request,
     send: (message: object) => socket.send(JSON.stringify(message)),
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true) =>
-      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>))),
+      waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`),
   };
 }
 

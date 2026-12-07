@@ -341,9 +341,9 @@ describe("the shared workflows of a repository", () => {
     const { port } = server.address() as { port: number };
     const { c, d } = await kept();
     c.send({ type: "listSource", requestId: 2, id: 1, address: `https://127.0.0.1:${String(port)}/shared` });
-    await c.until(() => (sockets.length > 0 ? true : undefined), 10_000);
+    await c.until(() => (sockets.length > 0 ? true : undefined));
     await d.close();
-    await c.until(() => (sockets.every((held) => held.closed) ? true : undefined), 3_000);
+    await c.until(() => (sockets.every((held) => held.closed) ? true : undefined));
     expect(sockets).toHaveLength(1);
   });
 });

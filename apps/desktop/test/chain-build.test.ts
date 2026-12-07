@@ -39,8 +39,7 @@ const baseAt = (commit: string): ChainBase => ({ named: commit, commit, reads: c
 /** A runner of the listing for a stage whose records root names no listing: a call of it fails the case. */
 const NO_LISTING: Lists = () => Promise.reject(new Error("the stage ran a listing its records root names none of"));
 
-// Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
-describe("a work item's chain", { timeout: 60_000 }, () => {
+describe("a work item's chain", () => {
   /** A stage as a chain lists one that ended. */
   const ended = (kind: ChainStage["kind"], round: number, headlessId: number, more: Partial<ChainStage> = {}): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId, refusals: 0, gate: null, ...more });
 

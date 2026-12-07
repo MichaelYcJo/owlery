@@ -6,12 +6,13 @@
 // runs git in a temporary repository.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { COMMIT_END_GRACE_MS, commitPaths, standsAt, whyNoCommit } from "../src/daemon/worktree-stands";
 import { createWorktree } from "../src/daemon/worktrees";
 import { git, runs, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
+import { until } from "./waits";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -120,7 +121,7 @@ describe("committing files of a worktree", () => {
   /** A body that waits for a file that never comes. */
   const never = (made: { base: string }): string => `while [ ! -e '${join(made.base, "never")}' ] && [ -e "$0" ]; do sleep 0.2; done`;
   /** Waits until no process of the ids runs. */
-  const gone = (started: () => number[]) => vi.waitFor(() => expect(started().filter(runs)).toEqual([]), { timeout: 5000, interval: 50 });
+  const gone = (started: () => number[]): Promise<true> => until(() => (started().some(runs) ? undefined : true), "the end of the programs' processes", { read: () => started().filter(runs) });
   /** How long a promise took to settle, in milliseconds, and the words it was rejected with, or null where it resolved. */
   const timed = async (promise: Promise<void>): Promise<{ took: number; said: string | null }> => {
     const from = Date.now();
@@ -211,7 +212,7 @@ describe("committing files of a worktree", () => {
     const hook = program(made, ".git/hooks/pre-commit", never(made));
     const ending = new AbortController();
     const commit = timed(commitPaths(made.repo, "main", ["a.md"], "chore: record", [TRAILER], { ended: ending.signal }));
-    await vi.waitFor(() => expect(hook()).toHaveLength(1), { timeout: 10_000, interval: 50 });
+    await until(() => (hook().length === 1 ? true : undefined), "the hook's start", { read: hook });
     const endedAt = Date.now();
     ending.abort();
     expect((await commit).said).toBe("the commit was ended");

@@ -12,6 +12,7 @@ import { AccountStore } from "../src/daemon/accounts";
 import type { ServerMessage } from "../src/shared/protocol";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { added, authStandIn, cleanups, client, type Client, contents, daemon, ended, handedFolder, linksIn, loginsOf, ownFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
+import { pause } from "./waits";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -396,7 +397,8 @@ describe("the accounts Owlery makes", () => {
     await second.d.close();
     // The CLI says no login stands only after the daemon closed.
     answer?.({ signedIn: false, loginEndsAt: null, name: null });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A wait that measures time on purpose: a closed daemon that still decided on the folder would have removed it within it.
+    await pause(200, "a decision of the closed daemon");
     expect(existsSync(join(first.runDir, "accounts", "1"))).toBe(true);
     expect(JSON.parse(readFileSync(join(first.runDir, "accounts.json"), "utf8"))).toMatchObject({ accounts: [], adding: [1] });
   });

@@ -15,11 +15,13 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
-import { formPlanOf, STATE_MS } from "./built-app";
+import { formPlanOf } from "./built-app";
+import { pause, within } from "./waits";
 import {
   app,
   CARD_SHOWN,
   cell,
+  cellOfScreen,
   clipboard,
   closeFromElsewhere,
   comeOnto,
@@ -43,6 +45,7 @@ import {
   SHIFT,
   startApp,
   TABS,
+  TERMINAL_SCREEN,
   viewOf,
 } from "./terminal-pane";
 
@@ -74,7 +77,7 @@ const FILE_ROWS =
  */
 const PAST_THE_CARD_TIMERS = `new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), 600))`;
 
-describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () => {
+describe("a terminal pane's basics in the built app", () => {
   startApp();
 
   /** The panes the cases opened so far. A daemon numbers the panes it starts from 1. */
@@ -103,10 +106,9 @@ describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () =>
 
   /** A click on the link of a row of the pane in front, with the modifier keys held, as a person's click arrives: the pointer comes over the link first. Afterwards the pointer is over no link. */
   async function clickLink(row: number, modifiers: number, column = 9): Promise<void> {
-    const at = await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
-    // A link is a place of the terminal's screen, so the click is sent as the page stands, once the pointer is over the link.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1, modifiers });
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1, modifiers });
+    await comeOnto(column, row, OVER_LINK, `a link under the pointer on row ${row + 1}`, modifiers);
+    // A link is a place of the terminal's screen, a point of it and not its middle, so the click takes that point once the pointer is over the link.
+    await app.click(TERMINAL_SCREEN, { at: await cellOfScreen(column, row), modifiers });
     await pointAway();
   }
 
@@ -184,8 +186,7 @@ describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () =>
 
   /** The addresses the opener was handed so far, once `count` of them are there, the harness's bound for a state at most. A case reads the list so where a later read of the same case asserts the whole list after the moment `openedNoMore` waits, so an address too many from this step fails there. */
   async function opened(count: number): Promise<string[]> {
-    const deadline = Date.now() + STATE_MS;
-    while (openedLines().length < count && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    await within(() => (openedLines().length >= count ? true : undefined));
     return openedLines();
   }
 
@@ -193,7 +194,7 @@ describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () =>
   async function openedNoMore(count: number): Promise<string[]> {
     await opened(count);
     // A wait that measures time on purpose: its fact is that no address more arrives within it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "the span in which one more address would arrive");
     return openedLines();
   }
 
@@ -312,7 +313,7 @@ describe("a terminal pane's basics in the built app", { timeout: 60_000 }, () =>
 
     // So does a press of the mouse outside the card, on the link itself too.
     const on = await restOn(9, 0);
-    // The press and its release are sent as the page stands, apart, at a place of the terminal's screen: the case reads the card between them.
+    // The press and its release are sent as the page stands, apart: the case reads the card between them.
     await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...on, button: "left", clickCount: 1 });
     expect(await app.evaluate<boolean>(CARD_SHOWN)).toBe(false);
     await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...on, button: "left", clickCount: 1 });

@@ -81,8 +81,7 @@ function ownWalk(text: string): Walked {
 }
 
 describe("the walk over a markdown text", () => {
-  // The case starts Python, which takes seconds while the rest of the suite runs beside it.
-  it("returns the lines, their kinds, the uncertain lines, the unclosed openers and the paired fences the pull request check's walk returns, for every text", { timeout: 30_000 }, () => {
+  it("returns the lines, their kinds, the uncertain lines, the unclosed openers and the paired fences the pull request check's walk returns, for every text", () => {
     const python = pythonWalk(TEXTS.map(({ text }) => text));
     const own = TEXTS.map(({ text }) => ownWalk(text));
     for (const [index, { name }] of TEXTS.entries()) expect(own[index], name).toEqual(python[index]);

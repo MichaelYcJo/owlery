@@ -12,6 +12,7 @@ import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AF
 import { FIRST_START_MARK, STATE_FILE } from "../src/daemon/adapters/claude-first-start";
 import { standInFrom } from "./stand-ins";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
+import { pause, until } from "./waits";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -379,8 +380,7 @@ describe("the Claude adapter's run", () => {
     await stopping;
     // The sleep ends at the signal, so no kill was needed.
     expect(Date.now() - at).toBeLessThan(KILL_AFTER_MS);
-    const end = Date.now() + 5000;
-    while (events.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (events.length === 0 ? undefined : true), "an event of the stopped run");
     expect(events.map((event) => event.type)).toEqual(["exit"]);
   });
 
@@ -396,12 +396,7 @@ describe("the Claude adapter's run", () => {
 
   /** The pid a script wrote into a file, once it has; the process is killed after the case where it still runs then. */
   async function pidIn(file: string): Promise<number> {
-    const end = Date.now() + 5000;
-    while (!existsSync(file) || readFileSync(file, "utf8").trim() === "") {
-      if (Date.now() > end) throw new Error(`no pid in ${file}`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    const pid = Number(readFileSync(file, "utf8").trim());
+    const pid = Number(await until(() => (existsSync(file) && readFileSync(file, "utf8").trim() !== "" ? readFileSync(file, "utf8").trim() : undefined), `a pid in ${file}`));
     cleanups.push(() => {
       if (alive(pid)) process.kill(pid, "SIGKILL");
     });
@@ -422,12 +417,9 @@ describe("the Claude adapter's run", () => {
     expect(took).toBeLessThan(KILL_AFTER_MS + 1500);
     expect(alive(cliPid)).toBe(false);
     // The child was the shell's, and is reaped by whoever took it when the shell's process ended.
-    const end = Date.now() + 2000;
-    while (alive(childPid) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
-    expect(alive(childPid)).toBe(false);
+    await until(() => (alive(childPid) ? undefined : true), "the end of the child the CLI started");
     expect(KILL_AFTER_MS).toBe(2000);
-    const exited = Date.now() + 2000;
-    while (events.length === 0 && Date.now() < exited) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (events.length === 0 ? undefined : true), "an event of the killed run");
     // A process ended by a signal has no code.
     expect(events).toEqual([{ type: "exit", exitCode: 1, errorOutput: "" }]);
   });
@@ -439,14 +431,14 @@ describe("the Claude adapter's run", () => {
     const at = Date.now();
     const started = await claudeAdapter(fakeShell(folder, cli).env).start({ prompt: "Q", cwd: folder, refresh: true }, (event) => events.push(event));
     const childPid = await pidIn(join(folder, "child"));
-    const end = Date.now() + 10_000;
-    while (events.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (events.length === 0 ? undefined : true), "the CLI's exit");
     expect(events).toEqual([{ type: "exit", exitCode: 4, errorOutput: "gone\n" }]);
     // The child holds the streams for 30 seconds, so an exit reported within 10 is one that did not wait for it.
     expect(Date.now() - at).toBeLessThan(10_000);
     // The CLI's group may be gone or another's by now, so the stop signals it no more.
     await started.stop();
-    await new Promise((r) => setTimeout(r, 100));
+    // A wait that measures time on purpose: a signal the stop sent to the group would have ended the child within it.
+    await pause(100, "a signal the stop sent to the group");
     expect(alive(childPid)).toBe(true);
   });
 
@@ -458,11 +450,10 @@ describe("the Claude adapter's run", () => {
     const events: RoleEvent[] = [];
     await claudeAdapter(fakeShell(folder, cli).env).start({ prompt: "Q", cwd: folder, refresh: true }, (event) => events.push(event));
     const printed = join(folder, "printed");
-    const end = Date.now() + 5000;
-    while ((!existsSync(printed) || readFileSync(printed, "utf8").trim() === "") && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
-    const [out, err] = readFileSync(printed, "utf8").trim().split(" ");
+    const [out, err] = (await until(() => (existsSync(printed) && readFileSync(printed, "utf8").trim() !== "" ? readFileSync(printed, "utf8").trim() : undefined), "how the child's two late writes ended")).split(" ");
     expect([out === "0", err === "0"]).toEqual([false, false]);
-    await new Promise((r) => setTimeout(r, 100));
+    // A wait that measures time on purpose: an event the late lines raised would have reached the run within it.
+    await pause(100, "an event from the child's late lines");
     expect(events).toEqual([{ type: "exit", exitCode: 0, errorOutput: "" }]);
   });
 

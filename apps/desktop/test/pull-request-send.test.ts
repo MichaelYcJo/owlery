@@ -20,7 +20,7 @@ afterEach(async () => {
 /** The work item `Cleared work` once its chain was cleared, so a chain started on it runs the pull request stage alone. */
 const clearedWork = world(() => stageWorld("cleared"));
 
-describe("the sending of a work item's head and its pull request", { timeout: 60_000 }, () => {
+describe("the sending of a work item's head and its pull request", () => {
   it("sends one cleared head with the same body, title, base and gh environment whether the chain's pull request stage or a person's press sends it (acceptance row 2)", async () => {
     const staged = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     expect(await staged.c.startChain(1)).toBe("done");

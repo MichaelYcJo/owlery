@@ -23,6 +23,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { cleanups, client, logged } from "./daemon-run";
 import { answer, claudePane, CONVERSATION, LATER, place, recordsIn, resuming, stayingShell, SUBAGENT, until } from "./daemon-resume-cases";
 import { git } from "./repositories";
+import { pause } from "./waits";
 
 describe("a Claude Code pane after its daemon", () => {
   it("keeps the conversation a pane's own hook command named in the run folder past its daemon, and the next daemon on the run folder lists the pane with its name and colour as one whose process ended, offers its resume through the tree's pane kinds with no conversation's id over the protocol, and resumes it on that conversation in the same pane, the cut turn's line first, and logs its first hook event (Done when 1 and 7; S1, S2, S4, S15; Scope item 10)", async () => {
@@ -278,7 +279,7 @@ describe("a Claude Code pane after its daemon", () => {
   it("starts one process on a conversation: it refuses a resume of one a live pane of the daemon runs, or that the live listing names under a folder that keeps the same conversations, naming the pane or the process, and of two resumes of one pane sent at once starts one (S7)", async () => {
     const at = place();
     const staying = stayingShell();
-    let listing: (folder: string) => readonly RunningConversation[] = () => [];
+    let listing: (folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]> = () => [];
     const asked: string[] = [];
     const { d, c } = await resuming(at, staying.shell, {
       roleAdapter: fakeAdapter({
@@ -314,14 +315,19 @@ describe("a Claude Code pane after its daemon", () => {
     c.send({ type: "resume", requestId: 9, id: ended.pane.id });
     expect(await answer(c, 9)).toEqual({ type: "error", requestId: 9, message: `Another process runs the pane's conversation under ${handed}, so it is not resumed in a second. End that session first.` });
     expect(asked).toEqual([at.config, at.config, handed]);
-    listing = () => [];
+    // The first resume's listing is held while the second is sent, so the second meets the first one's wait and not its process: under load the first resume had ended before the daemon read the second (#951).
+    const held = { asked: 0, release: () => {} };
+    cleanups.push(() => held.release());
+    listing = () => (held.asked++ === 0 ? new Promise((resolve) => (held.release = () => resolve([]))) : []);
     c.send({ type: "resume", requestId: 7, id: ended.pane.id });
+    await c.until(() => (held.asked > 0 ? true : undefined));
     c.send({ type: "resume", requestId: 8, id: ended.pane.id });
-    expect(await answer(c, 7)).toEqual({ type: "done", requestId: 7 });
     expect(await answer(c, 8)).toEqual({ type: "error", requestId: 8, message: "A resume of the pane waits already." });
+    held.release();
+    expect(await answer(c, 7)).toEqual({ type: "done", requestId: 7 });
     const lines = await staying.launches(ended.pane.id, 3);
     // A wait that measures time on purpose: a second process would have written its start within it.
-    await new Promise((r) => setTimeout(r, 300));
+    await pause(300, "a second process's start");
     expect(await staying.launches(ended.pane.id, 0)).toEqual(lines);
     expect(lines.filter((line) => line.startsWith("start "))).toHaveLength(2);
   });

@@ -37,9 +37,8 @@ const ISSUES = [
   { number: 45, title: "Sort the inbox by the last event" },
 ].map((issue) => ({ ...issue, url: `https://github.com/owner/project/issues/${String(issue.number)}`, labels: [], assignees: [], updatedAt: "2026-11-28T09:00:00Z" }));
 const READ = { state: "OPEN", body: "A body.", author: { login: "dana" }, createdAt: "2026-11-20T09:00:00Z", comments: [] };
-const CREATION_MS = 30_000;
 
-describe("the new work item form's question and remembered choice in the built app", { timeout: CREATION_MS + 30_000 }, () => {
+describe("the new work item form's question and remembered choice in the built app", () => {
   let app: BuiltApp;
   let clone: ReturnType<typeof temporaryClone>;
   const CHOICE_FILE = (): string => join(app.userData, "create-choice.json");
@@ -92,7 +91,7 @@ describe("the new work item form's question and remembered choice in the built a
   /** Presses Create and waits for the view of the work item the issue's title names. */
   const created = async (title: string): Promise<void> => {
     await app.click("#work-item-create");
-    await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of the work item ${title}`, CREATION_MS);
+    await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of the work item ${title}`);
   };
   const cancel = async (): Promise<void> => {
     await app.click("#work-item-cancel");
@@ -124,7 +123,7 @@ describe("the new work item form's question and remembered choice in the built a
         "esac",
       ].join("\n"),
     );
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` }, { inspectMain: true });
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` }, { inspectMain: true, gh: join(ghFolder, "gh") });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
   }, 120_000);
@@ -338,7 +337,7 @@ describe("the new work item form's question and remembered choice in the built a
     }
   });
 
-  it("says that the choice could not be kept where the base's fetch is under way at Create and answers after the keep, and the work item is still made (scenario S9)", { timeout: CREATION_MS + 40_000 }, async () => {
+  it("says that the choice could not be kept where the base's fetch is under way at Create and answers after the keep, and the work item is still made (scenario S9)", async () => {
     // `origin` never answers, so the form's fetch of `origin/feature` is under way at Create: the daemon gives the remote ten seconds, and the creation joins that fetch. The answers come in the order the keep, the fetch, the creation.
     // The issue's record is written where the base holds the records place, which `origin/feature` does once `feature` is pushed.
     git(clone.repo, "push", "--quiet", "origin", "feature");
@@ -364,7 +363,7 @@ describe("the new work item form's question and remembered choice in the built a
     }
   });
 
-  it("says that the choice could not be kept where the base's fetch is under way at Create and answers before the keep, and the work item is still made (scenario S9)", { timeout: CREATION_MS + 40_000 }, async () => {
+  it("says that the choice could not be kept where the base's fetch is under way at Create and answers before the keep, and the work item is still made (scenario S9)", async () => {
     // `origin` never answers, so the form's fetch of `origin/feature` is under way at Create: the daemon gives the remote ten seconds, and the creation joins that fetch. The keep's answer is held back past the ten seconds, so the answers come in the order the fetch, the keep, the creation. This is the last case, which leaves the handler as it is.
     // `origin/feature` was pushed by the case before.
     const unanswering = unansweringOrigin(clone);

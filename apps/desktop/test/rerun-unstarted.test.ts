@@ -4,8 +4,9 @@
 // `package` completes. Each case runs the command as a process, with the
 // stand-in `gh` of `fixtures/rerun-unstarted/` first on its PATH. The stand-in
 // answers from `fixtures/rerun-unstarted/github.json`, which holds what
-// `gh api` returned for the runs and jobs named below on 2026-11-27, cut to the
-// fields the command reads, and it notes every call. Each case arranges the
+// `gh api` returned for the runs and jobs named below on 2026-11-27, and for
+// the two runs of #719 on 2026-12-06, cut to the fields the command reads, and
+// it notes every call. Each case arranges the
 // answers to the calls a wrong decision would make, the rerun among them, so
 // such a decision shows as a call the case can see.
 import { spawnSync } from "node:child_process";
@@ -47,9 +48,10 @@ function refAt(sha: string): Answer {
 const ACCEPTED: Answer = { stdout: "" };
 
 /** The values the workflow hands the command for a run, here those of run 45855610271 attempt 2, a pull request's. */
-type Run = { RUN_ID: string; RUN_ATTEMPT: string; RUN_EVENT: string; HEAD_BRANCH: string; HEAD_SHA: string; HEAD_REPOSITORY: string };
+type Run = { RUN_WORKFLOW: string; RUN_ID: string; RUN_ATTEMPT: string; RUN_EVENT: string; HEAD_BRANCH: string; HEAD_SHA: string; HEAD_REPOSITORY: string };
 
 const NEVER_STARTED: Run = {
+  RUN_WORKFLOW: "check",
   RUN_ID: "45855610271",
   RUN_ATTEMPT: "2",
   RUN_EVENT: "pull_request",
@@ -162,7 +164,7 @@ describe("a job that is not rerun", () => {
     expect(ran.status).toBe(0);
     expect(reruns(ran)).toEqual([]);
     expect(ran.calls).toEqual([jobsRead("45907578756", "1")]);
-    expect(ran.stdout).toBe("Attempt 1 of run 45907578756 holds no job that no runner took, so nothing is rerun.\n");
+    expect(ran.stdout).toBe("Attempt 1 of run 45907578756 holds no job that no runner took and none whose step install failed or ran out its time, so nothing is rerun.\n");
   });
 
   it("a job a newer push cancelled while it was queued, with no runner and no step, and the line holds the annotation it read", () => {
@@ -201,7 +203,7 @@ describe("a job that is not rerun", () => {
     });
     expect(ran.status).toBe(0);
     expect(reruns(ran)).toEqual([]);
-    expect(ran.stdout).toBe("Attempt 2 of run 45855610271 holds no job that no runner took, so nothing is rerun.\n");
+    expect(ran.stdout).toBe("Attempt 2 of run 45855610271 holds no job that no runner took and none whose step install failed or ran out its time, so nothing is rerun.\n");
   });
 
   it("a job cancelled while it ran, which has a runner and steps", () => {
@@ -220,7 +222,7 @@ describe("a job that is not rerun", () => {
     });
     expect(ran.status).toBe(0);
     expect(reruns(ran)).toEqual([]);
-    expect(ran.stdout).toBe("Attempt 1 of run 45134108687 holds no job that no runner took, so nothing is rerun.\n");
+    expect(ran.stdout).toBe("Attempt 1 of run 45134108687 holds no job that no runner took and none whose step install failed or ran out its time, so nothing is rerun.\n");
   });
 });
 
@@ -259,6 +261,132 @@ describe("a never-started job that is not rerun", () => {
   });
 });
 
+/** The values of run 46878995851 of #719, whose job app failed in its step install at attempt 1 while the rebuild of node-pty fetched Node's headers. */
+const INSTALL_FAILED: Run = {
+  RUN_WORKFLOW: "check",
+  RUN_ID: "46878995851",
+  RUN_ATTEMPT: "1",
+  RUN_EVENT: "pull_request",
+  HEAD_BRANCH: "test/550-a-role-sessions-file-tool-read-waits-for-a-real-run",
+  HEAD_SHA: "626c5d0c2187c1a17d2bc4c0aa05e3f12dcfb8a6",
+  HEAD_REPOSITORY: REPOSITORY,
+};
+/** The job app of run 46878995851, whose step install failed. */
+const INSTALL_FAILED_JOB = 143453110824;
+/** The job check of run 46878995851, which failed in its own step because app had failed. */
+const CHECK_JOB = 143469007116;
+
+/** Every answer the command could ask for at run 46878995851, its jobs read at `attempt`, with the branch at `branchAt`. */
+function installFailed(attempt = "1", branchAt: Answer = refAt(INSTALL_FAILED.HEAD_SHA)): Record<string, Answer> {
+  return {
+    [jobsRead(INSTALL_FAILED.RUN_ID, attempt)]: body("actions/runs/46878995851/attempts/1/jobs"),
+    [refRead(INSTALL_FAILED.HEAD_BRANCH)]: branchAt,
+    [rerun(INSTALL_FAILED_JOB)]: ACCEPTED,
+    [rerun(CHECK_JOB)]: ACCEPTED,
+  };
+}
+
+/** The jobs of run 46878995851 as GitHub listed them, each changed by `change`. */
+function installFailedJobs(change: (job: { id: number; steps: { name: string; conclusion: string }[] }) => object): Answer {
+  const listed = JSON.parse(body("actions/runs/46878995851/attempts/1/jobs").stdout ?? "") as { jobs: { id: number; steps: { name: string; conclusion: string }[] }[] };
+  return { stdout: JSON.stringify({ jobs: listed.jobs.map(change) }) };
+}
+
+describe("a job whose step install failed or ran out its time (H8)", () => {
+  it("is rerun once at the first attempt of a run of check, with a line naming the job and why, and the job check, which failed in a later step, is not", () => {
+    const ran = command(INSTALL_FAILED, installFailed());
+    expect(ran.stderr).toBe("");
+    expect(ran.status).toBe(0);
+    expect(ran.calls).toEqual([jobsRead(INSTALL_FAILED.RUN_ID, "1"), refRead(INSTALL_FAILED.HEAD_BRANCH), rerun(INSTALL_FAILED_JOB)]);
+    const line = `Asked GitHub to rerun job app (${INSTALL_FAILED_JOB}), whose step install failed or ran out its time in attempt 1 of run 46878995851.`;
+    expect(ran.stdout).toBe(`${line}\n`);
+    expect(ran.summary).toBe(`${line}\n\n`);
+  });
+
+  it("is rerun beside a job no runner took in the same attempt", () => {
+    const unplaced = (JSON.parse(body("actions/runs/45855610271/attempts/2/jobs").stdout ?? "") as { jobs: object[] }).jobs;
+    const listed = JSON.parse(body("actions/runs/46878995851/attempts/1/jobs").stdout ?? "") as { jobs: object[] };
+    const ran = command(INSTALL_FAILED, {
+      ...installFailed(),
+      [jobsRead(INSTALL_FAILED.RUN_ID, "1")]: { stdout: JSON.stringify({ jobs: [...listed.jobs, ...unplaced] }) },
+      [annotationsRead(NEVER_STARTED_JOB)]: body(`check-runs/${NEVER_STARTED_JOB}/annotations`),
+      [rerun(NEVER_STARTED_JOB)]: ACCEPTED,
+    });
+    expect(ran.status).toBe(0);
+    expect(reruns(ran)).toEqual([rerun(NEVER_STARTED_JOB), rerun(INSTALL_FAILED_JOB)]);
+    expect(ran.stdout).toBe(
+      [
+        `Asked GitHub to rerun job check (${NEVER_STARTED_JOB}), which no runner took in attempt 1 of run 46878995851.`,
+        `Asked GitHub to rerun job app (${INSTALL_FAILED_JOB}), whose step install failed or ran out its time in attempt 1 of run 46878995851.`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("is not rerun at a later attempt, nor in a run of package, and the line says why, with no line of the ceiling at attempt 5", () => {
+    for (const attempt of ["2", "5"]) {
+      const later = command({ ...INSTALL_FAILED, RUN_ATTEMPT: attempt }, installFailed(attempt));
+      expect(later.status).toBe(0);
+      expect(later.calls).toEqual([jobsRead(INSTALL_FAILED.RUN_ID, attempt)]);
+      expect(later.stdout).toBe(
+        `Job app (${INSTALL_FAILED_JOB}) of attempt ${attempt} of run 46878995851 failed or ran out its time in its step install, and only a first attempt's install is rerun, so it is not rerun.\n`,
+      );
+    }
+    const packaged = command({ ...INSTALL_FAILED, RUN_WORKFLOW: "package" }, installFailed());
+    expect(packaged.status).toBe(0);
+    expect(packaged.calls).toEqual([jobsRead(INSTALL_FAILED.RUN_ID, "1")]);
+    expect(packaged.stdout).toBe(
+      `Job app (${INSTALL_FAILED_JOB}) of attempt 1 of run 46878995851 failed or ran out its time in its step install, and only a run of check has its install rerun, so it is not rerun.\n`,
+    );
+  });
+
+  it("is not rerun where the pull request's branch moved to another commit", () => {
+    const ran = command(INSTALL_FAILED, installFailed("1", refAt("e7737b7e28dc230dccaf711f75685e74611abecd")));
+    expect(ran.status).toBe(0);
+    expect(reruns(ran)).toEqual([]);
+    expect(ran.stdout).toBe(
+      `The branch ${INSTALL_FAILED.HEAD_BRANCH} stands at e7737b7e28dc230dccaf711f75685e74611abecd, and run 46878995851 ran at ${INSTALL_FAILED.HEAD_SHA}, so nothing is rerun.\n`,
+    );
+  });
+});
+
+describe("a job whose step install neither failed nor ran out its time, which is not rerun", () => {
+  // Run 47042065900 of #719: its job app sat in install until a person cancelled it, before install had a timeout of its own.
+  it("a job whose install a person cancelled", () => {
+    const run: Run = {
+      ...INSTALL_FAILED,
+      RUN_ID: "47042065900",
+      HEAD_BRANCH: "docs/settle-release-0-3-3",
+      HEAD_SHA: "076156fa8b1ff6cbb75447a442e91e8eeb6dda72",
+    };
+    const ran = command(run, {
+      [jobsRead("47042065900", "1")]: body("actions/runs/47042065900/attempts/1/jobs"),
+      [refRead(run.HEAD_BRANCH)]: refAt(run.HEAD_SHA),
+      [rerun(144032694068)]: ACCEPTED,
+    });
+    expect(ran.status).toBe(0);
+    expect(ran.calls).toEqual([jobsRead("47042065900", "1")]);
+    expect(ran.stdout).toBe("Attempt 1 of run 47042065900 holds no job that no runner took and none whose step install failed or ran out its time, so nothing is rerun.\n");
+  });
+
+  it("a job whose install passed and whose later step failed", () => {
+    const ran = command(INSTALL_FAILED, {
+      ...installFailed(),
+      [jobsRead(INSTALL_FAILED.RUN_ID, "1")]: installFailedJobs((job) =>
+        job.id !== INSTALL_FAILED_JOB
+          ? job
+          : {
+              ...job,
+              steps: job.steps.map((step) => (step.name === "install" ? { ...step, conclusion: "success" } : step.name === "the built-app files" ? { ...step, conclusion: "failure" } : step)),
+            },
+      ),
+    });
+    expect(ran.status).toBe(0);
+    expect(ran.calls).toEqual([jobsRead(INSTALL_FAILED.RUN_ID, "1")]);
+    expect(ran.stdout).toBe("Attempt 1 of run 46878995851 holds no job that no runner took and none whose step install failed or ran out its time, so nothing is rerun.\n");
+  });
+});
+
 describe("a refusal", () => {
   it("of the rerun ends the command non-zero, with the call and what gh wrote", () => {
     const refused: Answer = { stdout: '{"message":"Resource not accessible by integration","status":"403"}', stderr: "gh: Resource not accessible by integration (HTTP 403)\n", status: 1 };
@@ -283,10 +411,10 @@ describe("a refusal", () => {
     expect(ran.stderr).toBe('RUN_ATTEMPT is "", which is no attempt\'s number.\n');
   });
 
-  it("of a value of the run that is empty ends the command non-zero before any call, and names it", () => {
-    const ran = command({ ...NEVER_STARTED, RUN_ID: "" }, neverStarted());
+  it.each(["RUN_ID", "RUN_WORKFLOW"])("of a value of the run that is empty, %s, ends the command non-zero before any call, and names it", (name) => {
+    const ran = command({ ...NEVER_STARTED, [name]: "" }, neverStarted());
     expect(ran.status).toBe(1);
     expect(ran.calls).toEqual([]);
-    expect(ran.stderr).toBe("RUN_ID is not set.\n");
+    expect(ran.stderr).toBe(`${name} is not set.\n`);
   });
 });

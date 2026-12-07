@@ -6,17 +6,98 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
+import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
+import { marks, runningCase } from "./case-mark";
 import { ownPath } from "./own-repository";
 import { slowingOf, slowPage } from "./slowed-page";
+import { standIn } from "./stand-ins";
+// `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
+import { PAGE_POLL_MS, STATE_MS, until, within } from "./waits";
 
 const APP_DIR = join(__dirname, "..");
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Runs the app's start, or a wait of its stop, outside the async context of the case whose body called it, so it reads no
+ * case's mark (`case-mark.ts`) and runs to its end after Vitest has ended that case too, as a hook's wait does. A stop that
+ * an ended case's body began is the one its file's hook then awaits, and a start that its case's end left waiting, or
+ * refused, would leave its app running with nothing to stop it.
+ */
+function outsideTheCase<T>(wait: () => Promise<T>): Promise<T> {
+  return marks.exit(wait);
+}
+
+/**
+ * The error a call of the built app fails with where the body of a case that Vitest has ended made it, read from the case's
+ * mark (`case-mark.ts`), and undefined for any other call, a hook's among them. Vitest ends a case at its limit and runs the
+ * next one while the ended case's body runs on: on the hosted runner in 2026-12 such a body went on reloading the window and
+ * setting its throttle under the cases after it (issues #671 and #698). A call this refuses sends nothing to the app.
+ */
+function endedCall(call: string): Error | undefined {
+  const made = runningCase();
+  if (made?.ended !== true) return undefined;
+  return new Error(`${call} was not sent: the case "${made.name}" made it, and Vitest had ended that case, so its body sends nothing more to the built app`);
+}
+
+/** The file of the daemon's run folder where the suite's stand-in for `gh` notes each call it was given, its arguments on a line. */
+export const GH_CALLS = "gh.calls";
+
+/** A word as `/bin/sh` reads it back whole, between single quotes. */
+function quoted(word: string): string {
+  return `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * The folder that holds the `gh` the app's daemon is to find first (issue #855): the folder of the case's own stand-in,
+ * `gh`, where the case names one, and otherwise `suite-gh` under `userData`, whose `gh` answers no call. That stand-in notes
+ * the call's arguments in `GH_CALLS` of the daemon's run folder, says on its error stream that it is the suite's stand-in,
+ * and exits 1, so no case reaches GitHub or the machine's login through the person's own `gh`.
+ */
+function ghFolderOf(userData: string, gh: string | undefined): string {
+  if (gh !== undefined) {
+    if (basename(gh) !== "gh") throw new Error(`a case names its own stand-in for gh by a file named gh, and ${gh} is not one`);
+    return dirname(gh);
+  }
+  const folder = join(userData, "suite-gh");
+  mkdirSync(folder);
+  standIn(join(folder, "gh"), [`printf '%s\\n' "$*" >> ${quoted(join(userData, "run", GH_CALLS))}`, `echo "the suite's stand-in for gh answers no call, since the case named no gh of its own (apps/desktop/test/built-app.ts): gh $*" >&2`, "exit 1"].join("\n"));
+  return folder;
+}
+
+/**
+ * The login shell the app is given in place of `shell`: a stand-in of the same name under `userData` that runs `shell` with
+ * its own arguments, and where those are the daemon's lookup of the login shell's `PATH` (`src/daemon/gate.ts#PATH_SCRIPT`
+ * and `src/daemon/adapters/claude.ts#LOOKUP_SCRIPT`, each of which prints a line that opens `__owlery_path=`), puts `folder`
+ * first on the `PATH` the shell printed and exits as the shell exited. The daemon calls the first `gh` on that `PATH`, and a
+ * person's profile can put its own folders before any the shell was started with. A pane's shell and every other start of
+ * it is `shell` itself, run in its place.
+ */
+function shellFinding(userData: string, shell: string, folder: string): string {
+  const own = join(userData, "suite-shell");
+  mkdirSync(own);
+  return standIn(
+    join(own, basename(shell)),
+    [
+      `real=${quoted(shell)}`,
+      'case "$*" in',
+      "  *__owlery_path=*) ;;",
+      '  *) exec "$real" "$@" ;;',
+      "esac",
+      'printed=$("$real" "$@")',
+      "code=$?",
+      'printf \'%s\\n\' "$printed" | while IFS= read -r line || [ -n "$line" ]; do',
+      '  case "$line" in',
+      `    __owlery_path=?*) printf '%s\\n' "__owlery_path="${quoted(folder + delimiter)}"\${line#__owlery_path=}" ;;`,
+      "    *) printf '%s\\n' \"$line\" ;;",
+      "  esac",
+      "done",
+      'exit "$code"',
+    ].join("\n"),
+  );
+}
 
 /**
  * How long the app's main process, and each of its helpers, is given to end
@@ -34,15 +115,6 @@ const KILLED_MS = 5_000;
 
 /** The longest `stop` takes, and a margin: what a hook or a case that awaits it gives itself. Vitest gives a hook 10 s unless it names another time. */
 export const STOP_MS = APP_END_MS + KILLED_MS + 10_000;
-
-/**
- * The bound of a wait for a state: of `BuiltApp#until` and `BuiltApp#reload`,
- * and of the presses' waits for their element (`built-app-presses.ts`),
- * where the case names no other. The hosted runner takes a built-app file
- * about twice as long as the owner's Mac, where the files already gave their
- * waits for a drawing 30 s (issue #970).
- */
-export const STATE_MS = 30_000;
 
 /** An expression for `evaluate` that settles two frames after it starts. An observer's callback, a `ResizeObserver`'s among them, runs at the frame after the layout that changed what it observes, after that frame's `requestAnimationFrame` callbacks: a case that awaits this before it acts, as a person would, acts after the window's own answer to a change it made or saw, and a case that awaits it after a drawing reads what that answer left. */
 export const FRAMES_PAST = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
@@ -101,10 +173,13 @@ export function alive(pid: number): boolean {
   }
 }
 
-/** Waits until none of the processes is left, `ms` at most, and returns the ones still there. */
+/**
+ * Waits until none of the processes is left, `ms` at most, and returns the ones still there. Its running out is a result:
+ * at the bound it gives the ones left, for the caller to kill or to name, and does not fail. The wait is
+ * `waits.ts#within`'s, read every 50 ms.
+ */
 export async function untilGone(pids: readonly number[], ms: number): Promise<number[]> {
-  const deadline = Date.now() + ms;
-  while (pids.some(alive) && Date.now() < deadline) await sleep(50);
+  await within(() => (pids.some(alive) ? undefined : true), { ms, poll: 50 });
   return pids.filter(alive);
 }
 
@@ -167,6 +242,8 @@ export function endNow(pids: readonly number[], ms: number): number[] {
     }
   };
   for (const pid of pids) signal(pid, "SIGTERM");
+  // A wait that does not go through `waits.ts`: a signal's handler gets no turn of the event loop, which every wait of
+  // that module takes between its reads, so this one blocks the thread between them.
   const deadline = Date.now() + ms;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   while (pids.some(running) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 50);
@@ -236,11 +313,14 @@ class DebugSession {
     return new DebugSession(socket);
   }
 
-  /** One call, answered with its result. */
+  /** One call, answered with its result. It sends nothing, and fails at once, where the body of a case Vitest has ended made it (`endedCall`). */
   call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    const call = describeCall(method, params);
+    const refused = endedCall(call);
+    if (refused !== undefined) return Promise.reject(refused);
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { call: describeCall(method, params), resolve: resolve as (result: unknown) => void, reject });
+      this.pending.set(id, { call, resolve: resolve as (result: unknown) => void, reject });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -314,32 +394,50 @@ export class BuiltApp {
    * before the app starts, and the daemon reads at its start what the
    * function wrote there. Where `OWLERY_TEST_SLOW` holds `1` in the suite's
    * environment, the start slows the window's page before it returns
-   * (`slowed-page.ts`).
+   * (`slowed-page.ts`). The `gh` the daemon calls is a stand-in (issue #855):
+   * the case's own, a file named `gh` that `gh` names, or else the suite's,
+   * which answers no call and notes it in `GH_CALLS` of the run folder. The
+   * app's login shell is a stand-in that runs the shell `env` or the suite's
+   * environment names and puts the folder of that `gh` first on the `PATH` it
+   * answers the daemon's lookup with, and the same folder stands first on the
+   * app's own `PATH`, which the daemon reads where the shell answers none
+   * (`shellFinding`). The start runs outside the case whose body called it,
+   * so it goes on to its end after Vitest has ended that case
+   * (`outsideTheCase`).
    */
-  static async start(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void } = {}): Promise<BuiltApp> {
+  static async start(env: Record<string, string>, options: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string } = {}): Promise<BuiltApp> {
     appLayerOnly("BuiltApp.start");
+    return outsideTheCase(() => BuiltApp.launch(env, options));
+  }
+
+  /** `start`'s work, which `start` runs outside the case that called it. */
+  private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string }): Promise<BuiltApp> {
     const userData = realpathSync(mkdtempSync(join(tmpdir(), "owlery-app-")));
-    if (writeRun) {
-      const runDir = join(userData, "run");
-      mkdirSync(runDir, { mode: 0o700 });
-      try {
-        writeRun(runDir);
-      } catch (error) {
-        rmSync(userData, { recursive: true, force: true });
-        throw error;
-      }
-    }
-    const port = await freePort();
-    const mainPort = inspectMain ? await freePort() : undefined;
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
     // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another.
     const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), ...env };
+    try {
+      if (writeRun) {
+        const runDir = join(userData, "run");
+        mkdirSync(runDir, { mode: 0o700 });
+        writeRun(runDir);
+      }
+      const ghFolder = ghFolderOf(userData, gh);
+      appEnv.SHELL = shellFinding(userData, appEnv.SHELL || "/bin/zsh", ghFolder);
+      appEnv.PATH = `${ghFolder}${delimiter}${appEnv.PATH ?? ""}`;
+    } catch (error) {
+      rmSync(userData, { recursive: true, force: true });
+      throw error;
+    }
+    const port = await freePort();
+    const mainPort = inspectMain ? await freePort() : undefined;
     // Without the variable the suite's binary starts as the app.
     delete appEnv.ELECTRON_RUN_AS_NODE;
     if (!keepBackground) appEnv.OWLERY_BACKGROUND = "1";
     // The inspector's switch is the binary's own, so it stands before the app's folder.
     const args = [...(mainPort === undefined ? [] : [`--inspect=${mainPort}`]), APP_DIR, `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`];
-    const child = spawn(process.execPath, args, { env: appEnv, stdio: "ignore" });
+    // The app runs in its own folder, as it does where the suite runs from `apps/desktop`, whatever folder the case's run started in, such as a fixture run's (`fixture-projects.ts`); the guard of every layer reads a start's argument that is its own folder as no reach (`reach-guard.ts`).
+    const child = spawn(process.execPath, args, { cwd: APP_DIR, env: appEnv, stdio: "ignore" });
     try {
       const page = await DebugSession.open((await listed(port, (target) => target.type === "page", "the app opened no window")).webSocketDebuggerUrl);
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
@@ -386,8 +484,9 @@ export class BuiltApp {
    * One call of the debugging port's `Input` domain, sent as the page stands,
    * with no wait: for a press whose fact is the page as it stands, such as a
    * press of a disabled control, a second press while the first waits for its
-   * answer, a press at a place of a terminal's screen, a hover, a drag, a
-   * wheel or a composition. It throws, sending nothing, for any other method.
+   * answer, a press and its release sent apart, a hover, a drag, a wheel or a
+   * composition. A press at a point of an element is `click`'s, with the
+   * point. It throws, sending nothing, for any other method.
    */
   rawInput<T = unknown>(method: string, params: Record<string, unknown>): Promise<T> {
     if (!isInput(method)) throw new Error(NOT_INPUT_SAYS(method));
@@ -446,6 +545,7 @@ export class BuiltApp {
    * wait that ran out.
    */
   async reload(shown: string, what: string, ms = STATE_MS): Promise<void> {
+    // The bound counts from the call, so the wait below takes what is left of it once the page has been asked to reload.
     const deadline = Date.now() + ms;
     const mark = `${Date.now()}-${this.documents + 1}`;
     try {
@@ -454,15 +554,15 @@ export class BuiltApp {
       if (!(error instanceof PortError && error.navigated)) throw error;
     }
     const arrived = `(window.__builtAppLeaving === undefined && document.readyState === "complete" && Boolean(${shown})) ? (window.__builtAppDocument = ${JSON.stringify(mark)}, true) : false`;
-    for (;;) {
+    const read = async (): Promise<true | undefined> => {
       try {
-        if (await this.page.evaluate<boolean>(arrived)) break;
+        return (await this.page.evaluate<boolean>(arrived)) ? true : undefined;
       } catch (error) {
         if (!(error instanceof PortError && error.navigated)) throw error;
+        return undefined;
       }
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await missedPress(this.read)}`);
-      await sleep(100);
-    }
+    };
+    await until(read, what, { ms: Math.max(0, deadline - Date.now()), poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}` });
     this.documents += 1;
     this.document = mark;
   }
@@ -479,6 +579,8 @@ export class BuiltApp {
 
   /** The URL of each page the debugging port lists: one for each window the app holds, shown or not. */
   async pages(): Promise<string[]> {
+    const refused = endedCall("BuiltApp#pages");
+    if (refused !== undefined) throw refused;
     const targets = (await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json()) as Target[];
     return targets.filter((target) => target.type === "page").map((target) => target.url);
   }
@@ -491,37 +593,45 @@ export class BuiltApp {
    * release of it landed; a message that names no click is one whose last
    * click reached its element, or one whose page could not be read. Where the
    * page has loaded anew since the app's start or the case's last `reload`,
-   * the message says that too.
+   * the message says that too. The wait is `waits.ts#until`'s, which reads the
+   * page every `PAGE_POLL_MS`. Each call of `BuiltApp` that reaches the app,
+   * this one and the presses among them, fails at once where the body of a
+   * case Vitest has ended makes it (`endedCall`).
    */
   async until(expression: string, what: string, ms = STATE_MS): Promise<void> {
-    const deadline = Date.now() + ms;
-    for (;;) {
-      if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
-      if (Date.now() >= deadline) throw new Error(`the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}`);
-      await sleep(100);
-    }
+    const refused = endedCall(`BuiltApp#until of ${JSON.stringify(what)}`);
+    if (refused !== undefined) throw refused;
+    await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}` });
   }
 
   /**
-   * A click of the mouse in the middle of the element a selector finds, as a
-   * person's click arrives, once the element stands in the page, is enabled
-   * and holds still, `ms` at most (`built-app-presses.ts#pressElement`). `press`
-   * names another button, the modifier keys held, and whether the pointer
-   * comes there first. The page notes what the press and the release arrived
-   * on, and whether a click reached the element, for `until` to name where it
-   * missed.
+   * A click of the mouse in the middle of the element a selector finds, or at
+   * the point of it `press.at` names, as a person's click arrives, once the
+   * element stands in the page there, is enabled and holds still, `ms` at
+   * most (`built-app-presses.ts#pressElement`). `press` names another button,
+   * the modifier keys held, and whether the pointer comes there first. A
+   * press that lands on another element is kept from the page and sent again.
+   * It answers the point it pressed. The page notes what the press and the
+   * release arrived on, and whether a click reached the element, for `until`
+   * to name where it missed.
    */
-  click(selector: string, press: MousePress = {}, ms = STATE_MS): Promise<void> {
+  click(selector: string, press: MousePress = {}, ms = STATE_MS): Promise<Point> {
+    const refused = endedCall(`BuiltApp#click of ${JSON.stringify(selector)}`);
+    if (refused !== undefined) return Promise.reject(refused);
     return pressElement(this.send, this.read, selector, press, ms);
   }
 
   /** A press and a release of a key, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#pressKey`). */
   key(holder: string, stroke: KeyStroke, ms = STATE_MS): Promise<void> {
+    const refused = endedCall(`BuiltApp#key of ${JSON.stringify(stroke.key)} at ${JSON.stringify(holder)}`);
+    if (refused !== undefined) return Promise.reject(refused);
     return pressKey(this.send, this.read, holder, stroke, ms);
   }
 
   /** Words typed as an input method commits them, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#typeText`). */
   type(holder: string, text: string, ms = STATE_MS): Promise<void> {
+    const refused = endedCall(`BuiltApp#type at ${JSON.stringify(holder)}`);
+    if (refused !== undefined) return Promise.reject(refused);
     return typeText(this.send, this.read, holder, text, ms);
   }
 
@@ -583,7 +693,7 @@ export class BuiltApp {
     this.page.close();
     this.main?.close();
     const daemon = this.daemonPid();
-    const left = await endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS);
+    const left = await outsideTheCase(() => endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS));
     rmSync(this.userData, { recursive: true, force: true });
     return left;
   }
@@ -617,13 +727,16 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined): (context: T
       const before = JSON.stringify(open);
       // Escape goes to whatever holds the keyboard, which the page's body holds.
       await started.key("body", KEYS.Escape);
-      // A wait that measures time on purpose: a press that closed nothing in 2 s ends the presses, so a failed case's hook ends inside vitest's 10 s for a hook where one thing stays open.
-      const deadline = Date.now() + 2_000;
-      do {
-        await sleep(100);
-        open = await started.evaluate<string[]>(LEFT_OPEN);
-      } while (JSON.stringify(open) === before && Date.now() < deadline);
-      if (JSON.stringify(open) === before) break;
+      // A bound shorter than `STATE_MS` whose fact is the wait running out: a press that closed nothing in 2 s ends the presses, so a failed case's hook ends inside vitest's 10 s for a hook where one thing stays open.
+      const changed = await within(
+        async () => {
+          const now = await started.evaluate<string[]>(LEFT_OPEN);
+          return JSON.stringify(now) === before ? undefined : now;
+        },
+        { ms: 2_000, poll: PAGE_POLL_MS },
+      );
+      if (changed === undefined) break;
+      open = changed;
     }
     if (open.length > 0) throw new Error(`Escape did not close what the failed case left open: ${open.join(", ")}`);
   };
@@ -643,18 +756,16 @@ export function formPlanOf(title: string): string {
   return `/\\/${slugFor(title)}(-\\d+)?$/.test(document.getElementById("work-item-worktree").textContent)`;
 }
 
-/** The first target a debugging port lists that `wanted` takes, once the app has opened it. It fails with `missing` where none came in thirty seconds. */
-async function listed(port: number, wanted: (target: Target) => boolean, missing: string): Promise<Target> {
-  const deadline = Date.now() + 30_000;
-  for (;;) {
+/** The first target a debugging port lists that `wanted` takes, once the app has opened it. It fails with `missing` where none came within `STATE_MS`. `start` calls it outside the case that started the app. */
+function listed(port: number, wanted: (target: Target) => boolean, missing: string): Promise<Target> {
+  const find = async (): Promise<Target | undefined> => {
     try {
       const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[];
-      const target = targets.find(wanted);
-      if (target) return target;
+      return targets.find(wanted);
     } catch {
       // The app is not listening yet.
+      return undefined;
     }
-    if (Date.now() >= deadline) throw new Error(missing);
-    await sleep(200);
-  }
+  };
+  return until(find, missing, { poll: 200, fails: () => missing });
 }

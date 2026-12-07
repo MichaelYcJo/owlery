@@ -90,8 +90,8 @@ const LEG = "The documents' leg passed: 3 documents, each with its Korean twin.\
 /** The reruns' line where the suite failed with the code 3 and wrote no record of its failures (`scripts/gate-reruns.mjs`). */
 const NO_RECORD = "The whole run left no record of its failures, so no file runs alone and the gate fails with the whole run's code, 3.\n";
 
-/** The slowed run's line where the change that `since` opens with reaches no built-app file (`scripts/gate-slowed.mjs`). */
-const NONE_SLOWED = (since: string): string => `${since} reaches no built-app file under apps/desktop/test/, so no file runs slowed.\n`;
+/** The slowed runs' line where the change that `since` opens with reaches no file of the layers process, pty and app (`scripts/gate-slowed.mjs`). */
+const NONE_SLOWED = (since: string): string => `${since} reaches no file of the layers process, pty and app under apps/desktop/test/, so no file runs slowed.\n`;
 
 /** The notice's line where the change since the nearest base grew no file past the guide (`scripts/file-sizes-notice.mjs`). */
 const GREW_NONE = `No file under ${FOLDERS.join(" or ")} grew past the guide of ${GUIDE} lines since the merge base with ${RELEASE}.\n`;
@@ -192,7 +192,7 @@ describe("a change the suite reads", () => {
     const ran = gate(copy);
     expect(ran).toEqual({
       status: 1,
-      stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.\nNo remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\nNo remote-tracking branch origin/main or origin/release/* stands to read the work's change from, so the built-app files it reaches cannot be listed, no file runs slowed and the gate fails.\n`,
+      stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.\nNo remote-tracking branch origin/main or origin/release/* stands, so the suite runs: pnpm -r run check.\nNo remote-tracking branch origin/main or origin/release/* stands to read the work's change from, so the files of the layers process, pty and app it reaches cannot be listed, no file runs slowed and the gate fails.\n`,
       stderr: "",
       pnpm: ["-r run check"],
     });

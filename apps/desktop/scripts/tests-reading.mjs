@@ -28,14 +28,37 @@
 // runs. With its results cache off and the configuration read in place, the
 // listing writes no file.
 //
-// A built-app file reads the built app, which no import names, so this listing
-// names it only where its imports reach a path; its run is the heavy command
-// `test:app`, which `Check inputs` gives its own input.
+// A built-app file reads the built app, which no import names: the case
+// starts the whole bundle, the main process and the daemon with the window.
+// So for a given path that the import graph of an entry `build.mjs` bundles
+// reaches, the listing names every file of the layer `app`
+// (`layers.mjs#filesByLayer`), and their run in one batch is the heavy
+// command `test:app`, which `Check inputs` gives its own input (issue #854).
+// The entries are the strings of each `entryPoints` of `build.mjs`, read with
+// TypeScript's parser, and the graph is `import-closure.mjs`'s.
+//
+// A project's setup files and global setup files are loaded for each file of
+// the project, and vitest's graph of a file's imports holds none of them. So
+// for a given path that is such a file, that such a file's imports reach at
+// any depth, or a folder that holds one, the listing names every file of
+// that project, read from the projects vitest resolves for the
+// configuration: a change of `apps/desktop/test/slowed-process.ts` names
+// every file of the layers `process` and `pty`, and a change of a setup file
+// of every project names the whole suite (issue #977).
+//
+// For a given path that names no file or folder of the repository, the
+// command says so in one line on its error stream and goes on with the
+// others; what it prints on its standard output and its exit code are as
+// before. A change's paths hold a removed file, which is no error, and a
+// path given from another folder than the top names nothing (issue #932).
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 import { createVitest } from "vitest/node";
 import { PATH_READERS, SUITE_READERS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
 import { importClosure } from "./import-closure.mjs";
+import { filesByLayer } from "./layers.mjs";
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOP = join(DESKTOP, "..", "..");
@@ -73,10 +96,84 @@ export function readersReached(paths, { top, readers = [SUITE_READERS, PATH_READ
 }
 
 /**
+ * The entries `build.mjs` of `desktop` bundles, each from `desktop`: the
+ * strings of each array a property `entryPoints` holds in its text, read with
+ * TypeScript's parser. None where `desktop` holds no `build.mjs`.
+ *
+ * @param {string} desktop
+ * @returns {string[]}
+ */
+export function bundleEntries(desktop) {
+  const file = join(desktop, "build.mjs");
+  if (!existsSync(file)) return [];
+  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  /** @type {string[]} */
+  const entries = [];
+  const visit = (/** @type {import("typescript").Node} */ node) => {
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "entryPoints" && ts.isArrayLiteralExpression(node.initializer)) {
+      for (const element of node.initializer.elements) if (ts.isStringLiteralLike(element)) entries.push(element.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return entries;
+}
+
+/**
+ * The test files of the layer `app` under `desktop`, each from `top` and
+ * sorted, where a path of `paths` is a file the import graph of an entry
+ * `bundleEntries` gives reaches at any depth, or a folder such a file stands
+ * under; none otherwise. Each path is from `top`. A built-app case starts the
+ * whole bundle, so no finer edge from a case to a file can be read. `cache`
+ * holds each module's direct imports across calls.
+ *
+ * @param {readonly string[]} paths
+ * @param {{ desktop: string, top: string, cache?: Map<string, string[]> }} where
+ * @returns {string[]}
+ */
+export function builtAppReading(paths, { desktop, top, cache = new Map() }) {
+  const given = paths.map((path) => path.replace(/\/+$/u, ""));
+  const fromTop = (/** @type {string} */ file) => relative(top, file).split(sep).join("/");
+  const bundled = bundleEntries(desktop).flatMap((entry) => importClosure(join(desktop, entry), cache).map(fromTop));
+  if (!given.some((path) => bundled.some((file) => isUnder(file, path)))) return [];
+  return filesByLayer(desktop).app.map((file) => fromTop(join(desktop, file)));
+}
+
+/**
+ * The test files of each project of `projects` whose setup files or global
+ * setup files a path of `paths` reaches, each from `top`: where the path is
+ * such a file, a file such a file's imports reach at any depth, or a folder
+ * such a file stands under. Each path is from `top`, and each project is one
+ * vitest resolved, whose configuration holds its setup files by their
+ * absolute paths. `cache` holds each module's direct imports across calls.
+ *
+ * @param {readonly string[]} paths
+ * @param {readonly import("vitest/node").TestProject[]} projects
+ * @param {{ top: string, cache?: Map<string, string[]> }} where
+ * @returns {Promise<string[]>}
+ */
+export async function setupReading(paths, projects, { top, cache = new Map() }) {
+  const given = paths.map((path) => path.replace(/\/+$/u, ""));
+  const fromTop = (/** @type {string} */ file) => relative(top, file).split(sep).join("/");
+  /** @type {string[]} */
+  const named = [];
+  for (const project of projects) {
+    const { root, setupFiles, globalSetup } = project.config;
+    const setups = [...setupFiles, ...(typeof globalSetup === "string" ? [globalSetup] : globalSetup)].map((file) => resolve(root, file));
+    const reached = setups.flatMap((file) => importClosure(file, cache).map(fromTop));
+    if (!given.some((path) => reached.some((file) => isUnder(file, path)))) continue;
+    named.push(...(await project.globTestFiles()).testFiles.map(fromTop));
+  }
+  return named;
+}
+
+/**
  * The test files under `desktop` that read `paths`, each from `top`, once each
  * and sorted: those vitest's graph lists for the paths and for the readers
  * `readersReached` gives for them, which are the test files among those paths
- * and readers and each test file whose imports reach one of them. Each path,
+ * and readers and each test file whose imports reach one of them, the
+ * built-app files `builtAppReading` gives for the paths, and the files of each
+ * project `setupReading` gives for them. Each path,
  * place and reader is from `top`. Where `readers` or `within` is not given,
  * it is the command's own: `SUITE_READERS` and `PATH_READERS` of
  * `scripts/suite-reads.mjs`, and `WALK_READERS` of the same file.
@@ -91,13 +188,16 @@ export async function testsReading(paths, { desktop, top, readers = [SUITE_READE
   const vitest = await createVitest("test", { root: desktop, related, watch: false, run: true, cache: false, configLoader: "runner" });
   try {
     const listed = (await vitest.getRelevantTestSpecifications()).map((spec) => relative(top, spec.moduleId).split(sep).join("/"));
-    return [...new Set(listed)].sort();
+    const cache = new Map();
+    return [...new Set([...listed, ...builtAppReading(paths, { desktop, top, cache }), ...(await setupReading(paths, vitest.projects, { top, cache }))])].sort();
   } finally {
     await vitest.close();
   }
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const files = await testsReading(process.argv.slice(2), { desktop: DESKTOP, top: TOP });
+  const paths = process.argv.slice(2);
+  for (const path of paths) if (!existsSync(resolve(TOP, path))) process.stderr.write(`${path} names no file or folder of the repository: each given path is read from its top, ${TOP}.\n`);
+  const files = await testsReading(paths, { desktop: DESKTOP, top: TOP });
   for (const file of files) process.stdout.write(`${file}\n`);
 }

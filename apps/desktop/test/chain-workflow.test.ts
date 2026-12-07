@@ -92,8 +92,7 @@ const launched = (adapter: FakeAdapter) => adapter.starts.map(({ role, model, st
 /** The Owl Chain's stage of the pair as a launch reads it. */
 const owlStage = (pair: RoleStage) => stageFor(loadWorkflow(BUNDLE), pair);
 
-// Each chain is some tens of git commands and one or more sessions, beside the rest of the suite.
-describe("a work item's chain under a repository's own workflow", { timeout: 60_000 }, () => {
+describe("a work item's chain under a repository's own workflow", () => {
   it("launches each stage of the workflow the routing's row names from its file, with its documents, the document of its own folder as the head commit holds it, and its model as the workflow's rung, names them in the stage's ledger entry, launches the inspection from the Owl Chain's module, names in the round's and the inspection's prompt the workflow's files the branch changed, and writes the workflow's name on the verdict block's `workflow:` line (acceptance rows 1, 4, 11 and 15 of #347)", async () => {
     const adapter = roles({ proofer: clean }) as FakeAdapter;
     const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });

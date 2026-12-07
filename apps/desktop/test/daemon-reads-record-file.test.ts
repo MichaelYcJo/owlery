@@ -5,11 +5,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type ServerMessage } from "../src/shared/protocol";
 import { git } from "./repositories";
 import { cleanups, client, watchedGit, heldGit } from "./daemon-run";
-import { pause, withWorkItem, FRAMED_BRANCH, withFramedWorkItem } from "./daemon-role-sessions-cases";
+import { withWorkItem, FRAMED_BRANCH, withFramedWorkItem } from "./daemon-role-sessions-cases";
+import { pause, until } from "./waits";
 
 describe("headless sessions", () => {
   describe("the record a stage left", () => {
@@ -58,12 +59,12 @@ describe("headless sessions", () => {
       const noted = watchedGit(base);
       const held = heldGit(base, `[ "$1" = rev-parse ] && [ "$4" = refs/heads/${FRAMED_BRANCH} ]`);
       c.send({ type: "readRecordFile", requestId: nextRequest++, workItemId: workItem.id, path: "frame/design.md" });
-      await vi.waitFor(() => expect(held.waiting()).toBe(true), { timeout: 5000, interval: 20 });
+      await until(() => (held.waiting() ? true : undefined), "the held read of the branch's head");
       const closing = d.close();
       held.release();
       await closing;
       // A wait that measures time on purpose: a git the read started after the close would have run within it.
-      await pause(400);
+      await pause(400, "no git after the close");
       expect(noted.noted().filter((line) => line.startsWith("cat-file blob"))).toEqual([]);
     });
   });

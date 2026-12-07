@@ -143,7 +143,7 @@ describe("the dialog's calls of GitHub", () => {
     const { gh, c, d } = await kept();
     gh.answer("search code", { hold: true });
     c.send({ type: "countUsers", requestId: 2, id: 1, address: "https://github.com/someone/flows" });
-    await c.until(() => (gh.held().length === 1 ? true : undefined), 10_000);
+    await c.until(() => (gh.held().length === 1 ? true : undefined));
     const [pid = 0] = gh.held();
     await d.close();
     expect(() => process.kill(pid, 0)).toThrow();

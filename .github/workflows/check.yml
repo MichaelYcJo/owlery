@@ -10,7 +10,10 @@
 # The suite runs in Electron's Node, the Node the daemon ships on, and the
 # built-app files start the app, so those jobs run on macOS, the one platform
 # the app is built for. Each is a job of its own, so `rerun-unstarted.yml`
-# reruns one that no runner took.
+# reruns one that no runner took, and one whose step `install` failed or ran
+# out its time in the run's first attempt. That step ends at a timeout of its
+# own, under its job's: a download that stalls keeps `pnpm install` waiting
+# while its connection stays open (#719).
 
 name: check
 
@@ -93,8 +96,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The desktop app's postinstall rebuilds node-pty for Electron.
+      # The desktop app's postinstall rebuilds node-pty for Electron. The step's
+      # timeout stands under the job's (apps/desktop/test/check-workflow.test.ts).
       - name: install
+        timeout-minutes: 10
         run: pnpm install --frozen-lockfile
 
       - name: typecheck
@@ -120,8 +125,10 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # The desktop app's postinstall rebuilds node-pty for Electron.
+      # The desktop app's postinstall rebuilds node-pty for Electron. The step's
+      # timeout stands under the job's (apps/desktop/test/check-workflow.test.ts).
       - name: install
+        timeout-minutes: 10
         run: pnpm install --frozen-lockfile
 
       - name: the built-app files

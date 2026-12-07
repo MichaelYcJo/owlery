@@ -88,7 +88,7 @@ function handed(route: string, during: () => Promise<void>): RoleAdapter {
 const recommend = (stage: string, model: string, grounds: string): string => `\`\`\`iadd\nrecommend: ${stage}\nmodel: ${model}\ngrounds: ${grounds}\n\`\`\`\n`;
 
 describe("the judgment of a hand-over's route chooses the stages' models inside the person's ranges (#699, Scope item 5)", () => {
-  it("applies with no question a choice inside a stage's range and one brought to the range's nearest end, by the ranges its prompt listed and not those the person set during it, writes them into the `Models` row with an `applies:` line each in the judgment's commit, asks the choice for a stage with no range in the batch, whose answer writes the row, and launches the frame, the build and the round on the models applied (scenarios 7 to 10 and 14)", { timeout: 60_000 }, async () => {
+  it("applies with no question a choice inside a stage's range and one brought to the range's nearest end, by the ranges its prompt listed and not those the person set during it, writes them into the `Models` row with an `applies:` line each in the judgment's commit, asks the choice for a stage with no range in the batch, whose answer writes the row, and launches the frame, the build and the round on the models applied (scenarios 7 to 10 and 14)", async () => {
     let during = (): Promise<void> => Promise.resolve();
     const answer = [
       "```iadd\nroute: review\ngrounds: The issue names a change of the greeting.\n```\n",
@@ -130,7 +130,7 @@ describe("the judgment of a hand-over's route chooses the stages' models inside 
     expect([launched("framer"), launched("crafter"), launched("proofer")]).toEqual([["fable"], ["sonnet"], ["sonnet"]]);
   });
 
-  it("takes the applied models out of the `Models` row with their lines where the person answers the batch's route question with another route, keeps the model the person's own answer writes, and launches each stage after the batch on the person's default inside its range, the frame having run before the answer on the model applied (scenario 18)", { timeout: 60_000 }, async () => {
+  it("takes the applied models out of the `Models` row with their lines where the person answers the batch's route question with another route, keeps the model the person's own answer writes, and launches each stage after the batch on the person's default inside its range, the frame having run before the answer on the model applied (scenario 18)", async () => {
     const answer = [
       "```iadd\nroute: review\ngrounds: The issue names a change of the greeting.\n```\n",
       recommend("frame", "fable", "The frame weighs a protocol."),

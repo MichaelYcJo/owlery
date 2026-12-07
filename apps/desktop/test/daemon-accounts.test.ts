@@ -13,6 +13,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { ServerMessage } from "../src/shared/protocol";
 import { type Account, SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { added, cleanups, client, type Client, contents, daemon, ended, folder, handedFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
+import { pause } from "./waits";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -351,15 +352,15 @@ describe("a refresh of an account's usage", () => {
     await plain.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID });
     await accountsAfter(plain.c, at, SYSTEM_DEFAULT_ID, (account) => account.refresh?.state === "ended");
     expect(bare.started).toEqual([{ prompt: REFRESH_PROMPT, cwd: join(plain.runDir, "accounts", "refresh"), refresh: true }]);
-    let stops = 0;
+    let [starts, stops] = [0, 0];
     const slow = fakeAdapter({ delayMs: 5000 });
     const held = await daemon({ roleAdapter: { ...slow, start: async (options, listener) => {
       const run = await slow.start(options, listener);
+      starts += 1;
       return { ...run, stop: () => ((stops += 1), run.stop()) };
     } } });
     await held.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID });
-    await held.c.until(() => (stops === 0 ? true : undefined));
-    await new Promise((r) => setTimeout(r, 50));
+    await held.c.until(() => (starts === 1 && stops === 0 ? true : undefined));
     await held.d.close();
     expect(stops).toBe(1);
   });
@@ -372,7 +373,8 @@ describe("a refresh of an account's usage", () => {
     const { workItemId } = await workItemIn(c);
     await client(url).then((other) => other.message("ready"));
     now += 60 * 60_000;
-    await new Promise((r) => setTimeout(r, 300));
+    // A wait that measures time on purpose: a refresh the clock's passing hour started would have started within it.
+    await pause(300, "a refresh the clock's hour started");
     expect(started).toEqual([]);
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 910, workItemId, accountId: 1 });
     const pane = (await c.message("started", (m) => m.requestId === 910)).session;
