@@ -3,11 +3,13 @@
 // `scripts/tests-reading.mjs`, which `Tests reading paths` of this
 // repository's `agentory/config.json` names and the daemon runs before a
 // build or a fix pass. Some cases run the script from the repository's top
-// over this repository, and others run its listing over a folder of fixture
-// files, whose test files in one of them each write a file if they are ever
-// loaded. A later group reads the built-app files the listing names for the
-// app's own code, and the line it says for a path that names nothing, and the
-// last reads the files it names for a path a project's setup file reaches.
+// over this repository, the first four reading one run of it the file makes
+// once for their paths together and what `readersReached` gives each path
+// alone, and others run its listing over a folder of fixture files, whose
+// test files in one of them each write a file if they are ever loaded. A
+// later group reads the built-app files the listing names for the app's own
+// code, and the line it says for a path that names nothing, and the last
+// reads the files it names for a path a project's setup file reaches.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,11 +41,71 @@ function ownEnvironment(): Record<string, string | undefined> {
   return { ...env, ELECTRON_RUN_AS_NODE: "1" };
 }
 
+/** The listing's lines for `paths`, from one start of the command over this repository. */
+function listingOf(paths: readonly string[]): string[] {
+  const ran = spawnSync(process.execPath, [SCRIPT, ...paths], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+  expect(ran.status, ran.stderr).toBe(0);
+  return ran.stdout.split("\n").filter((line) => line !== "");
+}
+
+let shared: string[] | undefined;
+
+/**
+ * The listing's lines for the paths of the first four cases, from one start
+ * of the command, which builds the whole import graph, made in this file's
+ * process at the first case that reads it and kept in memory for the others.
+ * No path of the run reaches a reader that a case expects for another: the
+ * window's modules reach the reader of `docs/design.md`, so `press.ts` and
+ * `index.html` stand in no run with it.
+ */
+function sharedListing(): string[] {
+  // A path under a folder only the case of a file's size reads, and one under a folder only the case of the citations reads, for those cases' readers end to end.
+  shared ??= listingOf([...handed("apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md", "scripts/gate.mjs", "pr-check/lib/small_change.py", ".github/workflows/check.yml"), "apps/desktop/test/fixtures/claude-stream.jsonl"]);
+  return shared;
+}
+
+/** The paths whose readers `readersReached` gives the first four cases, each read alone. */
+const REACHED = [
+  "apps/desktop/scripts/import-closure.mjs",
+  "scripts/documents-check.mjs",
+  "scripts/file-sizes-notice.mjs",
+  "scripts/file-sizes.mjs",
+  "scripts/gate-course.mjs",
+  "scripts/gate-record.mjs",
+  "scripts/gate-load.mjs",
+  "pr-check/lib/small_change.py",
+  "apps/desktop/role-bundle/templates/records/sdd-round.md",
+  "apps/desktop/src/renderer/themes.css",
+  "apps/desktop/scripts/settle.mjs",
+  "apps/desktop/src/daemon/settle-main.ts",
+  "apps/desktop/scripts/test-in-electron.mjs",
+  "apps/desktop/vitest.config.mts",
+  "apps/desktop/src/shared/protocol.ts",
+  "apps/desktop/src/renderer/index.html",
+  "apps/desktop/test/fixtures/claude-stream.jsonl",
+  "docs/design.md",
+  ".github/workflows/check.yml",
+  "docs/architecture.md",
+];
+let reached: Record<string, string[]> | undefined;
+
+/** What `readersReached` gives for `path` alone, a path of `REACHED`. One process of its own reads every path's readers and starts no vitest, once in this file's process, and the answers are kept in memory. */
+function readersOf(path: string): string[] {
+  if (reached === undefined) {
+    handed("apps/desktop/src/renderer/index.html", "docs/design.md", ".github/workflows/check.yml", "apps/desktop/vitest.config.mts", "docs/architecture.md");
+    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(Object.fromEntries(${JSON.stringify(REACHED)}.map((path) => [path, readersReached([path], { top: ${JSON.stringify(TOP)} })]))));\n`;
+    const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    reached = JSON.parse(ran.stdout) as Record<string, string[]>;
+  }
+  const readers = reached[path];
+  if (readers === undefined) throw new Error(`${path} is no path of REACHED`);
+  return readers;
+}
+
 describe("the test files that read given paths", () => {
   it("lists from this repository's top each test file whose imports reach a given path, each one `SUITE_READERS` names for a given document and each one `PATH_READERS` names for a place a given path reaches, each from the top once and sorted (S9 of #472)", () => {
-    const ran = spawnSync(process.execPath, [SCRIPT, ...handed("apps/desktop/src/daemon/heavy-runs.ts", "docs/design.md", "scripts/gate.mjs")], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
-    expect(ran.status, ran.stderr).toBe(0);
-    const lines = ran.stdout.split("\n").filter((line) => line !== "");
+    const lines = sharedListing();
     expect(lines).toContain("apps/desktop/test/heavy-run.test.ts");
     // themes.test.ts opens docs/design.md, which no import names.
     expect(lines).toContain("apps/desktop/test/themes.test.ts");
@@ -74,40 +136,27 @@ describe("the test files that read given paths", () => {
       // A path under a place a case reads whole, which `WALK_READERS` gives that case.
       "apps/desktop/src/shared/protocol.ts": ["apps/desktop/test/file-sizes.test.ts", "apps/desktop/test/citations.test.ts"],
     };
-    // One process reads every path's readers, and starts no vitest.
-    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(Object.fromEntries(${JSON.stringify(Object.keys(expected))}.map((path) => [path, readersReached([path], { top: ${JSON.stringify(TOP)} })]))));\n`;
-    const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
-    expect(ran.status, ran.stderr).toBe(0);
-    const reached = JSON.parse(ran.stdout) as Record<string, string[]>;
-    for (const [path, readers] of Object.entries(expected)) expect(reached[path], path).toEqual(expect.arrayContaining(readers));
-    // The command expands the helper to each test file whose imports reach it.
-    const listed = spawnSync(process.execPath, [SCRIPT, ...handed("pr-check/lib/small_change.py")], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
-    expect(listed.status, listed.stderr).toBe(0);
-    const lines = listed.stdout.split("\n").filter((line) => line !== "");
+    for (const [path, readers] of Object.entries(expected)) expect(readersOf(path), path).toEqual(expect.arrayContaining(readers));
+    // The command expands the helper to each test file whose imports reach it. No other path of the shared run reaches these.
+    const lines = sharedListing();
     expect(lines).toEqual(expect.arrayContaining(["apps/desktop/test/decision-record.test.ts", "apps/desktop/test/markdown-walk.test.ts", "apps/desktop/test/routing-declaration.test.ts", "apps/desktop/test/record-blocks.test.ts", "apps/desktop/test/small-change.test.ts", "apps/desktop/test/pr-check-gate.test.ts", "apps/desktop/test/round-record.test.ts"]));
     expect(lines).not.toContain("apps/desktop/test/record-texts.ts");
   });
 
   it("names the case of the bound on a file's size for a file under each folder of `scripts/file-sizes.mjs` that no import of it reaches, and not for a path outside them (S7 of #532)", () => {
-    const listing = (paths: string[]): string[] => {
-      const ran = spawnSync(process.execPath, [SCRIPT, ...paths], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
-      expect(ran.status, ran.stderr).toBe(0);
-      return ran.stdout.split("\n").filter((line) => line !== "");
-    };
     // The page no module imports, and a fixture no test file imports.
-    for (const path of [...handed("apps/desktop/src/renderer/index.html"), "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(listing([path]), path).toContain("apps/desktop/test/file-sizes.test.ts");
-    expect(listing(handed("docs/design.md"))).not.toContain("apps/desktop/test/file-sizes.test.ts");
+    for (const path of ["apps/desktop/src/renderer/index.html", "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(readersOf(path), path).toContain("apps/desktop/test/file-sizes.test.ts");
+    expect(readersOf("docs/design.md")).not.toContain("apps/desktop/test/file-sizes.test.ts");
+    // The command prints that reader end to end, for the fixture in the shared run.
+    expect(sharedListing()).toContain("apps/desktop/test/file-sizes.test.ts");
   });
 
   it("names the case of the citations for a path under a folder of `CASE_READS` of `apps/desktop/scripts/citing.mjs` and for a file that list names, and not for a document under `docs` (S10 of #564)", () => {
-    const listing = (paths: string[]): string[] => {
-      const ran = spawnSync(process.execPath, [SCRIPT, ...paths], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
-      expect(ran.status, ran.stderr).toBe(0);
-      return ran.stdout.split("\n").filter((line) => line !== "");
-    };
     // A workflow no module imports, under a folder only the citations case reads, and the configuration, a file the list names, which no test file imports.
-    for (const path of handed(".github/workflows/check.yml", "apps/desktop/vitest.config.mts")) expect(listing([path]), path).toContain("apps/desktop/test/citations.test.ts");
-    expect(listing(handed("docs/architecture.md"))).not.toContain("apps/desktop/test/citations.test.ts");
+    for (const path of [".github/workflows/check.yml", "apps/desktop/vitest.config.mts"]) expect(readersOf(path), path).toContain("apps/desktop/test/citations.test.ts");
+    expect(readersOf("docs/architecture.md")).not.toContain("apps/desktop/test/citations.test.ts");
+    // The command prints that reader end to end, for the workflow in the shared run.
+    expect(sharedListing()).toContain("apps/desktop/test/citations.test.ts");
   });
 
   it("loads no test module while it lists and writes no file in the package it lists, prints a test file among the given paths and a test file once, and lists nothing for no path (S9 of #472), and names a folder's readers for a path under the folder and not for a path beside it whose name opens with the folder's (S7 of #532)", () => {
