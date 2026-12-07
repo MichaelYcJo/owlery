@@ -9,7 +9,7 @@
 // batch. Each case calls the subcommands in a temporary repository, in the
 // case's own process, and reads the commits they made.
 // No case starts an agent or reaches a remote.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stoppedSays } from "../src/daemon/chain/says";
@@ -17,7 +17,7 @@ import { USAGE } from "../src/daemon/chain-command-here";
 import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { commentsLeftOpen } from "../src/daemon/comment-stages";
 import { clean, commitFix, givenInspection, givenRound, runSection } from "./chain-roles";
-import { TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
@@ -89,12 +89,21 @@ describe("the pass of a batch of line comments in a pane", () => {
     // A draft an earlier stage left in the work item's directory is named to the crafter; the record of decisions, where the person's words wait for their commit, is not.
     write(on.repo, `${DIRECTORY}/draft.md`, "A draft.\n");
     write(on.repo, `${DIRECTORY}/decisions.md`, "# Decisions\n");
+    // A close block an earlier pass appended to the batch's record by hand, which no commit holds, is written back before the pass and is no draft of it (#869 S13).
+    writeFileSync(join(on.repo, RECORD), `${text}\n\`\`\`iadd\nverdict: rejected\nanswer: Appended by hand.\n\`\`\`\n`);
     const owed = await on.said(["owed"]);
     expect(owed).toMatchObject({ step: "comments", batch: 1, open: [1, 2], agent: "owlery:crafter", model: "opus", from: "workflow" });
     const prompt = read(owed.prompt);
     expect(prompt).toContain(`\`${RECORD}\``);
     expect(prompt).toContain(`- \`${DIRECTORY}/draft.md\``);
     expect(prompt).not.toContain(`- \`${DIRECTORY}/decisions.md\``);
+    expect(prompt).not.toContain(`- \`${RECORD}\``);
+    expect(prompt).toContain("\n- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer.\n");
+    expect(read(join(on.repo, RECORD))).toBe(text);
+    // A record the worktree no longer holds is written back too.
+    rmSync(join(on.repo, RECORD));
+    expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
+    expect(read(join(on.repo, RECORD))).toBe(text);
     for (const comment of readBatchRecord(text).comments) expect(prompt, String(comment.number)).toContain(`${comment.heading}\n\nPlace: \`${comment.path}:${String(comment.first)}\`\n\n${comment.body}`);
     expect(read(owed.rules)).not.toBe("");
     const pass = await on.run(["fix-pass", on.answer("fix-pass.md", closing({ 1: "rejected" })), "--by", "agent-crafter"]);
@@ -140,6 +149,15 @@ describe("the pass of a batch of line comments in a pane", () => {
     expect(unnamed.err).toContain("`comments` takes `--by` with the id of the subagent that made the pass");
     expect(await on.run(["comments", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `\`comments\` takes the file that holds the role's answer.\n${USAGE}` });
 
+    // A record commit the hook refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
+    const again = "and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended";
+    refuseOnce(on.repo, "chore: record the fix pass of line comments, batch 1", `ln -sf nowhere '${file}'`);
+    await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: the hook refuses; Owlery could not write the batch's record at ${RECORD} back as committed (Owlery writes no record at ${RECORD}: a link stands at that path, and a record is a file of its own.), ${again}`);
+    rmSync(file);
+    writeFileSync(file, text);
+    refuseOnce(on.repo, "chore: record the fix pass of line comments, batch 1");
+    await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: the hook refuses; the batch's record at ${RECORD} stands as committed again, ${again}`);
+    expect([read(file), status(on.repo)]).toEqual([text, []]);
     const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", full, "--by", "agent-crafter"]);
     expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo) });
     expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter", paths: [RECORD] });

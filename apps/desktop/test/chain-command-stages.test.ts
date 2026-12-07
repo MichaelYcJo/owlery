@@ -6,7 +6,7 @@
 // `body`, and what each tells the daemon on its turn socket. Each case calls
 // the subcommands in a temporary repository, in the case's own process, and
 // reads the commits they made. No case starts an agent or reaches a remote.
-import { existsSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ import { workflowReader } from "../src/daemon/workflow-choice";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { clean, closeBlock, closeFinding, closesBlock, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
 import { until } from "./chain-run";
-import { TODAY, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { TODAY, VERSION, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough, writeAlone } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
@@ -326,8 +326,17 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await on.said(["start"]);
     const first = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
+    // A close block an earlier pass appended by hand, which no commit holds, is written back before `owed` hands the pass, and the prompt says so (#869 S13).
+    const roundText = read(join(on.repo, recordOf(1)));
+    closeFinding(on.repo, recordOf(1), 1, "rejected");
     const pass = await on.said(["owed"]);
     expect(pass).toMatchObject({ step: "fix-pass", round: 1, open: [1], agent: "owlery:crafter", model: "opus", from: "workflow" });
+    expect(read(join(on.repo, recordOf(1)))).toBe(roundText);
+    // A record the worktree no longer holds is written back too.
+    rmSync(join(on.repo, recordOf(1)));
+    expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
+    expect(read(join(on.repo, recordOf(1)))).toBe(roundText);
+    expect(read(pass.prompt)).toContain("\n- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer.\n");
     const { record, open } = givenFix(read(pass.prompt));
     const fix = commitFix(on.repo);
     const passed = on.answer("fix-pass-1.md", `I fixed the greeting.\n\n${open.map((finding) => closesBlock(finding, `fixed ${fix}`)).join("\n")}`);
@@ -343,6 +352,15 @@ describe("the chain command", { timeout: 60_000 }, () => {
     closeFinding(on.repo, record, 1, `fixed ${fix}`);
     expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `the round record at ${record} differs from the committed one at line 18: ${RULE}`)}\n` });
     writeFileSync(join(on.repo, record), committed);
+    // A record commit the hook refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
+    const again = "and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended";
+    refuseOnce(on.repo, "chore: record the fix pass of round 1", `ln -sf nowhere '${join(on.repo, record)}'`);
+    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: the hook refuses; Owlery could not write the round record at ${record} back as committed (Owlery writes no record at ${record}: a link stands at that path, and a record is a file of its own.), ${again}`)}\n` });
+    rmSync(join(on.repo, record));
+    writeFileSync(join(on.repo, record), committed);
+    refuseOnce(on.repo, "chore: record the fix pass of round 1");
+    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: the hook refuses; the round record at ${record} stands as committed again, ${again}`)}\n` });
+    expect([read(join(on.repo, record)), status(on.repo)]).toEqual([committed, []]);
     expect(head(on.repo)).toBe(fixed);
     expect(await on.said(["fix-pass", passed, "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, open: [] });
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter" });

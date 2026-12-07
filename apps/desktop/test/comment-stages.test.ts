@@ -19,7 +19,7 @@ import { withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
-import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { branchOf, git, writeStore } from "./repositories";
 import { world } from "./worlds";
 
@@ -140,6 +140,33 @@ describe("the pass of a batch of line comments in the daemon's chain", { timeout
     const again = started.filter(({ role }) => role?.role === "crafter");
     expect(again).toHaveLength(2);
     expect(again[1]?.prompt).toContain(`- The chain's last pass stopped: ${commentsLeftOpen(1, [2])}. Read why before you hand back your answer.\n`);
+  });
+
+  it("writes the batch's record back as committed before the pass where the worktree holds lines of it no commit does, and again where the record's commit does not land, stops with the sentence that says so, and records the closes the pass the chain's next start runs hands back (#869 S13, S15)", async () => {
+    const closes = (commit: string): Record<number, string[]> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
+    const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter(closes) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    const sent = sentBatch(a.worktree, branchOf(a));
+    // A close block a pass under an earlier build appended to the record by hand, which no commit holds.
+    writeFileSync(join(a.worktree, RECORD), `${sent}\n\`\`\`iadd\nverdict: rejected\nanswer: Appended by hand.\n\`\`\`\n`);
+    refuseOnce(a.worktree, "chore: record the fix pass of line comments, batch 1");
+
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    const sentence = `${RECORD} was written and not committed: the hook refuses; the batch's record at ${RECORD} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
+    expect(stopped.says).toBe(`The fix pass of round 0 failed: ${sentence}.`);
+    const first = started.filter(({ role }) => role?.role === "crafter")[0]?.prompt ?? "";
+    expect(first).toContain("\n- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer.\n");
+    expect(first).not.toContain("An earlier stage left these paths uncommitted.");
+    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("fix: end the greeting");
+    expect(status(a.worktree)).toEqual([]);
+
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const again = started.filter(({ role }) => role?.role === "crafter");
+    expect(again[1]?.prompt).toContain(`- The chain's last pass stopped: ${sentence}. Read why before you hand back your answer.\n`);
+    expect(readBatchRecord(git(a.worktree, "show", `HEAD~1:${RECORD}`)).comments.map(({ number, close: closed }) => [number, closed?.verdict])).toEqual([[1, "fixed"], [2, "fixed"], [3, "rejected"]]);
   });
 
   it("rests on the hold of its request, with the hold's sentence and no pass started, where another work item of the request holds an open question of its batch (design H5)", async () => {

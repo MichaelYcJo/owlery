@@ -213,9 +213,12 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * daemon's end cut, as a draft no party has read, where one stands, and
  * then the heavy runs the pass owes (`heavyRunsLines`). Where the daemon's
  * chain gives the sentence its last pass on the record stopped with
- * (`stopped`), a line of the list names it (`stoppedLine`).
+ * (`stopped`), a line of the list names it (`stoppedLine`), and where the
+ * pass's stage wrote the committed round record back over the worktree's
+ * (`rewritten`, `build-stages.ts#fixPassStage`), a line after it says so and
+ * that any close block the worktree's text held was never committed.
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns }): StagePrompt {
   const recurring = given.recurring ?? [];
   const returning = given.returning ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -232,6 +235,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
+    ...(given.rewritten === true ? ["- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer."] : []),
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for each finding you answer, in this form, whose \`answer:\` and \`location:\` lines a block may leave out, and none for a finding the record closes already:`,
     "",

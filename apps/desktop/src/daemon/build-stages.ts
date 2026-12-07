@@ -13,7 +13,7 @@
 // function says otherwise.
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
-import { type Ask, type StageRefusals, ROUND_PASS, asksOf, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
+import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
 import { BUILT_BY_TRAILER, CLOSING_RECORDS, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import type { ChainBase } from "./chain/standing";
@@ -392,9 +392,33 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open finding whose unit recurs, read from the round records the standing holds (`chain/recurrences.ts#recurrencesOf`), each open finding at a chain's second finding where no settlement stands (`chain/finding-chains.ts#atSecond`), since after one the rounds already stop fixing every finding, the orchestrator's settlement of the round where one stands (`Standing.settlements`), each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), the sentence the last pass on the record stopped with where the daemon's chain gives one (`stopped`), and the round record the pass's closes are placed in (`fixPassCommitted`). */
+/**
+ * A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open
+ * finding whose unit recurs, read from the round records the standing holds
+ * (`chain/recurrences.ts#recurrencesOf`), each open finding at a chain's
+ * second finding where no settlement stands
+ * (`chain/finding-chains.ts#atSecond`), since after one the rounds already
+ * stop fixing every finding, the orchestrator's settlement of the round where
+ * one stands (`Standing.settlements`), each path of the worktree no commit
+ * holds but the record of decisions, which a fix pass the daemon's end cut
+ * left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read
+ * against the chain's base (`heavyRunsOf`), the sentence the last pass on the
+ * record stopped with where the daemon's chain gives one (`stopped`), and the
+ * round record the pass's closes are placed in (`fixPassCommitted`). Before
+ * it lists those paths it writes that round record over the worktree's where
+ * a line of the worktree's differs from it or none stands
+ * (`chain/answers.ts#firstDifference`), and the prompt then says so: the
+ * worktree's round record is Owlery's alone to write, so a text of it no
+ * commit holds is a pass's close blocks under an earlier build, or Owlery's
+ * text of a pass whose record commit did not land, which the pass's recorder
+ * would refuse as the pass's edit.
+ */
 export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
+  const file = join(place.directory, ROUNDS_FOLDER, roundFile(step.round));
+  const left = repositoryFileText(file);
+  const rewritten = left === null || firstDifference(committed, left) !== null;
+  if (rewritten) writeRecordFile(place.worktree, file, committed);
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
@@ -402,7 +426,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
   const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, rewritten, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -422,7 +446,14 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * `location:` or its close block's names. The daemon's chain reads the order
  * before the pass; the chain command reads it after the pass, at the head the
  * pass left, so there the first check always holds. Where one does not hold,
- * nothing is written or committed. The record's commit carries each decision the step gave as reversed, written
+ * nothing is written or committed. Where the record's commit does not land
+ * after Owlery wrote its text, git or a hook refusing it among the causes,
+ * it writes `committed` back over the worktree's record, as
+ * `fixPassStage` does before a pass, and throws a `ChainStop` that gives
+ * git's first words, says that the record stands as committed again, or
+ * names it where it could not be written back with why, and says that the
+ * pass hands back its closes again: in the daemon's chain the next pass, and
+ * in a pane the same call with the answer's file. The record's commit carries each decision the step gave as reversed, written
  * `applied` with the branch's head after the pass, and the trailer
  * `IADD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
@@ -455,6 +486,21 @@ export async function recordFixPass(
     given.applied?.();
   };
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
-  await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers }, inTurn);
+  const path = relative(worktree, file);
+  await inTurn(async () => {
+    try {
+      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers });
+    } catch (error) {
+      if (!(error instanceof ChainStop)) throw error;
+      // The worktree's round record is Owlery's alone to write, so its text the commit did not land is taken back.
+      let stands = `${ROUND_PASS.record} at ${path} stands as committed again`;
+      try {
+        writeRecordFile(worktree, file, given.committed);
+      } catch (refused) {
+        stands = `Owlery could not write ${ROUND_PASS.record} at ${path} back as committed (${refused instanceof Error ? refused.message : String(refused)})`;
+      }
+      throw new ChainStop(`${error.message}; ${stands}, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`);
+    }
+  });
   return { asks, open };
 }

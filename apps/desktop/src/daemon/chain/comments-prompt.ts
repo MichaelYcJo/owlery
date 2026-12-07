@@ -36,9 +36,13 @@ export function batchRecordPath(directory: string, batch: number): string {
  * earlier stage left (`drafts`), as a draft no party has read, where one
  * stands, and the heavy runs the pass owes (`prompts.ts#heavyRunsLines`).
  * Where the daemon's chain gives the sentence the chain's last pass stopped
- * with (`stopped`), a line of the list names it (`prompts.ts#stoppedLine`).
+ * with (`stopped`), a line of the list names it (`prompts.ts#stoppedLine`),
+ * and where the pass's stage wrote the committed batch's record back over
+ * the worktree's (`rewritten`, `comment-stages.ts#commentsStage`), a line
+ * after it says so and that any close block the worktree's text held was
+ * never committed.
  */
-export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; runs: HeavyRuns }): StagePrompt {
+export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = batchRecordPath(given.directory, given.batch);
   const open = given.comments.filter(({ close }) => close === null);
@@ -49,6 +53,7 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     `- Its open comments: ${open.length === 0 ? "none" : listed(open.map(({ number }) => number))}`,
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
+    ...(given.rewritten === true ? ["- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer."] : []),
     "",
     "The person left these comments on the work item's lines and sent them together. Each is a finding of the record, as the record holds it:",
     "",

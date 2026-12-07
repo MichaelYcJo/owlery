@@ -3,7 +3,7 @@
 // record the check would refuse, a fix pass held to its record, and the
 // orchestrator's judgments. Every session runs on the fake adapter, on a
 // temporary repository, and no case starts an agent.
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { roundRecordOf } from "../src/daemon/chain/answers";
@@ -21,7 +21,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import { builds, framedForBuild, planOf, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, inspectionWith, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
-import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
@@ -172,7 +172,7 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       expect((await located.c.chain(1, "rested")).stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     });
 
-    it("holds the pass to the record as the commit before the pass holds it, and to the round's target: a change of the proofer's text that the worktree held before the pass refuses the record, and a fixed that names a commit made after the round's target and before the pass is taken", async () => {
+    it("holds the pass to the record as the commit before the pass holds it, and to the round's target: a change of the proofer's text that the worktree held before the pass is written back as committed and the pass recorded (#869 S13), and a fixed that names a commit made after the round's target and before the pass is taken", async () => {
       const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
       const a = stood.workItems[0]!;
       const record = `${DIRECTORY}/trail/rounds/round-1.md`;
@@ -183,7 +183,8 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       commitAll(a.worktree, "chore: record review round 1");
       write(a.worktree, record, text.replace("severity: must", "severity: should"));
       expect(await stood.c.startChain(a.id)).toBe("done");
-      expect((await stood.c.chain(a.id, "stopped")).says).toBe(`The fix pass of round 1 failed: the round record at ${record} differs from the committed one at line 12: ${RULE}.`);
+      expect((await stood.c.chain(a.id, "rested")).stages.map(({ kind, state }) => [kind, state]).slice(0, 2)).toEqual([["fix-pass", "finished"], ["round", "finished"]]);
+      expect(git(a.worktree, "show", `HEAD:${record}`)).toBe(text.replace("with no end.\n", "with no end.\n" + closeBlock(`fixed ${git(a.worktree, "log", "--format=%H", "--grep=^fix: end the greeting$", "-n", "1").trim()}`)));
 
       // A fix a person committed after round 1's record and before the pass: the pass closes the finding with that commit.
       const taken = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ crafter: (cwd) => closesBlock(1, `fixed ${head(cwd)}`) }) });
@@ -220,6 +221,26 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
       const rested = await c.chain(a.id, "rested");
       expect(rested.stages.map(({ kind, state }) => [kind, state]).slice(0, 4)).toEqual([["round", "finished"], ["fix-pass", "failed"], ["fix-pass", "finished"], ["round", "finished"]]);
       expect(started[2]?.role).toEqual({ role: "crafter", stage: "fix-pass" });
+      expect(started[2]?.prompt).toContain(`- The chain's last pass stopped: ${sentence}. Read why before you hand back your answer.\n`);
+      expect(readFileSync(recordAt(a.worktree, 1), "utf8")).toContain("verdict: fixed ");
+    });
+
+    it("writes the round record back as committed where the record's commit does not land, stops with the sentence that says so, keeps the pass's fix on the branch, and records the closes the pass a start of the chain runs again hands back (#869 S15)", async () => {
+      const { adapter, started } = noted(roles());
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      const record = `${DIRECTORY}/trail/rounds/round-1.md`;
+      refuseOnce(a.worktree, "chore: record the fix pass of round 1");
+      expect(await c.startChain(a.id)).toBe("done");
+      const stopped = await c.chain(a.id, "stopped");
+      const sentence = `${record} was written and not committed: the hook refuses; the round record at ${record} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
+      expect([stopped.says, stopped.stages.at(-1)?.failure]).toEqual([`The fix pass of round 1 failed: ${sentence}.`, sentence]);
+      expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-2)).toEqual(["chore: record review round 1", "fix: end the greeting"]);
+      expect(status(a.worktree)).toEqual([]);
+
+      expect(await c.startChain(a.id)).toBe("done");
+      const rested = await c.chain(a.id, "rested");
+      expect(rested.stages.map(({ kind, state }) => [kind, state]).slice(0, 4)).toEqual([["round", "finished"], ["fix-pass", "failed"], ["fix-pass", "finished"], ["round", "finished"]]);
       expect(started[2]?.prompt).toContain(`- The chain's last pass stopped: ${sentence}. Read why before you hand back your answer.\n`);
       expect(readFileSync(recordAt(a.worktree, 1), "utf8")).toContain("verdict: fixed ");
     });
@@ -674,18 +695,6 @@ describe("a work item's chain", { timeout: 60_000 }, () => {
 });
 
 // The standing reads the record of decisions from the worktree and the round records at the head, so a settlement decided and not yet committed is none.
-/** Installs a `commit-msg` hook that refuses the first commit whose subject is `subject`, once. */
-function refuseOnce(worktree: string, subject: string): void {
-  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-  const marker = join(hooks, "refuse-once");
-  const wanted = join(hooks, "refuse-subject");
-  writeFileSync(marker, "x");
-  writeFileSync(wanted, `${subject}\n`);
-  const hook = join(hooks, "commit-msg");
-  writeFileSync(hook, `#!/bin/sh\nif [ -f "${marker}" ] && head -n 1 "$1" | grep -qxFf "${wanted}"; then rm -f "${marker}"; echo "the hook refuses" >&2; exit 1; fi\nexit 0\n`);
-  chmodSync(hook, 0o755);
-}
-
 describe("a settlement as the standing reads it", { timeout: 60_000 }, () => {
   it("stands only once the head's round record closes what it rejects and defers, so a chain cut between the decision's write and the commit asks the settlement again (#538 scenario 9)", async () => {
     const made = temporaryRepository();

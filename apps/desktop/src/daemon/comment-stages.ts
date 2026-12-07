@@ -11,7 +11,7 @@
 // directory, the standing the order was read from and the answer. Each
 // refusal is thrown as a `ChainStop`, with nothing written.
 import { join, relative } from "node:path";
-import { type Ask, type PassReading, type StageRefusals, asksOf, passedRecord } from "./chain/answers";
+import { type Ask, type PassReading, type StageRefusals, asksOf, firstDifference, passedRecord } from "./chain/answers";
 import { commentsPrompt } from "./chain/comments-prompt";
 import type { StagePrompt } from "./chain/prompts";
 import { BUILT_BY_TRAILER, COMMENTS_FOLDER, batchFile, commentsPassSubject } from "./chain/record-names";
@@ -62,15 +62,22 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * read against the chain's base with `lists`
  * (`build-stages.ts#heavyRunsOf`), and the sentence the last pass of the
  * kind `fix-pass` stopped with where the daemon's chain gives one
- * (`stopped`). It gives the record it read with the prompt.
+ * (`stopped`). Before it lists those paths it writes the batch's record
+ * over the worktree's where a line of the worktree's differs from it or none
+ * stands, as `build-stages.ts#fixPassStage` writes a round record, and the
+ * prompt then says so. It gives the record it read with the prompt.
  */
 export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, lists: Lists, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await commentsCommitted(place, standing, step);
+  const file = join(place.directory, COMMENTS_FOLDER, batchFile(step.batch));
+  const left = repositoryFileText(file);
+  const rewritten = left === null || firstDifference(committed, left) !== null;
+  if (rewritten) writeRecordFile(place.worktree, file, committed);
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
   const { comments } = readBatchRecord(committed);
-  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -88,7 +95,10 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * then holds a close block (`commentsLeftOpen`); and each `fixed <commit>`
  * names a commit the worktree's head holds and the batch's `head:` does not.
  * Where one does not hold it throws a `ChainStop` whose sentence says which,
- * and nothing is written or committed. It gives the questions the answer asks (`chain/answers.ts#asksOf`).
+ * and nothing is written or committed. Where the record's commit does not
+ * land after Owlery wrote its text, it writes `committed` back and throws
+ * the sentence `build-stages.ts#recordFixPass` throws then, of the batch's
+ * record. It gives the questions the answer asks (`chain/answers.ts#asksOf`).
  */
 export async function recordComments(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, given: { committed: string; answer: string; builtBy: string | null; refused?: StageRefusals }, inTurn: InTurn = AT_ONCE): Promise<{ asks: Ask[] }> {
   const { worktree, directory } = place;
@@ -108,6 +118,21 @@ export async function recordComments(place: Place, standing: Standing, step: Ext
     if (await holdsCommit(worktree, before, commit)) throw new ChainStop(`comment ${String(finding)} is closed \`fixed ${close.commit}\`, and the branch already held that commit when the batch was sent`);
   }
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
-  await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers }, inTurn);
+  const path = relative(worktree, file);
+  await inTurn(async () => {
+    try {
+      await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers });
+    } catch (error) {
+      if (!(error instanceof ChainStop)) throw error;
+      // The worktree's batch's record is Owlery's alone to write, so its text the commit did not land is taken back.
+      let stands = `${BATCH_READING.record} at ${path} stands as committed again`;
+      try {
+        writeRecordFile(worktree, file, given.committed);
+      } catch (refused) {
+        stands = `Owlery could not write ${BATCH_READING.record} at ${path} back as committed (${refused instanceof Error ? refused.message : String(refused)})`;
+      }
+      throw new ChainStop(`${error.message}; ${stands}, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`);
+    }
+  });
   return { asks };
 }

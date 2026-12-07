@@ -28,6 +28,9 @@ const WORKFLOW_CHANGED_LINES = [
 
 const REVERSAL = { id: 3, decided: "Start from main.", message: "Start from the release branch." };
 
+/** The line of a pass's prompt that says its stage wrote the committed record back, for the record and the item it closes (#869 S13). */
+const REWRITTEN = (record: string, item: string): string => `- The worktree did not hold ${record} as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each ${item} you answer.`;
+
 /** The line of a fix pass's prompt that names the section holding each fix to its class, which stands where the round leaves a finding open (S5 of #700's first work item). */
 const FIX_CLASS_LINE = "- For each fix you make, the pass owes, by `skills/implement/fix-pass.md` *A fix covers the class, not the coordinate*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives";
 /** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
@@ -314,6 +317,10 @@ describe("a stage's prompt", () => {
     const stopped = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: "its answer closes finding 1 twice: a pass hands back one `closes:` block", runs: NO_RUNS }).shown.split("\n");
     expect(stopped.slice(5, 7)).toEqual([`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``, "- The chain's last pass stopped: its answer closes finding 1 twice: a pass hands back one `closes:` block. Read why before you hand back your answer."]);
     expect(alone).not.toContain("last pass stopped");
+    // Where the pass's stage wrote the committed record back, a line of the list says so and that what the worktree held of it was never committed (#869 S13).
+    const rewritten = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], rewritten: true, runs: NO_RUNS }).shown.split("\n");
+    expect(rewritten.slice(5, 7)).toEqual([`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``, REWRITTEN("the round record", "finding")]);
+    expect(alone).not.toContain("wrote it back");
     // A path with a space and a quote stays one word of the command a shell reads.
     const spaced = fixPassPrompt({ round: 1, worktree: "/repos/my repo's wt", directory: DIRECTORY, open: [1], reversals: [], drafts: [], runs: NO_RUNS }).shown;
     expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
@@ -342,6 +349,8 @@ describe("a stage's prompt", () => {
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n- The chain's last pass stopped: the pass of the person's line comments, batch 1, handed back no \`closes:\` block for comment 1. Read why before you hand back your answer.\n`,
     );
     expect(commentsPrompt(given).shown).not.toContain("last pass stopped");
+    expect(commentsPrompt({ ...given, rewritten: true }).shown).toContain(`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n${REWRITTEN("the batch's record", "comment")}\n`);
+    expect(commentsPrompt(given).shown).not.toContain("wrote it back");
   });
 
   it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {
