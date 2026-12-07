@@ -151,7 +151,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     // With the change gone, the press starts the chain, which stops at its first stage that starts an agent. The stopped chain leaves the inspection lapsed, so the button stands again, on, with no sentence under it.
     rmSync(join(worktree, "notes.txt"));
     await press("#view-inspection .new-inspection button");
-    await app.until(`document.getElementById("inspection-says").textContent !== "" && !document.querySelector("#view-inspection .new-inspection").hidden`, "the stopped chain's sentence and the control at the view's foot", 60_000);
+    await app.until(`document.getElementById("inspection-says").textContent !== "" && !document.querySelector("#view-inspection .new-inspection").hidden`, "the stopped chain's sentence and the control at the view's foot");
     expect(await drawn()).toMatchObject({ shown: true, words: "New inspection", off: false, refusal: "" });
   });
 
@@ -176,7 +176,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await app.evaluate(`document.querySelector("#changes .commit-bar textarea").value = "Change the second line"`);
     await press('#changes .commit-bar button[data-hand-act="commit"]');
     await answered(app, "commit");
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed") && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && !document.querySelector("${BAR} .new-inspection").hidden && !document.querySelector("#view-inspection .new-inspection").hidden`, "the lapse, and New inspection in the bar's place and at the foot", 60_000);
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed") && document.querySelector(${JSON.stringify(BAR)})?.hidden === false && !document.querySelector("${BAR} .new-inspection").hidden && !document.querySelector("#view-inspection .new-inspection").hidden`, "the lapse, and New inspection in the bar's place and at the foot");
     expect(git(twice, "show", "--unified=0", "--format=", "HEAD")).not.toContain("line 11, changed");
     const firstHand = git(twice, "rev-parse", "HEAD").trim();
     const offered = (where: string): Promise<{ words: string; offered: string; shown: boolean; says: string }> =>
@@ -208,7 +208,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await press(`${BAR} .new-inspection button`);
     await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse");
     expect({ head: git(twice, "rev-parse", "HEAD").trim(), sessions: roles.prompts.length }).toEqual({ head: handHead, sessions: 0 });
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot", 90_000);
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot");
     // The inspector's session alone ran, and its verdict clears the head the two commits by hand left.
     expect(roles.prompts.length).toBe(1);
     expect(git(twice, "show", `HEAD:agentory/threads/${TWICE_RECORDS}/inspection.md`)).toContain(`target: ${handHead} against`);

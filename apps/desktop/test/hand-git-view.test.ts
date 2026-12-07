@@ -347,7 +347,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
   it("lapses a cleared inspection with a commit by hand, which the sidebar's item and the bar's place of the way back say (Done when 5, row 13, H3)", async () => {
     const cleared = commitInspection(item.worktree, { workItem: "stage-by-hand", branch: item.branch ?? "", base: item.baseCommit ?? "" });
     const ITEM = `#repositories button[data-work-item="${String(item.id)}"]`;
-    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="cleared"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === true`, "the work item cleared, and the place of the way back empty", 60_000);
+    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="cleared"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === true`, "the work item cleared, and the place of the way back empty");
     // The pointer's presses below are measured at "Commit" as the bar stands once the list read at the inspection's commit is drawn.
     await app.until(listDrawnAt(git(item.worktree, "rev-parse", "HEAD").trim()), "the tab drawn from the list read at the inspection's commit");
     writeFileSync(join(item.worktree, "two.txt"), `${LINES.join("\n")}\n`);
@@ -384,7 +384,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await pressNow("Tab");
     expect(await app.evaluate<boolean>(`document.activeElement === document.querySelector('#changes .commit-bar button[data-hand-act="commit"]')`)).toBe(true);
     await pressNow("Enter");
-    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="lapsed"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === false`, "the work item lapsed, and the place of the way back holding its sentence", 60_000);
+    await app.until(`document.querySelector('${ITEM} .mark[data-inspection="lapsed"]') && document.querySelector("#changes .commit-bar [data-way-back]")?.hidden === false`, "the work item lapsed, and the place of the way back holding its sentence");
     hook("pre-commit", null);
     await answered(app, "commit");
     // The presses while the commit waited sent nothing, and the keyboard stays on "Commit" through the tab's drawings.

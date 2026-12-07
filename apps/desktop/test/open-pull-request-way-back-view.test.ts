@@ -99,7 +99,7 @@ describe("#66's control beside the refusal of the control that opens a pull requ
     // The press of New inspection in the section starts the chain: the gate, then the inspector, whose verdict clears the head the commit by hand left.
     await app.click("#pull-request-offer [data-way-back] .new-inspection button");
     // The daemon refuses a press while the work item's chain runs, and a read of the branch can show "Cleared at" before the chain rests. The foot's sentence of the chain reads the inspector's `clearedSays` only once the chain rested, and the daemon takes the chain off its running ones in the same turn (`daemon-chain-run.ts`, `rest` and its `finally`).
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && ${GONE}`, "the inspection cleared again with the chain rested, the control offering the cleared head, and New inspection and its place drawn as nothing in the section", 120_000);
+    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${OFFER} && ${SAYS}?.startsWith("The head commit \`") && ${GONE}`, "the inspection cleared again with the chain rested, the control offering the cleared head, and New inspection and its place drawn as nothing in the section");
     const head = git(worktree, "rev-parse", "HEAD").trim();
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
     expect(roles.prompts.length).toBe(1);

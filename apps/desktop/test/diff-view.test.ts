@@ -262,7 +262,7 @@ describe("the Changes tab in the built app", () => {
     await openView(large);
     const before = await sent();
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)} && document.querySelector("#changes .diff-file .cm-editor")`, "the list of 2,001 files and the first drawn", 60_000);
+    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)} && document.querySelector("#changes .diff-file .cm-editor")`, "the list of 2,001 files and the first drawn");
     const asked = (await sent()).readDiffFile - before.readDiffFile;
     expect(asked).toBeGreaterThan(0);
     expect(asked).toBeLessThan(MANY / 10);
