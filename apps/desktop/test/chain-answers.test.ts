@@ -174,6 +174,8 @@ describe("the record a pass's closes make (#869 S1, S2, S4, S5)", () => {
   it("is refused where a line of the record in the worktree is not the committed one's, naming the first line that differs and saying what the pass writes instead, a close block appended by hand among it, and taken where the two differ in their line ends alone (S4, round 1's finding 1)", () => {
     const answer = closing(1, `verdict: fixed ${B}`);
     expect(refused(answer, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: null }))).toBe(`the round record at ${PATH} differs from the committed one at line 19: ${RULE}`);
+    // A block appended after the record's last line is named at the blank line above it.
+    expect(refused(answer, closedRecord(1, TARGET, { 1: null, 2: "rejected" }))).toBe(`the round record at ${PATH} differs from the committed one at line ${String(committed.split("\n").length)}: ${RULE}`);
     expect(refused(answer, committed.replace("severity: must", "severity: should"))).toBe(`the round record at ${PATH} differs from the committed one at line 12: ${RULE}`);
     // A blank line is a line of the record too.
     expect(refused(answer, committed.replace("## Findings\n", "## Findings\n\n"))).toBe(`the round record at ${PATH} differs from the committed one at line 9: ${RULE}`);

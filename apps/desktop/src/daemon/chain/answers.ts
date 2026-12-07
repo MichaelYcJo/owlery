@@ -298,7 +298,10 @@ export function firstDifference(a: string, b: string): number | null {
   const right = b.split(/\r\n|\r|\n/u);
   let index = 0;
   while (index < left.length && index < right.length && left[index] === right[index]) index += 1;
-  return index === left.length && index === right.length ? null : index + 1;
+  if (index === left.length && index === right.length) return null;
+  // A text whose last line ends leaves an empty piece after it, which a blank line of the longer text matches: that blank line is the first line that differs.
+  const shorter = index === left.length ? left : index === right.length ? right : null;
+  return shorter !== null && shorter.at(-1) === "" ? index : index + 1;
 }
 
 /**
