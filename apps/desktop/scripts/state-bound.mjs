@@ -1,5 +1,5 @@
-// The bound of a wait for a state and the case limit of the layers `process`,
-// `pty` and `app`, which `apps/desktop/test/waits.ts` gives every case and
+// The bound of a wait for a state and the case limit of every layer, which
+// `apps/desktop/test/waits.ts` gives every case and
 // `apps/desktop/vitest.config.mts` reads for the projects' limit (issue
 // #977). They stand in a module of their own, in plain JavaScript, since the
 // configuration's loader warns at each run for a TypeScript module the
@@ -16,8 +16,8 @@
  */
 export const STATE_MS = 30_000;
 
-/** The case limit of the layers `process`, `pty` and `app`, as a multiple of `STATE_MS`. */
+/** The case limit of every layer, as a multiple of `STATE_MS`. */
 export const CASE_LIMIT_RATIO = 2;
 
-/** The case limit of the layers `process`, `pty` and `app`, in milliseconds. */
+/** The case limit of every layer, in milliseconds. */
 export const CASE_MS = STATE_MS * CASE_LIMIT_RATIO;

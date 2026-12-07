@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { type Asked, MachineTurns, type TurnPlace, overLoad, untilCalm } from "../src/daemon/machine-turns";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
+import { until, within } from "./waits";
 
 const AT = 1_795_388_700_000;
 
@@ -39,9 +40,11 @@ function ask(turns: MachineTurns, name: string, place: TurnPlace, gone?: AbortSi
   return turns.ask({ folder: `/work/${name}`, name, place, gone, alone });
 }
 
-/** Whether the promise settled within the time given. */
-async function within(settles: Promise<unknown>, ms: number): Promise<boolean> {
-  return Promise.race([settles.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms))]);
+/** A read of whether the promise has settled: true once it has, and undefined until then, for the waits of `waits.ts`. */
+function settledOf(settles: Promise<unknown>): () => true | undefined {
+  let settled = false;
+  void settles.then(() => (settled = true));
+  return () => (settled ? true : undefined);
 }
 
 describe("the turns on the machine", () => {
@@ -203,20 +206,22 @@ describe("the turns on the machine", () => {
   it("waits until the load is at or under the cores, for the calm wait at most, and not where the load or the cores are not read or the asker is gone", async () => {
     let load: number | null = CORES * 2;
     const calm = { waitMs: 300, pollMs: 10 };
-    const calmed = untilCalm(() => load, CORES, calm);
-    expect(await within(calmed, 100)).toBe(false);
+    const calmed = settledOf(untilCalm(() => load, CORES, calm));
+    // Each bound below is the case's fact, a span of the calm wait of 300 ms: the wait is not over within it, or is over within it, whatever the load.
+    expect(await within(calmed, { ms: 100 })).toBeUndefined();
     load = CORES;
-    expect(await within(calmed, 100)).toBe(true);
+    expect(await until(calmed, "the calm wait's end once the load is at the cores")).toBe(true);
     load = CORES * 2;
-    const late = untilCalm(() => load, CORES, calm);
-    expect(await within(late, 150)).toBe(false);
-    expect(await within(late, 400)).toBe(true);
-    expect(await within(untilCalm(() => load, null, calm), 5)).toBe(true);
-    expect(await within(untilCalm(() => null, CORES, calm), 5)).toBe(true);
+    const late = settledOf(untilCalm(() => load, CORES, calm));
+    expect(await within(late, { ms: 150 })).toBeUndefined();
+    expect(await within(late, { ms: 400 })).toBe(true);
+    // At once where the cores or the load are not read: within the first reads, 1 ms apart.
+    expect(await within(settledOf(untilCalm(() => load, null, calm)), { ms: 5, poll: 1 })).toBe(true);
+    expect(await within(settledOf(untilCalm(() => null, CORES, calm)), { ms: 5, poll: 1 })).toBe(true);
     const going = new AbortController();
-    const left = untilCalm(() => load, CORES, calm, going.signal);
+    const left = settledOf(untilCalm(() => load, CORES, calm, going.signal));
     going.abort();
-    expect(await within(left, 50)).toBe(true);
+    expect(await within(left, { ms: 50 })).toBe(true);
   });
 
   it("starts a second run that waited for the load on the load read as its wait ended, so its line keeps the load at its start and the highest load during it, and none read during the wait", async () => {

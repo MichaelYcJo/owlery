@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LINE_BYTES, SessionLogWatch } from "../src/daemon/session-log";
-import { CASE_MS, pause, until } from "./waits";
+import { pause, until } from "./waits";
 
 // A case refuses `fs.watch` and the read's open, as a full table of watches would. Every other case watches and reads as the system does.
 const refuse = vi.hoisted(() => ({ on: false }));
@@ -45,8 +45,7 @@ function watched(before: string | null): { log: string; lines: string[]; failure
   return { log, lines, failures, watch };
 }
 
-// The cases wait for a state under the one bound, which is past the limit of the layer `logic`, so a wait that runs out names what it read before Vitest ends its case.
-describe("SessionLogWatch", { timeout: CASE_MS }, () => {
+describe("SessionLogWatch", () => {
   it("hands on each line appended after it began once and whole, a line written in two parts among them, and skips a line longer than its bound to its end", async () => {
     const { log, lines, failures, watch } = watched('{"before":1}\n');
     watch();
