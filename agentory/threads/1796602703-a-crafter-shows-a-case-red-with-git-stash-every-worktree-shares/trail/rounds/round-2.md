@@ -59,6 +59,12 @@ In `apps/desktop/test/role-bundle-shared-skills.test.ts`, the list of the second
     for (const said of ["`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`", "`git -C <worktree> status --porcelain=v1 --untracked-files=all` prints nothing", "--source=<commit> --staged --worktree", "--source=HEAD", "the worktree's own index keeps the head's tree throughout", "the installed dependencies among them, stay where the run reads them", "The run follows, without the variable.", "never export it"]) expect(rule, said).toContain(said);
 ```
 
+```iadd
+verdict: fixed 0954583f
+answer: Read the paste-ready fix against the frame (row S1 and G15 of `frame/design.md`, the fold `92f6cf09`) and the code, and applied it, with the clause "Write the variable before each of the `read-tree`, the restore and the way back, and never export it" naming those commands, as the fold's row S1 words it, in place of "these git commands". The restore now carries the variable in its own command, the run goes "without the variable", the way back writes it again, and the sentence gives both reasons (an exported variable sends every git command of the run to that index file; an assignment that is not exported leaves the restore on the worktree's own index). The comment at `apps/desktop/test/role-bundle-shared-skills.test.ts:192` now names the three ways, and `changelog.md` line 5 says how the variable is set. No unit is added: the fix changes the body of rule 22 and the case. Guards: 4 added to the list of the second way (the new strings "The run follows, without the variable.", "never export it", "Write the variable before each of the `read-tree`, the restore and the way back", "an assignment that is not exported leaves the restore on the worktree's own index"), and 4 run red, each by one replacement of the shipped text and restored from a copy in the scratch folder (`fix-2/orig.md`), each failing on the line that names its guard (executed, `fix-2/red1.out` to `fix-2/red4.out`; the first attempt at guard 1 missed the wrapped line, was not a run, and was redone on the wrapped text). The case passed 10 of 10 with the fix (executed, `fix-2/green.out`). The evidence command `git grep -n -F 'With that' -- apps/desktop/role-bundle` printed nothing after the last fix commit; `git grep -n -F 'with that variable set' -- agentory/threads/1796602703-a-crafter-shows-a-case-red-with-git-stash-every-worktree-shares` prints only this round's record (lines 23, 29, 50 quoting the old clause), which stands as history. The read of the range `git diff --stat 5571744a..HEAD` (7 files: rule 22, the case, `changelog.md` and the fold's frame files and this record) found no sentence of `routing.md` or of the frame that HEAD contradicts; `trail/phases/phase-1.md` still reads "the two ways", true of its commit `eda2ca00`, and stands.
+location: `apps/desktop/role-bundle/skills/agent-contract/SKILL.md`, `apps/desktop/test/role-bundle-shared-skills.test.ts`, `agentory/threads/1796602703-a-crafter-shows-a-case-red-with-git-stash-every-worktree-shares/changelog.md`
+```
+
 ### 2. `frame/design.md` *Scope* item 3 says the sentence on a new test cites rule 22, and after round 1's fix that sentence cites rule 15 and a sentence of its own cites rule 22
 
 ```iadd
@@ -74,6 +80,11 @@ The search on the clause's words printed *Scope* item 3, the verify skill's own 
 
 ```markdown
 3. `apps/desktop/role-bundle/skills/verify/SKILL.md` *2. Able to fail*: a sentence of its own cites contract rule 22 for both runs the section asks of older code, the bug fix's run with the change reverted and the new test's run against the pre-change code (row S3).
+```
+
+```iadd
+verdict: fixed 92f6cf09
+answer: The fold settled it in the frame, and HEAD holds what the fold states: *Scope* item 3 of `frame/design.md` now reads that the verify section's two runs against older code reach that code as rule 22 states (row S3), and `apps/desktop/role-bundle/skills/verify/SKILL.md:41-43`, "A run against the code before the change, or with the change reverted, reaches that code as contract rule 22 states.", holds it, citing rule 22 once for both runs. No fix commit of this pass touched that line or the item.
 ```
 
 ## Confirmations
