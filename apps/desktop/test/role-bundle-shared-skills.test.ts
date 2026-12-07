@@ -55,6 +55,16 @@ describe("the role bundle's shared texts", () => {
     return (end < 0 ? rest : rest.slice(0, end)).replace(/\s+/gu, " ");
   };
 
+  /** The paragraph of `file` that opens with the bold lead `lead`, up to the next bold lead. */
+  const paragraph = (file: string, lead: string): string => {
+    const text = flat(file);
+    const start = text.indexOf(lead);
+    expect(start, `${file} holds the paragraph ${lead}`).toBeGreaterThanOrEqual(0);
+    const rest = text.slice(start + lead.length);
+    const end = rest.indexOf("**");
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+
   it("names each part of rule 19 in the contract: the search by each name and word of a fact and the reading of the records for what it misses, no count and no universal a later change can make false, and no value of a state outside the work item's branch, with the plan template's two citations of it inside those parts", () => {
     const rule = section("skills/agent-contract/SKILL.md", "## 19 A change rewrites the text it amends in place, and writes nothing that goes stale");
     for (const said of [
@@ -167,13 +177,31 @@ describe("the role bundle's shared texts", () => {
   it("cites no rule number the contract does not hold, in any text of the bundle or any file of the daemon's sources, and names the file and the number where one does", () => {
     const held = [...read("skills/agent-contract/SKILL.md").matchAll(/^## (\d+) /gmu)].map(([, number]) => Number(number));
     // The numbers the contract holds now, and the three it retired.
-    expect(held).toEqual([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21]);
+    expect(held).toEqual([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22]);
     const bundle = Object.fromEntries(filesUnder(BUNDLE, BUNDLE, () => true).map((file) => [`apps/desktop/role-bundle/${file}`, read(file)] as const));
     const sources = Object.fromEntries(filesUnder(SOURCES, SOURCES, (path) => /\.tsx?$/u.test(path)).map((file) => [`apps/desktop/src/${file}`, readFileSync(join(SOURCES, file), "utf8")] as const));
     // The citations exist to be read: the bundle and the sources hold some.
     expect(citedRules(Object.values(bundle).join("\n"))).toEqual(expect.arrayContaining([2, 11, 15, 19]));
     expect(refusedCitations({ ...bundle, ...sources }, held)).toEqual([]);
     // The reading itself: a retired number, a number past the highest and a list of numbers where one is retired are each refused by file and number, and a held one passes.
-    expect(refusedCitations({ "a.md": "A prompt cites contract rule 8.", "b.md": "As contract rules 12 and 20 state.", "c.md": "As contract rule 19 and contract rule 22\nstate.", "d.md": "Held: contract rule 2, and contract rules 12, 15 and 19." }, held)).toEqual(["a.md: rule 8", "b.md: rule 20", "c.md: rule 22"]);
+    expect(refusedCitations({ "a.md": "A prompt cites contract rule 8.", "b.md": "As contract rules 12 and 20 state.", "c.md": "As contract rule 19 and contract rule 23\nstate.", "d.md": "Held: contract rule 2, and contract rules 12, 15 and 19." }, held)).toEqual(["a.md: rule 8", "b.md: rule 20", "c.md: rule 23"]);
+  });
+
+  it("states in rule 22 the three ways to older code that write nothing another worktree reads and the bar on the stash, the worktree add and a branch or tag, and sends rule 15, the verify skill and the crafter's run at the base to it without stating them again", () => {
+    const rule = section("skills/agent-contract/SKILL.md", "## 22 Run older code without writing what the repository's other worktrees read");
+    // The ways: an Edit that puts the old text back, in the worktree after a commit; an index file of the scratch folder; or a copy in the scratch folder.
+    for (const said of ["`Edit`", "`git show <commit>:<path>`", "`git -C <worktree> diff --quiet -- <file>`", "`git clone --no-local`", "your scratch folder"]) expect(rule, said).toContain(said);
+    // The second way: an index file of the scratch folder, a restore to the commit and back, and the status clean at both ends.
+    for (const said of ["`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`", "`git -C <worktree> status --porcelain=v1 --untracked-files=all` prints nothing", "--source=<commit> --staged --worktree", "--source=HEAD", "the worktree's own index keeps the head's tree throughout", "the installed dependencies among them, stay where the run reads them", "The run follows, without the variable.", "never export it", "Write the variable before each of the `read-tree`, the restore and the way back", "an assignment that is not exported leaves the restore on the worktree's own index"]) expect(rule, said).toContain(said);
+    // The clone's limit, and the run across a change of what the repository installs.
+    for (const said of ["A clone holds no file git ignores, so it serves a reading, or a run that needs none of those files.", "such as its lockfile", "label the run `unverified`, as rule 4 does"]) expect(rule, said).toContain(said);
+    // The bar, with its reason.
+    for (const said of ["Every `git stash` command is barred", "takes the entry another worktree made", "A `git worktree add` is barred", "a branch or a tag made for the run", "not the whole of it"]) expect(rule, said).toContain(said);
+    // The three texts that ask for older code cite the rule and hold none of its ways.
+    for (const [file, heading] of [["skills/agent-contract/SKILL.md", "## 15 A new case is not planted until it has been seen red"], ["skills/verify/SKILL.md", "### 2. Able to fail"], ["agents/crafter.md", "**The broad gate is not yours, and its label is.**"]] as const) {
+      const citing = heading.startsWith("**") ? paragraph(file, heading) : section(file, heading);
+      expect(citing, file).toMatch(/rule 22/u);
+      for (const stated of ["git clone", "git stash", "git worktree add", "git show", "git restore", "GIT_INDEX_FILE"]) expect(citing, `${file} states ${stated}`).not.toContain(stated);
+    }
   });
 });
