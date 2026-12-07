@@ -1,0 +1,63 @@
+# Review round 3: 1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand
+
+```iadd
+target: 057fb18f, fixes 533bb856..057fb18f
+```
+
+This is the verifying round after round 2's fix pass, and the round that reads the two merges of the base since round 2. Its range runs from round 2's target, `533bb856`, to the branch's head, `057fb18f`. The range holds round 2's record (`109caf15`), the fix commits `dc740245`, `64524f42`, `96a702db` and `6085c90c`, the close (`04cfcf2f`), the fold (`27c07539`), and two merges of `origin/release/v0.5.0`. `50567f78` merges the base at `4d092f20` (#977's work, pull request #1006), and its message says a crafter resolved conflicts in four test files. `057fb18f` merges the base at `eb6a6eae` (#1018) and auto-resolved. The round reviewed the branch's own commits as `git log --no-merges -p 533bb856..057fb18f ^origin/release/v0.5.0`, and each merge's resolution as `git show 50567f78` and `git show 057fb18f`. It read the base's side, `git diff 809dce22 4d092f20` and `git diff 4d092f20 eb6a6eae`, only for the files this work changes too, to hold this work against the merged tree. The work item's records were read whole at the target: `routing.md`, the three frame files, `gaps.md`, `changelog.md`, both phase records and both earlier round records.
+
+Carried from rounds 1 and 2, and not established again: where each subsystem lives (`chain/answers.ts`, `build-stages.ts`, `comment-stages.ts`, `stage-commit.ts`, `worktree-stands.ts#commitPaths`, the prompts) and what each helper is for. Every verdict below is this round's own. The fix pass's mutation runs, its run of the narrow set and its `test:app` run are read as claims, against the logs its close names. The scratch folder named below is `1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand/round-3/` of the session's scratchpad.
+
+## Findings
+
+This round raises no finding.
+
+## Confirmations
+
+```iadd
+confirms: round-2#1
+```
+What holds: `build-stages.ts#fixPassStage` (`:424-436`) and `comment-stages.ts#commentsStage` (`:73-85`) run `git diff --cached --quiet -- <path>` on the record before the write-back. They count a non-zero exit as a text to write back, beside a missing file and a changed line, and run `git reset --quiet -- <path>` after `writeRecordFile`. The close's claim that both callers read the standing at the worktree's head holds: in a pane, `chain-command-stages.ts#standingHere` (`:108-110`) reads it at `at.head`, and the daemon's chain reads it at `daemon-chain-run.ts:315-319`. `git reset -- <path>` therefore puts back the entry `committed` holds. The fix adds a read beside the comparison and replaces no mechanism. The defect is a state a cut leaves, not two actors at once, so no window case is owed. The close lists the states the changed lines decided before the fix, each with a case: a record as committed, a changed line, a removed file, and line ends alone. That list matches the code's branches. The new read covers three index states, each with a case. The first is Owlery's text staged with the file changed, in all four stage cases: `chain-start.test.ts` S12, `comment-stages.test.ts`, `chain-command-stages.test.ts:329-336` and `chain-command-comments.test.ts:92-96`. The second is a text the index alone holds (`chain-command-stages.test.ts:341-347`, `chain-command-comments.test.ts:109-114`). The third is an entry taken out of the index (`chain-command-stages.test.ts:348-351`, `chain-command-comments.test.ts:115-118`). S12's Then, "a commit the crafter makes carries none of that text", is pinned at `chain-start.test.ts`, where the stand-in crafter reads `status` before its commit and the fix commit names `feature.txt` alone. The close's seen-red claims match its logs, read: `fix-2/red-before.log` shows the four staged cases failing at `chain-command-comments.test.ts:96`, `chain-command-stages.test.ts:335`, `chain-start.test.ts:678` and `comment-stages.test.ts:162`. `fix-2/mutate-build-stages.txt` and `fix-2/mutate-comment-stages.txt` each show 3 red and 1 survivor, and the `-2.txt` runs show that survivor red at `chain-command-stages.test.ts:350` and `chain-command-comments.test.ts:117`. The four files that hold these cases pass at the target in this round's run below, executed. No mutant survives to be handed on. The mutation score shows the cases are tested; it does not show the code is safe.
+
+What matched: the fold `27c07539` against the code. *Scope* item 4 now lists the index's three states and the write-back of both the file and the entry. S12 now adds that a crafter's commit carries none of the cut's text, and S13 adds the index states. The new `rejected` row of *Alternatives considered*, which reads the file alone, and the `## Rule changes` `to:` texts in both languages match the code at the target, read. Each of the four `from:` texts still stands once in its document after both merges, executed with `grep -c -F` on each line. The merges changed neither `docs/architecture.md` nor `docs/architecture.ko.md` (`git diff --stat 788d64d4 HEAD`).
+
+What matched: the changelog's bullet as `6085c90c` left it, "writes the committed record back over both before the pass, so a crafter's own commit carries none of that text". It reads as the code does, read at `changelog.md:13`.
+
+What matched: the resolution of `50567f78`. The merge's message claims four resolutions, and each is read against `git show 50567f78`. `chain-command-cases.ts` keeps `closesBlock` from `chain-roles` and takes `until` from `./waits`. `chain-command-stages.test.ts` keeps `closeBlock`, `closesBlock` and the shared `refuseOnce`, and takes `pause` and `until` from `./waits`. `chain-judgments.test.ts` drops the base's local `refuseOnce`, and the shared `chain-work-item.ts#refuseOnce` (`:80-89`) writes the same hook byte for byte where `also` is empty. The base's four calls at `chain-judgments.test.ts:793`, `:813`, `:832` and `:952` pass two arguments. `comment-stages.test.ts` keeps this work's case title and its `Record<number, string[]>`. Both merges took the base's removal of the per-`describe` timeouts, and each case now takes `CASE_MS` of `scripts/state-bound.mjs`, 60 s.
+
+What matched: the auto-merged files of `057fb18f`. #1018 removed `calm` and `load: () => null` from the turn giver's options. This work's lines in `chain-gate.test.ts` (`:434-440`, the stand-in crafter that now returns its answer) and in `chain-command-cases.ts` (the import, `closesFixed`, `findingTo`) are apart from #1018's hunks. No file this work changes still names `calm:` or `load: () => null`, executed with `grep -n` over the chain's test files. `chain-command-stages.test.ts` still uses its import of `pause`, at `:618`, read. Fourteen test files were changed both by this work and by the base since `809dce22`, executed with `comm -12` of the two name lists. Two runs below covered all fourteen at the target: the five files the fix and `057fb18f` touch, and the eight other files both sides changed. Both runs passed. `chain-judgments.test.ts` ran alone as well, executed.
+
+What matched: the two facts from before the pause. The first is `chain-judgments.test.ts`, which ran 71.9 s alone at `50567f78` (`merge/r-judg.txt` of the scratchpad) and 77.2 s alone in this round, both past the `pty` budget of 60 s (`apps/desktop/scripts/layers.mjs#BUDGET_MS`). `docs/testing.md` *The budget* says a file's time alone meets no budget, and that each run reports a file past its budget and blocks nothing. It also says the orchestrator files an issue for a file that a whole run reports past its budget. This round's run with per-case times attributes 4.4 s of the file's 76.4 s of cases to the two cases this work adds: S2 and S10 (2.0 s), and S15 (2.3 s). The two cases it changes, S4 and S13, took 1.8 s and 3.2 s. The longest case took 6.9 s, under the case limit of 60 s. So the file stood near its budget before this work, and its time is no finding of this work. The second fact is `diff-view.test.ts:304`, which is a row of `## Not judged` below.
+
+What matched: the new failure paths of the fix. A `git diff --cached` that fails for any cause counts as staged, so the stage writes the record back and resets its entry, which is harmless. A `git reset` that fails, as it does where an `index.lock` stands, is passed over, the same way `worktree-stands.ts#commitPaths` passes over the reset in its `refused`. The crafter's own `git commit` then meets the same lock. This is a note for whoever next edits either stage, and no finding.
+
+What matched: the closing memo's `## Not verified`. The broad gate rows stay `unverified` with the orchestrator as answerer, and the real-path run of S1 and S2 stays with the orchestrator, as the *Verified by* cell of phase 2 gives it. Both labels are honest, read at `gaps.md:7-9`.
+
+One subject: `apps/desktop/src/daemon/daemon-chain-run.ts` still holds the daemon's run of a chain's stages alone. This work adds there only the read of `chain/step.ts#failedPass` at two calls, and this round's range does not change the file.
+
+One subject: `apps/desktop/test/chain-command-stages.test.ts` still holds the cases of the chain command's stage subcommands alone. The range grows its fix-pass case with the index states of the pane's `owed`, and the merges brought only #977's and #1018's edits to its waits and its gate case.
+
+One subject: `apps/desktop/test/chain-judgments.test.ts` still holds a chain whose rounds and fix passes are judged. The range changes only its imports and the base's `describe` options, through the merge's resolution.
+
+One subject: `apps/desktop/test/chain.test.ts` still holds the logic of the chain's order alone. Its growth in this work is one case of `failedPass`, and this round's range does not change it.
+
+One subject: `apps/desktop/test/role-bundle.test.ts` still holds the cases that read the bundle's texts alone. Its growth in this work is the pins of the bundle's sentences on close blocks, and this round's range does not change it.
+
+This round leaves nothing open. What comes due is the orchestrator's run of S1 and S2 on the real path, then its broad run, in the order `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* gives, and the inspector's spawn after them.
+
+## Not judged
+
+| What | Location | Who answers |
+|---|---|---|
+| S1 and S2 on the real path, with a real crafter session on the bundle as the app ships it | `agentory/threads/1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand/gaps.md:9` | the orchestrator, after the last round, as the row names it |
+| `diff-view.test.ts` at the target. `4d092f20` brought #977's change of its #957 case, and the file has not run since. `frame/plan.md` *Judgments of the run* dates its last row's reading of `:304` to before that merge. This work's code reaches the built app, so `tests-reading.mjs` lists every built-app file for it | `apps/desktop/test/diff-view.test.ts` | the orchestrator, at the broad gate, whose whole run holds the built-app files |
+| The suite, the typecheck and `test:app` at `057fb18f`. This round ran fourteen test files and read the fix pass's narrow set, its `test:app` run and its typecheck as claims | `agentory/threads/1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand/gaps.md:7-8` | the orchestrator, at the broad gate |
+
+## Probes
+
+| Command | Result |
+|---|---|
+| `node scripts/test-in-electron.mjs test/chain-judgments.test.ts --reporter=verbose` in `apps/desktop` at `057fb18f`, once | 37 cases passed, exit 0, 77.2 s; the cases named for #869 took 1.8 s, 3.2 s, 2.0 s and 2.3 s, and the longest case 6.9 s (`judgments.log`) |
+| `node scripts/test-in-electron.mjs test/chain-start.test.ts test/comment-stages.test.ts test/chain-command-stages.test.ts test/chain-command-comments.test.ts test/chain-gate.test.ts` in `apps/desktop` at `057fb18f` | 5 files passed, 99 cases passed, exit 0 (`files.log`) |
+| `node scripts/test-in-electron.mjs test/chain-handover.test.ts test/chain-handover-cut.test.ts test/chain-handover-pane.test.ts test/chain-workflow.test.ts test/daemon-line-comments.test.ts test/record-blocks.test.ts test/chain-command.test.ts test/chain-command-inspection-reads.test.ts` in `apps/desktop` at `057fb18f` | 8 files passed, 116 cases passed, exit 0 (`merged-files.log`) |
+| `node scripts/file-sizes-notice.mjs --grew origin/release/v0.5.0` at the worktree's top | named `daemon-chain-run.ts` (893), `chain-command-stages.test.ts` (962), `chain-judgments.test.ts` (961), `chain.test.ts` (820) and `role-bundle.test.ts` (862), each past the guide of 800, exit 0 |

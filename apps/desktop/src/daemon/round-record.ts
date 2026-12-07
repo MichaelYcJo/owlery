@@ -162,8 +162,8 @@ function findingNumber(heading: string): string | null {
  * its section ends before, the next finding's heading or the end of the
  * findings section, as the reader places a block (`readRoundRecord`). A
  * number two headings hold is left out, and so is every finding of a record
- * with no findings section or with two. A close block a writer appends
- * stands before that end (`chain/settlement.ts#withSettlementCloses`).
+ * with no findings section or with two. A close block the writer of close
+ * blocks places stands before that end (`record-closes.ts#withCloses`).
  */
 export function findingSections(text: string): Map<number, { first: number; stop: number }> {
   const lines = readable(text);

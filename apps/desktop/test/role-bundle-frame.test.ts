@@ -234,7 +234,7 @@ describe("the role bundle", () => {
       // Scope item 8: what a phase record holds of what the build took.
       "each gap of the frame the build filled, with what it took and who reads the result, each choice it took from a `left to the build` row that names a reader, and anything the next phase needs.",
       "a fold rewrites it with the fact of the decision it takes in, and a reader holds it against HEAD.",
-      "A fix pass that appends no close block also writes here what a close block would have carried, as `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
+      "A fix pass that hands back no close block also writes here what a close block would have carried, as `agents/crafter.md` *Before you hand back, your range and the work item's records are read whole against HEAD* states.",
       "**`skills/agent-contract/SKILL.md` binds a session that drives the work directly too, and reaches it only where that session loads it.**",
     ])
       expect(flat, said).toContain(said);

@@ -164,7 +164,7 @@ export function owes<K extends Step["is"]>(step: Step, is: K, subcommand: string
 }
 
 /** The text of the file a subcommand is handed, by its path from the folder the command is run in. */
-function answerOf(context: CommandContext, file: string | undefined, subcommand: string): string {
+export function answerOf(context: CommandContext, file: string | undefined, subcommand: string): string {
   if (file === undefined) throw new Refusal(`\`${subcommand}\` takes the file that holds the role's answer.\n${USAGE}`);
   try {
     return readFileSync(isAbsolute(file) ? file : resolve(context.cwd, file), "utf8");
@@ -421,16 +421,20 @@ export async function round(context: CommandContext, args: readonly string[]): P
 }
 
 /**
- * Commits the round record a fix pass left, with the pass's session in the
- * commit's trailer (`build-stages.ts#recordFixPass`). Where the ceiling of
- * rounds stops the pass (`ceilingStops`) and no `--persons-word` names its
- * round, it refuses and commits nothing, and the pass's commits and close
- * blocks stay in the worktree for the same call with the person's word. Once
- * the record is committed it tells the daemon that the worktree's stage
- * ended; a refused call tells nothing.
+ * Commits the round record of a fix pass, with a close block placed for each
+ * `closes:` block of the answer in the file the call names, and the pass's
+ * session in the commit's trailer (`build-stages.ts#recordFixPass`). The file
+ * holds the answer of the subagent that made the pass, or the blocks the
+ * session wrote where it made the pass itself. Where the ceiling of rounds
+ * stops the pass (`ceilingStops`) and no `--persons-word` names its round, it
+ * refuses and commits nothing, and the pass's commits and the answer's file
+ * stay for the same call with the person's word. Once the record is
+ * committed it tells the daemon that the worktree's stage ended; a refused
+ * call tells nothing.
  */
 export async function fixPass(context: CommandContext, args: readonly string[]): Promise<object> {
-  const { options } = parsed(args, ["--by", PERSONS_WORD]);
+  const { positional, options } = parsed(args, ["--by", PERSONS_WORD]);
+  const answer = answerOf(context, positional[0], "fix-pass");
   const by = options.get("--by");
   if (by === undefined || (by !== THE_SESSION && !isSessionId(by))) throw new Refusal(`\`fix-pass\` takes \`--by\` with the id of the subagent that made the pass, one word that holds no comma, or \`${THE_SESSION}\` where the session fixed it itself.`);
   const word = personsWord(options);
@@ -442,7 +446,7 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
   try {
     const place = placeOf(at);
     const committed = await fixPassCommitted(place, standing, step);
-    const { open } = await recordFixPass(place, standing, step, { committed, answer: "", builtBy: by });
+    const { open } = await recordFixPass(place, standing, step, { committed, answer, builtBy: by });
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });
     return { recorded: "fix-pass", round: step.round, commit, open };
