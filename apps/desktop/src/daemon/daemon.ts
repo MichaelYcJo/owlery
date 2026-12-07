@@ -71,10 +71,8 @@ export interface DaemonOptions {
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
-  /** The machine's cores, which a load is compared with. A daemon given none reads no run as over the machine's load by its load, and a second run waits for no load. */
+  /** The machine's cores, which a load is compared with. A daemon given none reads no run as over the machine's load by its load. */
   cores?: number;
-  /** How long a second run of a check waits, at most, for the load to come to the cores or under, and how often it reads the load meanwhile; `CALM_WAIT_MS` and `LOAD_EVERY_MS` of `machine-turns.ts` when absent. */
-  calm?: { waitMs: number; pollMs: number };
   /** How often the daemon reads the load while a heavy command holds or waits for a turn; `LOAD_EVERY_MS` when absent. */
   loadEveryMs?: number;
   /** How the daemon holds the Mac awake. A daemon given none holds nothing, sends no `keepAwake` and takes no choice. */

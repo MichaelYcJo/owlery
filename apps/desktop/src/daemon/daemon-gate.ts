@@ -170,9 +170,8 @@ export class GateSubject {
    * (`machine-turns.ts#overLoad`: another heavy command held a turn during
    * any part of it, or the load the daemon read at its start was above the
    * cores) runs once more, as a stage of its own. That second run asks to
-   * run alone, so it waits until no other heavy command runs and, for
-   * `CALM_WAIT_MS` at most, until the load is at the cores or under, and the
-   * chain's sentence says so while it waits. Where it passes, its record
+   * run alone, so it waits until no other heavy command runs and starts then,
+   * whatever the load, and the chain's sentence says so while it waits. Where it passes, its record
    * carries the sentence of the earlier run above its run block
    * (`chain/says.ts#earlierRunSays`); where it fails, whatever the load, the
    * chain's sentence names both runs (`chain/says.ts#twiceFailedWhy`).

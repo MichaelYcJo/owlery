@@ -1,10 +1,10 @@
 // layer: logic
 // The turn keeper: how many heavy commands hold a turn on the machine at
-// once, and the order those that wait are given theirs, and the giver's wait
-// for the load. Each case gives the keeper its limit, its clock and its
-// reading of the load, and starts no process.
+// once, and the order those that wait are given theirs, and the giver's second
+// run, which starts on its turn alone. Each case gives the keeper its limit,
+// its clock and its reading of the load, and starts no process.
 import { describe, expect, it } from "vitest";
-import { type Asked, MachineTurns, type TurnPlace, overLoad, untilCalm } from "../src/daemon/machine-turns";
+import { type Asked, MachineTurns, type TurnPlace, overLoad } from "../src/daemon/machine-turns";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { within } from "./waits";
 
@@ -203,43 +203,36 @@ describe("the turns on the machine", () => {
     expect([unread?.load, unread?.highest(), overLoad(unread!, CORES)]).toEqual([null, null, false]);
   });
 
-  it("waits until the load is at or under the cores, for the calm wait at most, and not where the load or the cores are not read or the asker is gone", async () => {
-    let load: number | null = CORES * 2;
-    const calm = { waitMs: 300, pollMs: 10 };
-    const calmed = settledOf(untilCalm(() => load, CORES, calm));
-    // Each bound below is the case's fact, a span measured against the calm wait of 300 ms: the wait is not over within it, or is over within it, by the load or by its bound.
-    expect(await within(calmed, { ms: 100 })).toBeUndefined();
-    load = CORES;
-    // Over within 100 ms of the load at the cores, before the calm wait's bound, so by the load.
-    expect(await within(calmed, { ms: 100 })).toBe(true);
-    load = CORES * 2;
-    const late = settledOf(untilCalm(() => load, CORES, calm));
-    expect(await within(late, { ms: 150 })).toBeUndefined();
-    expect(await within(late, { ms: 400 })).toBe(true);
-    // At once where the cores or the load are not read: within the first reads, 1 ms apart.
-    expect(await within(settledOf(untilCalm(() => load, null, calm)), { ms: 5, poll: 1 })).toBe(true);
-    expect(await within(settledOf(untilCalm(() => null, CORES, calm)), { ms: 5, poll: 1 })).toBe(true);
-    const going = new AbortController();
-    const left = settledOf(untilCalm(() => load, CORES, calm, going.signal));
-    going.abort();
-    expect(await within(left, { ms: 50 })).toBe(true);
+  it("starts a second run on its turn alone at once, whatever the load, with the load read as the turn was given, the highest load counted from it, and the wait of no other command", async () => {
+    let load: number | null = CORES * 2 + 1;
+    const turns = new MachineTurns({ limit: 2, load: () => load });
+    const kept: HeavyRunTaken[] = [];
+    const giver = turnGiver(turns, { cores: CORES, now: () => AT, kept: (run) => kept.push(run) });
+    const asked = giver.ask({ folder: "/work/gate", name: "gate", place: "gate", alone: true });
+    // The load stays over the cores, and the run holds its turn alone and starts on it, with no wait that a later fall of the load would end.
+    expect(asked.waits).toBe(false);
+    expect(await within(settledOf(asked.turn), { ms: 100 })).toBe(true);
+    const turn = (await asked.turn)!;
+    expect([turn.load, turn.startedAt]).toEqual([CORES * 2 + 1, AT]);
+    load = CORES * 3;
+    turns.sample();
+    expect(giver.ran(asked, turn, { exitCode: 0, peakMemory: null })).toEqual({ over: true, highest: CORES * 3, beside: 0, cores: CORES });
+    expect(kept).toMatchObject([{ name: "gate", load: CORES * 2 + 1, highestLoad: CORES * 3, alone: true }]);
   });
 
-  it("starts a second run that waited for the load on the load read as its wait ended, so its line keeps the load at its start and the highest load during it, and none read during the wait", async () => {
-    let load: number | null = CORES * 2 + 1;
-    const turns = new MachineTurns({ limit: 1, load: () => load });
-    const kept: HeavyRunTaken[] = [];
-    const giver = turnGiver(turns, { cores: CORES, load: () => load, calm: { waitMs: 20_000, pollMs: 10 }, now: () => AT, kept: (run) => kept.push(run) });
-    const asked = giver.ask({ folder: "/work/gate", name: "gate", place: "gate", alone: true });
-    // The run holds the keeper's turn while it waits, so a reading during the wait falls on it.
-    turns.sample();
-    load = 2;
-    const turn = await asked.turn;
-    expect(turn?.load).toBe(2);
-    load = 3;
-    turns.sample();
-    expect(giver.ran(asked, turn!, { exitCode: 0, peakMemory: null })).toEqual({ over: false, highest: 3, beside: 0, cores: CORES });
-    expect(kept).toMatchObject([{ name: "gate", load: 2, highestLoad: 3, alone: true }]);
+  it("holds a second run for the turn of a command that holds one, and not for the load", async () => {
+    const load = CORES * 2;
+    const turns = new MachineTurns({ limit: 2, load: () => load });
+    const giver = turnGiver(turns, { cores: CORES, now: () => AT });
+    const first = giver.ask({ folder: "/work/build", name: "build", place: "build", alone: false });
+    const held = (await first.turn)!;
+    const second = giver.ask({ folder: "/work/gate", name: "gate", place: "gate", alone: true });
+    expect(second.waits).toBe(true);
+    const given = settledOf(second.turn);
+    expect(await within(given, { ms: 50 })).toBeUndefined();
+    held.end();
+    expect(await within(given, { ms: 100 })).toBe(true);
+    expect((await second.turn)?.load).toBe(load);
   });
 
   it("gives each turn the load read when it was given, and tells each watcher of every change once the queue shows it, until the watcher stops watching", async () => {

@@ -23,7 +23,7 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { basename, dirname } from "node:path";
 import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import { inside } from "./hooks";
-import { CALM_WAIT_MS, LOAD_EVERY_MS, type MachineTurns, TURN_PLACES, type Turn, type TurnAsk, type TurnPlace, overLoad, untilCalm } from "./machine-turns";
+import { type MachineTurns, TURN_PLACES, type Turn, type TurnAsk, type TurnPlace, overLoad } from "./machine-turns";
 
 /** The socket's file in the run folder. */
 export const TURN_SOCKET = "turns.sock";
@@ -57,7 +57,7 @@ export interface HeavyRunTaken {
   alone: boolean;
 }
 
-/** A turn as the giver gives it: the keeper's, with when it was given, and, for a run that must run alone, the load read once its wait for the load ended. */
+/** A turn as the giver gives it: the keeper's, with when it was given. */
 export type GivenTurn = Turn & { startedAt: number };
 
 /** An ask as the giver took it: the keeper's answer with the turn as the giver gives it, the ask as the keeper took it, and when it asked. */
@@ -71,7 +71,7 @@ export interface GiverAsked {
 
 /** What gives turns: the daemon, through `turnGiver`. */
 export interface TurnGiver {
-  /** Asks for a turn; one that must run alone is given it once the load is calm too (`untilCalm`). */
+  /** Asks for a turn; one that must run alone is given it once no other command holds one. */
   ask(ask: TurnAsk): GiverAsked;
   /** Calls the watcher after every change of the queue, until the function it gives is called. */
   watch(watcher: () => void): () => void;
@@ -79,11 +79,9 @@ export interface TurnGiver {
   ran(asked: GiverAsked, turn: GivenTurn, end: RunEnd): Ran;
 }
 
-/** What a giver is given: the cores, null where none were read, the reading of the load the keeper reads too, the calm wait, its clock, what names the folder of an ask before the keeper takes it, where a run's line is kept, and what it calls as it gives each turn, which is where a heavy command starts. */
+/** What a giver is given: the cores, null where none were read, its clock, what names the folder of an ask before the keeper takes it, where a run's line is kept, and what it calls as it gives each turn, which is where a heavy command starts. */
 export interface GiverOptions {
   cores: number | null;
-  load: () => number | null;
-  calm?: { waitMs: number; pollMs: number };
   now?: () => number;
   folderOf?: (folder: string) => string;
   kept?: (run: HeavyRunTaken) => void;
@@ -91,37 +89,29 @@ export interface GiverOptions {
 }
 
 /**
- * The giver of the keeper's turns. An ask that must run alone waits, once
- * the keeper has given its turn, until the load is at the cores or under,
- * for the calm wait at most (`CALM_WAIT_MS`), and holds the keeper's turn
- * meanwhile, so no other command starts; its run starts on the load read
- * as the wait ended, and its highest load counts from there. A turn ended
- * by `ran` keeps one line of the run.
+ * The giver of the keeper's turns. An ask that must run alone is given its
+ * turn once no other command holds one, and its run starts at once on the
+ * load the keeper read as the turn was given, whatever that load: nothing
+ * waits for the load to fall. A turn ended by `ran` keeps one line of the
+ * run.
  */
 export function turnGiver(turns: MachineTurns, options: GiverOptions): TurnGiver {
   const now = options.now ?? Date.now;
-  const calm = options.calm ?? { waitMs: CALM_WAIT_MS, pollMs: LOAD_EVERY_MS };
   return {
     ask: (asking) => {
       const ask = { ...asking, folder: options.folderOf?.(asking.folder) ?? asking.folder };
       const askedAt = now();
       const asked = turns.ask(ask);
-      const load = options.load();
-      const loaded = ask.alone === true && load !== null && options.cores !== null && load > options.cores;
       const turn = asked.turn.then(async (given): Promise<GivenTurn | null> => {
         if (given === null) return null;
-        if (ask.alone === true) await untilCalm(options.load, options.cores, calm, ask.gone);
         if (ask.gone?.aborted === true) {
           given.end();
           return null;
         }
         options.started?.();
-        // A second run that waited for the load starts on the load read now, and its highest load counts from its start: a reading during its wait is not its run's.
-        const load = ask.alone === true ? options.load() : given.load;
-        if (ask.alone === true) given.restart(load);
-        return { ...given, load, startedAt: now() };
+        return { ...given, startedAt: now() };
       });
-      return { waits: asked.waits || loaded, turn, ahead: asked.ahead, ask, askedAt };
+      return { waits: asked.waits, turn, ahead: asked.ahead, ask, askedAt };
     },
     watch: (watcher) => turns.watch(watcher),
     ran: ({ ask, askedAt }, turn, end) => {
