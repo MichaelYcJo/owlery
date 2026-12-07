@@ -504,6 +504,12 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
   return sinceRound(stages, round).some((stage) => stage.kind === "fix-pass" && stage.state === "finished");
 }
 
+/** The sentence the newest stage of the kind `fix-pass` on the round's record failed with, by the chain's stored stages, a stage of an earlier start of the chain among them, and null where none stands or the newest did not fail. The pass of a batch of line comments runs as such a stage too (`comment-stages.ts#commentsRound`). A judgment the restart runs before the pass stands between them, so the newest stage of every kind would not name it. */
+export function failedPass(stages: readonly ChainStage[], round: number): string | null {
+  const pass = sinceRound(stages, round).findLast((stage) => stage.kind === "fix-pass");
+  return pass?.state === "failed" ? pass.failure : null;
+}
+
 /**
  * What a chain does before the fix pass on a round's record, from its
  * stored stages, from its run and, where `frame` is given, from the records

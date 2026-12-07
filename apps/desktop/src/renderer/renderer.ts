@@ -59,6 +59,7 @@ import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./sta
 import { findable, finding, openFind, stepFind } from "./find-bar";
 import { closeFront, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
+import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
@@ -558,6 +559,10 @@ const HANDLERS: Handlers = {
   restorePlan(message) {
     takeRestorePlan(message.requestId, message);
   },
+  pullRequestMerged(message) {
+    // The press of "Merge" went through: the `inbox` that follows carries the merged pull request, which the view's section and the line say.
+    takeMerged(message.requestId);
+  },
   done(message) {
     // What the request changed arrives in the `inbox` that follows.
     tell("");
@@ -644,6 +649,8 @@ const HANDLERS: Handlers = {
     if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
     // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection" or "First inspection" stands under its button.
     if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said) || takeInspectionRefusal(message.requestId, said)) return;
+    // The refusal of a press of "Merge" stands under the button.
+    if (takeMergeRefusal(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.

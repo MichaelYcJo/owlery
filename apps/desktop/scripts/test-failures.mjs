@@ -2,7 +2,7 @@
 // and `test-times.mjs`: where the variable `OWLERY_TEST_FAILURES` names a
 // file, it writes there once, whole, at the run's end, which test files
 // failed and which of their cases, as JSON, for the broad gate
-// (`scripts/gate.mjs`) to run each of them alone:
+// (`scripts/gate-course.mjs`) to run them once more and name them in its line:
 //
 //   {"reason": "passed" | "failed" | "interrupted", "unhandled": <count of unhandled errors>,
 //    "files": [{"file": "<test file's path from the repository's top>", "cases": ["<full name of each failed case>"]}]}

@@ -1,15 +1,17 @@
 // layer: process
-// The layer line each test file opens with, and the guards that hold it. The
-// configuration reads the line through `scripts/layers.mjs#filesByLayer`, and
-// the guards' cases run the configuration's own projects, through
-// `vitest.config.mts#projectsOf`, over a folder of fixture files in a vitest
-// of their own, and read what each fixture case did from its JSON report.
+// The layer line each test file opens with, the guards that hold it, and how
+// many files of each layer run at once. The configuration reads the line
+// through `scripts/layers.mjs#filesByLayer`, and the guards' cases run the
+// configuration's own projects, through `vitest.config.mts#projectsOf`, over a
+// folder of fixture files in a vitest of their own, and read what each
+// fixture case did from its JSON report.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
+import { filesAtOnce, filesByLayer, LAYERS, layerOf } from "../scripts/layers.mjs";
+import { projectsOf } from "../vitest.config.mjs";
 import { ownPath } from "./own-repository";
 
 const APP_DIR = join(__dirname, "..");
@@ -67,6 +69,26 @@ describe("the layer line", () => {
     expect(message).toBe(
       "These test files open with no layer line: test/empty.test.ts, test/inner/unit.test.ts, test/second.test.ts. A test file's first line names its layer, and is one of `// layer: logic`, `// layer: process`, `// layer: pty` and `// layer: app`. docs/testing.md *The layers* says what a case of each layer may do.",
     );
+  });
+});
+
+describe("the count of files at once", () => {
+  it("gives the projects `logic`, `process` and `pty` one count, two thirds of the cores rounded and never under 1, and the built-app files three, in a group after theirs, on a machine of any count of cores (R14)", () => {
+    const counts: [number, number][] = [
+      [1, 1],
+      [2, 1],
+      [3, 2],
+      [4, 3],
+      [8, 5],
+      [10, 7],
+      [12, 8],
+      [16, 11],
+    ];
+    const ofProjects = (cores?: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => Object.fromEntries(projectsOf(APP_DIR, cores).map(({ test }) => [test?.name, { maxWorkers: test?.maxWorkers, groupOrder: test?.sequence?.groupOrder }]));
+    const given = (count: number): Record<string, { maxWorkers: unknown; groupOrder: unknown }> => ({ logic: { maxWorkers: count, groupOrder: undefined }, process: { maxWorkers: count, groupOrder: undefined }, pty: { maxWorkers: count, groupOrder: undefined }, app: { maxWorkers: 3, groupOrder: 1 } });
+    expect(counts.map(([cores]) => [cores, ofProjects(cores)])).toEqual(counts.map(([cores, count]) => [cores, given(count)]));
+    // The configuration a run loads takes the machine's own cores, and two loads of it take one count.
+    expect([ofProjects(), ofProjects()]).toEqual([given(filesAtOnce(availableParallelism())), given(filesAtOnce(availableParallelism()))]);
   });
 });
 

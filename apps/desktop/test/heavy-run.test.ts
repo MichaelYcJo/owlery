@@ -283,7 +283,7 @@ describe("the stage lines of the turn socket", () => {
     const on = await commandOn(cleanups);
     const socketPath = join(on.runDir, TURN_SOCKET);
     const told: StageLine[] = [];
-    const server = await TurnServer.listen(socketPath, turnGiver(new MachineTurns({ limit: 1 }), { cores: null, load: () => null }), (line) => told.push(line));
+    const server = await TurnServer.listen(socketPath, turnGiver(new MachineTurns({ limit: 1 }), { cores: null }), (line) => told.push(line));
     cleanups.push(() => server.close());
     const stage = { is: "stage", folder: on.repo, pane: 7, kind: "round", round: 1, model: "sonnet" };
     expect(await wrote(socketPath, JSON.stringify(stage))).toBe("");

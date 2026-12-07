@@ -77,7 +77,7 @@ function withRecords(worktree: string, branch: string): void {
   commitAll(worktree, "chore: declare the work item's routing");
 }
 
-/** A close block as the crafter appends one under a comment. */
+/** A close block as a record committed by hand holds one under a comment. */
 const close = (verdict: string, answer?: string): string => ["```iadd", `verdict: ${verdict}`, ...(answer === undefined ? [] : [`answer: ${answer}`]), "```", ""].join("\n");
 
 /** The record with a close block appended at the end of each comment's section the closes name. */
@@ -202,14 +202,15 @@ describe("the pending line comments over the daemon's socket", () => {
     expect(changed()).toBe(5);
   });
 
-  it("sends three comments on two files as one batch: one commit of the record alone with the send's subject and trailer, the pending list empty, the daemon's chain started, one crafter given the three in one prompt, and the record the pass closed committed (acceptance rows 6 and 14)", async () => {
-    const closes = (commit: string): Record<number, string> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
+  it("sends three comments on two files as one batch: one commit of the record alone with the send's subject and trailer, the pending list empty, the daemon's chain started, one crafter given the three in one prompt, and the record of the pass's closes committed (acceptance rows 6 and 14)", async () => {
+    const closing = (number: number, ...lines: string[]): string => ["```iadd", `closes: ${String(number)}`, ...lines, "```", ""].join("\n");
     const { adapter, started } = noted(
       roles({
         proofer: clean,
+        // The pass hands back a close for each comment in its answer.
         crafter: (cwd) => {
           const commit = commitFix(cwd);
-          writeFileSync(join(cwd, RECORD), closed(readFileSync(join(cwd, RECORD), "utf8"), closes(commit)));
+          return [closing(1, `verdict: fixed ${commit}`), closing(2, `verdict: fixed ${commit}`), closing(3, "verdict: rejected", "answer: The sentence stands as the person allowed.")].join("\n");
         },
       }),
     );
@@ -255,7 +256,11 @@ describe("the pending line comments over the daemon's socket", () => {
       { subject: "chore: record the fix pass of line comments, batch 1", body: `${TRAILER}\nIADD-Built-By: fake-2`, paths: [RECORD] },
       { subject: "chore: record review round 2", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-2.md`] },
     ]);
-    expect(git(a.worktree, "show", `HEAD~1:${RECORD}`)).toBe(closed(sentRecord, closes(fix)));
+    expect(readBatchRecord(git(a.worktree, "show", `HEAD~1:${RECORD}`)).comments.map(({ number, close: closed }) => [number, closed?.verdict, closed?.commit, closed?.answer])).toEqual([
+      [1, "fixed", fix, null],
+      [2, "fixed", fix, null],
+      [3, "rejected", null, "The sentence stands as the person allowed."],
+    ]);
     expect(status(a.worktree)).toEqual([]);
   });
 
