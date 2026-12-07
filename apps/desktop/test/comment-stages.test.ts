@@ -119,8 +119,9 @@ describe("the pass of a batch of line comments in the daemon's chain", { timeout
     ]);
   });
 
-  it("stops where the pass leaves a comment with no close block, with the sentence that names the batch and the comment, and commits no record (acceptance row 10)", async () => {
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean, crafter: crafter((commit) => ({ 1: close(`fixed ${commit}`), 3: close(`fixed ${commit}`) })) }) });
+  it("stops where the pass leaves a comment with no close block, with the sentence that names the batch and the comment, and commits no record, and names that sentence to the pass the chain's next start runs (acceptance row 10, #869 S10)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter((commit) => ({ 1: close(`fixed ${commit}`), 3: close(`fixed ${commit}`) })) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     const sent = sentBatch(a.worktree, branchOf(a));
 
@@ -132,6 +133,13 @@ describe("the pass of a batch of line comments in the daemon's chain", { timeout
     expect(git(a.worktree, "show", `HEAD:${RECORD}`)).toBe(sent);
     // The pass wrote nothing of the record, and Owlery wrote nothing of a record it refused.
     expect(status(a.worktree)).toEqual([]);
+    expect(started.filter(({ role }) => role?.role === "crafter").map(({ prompt }) => prompt.includes("last pass stopped"))).toEqual([false]);
+
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (c.workItem(a.id)?.chain?.stages.length === 2 && c.workItem(a.id)?.chain?.state === "stopped" ? true : undefined));
+    const again = started.filter(({ role }) => role?.role === "crafter");
+    expect(again).toHaveLength(2);
+    expect(again[1]?.prompt).toContain(`- The chain's last pass stopped: ${commentsLeftOpen(1, [2])}. Read why before you hand back your answer.\n`);
   });
 
   it("rests on the hold of its request, with the hold's sentence and no pass started, where another work item of the request holds an open question of its batch (design H5)", async () => {
