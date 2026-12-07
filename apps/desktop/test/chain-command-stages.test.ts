@@ -547,7 +547,7 @@ describe("the chain command", () => {
     const on = await commandOn(cleanups, { gate: 'touch "$HOME/gate.ran"' });
     await owesGate(on);
     const turns = new MachineTurns({ limit: 1 });
-    const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(turns, { cores: null, load: () => null }));
+    const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(turns, { cores: null }));
     cleanups.push(() => server.close());
     const held = turns.ask({ folder: on.folder, name: "test", place: "build" });
     const gate = on.run(["gate"]);
@@ -657,21 +657,21 @@ describe("the chain command", () => {
 
   it("runs a broad gate that failed while the machine was over its load once more, alone, and commits the pass with the earlier run's sentence, refuses one that failed twice with a sentence that names both runs, and runs one that failed with the machine calm once (scenarios F, G and H)", async () => {
     const load = { now: 9 };
-    const answering = async (on: Awaited<ReturnType<typeof commandOn>>, waitMs: number): Promise<MachineTurns> => {
+    const answering = async (on: Awaited<ReturnType<typeof commandOn>>): Promise<MachineTurns> => {
       await on.said(["start"]);
       const round = await on.said(["owed"]);
       await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
       const turns = new MachineTurns({ limit: 1, load: () => load.now });
-      const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(turns, { cores: 4, load: () => load.now, calm: { waitMs, pollMs: 20 } }));
+      const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(turns, { cores: 4 }));
       cleanups.push(() => server.close());
       return turns;
     };
     // The gate runs in this process with no daemon to stop it, so its wait for `go` also ends once the cleanup has removed `$HOME`.
     const once = await commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3' });
-    const turns = await answering(once, 20_000);
+    const turns = await answering(once);
     const gate = once.run(["gate"]);
     await until(() => (existsSync(join(once.folder, "gate.failed")) ? true : undefined), "the mark of the gate's first, failed run");
-    // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and then for the load.
+    // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and for nothing else.
     const other = turns.ask({ folder: once.folder, name: "test", place: "build" });
     writeFileSync(join(once.folder, "go"), "");
     await until(() => (once.told.length > 0 ? true : undefined), "a stage line the gate's second run told", { read: () => once.told });
@@ -681,10 +681,6 @@ describe("the chain command", () => {
       [BROAD_GATE_NAME, "waiting"],
     ]);
     (await other.turn)?.end();
-    // A wait that measures time on purpose: a second run that did not wait for the load would have written its record within it.
-    await pause(200, "the second run's wait for the load");
-    expect(existsSync(join(once.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
-    load.now = 3;
     const end = await gate;
     expect(end.code, end.err).toBe(0);
     const record = read(join(once.repo, DIRECTORY, "trail/gate.md"));
@@ -695,7 +691,7 @@ describe("the chain command", () => {
 
     load.now = 9;
     const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3" });
-    await answering(twice, 200);
+    await answering(twice);
     const before = head(twice.repo);
     expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3"))}\nthe suite is red\n` });
     expect(head(twice.repo)).toBe(before);
@@ -703,7 +699,7 @@ describe("the chain command", () => {
     // The machine calm, a load at the cores or under and nothing beside the run: a gate that failed runs once (scenario G).
     load.now = 1;
     const calm = await commandOn(cleanups, { gate: 'touch "$HOME/gate.$$"; echo the suite is red; exit 3' });
-    await answering(calm, 200);
+    await answering(calm);
     expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the command exited with code 3")}\nthe suite is red\n` });
     expect(readdirSync(calm.folder).filter((name) => name.startsWith("gate."))).toHaveLength(1);
   });

@@ -7,8 +7,8 @@
 // asked for it, with `cancelAnimationFrame` still cancelling it, on the
 // document that stands at the start and on every document the page loads
 // after it. Where the variable is absent or holds anything else, nothing is
-// slowed. The broad gate's slowed run sets it (`scripts/gate-slowed.mjs`),
-// and an agent runs a file slowed with it by hand. A case that sets the
+// slowed. A phase that adds or changes a built-app case runs its file slowed
+// with it once, by hand, and the broad gate sets it for no run. A case that sets the
 // page's throttle itself puts back `runRate()` at its end, so the rest of a
 // slowed run stays slowed. The cases stand in
 // `apps/desktop/test/slowed-page.test.ts` (issue #970).
