@@ -102,7 +102,7 @@ export function turnGiver(turns: MachineTurns, options: GiverOptions): TurnGiver
       const ask = { ...asking, folder: options.folderOf?.(asking.folder) ?? asking.folder };
       const askedAt = now();
       const asked = turns.ask(ask);
-      const turn = asked.turn.then(async (given): Promise<GivenTurn | null> => {
+      const turn = asked.turn.then((given): GivenTurn | null => {
         if (given === null) return null;
         if (ask.gone?.aborted === true) {
           given.end();
