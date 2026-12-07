@@ -255,10 +255,13 @@ describe("holdDraws", () => {
       page.fire("pointerdown", 0);
       hold.draw(() => drawn.push("kept"));
       vi.advanceTimersByTime(BLUR_HOLD_MS);
+      // A draw asked for past the second is still kept for the second press's release.
+      hold.draw(() => drawn.push("later"));
+      vi.runAllTimers();
       expect(drawn).toEqual([]);
       page.fire("pointerup", 0);
       vi.runAllTimers();
-      expect(drawn).toEqual(["kept"]);
+      expect(drawn).toEqual(["kept", "later"]);
     } finally {
       vi.useRealTimers();
     }
