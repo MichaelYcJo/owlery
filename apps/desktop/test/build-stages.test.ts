@@ -14,12 +14,15 @@ import type { ChainBase } from "../src/daemon/chain/standing";
 import { ChainStop } from "../src/daemon/chain/says";
 import type { Standing } from "../src/daemon/chain/step";
 import { ROUTE_CHANGE_SUBJECT } from "../src/daemon/chain/record-names";
-import { changedInView } from "../src/daemon/chain/routing";
-import { askBlock, crafterRouting, framedFiles, framedForBuild, phaseRecord, planOf } from "./chain-roles";
+import { changedInView, routingText } from "../src/daemon/chain/routing";
+import { standingOf } from "../src/daemon/chain/standing";
+import { stepOwed } from "../src/daemon/chain/step";
+import { askBlock, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
-import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
-import { type Lists, buildStage, fixPassStage, recordBuild, runsSince } from "../src/daemon/build-stages";
+import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, runsSince } from "../src/daemon/build-stages";
 import { runListing } from "../src/daemon/gate";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";
@@ -355,5 +358,28 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     writeFileSync(`${lister}.fail`, "");
     const failed = (await buildStage(place, at(drawn), step, baseAt(base), lists)).shown;
     expect(failed).toContain(`\nThe command \`${shellQuote(lister)}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: it exited with code 3: no graph here. This prompt names no test file.`);
+  });
+});
+
+describe("the fix pass's record (#54)", () => {
+  /** A repository on `BRANCH` whose one commit after `main` is the build, built once for the group; each case commits the routing and round 1 on its copy. */
+  const reviewedWork = world(() => commandWorld());
+
+  it("commits the record of a fix pass whose session named an id a verdict block cannot name with the routing's trailer alone, and one with an id with `IADD-Built-By:`", async () => {
+    for (const [by, body] of [["two words", TRAILER], ["s-1", `${TRAILER}\nIADD-Built-By: s-1`]] as const) {
+      const { repo } = await reviewedWork.copy(cleanups);
+      write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+      const routed = commitAll(repo, "chore: declare the work item's routing");
+      write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against main`, [1]));
+      commitAll(repo, "chore: record review round 1");
+      const place = { worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) };
+      const standing = await standingOf(repo, place.directory, head(repo), "main", "worktree");
+      const step = stepOwed(standing);
+      if (step.is !== "fix-pass") throw new Error(`the records owe ${step.is}, where the case reads a fix pass`);
+      const fix = commitFix(repo);
+      const committed = await fixPassCommitted(place, standing, step);
+      await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by });
+      expect(commitsAfterMain(repo).at(-1), by).toMatchObject({ subject: "chore: record the fix pass of round 1", body });
+    }
   });
 });
