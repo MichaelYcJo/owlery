@@ -123,7 +123,7 @@ describe("the new work item form's question and remembered choice in the built a
         "esac",
       ].join("\n"),
     );
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` }, { inspectMain: true });
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` }, { inspectMain: true, gh: join(ghFolder, "gh") });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
   }, 120_000);

@@ -62,7 +62,8 @@ describe("#66's control beside the refusal of the control that opens a pull requ
     roles = roleStandIn(made.base, worktree);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${roles.cli}' '${dirname(gh.gh[0])}:/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
     const place = { id: 1, title: TITLE, createdAt: Date.now() - 60 * 60_000, worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch, ownsBranch: true };
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeStore(runDir, made.repo, [place]) });
+    // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => writeStore(runDir, made.repo, [place]) });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
   }, 120_000);

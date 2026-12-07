@@ -1,4 +1,4 @@
-// layer: process
+// layer: app
 // The case that runs, `running-case.ts`, which the configuration loads as a
 // setup file of every project (issue #977). The first group reads the mark in
 // this file's own run. The second runs a fixture file under the
@@ -6,7 +6,12 @@
 // a case that Vitest ends at its limit, whose body and timer read on after
 // the end, a case that passes and leaves a timer, and the hooks between them.
 // The fixture loads the mark's reader, `case-mark.ts`, only within a case's
-// body, so what it reads is the mark the setup file made.
+// body, so what it reads is the mark the setup file made. The third runs a
+// fixture of the layer `app` that starts the built app: a case that Vitest
+// ends at its limit with its calls of `BuiltApp` still to make, and the case
+// after it reading the window. The fixture's run builds no `dist/`, so this
+// file is of the layer `app`, whose run builds it before its first file
+// (`app-build.ts`).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -107,7 +112,84 @@ describe("the mark in a run of the configuration's projects (H4)", () => {
       "third-body " + mark("third", false),
       "afterEach null",
     ]);
-    // A case of the layer `logic` is marked too; the layer `app` loads the same setup file, and its fixture would build the app.
+    // A case of the layer `logic` is marked too; the layer `app` loads the same setup file, which the group below reads.
     expect(readFileSync(join(run.out, "logic"), "utf8"), run.printed).toBe(JSON.stringify({ name: "test/logic.test.ts > logic", ended: false }));
+  });
+});
+
+describe("a call of the built app that an ended case makes (A21)", () => {
+  let run: FixtureRun;
+  /** The calls the ended case's body makes, each of a method of `BuiltApp` that reaches the app. */
+  const CALLS = ["reload", "evaluate", "cdp", "evaluateMain", "rawInput", "click", "key", "type", "until", "pages"];
+
+  beforeAll(() => {
+    const at = (file: string): string => JSON.stringify(join(__dirname, file));
+    run = runUnderProjects(
+      {
+        "ended.test.ts": [
+          "// layer: app",
+          'import { appendFileSync, existsSync, readFileSync } from "node:fs";',
+          'import { join } from "node:path";',
+          'import { afterAll, beforeAll, it } from "vitest";',
+          `import { BuiltApp, STOP_MS } from ${at("built-app.ts")};`,
+          `import { KEYS } from ${at("built-app-presses.ts")};`,
+          `import { until } from ${at("waits.ts")};`,
+          'const notes = join(process.env.FIXTURE_OUT ?? "", "notes");',
+          "const note = (line: string): void => appendFileSync(notes, `${line}\\n`);",
+          "let app: BuiltApp;",
+          "beforeAll(async () => {",
+          "  app = await BuiltApp.start({}, { inspectMain: true });",
+          "}, 60_000);",
+          "afterAll(() => app?.stop(), STOP_MS);",
+          'it("ends at its limit with its calls still to make", { timeout: 1_000 }, async () => {',
+          '  await app.evaluate(`void (window.__untouched = true, window.__acts = [], ["pointerdown", "keydown", "beforeinput"].forEach((type) => addEventListener(type, () => window.__acts.push(type), true)))`);',
+          "  // A wait that measures time on purpose: the body runs on past the case's limit of 1 s.",
+          "  await new Promise((resolve) => setTimeout(resolve, 2_000));",
+          "  const calls: Record<string, () => Promise<unknown>> = {",
+          '    reload: () => app.reload("true", "the page loaded again"),',
+          '    evaluate: () => app.evaluate("void (window.__untouched = false)"),',
+          '    cdp: () => app.cdp("Runtime.evaluate", { expression: "void (window.__untouched = false)" }),',
+          '    evaluateMain: () => app.evaluateMain("void (globalThis.__touched = true)"),',
+          '    rawInput: () => app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65 }),',
+          '    click: () => app.click("body"),',
+          '    key: () => app.key("body", KEYS.Escape),',
+          '    type: () => app.type("body", "x"),',
+          '    until: () => app.until("true", "anything"),',
+          "    pages: () => app.pages(),",
+          "  };",
+          "  for (const [name, call] of Object.entries(calls)) {",
+          "    // A wait that measures time on purpose: a call that fails at once has failed well within 2 s.",
+          '    const answered = await Promise.race([call().then(() => "sent", (error: Error) => error.message), new Promise((resolve) => setTimeout(() => resolve("no answer within 2 s"), 2_000))]);',
+          "    note(`${name}: ${String(answered)}`);",
+          "  }",
+          '  note("done");',
+          "});",
+          'it("reads the window after it", async () => {',
+          '  await until(() => (existsSync(notes) && readFileSync(notes, "utf8").includes("done\\n") ? true : undefined), "the ended case\'s calls");',
+          '  note(`window: ${JSON.stringify(await app.evaluate("[window.__untouched, window.__acts]"))}`);',
+          '  note(`main: ${JSON.stringify(await app.evaluateMain("globalThis.__touched ?? null"))}`);',
+          "});",
+          "",
+        ].join("\n"),
+      },
+      cleanups,
+    );
+  }, 120_000);
+
+  it("fails each call of `BuiltApp` a body makes once Vitest has ended its case, at once, naming the case and sending nothing, so the next case reads a window none of the calls touched", () => {
+    let notes: string[] = [];
+    try {
+      notes = readFileSync(join(run.out, "notes"), "utf8").trim().split("\n");
+    } catch {
+      // The run wrote no note, which the assertion names with what it printed.
+    }
+    expect(run.printed).toContain("Test timed out in 1000ms");
+    const ended = "test/ended.test.ts > ends at its limit with its calls still to make";
+    expect(
+      notes.slice(0, CALLS.length).map((line) => line.split(": ")[0]),
+      run.printed,
+    ).toEqual(CALLS);
+    for (const line of notes.slice(0, CALLS.length)) expect(line, run.printed).toMatch(new RegExp(`^\\w+: .+ was not sent: the case "${ended}" made it, and Vitest had ended that case`));
+    expect(notes.slice(CALLS.length), run.printed).toEqual(["done", 'window: [true,[]]', "main: null"]);
   });
 });

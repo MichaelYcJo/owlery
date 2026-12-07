@@ -104,15 +104,19 @@ describe("the dialog's search of GitHub, its count and its mark in the built app
     gh.answer("search code", { out: JSON.stringify([hit(G, "user-one/app"), hit(G, "flows-owner/flows")]) });
     // The login shell answers the daemon's lookup of its PATH with the stand-in's folder first, and a pane it would start ends at once.
     const shell = standIn(join(made.base, "shell"), `if [ ! -t 0 ]; then printf '\\n__owlery_path=%s\\n' '${dirname(gh.gh[0])}:/usr/bin:/bin'; fi\nexit 0`);
-    app = await BuiltApp.start({
-      SHELL: shell,
-      OWLERY_WORKTREES: made.root,
-      // The app's git reads the source's GitHub address from its folder, and takes no transport but a file's, so no git reaches GitHub. Every other address stands as written, since `git remote get-url` gives an address the mapping rewrote, and the repository's own `origin` is read as its GitHub address.
-      GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: `url.file://${source.repo}.insteadOf`,
-      GIT_CONFIG_VALUE_0: SOURCE,
-      GIT_ALLOW_PROTOCOL: "file",
-    });
+    app = await BuiltApp.start(
+      {
+        SHELL: shell,
+        OWLERY_WORKTREES: made.root,
+        // The app's git reads the source's GitHub address from its folder, and takes no transport but a file's, so no git reaches GitHub. Every other address stands as written, since `git remote get-url` gives an address the mapping rewrote, and the repository's own `origin` is read as its GitHub address.
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: `url.file://${source.repo}.insteadOf`,
+        GIT_CONFIG_VALUE_0: SOURCE,
+        GIT_ALLOW_PROTOCOL: "file",
+      },
+      // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
+      { gh: gh.gh[0] },
+    );
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     // The repository holds the records place and the check, so its registration opens no dialog.

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runRate } from "./slowed-page";
 import { app, SCREEN_IN_FRONT, startApp } from "./terminal-pane";
-import { PAGE_POLL_MS, until } from "./waits";
+import { PAGE_POLL_MS, STATE_MS, until } from "./waits";
 
 const SHOWN = `${SCREEN_IN_FRONT} !== undefined`;
 const SHOWN_WHAT = "the page loaded again, with a screen in front";
@@ -18,13 +18,16 @@ describe("the built app's harness where the window's page navigates", () => {
   // The app the cases of the terminal files start, with a pane open: a page as heavy as theirs is the one the slow reload failed on.
   startApp();
 
-  /** The body of the slow page's case, which outlasts the case where Vitest ends it at its timeout. */
-  let slowReloads: Promise<void> | undefined;
-  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body starts no reload past `RELOADING_MS`, which has passed by the group's timeout, and this waits for it to end, its throttle set back to the run's own rate included. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`. The body that ran out of time has at most the reload it started left to run, since the group's timeout can come only where a call of that reload's turn hangs.
-  afterEach(async () => {
-    await slowReloads?.catch(() => undefined);
-    slowReloads = undefined;
-  }, 30_000);
+  /** Whether the slow page's case has run, so the hook after it sets the page's rate back. */
+  let slowed = false;
+  // Vitest goes on to the hooks and the cases after a case that runs out of time, and the case's body runs on: the slow page's reload and its throttle met the hook of `startApp` that puts the window back after a failed case, and the cases after it (issue #671). The body of a case Vitest has ended sends nothing more to the window, since each call of `BuiltApp` it makes then fails at once (issue #698), so its own setting back of the throttle fails too, and this hook, which no case's mark holds, sets the run's own rate back after the slow case. After a slow case that failed, the page may still be loading the reload the ended body had asked for, so the hook loads it again under the run's own rate and waits for it, and the cases after it read a page no call of the ended body reaches. Vitest runs the hooks after a case in the reverse order of their registration, so this runs before that hook of `startApp`.
+  afterEach(async ({ task }) => {
+    if (!slowed) return;
+    slowed = false;
+    // The run's own rate, which a slowed run sets above 1 (`slowed-page.ts`).
+    await app.cdp("Emulation.setCPUThrottlingRate", { rate: runRate() });
+    if (task.result?.state === "fail") await app.reload(SHOWN, SHOWN_WHAT);
+  }, STATE_MS + 10_000);
 
   /** Waits until the page holds a document that carries none of the harness's marks, which a reload the harness did not make leaves. The calls it makes in between are the port's own, answered or refused as the page's navigation leaves them. */
   async function untilLoadedElsewhere(): Promise<void> {
@@ -43,28 +46,19 @@ describe("the built app's harness where the window's page navigates", () => {
     );
   }
 
-  it("reloads a page that is slow, again and again, and no call fails because of the reload it asked for", { timeout: 120_000 }, () => {
-    slowReloads = reloadSlowly();
-    return slowReloads;
-  });
-
-  /** The slow page's case: reloads the page throttled `THROTTLE` times, `RELOADS` times or for `RELOADING_MS`, whichever ends first. */
-  async function reloadSlowly(): Promise<void> {
+  // The page is throttled `THROTTLE` times and reloaded `RELOADS` times or for `RELOADING_MS`, whichever ends first; the hook above sets the rate back.
+  it("reloads a page that is slow, again and again, and no call fails because of the reload it asked for", { timeout: 120_000 }, async () => {
     const deadline = Date.now() + RELOADING_MS;
+    slowed = true;
     await app.cdp("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
-    try {
-      for (let reload = 1; reload <= RELOADS && Date.now() < deadline; reload += 1) {
-        await app.evaluate(`window.__beforeThisReload = ${reload}`);
-        await app.reload(SHOWN, SHOWN_WHAT);
-        // Each reload ends on a document the old page's marks are not in, which shows a screen.
-        expect(await app.evaluate<string>(`typeof window.__beforeThisReload`), `after reload ${reload}`).toBe("undefined");
-        expect(await app.evaluate<boolean>(SHOWN), `after reload ${reload}`).toBe(true);
-      }
-    } finally {
-      // The run's own rate, which a slowed run sets above 1 (`slowed-page.ts`).
-      await app.cdp("Emulation.setCPUThrottlingRate", { rate: runRate() });
+    for (let reload = 1; reload <= RELOADS && Date.now() < deadline; reload += 1) {
+      await app.evaluate(`window.__beforeThisReload = ${reload}`);
+      await app.reload(SHOWN, SHOWN_WHAT);
+      // Each reload ends on a document the old page's marks are not in, which shows a screen.
+      expect(await app.evaluate<string>(`typeof window.__beforeThisReload`), `after reload ${reload}`).toBe("undefined");
+      expect(await app.evaluate<boolean>(SHOWN), `after reload ${reload}`).toBe(true);
     }
-  }
+  });
 
   it("fails the call that meets a navigation no case asked for, and names the call", async () => {
     // The page reloads itself under an evaluate that awaits, which the port answers with its error.

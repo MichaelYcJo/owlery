@@ -348,6 +348,8 @@ export function startApp(): void {
       {
         // The Settings dialog opens from the application menu, which the main process holds.
         inspectMain: true,
+        // The daemon's `gh` is the run's own stand-in, which the login shell already names (fixtures/sample-pane.sh), and not the suite's, which answers no call.
+        gh: join(__dirname, "fixtures", "sample-gh", "gh"),
         writeRun: (runDir) => {
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 2, repositories: [repository] }));
           // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so its row offers no refresh, and no refresh starts. Its row says it is signed in, as the CLI last said, so the dialog draws a sign-in, and holds the limit values a session last handed over, so the dialog draws them.

@@ -6,27 +6,97 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
-import { marks } from "./case-mark";
+import { marks, runningCase } from "./case-mark";
 import { ownPath } from "./own-repository";
 import { slowingOf, slowPage } from "./slowed-page";
+import { standIn } from "./stand-ins";
 // `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
 import { PAGE_POLL_MS, STATE_MS, until, within } from "./waits";
 
 const APP_DIR = join(__dirname, "..");
 
 /**
- * Runs a wait of the app's start or stop outside the async context of the case whose body called it, so the wait reads no
+ * Runs the app's start, or a wait of its stop, outside the async context of the case whose body called it, so it reads no
  * case's mark (`case-mark.ts`) and runs to its end after Vitest has ended that case too, as a hook's wait does. A stop that
- * an ended case's body began is the one its file's hook then awaits, and a start that its case's end left waiting would
- * leave its app running with nothing to stop it.
+ * an ended case's body began is the one its file's hook then awaits, and a start that its case's end left waiting, or
+ * refused, would leave its app running with nothing to stop it.
  */
 function outsideTheCase<T>(wait: () => Promise<T>): Promise<T> {
   return marks.exit(wait);
+}
+
+/**
+ * The error a call of the built app fails with where the body of a case that Vitest has ended made it, read from the case's
+ * mark (`case-mark.ts`), and undefined for any other call, a hook's among them. Vitest ends a case at its limit and runs the
+ * next one while the ended case's body runs on: on the hosted runner in 2026-12 such a body went on reloading the window and
+ * setting its throttle under the cases after it (issues #671 and #698). A call this refuses sends nothing to the app.
+ */
+function endedCall(call: string): Error | undefined {
+  const made = runningCase();
+  if (made?.ended !== true) return undefined;
+  return new Error(`${call} was not sent: the case "${made.name}" made it, and Vitest had ended that case, so its body sends nothing more to the built app`);
+}
+
+/** The file of the daemon's run folder where the suite's stand-in for `gh` notes each call it was given, its arguments on a line. */
+export const GH_CALLS = "gh.calls";
+
+/** A word as `/bin/sh` reads it back whole, between single quotes. */
+function quoted(word: string): string {
+  return `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * The folder that holds the `gh` the app's daemon is to find first (issue #855): the folder of the case's own stand-in,
+ * `gh`, where the case names one, and otherwise `suite-gh` under `userData`, whose `gh` answers no call. That stand-in notes
+ * the call's arguments in `GH_CALLS` of the daemon's run folder, says on its error stream that it is the suite's stand-in,
+ * and exits 1, so no case reaches GitHub or the machine's login through the person's own `gh`.
+ */
+function ghFolderOf(userData: string, gh: string | undefined): string {
+  if (gh !== undefined) {
+    if (basename(gh) !== "gh") throw new Error(`a case names its own stand-in for gh by a file named gh, and ${gh} is not one`);
+    return dirname(gh);
+  }
+  const folder = join(userData, "suite-gh");
+  mkdirSync(folder);
+  standIn(join(folder, "gh"), [`printf '%s\\n' "$*" >> ${quoted(join(userData, "run", GH_CALLS))}`, `echo "the suite's stand-in for gh answers no call, since the case named no gh of its own (apps/desktop/test/built-app.ts): gh $*" >&2`, "exit 1"].join("\n"));
+  return folder;
+}
+
+/**
+ * The login shell the app is given in place of `shell`: a stand-in of the same name under `userData` that runs `shell` with
+ * its own arguments, and where those are the daemon's lookup of the login shell's `PATH` (`src/daemon/gate.ts#PATH_SCRIPT`
+ * and `src/daemon/adapters/claude.ts#LOOKUP_SCRIPT`, each of which prints a line that opens `__owlery_path=`), puts `folder`
+ * first on the `PATH` the shell printed and exits as the shell exited. The daemon calls the first `gh` on that `PATH`, and a
+ * person's profile can put its own folders before any the shell was started with. A pane's shell and every other start of
+ * it is `shell` itself, run in its place.
+ */
+function shellFinding(userData: string, shell: string, folder: string): string {
+  const own = join(userData, "suite-shell");
+  mkdirSync(own);
+  return standIn(
+    join(own, basename(shell)),
+    [
+      `real=${quoted(shell)}`,
+      'case "$*" in',
+      "  *__owlery_path=*) ;;",
+      '  *) exec "$real" "$@" ;;',
+      "esac",
+      'printed=$("$real" "$@")',
+      "code=$?",
+      'printf \'%s\\n\' "$printed" | while IFS= read -r line || [ -n "$line" ]; do',
+      '  case "$line" in',
+      `    __owlery_path=?*) printf '%s\\n' "__owlery_path="${quoted(folder + delimiter)}"\${line#__owlery_path=}" ;;`,
+      "    *) printf '%s\\n' \"$line\" ;;",
+      "  esac",
+      "done",
+      'exit "$code"',
+    ].join("\n"),
+  );
 }
 
 /**
@@ -243,11 +313,14 @@ class DebugSession {
     return new DebugSession(socket);
   }
 
-  /** One call, answered with its result. */
+  /** One call, answered with its result. It sends nothing, and fails at once, where the body of a case Vitest has ended made it (`endedCall`). */
   call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    const call = describeCall(method, params);
+    const refused = endedCall(call);
+    if (refused !== undefined) return Promise.reject(refused);
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { call: describeCall(method, params), resolve: resolve as (result: unknown) => void, reject });
+      this.pending.set(id, { call, resolve: resolve as (result: unknown) => void, reject });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -321,32 +394,50 @@ export class BuiltApp {
    * before the app starts, and the daemon reads at its start what the
    * function wrote there. Where `OWLERY_TEST_SLOW` holds `1` in the suite's
    * environment, the start slows the window's page before it returns
-   * (`slowed-page.ts`).
+   * (`slowed-page.ts`). The `gh` the daemon calls is a stand-in (issue #855):
+   * the case's own, a file named `gh` that `gh` names, or else the suite's,
+   * which answers no call and notes it in `GH_CALLS` of the run folder. The
+   * app's login shell is a stand-in that runs the shell `env` or the suite's
+   * environment names and puts the folder of that `gh` first on the `PATH` it
+   * answers the daemon's lookup with, and the same folder stands first on the
+   * app's own `PATH`, which the daemon reads where the shell answers none
+   * (`shellFinding`). The start runs outside the case whose body called it,
+   * so it goes on to its end after Vitest has ended that case
+   * (`outsideTheCase`).
    */
-  static async start(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void } = {}): Promise<BuiltApp> {
+  static async start(env: Record<string, string>, options: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string } = {}): Promise<BuiltApp> {
     appLayerOnly("BuiltApp.start");
+    return outsideTheCase(() => BuiltApp.launch(env, options));
+  }
+
+  /** `start`'s work, which `start` runs outside the case that called it. */
+  private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string }): Promise<BuiltApp> {
     const userData = realpathSync(mkdtempSync(join(tmpdir(), "owlery-app-")));
-    if (writeRun) {
-      const runDir = join(userData, "run");
-      mkdirSync(runDir, { mode: 0o700 });
-      try {
-        writeRun(runDir);
-      } catch (error) {
-        rmSync(userData, { recursive: true, force: true });
-        throw error;
-      }
-    }
-    const port = await freePort();
-    const mainPort = inspectMain ? await freePort() : undefined;
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
     // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another.
     const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), ...env };
+    try {
+      if (writeRun) {
+        const runDir = join(userData, "run");
+        mkdirSync(runDir, { mode: 0o700 });
+        writeRun(runDir);
+      }
+      const ghFolder = ghFolderOf(userData, gh);
+      appEnv.SHELL = shellFinding(userData, appEnv.SHELL || "/bin/zsh", ghFolder);
+      appEnv.PATH = `${ghFolder}${delimiter}${appEnv.PATH ?? ""}`;
+    } catch (error) {
+      rmSync(userData, { recursive: true, force: true });
+      throw error;
+    }
+    const port = await freePort();
+    const mainPort = inspectMain ? await freePort() : undefined;
     // Without the variable the suite's binary starts as the app.
     delete appEnv.ELECTRON_RUN_AS_NODE;
     if (!keepBackground) appEnv.OWLERY_BACKGROUND = "1";
     // The inspector's switch is the binary's own, so it stands before the app's folder.
     const args = [...(mainPort === undefined ? [] : [`--inspect=${mainPort}`]), APP_DIR, `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`];
-    const child = spawn(process.execPath, args, { env: appEnv, stdio: "ignore" });
+    // The app runs in its own folder, as it does where the suite runs from `apps/desktop`, whatever folder the case's run started in, such as a fixture run's (`fixture-projects.ts`); the guard of every layer reads a start's argument that is its own folder as no reach (`reach-guard.ts`).
+    const child = spawn(process.execPath, args, { cwd: APP_DIR, env: appEnv, stdio: "ignore" });
     try {
       const page = await DebugSession.open((await listed(port, (target) => target.type === "page", "the app opened no window")).webSocketDebuggerUrl);
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
@@ -362,7 +453,7 @@ export class BuiltApp {
       return started;
     } catch (error) {
       child.kill("SIGTERM");
-      if (child.pid !== undefined) for (const pid of await outsideTheCase(() => untilGone([child.pid as number], APP_END_MS))) process.kill(pid, "SIGKILL");
+      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
       rmSync(userData, { recursive: true, force: true });
       throw error;
     }
@@ -488,6 +579,8 @@ export class BuiltApp {
 
   /** The URL of each page the debugging port lists: one for each window the app holds, shown or not. */
   async pages(): Promise<string[]> {
+    const refused = endedCall("BuiltApp#pages");
+    if (refused !== undefined) throw refused;
     const targets = (await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json()) as Target[];
     return targets.filter((target) => target.type === "page").map((target) => target.url);
   }
@@ -501,9 +594,13 @@ export class BuiltApp {
    * click reached its element, or one whose page could not be read. Where the
    * page has loaded anew since the app's start or the case's last `reload`,
    * the message says that too. The wait is `waits.ts#until`'s, which reads the
-   * page every `PAGE_POLL_MS`.
+   * page every `PAGE_POLL_MS`. Each call of `BuiltApp` that reaches the app,
+   * this one and the presses among them, fails at once where the body of a
+   * case Vitest has ended makes it (`endedCall`).
    */
   async until(expression: string, what: string, ms = STATE_MS): Promise<void> {
+    const refused = endedCall(`BuiltApp#until of ${JSON.stringify(what)}`);
+    if (refused !== undefined) throw refused;
     await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}` });
   }
 
@@ -519,16 +616,22 @@ export class BuiltApp {
    * to name where it missed.
    */
   click(selector: string, press: MousePress = {}, ms = STATE_MS): Promise<Point> {
+    const refused = endedCall(`BuiltApp#click of ${JSON.stringify(selector)}`);
+    if (refused !== undefined) return Promise.reject(refused);
     return pressElement(this.send, this.read, selector, press, ms);
   }
 
   /** A press and a release of a key, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#pressKey`). */
   key(holder: string, stroke: KeyStroke, ms = STATE_MS): Promise<void> {
+    const refused = endedCall(`BuiltApp#key of ${JSON.stringify(stroke.key)} at ${JSON.stringify(holder)}`);
+    if (refused !== undefined) return Promise.reject(refused);
     return pressKey(this.send, this.read, holder, stroke, ms);
   }
 
   /** Words typed as an input method commits them, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#typeText`). */
   type(holder: string, text: string, ms = STATE_MS): Promise<void> {
+    const refused = endedCall(`BuiltApp#type at ${JSON.stringify(holder)}`);
+    if (refused !== undefined) return Promise.reject(refused);
     return typeText(this.send, this.read, holder, text, ms);
   }
 
@@ -653,7 +756,7 @@ export function formPlanOf(title: string): string {
   return `/\\/${slugFor(title)}(-\\d+)?$/.test(document.getElementById("work-item-worktree").textContent)`;
 }
 
-/** The first target a debugging port lists that `wanted` takes, once the app has opened it. It fails with `missing` where none came within `STATE_MS`, and runs outside the case that started the app. */
+/** The first target a debugging port lists that `wanted` takes, once the app has opened it. It fails with `missing` where none came within `STATE_MS`. `start` calls it outside the case that started the app. */
 function listed(port: number, wanted: (target: Target) => boolean, missing: string): Promise<Target> {
   const find = async (): Promise<Target | undefined> => {
     try {
@@ -664,5 +767,5 @@ function listed(port: number, wanted: (target: Target) => boolean, missing: stri
       return undefined;
     }
   };
-  return outsideTheCase(() => until(find, missing, { poll: 200, fails: () => missing }));
+  return until(find, missing, { poll: 200, fails: () => missing });
 }

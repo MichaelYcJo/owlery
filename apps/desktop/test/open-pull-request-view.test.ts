@@ -62,6 +62,8 @@ describe("the control that opens a work item's pull request in the built app", (
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
       {
+        // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
+        gh: gh.gh[0],
         writeRun: (runDir) => {
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 4, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
         },

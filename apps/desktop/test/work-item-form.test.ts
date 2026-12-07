@@ -176,7 +176,7 @@ describe("the new work item form in the built app", () => {
     openedFile = join(clone.base, "opened");
     const opener = standIn(join(clone.base, "opener.sh"), `printf '%s\\n' "$@" >> '${openedFile}'`);
     // The pane's process is the receiver, so no shell of the person's and no agent starts, and the lookup of the login shell's PATH answers with the stand-in's folder first. The main process's inspector is open for the case of the folder dialog.
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin`, OWLERY_OPENER: opener }, { inspectMain: true });
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin`, OWLERY_OPENER: opener }, { inspectMain: true, gh: join(ghFolder, "gh") });
     // The app starts in the background, and the page of a window without the system's focus reports none.
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");

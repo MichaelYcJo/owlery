@@ -149,9 +149,9 @@ export async function closeFromElsewhere(...asked: number[]): Promise<number[]> 
   return held;
 }
 
-/** Sends the daemon a request as a client other than the window, as a second window of the app would, and answers with the first message of the type `answer` that follows it. */
-export async function asSecondClient(message: Record<string, unknown>, answer: string): Promise<Record<string, unknown>> {
-  const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+/** Sends the daemon of `of`, the app `startApp` started where none is named, a request as a client other than the window, as a second window of the app would, and answers with the first message of the type `answer` or `error` that follows it. */
+export async function asSecondClient(message: Record<string, unknown>, answer: string, of: BuiltApp = app): Promise<Record<string, unknown>> {
+  const { port, token } = JSON.parse(readFileSync(join(of.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
   try {
     return await new Promise<Record<string, unknown>>((resolve, reject) => {
