@@ -194,12 +194,16 @@ structure, checked.
 named.** Where the issue reports a symptom, such as a failure, a delay, a
 load or a cost, `## Grounding` names what produces it, read from the tree or
 measured by a probe, before *Alternatives considered* weighs a fix. Where
-what produces it is not the symptom the issue names, the frame frames what
-produces it. A wait, a retry, a longer limit or a rerun answers a symptom:
-its row of *Alternatives considered* says what produces the delay or the
-failure, and why that is not changed instead. Where the frame keeps to the
-symptom, a row of `frame/questions.md` puts that narrowing to a person, and
-its default is the fix of what produces it.
+what produces it is not what the issue asks to change, the frame frames the
+change of what produces it, and the fix of the symptom alone is a `rejected`
+row of *Alternatives considered*. A wait, a retry, a longer limit or a rerun
+answers a symptom: a frame that proposes one says, in its row of
+*Alternatives considered*, what produces the delay or the failure, and why
+that is not changed instead. Where you judge that the person may want the
+work kept to the symptom, a row of `frame/questions.md` whose `Who can
+answer` cell reads `a person` offers that narrowing, and its `Default until
+answered` is the frame as written. The frame keeps to the symptom only after
+a reframe that the person's answer calls for.
 
 **Each new subject of the work stands in a module of its own.** Where the
 design adds a subject the code does not hold yet, the frame places that
