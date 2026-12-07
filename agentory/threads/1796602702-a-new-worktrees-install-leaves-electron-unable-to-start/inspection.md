@@ -41,3 +41,29 @@ target: c63e7b11 against 36c6762e
 confirms: round-3#1
 Verdict: withheld reason: the orchestrator's closed row of gaps.md `## Not verified` for phase 1's S1 (gaps.md:8) says the empty cache folder then held `electron-v45.3.3-darwin-arm64.zip` (128 MB); the file at real-path/cache1/30492332…/electron-v45.3.3-darwin-arm64.zip is 120,984,780 bytes (121 MB, du 115M), so the row names a size its run did not show
 ```
+
+## The audit of `2e2c32d7`
+
+The second run read the branch at `2e2c32d7` against `36c6762e`, which `origin/release/v0.5.0` still resolves to after a fetch. `git log --ignore-submodules=none --no-merges --name-only a4a6a263..2e2c32d7 ^36c6762e` prints `c63e7b11` and `2e2c32d7`, and they change files under this work item's directory alone. So the gate's newest run, `a4a6a263`, still stands for HEAD. `git diff c63e7b11 2e2c32d7 --stat` names `gaps.md` and `inspection.md` alone. The committed `inspection.md` is the file the first run wrote (`git diff --quiet HEAD` on it exits 0). No code changed since the first run's target, so no claim of the first run's table was re-run. The second run reread the changed row and the parties, as this table records.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The closed S1 row now names the zip as 120,984,780 bytes and the install's log as ending `Done in 16.6s` | `gaps.md:8` at `2e2c32d7` | `stat -f '%z'` of `real-path/cache1/*/electron-v45.3.3-darwin-arm64.zip`, `tail real-path/install1.log`, both run in the first run | holds (executed): the file is 120,984,780 bytes and the log's last line is `Done in 16.6s using pnpm v10.33.0`. The rest of the row is unchanged and held in the first run |
+| No other record of the work item still states the old size or time | the fix's class | `git grep -n -e "128 MB" -e "16\.7" 2e2c32d7 -- agentory/threads/1796602702-a-new-worktrees-install-leaves-electron-unable-to-start/` | holds (executed): the only lines it prints are this file's first verdict block and its `## Claims re-run` row, which quote the claim the first run withheld on |
+| The body's copy of the records is what the records give at HEAD | `619-body.md` | `agentic pr-body <item> --body 619-body.md --base 36c6762e --check` | holds (executed): exit 0, and the body holds the row's new `120,984,780` |
+| round-3#1's close, confirmed in the block above, still holds | `trail/rounds/round-3.md` finding 1 | `git diff c63e7b11 2e2c32d7 --stat` | holds (executed): no commit since the first run's target touches `installed-electron.test.ts`, the launcher or the module, so the re-runs of the first run stand |
+
+### The parties
+
+| Party | Says | Agrees with | Disagrees with |
+|---|---|---|---|
+| the design, the build, the last round, the changelog, `routing.md` | unchanged since `c63e7b11` | as the first run's table states | none |
+| the orchestrator's part of the pull request body, and its `gaps.md` | `pr.md` unchanged. The S1 row of `gaps.md` names the zip's size and the log's time as the kept files print them | the kept files in `real-path/`; the first run's re-runs | none |
+
+```iadd
+target: 2e2c32d7 against 36c6762e
+confirms: round-3#1
+Verdict: cleared
+```
