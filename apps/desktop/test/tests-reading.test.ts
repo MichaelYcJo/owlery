@@ -55,13 +55,14 @@ describe("the test files that read given paths", () => {
 
   it("names for a path of this repository the readers of each place the path is, stands under, or a declared module's imports reach at any depth, and for a path under the check's folder each test file whose imports reach the helper that declares it (S1, S2, S4 and S5)", () => {
     const expected: Record<string, string[]> = {
-      // A module a declared script imports, at any depth: the listing's own module, which the gate reaches through its reruns' literal import.
-      "apps/desktop/scripts/import-closure.mjs": ["apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/tests-reading.test.ts"],
+      // A module a declared script imports, at any depth: the listing's own module, which the gate reaches through its course's literal import.
+      "apps/desktop/scripts/import-closure.mjs": ["apps/desktop/test/gate-course.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/tests-reading.test.ts"],
       "scripts/documents-check.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       "scripts/file-sizes-notice.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       "scripts/file-sizes.mjs": ["apps/desktop/test/repository-gate.test.ts"],
+      "scripts/gate-course.mjs": ["apps/desktop/test/gate-course.test.ts", "apps/desktop/test/repository-gate.test.ts"],
+      "scripts/gate-record.mjs": ["apps/desktop/test/gate-course.test.ts", "apps/desktop/test/repository-gate.test.ts"],
       "scripts/gate-load.mjs": ["apps/desktop/test/repository-gate.test.ts"],
-      "scripts/gate-reruns.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       // A path under a declared folder, with the helper that declares the folder for the test files that import it.
       "pr-check/lib/small_change.py": ["apps/desktop/test/record-blocks.test.ts", "apps/desktop/test/record-texts.ts", "apps/desktop/test/small-change.test.ts", "apps/desktop/test/pr-check.test.ts", "apps/desktop/test/round-record.test.ts"],
       "apps/desktop/role-bundle/templates/records/sdd-round.md": ["apps/desktop/test/round-record.test.ts"],

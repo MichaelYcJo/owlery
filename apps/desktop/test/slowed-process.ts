@@ -10,9 +10,9 @@
 // the machine is loaded. Where the variable is absent or holds anything else,
 // nothing is blocked. The layers `logic` and `app` do not load it: a `logic`
 // case starts no process, so a block slows every act of it alike, and the
-// built app's page is slowed by `slowed-page.ts`. The broad gate's slowed run
-// sets the variable (`scripts/gate-slowed.mjs`), and an agent runs a file
-// slowed with it by hand. The cases stand in
+// built app's page is slowed by `slowed-page.ts`. A phase that adds or
+// changes a case of those layers runs its file slowed with the variable once,
+// by hand, and the broad gate sets it for no run. The cases stand in
 // `apps/desktop/test/slowed-process.test.ts` (issue #977).
 import { SLOW_VARIABLE } from "./slowed-page";
 

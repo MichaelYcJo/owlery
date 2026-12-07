@@ -1,7 +1,7 @@
 // layer: process
 // The reporter `scripts/test-failures.mjs`, which writes after a run which
 // test files failed, and which of their cases, to the file
-// `OWLERY_TEST_FAILURES` names, for the broad gate to run each alone. The
+// `OWLERY_TEST_FAILURES` names, for the broad gate to run them once more. The
 // cases of how it reads a run hand the reporter the modules vitest would and
 // an environment of their own. One group starts the launcher over a tree of
 // its own, whose configuration names the reporter, and reads the record that

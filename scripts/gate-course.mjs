@@ -1,0 +1,501 @@
+// What a run of the broad gate takes, after the documents' leg and the
+// notice of `scripts/gate.mjs`: one course for every run of a work item's
+// gate (`course`).
+//
+// The record is the `trail/gate.md`, as the working tree holds it, of the one
+// work item whose `routing.md` names HEAD's branch in its one `Branch` row,
+// in the spelling of the template `| Branch | <name> |`; a branch no work
+// item names so has no record. The last run is the newest line of the gate's
+// in the record (`scripts/gate-record.mjs`) whose commit HEAD holds, HEAD
+// itself among them; where none stands, the commit of the record's last
+// `iadd` block where that block is a run line `run: <commit> against
+// <commit>`, alone or with the one `plugin:` line AgenticSeal's gate writes
+// below it, and HEAD holds the commit, which reads a record an earlier build
+// of the gate left; otherwise there is none. The change is each path that
+// differs between the last run's commit and HEAD, with each path the working
+// tree changes or does not track. With no last run it is read from the merge
+// base of HEAD with the remote-tracking branch, of `origin/main` and each
+// `origin/release/*`, that leaves the fewest commits to HEAD, and with no such
+// branch no change is read.
+//
+// The typecheck runs where the change holds a path that is no document, or a
+// document the suite reads (`scripts/suite-reads.mjs`), and where no change
+// is read; a typecheck that fails ends the gate with its code. Every test file
+// runs where no change is read, at a work item's first gate, which has no last
+// run, where its change holds a path that is no document, where the change
+// holds a path of the suite's harness, and where the listing fails or the
+// `Check inputs` of `agentory/config.json` does not read. The harness is
+// `HARNESS` and each path the `install` entry of `Check inputs` selects: each
+// file runs under it, and the listing names the readers of its text alone.
+// Otherwise the files are each file the listing `Tests reading paths`
+// (`apps/desktop/scripts/tests-reading.mjs`) names for the change's paths,
+// each built-app file where the change holds a path the `test:app` entry of
+// `Check inputs` selects, and each file the last run's line names after
+// `failed in` that the tree still holds. A change of documents alone runs the
+// files the last run failed in, and no other. The files run through the app's
+// launcher, which takes their slots on the machine.
+//
+// Where that run fails and the reporter's record
+// (`apps/desktop/scripts/test-failures.mjs`) names the files that failed,
+// those files run once more, at once, at the same tree. The gate passes where
+// no file was owed, where the run passed, or where the second run passed and
+// the work item's change holds none of the files that failed in the first.
+// The work item's change is each path that differs between the merge base
+// with the nearest remote-tracking branch and HEAD, with each path the
+// working tree changes, whatever the last run. Where the second run passed
+// and the work item's change holds a file that failed in the first, the gate
+// fails with the first run's code; where the second run failed, with its own.
+// A failure the reporter's record places on no file ends the gate with the
+// run's code and no second run. Each run that ends with its files' result
+// gives one line (`scripts/gate-record.mjs`); a typecheck that fails and a
+// failure placed on no file give none, and a line that cannot be written ends
+// the gate with 1. The gate runs no file slowed, waits on no reading of the
+// load, and makes no third run.
+//
+// A call of git that fails ends the gate at 1 with the call and what git
+// wrote, but for the questions `asked` puts, where a failure is the answer
+// no. A signal that ends the gate ends the command it waits on with it
+// (`children`). (apps/desktop/test/gate-course.test.ts,
+// apps/desktop/test/gate-reruns.test.ts, apps/desktop/test/repository-gate.test.ts)
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { filesByLayer } from "../apps/desktop/scripts/layers.mjs";
+import { AGAIN, lineOf, linesIn, loadNow, loadOf, NO_BASE, since, written } from "./gate-record.mjs";
+import { SUITE_READS } from "./suite-reads.mjs";
+
+/** The variable that names the file of a run's failures (`apps/desktop/scripts/test-failures.mjs`). */
+const FAILURES_VARIABLE = "OWLERY_TEST_FAILURES";
+
+/** The app whose suite the gate runs, by its folder from the repository's top and its package's name. */
+const APP = "apps/desktop/";
+const APP_PACKAGE = "@owlery/desktop";
+
+/**
+ * The paths of the suite's harness beside the `install` entry, as pathspecs
+ * from the repository's top: the configuration, the app's scripts, and the
+ * scripts and data under `fixtures/`, which a case runs or reads where they
+ * stand (docs/testing.md *Stand-ins*).
+ */
+const HARNESS = ["apps/desktop/vitest.config.mts", "apps/desktop/scripts/", "apps/desktop/test/fixtures/"];
+
+/** The configuration that holds `Check inputs`, from the repository's top. */
+const CONFIG = "agentory/config.json";
+
+/** The documents at the repository's top, and the folders whose every file is one. */
+const DOCUMENT_FILES = ["CLAUDE.md", "README.md", "README.ko.md"];
+const DOCUMENT_FOLDERS = ["docs/", "agentory/"];
+
+/** The folder of the work items' records, from the repository's top. */
+const THREADS = "agentory/threads";
+
+/** A refusal that ends the gate at 1, with its line. */
+export class Refusal extends Error {}
+
+/** A signal that ended the gate while it ran a command, which the gate ends with once it has removed what it made. */
+export class Ended extends Error {
+  constructor(/** @type {NodeJS.Signals} */ signal) {
+    super(`The gate was ended by ${signal}.`);
+    this.signal = signal;
+  }
+}
+
+/** What git printed for `args`, refused where git did not start or exited non-zero. */
+function git(/** @type {string[]} */ args) {
+  const ran = spawnSync("git", args, { encoding: "utf8" });
+  if (ran.error !== undefined) throw new Refusal(`git ${args.join(" ")} could not start: ${ran.error.message}`);
+  if (ran.status !== 0) throw new Refusal(`git ${args.join(" ")} exited ${ran.status}: ${ran.stderr.trim()}`);
+  return ran.stdout;
+}
+
+/** What git printed for `args`, or null where git did not start or exited non-zero: a question whose answer may be no. */
+function asked(/** @type {string[]} */ args) {
+  const ran = spawnSync("git", args, { encoding: "utf8" });
+  return ran.error === undefined && ran.status === 0 ? ran.stdout : null;
+}
+
+/** The paths of git's output that `-z` ends each with a NUL. */
+const nulSeparated = (/** @type {string} */ text) => text.split("\0").filter((path) => path !== "");
+
+/**
+ * Each path that differs between `ref`'s merge base with HEAD and HEAD, and
+ * each path the working tree changes, stages or does not track, in the order
+ * of the paths, of those `specs` selects where it holds any pathspec. A moved
+ * file is named at both of its paths.
+ */
+export function changedPaths(/** @type {string} */ ref, /** @type {string[]} */ specs = []) {
+  const committed = nulSeparated(git(["diff", "--name-only", "-z", "--no-renames", `${ref}...HEAD`, "--", ...specs]));
+  // Each entry of the porcelain is the two letters of its state, a space, and the path.
+  const working = nulSeparated(git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--", ...specs])).map((entry) => entry.slice(3));
+  return [...new Set([...committed, ...working])].sort();
+}
+
+/** Whether a path is a document. */
+const isDocument = (/** @type {string} */ path) => DOCUMENT_FILES.includes(path) || DOCUMENT_FOLDERS.some((folder) => path.startsWith(folder));
+
+/**
+ * `documents` where `paths`, the change since `named` at the commit `sha`,
+ * holds documents alone, none of them one the suite reads, and `suite`
+ * otherwise, with the sentence that says why.
+ */
+function told(/** @type {string[]} */ paths, /** @type {string} */ named, /** @type {string} */ sha) {
+  const opened = `The change since ${named} at ${sha.slice(0, 12)}`;
+  if (paths.length === 0) return { word: "suite", why: `${opened} is empty` };
+  for (const path of paths) {
+    if (!isDocument(path)) return { word: "suite", why: `${opened} holds ${path}, which is no document` };
+    if (SUITE_READS.includes(path)) return { word: "suite", why: `${opened} holds ${path}, which the suite reads (scripts/suite-reads.mjs)` };
+  }
+  return { word: "documents", why: `${opened} is ${paths.length === 1 ? "1 path, a document" : `${paths.length} paths, each a document`} the suite does not read` };
+}
+
+/**
+ * `documents` where the change since `ref`, at the commit `sha`, holds
+ * documents alone, none of them one the suite reads, and `suite` otherwise,
+ * with the sentence that says why, which names the base as `named`. The
+ * gate's `--decide` prints it for `.github/workflows/check.yml`.
+ */
+export const decide = (/** @type {string} */ ref, /** @type {string} */ sha, named = ref) => told(changedPaths(ref), named, sha);
+
+/** The remote-tracking branch of `origin/main` and each `origin/release/*` that leaves the fewest commits to HEAD, with its commit, or null where none stands. */
+export function nearestBase() {
+  /** @type {{ ref: string; sha: string; count: number } | null} */
+  let nearest = null;
+  for (const line of git(["for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/origin/main", "refs/remotes/origin/release/"]).split("\n")) {
+    const [sha = "", refname = ""] = line.split(" ");
+    // A pattern of for-each-ref also takes the refs below a name, such as origin/main/x.
+    if (refname !== "refs/remotes/origin/main" && !refname.startsWith("refs/remotes/origin/release/")) continue;
+    const count = Number(git(["rev-list", "--count", `${refname}..HEAD`]).trim());
+    if (nearest === null || count < nearest.count) nearest = { ref: refname.slice("refs/remotes/".length), sha, count };
+  }
+  return nearest;
+}
+
+/** The run line of a run block (`apps/desktop/src/daemon/record-blocks.ts#RUN_BLOCK`). */
+const RUN_LINE = /^run: ([0-9a-f]{7,40}) against [0-9a-f]{7,40}$/u;
+/** The `plugin:` line a run block may hold once below its run line, a release's version as `record-blocks.ts#RUN_BLOCK` spells it, which AgenticSeal 0.50.0's gate writes. */
+const PLUGIN_LINE = /^plugin: (?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
+
+/**
+ * The commit the run line of the last `iadd` block of a gate record's text
+ * names, or null where the last block is not a run line alone or a run line
+ * with one `plugin:` line below it, or a fence is left open.
+ */
+function lastRunBlock(/** @type {string} */ text) {
+  /** @type {string[][]} */
+  const blocks = [];
+  /** @type {string[] | null} */
+  let open = null;
+  for (const line of text.split("\n")) {
+    if (open === null && line === "```iadd") open = [];
+    else if (open !== null && line === "```") {
+      blocks.push(open);
+      open = null;
+    } else if (open !== null) open.push(line);
+  }
+  const last = blocks.at(-1);
+  if (open !== null || last === undefined || last.length > 2) return null;
+  if (last.length === 2 && !PLUGIN_LINE.test(last[1] ?? "")) return null;
+  return RUN_LINE.exec(last[0] ?? "")?.[1] ?? null;
+}
+
+/**
+ * HEAD's branch, or null where HEAD is on no branch, and the directory of
+ * `agentory/threads/` whose `routing.md` names it in its one `Branch` row,
+ * or null where no directory or two do. The routing is read from the working
+ * tree, as the daemon finds a work item
+ * (`decision-record.ts#workItemDirectories`), in the one spelling its writer
+ * gives.
+ * @returns {{ branch: string | null, workItem: string | null }}
+ */
+function workItemOfBranch() {
+  const branch = asked(["symbolic-ref", "--quiet", "--short", "HEAD"])?.trim();
+  if (branch === undefined || branch === "") return { branch: null, workItem: null };
+  let names;
+  try {
+    names = readdirSync(THREADS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  } catch {
+    return { branch, workItem: null };
+  }
+  const row = `| Branch | ${branch} |`;
+  const naming = names.filter((name) => {
+    let text;
+    try {
+      text = readFileSync(join(THREADS, name, "routing.md"), "utf8");
+    } catch {
+      return false;
+    }
+    const rows = text.split("\n").filter((line) => line.startsWith("| Branch |"));
+    return rows.length === 1 && rows[0] === row;
+  });
+  return { branch, workItem: naming.length === 1 ? `${THREADS}/${naming[0]}` : null };
+}
+
+/** The whole commit `named` names where HEAD holds it, and null otherwise. */
+function held(/** @type {string} */ named) {
+  const sha = asked(["rev-parse", "--verify", "--quiet", `${named}^{commit}`])?.trim();
+  if (sha === undefined || sha === "" || asked(["merge-base", "--is-ancestor", sha, "HEAD"]) === null) return null;
+  return sha;
+}
+
+/**
+ * The last run the record at `record` holds, as the working tree holds it:
+ * the commit of the newest line of the gate's whose commit HEAD holds, with
+ * the files after its first `failed in`, or the commit of its last run block
+ * where no such line stands and HEAD holds it; null otherwise.
+ * @returns {{ sha: string, failed: string[] } | null}
+ */
+function lastRunIn(/** @type {string} */ record) {
+  let text;
+  try {
+    text = readFileSync(record, "utf8");
+  } catch {
+    return null;
+  }
+  for (const line of linesIn(text).reverse()) {
+    const sha = held(line.head);
+    if (sha !== null) return { sha, failed: line.failed };
+  }
+  const named = lastRunBlock(text);
+  const sha = named === null ? null : held(named);
+  return sha === null ? null : { sha, failed: [] };
+}
+
+/** The `install` and `test:app` entries of `Check inputs`, or the sentence that says which does not read. */
+function checkInputs() {
+  /** @type {Record<string, unknown>} */
+  let inputs = {};
+  try {
+    inputs = JSON.parse(readFileSync(CONFIG, "utf8"))?.["Check inputs"] ?? {};
+  } catch {
+    // An absent or unparsed configuration names no entry, as an absent entry does.
+  }
+  const list = (/** @type {string} */ name) => {
+    const entry = inputs?.[name];
+    return Array.isArray(entry) && entry.every((spec) => typeof spec === "string") ? /** @type {string[]} */ (entry) : null;
+  };
+  const install = list("install");
+  const app = list("test:app");
+  if (install === null) return { why: `the entry install of Check inputs in ${CONFIG} names no list of paths, which the suite's harness is read from` };
+  if (app === null) return { why: `the entry test:app of Check inputs in ${CONFIG} names no list of paths, which the built-app files a change reaches are read from` };
+  return { install, app };
+}
+
+/** The test files under the app that read `paths`, each from the repository's top, as the listing reads them for the repository at the working folder. */
+async function reading(/** @type {string[]} */ paths) {
+  // Loaded where it is asked for: it loads vitest, which the job that runs the gate's `--decide` has not installed. The specifier is a literal, so the listing follows the gate's imports to it (`apps/desktop/scripts/import-closure.mjs`).
+  const { testsReading } = await import("../apps/desktop/scripts/tests-reading.mjs");
+  const top = process.cwd();
+  // The listing's own readers and folders, as the command `Tests reading paths` gives them.
+  return /** @type {string[]} */ (await testsReading(paths, { desktop: join(top, APP), top }));
+}
+
+/**
+ * The gate's runs of commands, one at a time, each with the gate's own output
+ * and error output. While `children` stands, an interrupt, a `SIGTERM` or a
+ * `SIGHUP` sent to the gate is kept, a `SIGTERM` or a `SIGHUP` is sent on to
+ * the command that runs, and `run` throws `Ended` once that command has
+ * ended, and before it starts another. An interrupt from the terminal
+ * reaches the command itself. `stop` gives the signals their own action again.
+ */
+function children() {
+  /** @type {import("node:child_process").ChildProcess | null} */
+  let child = null;
+  /** @type {NodeJS.Signals | null} */
+  let ended = null;
+  const signals = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
+  const handlers = signals.map((signal) => {
+    const handle = () => {
+      ended ??= signal;
+      if (signal !== "SIGINT") child?.kill(signal);
+    };
+    process.on(signal, handle);
+    return () => process.off(signal, handle);
+  });
+  return {
+    /**
+     * Runs `command` with `args` and `env`, and gives its exit code, 1 where it ended with no code, or the error that kept it from starting.
+     * @returns {Promise<{ status: number, error: Error | null }>}
+     */
+    async run(/** @type {string} */ command, /** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ env) {
+      if (ended !== null) throw new Ended(ended);
+      const done = await new Promise(
+        /** @param {(done: { status: number, error: Error | null }) => void} give */ (give) => {
+          child = spawn(command, args, { stdio: "inherit", env });
+          child.once("error", (error) => give({ status: 1, error }));
+          child.once("exit", (code) => give({ status: code ?? 1, error: null }));
+        },
+      );
+      child = null;
+      if (ended !== null) throw new Ended(ended);
+      return done;
+    },
+    stop() {
+      for (const off of handlers) off();
+    },
+  };
+}
+
+/**
+ * The failing test files the record at `path` names, each from the
+ * repository's top, or the sentence that says why it names none to run again.
+ * @returns {{ files: string[] } | { why: string }}
+ */
+function failing(/** @type {string} */ path) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return { why: "The run left no record of its failures" };
+  }
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch {
+    return { why: "The run's record of its failures is no JSON" };
+  }
+  const isCase = (/** @type {unknown} */ entry) => typeof entry === "object" && entry !== null && typeof (/** @type {{ file?: unknown }} */ (entry).file) === "string" && Array.isArray(/** @type {{ cases?: unknown }} */ (entry).cases) && /** @type {{ cases: unknown[] }} */ (entry).cases.every((name) => typeof name === "string");
+  if (typeof record !== "object" || record === null || !["passed", "failed", "interrupted"].includes(record.reason) || !Number.isInteger(record.unhandled) || record.unhandled < 0 || !Array.isArray(record.files) || !record.files.every(isCase)) {
+    return { why: "The run's record of its failures is not of the reporter's shape" };
+  }
+  /** @type {string[]} */
+  const files = record.files.map((/** @type {{ file: string }} */ { file }) => file);
+  if (record.reason === "interrupted") return { why: "The run was interrupted" };
+  if (record.unhandled > 0) return { why: `The run holds ${record.unhandled} unhandled ${record.unhandled === 1 ? "error, which names" : "errors, which name"} no file` };
+  if (files.length === 0) return { why: "The run's record names no failing test file, as after a type error" };
+  const outside = files.find((file) => !file.startsWith(APP));
+  if (outside !== undefined) return { why: `The run's record names ${outside}, which is no file of ${APP}` };
+  return { files };
+}
+
+/** `files` named one after another, or `every test file`. */
+const named = (/** @type {string[] | "every"} */ files) => (files === "every" ? "every test file" : files.length === 1 ? `1 test file, ${files[0]}` : `${files.length} test files, ${files.join(", ")}`);
+
+/**
+ * What the run of the gate takes, with the line that says why: whether the
+ * typecheck runs, and the test files, each from the repository's top, or
+ * `every`. `last` is the last run, `from` the change's base, or null where no
+ * change is read.
+ * @returns {Promise<{ typecheck: boolean, files: string[] | "every" }>}
+ */
+async function taken(
+  /** @type {{ sha: string, failed: string[] } | null} */ last,
+  /** @type {{ ref: string, sha: string, named: string } | null} */ from,
+  /** @type {(line: string) => void} */ say,
+) {
+  const every = (/** @type {string} */ why) => {
+    say(`${why}, so the typecheck and every test file run.`);
+    return { typecheck: true, files: /** @type {"every"} */ ("every") };
+  };
+  if (from === null) return every("No remote-tracking branch origin/main or origin/release/* stands and the gate has no last run to read a change from");
+  const paths = changedPaths(from.ref);
+  const { word, why } = told(paths, from.named, from.sha);
+  const failedBefore = (last?.failed ?? []).filter((file) => file.startsWith(APP) && existsSync(file));
+  if (word === "documents" || paths.length === 0) {
+    say(`${why}, so the typecheck does not run, and ${failedBefore.length === 0 ? "no test file runs" : `the files the last run failed in run: ${failedBefore.join(", ")}`}.`);
+    return { typecheck: false, files: failedBefore };
+  }
+  if (last === null) return every(`${why}, and the gate has no last run in this work item`);
+  const inputs = checkInputs();
+  if ("why" in inputs) return every(`${why}; ${inputs.why}`);
+  const [harness] = changedPaths(from.ref, [...HARNESS, ...inputs.install]);
+  if (harness !== undefined) return every(`${why}, and it holds ${harness}, a path of the suite's harness`);
+  /** @type {string[]} */
+  let listed;
+  /** @type {string[]} */
+  let app = [];
+  try {
+    listed = await reading(paths);
+    if (changedPaths(from.ref, inputs.app).length > 0) app = filesByLayer(APP).app.map((file) => `${APP}${file}`);
+  } catch (error) {
+    return every(`${why}; the listing of the test files that read it failed: ${(error instanceof Error ? error.message : String(error)).split("\n").join(" ")}`);
+  }
+  const files = [...new Set([...listed, ...app, ...failedBefore])].sort();
+  say(`${why}, so the typecheck runs, and ${files.length === 0 ? "no test file reads it" : `${named(files)}, which read it${failedBefore.length === 0 ? "" : " or the last run failed in"}, run`}.`);
+  return { typecheck: true, files };
+}
+
+/**
+ * Runs the gate's course from its record, its last run and its change, and
+ * gives its exit code. `say` prints a line.
+ */
+export async function course(/** @type {(line: string) => void} */ say) {
+  const where = workItemOfBranch();
+  const record = where.workItem === null ? null : `${where.workItem}/trail/gate.md`;
+  const last = record === null ? null : lastRunIn(record);
+  const base = nearestBase();
+  const head = git(["rev-parse", "HEAD"]).trim();
+  /** @type {{ ref: string, sha: string, named: string, range: string } | null} */
+  let from = null;
+  if (last !== null) from = { ref: last.sha, sha: last.sha, named: `the last run of ${record}`, range: since("its last run", last.sha) };
+  else if (base !== null) from = { ref: base.ref, sha: base.sha, named: base.ref, range: since(base.ref, git(["merge-base", base.ref, "HEAD"]).trim()) };
+  const plan = await taken(last, from, say);
+  const range = from === null ? NO_BASE : from.range;
+  /** Writes the line of a run and says it and where it stands, or gives false where it could not be written. */
+  const line = (/** @type {Parameters<typeof lineOf>[0]} */ run) => {
+    const text = lineOf(run);
+    say(text);
+    try {
+      say(written(text, where));
+      return true;
+    } catch (error) {
+      say(`The line could not be written: ${error instanceof Error ? error.message : String(error)}, so the gate fails with 1.`);
+      return false;
+    }
+  };
+  const runs = children();
+  const folder = mkdtempSync(join(tmpdir(), "owlery-gate-failures-"));
+  try {
+    const before = loadNow();
+    if (plan.typecheck) {
+      const checked = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "typecheck"], process.env);
+      if (checked.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run typecheck could not start: ${checked.error.message}`);
+      if (checked.status !== 0) {
+        say(`The typecheck failed with ${checked.status}, so no test file runs, and the gate writes no line and fails with its code.`);
+        return checked.status;
+      }
+    }
+    if (plan.files !== "every" && plan.files.length === 0) return line({ head, typecheck: plan.typecheck, files: 0, range, failed: [], held: [], load: plan.typecheck ? loadOf(before, loadNow()) : "" }) ? 0 : 1;
+    const first = join(folder, "first.json");
+    const files = plan.files === "every" ? [] : plan.files.map((file) => file.slice(APP.length));
+    const ran = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...files], { ...process.env, [FAILURES_VARIABLE]: first });
+    const after = loadNow();
+    if (ran.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${ran.error.message}`);
+    const count = plan.files === "every" ? "every" : plan.files.length;
+    if (ran.status === 0) return line({ head, typecheck: plan.typecheck, files: count, range, failed: [], held: [], load: loadOf(before, after) }) ? 0 : 1;
+    const found = failing(first);
+    if ("why" in found) {
+      say(`${found.why}, so no file runs again, and the gate writes no line and fails with the run's code, ${ran.status}.`);
+      return ran.status;
+    }
+    if (!line({ head, typecheck: plan.typecheck, files: count, range, failed: found.files, held: [], load: loadOf(before, after) })) return 1;
+    const second = join(folder, "second.json");
+    say(`${named(found.files)}, which failed, run once more: pnpm --filter ${APP_PACKAGE} run test ${found.files.map((file) => file.slice(APP.length)).join(" ")}.`);
+    const again = loadNow();
+    const rerun = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...found.files.map((file) => file.slice(APP.length))], { ...process.env, [FAILURES_VARIABLE]: second });
+    const ended = loadNow();
+    if (rerun.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${rerun.error.message}`);
+    if (rerun.status !== 0) {
+      const still = failing(second);
+      if ("why" in still) {
+        say(`${still.why}, so the gate writes no line for the second run and fails with its code, ${rerun.status}.`);
+        return rerun.status;
+      }
+      if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: [], load: loadOf(again, ended) })) return 1;
+      say(`The second run failed, so the gate fails with its code, ${rerun.status}.`);
+      return rerun.status;
+    }
+    const work = base === null ? [] : changedPaths(base.ref);
+    const heldFiles = found.files.filter((file) => work.includes(file));
+    if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: [], held: heldFiles, load: loadOf(again, ended) })) return 1;
+    if (heldFiles.length > 0) {
+      say(`The work item's change${base === null ? "" : ` since ${base.ref}`} holds ${heldFiles.join(", ")}, which failed in the first run, so the gate fails with that run's code, ${ran.status}.`);
+      return ran.status;
+    }
+    say("The files that failed passed in the second run, and the work item's change holds none of them, so the gate passes.");
+    return 0;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+    runs.stop();
+  }
+}

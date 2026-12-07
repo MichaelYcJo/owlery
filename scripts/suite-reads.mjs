@@ -52,7 +52,7 @@ export const SUITE_READS = Object.keys(SUITE_READERS);
  * it names each test file whose imports reach the helper.
  */
 export const PATH_READERS = {
-  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/gate-slowed.test.ts", "apps/desktop/test/tests-reading.test.ts"],
+  "scripts/gate.mjs": ["apps/desktop/test/repository-gate.test.ts", "apps/desktop/test/gate-course.test.ts", "apps/desktop/test/gate-reruns.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "scripts/documents-check.mjs": ["apps/desktop/test/documents-check.test.ts"],
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
   // A case copies the command beside a record of its own, which the command finds from its own place.
