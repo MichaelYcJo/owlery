@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseCLI } from "vitest/node";
 import { suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
@@ -120,16 +121,22 @@ const EMPTY_LIST = `The launcher was given no test file and no ${ALL}, so its li
 /**
  * The words the launcher hands vitest for its own words `words`: `words`
  * with each `--all` taken out, where they hold `--all` or name a test file,
- * and null where they do neither. A word names a test file where it does not
- * open with `-` and is not the name after a `--project`, as vitest reads a
- * filter; the word after another option that opens with `-` and holds no
- * `=` reads as a test file too, since it may be a filter.
+ * and null where they do neither. The test files are the filters vitest's
+ * own reader of its command line (`parseCLI`) gives for the words, so the
+ * value of an option written as the word after it, as in `-t <name>` or
+ * `--reporter <name>`, names no file. Words that reader refuses are handed
+ * on, so vitest says what it refused.
  */
 export function launcherWords(/** @type {readonly string[]} */ words) {
   const given = words.filter((word) => word !== ALL);
   if (given.length < words.length) return given;
-  const named = given.some((word, at) => !word.startsWith("-") && given[at - 1] !== "--project");
-  return named ? given : null;
+  let filter;
+  try {
+    ({ filter } = parseCLI(["vitest", "run", ...given]));
+  } catch {
+    return given;
+  }
+  return filter.length > 0 ? given : null;
 }
 
 /**

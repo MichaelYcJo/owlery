@@ -85,7 +85,8 @@ async function launch(words: string[], env: NodeJS.ProcessEnv, cwd = APP_DIR): P
 describe("the launcher's list of files", () => {
   it("runs nothing, takes no turn and exits 1 with one line that says its list was empty and names `--all`, where its words name no test file and hold no `--all` (A14)", async () => {
     const dist = electronStandIn();
-    for (const words of [[], ["--project", "app"], ["--project=pty", "--shard=1/3", "--reporter=default"]]) {
+    // An option whose value is the word after it names no file by that value, as a run narrowed to a case by its name types it.
+    for (const words of [[], ["--project", "app"], ["--project=pty", "--shard=1/3", "--reporter=default"], ["-t", "a case"], ["--reporter", "verbose"], ["--project", "app", "-t", "a case"], ["--bail", "1"]]) {
       const out = folder();
       const turn = await turnPort();
       // No mark of a held turn, so a launcher that went on would ask for the machine's turn on the case's port.
@@ -101,6 +102,9 @@ describe("the launcher's list of files", () => {
       [["--all"], []],
       [["--project", "logic", "--all", "--shard=1/3"], ["--project", "logic", "--shard=1/3"]],
       [["--all", "test/layers.test.ts", "--reporter=default"], ["test/layers.test.ts", "--reporter=default"]],
+      [["-t", "a case", "test/layers.test.ts"], ["-t", "a case", "test/layers.test.ts"]],
+      // Words vitest's reader refuses are vitest's to say, so the launcher hands them on.
+      [["--silent", "test/layers.test.ts"], ["--silent", "test/layers.test.ts"]],
     ];
     for (const [words, given] of rows) {
       const out = folder();
