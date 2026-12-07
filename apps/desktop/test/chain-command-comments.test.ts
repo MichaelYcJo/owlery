@@ -112,6 +112,10 @@ describe("the pass of a batch of line comments in a pane", () => {
     writeFileSync(join(on.repo, RECORD), text);
     expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
     expect([read(join(on.repo, RECORD)), status(on.repo)]).toEqual([text, [`?? ${DIRECTORY}/decisions.md`, `?? ${DIRECTORY}/draft.md`]]);
+    // And one the index no longer holds, while the file stands as committed.
+    git(on.repo, "rm", "--cached", "--quiet", "--", RECORD);
+    expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
+    expect([read(join(on.repo, RECORD)), status(on.repo)]).toEqual([text, [`?? ${DIRECTORY}/decisions.md`, `?? ${DIRECTORY}/draft.md`]]);
     for (const comment of readBatchRecord(text).comments) expect(prompt, String(comment.number)).toContain(`${comment.heading}\n\nPlace: \`${comment.path}:${String(comment.first)}\`\n\n${comment.body}`);
     expect(read(owed.rules)).not.toBe("");
     const pass = await on.run(["fix-pass", on.answer("fix-pass.md", closing({ 1: "rejected" })), "--by", "agent-crafter"]);
