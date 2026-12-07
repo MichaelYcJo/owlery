@@ -27,7 +27,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { until } from "./waits";
+import { PAGE_POLL_MS, until } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -288,7 +288,21 @@ describe("the Changes tab in the built app", () => {
     // The tab stands in front on the branch of the work item of 2,000 files, scrolled to a file down its list, as the case before left it.
     await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)}`, "the list of 2,001 files");
     const before = (await sent()).readDiffFiles;
-    const scrolled = await app.evaluate<number>(`document.getElementById("changes").scrollTop`);
+    // The scroll the list is drawn again at is the one the tab holds as it draws the list, noted in the page at that draw, before any file of it is drawn. A file near the screen drawn after it can be taller than the room its place kept, and the page keeps what is on the screen where it stood by moving the scroll by the difference for such a file above the screen, so a read of the scroll after those files are drawn reads their draw and not the list's: on 2026-12-07 a read right after the list was drawn again gave 5469.5, the scroll the person had, and a read 48 ms later gave 5493.5, with the files near the screen drawn (#957).
+    await app.evaluate(`(() => { const changes = document.getElementById("changes"); window.__listDrawnAt = []; window.__listDraws = new MutationObserver(() => window.__listDrawnAt.push([changes.querySelectorAll(".diff-file").length, changes.scrollTop])); window.__listDraws.observe(changes, { childList: true }); })()`);
+    const drawnAt = async (what: string): Promise<number> =>
+      until(async () => (await app.evaluate<[number, number][]>("window.__listDrawnAt")).find(([files]) => files === MANY + 2)?.[1], what, { poll: PAGE_POLL_MS });
+    // The scroll the person had, once each file near the screen is drawn and the scroll held still across two frames of the page.
+    const settled = (what: string): Promise<number> =>
+      until(
+        async () =>
+          (await app.evaluate<number | null>(
+            `(async () => { const changes = document.getElementById("changes"); const frame = () => new Promise((done) => requestAnimationFrame(done)); const first = changes.scrollTop; await frame(); await frame(); return changes.querySelector(".file-reading") === null && changes.scrollTop === first ? first : null; })()`,
+          )) ?? undefined,
+        what,
+        { poll: PAGE_POLL_MS },
+      );
+    const scrolled = await settled("the tab's scroll, with the files near the screen drawn and held still");
     expect(scrolled).toBeGreaterThan(0);
     writeFileSync(join(large.worktree, "later.txt"), "a later line\n");
     git(large.worktree, "add", "later.txt");
@@ -296,13 +310,15 @@ describe("the Changes tab in the built app", () => {
     await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)} && document.querySelector('#changes [data-path="later.txt"]')`, "the list read again with the later file");
     expect((await sent()).readDiffFiles).toBe(before + 1);
     // The list drawn again stands where the person had scrolled it.
-    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
-    // The scroll the person had is the one at their press of Refresh: the files drawn as they come near the screen can move it between two reads of the case, and the press waits for its button to hold still. The bar is drawn anew with the list, so its mark says the list was drawn again.
-    await app.evaluate(`(() => { const changes = document.getElementById("changes"); changes.querySelector(".changes-bar").dataset.before = ""; changes.querySelector(".changes-bar button").addEventListener("pointerdown", () => { window.__scrollAtRefresh = changes.scrollTop; }, { once: true }); })()`);
+    expect(await drawnAt("the list of 2,002 files drawn again, noted in the page")).toBe(scrolled);
+    // The scroll the person had is the one at their press of Refresh, read in the click before the button's own listener asks for the list, once the files the head's move brought near the screen are drawn. The bar is drawn anew with the list, so its mark says the list was drawn again.
+    await settled("the tab's scroll after the head moved, with the files near the screen drawn and held still");
+    await app.evaluate(`(() => { const changes = document.getElementById("changes"); window.__listDrawnAt = []; changes.querySelector(".changes-bar").dataset.before = ""; changes.addEventListener("click", () => { window.__scrollAtRefresh = changes.scrollTop; }, { capture: true, once: true }); })()`);
     await app.click("#changes .changes-bar button");
     await app.until(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").length === ${String(before + 2)}`, "the list asked again at Refresh");
     await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh");
-    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(await app.evaluate<number>("window.__scrollAtRefresh"));
+    expect(await drawnAt("the list of 2,002 files drawn again after Refresh, noted in the page")).toBe(await app.evaluate<number>("window.__scrollAtRefresh"));
+    await app.evaluate("window.__listDraws.disconnect()");
   });
 
   it.runIf(EDITORS.length > 0)("opens the worktree's file of a file too large to draw in the editor chosen in Settings at a press of Open in editor (scenario 12)", async () => {

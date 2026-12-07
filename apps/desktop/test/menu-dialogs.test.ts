@@ -725,7 +725,8 @@ describe("the menus in the built app", () => {
     await typeOver("search-field", "Filtered away");
     // The state is chosen as a person's choice arrives at the select.
     await value(`void (() => { const filter = document.getElementById("sidebar-filter"); filter.value = "none"; filter.dispatchEvent(new Event("change")); })()`);
-    await app.until(`document.querySelectorAll('${SIDEBAR} section.repository').length === 1`, "one repository under the search and the state");
+    // The work item's id is read once the sidebar draws its line under the search and the state (#661).
+    await app.until(`document.querySelectorAll('${SIDEBAR} section.repository').length === 1 && document.querySelector('${SIDEBAR} section.repository button[data-work-item] .title')?.textContent === "Filtered away"`, "one repository under the search and the state, with the line of Filtered away");
     expect(await mark()).toEqual([true, 'Showing: Asleep, matching "Filtered away"', true]);
     const loneId = await value<number>(`Number(document.querySelector('${SIDEBAR} section.repository').dataset.repository)`);
     const workItem = await value<number>(`Number(document.querySelector('${SIDEBAR} button[data-work-item]').dataset.workItem)`);
