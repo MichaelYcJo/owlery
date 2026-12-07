@@ -35,7 +35,6 @@ export interface MachineOptions {
   load?: () => number | null;
   loadEveryMs?: number;
   cores?: number;
-  calm?: { waitMs: number; pollMs: number };
   now?: () => number;
 }
 
@@ -150,7 +149,7 @@ export class MachineSubject {
       this.broadcastInbox();
       this.broadcastMachine();
     });
-    this.giver = turnGiver(this.turns, { cores: options.cores ?? null, load: options.load ?? (() => null), calm: options.calm, now: options.now, folderOf: (folder) => this.worktreeNamed(folder), kept: (run) => this.keepHeavyRun(run), started: () => this.keepAwake.get() !== "never" && this.options.wakeDisplay?.() });
+    this.giver = turnGiver(this.turns, { cores: options.cores ?? null, now: options.now, folderOf: (folder) => this.worktreeNamed(folder), kept: (run) => this.keepHeavyRun(run), started: () => this.keepAwake.get() !== "never" && this.options.wakeDisplay?.() });
   }
 
   /** Whether the daemon closed (`MachineUses.isClosed`). */

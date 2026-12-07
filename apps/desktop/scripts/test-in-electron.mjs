@@ -2,8 +2,9 @@
 // suite loads node-pty as the daemon does. Its git is the real binary where
 // the `git` on PATH is Apple's shim, and it reads no person's configuration.
 // It writes and runs once the wrapper each stand-in of the cases links to
-// (`test/stand-ins.ts`). A run that can hold a `pty` or built-app file takes
-// the machine's turn after that and before vitest starts (`suite-turn.mjs`).
+// (`test/stand-ins.ts`). A run takes the machine's slots for the files of the
+// layers `process`, `pty` and `app` it runs at once after that and before
+// vitest starts (`suite-turn.mjs`).
 // Before anything else it checks the installed Electron
 // (`installed-electron.mjs`) and, where the binary is missing, names it and
 // ends with 1; the install downloads the binary, and this script downloads
@@ -54,7 +55,7 @@ function xcrunGit() {
  * configuration `writeGitHome` writes in `home`, no system configuration, the
  * template folder it makes there, the wrapper `writeStandIn` writes there
  * as `OWLERY_TEST_STAND_IN`, and the mark of a held turn, `TURN_HELD` of
- * `suite-turn.mjs`, so a launcher a case of the run starts takes no turn.
+ * `suite-turn.mjs`, so a launcher a case of the run starts takes no slot.
  * On macOS, where the first git on PATH is /usr/bin/git, since every start of the shim costs about 10 ms more, it
  * makes the folder `git/bin` in `home`, holding one symbolic link, `git`, to
  * the binary `realGit` names outside /usr/bin, and puts that folder first on
@@ -153,7 +154,7 @@ export async function launcherWords(/** @type {readonly string[]} */ words) {
  * it could not be started or ended with no code. While it runs, an interrupt
  * from the terminal reaches it too, so this process waits for it, and a
  * `SIGTERM` or a `SIGHUP` sent to this process is sent on to it, so this
- * process ends after it and the machine's turn frees after it.
+ * process ends after it and the machine's slots free after it.
  */
 function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ env) {
   return new Promise(
@@ -169,14 +170,14 @@ function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, 
 
 async function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  // Before Electron's package is loaded, which downloads a binary it finds missing, and before the machine's turn and vitest.
+  // Before Electron's package is loaded, which downloads a binary it finds missing, and before the machine's slots and vitest.
   const require = createRequire(import.meta.url);
   const problem = electronProblem(process.env, () => require.resolve("electron"), join(root, "..", ".."));
   if (problem !== null) {
     process.stderr.write(`${problem}\n`);
     process.exit(1);
   }
-  // A run of no test file is refused before anything is made or asked of the machine, so it takes no turn and starts no vitest.
+  // A run of no test file is refused before anything is made or asked of the machine, so it takes no slot and starts no vitest.
   const words = await launcherWords(process.argv.slice(2));
   if (words === null) {
     process.stderr.write(`${EMPTY_LIST}\n`);
@@ -185,7 +186,7 @@ async function main() {
   const electron = require("electron");
   // vitest does not export its CLI entry, so it is reached by path.
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
-  // The run's own folder, made and written before the turn is taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits.
+  // The run's own folder, made and written before the slots are taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits.
   const home = mkdtempSync(join(tmpdir(), "owlery-suite-git-"));
   // Until vitest starts, an interrupt or an end removes the folder and ends this process by the same signal.
   const leaving = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]).map((signal) => {
