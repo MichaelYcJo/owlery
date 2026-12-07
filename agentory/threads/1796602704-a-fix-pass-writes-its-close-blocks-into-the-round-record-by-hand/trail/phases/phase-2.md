@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase was built on `9e3f1534`, phase 1's closing record. Its code, cases and bundle texts are `fad1496d`. `79823c78` adds a case of the comments pass's chain for S10. `<p2>` below is the folder `1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand/phase-2` of the session's scratchpad, where each command's output stands.
+The phase was built on `9e3f1534`, phase 1's closing record. Its code, cases and bundle texts are `fad1496d`. `79823c78` adds a case of the comments pass's chain for S10. `51d2b8f5` corrects what the read of the range found: the crafter's *Job* named "it" and "your" for one party, the names of two cases, in `comment-stages.test.ts` and `daemon-line-comments.test.ts`, said the pass closed the record, and `chain-command.test.ts` and `chain-command-inspection-reads.test.ts` imported `closeFinding` and used it no more. After it, the five files it touches ran again, 58 cases passing (executed, `<p2>/after-read.log`), and the typecheck exited 0. `<p2>` below is the folder `1796602704-a-fix-pass-writes-its-close-blocks-into-the-round-record-by-hand/phase-2` of the session's scratchpad, where each command's output stands.
 
 ### The frame, judged before the build
 
