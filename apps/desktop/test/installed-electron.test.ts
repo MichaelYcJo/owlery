@@ -134,13 +134,13 @@ describe("the launcher before it loads Electron", () => {
   it("writes the sentence before it takes the machine's turn, in a run that would take one", () => {
     const pkg = electronPackage();
     const { launcher, top } = launcherTree(pkg.folder);
-    // A word that selects a `pty` file makes the run heavy, and a port that is no port has the turn write its own line to the error output.
+    // A word that selects a `pty` file makes the run ask for a slot, and a port that is no port has the slots write their own line to the error output. `--all` keeps the launcher from loading vitest's reader of its words, which this tree does not hold, so a launcher that took its slots before the check would reach them.
     mkdirSync(join(top, "apps", "desktop", "test"));
     writeFileSync(join(top, "apps", "desktop", "test", "held.test.ts"), "// layer: pty\n");
     const { OWLERY_TEST_TURN: _held, ELECTRON_OVERRIDE_DIST_PATH: _override, ...rest } = process.env;
     void _held;
     void _override;
-    const run = spawnSync(process.execPath, [launcher, "held"], { encoding: "utf8", env: { ...rest, ELECTRON_RUN_AS_NODE: "1", OWLERY_TEST_TURN_PORT: "no port" } });
+    const run = spawnSync(process.execPath, [launcher, "--all", "held"], { encoding: "utf8", env: { ...rest, ELECTRON_RUN_AS_NODE: "1", OWLERY_TEST_TURN_PORT: "no port" } });
     expect([run.status, run.stderr]).toEqual([1, `${electronProblem({}, () => pkg.index, "")}\n`]);
   });
 
