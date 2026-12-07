@@ -169,33 +169,14 @@ const commitToScene = (files: Record<string, string>, subject: string): void => 
 
 /**
  * A press of the right button on the element a selector finds, as a person's press arrives: in its middle, or at the bottom left of
- * its box. A press there that the page would give to another element would open that element's menu or none, and the wait for the
- * menu would then fail naming neither. So the press waits until the point is the element's, and where it never is, it is refused
- * with the name of the element that stands there. On 2026-12-02 the point read for the blue tab's label stood past the end of the
- * tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in the lower half of the label
- * was the strip's own (#560).
+ * its box, 4 pixels from its left edge and 1 from its bottom edge. A press there that the page would give to another element would
+ * open that element's menu or none, and the wait for the menu would then fail naming neither. So the press waits until the point is
+ * the element's, and names what stands there where it never is (`BuiltApp#click`). On 2026-12-02 the point read for the blue tab's
+ * label stood past the end of the tab strip, which scrolls, on "Side by side", and right after the strip scrolled, each point read in
+ * the lower half of the label was the strip's own (#560).
  */
 const rightPress = async (selector: string, at: "middle" | "bottom left"): Promise<void> => {
-  // The middle is the waited press's own point, and its wait names what stands there where it never is the element's.
-  if (at === "middle") return app.click(selector, { button: "right" });
-  const pointOf = `(() => {
-    const element = document.querySelector(${JSON.stringify(selector)});
-    const box = element.getBoundingClientRect();
-    const point = ${JSON.stringify(at)} === "middle" ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: box.x + 4, y: box.y + box.height - 1 };
-    const top = document.elementFromPoint(point.x, point.y);
-    const under = element.contains(top) ? null : top === null ? "nothing" : top.tagName.toLowerCase() + (top.id ? "#" + top.id : "") + (typeof top.className === "string" && top.className.trim() !== "" ? "." + top.className.trim().split(/\\s+/).join(".") : "");
-    return { ...point, under };
-  })()`;
-  try {
-    await app.until(`${pointOf}.under === null`, `the ${at} of ${selector} as its own`);
-  } catch {
-    const { under } = await app.evaluate<{ under: string | null }>(pointOf);
-    throw new Error(`the press of the right button at the ${at} of ${selector} would land on ${under ?? "it only after the wait ended"}`);
-  }
-  const { x, y } = await app.evaluate<{ x: number; y: number }>(pointOf);
-  // A press at the bottom left of the box is a place of it the waited press does not take, so it goes raw, after the wait above.
-  await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", clickCount: 1 });
-  await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", clickCount: 1 });
+  await app.click(selector, { button: "right", ...(at === "bottom left" ? { at: { x: 4, y: -1 } } : {}) });
 };
 
 /** Presses the item of the open menu that says `label`. */
@@ -314,10 +295,10 @@ export const show: Record<View, () => Promise<void>> = {
     // The finished work item's view with its Changes tab in front on the branch: the list holds the chain's records before the file of Korean lines, so the tab is scrolled until that file's head stands under the bar, as a person scrolls to it.
     await show.finished();
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelector('#changes [data-path="${KOREAN_PATH}"]') && document.querySelector("#changes .changes-bar select")?.value === "branch"`, "the finished work item's Changes tab on its branch, with its file of Korean lines listed", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="${KOREAN_PATH}"]') && document.querySelector("#changes .changes-bar select")?.value === "branch"`, "the finished work item's Changes tab on its branch, with its file of Korean lines listed");
     const toKorean = `(() => { const changes = document.getElementById("changes"); const file = changes.querySelector('[data-path="${KOREAN_PATH}"]'); changes.scrollTop += file.getBoundingClientRect().top - changes.querySelector(".changes-bar").getBoundingClientRect().bottom; return Math.abs(file.getBoundingClientRect().top - changes.querySelector(".changes-bar").getBoundingClientRect().bottom) < 2 || changes.scrollTop + changes.clientHeight >= changes.scrollHeight - 1; })()`;
     await app.evaluate(toKorean);
-    await app.until(`[...document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.diff-added')].map((line) => line.textContent).join("\\n") === ${JSON.stringify(KOREAN_LINES)} && document.querySelector('#changes [data-path="export.ts"] .cm-line.diff-added')`, "the file of Korean lines drawn as written, and the file after it", 30_000);
+    await app.until(`[...document.querySelectorAll('#changes [data-path="${KOREAN_PATH}"] .cm-line.diff-added')].map((line) => line.textContent).join("\\n") === ${JSON.stringify(KOREAN_LINES)} && document.querySelector('#changes [data-path="export.ts"] .cm-line.diff-added')`, "the file of Korean lines drawn as written, and the file after it");
     // The files drawn above it after the scroll are taller than the room their counts kept, so the tab is scrolled again until the file's head stays under the bar, or as far as the tab scrolls: the two files after it fill less than the screen.
     await app.until(toKorean, "the file of Korean lines at the top of the tab, under its bar");
   },
@@ -347,7 +328,7 @@ export const show: Record<View, () => Promise<void>> = {
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the finished work item's sheet with its finding's place");
     await app.click("#back .finding .places .open");
-    await app.until(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting" && document.querySelector("#changes .finding-diff .cm-line.diff-added")?.textContent === "A greeting." && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file at its line, over the fix's diff, in the Changes tab", 30_000);
+    await app.until(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent).join() === "A greeting" && document.querySelector("#changes .finding-diff .cm-line.diff-added")?.textContent === "A greeting." && document.querySelector("#place-tabs .tab.changes.active")`, "the finding's file at its line, over the fix's diff, in the Changes tab");
   },
   lapsed: async () => {
     await app.click(`#repositories button[data-work-item="${LAPSED_ID}"]`);
@@ -373,9 +354,9 @@ export const show: Record<View, () => Promise<void>> = {
     for (const [path, text] of Object.entries(BY_HAND)) writeFileSync(join(lapsedAt.worktree, path), text);
     await show.lapsed();
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelector("#changes .changes-bar select")`, "the lapsed work item's Changes tab", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the lapsed work item's Changes tab");
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); document.querySelector("#changes .commit-bar textarea").value = ""; })()`);
-    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && document.querySelectorAll('#changes .diff-file .file-head button[data-index-act="stage"]').length === 2 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]') && document.querySelector("#changes .commit-bar [data-way-back]:not([hidden]) .way-back-says")?.textContent === ${JSON.stringify(`A commit after the cleared commit ${lapsedClearedAt.slice(0, 7)} lapsed the inspection.`)} && document.querySelector("#changes .commit-bar [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the changes not staged, each file with its staging controls, and the commit bar with the place of the way back and its control", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "unstaged" && document.querySelectorAll('#changes .diff-file .file-head button[data-index-act="stage"]').length === 2 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="stage"]') && document.querySelector("#changes .commit-bar [data-way-back]:not([hidden]) .way-back-says")?.textContent === ${JSON.stringify(`A commit after the cleared commit ${lapsedClearedAt.slice(0, 7)} lapsed the inspection.`)} && document.querySelector("#changes .commit-bar [data-way-back] .new-inspection:not([hidden]) button")?.textContent === "New inspection"`, "the changes not staged, each file with its staging controls, and the commit bar with the place of the way back and its control");
   },
   staged: async () => {
     // The same tab once the changed file's one hunk was staged by its control, on the staged changes, picked with the chooser holding the keyboard as a person picks them, with a message typed in the commit bar. The worktree and the index are then put back as the scene made them, and the field emptied.
@@ -387,7 +368,7 @@ export const show: Record<View, () => Promise<void>> = {
     const staged = git(lapsedAt.worktree, "diff", "--cached", "--name-only").trim();
     if (staged !== AFTER_THE_INSPECTION) throw new Error(`the index holds ${JSON.stringify(staged)} after the stage of the hunk of ${AFTER_THE_INSPECTION}`);
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.focus(); chooser.value = "staged"; chooser.dispatchEvent(new Event("change")); const field = document.querySelector("#changes .commit-bar textarea"); field.value = ${JSON.stringify(BY_HAND_MESSAGE)}; })()`);
-    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
     await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);

@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach } from "vitest";
+import { afterEach, expect } from "vitest";
 import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -25,6 +25,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
+import { described, STATE_MS, until } from "./waits";
 
 export const TOKEN = "t".repeat(64);
 /** A session whose agent has sent no event and whose silent start is not over, whose session just started, or whose kind reports no state. */
@@ -107,26 +108,19 @@ export async function client(url: string, token: string | null = TOKEN) {
   });
   if (token !== null) socket.send(JSON.stringify({ type: "hello", token }));
   cleanups.push(() => socket.close());
-  // The 5 seconds is a give-up, not a wait: the poll returns as soon as what it looks for is there. On 2026-11-27, in
-  // three runs of the account-change group beside eight `yes` loops on a 12-core Mac (load average up to 15), the
-  // longest of the group's polls took 278 ms.
-  const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
-    const end = Date.now() + ms;
-    for (;;) {
-      const found = find();
-      if (found !== undefined) return found;
-      if (Date.now() > end) throw new Error(`timed out; got ${JSON.stringify(messages)}`);
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  };
+  // Each wait of the client is a wait of `waits.ts` for a state, under the bound its caller names, `STATE_MS` where it names
+  // none, and its message names the messages the client held. Before issue #977 the client gave up after 5 s, and cases
+  // gave up under load with time left to them (#627, #642).
+  const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages });
   return {
     socket,
     messages,
     send: (message: object) => socket.send(JSON.stringify(message)),
     closed: () => closed,
-    until,
+    /** Waits until the find gives something, and names the find's source where it never does. */
+    until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true) =>
-      until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>))),
+      waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`),
   };
 }
 
@@ -384,9 +378,15 @@ export async function handedOver(given: Awaited<ReturnType<typeof withWorkItems>
   const { daemon: d, url } = await daemon({ runDir: given.runDir, worktreesRoot: given.made.root, commandFor: silent, ...options });
   const c = await client(url);
   await c.message("ready");
+  // The hello's read of git can outlast the wait before `ready` (`readyWaitMs`), and its result then follows `ready` in an inbox. A `readLists` waits for that read first and answers `done` after it, so the lists it changed have arrived before the case clears its messages (a run past that wait met them among a case's refusals).
+  c.send({ type: "readLists", requestId: HANDED_READ });
+  await c.message("done", (m) => m.requestId === HANDED_READ);
   c.messages.length = 0;
   return { d, c, url };
 }
+
+/** The `requestId` of the `readLists` that `handedOver` waits for. */
+const HANDED_READ = 880;
 
 /** Sends a start the daemon refuses, and waits for the refusal: every message the daemon sent for what was asked before has then arrived. */
 let refused = 900;
@@ -394,6 +394,20 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
   const requestId = refused++;
   c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId, workItemId: 999 });
   await c.message("error", (m) => m.requestId === requestId);
+}
+
+/**
+ * Waits for the answer `done` to the request `requestId`, and gives the first
+ * lists the daemon sent after it, which carry what the request changed: the
+ * daemon answers a request before those lists. Lists it sent for something
+ * else before the answer, such as its read of the branches, are passed over:
+ * on the hosted runner such lists reached a case before the answer, and the
+ * case that read the first lists it held failed (#832).
+ */
+export async function listedAfter(c: Awaited<ReturnType<typeof client>>, requestId: number): Promise<Extract<ServerMessage, { type: "inbox" }>> {
+  const done = await c.message("done", (m) => m.requestId === requestId);
+  expect(done).toEqual({ type: "done", requestId });
+  return c.until(() => c.messages.slice(c.messages.indexOf(done) + 1).find((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox"));
 }
 
 /** Makes a work item's directory in its worktree, uncommitted: the records root with its marker, and a `routing.md` under `threads/<name>` that names the work item's branch. Gives the directory. */

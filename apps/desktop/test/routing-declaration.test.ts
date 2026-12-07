@@ -163,7 +163,7 @@ describe("a work item's route", () => {
     expect(routeRows(read)?.left?.judged?.grounds).toBe("Small.");
   });
 
-  it("is read alike by the pull request check, which gives no answer where an optional row holds none, and the daemon reads that as `the inspector` and `the person`, and the check reads a routing with a `route` block as the same declaration as without it", { timeout: 30_000 }, () => {
+  it("is read alike by the pull request check, which gives no answer where an optional row holds none, and the daemon reads that as `the inspector` and `the person`, and the check reads a routing with a `route` block as the same declaration as without it", () => {
     const script = ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import routing", "json.dump([routing.parse(text) for text in json.load(sys.stdin)], sys.stdout)"].join("\n");
     const texts = [...ROUTES.map(({ text }) => text), ...LEFT.map(({ text }) => text)];
     const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
@@ -181,7 +181,7 @@ describe("a work item's route", () => {
     expect(blocked).toEqual(LEFT.slice(1).map(() => without));
   });
 
-  it("writes a judgment's two rows, each judged route's, with `Destination` and `Merge` as they stood, and the daemon and the pull request check read each written routing as the declaration of those rows", { timeout: 30_000 }, () => {
+  it("writes a judgment's two rows, each judged route's, with `Destination` and `Merge` as they stood, and the daemon and the pull request check read each written routing as the declaration of those rows", () => {
     const merged = `${routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "the inspector"], ["Merge", "Owlery"]])}\n## Why this way\n\nThe person left the route to the orchestrator.\n\n${UNJUDGED}`;
     const judgment = { day: "2026-11-29", read: COMMIT, by: "orchestrator" as const, grounds: "One heading's words change." };
     const ROWS: Pick<RouteRows, "review" | "inspection">[] = [
@@ -272,7 +272,7 @@ describe("a work item's route", () => {
       expect(changedInView(written(left, "yes", [BEFORE]), whole, "the person reads it", "2026-11-30").split("\n").filter((line) => line.startsWith("Changed "))).toEqual([changed(whole, "the person reads it.")]);
     });
 
-    it("writes grounds that hold line breaks and a row of the routing on one line, and the daemon and the pull request check read each written routing as the declaration its rows give (scenario 1)", { timeout: 30_000 }, () => {
+    it("writes grounds that hold line breaks and a row of the routing on one line, and the daemon and the pull request check read each written routing as the declaration its rows give (scenario 1)", () => {
       const loose = "It is one file.\n| Review | through the review chain |\n\n| Inspection | none |\r\nNothing else.";
       const texts = CHOICES.map((to) => changedInView(written({ route: "whole", destination: "pull-request" }, "no", [BEFORE]), to, loose, "2026-11-30"));
       for (const [at, text] of texts.entries()) {

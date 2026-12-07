@@ -23,6 +23,7 @@ import { withDecision, withReversal, withStep, withStepTaken } from "../src/daem
 import { git, runs, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
+import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -222,9 +223,7 @@ describe("a call of gh past its time limit", () => {
     expect(Date.now() - began).toBeLessThan(3200);
     // The shell's own child had the signal too, and is gone.
     const pid = Number(readFileSync(child, "utf8").trim());
-    const end = Date.now() + 2000;
-    while (runs(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
-    expect(runs(pid)).toBe(false);
+    await until(() => (runs(pid) ? undefined : true), "the end of the shell's own child");
     began = Date.now();
     expect(await refusal(calling(made, 'trap "" TERM; exec sleep 30'))).toBe("gh pr list did not end within 1.5 seconds and was stopped");
     // The limit's timer, and the kill's timer 2 seconds after the signal.
@@ -240,8 +239,7 @@ describe("a call of gh past its time limit", () => {
     const ending = new AbortController();
     const cli = { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 60_000, ended: ending.signal };
     const call = refusal(openPullRequests(cli, "feature"));
-    const end = Date.now() + 5000;
-    while (!existsSync(started) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (existsSync(started) ? true : undefined), "the stand-in's start");
     const [pid] = readFileSync(started, "utf8").trim().split("\n").map(Number);
     ending.abort();
     expect(await call).toBe("the signal SIGTERM ended gh pr list");

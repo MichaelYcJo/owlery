@@ -12,7 +12,8 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withApplied, withCarried, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { git, temporaryRepository } from "./repositories";
 import { issueRecordText } from "../src/daemon/issue-record";
-import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand } from "./daemon-run";
+import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, PROOFER, silent, withWorkItems, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
+import { pause } from "./waits";
 
 describe("the decisions made without asking", () => {
   const DEFAULT = { kind: "default", says: "Start from main.", grounds: "frame/questions.md Q1 states main as its default." } as const;
@@ -126,7 +127,7 @@ describe("the decisions made without asking", () => {
     await settled(lc);
     lc.messages.length = 0;
     // A wait that measures time on purpose: a pass that sent something would have sent it within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a pass that sent something");
     expect(lc.messages).toEqual([]);
   });
 
@@ -171,9 +172,7 @@ describe("the decisions made without asking", () => {
     clock = 2000;
     const typed = "기본값 말고 main에서 시작해 주세요";
     c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: first.id, message: `  ${typed}\n` });
-    const inbox = await c.message("inbox");
-    expect(c.messages.slice(0, 2).map((m) => m.type)).toEqual(["done", "inbox"]);
-    expect(c.messages[0]).toEqual({ type: "done", requestId: 1 });
+    const inbox = await listedAfter(c, 1);
     const reversed = { ...first, state: "reversed", reversal: typed, since: 2000 };
     expect([itemOf(inbox, a.id)?.decisions, itemOf(inbox, b.id)?.decisions]).toEqual([[reversed], [second]]);
     expect(recordIn(directories[0])?.decisions.map(({ state }) => state)).toEqual([{ is: "reversed", message: typed }]);
@@ -420,7 +419,7 @@ describe("what a work item's records say of its chain", () => {
     await settled(c);
     c.messages.length = 0;
     // A wait that measures time on purpose: a pass that sent something would have sent it within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a pass that sent something");
     expect(c.messages).toEqual([]);
 
     // A record that reads otherwise is sent, and a reason is cut at 2000 characters.

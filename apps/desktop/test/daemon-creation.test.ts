@@ -16,6 +16,7 @@ import { generateName } from "../src/shared/names";
 import { commitFile, git, runs, temporaryRepository, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
 import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, heldGit, standingIn, clone, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
+import { STATE_MS, until } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithWorkItem`, built once for this file. */
@@ -542,15 +543,8 @@ describe("work items", () => {
 });
 
 describe("the fetch of a base", () => {
-  /** Waits until no process of these ids runs, and says whether that came within two seconds. */
-  async function ended(pids: number[]): Promise<boolean> {
-    const end = Date.now() + 2000;
-    while (pids.some(runs)) {
-      if (Date.now() > end) return false;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    return true;
-  }
+  /** Waits until no process of these ids runs. */
+  const ended = (pids: number[]): Promise<true> => until(() => (pids.some(runs) ? undefined : true), "the end of the stand-in's processes", { read: () => pids.filter(runs) });
 
   it("answers a fetch of a remote's branch with the remote's commit, a local base with no fetch, and a folder or a base that names none with an error", async () => {
     const { base, origin, repo, root } = clone();
@@ -617,8 +611,8 @@ describe("the fetch of a base", () => {
       await c.message("ready");
       c.send({ type: "fetchBase", requestId: 1, repo: made.repo, base: "origin/main" });
       c.send({ type: "createWorkItem", requestId: 2, repo: made.repo, title: "Joined", base: "origin/main", kind: "shell", cols: 80, rows: 24 });
-      // The answer comes after the wait, which can be longer than the client's own give-up.
-      await c.until(() => (c.messages.some((m) => m.type === "baseFetched") ? true : undefined), 2 * waitMs);
+      // The answer comes after the wait, so the bound is twice the wait where that is longer than the one bound, as in the last attempt.
+      await c.until(() => (c.messages.some((m) => m.type === "baseFetched") ? true : undefined), Math.max(STATE_MS, 2 * waitMs));
       const created = await c.message("workItemCreated", (m) => m.requestId === 2);
       expect(created.workItem.baseCommit).toBe(held);
       const order = c.messages.filter((m) => m.type === "baseFetched" || m.type === "workItemCreated").map((m) => m.type);
@@ -629,9 +623,9 @@ describe("the fetch of a base", () => {
     }
     // Where no attempt started the stand-in, this fails: the case has not seen the end it guards.
     expect(started).toHaveLength(1);
-    expect(await ended(started)).toBe(true);
-    // The limit is past the three waits and the time each attempt is allowed, twice its wait.
-  }, 60_000);
+    await ended(started);
+    // The layer's case limit, `CASE_MS` of `scripts/state-bound.mjs`, is past the three waits and the bound of the last attempt's wait for the answer, since a wait that runs out fails the case where it stands.
+  });
 
   it("leaves no fetch under way once the daemon has closed, and resolves its close once the fetch's git has exited", async () => {
     const made = clone();
@@ -655,7 +649,7 @@ describe("the fetch of a base", () => {
     expect(remote.started().every(runs)).toBe(true);
     await d.close();
     expect(existsSync(exited)).toBe(true);
-    expect(await ended(remote.started())).toBe(true);
+    await ended(remote.started());
   });
 
   it("asks no remote for a plan", async () => {

@@ -241,16 +241,6 @@ export function copyingShell(kept: string, found: { cli: string; path: string },
 /** The version the CLI names. */
 export const versionOf = (cli: string): string => execFileSync(cli, ["--version"], { encoding: "utf8", timeout: 30_000 }).trim();
 
-/** The first value `read` gives that is not undefined, asked every half second, or an error that names `what` once `ms` have passed. */
-export async function waitFor<T>(read: () => T | undefined, ms: number, what: string): Promise<T> {
-  for (const end = Date.now() + ms; ; ) {
-    const value = read();
-    if (value !== undefined) return value;
-    if (Date.now() > end) throw new Error(`no ${what} within ${String(ms)} ms`);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-}
-
 /** The work item's chain as the newest `inbox` of `messages` lists it, null where that inbox lists it with none, and undefined where no inbox lists the work item. */
 export function chainIn(messages: readonly ServerMessage[], id: number): Chain | null | undefined {
   for (let at = messages.length - 1; at >= 0; at -= 1) {

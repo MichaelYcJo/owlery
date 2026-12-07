@@ -18,6 +18,7 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import { cleanups, client, daemon, heldGit, paneWorkWorld } from "./daemon-run";
 import { START } from "./daemon-inbox-cases";
 import { git } from "./repositories";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 /** Snapshots a case settles: each call waits until the case settles it with a tree or fails it with a sentence, or fails at its signal's abort as a git the abort ended does, and keeps that signal; `next` gives the first call of a worktree not settled yet. */
@@ -395,8 +396,8 @@ async function hooked(from = paneWork, options: Partial<DaemonOptions> = {}) {
       at.c.send({ type: "input", id: paneId, data: `${String(sent)}\n` });
       return join(events, `${String(sent)}.done`);
     },
-    /** Waits until the relay whose file `send` gave has ended. */
-    ended: (done: string, ms = 5000) => at.c.until(() => (existsSync(done) ? true : undefined), ms),
+    /** Waits until the relay whose file `send` gave has ended, `ms` at most where the case measures when it ends. */
+    ended: (done: string, ms?: number) => at.c.until(() => (existsSync(done) ? true : undefined), ms),
     /** Ends the pane's process. */
     exit: (paneId: number) => at.c.send({ type: "input", id: paneId, data: "exit\n" }),
     /** The answer of a read of the source `turn`, or the error's sentence. */
@@ -462,7 +463,7 @@ describe("the source turn on the real path", () => {
     const prompted = run.send(pane, PROMPT);
     await run.c.until(() => (first.waiting() ? true : undefined));
     // A wait that measures time on purpose: the fact is that the relay does not end while the start snapshot is held.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "a relay that did not wait for the start snapshot");
     expect(existsSync(prompted)).toBe(false);
     first.release();
     await run.ended(prompted);
@@ -473,7 +474,7 @@ describe("the source turn on the real path", () => {
     const late = run.send(pane, PROMPT);
     const sentAt = Date.now();
     await run.c.until(() => (second.waiting() ? true : undefined));
-    // The relay ends at the hook's wait while the snapshot is still held.
+    // The relay ends at the hook's wait while the snapshot is still held. The bound measures that time: an end past the hook's wait and a margin fails here.
     await run.ended(late, HOOK_WAIT_MS + 3000);
     expect(Date.now() - sentAt).toBeGreaterThanOrEqual(HOOK_WAIT_MS - 200);
     second.release();
@@ -490,7 +491,7 @@ describe("the source turn on the real path", () => {
     let closed = false;
     const closing = run.d.close().then(() => (closed = true));
     // A wait that measures time on purpose: the fact is that the close does not resolve while the snapshot's git runs.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a close that did not wait for the snapshot");
     expect(closed).toBe(false);
     held.release();
     await closing;
@@ -509,7 +510,7 @@ describe("the source turn on the real path", () => {
     // The archive ends the pane, whose turn ends with it, and its end snapshot's git is held.
     await run.c.until(() => (held.waiting() ? true : undefined));
     // A wait that measures time on purpose: the fact is that the folder stands while the end snapshot is under way.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500, "an archive that did not wait for the end snapshot");
     expect(existsSync(run.worktree)).toBe(true);
     held.release();
     expect(await archived).toMatchObject({ type: "done" });
@@ -554,7 +555,7 @@ describe("the source turn on the real path", () => {
     const sentAt = Date.now();
     const prompted = run.send(pane, PROMPT);
     await run.c.until(() => (held.waiting() ? true : undefined));
-    await run.ended(prompted, HOOK_WAIT_MS + 3000);
+    await run.ended(prompted);
     // The relay ends at the bound, before the hook's own wait, while the snapshot's git is still held.
     expect(Date.now() - sentAt).toBeLessThan(HOOK_WAIT_MS);
     held.release();

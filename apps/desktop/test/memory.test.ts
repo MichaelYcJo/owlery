@@ -325,8 +325,10 @@ describe.runIf(MEASURE)("the memory measurement", () => {
 
   const launches = plan.scenarios.flatMap((scenario) => Array.from({ length: plan.runs }, (_, index) => ({ scenario, run: index + 1 })));
 
-  // A launch waits 30 seconds after its last step, and a scenario makes up to eight panes before that.
-  it.each(launches)("measures $scenario, run $run", { timeout: 300_000 }, async ({ scenario, run }) => {
+  // A launch waits 30 seconds after its last step, and a scenario makes up to eight panes before that. Run once each by
+  // `pnpm run measure:memory` on 2026-12-07, a scenario took 32 to 36 s, and `changes-open` and `changes-after` 72 s and 71 s;
+  // the limit is about twice the longest, and stays above `memory.ts`' waits of 60 s (issue #977).
+  it.each(launches)("measures $scenario, run $run", { timeout: 150_000 }, async ({ scenario, run }) => {
     const measured = await measure(scenario, run, start);
     runs.push(measured);
     expect(measured.left, "the processes that were still there after the stop").toEqual([]);

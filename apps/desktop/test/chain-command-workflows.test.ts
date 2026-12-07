@@ -33,7 +33,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-describe("the chain command under the work item's workflow", { timeout: 60_000 }, () => {
+describe("the chain command under the work item's workflow", () => {
   it("hands each stage of a work item that runs the Owl Chain as the bundle's workflow names it, and refuses a stage where the loader refuses the workflow, naming the file and the key, with no prompt written", async () => {
     const bundle = bundleCopy(cleanups);
     const file = join(bundle, "workflows", "owl-chain.json");

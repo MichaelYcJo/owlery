@@ -13,6 +13,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { readLoss } from "../src/daemon/worktree-loss";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { ASLEEP, FIRST_BLOCK, NOTHING_NEW, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, branchedByRename, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
+import { pause } from "./waits";
 
 describe("repositories", () => {
   function repository(name?: string) {
@@ -473,8 +474,8 @@ describe("repositories", () => {
     const { repo, root } = repository();
     let stopped = 0;
     const inner = fakeAdapter({ delayMs: 60_000 });
-    // The adapter takes a moment to start a run, as one that launches a process does.
-    const roleAdapter: RoleAdapter = { name: inner.name, features: inner.features, notice: inner.notice, start: async (options, listener) => { await new Promise((r) => setTimeout(r, 300)); const run = await inner.start(options, listener); return { ...run, stop: () => { stopped++; return run.stop(); } }; } };
+    // A wait that measures time on purpose: the adapter takes a moment to start a run, as one that launches a process does.
+    const roleAdapter: RoleAdapter = { name: inner.name, features: inner.features, notice: inner.notice, start: async (options, listener) => { await pause(300, "an adapter's start of a run"); const run = await inner.start(options, listener); return { ...run, stop: () => { stopped++; return run.stop(); } }; } };
     const { daemon: d, url } = await daemon({ worktreesRoot: root, roleAdapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }) });
     const c = await client(url);
     await c.message("ready");
@@ -535,14 +536,13 @@ describe("repositories", () => {
     await deaf(l, made.session.id);
     l.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [made.workItem.id], running: { panes: [made.session.id], headless: [] } });
     // A wait that measures time on purpose: within it the removal reads the sessions and waits, so the start arrives after that read: two messages sent together are read in one turn, the start before the removal's first read.
-    await new Promise((r) => setTimeout(r, 150));
+    await pause(150, "the removal's read of the sessions");
     expect(l.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 2)).toBe(false);
     l.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: made.workItem.id });
     await l.message("started", (m) => m.requestId === 3);
     expect(await l.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "A session started since you looked. Read it again." });
     expect((await (await client(later.url)).message("ready")).repositories.map((r) => r.id)).toEqual([1]);
-    // Two daemons, and two processes that each outlive the signal for a moment.
-  }, 15_000);
+  });
 
   it("removes a repository with its work items deleted from disk, one after another: without the force it deletes the one that loses nothing, stops at the one that holds an untracked file, whose pane it leaves running, and keeps the repository; with the force both worktrees and both branches are gone, the repository leaves the lists, and its folder stands", async () => {
     const { repo, root, base } = repository();
@@ -613,7 +613,7 @@ describe("repositories", () => {
     const { stamp } = await readLoss(repo, workItem.branch, workItem.worktree);
     c.send({ type: "removeRepository", requestId: 2, id: 1, workItems: [workItem.id], running: { panes: [session.id], headless: [] }, delete: { stamps: { [workItem.id]: stamp }, force: false } });
     // A wait that measures time on purpose: within it the removal's delete comes to wait for the pane to end, so the start arrives during that wait.
-    await new Promise((r) => setTimeout(r, 150));
+    await pause(150, "the removal's delete coming to wait for the pane");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 2)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: workItem.id });
     const answer = (requestId: number) => c.until(() => c.messages.find((m) => (m.type === "started" || m.type === "done" || m.type === "error") && m.requestId === requestId));

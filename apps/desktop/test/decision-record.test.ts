@@ -144,8 +144,7 @@ describe("a work item's directory", () => {
     { name: "a routing that goes straight to the pull request and stops before it", files: { "2-b/routing.md": routing([["Review", "straight to the PR"], ["Destination", "stop before the pull request"], ["Branch", "feature"]]) }, found: "2-b" },
   ];
 
-  // Each case starts Python, which takes seconds while the rest of the suite runs beside it.
-  it.each(TREES)("is found by its branch as the pull request check finds it: $name", { timeout: 30_000 }, ({ files, root = "agentory", found }) => {
+  it.each(TREES)("is found by its branch as the pull request check finds it: $name", ({ files, root = "agentory", found }) => {
     const folder = worktree(files, root);
     const expected = found === null ? null : join(folder, root, "threads", found);
     expect(workItemDirectory(folder, "feature")).toBe(expected);
@@ -163,7 +162,7 @@ describe("a work item's directory", () => {
     expect(workItemDirectory(worktree({ "2-b/routing.md": declares("feature") }), "feature")).not.toBeNull();
   });
 
-  it("is none in a folder with no records root, in one whose `agentory/` is the project's own, and for no branch: an empty name, and a work item with no branch yet, for which a routing whose `Branch` row the reader refuses names none", { timeout: 30_000 }, () => {
+  it("is none in a folder with no records root, in one whose `agentory/` is the project's own, and for no branch: an empty name, and a work item with no branch yet, for which a routing whose `Branch` row the reader refuses names none", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     expect(workItemDirectory(made.repo, "feature")).toBeNull();
@@ -179,7 +178,7 @@ describe("a work item's directory", () => {
     expect([workItemDirectories(unnamed, null), workItemDirectory(unnamed, null), workItemDirectory(rooted, null)]).toEqual([[], null, null]);
   });
 
-  it("is found by a renamed branch once the `Branch` row names it: the row's name alone is rewritten, with the cell's own spaces, the cells after it, each line's end and every other line as they were, and the pull request check finds the directory by the new name", { timeout: 30_000 }, () => {
+  it("is found by a renamed branch once the `Branch` row names it: the row's name alone is rewritten, with the cell's own spaces, the cells after it, each line's end and every other line as they were, and the pull request check finds the directory by the new name", () => {
     expect(withBranch(declares("feature"), "owlery/second-name")).toBe(declares("owlery/second-name"));
     const padded = ["# Routing: 2-b", "", "|Axis|Answer|", "|---|---|", "  || Review | straight to the PR", "| Destination | stop before the pull request |", "| Automation | yes |", "|Branch|   feature\t| built on feature |", "", "The branch feature was cut on | Branch | feature |.", ""];
     const renamed = padded.map((line) => (line.startsWith("|Branch|") ? "|Branch|   owlery/second-name\t| built on feature |" : line));

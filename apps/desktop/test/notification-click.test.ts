@@ -15,7 +15,7 @@ import { atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 
-describe("a click on a notification in the built app", { timeout: 60_000 }, () => {
+describe("a click on a notification in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   /** The daemon's id of Alpha's Claude Code pane. */

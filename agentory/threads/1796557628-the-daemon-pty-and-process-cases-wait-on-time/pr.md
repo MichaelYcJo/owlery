@@ -1,0 +1,12 @@
+Closes #977, closes #510, closes #626, closes #627, closes #653, closes #698, closes #854, closes #855, closes #905, closes #932
+
+Part of #580, part of #586, part of #642, part of #661, part of #663, part of #667, part of #671, part of #705, part of #719, part of #832, part of #925, part of #951, part of #957
+
+- "Which prefix the pull request's title takes, and which issues it closes: `test:`, closing #977, #510, #626, #627, #653, #698, #854, #855, #905 and #932, and part of #580, #586, #642, #661, #663, #667, #671, #705, #719, #832, #925, #951 and #957" (`frame/plan.md` *Judgments of the run*, Judgment)
+- "The withheld inspection's fold (`frame/design.md` *The ground*, the roadmap's rule that a pull request closes an issue only where it meets every item of its *Done when*): each issue closed here has every item met by this work's runs or by #970's change, #905's answer standing on the issue as a comment before the pull request opens; each issue this work takes part of keeps an item a count of hosted runs, a gate under load, the default branch's copy or a place still raw meets, which *The ground* names with who meets it. The draft pull request #1006 opened at the withheld inspection, so that its `unit` and `app` jobs run at the head the inspection reads, as `frame/questions.md` Q2's default gives; it stays a draft until the inspection clears" (`frame/plan.md` *Judgments of the run*, Grounds)
+- "Do the issues' cases pass the hosted runner's `unit` and `app` jobs at the head the inspection reads (A13), and does a hung `install` end at its own timeout there (A17)? The hosted runner is a platform neither this framer's machine nor the build's has, and no run here can make a download hang." (`frame/questions.md` Q2, Question; who can answer: a person)
+- "The orchestrator runs the draft's `unit` and `app` jobs up to three times at the head the inspection reads, stops at the first run that fails a case of *Scope* items 9 and 15, and writes what it read in the work item's records; A17 stands on `check-workflow.test.ts`'s read of the tree." (`frame/questions.md` Q2, Default until answered)
+- "The `app` project gives no limit, and each built-app limit of 60 s is written `CASE_MS`, as the orchestrator judged at phase 6's first pass (*Judgments of the run*, item (4) of its row)" (`frame/plan.md` *Alternatives considered*, Approach)
+- "rejected" (`frame/plan.md` *Alternatives considered*, Verdict)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

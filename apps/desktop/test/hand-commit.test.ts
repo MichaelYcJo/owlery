@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitStaged } from "../src/daemon/hand-commit";
 import { branchedWorktree, git } from "./repositories";
+import { until } from "./waits";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -154,7 +155,7 @@ describe("the person's own commit of the index", () => {
     const ending = new AbortController();
     const committing = commitStaged(worktree, "Ended by the daemon", { env: environment(), ended: ending.signal });
     const refused = expect(committing).rejects.toThrow("Nothing was committed: the commit was ended.");
-    while (!existsSync(holding)) await new Promise((done) => setTimeout(done, 20));
+    await until(() => (existsSync(holding) ? true : undefined), "the hook's mark that it holds git");
     ending.abort();
     await refused;
     expect(head(worktree)).toBe(before);

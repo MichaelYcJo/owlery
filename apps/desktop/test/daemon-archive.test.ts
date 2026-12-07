@@ -394,7 +394,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
     const listed = (await lc.message("ready")).archived.find((w) => w.id === workItem.id);
     expect([listed?.folderRemoved, existsSync(workItem.worktree)]).toEqual([expect.any(Number), true]);
     writeFileSync(release, "");
-    await lc.until(() => (existsSync(workItem.worktree) ? undefined : true), 15_000);
+    await lc.until(() => (existsSync(workItem.worktree) ? undefined : true));
     expect(git(made.repo, "worktree", "list", "--porcelain")).not.toContain(workItem.worktree);
   });
 });

@@ -130,7 +130,10 @@ export async function create(name: string, repo?: string, unbranched = false): P
   await app.until(formPlanOf(name), `the plan of the folder for ${name}`);
   await app.click("#work-item-create");
   await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(name)}`, `the view of ${name}`);
-  const id = await value<number>(`Number([...document.querySelectorAll('${SIDEBAR} button[data-work-item]')].find((each) => each.querySelector(".title")?.textContent === ${JSON.stringify(name)})?.dataset.workItem)`);
+  // The view opens at the daemon's answer, and the sidebar draws the line from the inbox that comes after it (src/renderer/renderer.ts, `workItemCreated`), so the id is read once the line stands (#661).
+  const lineOf = `[...document.querySelectorAll('${SIDEBAR} button[data-work-item]')].find((each) => each.querySelector(".title")?.textContent === ${JSON.stringify(name)})`;
+  await app.until(lineOf, `the line of ${name} in the sidebar`);
+  const id = await value<number>(`Number(${lineOf}.dataset.workItem)`);
   if (unbranched) return id;
   const branch = `owlery/${slugFor(name)}`;
   await renameTo(id, name);

@@ -26,7 +26,8 @@ import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STATE_MS, STOP_MS } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { PAGE_POLL_MS, until } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -45,7 +46,7 @@ const RETURNED = ["progress 10%\rprogress 20%", "the line after"];
 /** The editors of the main process's list this Mac holds; the first is kept as the one chosen in Settings. */
 const EDITORS = installedApps(existsSync, homedir()).flatMap(({ name, kind }) => (kind === "editor" ? [name] : []));
 
-describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
+describe("the Changes tab in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let shown: WorkItem;
@@ -155,7 +156,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
 
   it("holds nothing and asks nothing until its tab is in front, then asks for the branch's list and draws the Korean file's lines and a line holding a carriage return as the file holds them and says where a file lost its last newline, and lets everything go when a pane comes in front (scenarios 1 and 14)", async () => {
     // The view is opened once its line shows the inspection the daemon read at the branch's head, so it opens to its sheet.
-    await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"] .mark[data-inspection="cleared"]')`, "the cleared inspection on the work item's line", 30_000);
+    await app.until(`document.querySelector('#repositories button[data-work-item="${String(shown.id)}"] .mark[data-inspection="cleared"]')`, "the cleared inspection on the work item's line");
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.changes")`, "the Changes tab");
     // The view opens to its inspection sheet; the Changes tab stands after the sheet's tab and before the pane's.
@@ -165,10 +166,10 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
 
     await app.click("#place-tabs .tab.changes .label");
     // The list stands in the order of the paths' bytes, the records' files before the Korean one, so the case scrolls to it as a person would.
-    await app.until(`document.querySelector('#changes [data-path="한국어.txt"]')`, "the Korean file in the list", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="한국어.txt"]')`, "the Korean file in the list");
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path).at(-1)`)).toBe("한국어.txt");
     await app.evaluate(`document.querySelector('#changes [data-path="한국어.txt"]').scrollIntoView({ block: "start" })`);
-    await app.until(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-added')`, "the Korean file's lines drawn", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="한국어.txt"] .cm-line.diff-added')`, "the Korean file's lines drawn");
     expect(await app.evaluate(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").map((m) => m.source)`)).toEqual([{ kind: "branch" }]);
     expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`The branch's changes since ${git(made.repo, "rev-parse", "--short=7", "HEAD").trim()}, the commit it started from.`);
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="한국어.txt"] .cm-line.diff-added')].map((line) => line.textContent)`)).toEqual(KOREAN);
@@ -177,11 +178,11 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     expect(await app.evaluate(`document.querySelector('#changes [data-path="feature.txt"] .file-head').textContent`)).toBe("feature.txtModified+1 −3");
     // A line that holds a carriage return is one drawn line with that character in its text, and the line after it carries its own number.
     await app.evaluate(`document.querySelector('#changes [data-path="progress.txt"]').scrollIntoView({ block: "start" })`);
-    await app.until(`document.querySelector('#changes [data-path="progress.txt"] .cm-line.diff-added')`, "the lines of the file with a carriage return drawn", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="progress.txt"] .cm-line.diff-added')`, "the lines of the file with a carriage return drawn");
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="progress.txt"] .cm-line')].map((line) => [line.className.includes("diff-added"), line.textContent, line.dataset.new ?? null])`)).toEqual([[false, "@@ -0,0 +1,2 @@", null], [true, RETURNED[0], "1"], [true, RETURNED[1], "2"]]);
     // A change of the newline at a file's end alone says so after the line git's note follows.
     await app.evaluate(`document.querySelector('#changes [data-path="ending.txt"]').scrollIntoView({ block: "start" })`);
-    await app.until(`document.querySelector('#changes [data-path="ending.txt"] .cm-line.diff-added')`, "the lines of the file that lost its last newline drawn", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="ending.txt"] .cm-line.diff-added')`, "the lines of the file that lost its last newline drawn");
     expect(await app.evaluate(`[...document.querySelectorAll('#changes [data-path="ending.txt"] .cm-line:not(.diff-hunk)')].map((line) => [line.textContent, getComputedStyle(line, "::after").content])`)).toEqual([
       ["the last line", "none"],
       ["the last line", '"No newline at end of file"'],
@@ -204,7 +205,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#view-detail section.commits .commit > .open")`, "the sheet in front and the view's commits as buttons");
     const fix = fixedIn.slice(0, 7);
     await app.click(`#view-detail section.commits .commit > .open[title*="${fix}"]`);
-    await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit")`, "the fix's commit in the Changes tab", 30_000);
+    await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit")`, "the fix's commit in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${fix} against its first parent ${git(shown.worktree, "rev-parse", "--short=7", `${fixedIn}^`).trim()}.`);
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar select").value`)).toBe(`commit ${fix}`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path)`)).toEqual(["feature.txt"]);
@@ -213,7 +214,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     // By keyboard: a changed file's row, focused and pressed with Enter, opens the branch at that file.
     await app.evaluate(`document.querySelector('#view-detail section.files .file > .open[title*="한국어.txt"]').focus()`);
     await app.key('#view-detail section.files .file > .open[title*="한국어.txt"]', KEYS.Enter);
-    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "branch" && document.querySelector('#changes [data-path="한국어.txt"]')`, "the branch's changes at the Korean file", 30_000);
+    await app.until(`document.querySelector("#changes .changes-bar select")?.value === "branch" && document.querySelector('#changes [data-path="한국어.txt"]')`, "the branch's changes at the Korean file");
 
     // A root commit: the branch takes an unrelated history of one commit, so the view's commits hold a commit with no parent, whose press opens it against an empty tree.
     const other = join(made.base, "unrelated");
@@ -225,9 +226,9 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     const root = git(other, "rev-parse", "HEAD").trim().slice(0, 7);
     git(shown.worktree, "fetch", "--quiet", other, "main");
     git(shown.worktree, "merge", "--quiet", "--allow-unrelated-histories", "--no-edit", "FETCH_HEAD");
-    await app.until(`document.querySelector('#view-detail section.commits .commit > .open[title*="${root}"]')`, "the root commit among the view's commits", 30_000);
+    await app.until(`document.querySelector('#view-detail section.commits .commit > .open[title*="${root}"]')`, "the root commit among the view's commits");
     await app.click(`#view-detail section.commits .commit > .open[title*="${root}"]`);
-    await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit ${root}")`, "the root commit in the Changes tab", 30_000);
+    await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit ${root}")`, "the root commit in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${root}, the first of its history, against an empty tree.`);
     await app.until(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path).join() === "unrelated.txt"`, "the root commit's one file");
   });
@@ -237,7 +238,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#back .finding .places .open")`, "the finding's place as a button");
     await app.click("#back .finding .places .open");
-    await app.until(`document.querySelector("#changes .finding-text .cm-line.diff-marked") && document.querySelector("#changes .finding-diff .cm-line")`, "the finding's file and the fix's diff", 30_000);
+    await app.until(`document.querySelector("#changes .finding-text .cm-line.diff-marked") && document.querySelector("#changes .finding-diff .cm-line")`, "the finding's file and the fix's diff");
     expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
     expect(await app.evaluate(`document.querySelector("#changes .finding-says").textContent`)).toBe(`Finding 1 of round 1: feature.txt, line 1, as round 1 read it at ${target.slice(0, 7)}.`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent)`)).toEqual(["A greeting"]);
@@ -253,7 +254,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the sheet in front again");
     await app.evaluate(`document.querySelector("#back .finding .places .open").focus()`);
     await app.key("#back .finding .places .open", KEYS.Enter);
-    await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector("#changes .finding-text .cm-line.diff-marked")`, "the finding's file opened by keyboard", 30_000);
+    await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector("#changes .finding-text .cm-line.diff-marked")`, "the finding's file opened by keyboard");
     expect(await sent()).toMatchObject({ readFileAt: 2 });
   });
 
@@ -261,14 +262,14 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     await openView(large);
     const before = await sent();
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)} && document.querySelector("#changes .diff-file .cm-editor")`, "the list of 2,001 files and the first drawn", 60_000);
+    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)} && document.querySelector("#changes .diff-file .cm-editor")`, "the list of 2,001 files and the first drawn");
     const asked = (await sent()).readDiffFile - before.readDiffFile;
     expect(asked).toBeGreaterThan(0);
     expect(asked).toBeLessThan(MANY / 10);
     // The page holds fewer drawn lines than the diff holds.
     expect(await app.evaluate<number>(`document.querySelectorAll("#changes .cm-line").length`)).toBeLessThan(MANY * 3);
     await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"]').scrollIntoView({ block: "start" })`);
-    await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-not-drawn')`, "the large file's sentence", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-not-drawn')`, "the large file's sentence");
     expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .file-not-drawn').textContent`)).toBe("This file's diff is too large to draw here (+22000 −0).");
     expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .file-body button').textContent`)).toBe("Open in editor");
     expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .cm-editor')`)).toBeNull();
@@ -279,7 +280,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     // The row stands below the right column's fold, so it is scrolled into sight first, as a person scrolls to it.
     await app.evaluate(`document.querySelector('#view-detail section.files .file > .open[title*="${far}"]').scrollIntoView({ block: "center" })`);
     await app.click(`#view-detail section.files .file > .open[title*="${far}"]`);
-    await app.until(`document.querySelector('#changes [data-path="${far}"] .cm-line')`, `the lines of ${far}`, 30_000);
+    await app.until(`document.querySelector('#changes [data-path="${far}"] .cm-line')`, `the lines of ${far}`);
     expect(await app.evaluate(`(() => { const file = document.querySelector('#changes [data-path="${far}"]').getBoundingClientRect(); const tab = document.getElementById("changes").getBoundingClientRect(); return file.top >= tab.top - 1 && file.top < tab.bottom; })()`)).toBe(true);
   });
 
@@ -287,32 +288,47 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
     // The tab stands in front on the branch of the work item of 2,000 files, scrolled to a file down its list, as the case before left it.
     await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 1)}`, "the list of 2,001 files");
     const before = (await sent()).readDiffFiles;
-    const scrolled = await app.evaluate<number>(`document.getElementById("changes").scrollTop`);
+    // The scroll the list is drawn again at is the one the tab holds as it draws the list, noted in the page at that draw, before any file of it is drawn. A file near the screen drawn after it can be taller than the room its place kept, and the page keeps what is on the screen where it stood by moving the scroll by the difference for such a file above the screen, so a read of the scroll after those files are drawn reads their draw and not the list's: on 2026-12-07 a read right after the list was drawn again gave 5469.5, the scroll the person had, and a read 48 ms later gave 5493.5, with the files near the screen drawn (#957).
+    await app.evaluate(`(() => { const changes = document.getElementById("changes"); window.__listDrawnAt = []; window.__listDraws = new MutationObserver(() => window.__listDrawnAt.push([changes.querySelectorAll(".diff-file").length, changes.scrollTop])); window.__listDraws.observe(changes, { childList: true }); })()`);
+    const drawnAt = async (what: string): Promise<number> =>
+      until(async () => (await app.evaluate<[number, number][]>("window.__listDrawnAt")).find(([files]) => files === MANY + 2)?.[1], what, { poll: PAGE_POLL_MS });
+    // The scroll the person had, once each file near the screen is drawn and the scroll held still across two frames of the page.
+    const settled = (what: string): Promise<number> =>
+      until(
+        async () =>
+          (await app.evaluate<number | null>(
+            `(async () => { const changes = document.getElementById("changes"); const frame = () => new Promise((done) => requestAnimationFrame(done)); const first = changes.scrollTop; await frame(); await frame(); return changes.querySelector(".file-reading") === null && changes.scrollTop === first ? first : null; })()`,
+          )) ?? undefined,
+        what,
+        { poll: PAGE_POLL_MS },
+      );
+    const scrolled = await settled("the tab's scroll, with the files near the screen drawn and held still");
     expect(scrolled).toBeGreaterThan(0);
     writeFileSync(join(large.worktree, "later.txt"), "a later line\n");
     git(large.worktree, "add", "later.txt");
     git(large.worktree, "commit", "--quiet", "-m", "feat: add a later file");
-    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)} && document.querySelector('#changes [data-path="later.txt"]')`, "the list read again with the later file", 30_000);
+    await app.until(`document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)} && document.querySelector('#changes [data-path="later.txt"]')`, "the list read again with the later file");
     expect((await sent()).readDiffFiles).toBe(before + 1);
     // The list drawn again stands where the person had scrolled it.
-    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(scrolled);
-    // The scroll the person had is the one at their press of Refresh: the files drawn as they come near the screen can move it between two reads of the case, and the press waits for its button to hold still. The bar is drawn anew with the list, so its mark says the list was drawn again.
-    await app.evaluate(`(() => { const changes = document.getElementById("changes"); changes.querySelector(".changes-bar").dataset.before = ""; changes.querySelector(".changes-bar button").addEventListener("pointerdown", () => { window.__scrollAtRefresh = changes.scrollTop; }, { once: true }); })()`);
+    expect(await drawnAt("the list of 2,002 files drawn again, noted in the page")).toBe(scrolled);
+    // The scroll the person had is the one at their press of Refresh, read in the click before the button's own listener asks for the list, once the files the head's move brought near the screen are drawn. The bar is drawn anew with the list, so its mark says the list was drawn again.
+    await settled("the tab's scroll after the head moved, with the files near the screen drawn and held still");
+    await app.evaluate(`(() => { const changes = document.getElementById("changes"); window.__listDrawnAt = []; changes.querySelector(".changes-bar").dataset.before = ""; changes.addEventListener("click", () => { window.__scrollAtRefresh = changes.scrollTop; }, { capture: true, once: true }); })()`);
     await app.click("#changes .changes-bar button");
     await app.until(`window.sentOfDiff.filter((m) => m.type === "readDiffFiles").length === ${String(before + 2)}`, "the list asked again at Refresh");
-    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh", 30_000);
-    expect(await app.evaluate<number>(`document.getElementById("changes").scrollTop`)).toBe(await app.evaluate<number>("window.__scrollAtRefresh"));
+    await app.until(`!document.querySelector("#changes .changes-bar[data-before]") && document.querySelectorAll("#changes .diff-file").length === ${String(MANY + 2)}`, "the list drawn again after Refresh");
+    expect(await drawnAt("the list of 2,002 files drawn again after Refresh, noted in the page")).toBe(await app.evaluate<number>("window.__scrollAtRefresh"));
+    await app.evaluate("window.__listDraws.disconnect()");
   });
 
   it.runIf(EDITORS.length > 0)("opens the worktree's file of a file too large to draw in the editor chosen in Settings at a press of Open in editor (scenario 12)", async () => {
     // The tab stands in front on the branch of the work item of 2,000 files, as the case before left it.
     await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"]').scrollIntoView({ block: "start" })`);
-    await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-body button')`, "the large file's Open in editor", 30_000);
+    await app.until(`document.querySelector('#changes [data-path="${BIG}"] .file-body button')`, "the large file's Open in editor");
     expect(existsSync(openedFile)).toBe(false);
     await app.click(`#changes [data-path="${BIG}"] .file-body button`);
-    // The stand-in notes the file once the main process has run it, the harness's bound for a state at most.
-    const deadline = Date.now() + STATE_MS;
-    while (!existsSync(openedFile) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    // The stand-in notes the file once the main process has run it.
+    await until(() => existsSync(openedFile) || undefined, "the stand-in editor's note of the file it opened");
     expect(readFileSync(openedFile, "utf8").split("\n").filter(Boolean)).toEqual([join(large.worktree, BIG)]);
     expect(await app.evaluate(`document.querySelector('#changes [data-path="${BIG}"] .editor-failed')`)).toBeNull();
   });
@@ -320,7 +336,7 @@ describe("the Changes tab in the built app", { timeout: 180_000 }, () => {
   it("says the daemon's refusal of a work item whose worktree is gone and draws nothing else (scenario 13)", async () => {
     await openView(gone);
     await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelector("#changes .changes-refused")`, "the refusal in the Changes tab", 30_000);
+    await app.until(`document.querySelector("#changes .changes-refused")`, "the refusal in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-refused").textContent`)).toBe(`The worktree ${gone.worktree} is gone, so Owlery cannot read its changes.`);
     expect(await app.evaluate(`document.querySelectorAll("#changes .diff-file").length`)).toBe(0);
   });

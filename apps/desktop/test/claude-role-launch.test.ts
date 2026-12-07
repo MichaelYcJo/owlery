@@ -13,6 +13,7 @@ import { repositoryModules } from "../src/daemon/inspector-repository";
 import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
+import { until } from "./waits";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -500,12 +501,11 @@ describe("the Claude adapter's role launch", () => {
     const { folder, env, bundleDir, rulesDir } = launch(['{"type":"system","subtype":"init","claude_code_version":"2.1.330","agents":[]}'], "exec sleep 30");
     const events: RoleEvent[] = [];
     const started = await claudeAdapter(env, { bundleDir, rulesDir }).start({ prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) }, (event) => events.push(event));
-    const end = Date.now() + 5000;
-    while (events.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (events.length === 0 ? undefined : true), "the run's first event", { read: () => events });
     const at = Date.now();
     await started.stop();
     expect(Date.now() - at).toBeLessThan(KILL_AFTER_MS);
-    while (events.length < 2 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (events.length < 2 ? undefined : true), "the stopped run's exit", { read: () => events });
     expect(events.map((event) => event.type)).toEqual(["result", "exit"]);
   });
 });

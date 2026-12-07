@@ -12,7 +12,8 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
 import { ASLEEP, NOTHING_NEW, daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld } from "./daemon-run";
 import { world } from "./worlds";
-import { type Inbox, pause, repository, commit, inboxes } from "./daemon-inbox-cases";
+import { type Inbox, repository, commit, inboxes } from "./daemon-inbox-cases";
+import { pause } from "./waits";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -303,7 +304,7 @@ describe("the inbox", () => {
     const { c, made, worktree, branches } = await daemonAtBase(true);
     expect(branches()).toBe("main\n");
     // A wait that measures time on purpose: a read comes every 20 ms, so it holds a dozen of them.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a dozen reads at the base commit");
     expect(branches()).toBe("main\n");
     expect(c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.map((w) => w.branch) : []))).not.toContainEqual(expect.any(String));
     const first = commitFile(worktree, "first.txt");
@@ -335,7 +336,7 @@ describe("the inbox", () => {
     const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
     c.messages.length = 0;
     // A wait that measures time on purpose: ten intervals and more pass within it while the counts stay as they were.
-    await pause(200);
+    await pause(200, "ten intervals with the counts unchanged");
     commit(workItem.worktree, "one.txt");
     await c.message("inbox", (m) => m.workItems[0]?.newCommits === 1);
     // One for the commit alone, over ten intervals and more.

@@ -8,7 +8,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, endNow, STATE_MS, STOP_MS, untilGone } from "./built-app";
+import { BuiltApp, endNow, STOP_MS, untilGone } from "./built-app";
+import { STATE_MS } from "./waits";
 import {
   barText,
   compositionView,
@@ -58,7 +59,7 @@ describe.skipIf(TYPED)("the receiver", () => {
   });
 });
 
-describe.skipIf(TYPED)("Korean typed into a terminal pane", { timeout: 60_000 }, () => {
+describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
   let app: BuiltApp;
   let repository: ReturnType<typeof temporaryRepository>;
   let received: Received;
@@ -298,10 +299,11 @@ describe.skipIf(TYPED)("the typed run, without a person", () => {
       const file = join(repository.base, "received");
       writeFileSync(file, "a");
       const received = new Received(file);
-      // Later than the moment `typed` waits after an Enter, so a reading that did not wait for the Enter holds "a" alone.
+      // Later than the moment `typed` waits after an Enter, so a reading that did not wait for the Enter holds "a" alone. The timer sends the act and waits for nothing.
       setTimeout(() => appendFileSync(file, "b\r"), 800);
-      expect((await received.typed(4_000)).toString()).toBe("ab\r");
+      expect((await received.typed(STATE_MS)).toString()).toBe("ab\r");
       appendFileSync(file, "c");
+      // A bound shorter than `STATE_MS` whose running out is the case's fact: no Enter comes, and `typed` answers with what there is.
       expect((await received.typed(100)).toString()).toBe("c");
     } finally {
       repository.remove();
@@ -375,5 +377,6 @@ describe.runIf(TYPED)("the typed run", () => {
       await app.stop();
       repository.remove();
     }
+    // A person types the run's lines at a release, started by `pnpm run korean:typed`, so the limit is an hour and no agent's run times it.
   }, 3_600_000);
 });

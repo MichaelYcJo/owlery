@@ -64,7 +64,7 @@ function commitSource(folder: string, text = "A greeting.\n"): string {
 /** The sentence of an inspection a commit changed a path after. */
 const changedAfter = (path: string, gate: string): string => `\`${path}\` changed after the cleared commit \`${gate.slice(0, 7)}\`.`;
 
-describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
+describe("the inspection a branch's head holds", () => {
   it("is cleared, with the cleared commit whole, where the head holds an inspection of the gate's commit and only closing records were committed after it, and stays so after a commit that changes the inspection below its block", async () => {
     const { repo, gate, inspection } = clearedBranch();
     expect(await inspection()).toEqual({ state: "cleared", commit: gate, why: null });
@@ -388,7 +388,7 @@ describe("the inspection a branch's head holds", { timeout: 30_000 }, () => {
   });
 });
 
-describe("the route and the skeleton a head's reading holds (`routeAt`)", { timeout: 30_000 }, () => {
+describe("the route and the skeleton a head's reading holds (`routeAt`)", () => {
   const REVIEW: RouteAnswer = { route: "review", destination: "stop", answered: "2026-12-04" };
   /** A reader that counts its reads and answers as `answer` says: a workflow of the skeleton, or a refusal, or a git failure it throws. */
   const reading = (answer: Pick<Workflow, "skeleton"> | WorkflowRefusal | Error): { reader: WorkflowReader; reads: () => number } => {

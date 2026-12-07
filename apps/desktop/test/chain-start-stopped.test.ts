@@ -24,8 +24,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-// Each chain is some tens of git commands and three or more sessions, beside the rest of the suite.
-describe("a work item's chain", { timeout: 60_000 }, () => {
+describe("a work item's chain", () => {
   describe("a stage that fails or is stopped", () => {
     /** Two work items whose chains run side by side: the first one's round 1 goes as `first` has it, and the second one's chain is the plain one. */
     const beside = async (options: Parameters<typeof standing>[2]) => {

@@ -178,8 +178,8 @@ describe("a file that failed in the whole run and passes alone (S1, S6)", () => 
     const unrouted = await changed();
     const printed = gate(unrouted, record);
     expect(printed.status).toBe(0);
-    // After the notes, the slowed run of the gate past its reruns says the change reaches no built-app file (`scripts/gate-slowed.mjs`).
-    expect(printed.said).toMatch(/\nNo OWLERY_GATE_NOTES was given and no work item's routing names topic, so the notes are printed only\.\nThe change since origin\/release\/v0\.3\.2 at [0-9a-f]{12} reaches no built-app file under apps\/desktop\/test\/, so no file runs slowed\.\n$/u);
+    // After the notes, the slowed runs of the gate past its reruns say the change reaches no file of the three layers (`scripts/gate-slowed.mjs`).
+    expect(printed.said).toMatch(/\nNo OWLERY_GATE_NOTES was given and no work item's routing names topic, so the notes are printed only\.\nThe change since origin\/release\/v0\.3\.2 at [0-9a-f]{12} reaches no file of the layers process, pty and app under apps\/desktop\/test\/, so no file runs slowed\.\n$/u);
     expect(git(unrouted.repo, "status", "--porcelain")).toBe(" M apps/desktop/src/x.ts\n");
   });
 });
@@ -232,7 +232,7 @@ describe("a file the work changed (S3)", () => {
     for (const module of loaded) {
       const copy = await changed();
       copyFileSync(ownPath("apps/desktop/vitest.config.mts", __filename), join(copy.repo, "apps/desktop/vitest.config.mts"));
-      for (const script of ["layers.mjs", "test-times.mjs", "test-failures.mjs"]) copyFileSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(copy.repo, "apps/desktop/scripts", script));
+      for (const script of ["layers.mjs", "state-bound.mjs", "test-times.mjs", "test-failures.mjs"]) copyFileSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(copy.repo, "apps/desktop/scripts", script));
       for (const layer of ["logic", "process", "pty", "app"]) write(copy.repo, `apps/desktop/test/${layer}.test.ts`, `// layer: ${layer}\n`);
       // The real configuration refuses a test file that opens with no layer line, the world's two among them.
       for (const file of ["a", "b"]) write(copy.repo, `apps/desktop/test/${file}.test.ts`, "// layer: logic\n");
@@ -246,7 +246,7 @@ describe("a file the work changed (S3)", () => {
       const ran = gate(copy, failedOn({ "apps/desktop/test/logic.test.ts": ["waits"] }));
       expect([ran.status, ran.said, ran.pnpm], module).toEqual([3, `The change since ${RELEASE} holds ${module}, a path of the suite's harness, ${STOP}\n`, ["-r run check"]]);
     }
-  }, 120_000);
+  });
 
   // The size case reads every file under the folders of `scripts/file-sizes.mjs`, which the listing names through its `within`.
   it("runs no file alone where the failing file is the case of the bound on a file's size and the change holds a helper under apps/desktop/test/", async () => {

@@ -18,16 +18,13 @@ import { type ServerMessage } from "../src/shared/protocol";
 import { branchOf, commitFile, git, temporaryRepository, writeStore } from "./repositories";
 import { FIRST_BLOCK, NOTHING_NEW, SECOND_BLOCK, cleanups, daemon, client, heldGit, READ_OF_THE_BRANCHES, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
 import { repository, withWorkItem, settled, lossOf } from "./daemon-work-items-cases";
+import { pause, until } from "./waits";
 
 describe("what a person sets on a work item", () => {
   const ARCHIVED = "work item 1 is archived, restore it first";
   /** Waits until the daemon lists no pane whose process runs. */
   async function allExited(url: string): Promise<void> {
-    for (;;) {
-      const ready = await (await client(url)).message("ready");
-      if (ready.sessions.every((s) => !s.alive)) return;
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    await until(async () => ((await (await client(url)).message("ready")).sessions.every((s) => !s.alive) ? true : undefined), "a `ready` that lists no pane whose process runs");
   }
   /** The first of a client's messages that is an inbox listing an archived work item, and where it stands among the messages. */
   const archivedInbox = (c: Awaited<ReturnType<typeof client>>) => c.until(() => { const at = c.messages.findIndex((m) => m.type === "inbox" && m.archived.length > 0); return at === -1 ? undefined : { at, inbox: c.messages[at] as Extract<ServerMessage, { type: "inbox" }> }; });
@@ -140,7 +137,7 @@ describe("what a person sets on a work item", () => {
       closed = true;
     });
     // A wait that measures time on purpose: a close that did not wait for the read would resolve within it.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300, "a close that did not wait for the read");
     expect(closed).toBe(false);
     held.release();
     await closing;
@@ -182,7 +179,7 @@ describe("what a person sets on a work item", () => {
     await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
     // A wait that measures time on purpose: within it the archive comes to wait, so the start arrives during that wait: two messages sent together are read in one turn, the start before the archive.
-    await new Promise((r) => setTimeout(r, 100));
+    await pause(100, "the archive coming to wait");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
     // Whichever way each request is answered, so a pane that started and an archive that was refused are each read as what they are.
@@ -440,7 +437,8 @@ describe("what a person sets on a work item", () => {
           ...run,
           stop: async () => {
             await run.stop();
-            await new Promise((r) => setTimeout(r, 300));
+            // A wait that measures time on purpose: the stopped run writes into its folder a moment after its stop, as a process that ends late does.
+            await pause(300, "a stopped run's late write");
             if (existsSync(options.cwd)) writeFileSync(join(options.cwd, "late.txt"), "late\n");
           },
         };
@@ -483,7 +481,7 @@ describe("what a person sets on a work item", () => {
     const told = { panes: [session.id], headless: [] };
     c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp: loss.stamp, force: false, running: told });
     // A wait that measures time on purpose: within it the delete comes to wait, so the requests arrive during that wait: messages sent together are read in one turn, before the delete's first read.
-    await new Promise((r) => setTimeout(r, 150));
+    await pause(150, "the delete coming to wait");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: workItem.id });
     c.send({ type: "archiveWorkItem", requestId: 4, id: workItem.id, running: told });
@@ -508,7 +506,7 @@ describe("what a person sets on a work item", () => {
     const told = { panes: [session.id], headless: [] };
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: told });
     // A wait that measures time on purpose: within it the archive comes to wait for the pane, so the delete and the removal arrive during that wait.
-    await new Promise((r) => setTimeout(r, 100));
+    await pause(100, "the archive coming to wait for the pane");
     expect(c.messages.some((m) => (m.type === "done" || m.type === "error") && m.requestId === 1)).toBe(false);
     c.send({ type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp: loss.stamp, force: true, running: told });
     c.send({ type: "removeRepository", requestId: 3, id: 1, workItems: [workItem.id], running: told, delete: { stamps: { [workItem.id]: loss.stamp }, force: true } });
@@ -568,7 +566,7 @@ describe("what a person sets on a work item", () => {
     await c.until(() => (held.waiting() ? true : undefined));
     c.send({ type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp: loss.stamp, force: false, running: { panes: [session.id], headless: [] } });
     // A wait that measures time on purpose: a delete that did not wait would have ended the pane and removed the folder well within it: it reads git, ends a `sleep` and runs two git commands.
-    await new Promise((r) => setTimeout(r, 1000));
+    await pause(1000, "a delete that did not wait");
     expect([c.messages.flatMap((m) => (m.type === "done" || m.type === "error" ? [m.requestId] : [])), existsSync(join(workItem.worktree, "README.md"))]).toEqual([[], true]);
     held.release();
     await c.message("workItemCreated", (m) => m.requestId === 1);

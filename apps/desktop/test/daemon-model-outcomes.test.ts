@@ -16,7 +16,7 @@ import { BUNDLE } from "./chain-command-run";
 import { commitInspection } from "./chain-roles";
 import { cleanups } from "./daemon-run";
 
-describe("the record of the work items that cleared", { timeout: 60_000 }, () => {
+describe("the record of the work items that cleared", () => {
   const NAME = "1795396351-cleared-work";
   /** The entries a work item's rounds left in the ledger, each of the round the list gives with the model it names. */
   const rounds = (made: { repo: string }, workItemId: number, branch: string, models: (string | null)[]): LedgerEntry[] =>

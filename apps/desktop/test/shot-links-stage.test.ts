@@ -44,7 +44,7 @@ function sectionAt(commit: string, paths: readonly string[]): string {
   return [SHOTS_OPEN, "## Screenshots", "", `Each file under \`${folder}\` as the head commit holds it:`, "", ...paths.map((path) => `- ![${path.slice(folder.length)}](../blob/${commit}/${linkPath(path)}?raw=true)`), SHOTS_CLOSE].join("\n");
 }
 
-describe("the screenshots' links in the pull request stage's bodies", { timeout: 120_000 }, () => {
+describe("the screenshots' links in the pull request stage's bodies", () => {
   it("opens the pull request with a body that links each screenshot at the head, refuses, naming the file, and sends no body where the count refuses one, and puts the section into an open pull request's body it rewrites, keeping a person's lines (S7, S8, S11)", async () => {
     const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;

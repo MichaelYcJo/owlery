@@ -26,7 +26,7 @@ const asked = (...questions: string[]): string =>
 /** How `ask` ends where it lets the call through. */
 const LET_THROUGH = { code: 0, out: "", err: "" };
 
-describe("the chain command", { timeout: 60_000 }, () => {
+describe("the chain command", () => {
   it("refuses an `AskUserQuestion` call where the work item's routing answers `Automation` `yes`, with exit code 2 and the reason on its error output, lets a call through where one of its questions opens with `No default can be taken: ` and a reason, and decides nothing on an input it cannot read", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start", "--automation", "yes"]);

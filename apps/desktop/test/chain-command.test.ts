@@ -29,7 +29,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-describe("the chain command", { timeout: 60_000 }, () => {
+describe("the chain command", () => {
   it("refuses to start on a branch that left its base, naming the commit or the base and how another is named, and writes nothing: a branch reset onto a line that does not hold the commit it was read against, and a base that shares no commit with the branch", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     // The commit the branch was cut at, on a line of its own, and another line from `main` that does not hold it, which the branch is reset onto.

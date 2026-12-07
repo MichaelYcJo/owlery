@@ -15,8 +15,7 @@ import { bodySection, cleanups, clearedBuild, commitAll, declaredBuild, fixPassB
 
 runsTheCheck(__filename);
 
-// Each run of the check starts Python and its git, which takes seconds while the rest of the suite runs beside it.
-describe("the pull request check", { timeout: 30_000 }, () => {
+describe("the pull request check", () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
@@ -98,7 +97,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     const none = await run(uninspected, { body: ["A person's line.", ...bodySection(...made.block)].join("\n") });
     expect(none.output).toContain(`agentory/threads/1-x:0  the pull request's body, line 7: the section's verdict block copies none, since no judged work item's \`inspection.md\` holds a verdict block that reads at the head commit; ${SECTION_IS}\n`);
     expect(none.exit).toBe(1);
-  }, 60_000);
+  });
 
   it("passes a body whose inspection section holds the newest verdict block's confirms lines in their order, and refuses one that leaves a line out, adds one or reorders them, naming the body's first line that differs", async () => {
     const made = await confirmedWork.copy(cleanups);
@@ -118,7 +117,7 @@ describe("the pull request check", { timeout: 30_000 }, () => {
     await refused([target, "confirms: round-1#1", "confirms: round-1#2", "confirms: round-1#3", ...rest], `line 11: the section's verdict block holds \`confirms: round-1#1\`, \`confirms: round-1#2\` and \`confirms: round-1#3\` ${record}`);
     await refused([target, "confirms: round-1#2", "confirms: round-1#1", ...rest], `line 9: the section's verdict block holds \`confirms: round-1#2\` and \`confirms: round-1#1\` ${record}`);
     await refused([target, ...rest], `line 7: the section's verdict block holds no \`confirms:\` line ${record}`);
-  }, 60_000);
+  });
 
   it("names the body's inspection section as not read and refuses nothing of it where the body holds no inspection section, where it holds two, and where its closing marker does not follow its opening one, and names the whole body as not read where the payload holds none", async () => {
     const made = await clearedBranch();

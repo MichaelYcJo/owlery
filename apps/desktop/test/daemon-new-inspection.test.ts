@@ -31,7 +31,7 @@ const clearedSmall = world(() => stageWorld("cleared", ["Cleared work"], { bound
 /** The work item `Cleared work` with its one commit and no records. */
 const builtWork = world(() => stageWorld("built"));
 
-describe("the press of the way back to a cleared inspection", { timeout: 90_000 }, () => {
+describe("the press of the way back to a cleared inspection", () => {
   type Client = Awaited<ReturnType<typeof client>>;
   const stagesOf = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
   /** The work item's chain once it rests after a stage of the pull request. */

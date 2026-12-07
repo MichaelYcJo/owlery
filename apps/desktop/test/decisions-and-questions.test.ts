@@ -35,7 +35,8 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withAnswer, withApplied, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STATE_MS, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { until } from "./waits";
 import { commitInspection } from "./chain-roles";
 import { heldGit } from "./chain-run";
 import { type Cleanups } from "./chain-work-item";
@@ -67,7 +68,7 @@ const MODELS = "Builds: Haiku. Review rounds: Sonnet, the orchestrator's choice 
 const MESSAGE = "기본값 말고 release에서 시작해 주세요";
 const TYPED = "둘 다 아니고, rebase로";
 
-describe("the decisions and the questions in the built app", { timeout: 60_000 }, () => {
+describe("the decisions and the questions in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   /** The commit the fourth work item's inspection binds, once the case has committed its records. */
@@ -175,8 +176,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
   it("opens on the summary with the lists that changed since the look while the daemon's read of an inspection waits, joins that inspection given since the look when the read ends, counted first and its line first, the decision the look does not hold counted apart, shows on the lines the count of the decisions not yet seen and a parked work item's question, lists every decision in its view, the last first, with who decided, its age and what became of one that no longer stands, names the line of the record that was not read, reverses a decision with a typed message, takes the answers of the parked one by the keyboard alone, draws no section for a question the look holds as answered, and commits each word as a commit of the record alone", async () => {
     // The look holds two of the first work item's three decisions, no question of the second and no inspection of the fourth, so one decision is new, the parked work item changed and the fourth's inspection was given. The daemon's read of the fourth's inspection waits, so its `ready` went out without that inspection: the summary opens on the two others, and the fourth has no line and no strong title in the sidebar.
     await app.until(`document.getElementById("summary-screen").hidden === false`, "the summary");
-    for (const deadline = Date.now() + STATE_MS; !heldInspection.waiting() && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(heldInspection.waiting()).toBe(true);
+    await until(() => heldInspection.waiting() || undefined, "the daemon's read of the fourth work item's inspection held");
     const deltaStrong = (): Promise<boolean> => app.evaluate(`document.querySelector('.side-item[data-work-item="4"] .title').classList.contains("changed")`);
     expect(await text("#summary-sentence")).toBe("1 needs you. 1 decision made without asking.");
     expect(await texts("#summary-lines button .title")).toEqual(["Beta", "Alpha"]);
@@ -299,7 +299,7 @@ describe("the decisions and the questions in the built app", { timeout: 60_000 }
       const worktree = join(made.root, name);
       const newest = (): string => git(worktree, "log", "-1", "--format=%s%n%b").trim();
       // The commit is made after the daemon's `done`, so the case waits for it, and on git itself: the window draws no sign of it. The work item records no base commit, so the daemon reads no commit of its branch to list, and `wordOwed` is null while the first try runs as after it.
-      for (const deadline = Date.now() + STATE_MS; newest().split("\n")[0] !== subject && Date.now() < deadline; ) await new Promise((resolve) => setTimeout(resolve, 100));
+      await until(() => newest().split("\n")[0] === subject || undefined, `the commit "${subject}" on ${name}'s branch`, { poll: 100, read: newest });
       expect(newest()).toBe(`${subject}\nIADD-Routing: 1-${name}`);
       expect(git(worktree, "show", "--name-only", "--format=", "HEAD").trim()).toBe(`agentory/threads/1-${name}/${RECORD_FILE}`);
       expect(git(worktree, "rev-list", "--count", "HEAD").trim()).toBe("2");

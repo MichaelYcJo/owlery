@@ -10,6 +10,7 @@ import { BaseFetches, fetchBase } from "../src/daemon/worktree-bases";
 import { createWorktree } from "../src/daemon/worktrees";
 import { commitFile, git, lingeringOrigin, runs, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
 import { cleanups, clone, commitOf } from "./worktrees-cases";
 
 afterEach(() => {
@@ -27,15 +28,8 @@ describe("the fetch of a base", () => {
     );
   }
 
-  /** Waits until no process of these ids runs, and says whether that came within two seconds. */
-  async function ended(pids: number[]): Promise<boolean> {
-    const end = Date.now() + 2000;
-    while (pids.some(runs)) {
-      if (Date.now() > end) return false;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    return true;
-  }
+  /** Waits until no process of these ids runs. */
+  const ended = (pids: number[]): Promise<true> => until(() => (pids.some(runs) ? undefined : true), "the end of the stand-in's processes", { read: () => pids.filter(runs) });
 
   it("starts a work item from a remote's branch at the commit the remote holds, where the clone did not fetch it, for a base sent and for the default base", async () => {
     const { origin, repo, root } = clone();
@@ -187,9 +181,9 @@ describe("the fetch of a base", () => {
     }
     // Where no attempt started the stand-in, this fails: the case has not seen the end it guards.
     expect(standIn.started()).toHaveLength(1);
-    expect(await ended(standIn.started())).toBe(true);
-    // The limit is past the three waits and the time each attempt is allowed, twice its wait.
-  }, 60_000);
+    await ended(standIn.started());
+    // The layer's case limit, `CASE_MS` of `scripts/state-bound.mjs`, is past the three waits and the time each attempt is allowed, twice its wait.
+  });
 
   it("ends a fetch once git has exited, by git's exit code and with what git printed, where a process git's transport left behind holds git's stderr past the wait", async () => {
     const made = clone();
@@ -208,8 +202,7 @@ describe("the fetch of a base", () => {
     expect(Date.now() - again).toBeLessThan(2500);
     expect(standIn.started()).toHaveLength(2);
     expect(standIn.started().every(runs)).toBe(true);
-    // The test's limit is past the fetch's wait, so a fetch that waited for the pipe to close is seen not to end when the wait passes.
-  }, 8000);
+  });
 
   it("signals no process group where a fetch is ended after git has exited, and gives the result of git's exit", async () => {
     const made = clone();
@@ -221,13 +214,13 @@ describe("the fetch of a base", () => {
     const ending = new AbortController();
     const fetched = fetchBase(made.repo, "origin/main", { waitMs: 5000, ended: ending.signal });
     // Git writes the ref as the last thing before it exits, and the process left behind holds the pipe, so the fetch has not ended when the ref has moved.
-    const end = Date.now() + 4000;
-    while (commitOf(made.repo, "refs/remotes/origin/main") !== moved && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    await new Promise((r) => setTimeout(r, 50));
+    await until(() => (commitOf(made.repo, "refs/remotes/origin/main") === moved ? true : undefined), "the fetched ref at the moved commit", { poll: 10 });
+    // A wait that measures time on purpose: git exits within it once it has written the ref, so the signal comes after git's exit.
+    await pause(50, "git's exit after it wrote the ref");
     ending.abort();
     expect(await fetched).toEqual({ base: "origin/main", commit: moved, fetch: "fetched", failure: null, since: null });
     expect(signalled.mock.calls.filter(([pid, signal]) => pid < 0 && signal === "SIGTERM")).toEqual([]);
-  }, 8000);
+  });
 
   it("keeps a fetch's result for a creation while it is fresh, fetches again for a creation once it is not, and fetches for whoever asks without reuse", async () => {
     const { origin, repo, root } = clone();
@@ -254,15 +247,14 @@ describe("the fetch of a base", () => {
     const fetches = new BaseFetches({ waitMs: 30_000 });
     const one = fetches.fetch(made.repo, "origin/main", { reuse: false });
     const two = fetches.fetch(made.repo, "origin/main", { reuse: true });
-    const end = Date.now() + 5000;
-    while (standIn.started().length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
-    // Long enough for a second fetch to have started its own stand-in.
-    await new Promise((r) => setTimeout(r, 300));
+    await until(() => (standIn.started().length === 0 ? undefined : true), "the fetch's start of the stand-in");
+    // A wait that measures time on purpose: a second fetch would have started its own stand-in within it.
+    await pause(300, "a second fetch's start");
     expect(standIn.started()).toHaveLength(1);
     fetches.close();
     expect((await one).fetch).toBe("kept");
     expect(await two).toEqual(await one);
-    expect(await ended(standIn.started())).toBe(true);
+    await ended(standIn.started());
   });
 
   it("resolves its close once the fetch under way has ended, and refuses a fetch asked for after it with no git run", async () => {
@@ -272,8 +264,7 @@ describe("the fetch of a base", () => {
     const fetches = new BaseFetches({ waitMs: 30_000 });
     let fetched: string | undefined;
     const one = fetches.fetch(made.repo, "origin/main", { reuse: false }).then((result) => (fetched = result.fetch));
-    const end = Date.now() + 5000;
-    while (standIn.started().length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    await until(() => (standIn.started().length === 0 ? undefined : true), "the fetch's start of the stand-in");
     expect(standIn.started()).toHaveLength(1);
     await fetches.close();
     // The fetch's git has exited and its ref was read again, so the fetch ended before the close resolved.

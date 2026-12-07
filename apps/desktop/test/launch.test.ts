@@ -12,6 +12,7 @@ import { buildApp } from "./built-app";
 import { versions } from "./korean-pane";
 import { judged, type Launch, launchOnce, type Memory, type Reset, resets, runsOf, saving, spread, tables } from "./launch";
 import { heading, treeNow } from "./memory";
+import { CASE_MS } from "./waits";
 
 /** The measurement, started by `pnpm run measure:launch`. Without it the file is the cases. */
 const MEASURE = process.env.OWLERY_MEASURE_LAUNCH === "1";
@@ -143,6 +144,9 @@ describe.skipIf(MEASURE)("the launch measurement, without the app", () => {
 describe.runIf(MEASURE)("the launch measurement", () => {
   // A skipped suite's body still runs when the file is collected, so the variable is read only where the measurement runs: a stray one would otherwise fail the cases above.
   const runs = MEASURE ? runsOf(process.env) : 0;
+  // Each case's limit: ten launches took 14 s and ten resets 13 s on 2026-12-07, about 1.4 s a run, and the limit is about
+  // twice that for each run the environment names, and no less than the project's (issue #977).
+  const limit = Math.max(CASE_MS, runs * 3_000);
   const launched: Launch[] = [];
   const reset: Reset[] = [];
   const memory: Partial<Memory> = {};
@@ -167,7 +171,7 @@ describe.runIf(MEASURE)("the launch measurement", () => {
     process.stdout.write(`\n${heading(versions(new Date()), tree)}\n\n${tables(launched, reset, memory as Memory)}\n\n`);
   });
 
-  it("launches the app, builds it before each launch and stops it after", { timeout: 600_000 }, async () => {
+  it("launches the app, builds it before each launch and stops it after", { timeout: limit }, async () => {
     for (let run = 1; run <= runs; run += 1) {
       const one = await launchOnce(env(), run === 1);
       expect(one.left, "the processes that were still there after the stop").toEqual([]);
@@ -177,7 +181,7 @@ describe.runIf(MEASURE)("the launch measurement", () => {
     passed += 1;
   });
 
-  it("resets one open app, and reads after each reset that it reset", { timeout: 600_000 }, async () => {
+  it("resets one open app, and reads after each reset that it reset", { timeout: limit }, async () => {
     const open = await resets(env(), runs);
     expect(open.left, "the processes that were still there after the stop").toEqual([]);
     reset.push(...open.parts);

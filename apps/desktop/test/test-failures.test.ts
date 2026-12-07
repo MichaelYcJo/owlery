@@ -128,7 +128,7 @@ describe("a run the launcher starts", () => {
     // The case's own environment holds the mark of a held turn, which the run's launcher gave it, so this launcher takes no turn.
     const env = { ...process.env, OWLERY_TEST_FAILURES: record };
     try {
-      const { stdout, stderr } = await promisify(execFile)(process.execPath, [LAUNCHER], { cwd: tree, env, encoding: "utf8" });
+      const { stdout, stderr } = await promisify(execFile)(process.execPath, [LAUNCHER, "--all"], { cwd: tree, env, encoding: "utf8" });
       ran = { code: 0, output: `${stdout}${stderr}` };
     } catch (error) {
       const failed = error as { code?: number; stdout?: string; stderr?: string };

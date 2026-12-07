@@ -21,7 +21,7 @@ import { clean, givenRound } from "./chain-roles";
 import { VERSION } from "./chain-work-item";
 import { cleanups } from "./daemon-run";
 
-describe("the stage a pane's session runs", { timeout: 60_000 }, () => {
+describe("the stage a pane's session runs", () => {
   /** A daemon whose clock the case moves, with work items of these titles and no pass of reads while the case runs, and a pane's command the case names before each start. */
   async function stagesOn(titles: string[], options: { linked?: boolean; apart?: boolean; endWaitMs?: number } = {}) {
     const clock = { now: NOW };
