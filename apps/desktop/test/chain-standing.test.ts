@@ -8,6 +8,7 @@
 // `chain.test.ts`, and the chain the daemon runs on a step in the
 // `chain-*.test.ts` files of the layer `pty`.
 import { execFileSync } from "node:child_process";
+import { appendFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
@@ -15,8 +16,9 @@ import { BASE_NAMED_IN_A_PANE, type ChainBase, standingOf, takenWorkSays, whyNoB
 import { routingText } from "../src/daemon/chain/routing";
 import { readsAt } from "../src/daemon/commit-reads";
 import { stepOwed } from "../src/daemon/chain/step";
-import { crafterRouting, planOf, roundRecord } from "./chain-roles";
-import { type Cleanups, DIRECTORY, HEADING, TODAY, commitAll, head, write } from "./chain-work-item";
+import { commitInspection, crafterRouting, planOf, roundRecord } from "./chain-roles";
+import { BRANCH, commandWorld } from "./chain-command-run";
+import { type Cleanups, DIRECTORY, HEADING, TODAY, NAME, commitAll, head, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -114,5 +116,18 @@ describe("the base a branch is read against (#457)", () => {
     git(repo, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
     const merge = head(repo);
     expect(await whyTookUnmerged(repo, merge, baseAt(base), "1795388700-took")).toBe(takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }));
+  });
+});
+
+describe("the inspection the head holds", () => {
+  it("refuses a line of the inspection the head holds, with the file and the line, and leaves the file as it is", async () => {
+    const made = commandWorld();
+    cleanups.push(() => rmSync(made.base, { recursive: true, force: true }));
+    commitInspection(made.repo, { workItem: NAME, branch: BRANCH, base: made.main });
+    appendFileSync(join(made.repo, DIRECTORY, "inspection.md"), "\n<!-- a note of the person's -->\n");
+    commitAll(made.repo, "docs: note the inspection");
+    const unread = git(made.repo, "show", `HEAD:${DIRECTORY}/inspection.md`);
+    await expect(standingOf(made.repo, join(made.repo, DIRECTORY), head(made.repo), "main", "worktree")).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: the line begins with \`<!--\``, "u"));
+    expect([git(made.repo, "show", `HEAD:${DIRECTORY}/inspection.md`), status(made.repo)]).toEqual([unread, []]);
   });
 });
