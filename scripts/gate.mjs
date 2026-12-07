@@ -43,7 +43,9 @@
 // for that run, which the suite's reporter writes the run's failures to, and
 // the folder is removed after the run. Where the suite fails, the gate runs
 // each failing file alone and goes on where it passes over each of them, and
-// otherwise exits with the suite's code (`scripts/gate-reruns.mjs`). Once the
+// otherwise exits with the suite's code (`scripts/gate-reruns.mjs`). Before the
+// whole run and before each slowed run the gate waits for a calm machine and
+// says the load before and after the run (`scripts/gate-load.mjs`). Once the
 // suite has passed, at once or past those reruns, the gate runs once more,
 // slowed, the files of the layers `process`, `pty` and `app` that the change
 // it read for its decision reaches under `apps/desktop/test/`, and exits as
@@ -56,7 +58,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runDocumentsCheck } from "./documents-check.mjs";
 import { grewNotice, NoticeFailure } from "./file-sizes-notice.mjs";
-import { children, Ended, FAILURES_VARIABLE, load, reruns } from "./gate-reruns.mjs";
+import { around, load } from "./gate-load.mjs";
+import { children, Ended, FAILURES_VARIABLE, reruns } from "./gate-reruns.mjs";
 import { slowed } from "./gate-slowed.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
 
@@ -265,7 +268,7 @@ async function suite(/** @type {{ ref: string, sha: string, named: string } | nu
   const folder = mkdtempSync(join(tmpdir(), "owlery-gate-failures-"));
   try {
     const record = join(folder, "record.json");
-    const ran = await runs.run("pnpm", ["-r", "run", "check"], { ...process.env, [FAILURES_VARIABLE]: record });
+    const ran = await around({ name: "the whole run", say, gone: runs.gone, start: () => runs.run("pnpm", ["-r", "run", "check"], { ...process.env, [FAILURES_VARIABLE]: record }) });
     // Read once the run has ended, when its failures are known: a reading before it holds the machine's load before the gate ran.
     const whole = load();
     if (ran.error !== null) throw new Refusal(`${SUITE} could not start: ${ran.error.message}`);
@@ -283,7 +286,7 @@ async function suite(/** @type {{ ref: string, sha: string, named: string } | nu
       });
       if (after !== 0) return after;
     }
-    return await slowed({ base, changed: changedPaths, run: runs.run, say });
+    return await slowed({ base, changed: changedPaths, run: runs.run, gone: runs.gone, say });
   } finally {
     rmSync(folder, { recursive: true, force: true });
     runs.stop();

@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CALM, withoutLoad } from "./gate-load-lines";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -110,13 +111,13 @@ function gate(copy: { base: string; repo: string; bin: string }, record: unknown
   const ran = spawnSync(process.execPath, [GATE], {
     cwd: copy.repo,
     encoding: "utf8",
-    env: { ...own, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, PNPM_RECORDS: records, PNPM_RECORD: record === undefined ? "" : given, PNPM_EXIT: "3", ...env },
+    env: { ...own, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, PNPM_RECORDS: records, PNPM_RECORD: record === undefined ? "" : given, PNPM_EXIT: "3", ...CALM, ...env },
     timeout,
     killSignal: "SIGKILL",
   });
   const lines = (path: string): string[] => readFileSync(path, "utf8").split("\n").filter((line) => line !== "");
   const started = ran.stdout.indexOf("so the suite runs: pnpm -r run check.\n");
-  return { status: ran.status, signal: ran.signal, said: started === -1 ? ran.stdout : ran.stdout.slice(ran.stdout.indexOf("\n", started) + 1), stderr: ran.stderr, pnpm: lines(calls), records: lines(records) };
+  return { status: ran.status, signal: ran.signal, said: withoutLoad(started === -1 ? ran.stdout : ran.stdout.slice(ran.stdout.indexOf("\n", started) + 1)), stderr: ran.stderr, pnpm: lines(calls), records: lines(records) };
 }
 
 /** A record of a whole run that failed on `files`, each with the cases that failed in it. */

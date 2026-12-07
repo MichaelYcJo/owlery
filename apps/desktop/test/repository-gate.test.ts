@@ -15,12 +15,13 @@
 // that passes reaches the gate's slowed run (`scripts/gate-slowed.mjs`), and
 // since no change here reaches a built-app file, it says that it runs none;
 // its own cases stand in `apps/desktop/test/gate-slowed.test.ts`.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOLDERS, GUIDE } from "../../../scripts/file-sizes.mjs";
 import { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
+import { CALM, withoutLoad } from "./gate-load-lines";
 import { ownFile, ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -72,14 +73,23 @@ const repository = world(built);
 
 type Ran = { status: number | null; stdout: string; stderr: string; pnpm: string[] };
 
-/** Runs the gate with `args` in the copy's repository, as `node scripts/gate.mjs` runs at its top, and reads what the stand-in `pnpm` noted. */
+/**
+ * Runs the gate with `args` in the copy's repository, as `node scripts/gate.mjs` runs at its top, on a calm machine, and reads what the stand-in `pnpm` noted.
+ * Its `stdout` leaves out the gate's lines on the load, which `loaded` keeps.
+ */
 function gate(copy: { base: string; repo: string; bin: string }, args: string[] = [], env: Record<string, string> = {}): Ran {
+  const ran = loaded(copy, args, env);
+  return { ...ran, stdout: withoutLoad(ran.stdout) };
+}
+
+/** The same run with the gate's output whole, on the machine `env` gives it, or on a calm one. */
+function loaded(copy: { base: string; repo: string; bin: string }, args: string[] = [], env: Record<string, string> = {}): Ran {
   const calls = join(copy.base, "pnpm-calls");
   writeFileSync(calls, "");
   const ran = spawnSync(process.execPath, [GATE, ...args], {
     cwd: copy.repo,
     encoding: "utf8",
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, ...env },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, ...CALM, ...env },
   });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, pnpm: readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") };
 }
@@ -377,6 +387,83 @@ describe("the notice of the files past the guide", () => {
       stderr: "",
       pnpm: ["-r run check"],
     });
+  });
+});
+
+/** The gate's lines on the load for a run `name`, with the load it waits at or none (`scripts/gate-load.mjs`), the load it started at and the load it ended at. */
+const LOADS = (name: string, started: string, ended: string, waits = ""): string =>
+  `${waits === "" ? "" : `The 1-minute load is ${waits} on 4 cores, so ${name} waits until it is at or under 4, for 10 minutes at most.\n`}The 1-minute load was ${started} on 4 cores when ${name} started.\n` +
+  `${ended === "" ? "" : `The 1-minute load was ${ended} on 4 cores when ${name} ended.\n`}`;
+
+describe("the gate's wait for a calm machine and its lines on the load (A1 to A6 of #1011)", () => {
+  const SUITE_RUNS = (since: string): string => `${since} holds apps/desktop/src/x.ts, which is no document, so the suite runs: pnpm -r run check.\n`;
+
+  it("says the load before the whole run and after it where the machine is calm, and the suite starts after the wait where it was over its cores", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    const since = `The change since ${RELEASE} at ${copy.release.slice(0, 12)}`;
+    const calm = loaded(copy);
+    expect(calm.stdout).toContain(`${SUITE_RUNS(since)}${LOADS("the whole run", "0.50", "0.50")}`);
+    // The first reading is over the 4 cores and the second, one interval later, is not.
+    const waited = loaded(copy, [], { OWLERY_GATE_LOAD: "9.00,9.00,2.50", OWLERY_GATE_POLL_MS: "20" });
+    expect(waited.stdout).toContain(`${SUITE_RUNS(since)}${LOADS("the whole run", "2.50", "2.50", "9.00")}`);
+    expect(waited.pnpm).toEqual(["-r run check"]);
+  });
+
+  it("starts the whole run 10 minutes after its waiting line where the load stays over the cores, and says the load it started at", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    const began = Date.now();
+    const ran = loaded(copy, [], { OWLERY_GATE_LOAD: "9.00", OWLERY_GATE_WAIT_MS: "400", OWLERY_GATE_POLL_MS: "50" });
+    expect(Date.now() - began).toBeGreaterThanOrEqual(400);
+    expect(ran.stdout).toContain(LOADS("the whole run", "9.00", "9.00", "9.00"));
+    expect(ran.pnpm).toEqual(["-r run check"]);
+  });
+
+  it("starts at once and says the load was not read where the machine gives no load or no count of cores, and says no line after the run", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    const since = `The change since ${RELEASE} at ${copy.release.slice(0, 12)}`;
+    for (const env of [{ OWLERY_GATE_LOAD: "none" }, { OWLERY_GATE_CORES: "none" }] as Record<string, string>[]) {
+      const ran = loaded(copy, [], env);
+      expect(ran.stdout, JSON.stringify(env)).toContain(`${SUITE_RUNS(since)}The machine's load was not read, so the whole run starts at once.\n`);
+      expect(ran.stdout).not.toContain("when the whole run");
+      expect(ran.pnpm).toEqual(["-r run check"]);
+    }
+  });
+
+  it("ends by the signal that ended it while it waits, and starts no run", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    const calls = join(copy.base, "pnpm-calls");
+    writeFileSync(calls, "");
+    const child = spawn(process.execPath, [GATE], { cwd: copy.repo, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, OWLERY_GATE_LOAD: "9.00", OWLERY_GATE_CORES: "4" } });
+    // A gate that is not waiting after 20 s is killed, and the case fails.
+    const killer = setTimeout(() => child.kill("SIGKILL"), 20_000);
+    let said = "";
+    const ended = new Promise<[number | null, NodeJS.Signals | null]>((done) => child.once("close", (code, signal) => done([code, signal])));
+    await new Promise<void>((waiting) =>
+      child.stdout.on("data", (chunk: Buffer) => {
+        said += chunk.toString();
+        if (said.includes("for 10 minutes at most.\n")) waiting();
+      }),
+    );
+    child.kill("SIGTERM");
+    expect(await ended).toEqual([null, "SIGTERM"]);
+    clearTimeout(killer);
+    expect(readFileSync(calls, "utf8")).toBe("");
+    expect(said).not.toContain("when the whole run started");
+  });
+
+  it("reads no load and waits for nothing where the change is documents alone, and with --decide", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "docs/product.md", `${DOCUMENT}\nA line.\n`);
+    commitAll(copy.repo, "docs: a line");
+    for (const args of [[], ["--decide", "--base", RELEASE]]) {
+      const ran = loaded(copy, args, { OWLERY_GATE_LOAD: "9.00", OWLERY_GATE_WAIT_MS: "60000" });
+      expect(ran.stdout, args.join(" ")).not.toMatch(/load/u);
+      expect(ran.pnpm).toEqual([]);
+    }
   });
 });
 

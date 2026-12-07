@@ -26,7 +26,7 @@
 // code. Where each passes, the gate goes on as after a suite that passed, to
 // its slowed run (`scripts/gate-slowed.mjs`), with one note line for each
 // file, which holds the load when the whole run ended and when the file's own
-// run ended:
+// run ended, read as `scripts/gate-load.mjs#load` reads it:
 // in the file `NOTES_VARIABLE` names where the gate's runner gives one,
 // otherwise appended to the `trail/gate.md` of the work item whose routing
 // names HEAD's branch, and otherwise printed only. A signal that ends the
@@ -35,9 +35,9 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { loadavg } from "node:os";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { load } from "./gate-load.mjs";
 
 /** The variable that names the file of the whole run's failures (`apps/desktop/scripts/test-failures.mjs`). */
 export const FAILURES_VARIABLE = "OWLERY_TEST_FAILURES";
@@ -67,9 +67,6 @@ const CONFIG = "agentory/config.json";
 /** The end of each line that stops the gate before any file runs alone. */
 const stopped = (/** @type {number} */ status) => `so no file runs alone and the gate fails with the whole run's code, ${status}.`;
 
-/** The machine's 1-minute load average, as a note writes it. */
-export const load = () => (loadavg()[0] ?? 0).toFixed(2);
-
 /** A signal that ended the gate while it ran a command, which the gate ends with once it has removed what it made. */
 export class Ended extends Error {
   constructor(/** @type {NodeJS.Signals} */ signal) {
@@ -91,16 +88,20 @@ export function children() {
   let child = null;
   /** @type {NodeJS.Signals | null} */
   let ended = null;
+  const gone = new AbortController();
   const signals = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
   const handlers = signals.map((signal) => {
     const handle = () => {
       ended ??= signal;
+      gone.abort();
       if (signal !== "SIGINT") child?.kill(signal);
     };
     process.on(signal, handle);
     return () => process.off(signal, handle);
   });
   return {
+    /** Aborts once a signal that ends the gate was kept, so a wait (`scripts/gate-load.mjs#around`) ends with it. */
+    gone: gone.signal,
     /**
      * Runs `command` with `args` and `env`, and gives its exit code, 1 where it ended with no code, or the error that kept it from starting.
      * @returns {Promise<{ status: number, error: Error | null }>}

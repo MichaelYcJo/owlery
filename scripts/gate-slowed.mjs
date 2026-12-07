@@ -33,11 +33,13 @@
 // each run took, so one gate shows the slowed runs' time apart from the rest
 // of its own. It fails with a line that says so where no base stood to read
 // the change from and where the listing failed, and a run that could not
-// start fails it with 1. A signal that ends the gate ends the run it waits on
+// start fails it with 1. Each run waits for a calm machine first
+// (`scripts/gate-load.mjs`). A signal that ends the gate ends the run it waits on
 // with it (`scripts/gate-reruns.mjs#children`), starts no later run, and the
 // gate ends by that signal (apps/desktop/test/gate-slowed.test.ts).
 import { readFileSync } from "node:fs";
 import { layerOf } from "../apps/desktop/scripts/layers.mjs";
+import { around } from "./gate-load.mjs";
 import { reading } from "./gate-reruns.mjs";
 
 /** The variable each slowed process and each start of the built app reads (`apps/desktop/test/slowed-process.ts`, `apps/desktop/test/slowed-page.ts`). */
@@ -86,9 +88,11 @@ const layerAt = (/** @type {string} */ path) => layerOf(readFileSync(path, "utf8
  * listed. `base` is the change's base, `{ ref, sha, named }` with the ref the
  * change is read from, its commit and its name in a line, or null where no
  * base stood. `changed` gives the paths of the change since a ref, `run` runs
- * a command (`scripts/gate-reruns.mjs#children`), and `say` prints a line.
+ * a command (`scripts/gate-reruns.mjs#children`), `gone` aborts where a signal
+ * ended the gate, and `say` prints a line. Each run waits for a calm machine and
+ * says the load before and after it (`scripts/gate-load.mjs#around`).
  *
- * @param {{ base: { ref: string, sha: string, named: string } | null, changed: (ref: string) => string[], run: (command: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ status: number, error: Error | null }>, say: (line: string) => void }} given
+ * @param {{ base: { ref: string, sha: string, named: string } | null, changed: (ref: string) => string[], run: (command: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ status: number, error: Error | null }>, gone?: AbortSignal, say: (line: string) => void }} given
  */
 export async function slowed(given) {
   const { base, say } = given;
@@ -120,9 +124,20 @@ export async function slowed(given) {
   const results = [];
   let code = 0;
   for (const run of planned) {
-    const started = performance.now();
-    const ran = await given.run("pnpm", run.args, { ...process.env, [SLOW_VARIABLE]: "1", OWLERY_BACKGROUND: "1" });
-    const took = `${((performance.now() - started) / 1000).toFixed(1)} s`;
+    let took = "";
+    const ran = await around({
+      name: `the slowed run of ${run.name}`,
+      say,
+      gone: given.gone,
+      start: async () => {
+        const started = performance.now();
+        try {
+          return await given.run("pnpm", run.args, { ...process.env, [SLOW_VARIABLE]: "1", OWLERY_BACKGROUND: "1" });
+        } finally {
+          took = `${((performance.now() - started) / 1000).toFixed(1)} s`;
+        }
+      },
+    });
     const status = ran.error !== null ? 1 : ran.status;
     if (ran.error !== null) results.push(`the slowed run of ${run.name} could not start: ${ran.error.message}`);
     else if (ran.status !== 0) results.push(`the slowed run of ${run.name} failed with ${ran.status} after ${took}`);

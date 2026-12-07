@@ -20,6 +20,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CALM, withoutLoad } from "./gate-load-lines";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -118,13 +119,13 @@ function gate(copy: Copy, env: Record<string, string> = {}, timeout = 60_000): R
   const ran = spawnSync(process.execPath, [GATE], {
     cwd: copy.repo,
     encoding: "utf8",
-    env: { ...own, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, PNPM_SLOWED: slowed, ...env },
+    env: { ...own, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, PNPM_SLOWED: slowed, ...CALM, ...env },
     timeout,
     killSignal: "SIGKILL",
   });
   const lines = (path: string): string[] => readFileSync(path, "utf8").split("\n").filter((line) => line !== "");
   const started = ran.stdout.indexOf("so the suite runs: pnpm -r run check.\n");
-  return { status: ran.status, signal: ran.signal, stdout: ran.stdout, said: started === -1 ? "" : ran.stdout.slice(ran.stdout.indexOf("\n", started) + 1), stderr: ran.stderr, pnpm: lines(calls), slowed: lines(slowed) };
+  return { status: ran.status, signal: ran.signal, stdout: ran.stdout, said: started === -1 ? "" : withoutLoad(ran.stdout.slice(ran.stdout.indexOf("\n", started) + 1)), stderr: ran.stderr, pnpm: lines(calls), slowed: lines(slowed) };
 }
 
 /** The slowed run's call of the stand-in for the script `script` and the files given from the app's folder. */
@@ -171,6 +172,27 @@ describe("a suite that passed, and a change that reaches files of the layers pro
       expect(each).toBeGreaterThanOrEqual(1);
       expect(each).toBeLessThan(10);
     }
+  });
+
+  it("waits for a calm machine before each slowed run, and says the load before and after it, between the line that names the runs and the line that ends them (A1 and A5 of #1011)", async () => {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/test/d.test.ts", '// layer: process\nimport { helper } from "./helper";\nexport const d = helper + 1;\n');
+    write(copy.repo, "apps/desktop/test/c.test.ts", "// layer: app\nexport const c = 2;\n");
+    // The readings in the order the gate takes them: the whole run's before, after and the note's, then the process and pty run's, over the 4 cores and then under them, and its after, then the built-app run's before and after.
+    const ran = gate(copy, { OWLERY_GATE_LOAD: "0.50,0.50,0.50,9.00,2.00,2.00,3.50,1.25", OWLERY_GATE_POLL_MS: "20" });
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain(
+      [
+        "The 1-minute load is 9.00 on 4 cores, so the slowed run of the process and pty files waits until it is at or under 4, for 10 minutes at most.",
+        "The 1-minute load was 2.00 on 4 cores when the slowed run of the process and pty files started.",
+        "The 1-minute load was 2.00 on 4 cores when the slowed run of the process and pty files ended.",
+        "The 1-minute load was 3.50 on 4 cores when the slowed run of the built-app files started.",
+        "The 1-minute load was 1.25 on 4 cores when the slowed run of the built-app files ended.",
+        "The slowed run of the process and pty files passed in",
+      ].join("\n"),
+    );
+    expect(ran.stdout.indexOf("so the suite runs")).toBeLessThan(ran.stdout.indexOf("when the whole run started"));
+    expect(ran.stdout.indexOf("when the whole run ended")).toBeLessThan(ran.stdout.indexOf("Each run goes once"));
   });
 
   it("runs the process and pty files alone where the change reaches no built-app file, and the built-app files alone where it reaches no process or pty file", async () => {

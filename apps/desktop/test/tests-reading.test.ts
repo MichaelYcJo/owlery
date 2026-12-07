@@ -60,6 +60,7 @@ describe("the test files that read given paths", () => {
       "scripts/documents-check.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       "scripts/file-sizes-notice.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       "scripts/file-sizes.mjs": ["apps/desktop/test/repository-gate.test.ts"],
+      "scripts/gate-load.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       "scripts/gate-reruns.mjs": ["apps/desktop/test/repository-gate.test.ts"],
       // A path under a declared folder, with the helper that declares the folder for the test files that import it.
       "pr-check/lib/small_change.py": ["apps/desktop/test/record-blocks.test.ts", "apps/desktop/test/record-texts.ts", "apps/desktop/test/small-change.test.ts", "apps/desktop/test/pr-check.test.ts", "apps/desktop/test/round-record.test.ts"],
