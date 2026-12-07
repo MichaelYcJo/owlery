@@ -260,7 +260,8 @@ label are rule 2's. When a broad gate failure is handed to you,
 the word beside each failing file says what it is: `failing on base too`
 predates the work and is a follow-up to name, not a defect to chase;
 `new?` means nothing at the base measured that file, so run it at the base
-yourself, reaching the base as contract rule 22 states, before treating it as either.
+yourself, reaching the base as contract rule 22 states, before treating it as
+either.
 
 **A test the sandbox refuses is left to the broad gate, and named.** In a
 role session of the daemon your commands run in the operating system's
