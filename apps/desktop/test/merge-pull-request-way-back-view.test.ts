@@ -5,9 +5,11 @@
 // the records root, with a broad gate that passes after one second. The run
 // folder stores one work item whose records hold a chain's cleared
 // inspection and, after it, one commit by hand, which lapses it, with its
-// pull request open at that commit. The login shell, asked with no terminal,
-// names a stand-in for `gh` first on its PATH, so the watch's reads and the
-// press's merge go to that stand-in and nothing reaches GitHub; and it names
+// pull request open at that commit. The case names its stand-in for `gh` to
+// the start, which puts its folder first on the PATH the login shell answers
+// with, in place of the suite's stand-in, which answers no call
+// (`built-app.ts#BuiltApp.start`), so the watch's reads and the press's merge
+// go to that stand-in and nothing reaches GitHub. The login shell names
 // a script CLI, which answers the work item's sessions as the fake roles do
 // (`role-stand-in.ts`), so no real `claude` runs. The routing answers
 // `Destination` with "stop before the pull request", so the chain the way
@@ -58,6 +60,8 @@ describe("#66's control beside the merge button of a work item's view in the bui
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
       {
+        // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
+        gh: gh.gh[0],
         writeRun: (runDir) => {
           writeStore(runDir, made.repo, [place]);
           // The work item stores its pull request open at the commit that lapsed the inspection.

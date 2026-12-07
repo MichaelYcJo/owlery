@@ -6,9 +6,11 @@
 // "Merged" and the section offers "Archive", whose press opens the archive dialog, and
 // GitHub's refusal of a press stands under the button of its own work item
 // though the view drew another work item since. The
-// app starts in the background, its login shell a stand-in that names the
-// stand-in for `gh` first on its `PATH`, so nothing reaches GitHub and no
-// shell of the person's or agent starts.
+// app starts in the background, on the stand-in for `gh` the case names to
+// the start, which puts its folder first on the `PATH` the login shell
+// answers with, in place of the suite's stand-in, which answers no call
+// (`built-app.ts#BuiltApp.start`), so nothing reaches GitHub; the login
+// shell is a stand-in, so no shell of the person's or agent starts.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -51,6 +53,8 @@ describe("the merge button of a work item's view, in the built app", { timeout: 
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: built.made.root },
       {
+        // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
+        gh: gh.gh[0],
         writeRun: (runDir) => {
           writeStore(runDir, built.made.repo, built.workItems);
           const file = join(runDir, "repositories.json");
