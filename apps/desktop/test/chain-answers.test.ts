@@ -189,6 +189,8 @@ describe("the record a pass's closes make (#869 S1, S2, S4, S5)", () => {
     expect(refused(answer, committed.slice(0, -1))).toMatch(new RegExp(`^the round record at ${PATH} differs from the committed one at line \\d+: `, "u"));
     const cut = committed.indexOf("### 2.");
     expect(refused(answer, committed.slice(0, cut))).toBe(`the round record at ${PATH} differs from the committed one at line ${String(committed.slice(0, cut).split("\n").length)}: ${RULE}`);
+    // One that lost the blank line too is named at that blank line.
+    expect(refused(answer, committed.slice(0, cut - 1))).toBe(`the round record at ${PATH} differs from the committed one at line ${String(committed.slice(0, cut - 1).split("\n").length)}: ${RULE}`);
     expect(refused(answer, null)).toBe(`the round record no longer stands at ${PATH}: ${RULE}`);
     expect(refused(answer)).toBe("taken");
   });
