@@ -180,6 +180,8 @@ describe("the record a pass's closes make (#869 S1, S2, S4, S5)", () => {
     // A line's end is none: a checkout that converts line ends, whole or in part, changes no line of the record.
     expect(refused(answer, committed.replaceAll("\n", "\r\n"))).toBe("taken");
     expect(refused(answer, committed.replace("## Findings\n\n", "## Findings\r\n\r"))).toBe("taken");
+    // And the other way: a record committed with CRLF that the checkout wrote with LF.
+    expect(passed(answer, committed, committed.replaceAll("\n", "\r\n")).open).toEqual([2]);
     expect(refused(answer, `${committed}The finding was wrong from the start.\n`)).toMatch(new RegExp(`^the round record at ${PATH} differs from the committed one at line \\d+: `, "u"));
     // A record that lost its last line's end, or its last lines, changed a line.
     expect(refused(answer, committed.slice(0, -1))).toMatch(new RegExp(`^the round record at ${PATH} differs from the committed one at line \\d+: `, "u"));
