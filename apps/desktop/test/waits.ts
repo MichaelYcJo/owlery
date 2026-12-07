@@ -8,7 +8,8 @@
 // before issue #977 the daemon's client gave up after 5 s and the chain's
 // after 20 s, so a wait could give up with time left to its case (#627,
 // #642). The case limit of every layer is twice the bound, so a wait that
-// runs out names what it read before Vitest ends the case. The bound and the case limit stand in `apps/desktop/scripts/state-bound.mjs`, which the
+// runs out names what it read before Vitest ends the case. The bound and the
+// case limit stand in `apps/desktop/scripts/state-bound.mjs`, which the
 // configuration reads, and this module gives them on. A wait reads nothing
 // more once Vitest has ended the case that made it (`running-case.ts`). The
 // cases stand in `apps/desktop/test/waits.test.ts`.
