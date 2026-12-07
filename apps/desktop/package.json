@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "main": "dist/main.js",
   "scripts": {
-    "postinstall": "electron-rebuild --only node-pty",
+    "postinstall": "install-electron && electron-rebuild --only node-pty",
     "build": "node build.mjs",
     "start": "node build.mjs && electron .",
     "package": "node scripts/package.mjs",
