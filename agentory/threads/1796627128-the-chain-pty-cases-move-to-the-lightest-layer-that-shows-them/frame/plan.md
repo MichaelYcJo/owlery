@@ -59,4 +59,4 @@ None. The work changes test files only, and adds no dependency, variable or migr
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-07 | Where the eight `function now` cases of `chain-inspection.test.ts` that phase 1 left in `pty` go: into this work item, before phase 2, by the same crafter, which gives `apps/desktop/test/chain-roles.ts` or the chain command's world the records each needs and moves each case to calls | Keeping them in `pty` is the row *Alternatives considered* rejects, "Keep in `pty` each case that needs a world past `built`"; they hold the larger part of the gap between the file's ratio after phase 1, 0.65, and G7's 0.30 (`trail/phases/phase-1.md` H2); `chain-inspection.test.ts` is no file #869 or #67 changes, so nothing waits for their merges; and the owner asked on 2026-12-07 that the cases be made lighter in fact ("단순히 가벼운 라벨을붙이는게아니라 정말 가볍게 바꾸는거지?") | `frame/plan.md` *Alternatives considered*; `gaps.md` *Not done* |
