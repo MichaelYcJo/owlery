@@ -20,7 +20,7 @@ The owner's words that delegate the work. In the one batch of release 0.5.0's re
 - **Planning: a framer**: the issue leaves open whether the worktree's setup restores Electron's download or the launcher names what is missing, or both, and where in the daemon's worktree setup (#59) and the scripts the step stands.
 - **Implementation: a crafter**; **Review: the review chain**: it changes the worktree setup or the launcher every built-app run goes through.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answers above.
-- **Order:** it touches no file #977 or #67 changes on its branch, as the frame's *Overlap with the release* reads; it merges when it is cleared.
+- **Order:** it touches the launcher, `apps/desktop/package.json`'s scripts and `suite-turn.test.ts`, which #977 changes too, as the frame's *Overlap with the release* reads; it merges after #977 and takes #977 by merging the base, and before or after #67, #523 and #869 as each is cleared.
 - **Branch:** cut from `origin/release/v0.5.0` at `788d64d4` on 2026-12-07.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.51.4.
