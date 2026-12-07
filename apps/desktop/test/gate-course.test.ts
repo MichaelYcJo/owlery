@@ -173,11 +173,14 @@ describe("a work item's first gate (R1)", () => {
 });
 
 describe("a gate after a run (R2, R4, R6)", () => {
-  it("reads its last run from the newest line whose commit HEAD holds, past a line of a commit it does not hold and a line in a fence, and runs the files that read the change since it with the files that line failed in", async () => {
+  it("reads its last run from the newest line whose commit HEAD holds, past an older line HEAD holds, a line of a commit it does not hold and a line in a fence, and runs the files that read the change since it with the files that line failed in", async () => {
     const copy = await repository.copy(cleanups);
-    const ran = headOf(copy);
+    const older = git(copy.repo, "rev-parse", "origin/main").trim();
+    write(copy.repo, "apps/desktop/src/z.ts", "export const z = 2;\n");
+    const ran = commitAll(copy.repo, "feat: z");
     const aside = git(copy.repo, "commit-tree", "HEAD^{tree}", "-m", "aside").trim();
     recorded(copy, [
+      line(older, "the typecheck and every test file", SINCE_RELEASE(copy), "failed in `apps/desktop/test/b.test.ts`"),
       line(ran, "the typecheck and every test file", SINCE_RELEASE(copy), "failed in `apps/desktop/test/c.test.ts`"),
       line(aside, "the typecheck and every test file", SINCE_RELEASE(copy), "failed in `apps/desktop/test/b.test.ts`"),
       `\`\`\`\n${line(ran, "the typecheck and every test file", SINCE_RELEASE(copy), "failed in `apps/desktop/test/b.test.ts`")}\n\`\`\``,
