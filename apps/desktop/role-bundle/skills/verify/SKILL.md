@@ -40,9 +40,9 @@ observed failing against the pre-change code, except that a new test
 asserting that something is not named, counted, read or let through, where
 it passes there, is shown red the way contract rule 15 states. A run against
 the code before the change, or with the change reverted, reaches that code
-as contract rule 22 states. A check that has never been seen red is a counterfeit pass. This is the condition
-generic gates skip, and the one that catches assertion-free tests,
-mocked-away behavior, and wrong-file test runs.
+as contract rule 22 states. A check that has never been seen red is a
+counterfeit pass. This is the condition generic gates skip, and the one that
+catches assertion-free tests, mocked-away behavior, and wrong-file test runs.
 
 #### An absence claim is only as good as the search behind it
 
