@@ -2,8 +2,8 @@
 // The pass of a batch of the person's line comments through the chain
 // command (`src/daemon/chain-command-comments.ts` and the step `comments`
 // of `owed`): `owed` hands the crafter's prompt of the batch, and `comments`
-// commits the record the pass closed, or refuses it with the sentence the
-// daemon's chain stops with; and the way back after the pass (#66): the
+// commits the record the closes of the pass's answer make, or refuses it with
+// the sentence the daemon's chain stops with; and the way back after the pass (#66): the
 // verifying round `owed` hands whatever the count, and the prompts of that
 // round and of an inspection on a route with no round, each naming the
 // batch. Each case calls the subcommands in a temporary repository, in the
@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stoppedSays } from "../src/daemon/chain/says";
+import { USAGE } from "../src/daemon/chain-command-here";
 import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { commentsLeftOpen } from "../src/daemon/comment-stages";
 import { clean, commitFix, givenInspection, givenRound, runSection } from "./chain-roles";
@@ -63,7 +64,14 @@ function batchSent(on: Awaited<ReturnType<typeof commandOn>>, batch = 1): string
 /** The line of a round's prompt that names batch 1 (`chain/prompts.ts#roundPrompt`). */
 const ROUND_READS_BATCH = `- The person's line comments no round has read, in \`${RECORD}\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment as you read the closes of a round record, and raise a finding of your own where one does not hold.`;
 
-/** The record with a close block of each verdict given under the comment of its number. */
+/** A pass's answer with a `closes:` block of each verdict given for the comment of its number, a rejection with its answer. */
+function closing(closes: Record<number, string>): string {
+  return Object.entries(closes)
+    .map(([number, verdict]) => ["```iadd", `closes: ${number}`, `verdict: ${verdict}`, ...(verdict === "rejected" ? ["answer: The notes need no name."] : []), "```", ""].join("\n"))
+    .join("\n");
+}
+
+/** The record with a close block of each verdict given under the comment of its number, as a record committed by hand holds it. */
 function closed(text: string, closes: Record<number, string>): string {
   const block = (verdict: string): string => ["```iadd", `verdict: ${verdict}`, ...(verdict === "rejected" ? ["answer: The notes need no name."] : []), "```", ""].join("\n");
   let out = text;
@@ -89,11 +97,11 @@ describe("the pass of a batch of line comments in a pane", () => {
     expect(prompt).not.toContain(`- \`${DIRECTORY}/decisions.md\``);
     for (const comment of readBatchRecord(text).comments) expect(prompt, String(comment.number)).toContain(`${comment.heading}\n\nPlace: \`${comment.path}:${String(comment.first)}\`\n\n${comment.body}`);
     expect(read(owed.rules)).not.toBe("");
-    const pass = await on.run(["fix-pass", "--by", "agent-crafter"]);
+    const pass = await on.run(["fix-pass", on.answer("fix-pass.md", closing({ 1: "rejected" })), "--by", "agent-crafter"]);
     expect(pass).toEqual({ code: 1, out: "", err: "The records owe the pass of the person's line comments, batch 1, and `fix-pass` records a fix pass. Ask `owed` for the step.\n" });
   });
 
-  it("commits the record once every comment holds a close block, with the pass's subject and the crafter's trailer, then owes round 1; and refuses, with the daemon's sentence and no commit, a pass that left a comment open, a close that names a commit the branch held when the batch was sent, a change outside the work item's directory, and a call with no `--by` (acceptance row 10)", async () => {
+  it("commits the record once the answer's file closes every comment, each close placed in its comment's section, with the pass's subject and the crafter's trailer, then owes round 1; and refuses, with the daemon's sentence and no commit, an answer that leaves a comment open, a close that names a commit the branch held when the batch was sent, a record the pass edited, a change outside the work item's directory, a call with no `--by` and one with no file (acceptance row 10, #869 S8 and S9)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const text = await sent(on);
     const batchHead = git(on.repo, "rev-parse", "HEAD~1").trim();
@@ -106,37 +114,42 @@ describe("the pass of a batch of line comments in a pane", () => {
       expect(head(on.repo), why).toBe(before);
     };
 
-    await refuses(["comments", "--by", "agent-crafter"], commentsLeftOpen(1, [1, 2]));
-    writeFileSync(file, closed(text, { 1: `fixed ${fix}` }));
-    await refuses(["comments", "--by", "agent-crafter"], commentsLeftOpen(1, [2]));
+    const answered = (closes: Record<number, string>): string => on.answer("comments-1.md", `I took the comments.\n\n${closing(closes)}`);
+    await refuses(["comments", answered({}), "--by", "agent-crafter"], commentsLeftOpen(1, [1, 2]));
+    await refuses(["comments", answered({ 1: `fixed ${fix}` }), "--by", "agent-crafter"], commentsLeftOpen(1, [2]));
     // The commit the branch held before the batch's own head, `feat: greet`, is no fix of the batch either.
     for (const held of [batchHead, on.built]) {
-      writeFileSync(file, closed(text, { 1: `fixed ${held}`, 2: "rejected" }));
-      await refuses(["comments", "--by", "agent-crafter"], `comment 1 is closed \`fixed ${held}\`, and the branch already held that commit when the batch was sent`);
+      await refuses(["comments", answered({ 1: `fixed ${held}`, 2: "rejected" }), "--by", "agent-crafter"], `comment 1 is closed \`fixed ${held}\`, and the branch already held that commit when the batch was sent`);
     }
     // A commit the repository holds and the branch does not, and a name no commit answers to.
     const aside = git(on.repo, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "fix: a fix on no branch").trim();
     for (const named of [aside, "f".repeat(40)]) {
-      writeFileSync(file, closed(text, { 1: `fixed ${named}`, 2: "rejected" }));
-      await refuses(["comments", "--by", "agent-crafter"], `comment 1 is closed \`fixed ${named}\`, and the branch holds no such commit`);
+      await refuses(["comments", answered({ 1: `fixed ${named}`, 2: "rejected" }), "--by", "agent-crafter"], `comment 1 is closed \`fixed ${named}\`, and the branch holds no such commit`);
     }
-    writeFileSync(file, `${text}Text no close block holds.\n`);
-    await refuses(["comments", "--by", "agent-crafter"], `the batch's record it left differs from the committed one at line ${String(text.split("\n").length)} by more than a close block`);
+    const full = answered({ 1: `fixed ${fix}`, 2: "rejected" });
     writeFileSync(file, closed(text, { 1: `fixed ${fix}`, 2: "rejected" }));
+    await refuses(["comments", full, "--by", "agent-crafter"], `the batch's record at ${RECORD} differs from the committed one at line ${String(text.split("\n").findIndex((line) => line.startsWith("### 2. ")) + 1)}: a pass hands back one \`closes:\` block for each open comment it answers and none for a closed one, and it edits no line of the batch's record`);
+    writeFileSync(file, `${text}Text no close block holds.\n`);
+    await refuses(["comments", full, "--by", "agent-crafter"], `the batch's record at ${RECORD} differs from the committed one at line ${String(text.split("\n").length)}: a pass hands back one \`closes:\` block for each open comment it answers and none for a closed one, and it edits no line of the batch's record`);
+    writeFileSync(file, text);
     write(on.repo, "stray.txt", "left\n");
-    await refuses(["comments", "--by", "agent-crafter"], "the worktree holds a change no commit holds outside the work item's directory, at stray.txt");
+    await refuses(["comments", full, "--by", "agent-crafter"], "the worktree holds a change no commit holds outside the work item's directory, at stray.txt");
     git(on.repo, "clean", "--quiet", "-f", "stray.txt");
-    const unnamed = await on.run(["comments"]);
+    const unnamed = await on.run(["comments", full]);
     expect(unnamed.code).toBe(1);
     expect(unnamed.err).toContain("`comments` takes `--by` with the id of the subagent that made the pass");
+    expect(await on.run(["comments", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `\`comments\` takes the file that holds the role's answer.\n${USAGE}` });
 
-    const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", "--by", "agent-crafter"]);
+    const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", full, "--by", "agent-crafter"]);
     expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo) });
     expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter", paths: [RECORD] });
-    expect(readFileSync(file, "utf8")).toBe(closed(text, { 1: `fixed ${fix}`, 2: "rejected" }));
+    expect(readBatchRecord(readFileSync(file, "utf8")).comments.map(({ number, close }) => [number, close?.verdict, close?.commit, close?.answer])).toEqual([
+      [1, "fixed", fix, null],
+      [2, "rejected", null, "The notes need no name."],
+    ]);
     expect(status(on.repo)).toEqual([]);
     expect(await on.said<Owed>(["owed"])).toMatchObject({ step: "round", round: 1 });
-    expect(await on.run(["comments", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: "The records owe review round 1, and `comments` records the pass of a batch of line comments. Ask `owed` for the step.\n" });
+    expect(await on.run(["comments", full, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: "The records owe review round 1, and `comments` records the pass of a batch of line comments. Ask `owed` for the step.\n" });
   });
 
   it("owes the lowest batch that holds an open comment, reads no file whose name is no batch's, and stops where a batch's record names another batch than its file or holds a line the reader refuses", async () => {
@@ -150,8 +163,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     write(on.repo, `${DIRECTORY}/trail/comments/batch-10.md`, closed(text.replace("batch: 1\n", "batch: 10\n").replace("# Line comments, batch 1:", "# Line comments, batch 10:"), { 1: "rejected" }));
     commitAll(on.repo, "chore: close batch 1 and send batches 2 and 10");
     expect(await on.said(["owed"])).toMatchObject({ step: "comments", batch: 2, open: [1, 2] });
-    writeFileSync(join(on.repo, DIRECTORY, "trail/comments/batch-2.md"), closed(second, { 1: "rejected", 2: "rejected" }));
-    expect(await on.said<{ recorded: string; batch: number }>(["comments", "--by", "the session"])).toMatchObject({ recorded: "comments", batch: 2 });
+    expect(await on.said<{ recorded: string; batch: number }>(["comments", on.answer("comments-2.md", closing({ 1: "rejected", 2: "rejected" })), "--by", "the session"])).toMatchObject({ recorded: "comments", batch: 2 });
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of line comments, batch 2", body: "IADD-Routing: 1795388700-greet" });
     // A comment a committed close block closed is no comment of the pass, and its prompt holds only the open one.
     const tenth = await on.said(["owed"]);
@@ -177,10 +189,9 @@ describe("the pass of a batch of line comments in a pane", () => {
     const owed = await on.said(["owed"]);
     expect(owed).toMatchObject({ step: "comments", batch: 1, model: "sonnet", from: "routing" });
     expect(await count(1)).toEqual([{ is: "stage", folder: on.repo, pane: 7, kind: "fix-pass", round: 0, model: "sonnet" }]);
-    expect(await on.run(["comments", "--by", "a,b"])).toMatchObject({ code: 1, err: expect.stringContaining("`comments` takes `--by` with the id of the subagent that made the pass") as unknown });
-    expect(await on.run(["comments", "--by", "agent-crafter"])).toMatchObject({ code: 1 });
-    writeFileSync(join(on.repo, RECORD), closed(text, { 1: "rejected", 2: "rejected" }));
-    await on.said(["comments", "--by", "agent-crafter"]);
+    expect(await on.run(["comments", on.answer("none.md", "I took none.\n"), "--by", "a,b"])).toMatchObject({ code: 1, err: expect.stringContaining("`comments` takes `--by` with the id of the subagent that made the pass") as unknown });
+    expect(await on.run(["comments", on.answer("none.md", "I took none.\n"), "--by", "agent-crafter"])).toMatchObject({ code: 1 });
+    await on.said(["comments", on.answer("comments-1.md", closing({ 1: "rejected", 2: "rejected" })), "--by", "agent-crafter"]);
     expect(await count(2)).toEqual([{ is: "stage", folder: on.repo, pane: 7, kind: "fix-pass", round: 0, model: "sonnet" }, { is: "stage-ended", folder: on.repo }]);
     expect(told).toHaveLength(2);
   });
@@ -192,13 +203,12 @@ describe("the pass of a batch of line comments in a pane", () => {
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const text = await sent(on);
     expect(await on.said(["owed"])).toMatchObject({ step: "comments", batch: 1 });
-    expect(await on.run(["comments", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, commentsLeftOpen(1, [1, 2]))}\n` });
+    expect(await on.run(["comments", on.answer("none.md", "I took none.\n"), "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, commentsLeftOpen(1, [1, 2]))}\n` });
     // A batch whose `head:` names a commit the repository does not hold cannot tell a fix from what the branch held, and is refused.
     const lost = text.replace(/^head: [0-9a-f]{40}$/mu, `head: ${"d".repeat(40)}`);
     write(on.repo, RECORD, lost);
     commitAll(on.repo, "chore: name a head the repository does not hold");
-    writeFileSync(join(on.repo, RECORD), closed(lost, { 1: "rejected", 2: "rejected" }));
-    expect(await on.run(["comments", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `the batch's record names the head \`${"d".repeat(40)}\`, and the repository holds no such commit`)}\n` });
+    expect(await on.run(["comments", on.answer("comments-1.md", closing({ 1: "rejected", 2: "rejected" })), "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `the batch's record names the head \`${"d".repeat(40)}\`, and the repository holds no such commit`)}\n` });
   });
 });
 
@@ -211,8 +221,7 @@ describe("the way back after a batch of line comments in a pane (#66)", () => {
     const text = batchSent(on);
     expect(await on.said(["owed"])).toMatchObject({ step: "comments", batch: 1, open: [1, 2] });
     const fix = commitFix(on.repo);
-    writeFileSync(join(on.repo, RECORD), closed(text, { 1: `fixed ${fix}`, 2: "rejected" }));
-    await on.said(["comments", "--by", "agent-crafter"]);
+    await on.said(["comments", on.answer("comments-1.md", closing({ 1: `fixed ${fix}`, 2: "rejected" })), "--by", "agent-crafter"]);
     const round = await on.said(["owed"]);
     const roundHead = head(on.repo);
     expect(round).toMatchObject({ step: "round", round: 2, target: `${roundHead}, fixes ${firstTarget ?? "round 1's target"}..${roundHead}` });
@@ -231,8 +240,7 @@ describe("the way back after a batch of line comments in a pane (#66)", () => {
   it("names in round 1's prompt each batch the branch holds, where a batch was sent and passed before any round", async () => {
     const on = await commandOn(cleanups, { world: smallWork });
     const text = await sent(on);
-    writeFileSync(join(on.repo, RECORD), closed(text, { 1: "rejected", 2: "rejected" }));
-    await on.said(["comments", "--by", "agent-crafter"]);
+    await on.said(["comments", on.answer("comments-1.md", closing({ 1: "rejected", 2: "rejected" })), "--by", "agent-crafter"]);
     const round = await on.said(["owed"]);
     expect(round).toMatchObject({ step: "round", round: 1 });
     expect(read(round.prompt).split("\n")).toContain(ROUND_READS_BATCH);
@@ -247,8 +255,7 @@ describe("the way back after a batch of line comments in a pane (#66)", () => {
     expect(read(first.prompt)).not.toContain("line comments");
     await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(first.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     const text = batchSent(on);
-    writeFileSync(join(on.repo, RECORD), closed(text, { 1: "rejected", 2: "rejected" }));
-    await on.said(["comments", "--by", "agent-crafter"]);
+    await on.said(["comments", on.answer("comments-1.md", closing({ 1: "rejected", 2: "rejected" })), "--by", "agent-crafter"]);
     const second = await on.said(["owed"]);
     expect(second).toMatchObject({ step: "inspection", round: 0, run: 2 });
     const reads = (path: string): string => `- The person's line comments no review round and no cleared inspection has read, in \`${path}\`: each comment is a finding of the person's, and each close block under it the crafter's answer. Read each close against its comment.`;
@@ -256,8 +263,7 @@ describe("the way back after a batch of line comments in a pane (#66)", () => {
     // Once run 2 clears, a second batch is read alone: run 2's commit holds the first.
     await on.said(["inspect", on.answer("inspection-2.md", runSection(givenInspection(read(second.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     const later = batchSent(on, 2);
-    writeFileSync(join(on.repo, DIRECTORY, "trail/comments/batch-2.md"), closed(later, { 1: "rejected", 2: "rejected" }));
-    await on.said(["comments", "--by", "agent-crafter"]);
+    await on.said(["comments", on.answer("comments-2.md", closing({ 1: "rejected", 2: "rejected" })), "--by", "agent-crafter"]);
     const third = await on.said(["owed"]);
     expect(third).toMatchObject({ step: "inspection", round: 0, run: 3 });
     expect(read(third.prompt).split("\n")).toContain(reads(`${DIRECTORY}/trail/comments/batch-2.md`));

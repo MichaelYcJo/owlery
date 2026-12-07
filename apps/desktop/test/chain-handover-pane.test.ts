@@ -18,7 +18,7 @@ import type { RouteAnswer } from "../src/daemon/chain/routing";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { builds, clean, givenInspection, givenRound, judges, noted, planOf, runSection } from "./chain-roles";
+import { builds, clean, givenInspection, givenRound, judges, noted, planOf, runSection, answered, type CrafterWork, workedAnswers } from "./chain-roles";
 import { client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { standIn } from "./stand-ins";
@@ -100,7 +100,7 @@ interface Hands {
   /** The proofer's answer to a round; a round with no finding where absent. */
   proofer?: (given: { round: number; heading: string; target: string }) => string;
   /** The crafter's work in the worktree; `builds` where absent. */
-  crafter?: (cwd: string, prompt: string) => void | Promise<void>;
+  crafter?: CrafterWork;
   /** The crafter's answer; that the phase is built where absent. */
   crafterSays?: (prompt: string) => string;
   /** What each session used; none where absent. */
@@ -109,17 +109,18 @@ interface Hands {
 
 /** A fake adapter whose framer frames, whose crafter builds each phase and fixes, whose proofer finds nothing, whose inspector clears and whose orchestrator answers as `judges` does, each but the inspector as `hands` says otherwise. */
 function handed(hands: Hands = {}): RoleAdapter {
+  const answers = workedAnswers();
   return fakeAdapter({
     pieces: (prompt, role) => {
       if (role?.role === "framer") return ["The frame is written."];
       if (role?.role === "proofer") return [(hands.proofer ?? clean)(givenRound(prompt))];
       if (role?.role === "orchestrator") return [(hands.orchestrator ?? judges)(prompt)];
       if (role?.role === "inspector") return [runSection(givenInspection(prompt))];
-      return [hands.crafterSays?.(prompt) ?? "The phase is built."];
+      return [answered(hands.crafterSays?.(prompt) ?? "The phase is built.", answers.said(prompt))];
     },
     work: async (cwd, prompt, role) => {
       if (role?.role === "framer") await frames(cwd, prompt, hands.frame?.(prompt) ?? {});
-      else if (role?.role === "crafter") await (hands.crafter ?? builds)(cwd, prompt);
+      else if (role?.role === "crafter") answers.keep(prompt, await (hands.crafter ?? builds)(cwd, prompt));
     },
     ...(hands.usage === undefined ? {} : { usage: () => hands.usage ?? null }),
   });
@@ -299,7 +300,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const held = new Promise<void>((resolve) => (release = resolve));
     const holds = "Hold the worktree.";
     // The role session's work never ends and the fake's stop leaves it working, so no change of a session asks the wait at the close: only the close's own ask ends it.
-    const crafter = (cwd: string, prompt: string): void | Promise<void> => (prompt.includes(holds) ? new Promise<void>(() => {}) : builds(cwd, prompt));
+    const crafter = (cwd: string, prompt: string): string | undefined | Promise<void> => (prompt.includes(holds) ? new Promise<void>(() => {}) : builds(cwd, prompt));
     const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
     const { c, d, hand, runDir } = await handing(adapter);
     const id = await hand("inspection");
@@ -321,7 +322,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     const finished = new Promise<void>((resolve) => (finish = resolve));
     const holds = "Hold the worktree.";
     // The role session works until the case finishes it, and no pane or setup holds the chain, so its end is the change that must ask the wait.
-    const crafter = (cwd: string, prompt: string): void | Promise<void> => (prompt.includes(holds) ? finished : builds(cwd, prompt));
+    const crafter = (cwd: string, prompt: string): string | undefined | Promise<void> => (prompt.includes(holds) ? finished : builds(cwd, prompt));
     const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
     // The read of new commits, which sends the lists where the frame's commit is new to it, is put past the case, so no other change of the lists asks the wait after the session's end.
     const { c, d, hand } = await handing(adapter, { commitPollMs: 600_000 });
@@ -348,7 +349,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     let finish = (): void => {};
     const finished = new Promise<void>((resolve) => (finish = resolve));
     const holds = "Hold the worktree.";
-    const crafter = (cwd: string, prompt: string): void | Promise<void> => (prompt.includes(holds) ? finished : builds(cwd, prompt));
+    const crafter = (cwd: string, prompt: string): string | undefined | Promise<void> => (prompt.includes(holds) ? finished : builds(cwd, prompt));
     const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
     const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
     // The read of new commits is put past the case, as in the case above, so the session's own changes are what ask the wait.

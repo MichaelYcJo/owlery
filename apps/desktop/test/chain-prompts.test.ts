@@ -10,6 +10,7 @@ import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { undecidedAsk } from "../src/daemon/chain/answers";
+import { commentsPrompt } from "../src/daemon/chain/comments-prompt";
 import { givenInspection, givenQuestions } from "./chain-roles";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
@@ -276,7 +277,7 @@ describe("a stage's prompt", () => {
     expect(roundPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, target: `${HEAD} against main`, earlier: [], decisions: false, paths: ["a"], diff: "x".repeat(PROMPT_DIFF_CHARS) }).diff).toBe(`Their diff:\n\n${"x".repeat(PROMPT_DIFF_CHARS)}`);
   });
 
-  it("gives a fix pass the round record's path, the numbers of its open findings, where it has any the section of the fix pass's document that holds each fix to its class with the three lists it owes, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck contract rule 2 owes it, over each commit's files or once over each project before it appends a close block (scenario 7 of #457, scenarios C6 and C7 of #500, S5 of #700's first work item)", () => {
+  it("gives a fix pass the round record's path, the numbers of its open findings, where it has any the section of the fix pass's document that holds each fix to its class with the three lists it owes, each reversed decision with the person's message, the path of the record of decisions, and after the sentence on the commit the rule that no other work item's branch is merged before its squash merge, then the typecheck contract rule 2 owes it, over each commit's files or once over each project before it hands back its answer, then that it hands back one `closes:` block for each finding it answers in the form the prompt shows and edits no line of the record (scenario 7 of #457, scenarios C6 and C7 of #500, S5 of #700's first work item, #869 Scope item 8)", () => {
     const prompt = fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 3, 4], reversals: [REVERSAL], drafts: [], runs: NO_RUNS });
     expect(prompt.shown.split("\n")).toEqual([
       `The fix pass of review round 2 of the work item \`${NAME}\`, in its worktree \`${WORKTREE}\`. Every path below is from that worktree's top.`,
@@ -288,7 +289,16 @@ describe("a stage's prompt", () => {
       '  - decision 3, "Start from main.": the person says "Start from the release branch."',
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you append a close block, over each project a file you changed belongs to. Fix what it finds in this pass. Then append one close block under each finding you answer, and commit no change to the round record: Owlery commits the record after the pass.`,
+      `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for each finding you answer, in this form, whose \`answer:\` and \`location:\` lines a block may leave out, and none for a finding the record closes already:`,
+      "",
+      "```iadd",
+      "closes: <the finding's number>",
+      "verdict: <`fixed <commit>`, `rejected` or `deferred <home>`>",
+      "answer: <what the pass did, or why it made no change, on one line>",
+      "location: <each place a fix changed beyond the finding's own, as a `location:` line of the record names places>",
+      "```",
+      "",
+      "Edit no line of the round record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its finding's section, and commits the record after the pass. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.",
       "",
       ...NO_RUNS_LINES,
     ]);
@@ -300,9 +310,38 @@ describe("a stage's prompt", () => {
     // A fix pass the daemon's end cut left its edit, which the next pass is given as a draft before the heavy runs.
     const drafted = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: ["src/a.ts", `${DIRECTORY}/trail/rounds/round-1.md`], runs: NO_RUNS }).shown;
     expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 4), -NO_RUNS_LINES.length)).toEqual(["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, ""]);
+    // The sentence the chain's last pass stopped with stands among the list's lines, after the record of decisions (#869 S10).
+    const stopped = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: "its answer closes finding 1 twice: a pass hands back one `closes:` block", runs: NO_RUNS }).shown.split("\n");
+    expect(stopped.slice(5, 7)).toEqual([`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``, "- The chain's last pass stopped: its answer closes finding 1 twice: a pass hands back one `closes:` block. Read why before you hand back your answer."]);
+    expect(alone).not.toContain("last pass stopped");
     // A path with a space and a quote stays one word of the command a shell reads.
     const spaced = fixPassPrompt({ round: 1, worktree: "/repos/my repo's wt", directory: DIRECTORY, open: [1], reversals: [], drafts: [], runs: NO_RUNS }).shown;
     expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
+  });
+
+  it("gives the pass of a batch of line comments the form of a `closes:` block for every comment, says that it edits no line of the batch's record, and names the sentence the chain's last pass stopped with where one is given (#869 Scope items 6 and 8)", () => {
+    const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, body: "The person's words: End it.", close: null };
+    const given = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [comment], drafts: [], runs: NO_RUNS };
+    const lines = commentsPrompt(given).shown.split("\n");
+    const at = lines.findIndex((line) => line.startsWith("Make each fix in that worktree"));
+    expect(lines[at]).toContain("once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one `closes:` block for every comment of the record, in this form: `verdict: fixed <commit>` with the commit that made the change, or `verdict: rejected` with an `answer:` line that says why, where you do not make the change the person asked. A block may leave out its `location:` line, and the `answer:` line of a fix.");
+    expect(lines.slice(at + 1, at + 11)).toEqual([
+      "",
+      "```iadd",
+      "closes: <the comment's number>",
+      "verdict: <`fixed <commit>` or `rejected`>",
+      "answer: <what the pass did, or why it made no change, on one line>",
+      "location: <each place a fix changed beyond the comment's own, as a `location:` line of the record names places>",
+      "```",
+      "",
+      "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
+      "",
+    ]);
+    expect(commentsPrompt(given).shown).not.toMatch(/append/u);
+    expect(commentsPrompt({ ...given, stopped: "the pass of the person's line comments, batch 1, handed back no `closes:` block for comment 1" }).shown).toContain(
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n- The chain's last pass stopped: the pass of the person's line comments, batch 1, handed back no \`closes:\` block for comment 1. Read why before you hand back your answer.\n`,
+    );
+    expect(commentsPrompt(given).shown).not.toContain("last pass stopped");
   });
 
   it("gives a fix pass after the orchestrator's settlement each open finding it left to fix with the settlement's grounds and its decision, and none it rejected or deferred or that the record holds closed (#538 scenario 6)", () => {

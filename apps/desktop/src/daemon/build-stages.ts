@@ -13,7 +13,7 @@
 // function says otherwise.
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
-import { type Ask, type StageRefusals, asksOf, fixPassRecord, fixedCommitsHeld, roundRecordOf } from "./chain/answers";
+import { type Ask, type StageRefusals, ROUND_PASS, asksOf, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
 import { BUILT_BY_TRAILER, CLOSING_RECORDS, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import type { ChainBase } from "./chain/standing";
@@ -386,14 +386,14 @@ export async function recordRound(place: Place, standing: Standing, step: Extrac
 // ---------------------------------------------------------------------------
 // A fix pass.
 
-/** The round record of a fix pass as the commit the order was read at holds it, which the pass's record is read against (`recordFixPass`), and an empty text where that commit holds none. */
+/** The round record of a fix pass as the commit the order was read at holds it, which the pass's closes are placed in (`recordFixPass`), and an empty text where that commit holds none. */
 export async function fixPassCommitted(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>): Promise<string> {
   const file = join(place.directory, ROUNDS_FOLDER, roundFile(step.round));
   return (await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "";
 }
 
-/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open finding whose unit recurs, read from the round records the standing holds (`chain/recurrences.ts#recurrencesOf`), each open finding at a chain's second finding where no settlement stands (`chain/finding-chains.ts#atSecond`), since after one the rounds already stop fixing every finding, the orchestrator's settlement of the round where one stands (`Standing.settlements`), each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), and the round record the pass's record is read against (`fixPassCommitted`). */
-export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists): Promise<{ prompt: StagePrompt; committed: string }> {
+/** A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open finding whose unit recurs, read from the round records the standing holds (`chain/recurrences.ts#recurrencesOf`), each open finding at a chain's second finding where no settlement stands (`chain/finding-chains.ts#atSecond`), since after one the rounds already stop fixing every finding, the orchestrator's settlement of the round where one stands (`Standing.settlements`), each path of the worktree no commit holds but the record of decisions, which a fix pass the daemon's end cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read against the chain's base (`heavyRunsOf`), the sentence the last pass on the record stopped with where the daemon's chain gives one (`stopped`), and the round record the pass's closes are placed in (`fixPassCommitted`). */
+export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
@@ -402,23 +402,26 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
   const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
- * Commits the round record a fix pass left: the record is read in the
- * worktree and committed where the worktree's head descends from the head
- * the order was read at (`standing.head`), so that a pass that amended,
- * rebased or reset a commit of the branch leaves no record committed on the
- * rewritten branch, the record differs from `committed`, the one committed
- * before the pass, by close blocks alone, the reader refuses no line, each
- * `fixed <commit>` names a commit the branch's head holds and the round's
- * target does not, which changed a path its finding's `location:` or its
- * close block's names, and the worktree holds no change outside the work
- * item's directory. The daemon's chain reads the order before the pass; the
- * chain command reads it after the pass, at the head the pass left, so
- * there the first check always holds. Where one does not hold, nothing is
- * committed. The record's commit carries each decision the step gave as reversed, written
+ * Commits the round record of a fix pass: `committed`, the record as it was
+ * committed before the pass, with a close block placed for each `closes:`
+ * block of the pass's answer (`chain/answers.ts#passedRecord`), written in
+ * the worktree's turn and committed where the worktree's head descends from
+ * the head the order was read at (`standing.head`), so that a pass that
+ * amended, rebased or reset a commit of the branch leaves no record committed
+ * on the rewritten branch, the worktree holds no change outside the work
+ * item's directory, the record in the worktree is `committed` byte for byte,
+ * since the pass edits no line of it, the answer closes each finding once
+ * and only one the record holds open, the reader refuses no line of the
+ * written record, and each `fixed <commit>` names a commit the branch's head
+ * holds and the round's target does not, which changed a path its finding's
+ * `location:` or its close block's names. The daemon's chain reads the order
+ * before the pass; the chain command reads it after the pass, at the head the
+ * pass left, so there the first check always holds. Where one does not hold,
+ * nothing is written or committed. The record's commit carries each decision the step gave as reversed, written
  * `applied` with the branch's head after the pass, and the trailer
  * `IADD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
@@ -441,12 +444,11 @@ export async function recordFixPass(
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, standing.head))) throw new ChainStop(`the worktree's head ${head.slice(0, 7)} does not descend from ${standing.head.slice(0, 7)}, the head the chain read before the pass`);
   await noChangeOutside(worktree, directory);
-  const left = repositoryFileText(file);
-  if (left === null) throw new ChainStop(`the round record no longer stands at ${relative(worktree, file)}`);
-  const { closes, open } = fixPassRecord(given.committed, left);
+  const { text, closes, open } = passedRecord({ committed: given.committed, left: repositoryFileText(file), path: relative(worktree, file), answer: given.answer }, ROUND_PASS);
   await fixedCommitsHeld(worktree, closes, head, target);
   // Each reversal the pass was given is taken in at the head the pass left, which the next round reads.
   const write = (): void => {
+    writeRecordFile(worktree, file, text);
     if (step.reversals.length === 0) return;
     writeRecord(worktree, directory, (text) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), text));
     given.applied?.();

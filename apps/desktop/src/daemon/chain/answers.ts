@@ -2,15 +2,15 @@
 // (`asksOf`), the steps it leaves (`leftStepsOf`) and the closes a pass hands
 // back (`closesOf`), the record of the calls
 // a role's rule refused (`trail/refusals.md`), the round record a proofer's
-// answer holds (`roundRecordOf`), and what a fix pass left of a round record
-// or of a batch of line comments (`fixPassRecord`), with the commits its close blocks name and what it is
-// stopped with.
+// answer holds (`roundRecordOf`), and the record a pass's closes make of a
+// round record or of a batch of line comments (`passedRecord`), with the
+// commits its close blocks name and what it is stopped with.
 import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
-import { gfmLines, stripped } from "../markdown-walk";
+import { gfmLines } from "../markdown-walk";
 import { ASK_BLOCK, CLOSING_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, read } from "../record-blocks";
-import type { RecordClose } from "../record-closes";
+import { type FindingsRecord, type RecordClose, withCloses } from "../record-closes";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
 import { type Close, type Reference, type RoundRecord, readRoundRecord } from "../round-record";
 import { INSPECTION_FILE } from "../inspection-records";
@@ -268,60 +268,60 @@ export function roundRecordOf(answer: string, given: { round: number; workItem: 
   return text;
 }
 
-/** The lines of `after` that are blank and stand directly above or below one of the blocks, with no other line between. */
-function padding(lines: readonly string[], blocks: readonly Close[]): Set<number> {
-  const found = new Set<number>();
-  for (const block of blocks) {
-    for (let index = block.line - 2; index >= 0 && stripped(lines[index] ?? "") === ""; index -= 1) found.add(index);
-    for (let index = block.end; index < lines.length && stripped(lines[index] ?? "") === ""; index += 1) found.add(index);
-  }
-  return found;
-}
-
-/** A close block a fix pass appended: its finding's number, the paths the finding's own `location:` names, and the block. */
+/** A close block a pass's answer placed: its finding's number, the paths the finding's own `location:` names, and the block as the record's reader gives it. */
 export interface ClosedFinding {
   finding: number;
   located: string[];
   close: Close;
 }
 
-/** A record of findings as `fixPassRecord` reads it: its reader, which gives each finding's number, the paths its `location:` names and its close, and what a sentence calls the record. */
-export interface RecordReading {
+/** A record of findings as `passedRecord` reads it: the writer's reading of it (`record-closes.ts#FindingsRecord`), whose reader also gives the paths each finding's `location:` names. */
+export interface PassReading extends FindingsRecord {
   read: (text: string) => Pick<RoundRecord, "refusals"> & { findings: readonly Pick<RoundRecord["findings"][number], "number" | "located" | "close">[] };
-  record: string;
+}
+
+/** The round record as a fix pass's record is read and written. */
+export const ROUND_PASS: PassReading = { read: readRoundRecord, ...ROUND_RECORD_NAMES };
+
+/** The 1-based line at which two texts first differ, read line by line, a line's end among it. */
+function firstDifference(a: string, b: string): number {
+  const left = a.split(/(?<=\n)/u);
+  const right = b.split(/(?<=\n)/u);
+  let index = 0;
+  while (index < left.length && index < right.length && left[index] === right[index]) index += 1;
+  return index + 1;
 }
 
 /**
- * What a fix pass left of a round record, read against the record as it was
- * committed before the pass: the close blocks the pass appended, each with
- * its finding's number and places, and the numbers of the findings still open. It
- * throws a `ChainStop` where the record differs from the committed one by
- * more than close blocks, each under a finding that was open, and the blank
- * lines around them, and where the reader refuses a line. `reading` is the
- * record's reader and what a sentence calls the record: the round record's
- * where none is given, and a batch of line comments' for the pass on it
+ * The record a pass's closes make: the record as it was committed before the
+ * pass, `committed`, with one close block placed for each `closes:` block of
+ * the pass's answer (`closesOf`, `record-closes.ts#withCloses`), each close
+ * the record's reader gives of the written text with its finding's number
+ * and places, the lowest finding first, and the numbers of the findings
+ * still open. `left` is the record as the worktree holds it after the pass,
+ * null where none stands, and `path` names it from the worktree's top. It
+ * throws a `ChainStop` where `left` is not `committed` byte for byte, since a
+ * pass edits no line of the record, a blank line or a line end among them,
+ * naming the first line that differs, where the record no longer stands,
+ * each ending with `closesRule`, and with each refusal of `closesOf` and of
+ * the writer. `reading` is the record's reader and what a sentence calls the
+ * record and one of its findings: the round record's for a fix pass
+ * (`ROUND_PASS`), and a batch of line comments' for the pass on it
  * (`comment-stages.ts#recordComments`).
  */
-export function fixPassRecord(before: string, after: string, reading: RecordReading = { read: readRoundRecord, record: "round record" }): { closes: ClosedFinding[]; open: number[] } {
-  const was = reading.read(before);
-  const now = reading.read(after);
-  const refused = firstRefusal(now, `the ${reading.record} it left`);
-  if (refused !== null) throw new ChainStop(refused);
-  const wasOpen = new Set(was.findings.filter((finding) => finding.close === null).map((finding) => finding.number));
-  const closes = now.findings.flatMap((finding) => (finding.close !== null && wasOpen.has(finding.number) ? [{ finding: finding.number, located: finding.located, close: finding.close }] : []));
-  const committed = gfmLines(before);
-  const left = gfmLines(after);
-  const appended = new Set<number>();
-  for (const { close } of closes) for (let index = close.line - 1; index < close.end; index += 1) appended.add(index);
-  const around = padding(left, closes.map(({ close }) => close));
-  let next = 0;
-  for (const [index, line] of left.entries()) {
-    if (appended.has(index)) continue;
-    if (next < committed.length && committed[next] === line) next += 1;
-    else if (!around.has(index)) throw new ChainStop(`the ${reading.record} it left differs from the committed one at line ${String(index + 1)} by more than a close block`);
-  }
-  if (next < committed.length) throw new ChainStop(`the ${reading.record} it left lacks line ${String(next + 1)} of the committed one`);
-  return { closes, open: now.findings.filter((finding) => finding.close === null).map((finding) => finding.number) };
+export function passedRecord(given: { committed: string; left: string | null; path: string; answer: string }, reading: PassReading): { text: string; closes: ClosedFinding[]; open: number[] } {
+  const { committed, left } = given;
+  if (left === null) throw new ChainStop(`${reading.record} no longer stands at ${given.path}: ${closesRule(reading)}`);
+  if (left !== committed) throw new ChainStop(`${reading.record} at ${given.path} differs from the committed one at line ${String(firstDifference(committed, left))}: ${closesRule(reading)}`);
+  const closes = closesOf(given.answer, reading.read(committed).findings, reading);
+  const text = withCloses(committed, closes, reading, "the pass's");
+  const placed = new Set(closes.map(({ finding }) => finding));
+  const findings = reading.read(text).findings;
+  return {
+    text,
+    closes: findings.flatMap((finding) => (finding.close !== null && placed.has(finding.number) ? [{ finding: finding.number, located: finding.located, close: finding.close }] : [])),
+    open: findings.filter((finding) => finding.close === null).map((finding) => finding.number),
+  };
 }
 
 /**

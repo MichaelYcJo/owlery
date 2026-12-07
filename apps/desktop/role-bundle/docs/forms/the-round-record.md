@@ -1,7 +1,8 @@
 # What a review round leaves
 
 The proofer's answer is this record, Owlery writes and commits it, the
-crafter closes its findings, and the pull request check reads it.
+crafter's answer closes its findings and Owlery places those closes in it,
+and the pull request check reads it.
 Owlery is the daemon in a chain the daemon runs, and the chain command in a
 chain a pane's session runs.
 
@@ -52,7 +53,7 @@ names again. A probe the line names was deleted under the agent contract's
 probe rule, so the round writes it again from its `## Probes` row. The inspector runs no line again: it reads each `fixed` finding's claim
 against the tree (`agents/inspector.md` step 2).
 
-**The fix pass appends one close block per finding and edits nothing else in the file.** The block stands in the finding's section, after its paste-ready fix, and holds its `verdict:` line, with the commit for `fixed`, and its `answer:` line: what was done, why the finding does not hold, or where it went. Where the finding's `evidence:` line names a command that lists the places stating a fact, the fix pass runs it again after its fix, and `answer:` names each place it still prints and why that place stands. Where its fix went to a path the finding's `location:` does not name, the close block carries a `location:` line naming it, and its answer says so. The finding's own block is the proofer's and is never edited.
+**The fix pass hands back one close block per finding it answers and edits no line of the record.** Each block stands in the pass's answer as an `iadd` block whose first line is `closes: <n>`, with `<n>` the finding's number, and Owlery places the lines after that one as the close block at the end of the finding's section, after its paste-ready fix. The block holds its `verdict:` line, with the commit for `fixed`, and its `answer:` line: what was done, why the finding does not hold, or where it went. Where the finding's `evidence:` line names a command that lists the places stating a fact, the fix pass runs it again after its fix, and `answer:` names each place it still prints and why that place stands. Where its fix went to a path the finding's `location:` does not name, the close block carries a `location:` line naming it, and its answer says so. The finding's own block is the proofer's and is never edited.
 A repair a commit made, a correction to a record among them, closes
 `fixed <commit>`, with the record's path on `location:`. A repair made
 outside the tree, an issue or a pull request body edited, makes no commit
@@ -94,14 +95,17 @@ the base a round that read the branch read it against, or the fix range a
 verifying round read. A squash orphans the commit after the merge, and the
 check reads it only while the branch that holds it is open.
 
-**Each finding's close block has one writer, and the blocks written at one step reach the branch in a single commit.** A finding a fix pass answers is the pass's to close: it writes the close block last, after
+**Each finding's close block has one writer, and the blocks written at one step reach the branch in a single commit.** A finding a fix pass answers is the pass's to close: it writes the close block in its answer last, after
 its fix commits and the corrections its sweep made, because a `fixed`
-verdict names a commit that is already there, and it commits neither.
-Owlery reads the round record in the worktree as the pass left it and
+verdict names a commit that is already there, and it edits no line of the
+record. Owlery places each block of the answer in the round record as it
+was committed before the pass, at the end of its finding's section, and
 commits it, once for the whole pass, before the verifying round starts,
-which can read only what a commit holds. It commits the record only
-where it differs from the committed one by close blocks alone, and it edits
-no line of it. Owlery writes no close block: a finding that no fix pass
-answers stays open. A second hand on a close block gives a reader nothing:
-made before Owlery's commit it leaves no trace in the history, and made
-after it the round pays one more record commit.
+which can read only what a commit holds. It refuses the pass, and commits
+nothing of the record, where the record in the worktree differs from the
+committed one, where two blocks of the answer close one finding, and where
+a block closes a finding the record does not hold open. Owlery writes no
+close of its own: a finding that no fix pass answers stays open. A second
+hand on a close block gives a reader nothing: made before Owlery's commit
+it leaves no trace in the history, and made after it the round pays one
+more record commit.

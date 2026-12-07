@@ -9,7 +9,7 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD, RECORDS_ONLY_LINE, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { clean, closeFinding, commitFix, givenFix, givenRound, roundRecord } from "./chain-roles";
+import { clean, closeFinding, closesBlock, commitFix, givenFix, givenRound, roundRecord } from "./chain-roles";
 import { commitAll, head, write } from "./chain-work-item";
 import { MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf } from "./chain-command-cases";
@@ -38,9 +38,7 @@ describe("the inspection's prompt, from the chain command's records", { timeout:
     write(on.repo, `${DIRECTORY}/frame/plan.md`, "The plan, corrected.\n");
     const recordsFix = commitAll(on.repo, "docs: correct the plan");
     const codeFix = commitFix(on.repo);
-    closeFinding(on.repo, recordOf(1), 1, `fixed ${recordsFix}`);
-    closeFinding(on.repo, recordOf(1), 2, `fixed ${codeFix}`);
-    await on.said(["fix-pass", "--by", "agent-crafter"]);
+    await on.said(["fix-pass", on.answer("fix-pass-1.md", `${closesBlock(1, `fixed ${recordsFix}`)}\n${closesBlock(2, `fixed ${codeFix}`)}`), "--by", "agent-crafter"]);
     // A commit no close names, a commit of the records alone, and a merge of the base, whose commit the base holds.
     // The commits outside the records change one file, so the pass stays small by count.
     write(on.repo, "feature.txt", "A greeting.\nAnother line.\n");

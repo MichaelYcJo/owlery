@@ -15,6 +15,7 @@ import { earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain
 import { routingText } from "../src/daemon/chain/routing";
 import { BUILD_IN_A_PANE, FRAME_IN_A_PANE, ceilingRefusesSays } from "../src/daemon/chain-command-stages";
 import { noDaemonSays, waitingSays } from "../src/daemon/chain-command-own-ends";
+import { USAGE } from "../src/daemon/chain-command-here";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
 import { inside } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
@@ -28,7 +29,7 @@ import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { workflowReader } from "../src/daemon/workflow-choice";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
-import { clean, closeFinding, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
+import { clean, closeBlock, closeFinding, closesBlock, commitFix, givenFix, givenRound, givenInspection, linedRecord, proofs, roundRecord, runSection } from "./chain-roles";
 import { until } from "./chain-run";
 import { TODAY, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough, writeAlone } from "./chain-command-run";
@@ -264,8 +265,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
       expect(status(on.repo)).toEqual([]);
       passes.push(pass);
       if (round === 3) break;
-      closesFixed(on.repo, round);
-      await on.said(["fix-pass", "--by", "the session"]);
+      await on.said(["fix-pass", closesFixed(on, round), "--by", "the session"]);
     }
     expect(passes.map(({ step, round, open, chains }) => ({ step, round, open, chains }))).toEqual([
       { step: "fix-pass", round: 1, open: [1], chains: [] },
@@ -301,19 +301,19 @@ describe("the chain command", { timeout: 60_000 }, () => {
         }
         pass = await on.said(["owed"]);
         if (round === rounds.length) break;
+        let answer: string;
         if (name === "in the records" && round === 2) {
           write(on.repo, `${DIRECTORY}/frame/plan.md`, "The plan, corrected.\n");
-          closeFinding(on.repo, recordOf(2), 1, `fixed ${commitAll(on.repo, "docs: correct the plan")}`);
-        } else closesFixed(on.repo, round);
-        await on.said(["fix-pass", "--by", "the session"]);
+          answer = on.answer("fix-pass-2.md", closesBlock(1, `fixed ${commitAll(on.repo, "docs: correct the plan")}`));
+        } else answer = closesFixed(on, round);
+        await on.said(["fix-pass", answer, "--by", "the session"]);
       }
       expect([name, pass.step, pass.chains]).toEqual([name, "fix-pass", []]);
     }
     // A record committed outside the command's writer, whose `reopens:` line names a finding round 2's record does not hold: the run back ends there.
     const on = await commandOn(cleanups, { world: greetWork });
     await findingTo(on, 2);
-    closesFixed(on.repo, 2);
-    await on.said(["fix-pass", "--by", "the session"]);
+    await on.said(["fix-pass", closesFixed(on, 2), "--by", "the session"]);
     const third = await on.said(["owed"]);
     const given = givenRound(read(third.prompt));
     write(on.repo, recordOf(3), linedRecord(given.heading, given.target, [1], { lines: { 1: "reopens: round-2#4" }, confirms: ["round-2#1"] }));
@@ -321,7 +321,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 3, open: [1], chains: [] });
   });
 
-  it("records a fix pass's close blocks with the pass's session in the `IADD-Built-By` trailer, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for", async () => {
+  it("records a fix pass's closes from the answer's file, each placed in its finding's section, with the pass's session in the `IADD-Built-By` trailer, refuses a call with no file with the usage and an answer that closes a finding twice or a record the session edited with the stage's sentence, owes the verifying round, and names that session among the builders of the verdict, which a judging id that is a builder's or `the session` is refused for (#869 H3, S8)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
     const first = await on.said(["owed"]);
@@ -330,12 +330,24 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(pass).toMatchObject({ step: "fix-pass", round: 1, open: [1], agent: "owlery:crafter", model: "opus", from: "workflow" });
     const { record, open } = givenFix(read(pass.prompt));
     const fix = commitFix(on.repo);
-    for (const finding of open) closeFinding(on.repo, record, finding, `fixed ${fix}`);
-    const unnamed = await on.run(["fix-pass"]);
+    const passed = on.answer("fix-pass-1.md", `I fixed the greeting.\n\n${open.map((finding) => closesBlock(finding, `fixed ${fix}`)).join("\n")}`);
+    const committed = read(join(on.repo, record));
+    const fixed = head(on.repo);
+    const unnamed = await on.run(["fix-pass", passed]);
     expect(unnamed.code).toBe(1);
     expect(unnamed.err).toContain("`fix-pass` takes `--by` with the id of the subagent that made the pass");
-    expect(await on.said(["fix-pass", "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, open: [] });
+    expect(await on.run(["fix-pass", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `\`fix-pass\` takes the file that holds the role's answer.\n${USAGE}` });
+    const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
+    const twice = on.answer("twice.md", `${closesBlock(1, `fixed ${fix}`)}\n${closesBlock(1, "rejected")}`);
+    expect(await on.run(["fix-pass", twice, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `its answer closes finding 1 twice: ${RULE}`)}\n` });
+    closeFinding(on.repo, record, 1, `fixed ${fix}`);
+    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `the round record at ${record} differs from the committed one at line 18: ${RULE}`)}\n` });
+    writeFileSync(join(on.repo, record), committed);
+    expect(head(on.repo)).toBe(fixed);
+    expect(await on.said(["fix-pass", passed, "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, open: [] });
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter" });
+    const why = "Why it matters: finding 1 leaves a sentence with no end.\n";
+    expect(read(join(on.repo, record))).toBe(committed.replace(why, `${why}${closeBlock(`fixed ${fix}`)}`));
 
     const second = await on.said(["owed"]);
     expect(second).toMatchObject({ step: "round", round: 2, agent: "owlery:proofer" });
@@ -360,10 +372,8 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const first = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
     const pass = await on.said(["owed"]);
-    const { record, open } = givenFix(read(pass.prompt));
     const fix = commitFix(on.repo);
-    for (const finding of open) closeFinding(on.repo, record, finding, `fixed ${fix}`);
-    await on.said(["fix-pass", "--by", "agent-crafter"]);
+    await on.said(["fix-pass", on.answer("fix-pass-1.md", givenFix(read(pass.prompt)).open.map((finding) => closesBlock(finding, `fixed ${fix}`)).join("\n")), "--by", "agent-crafter"]);
     expect(await on.said(["owed"])).toMatchObject({ step: "gate" });
     await on.said(["gate"]);
     const inspection = await on.said(["owed"]);
@@ -392,8 +402,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(pass).toMatchObject({ step: "fix-pass", round: 2, open: [1], agent: "owlery:crafter", prompt: join(on.runDir, "chain", "1795388700-greet", "fix-pass-2.prompt.md") });
     expect(givenFix(read(pass.prompt))).toEqual({ record: recordOf(2), open: [1] });
     expect(read(pass.rules)).toBe(rulesText(BUNDLE, stageFor(loadWorkflow(BUNDLE), { role: "crafter", stage: "fix-pass" }), "pane"));
-    closesFixed(on.repo, 2);
-    expect(await on.said(["fix-pass", "--by", "agent-crafter", "--persons-word", "2"])).toMatchObject({ recorded: "fix-pass", round: 2, open: [] });
+    expect(await on.said(["fix-pass", closesFixed(on, 2), "--by", "agent-crafter", "--persons-word", "2"])).toMatchObject({ recorded: "fix-pass", round: 2, open: [] });
 
     // Round 3 leaves a finding open, and the word for round 2 passes no stop of round 3's.
     const third = await on.said(["owed", "--persons-word", "2"]);
@@ -403,18 +412,18 @@ describe("the chain command", { timeout: 60_000 }, () => {
     expect(status(on.repo)).toEqual([]);
   });
 
-  it("refuses a fix pass the ceiling stops, with its sentence and with nothing committed, leaves the pass's commits and close blocks in the worktree, and records them with the person's word for that round (issue #246)", async () => {
+  it("refuses a fix pass the ceiling stops, with its sentence and with nothing committed, leaves the pass's commits and the round record as they stand, and records the answer's closes with the person's word for that round (issue #246)", async () => {
     const on = await commandOn(cleanups, { world: greetWork, roundsCeiling: 2 });
     await findingTo(on, 2);
-    closesFixed(on.repo, 2);
+    const answer = closesFixed(on, 2);
     const before = head(on.repo);
     const refused = { code: 1, out: "", err: `${ceilingRefusesSays(2, 2)}\n` };
     expect(ceilingRefusesSays(2, 2)).toBe("Review round 2 left a finding open, and the chain stops for the person from round 2 on, so `fix-pass` records no fix pass of round 2. Once the person has said to go on, the same call with `--persons-word 2` records it.");
-    expect(await on.run(["fix-pass", "--by", "the session"])).toEqual(refused);
-    expect(await on.run(["fix-pass", "--by", "the session", "--persons-word", "1"])).toEqual(refused);
+    expect(await on.run(["fix-pass", answer, "--by", "the session"])).toEqual(refused);
+    expect(await on.run(["fix-pass", answer, "--by", "the session", "--persons-word", "1"])).toEqual(refused);
     expect(head(on.repo)).toBe(before);
-    expect(status(on.repo)).toEqual([` M ${recordOf(2)}`]);
-    expect(await on.said(["fix-pass", "--by", "the session", "--persons-word", "2"])).toMatchObject({ recorded: "fix-pass", round: 2, open: [] });
+    expect(status(on.repo)).toEqual([]);
+    expect(await on.said(["fix-pass", answer, "--by", "the session", "--persons-word", "2"])).toMatchObject({ recorded: "fix-pass", round: 2, open: [] });
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 2" });
     expect(status(on.repo)).toEqual([]);
   });
@@ -441,7 +450,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await refused(["round", on.answer("none.md", "I found nothing.\n")], "Review round 1 failed: its answer holds no round record: no line of it reads `# Review round 1: 1795388700-greet`.");
     await refused(["gate"], "The records owe review round 1, and `gate` records a check of the inspector module. Ask `owed` for the step.");
     await refused(["inspect", on.answer("early.md", runSection({ heading: "## Run 1", target: given.target })), "--inspected-by", "agent-inspector", "--model", "owl-large"], "The records owe review round 1, and `inspect` records the inspection. Ask `owed` for the step.");
-    await refused(["fix-pass", "--by", "the session"], "The records owe review round 1, and `fix-pass` records a fix pass. Ask `owed` for the step.");
+    await refused(["fix-pass", on.answer("fix-pass-1.md", closesBlock(1, "rejected")), "--by", "the session"], "The records owe review round 1, and `fix-pass` records a fix pass. Ask `owed` for the step.");
 
     // A file no commit holds, outside the work item's directory.
     writeFileSync(join(on.repo, "loose.txt"), "loose\n");
@@ -547,8 +556,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     await step(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))], ended);
     const pass = await step(["owed"], stage("fix-pass", 1));
     const fix = commitFix(on.repo);
-    for (const finding of givenFix(read(pass.prompt)).open) closeFinding(on.repo, recordOf(1), finding, `fixed ${fix}`);
-    await step(["fix-pass", "--by", "the session"], ended);
+    await step(["fix-pass", on.answer("fix-pass-1.md", givenFix(read(pass.prompt)).open.map((finding) => closesBlock(finding, `fixed ${fix}`)).join("\n")), "--by", "the session"], ended);
     const second = await step(["owed"], stage("round", 2));
     await step(["round", on.answer("round-2.md", proofs(givenRound(read(second.prompt))))], ended);
     expect(await step(["owed"], ended)).toMatchObject({ step: "gate", round: 2 });
@@ -697,7 +705,7 @@ describe("the chain command", { timeout: 60_000 }, () => {
     const gate = await on.said(["owed"]);
     expect(gate).toEqual({ step: "gate", round: 0, head: before, check: "broad gate" });
     await refused(["round", on.answer("round-1.md", "# Review round 1: 1795388700-greet\n")], "The records owe the broad gate, and `round` records a review round. Ask `owed` for the step.");
-    await refused(["fix-pass", "--by", "the session"], "The records owe the broad gate, and `fix-pass` records a fix pass. Ask `owed` for the step.");
+    await refused(["fix-pass", on.answer("fix-pass-0.md", closesBlock(1, "rejected")), "--by", "the session"], "The records owe the broad gate, and `fix-pass` records a fix pass. Ask `owed` for the step.");
     await on.said(["gate"]);
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection", round: 0, run: 1, commit: gate.head, agent: "owlery:inspector" });

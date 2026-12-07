@@ -21,7 +21,7 @@ import type { MachineReader } from "../src/daemon/machine";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { askBlock, asksFold, builds, clean, closeFinding, foldBlock, givenFix, givenInspection, givenQuestions, givenRound, judges, leavesBlock, noted, phaseOf, planOf, proofs, roundRecord, rulingBlock, runSection } from "./chain-roles";
+import { askBlock, asksFold, builds, clean, closesBlock, foldBlock, givenFix, givenInspection, givenQuestions, givenRound, judges, leavesBlock, noted, phaseOf, planOf, proofs, roundRecord, rulingBlock, runSection, answered, type CrafterWork, workedAnswers } from "./chain-roles";
 import { client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -110,7 +110,7 @@ interface Hands {
   /** The proofer's answer to a round; a round with no finding where absent. */
   proofer?: (given: { round: number; heading: string; target: string }) => string;
   /** The crafter's work in the worktree; `builds` where absent. */
-  crafter?: (cwd: string, prompt: string) => void | Promise<void>;
+  crafter?: CrafterWork;
   /** The crafter's answer; that the phase is built where absent. */
   crafterSays?: (prompt: string) => string;
   /** What each session used; none where absent. */
@@ -119,17 +119,18 @@ interface Hands {
 
 /** A fake adapter whose framer frames, whose crafter builds each phase and fixes, whose proofer finds nothing, whose inspector clears and whose orchestrator answers as `judges` does, each but the inspector as `hands` says otherwise. */
 function handed(hands: Hands = {}): RoleAdapter {
+  const answers = workedAnswers();
   return fakeAdapter({
     pieces: (prompt, role) => {
       if (role?.role === "framer") return ["The frame is written."];
       if (role?.role === "proofer") return [(hands.proofer ?? clean)(givenRound(prompt))];
       if (role?.role === "orchestrator") return [(hands.orchestrator ?? judges)(prompt)];
       if (role?.role === "inspector") return [runSection(givenInspection(prompt))];
-      return [hands.crafterSays?.(prompt) ?? "The phase is built."];
+      return [answered(hands.crafterSays?.(prompt) ?? "The phase is built.", answers.said(prompt))];
     },
     work: async (cwd, prompt, role) => {
       if (role?.role === "framer") await frames(cwd, prompt, hands.frame?.(prompt) ?? {});
-      else if (role?.role === "crafter") await (hands.crafter ?? builds)(cwd, prompt);
+      else if (role?.role === "crafter") answers.keep(prompt, await (hands.crafter ?? builds)(cwd, prompt));
     },
     ...(hands.usage === undefined ? {} : { usage: () => hands.usage ?? null }),
   });
@@ -138,14 +139,13 @@ function handed(hands: Hands = {}): RoleAdapter {
 /** The stages of a chain, each by its kind. */
 const kinds = (chain: Chain): string[] => chain.stages.map(({ kind }) => kind);
 
-/** A crafter that builds each phase as `builds` does, and whose fix pass commits an end to the first phase's file and closes each open finding `fixed` with that commit: the hand-over's branch holds no `feature.txt`. */
-const buildsAndFixes = (cwd: string, prompt: string): void => {
+/** A crafter that builds each phase as `builds` does, and whose fix pass commits an end to the first phase's file and whose answer closes each open finding `fixed` with that commit: the hand-over's branch holds no `feature.txt`. */
+const buildsAndFixes = (cwd: string, prompt: string): string | undefined => {
   if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
-  const { record, open } = givenFix(prompt);
   write(cwd, "src/part-1.ts", "export const part = 1;\n// The greeting ends.\n");
   git(cwd, "commit", "--quiet", "-am", "fix: end the greeting");
   const commit = git(cwd, "rev-parse", "HEAD").trim();
-  for (const finding of open) closeFinding(cwd, record, finding, `fixed ${commit}`);
+  return givenFix(prompt).open.map((finding) => closesBlock(finding, `fixed ${commit}`)).join("\n");
 };
 
 /** Round 1 finds the first phase's file, and round 2 confirms its fix. */
@@ -481,15 +481,14 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
   it("marks once the edit of an ignored `.env` file by a fix pass that fails after its record's commit took the mark in, as one that leaves a finding open (scenario 11)", async () => {
     const proofer = (given: Parameters<typeof proofs>[0]): string => (given.round === 1 ? roundRecord(given.heading, given.target, [1, 2]) : proofs(given)).replaceAll("feature.txt", "src/part-1.ts");
     // The fix pass ignores `.env` in its fix, makes it, and closes finding 1 alone.
-    const crafter = (cwd: string, prompt: string): void => {
+    const crafter = (cwd: string, prompt: string): string | undefined => {
       if (phaseOf(prompt) !== 0) return builds(cwd, prompt);
-      const { record } = givenFix(prompt);
       write(cwd, ".gitignore", ".env\n");
       write(cwd, "src/part-1.ts", "export const part = 1;\n// The greeting ends.\n");
       git(cwd, "add", ".gitignore", "src/part-1.ts");
       git(cwd, "commit", "--quiet", "-m", "fix: end the greeting");
       write(cwd, ".env", "TOKEN=local\n");
-      closeFinding(cwd, record, 1, `fixed ${git(cwd, "rev-parse", "HEAD").trim()}`);
+      return closesBlock(1, `fixed ${git(cwd, "rev-parse", "HEAD").trim()}`);
     };
     const { adapter } = noted(handed({ proofer, crafter }));
     const { c, hand } = await handing(adapter);

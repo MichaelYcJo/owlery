@@ -1,11 +1,11 @@
 // layer: logic
 // What a work item's chain reads of a stage's answer: a round's answer and
-// the references it makes, the record a fix pass left, the closes a pass
-// hands back in its answer, the questions an answer asks and the steps it
+// the references it makes, the closes a pass hands back in its answer and
+// the record they make, the questions an answer asks and the steps it
 // leaves, and the record of the calls a role's rule refused. Each case calls the reader with the text it is given.
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { asksOf, closesOf, leftStepsOf, fixPassRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
+import { ROUND_PASS, asksOf, closesOf, leftStepsOf, passedRecord, readRefusals, refusalsText, roundRecordOf } from "../src/daemon/chain/answers";
 import { askBlock, closeBlock, closedRecord, leavesBlock, round, roundRecord } from "./chain-roles";
 import { A, B, HEADING, NAME } from "./chain-work-item";
 
@@ -127,57 +127,65 @@ describe("a reference a round's answer makes", () => {
   });
 });
 
-describe("the record a fix pass left", () => {
-  const committed = roundRecord(HEADING(1), `${A} against main`, [1, 2]);
-  const closing = (text: string, finding: number, verdict: string): string => text.replace(`finding ${String(finding)} leaves a sentence with no end.\n`, `finding ${String(finding)} leaves a sentence with no end.\n${closeBlock(verdict)}`);
-  const refused = (before: string, after: string): string => {
+describe("the record a pass's closes make (#869 S1, S2, S4, S5)", () => {
+  const TARGET = `${A} against main`;
+  const committed = roundRecord(HEADING(1), TARGET, [1, 2]);
+  const PATH = `agentory/threads/${NAME}/trail/rounds/round-1.md`;
+  const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
+  const closing = (finding: number, ...lines: string[]): string => ["```iadd", `closes: ${String(finding)}`, ...lines, "```", ""].join("\n");
+  const said = "answer: The greeting ends with a full stop.";
+  const passed = (answer: string, left: string | null = committed, before = committed): ReturnType<typeof passedRecord> => passedRecord({ committed: before, left, path: PATH, answer }, ROUND_PASS);
+  const refused = (answer: string, left: string | null = committed): string => {
     try {
-      fixPassRecord(before, after);
+      passed(answer, left);
     } catch (error) {
       expect(error).toBeInstanceOf(ChainStop);
       return (error as Error).message;
     }
-    return "held";
+    return "taken";
   };
 
-  it("holds where it differs from the committed record by close blocks alone, and names each block's finding and the findings still open", () => {
-    const one = fixPassRecord(committed, closing(committed, 1, `fixed ${B}`));
-    expect(one.closes.map(({ finding, located, close }) => [finding, located, close.verdict, close.commit, close.located])).toEqual([[1, ["feature.txt"], "fixed", B, []]]);
-    expect(one.open).toEqual([2]);
-    const both = fixPassRecord(committed, closing(closing(committed, 1, `fixed ${B}`), 2, "rejected"));
-    expect(both.closes.map(({ finding, close }) => [finding, close.verdict])).toEqual([[1, "fixed"], [2, "rejected"]]);
+  it("places each close of the answer in its finding's section of the committed record, in any order, every other line as it was, and names each close with its finding's places and the findings still open (S1, S5)", () => {
+    const both = passed(`I fixed one and rejected one.\n\n${closing(2, `verdict: fixed ${B}`, said)}\n${closing(1, "verdict: rejected", said)}`);
+    expect(both.text).toBe(closedRecord(1, TARGET, { 1: "rejected", 2: `fixed ${B}` }));
+    expect(both.closes.map(({ finding, located, close }) => [finding, located, close.verdict, close.commit, close.located])).toEqual([
+      [1, ["feature.txt"], "rejected", null, []],
+      [2, ["feature.txt"], "fixed", B, []],
+    ]);
     expect(both.open).toEqual([]);
-    expect(fixPassRecord(committed, committed)).toEqual({ closes: [], open: [1, 2] });
-    // A second pass on the record appends under the finding the first left open, and the first pass's block is no part of what it wrote.
-    const first = closing(committed, 1, `fixed ${B}`);
-    expect(fixPassRecord(first, closing(first, 2, "deferred #7")).closes.map(({ finding }) => finding)).toEqual([2]);
     // A close block's own location stands beside its finding's.
-    const elsewhere = committed.replace("finding 2 leaves a sentence with no end.\n", `finding 2 leaves a sentence with no end.\n\n\`\`\`iadd\nverdict: fixed ${B}\nlocation: \`docs/greeting.md\`, \`src/greet.ts:4\`\nanswer: The greeting's document said otherwise.\n\`\`\`\n`);
-    expect(fixPassRecord(committed, elsewhere).closes.map(({ finding, located, close }) => [finding, located, close.located])).toEqual([[2, ["feature.txt"], ["docs/greeting.md", "src/greet.ts"]]]);
+    const elsewhere = passed(closing(2, `verdict: fixed ${B}`, "location: `docs/greeting.md`, `src/greet.ts:4`"));
+    expect(elsewhere.closes.map(({ finding, located, close }) => [finding, located, close.located])).toEqual([[2, ["feature.txt"], ["docs/greeting.md", "src/greet.ts"]]]);
+    expect(elsewhere.open).toEqual([1]);
+    // A close the committed record already holds, as the settlement leaves one, is no close of the pass.
+    const settled = closedRecord(1, TARGET, { 1: "rejected", 2: null });
+    const after = passed(closing(2, `verdict: fixed ${B}`), settled, settled);
+    expect(after.closes.map(({ finding }) => finding)).toEqual([2]);
+    expect(after.open).toEqual([]);
+    // An answer that closes nothing leaves the record as it was, and every finding open (S6).
+    expect(passed("I could fix none of them.")).toEqual({ text: committed, closes: [], open: [1, 2] });
+    // A second pass on the record closes what the first left open, and names none of the first pass's closes.
+    const first = closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: null });
+    const second = passed(closing(2, "verdict: deferred #7", said), first, first);
+    expect(second.text).toBe(closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: "deferred #7" }));
+    expect(second.closes.map(({ finding }) => finding)).toEqual([2]);
   });
 
-  it("holds whatever blank lines stand around an appended block, and with a block appended at the end of a record that ends with no line end", () => {
-    const tight = committed.replace("finding 1 leaves a sentence with no end.\n\n", `finding 1 leaves a sentence with no end.\n\`\`\`iadd\nverdict: fixed ${B}\n\`\`\`\n\n`);
-    expect(refused(committed, tight)).toBe("held");
-    const wide = committed.replace("finding 1 leaves a sentence with no end.\n", `finding 1 leaves a sentence with no end.\n\n\n\`\`\`iadd\nverdict: fixed ${B}\n\`\`\`\n\n`);
-    expect(refused(committed, wide)).toBe("held");
-    const bare = committed.trimEnd();
-    expect(refused(bare, `${bare}\n\n\`\`\`iadd\nverdict: rejected\nanswer: It holds.\n\`\`\`\n`)).toBe("held");
+  it("is refused where the record in the worktree is not the committed one byte for byte, naming the first line that differs and saying what the pass writes instead, a close block appended by hand among it (S4)", () => {
+    const answer = closing(1, `verdict: fixed ${B}`);
+    expect(refused(answer, closedRecord(1, TARGET, { 1: `fixed ${B}`, 2: null }))).toBe(`the round record at ${PATH} differs from the committed one at line 19: ${RULE}`);
+    expect(refused(answer, committed.replace("severity: must", "severity: should"))).toBe(`the round record at ${PATH} differs from the committed one at line 12: ${RULE}`);
+    // A blank line, and a line's end, are lines of the record too.
+    expect(refused(answer, committed.replace("## Findings\n", "## Findings\n\n"))).toBe(`the round record at ${PATH} differs from the committed one at line 9: ${RULE}`);
+    expect(refused(answer, committed.replaceAll("\n", "\r\n"))).toBe(`the round record at ${PATH} differs from the committed one at line 1: ${RULE}`);
+    expect(refused(answer, `${committed}The finding was wrong from the start.\n`)).toMatch(new RegExp(`^the round record at ${PATH} differs from the committed one at line \\d+: `, "u"));
+    expect(refused(answer, null)).toBe(`the round record no longer stands at ${PATH}: ${RULE}`);
+    expect(refused(answer)).toBe("taken");
   });
 
-  it("is refused where the pass changed a line of the proofer's, removed one or added one outside a close block", () => {
-    const closed = closing(committed, 1, `fixed ${B}`);
-    expect(refused(committed, closed.replace("severity: must", "severity: should"))).toBe("the round record it left differs from the committed one at line 12 by more than a close block");
-    expect(refused(committed, closed.replace("Why it matters: finding 2 leaves a sentence with no end.\n", ""))).toMatch(/^the round record it left lacks line \d+ of the committed one$/u);
-    expect(refused(committed, `${closed}\nThe finding was wrong from the start.\n`)).toMatch(/^the round record it left differs from the committed one at line \d+ by more than a close block$/u);
-    // A blank line added away from every close block is a change of the proofer's text.
-    expect(refused(committed, closed.replace("## Findings\n", "## Findings\n\n"))).toBe("the round record it left differs from the committed one at line 9 by more than a close block");
-    // A close block the committed record already held is the earlier pass's, and this pass changes none of it.
-    expect(refused(closed, closed.replace(`verdict: fixed ${B}`, "verdict: rejected"))).toMatch(/differs from the committed one at line \d+ by more than a close block$/u);
-  });
-
-  it("is refused where the reader refuses a line of it", () => {
-    expect(refused(committed, committed.replace("finding 1 leaves a sentence with no end.\n", "finding 1 leaves a sentence with no end.\n\n```iadd\nverdict: done\n```\n"))).toMatch(/^the reader refuses line 20 of the round record it left: .*a verdict is `fixed <commit>`, `rejected` or `deferred <home>`$/u);
+  it("is refused with the reader's sentence where the answer closes one finding twice or one that is not open, and places none of its closes (S2, S3)", () => {
+    expect(refused(`${closing(1, `verdict: fixed ${B}`)}\n${closing(2, "verdict: rejected")}\n${closing(1, "verdict: rejected")}`)).toBe(`its answer closes finding 1 twice: ${RULE}`);
+    expect(refused(closing(3, "verdict: rejected"))).toBe(`its answer closes finding 3, and the round record holds no finding 3; its open findings are 1 and 2: ${RULE}`);
   });
 });
 

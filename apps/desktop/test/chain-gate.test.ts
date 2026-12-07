@@ -432,11 +432,12 @@ describe("the broad gate of a work item's chain", { timeout: 60_000 }, () => {
   });
 
   it("starts no command where the key lost its command on the branch since the start: the chain stops before the gate, and says so", async () => {
-    const crafter = (cwd: string, prompt: string): void => {
-      fixes(cwd, prompt);
+    const crafter = (cwd: string, prompt: string): string => {
+      const said = fixes(cwd, prompt);
       write(cwd, "agentory/config.json", "{}\n");
       git(cwd, "add", "agentory/config.json");
       git(cwd, "commit", "--quiet", "-m", "chore: name no gate");
+      return said;
     };
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ crafter }) });
     const a = workItems[0]!;
