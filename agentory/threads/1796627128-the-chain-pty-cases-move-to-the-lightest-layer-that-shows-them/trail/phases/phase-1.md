@@ -71,7 +71,7 @@ Each table gives the sort the build took. A row that differs from `frame/design.
 | runs the ruling on the newest verdict's question at | function now | pty, not moved | `apps/desktop/src/daemon/chain/standing.ts#standingOf` | Not moved in this phase; `gaps.md` *Not done* names it. |
 | runs the ruling on the verdict's question before another | function now | pty, not moved | `apps/desktop/src/daemon/chain/standing.ts#standingOf` | Not moved in this phase; `gaps.md` *Not done* names it. |
 | runs the round and the gate before the ruling | function now | pty, not moved | `apps/desktop/src/daemon/chain/standing.ts#standingOf` | Not moved in this phase; `gaps.md` *Not done* names it. |
-| names no session a verdict block cannot name, and | function now | process | `apps/desktop/src/daemon/stage-records.ts#recordVerdict`, `#inspectionStage` | Rewritten as calls in `stage-records.test.ts`. The arm of a fix pass whose session named an id of two words, committed with the routing's trailer alone, is the daemon's fix pass stage and is not in the call; the hand-written trailers and the prompt's list are. |
+| names no session a verdict block cannot name, and | function now | process | `apps/desktop/src/daemon/stage-records.ts#recordVerdict`, `#inspectionStage`, `apps/desktop/src/daemon/build-stages.ts#recordFixPass` | Rewritten as calls in `stage-records.test.ts`, and the arm of a fix pass whose session named an id of two words, committed with the routing's trailer alone, as a call of `recordFixPass` in `build-stages.test.ts`; the hand-written trailers and the prompt's list are `stage-records.test.ts`'s. |
 | names as the builders of a work item whose | function now | process | `apps/desktop/src/daemon/stage-records.ts#recordVerdict` | Rewritten as calls in `stage-records.test.ts`, with the build and fix pass commits and their trailers written by the case. |
 | names a fix pass's session that a commit written | function now | process | `apps/desktop/src/daemon/stage-records.ts#recordVerdict` | Rewritten as a call in `stage-records.test.ts`. |
 | names no session of another work item whose fix | function now | process | `apps/desktop/src/daemon/stage-records.ts#recordVerdict` | Rewritten as a call in `stage-records.test.ts`, with the stored base commit before the rebase and `main` as what git reads the branch against. |
@@ -153,23 +153,25 @@ Each table gives the sort the build took. A row that differs from `frame/design.
 
 Each run is `node scripts/test-in-electron.mjs test/<file>` in `apps/desktop`, one at a time, with nothing else of the phase running (executed). The time is vitest's `Duration`. Before ran at `96df546f` with a clean tree, after at `428b158a` with a clean tree. The load is the 1-minute figure of `sysctl -n vm.loadavg` before and after each run.
 
-| File | Before, s | After, s | Ratio | Expected ratio (G7) |
+| File | Before, s | After, s | Ratio | Expected ratio |
 |---|---|---|---|---|
-| `apps/desktop/test/chain-build.test.ts` | 8.48 (load 2.69, 2.86) | 3.58 (load 3.14, 2.96) | 0.42 | 0.42 |
-| `apps/desktop/test/chain-frame.test.ts` | 4.67 (load 2.86, 2.71) | 2.70 (load 2.96, 2.96) | 0.58 | 0.48 |
-| `apps/desktop/test/chain-handover-models.test.ts` | 3.82 (load 2.71, 2.57) | 3.70 (load 2.96, 2.89) | 0.97 | 1.00 |
-| `apps/desktop/test/chain-inspection.test.ts` | 47.28 (load 2.57, 3.33) | 30.84 (load 2.89, 2.18) | 0.65 | 0.30 |
-| `apps/desktop/test/chain-judgments-route.test.ts` | 13.68 (load 3.33, 3.51) | 8.45 (load 2.18, 2.24) | 0.62 | 0.53 |
-| `apps/desktop/test/chain-route-change.test.ts` | 12.61 (load 3.51, 3.19) | 12.60 (load 2.24, 2.10) | 1.00 | 1.00 |
-| `apps/desktop/test/chain-start-stopped.test.ts` | 26.27 (load 3.19, 2.79) | 24.78 (load 2.10, 6.52) | 0.94 | 0.90 |
+| `apps/desktop/test/chain-build.test.ts` | 8.48 | 3.58 | 0.42 | 0.42 |
+| `apps/desktop/test/chain-frame.test.ts` | 4.67 | 2.70 | 0.58 | 0.48 |
+| `apps/desktop/test/chain-handover-models.test.ts` | 3.82 | 3.70 | 0.97 | 1.00 |
+| `apps/desktop/test/chain-inspection.test.ts` | 47.28 | 30.84 | 0.65 | 0.30 |
+| `apps/desktop/test/chain-judgments-route.test.ts` | 13.68 | 8.45 | 0.62 | 0.53 |
+| `apps/desktop/test/chain-route-change.test.ts` | 12.61 | 12.60 | 1.00 | 1.00 |
+| `apps/desktop/test/chain-start-stopped.test.ts` | 26.27 | 24.78 | 0.94 | 0.90 |
 | `apps/desktop/test/stages-before-build.test.ts` | - | 5.72 | - | - |
 | `apps/desktop/test/build-stages.test.ts` | - | 3.17 | - | - |
 | `apps/desktop/test/stage-records.test.ts` | - | 3.55 | - | - |
 | `apps/desktop/test/chain-standing.test.ts` | - | 1.25 | - | - |
 | `apps/desktop/test/frame-batch.test.ts` | - | 0.25 | - | - |
-| `apps/desktop/test/chain-store.test.ts` | not measured | 0.23 | - | - |
+| `apps/desktop/test/chain-store.test.ts` | - | 0.23 | - | - |
 
-The four `process` files the phase added stand under their layer's budget of 60 s, and `frame-batch.test.ts` and `chain-store.test.ts` under the `logic` budget of 5 s (acceptance row 6). The phase did not run `chain-store.test.ts` before its one added case, so its row has no time before.
+The 1-minute load before and after each run: `chain-build.test.ts` 2.69 and 2.86 before, 3.14 and 2.96 after; `chain-frame.test.ts` 2.86 and 2.71 before, 2.96 and 2.96 after; `chain-handover-models.test.ts` 2.71 and 2.57 before, 2.96 and 2.89 after; `chain-inspection.test.ts` 2.57 and 3.33 before, 2.89 and 2.18 after; `chain-judgments-route.test.ts` 3.33 and 3.51 before, 2.18 and 2.24 after; `chain-route-change.test.ts` 3.51 and 3.19 before, 2.24 and 2.10 after; `chain-start-stopped.test.ts` 3.19 and 2.79 before, 2.10 and 6.52 after. `chain-store.test.ts` has no time before, because the phase did not run it before its one added case.
+
+The four `process` files the phase added stand under their layer's budget of 60 s, and `frame-batch.test.ts` and `chain-store.test.ts` under the `logic` budget of 5 s (acceptance row 6).
 
 Three ratios stand above G7's figure, and the rows of H1 account for two of them:
 

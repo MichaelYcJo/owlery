@@ -38,12 +38,14 @@ Facts the eight cases pinned that no call shows, and where each stands at `7f5f4
 
 Each run is `node scripts/test-in-electron.mjs test/<file>` in `apps/desktop`, one at a time, with nothing else of the phase running (executed). The time is vitest's `Duration`. Before ran at `be952aae`, after at `7f5f44b0`, each with a clean tree. The load is the 1-minute figure of `sysctl -n vm.loadavg` before and after each run.
 
-| File | Before, s | After, s | Ratio | Expected ratio (G7) |
+| File | Before, s | After, s | Ratio | Expected ratio |
 |---|---|---|---|---|
-| `apps/desktop/test/chain-inspection.test.ts` | 32.65 (load 3.07, 3.12) | 16.07 (load 3.92, 3.35) | 0.49 of phase 1b's before; 0.34 of phase 1's before, 47.28 | 0.30 of phase 1's before |
-| `apps/desktop/test/chain-standing.test.ts` | 1.29 (load 3.12, 3.12) | 3.99 (load 3.35, 3.24) | - | - |
-| `apps/desktop/test/stage-records.test.ts` | 3.71 (load 3.12, 4.07) | 5.70 (load 3.24, 3.20) | - | - |
-| `apps/desktop/test/chain.test.ts` | 0.311 (load 4.07, 4.07) | 0.308 (load 3.20, 3.20) | - | - |
+| `apps/desktop/test/chain-inspection.test.ts` | 32.65 | 16.07 | 0.49 | 0.30 |
+| `apps/desktop/test/chain-standing.test.ts` | 1.29 | 3.99 | - | - |
+| `apps/desktop/test/stage-records.test.ts` | 3.71 | 5.70 | - | - |
+| `apps/desktop/test/chain.test.ts` | 0.311 | 0.308 | - | - |
+
+The 1-minute load before and after each run: `chain-inspection.test.ts` 3.07 and 3.12 before, 3.92 and 3.35 after; `chain-standing.test.ts` 3.12 and 3.12 before, 3.35 and 3.24 after; `stage-records.test.ts` 3.12 and 4.07 before, 3.24 and 3.20 after; `chain.test.ts` 4.07 and 4.07 before, 3.20 and 3.20 after. G7's expected ratio of `chain-inspection.test.ts`, 0.30, is of its time before phase 1, 47.28 s, and the file stands at 0.34 of it.
 
 A first after-run at the same commit took 33.53 s, 8.19 s, 11.11 s and 0.633 s at a load of 17.6 to 18.8, while other sessions' suites ran; the phase measured again at a load comparable to the before runs and reports that second run.
 
