@@ -1,4 +1,4 @@
-# Questions for the planner: the daemon's, pty and process cases wait on time or read before the daemon answers, and the suite keeps dead, useless and duplicated cases (#977)
+# Questions for the planner: the daemon's, pty and process cases wait on time or read before the daemon answers (#977)
 
 The judgments the ticket left open that the tree answered, each with its grounds where it stands:
 
@@ -9,7 +9,6 @@ The judgments the ticket left open that the tree answered, each with its grounds
 - Where the daemon's signs stand for the non-window layers, and where the daemon gives none whether it should: `frame/design.md` G4, *Scope* items 8 and 10, and *What the daemon could do beyond the issue*.
 - How the gate runs the changed files of the two layers under a load like the hosted runner's, its cost and its turn: `frame/design.md` G3 and H2, and `plan.md` *Alternatives considered*, the rows on the slowed run.
 - Where the wait helpers and time constants stand: `frame/design.md` H3, H4 and *Scope* item 7.
-- How dead, useless and duplicated cases are found, by which exact tools and which judgment: `frame/design.md` G7 and G8, and `plan.md` *Alternatives considered*, the rows of the last phase.
 - Whether the `output` after a stopped session's `error` is a defect (#905's question): `frame/design.md` G5.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |

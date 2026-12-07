@@ -27,7 +27,7 @@ The rows are judged against the plugin's `skills/implement/orchestration.md` *Un
 
 ## Models
 
-On 2026-12-06 the owner asked "977 fable로 안해도될 사이즈야?", read the orchestrator's recommendation, and answered "너의 권장대로하자". The recommendation: the framer, the crafters of the wait phases, the proofers and the inspector run on Opus, the default of every role; the crafter of the phase that finds and removes dead, useless and duplicated cases runs on Fable, since that phase judges meaning across the whole suite and a wrong removal drops a case that pins a rule. Both models hold a context of 1M tokens, so the work's size is met by its phases and not by the model; Fable costs twice Opus per token.
+On 2026-12-06 the owner asked "977 fable로 안해도될 사이즈야?", read the orchestrator's recommendation, and answered "너의 권장대로하자". The recommendation: the framer, the crafters of the wait phases, the proofers and the inspector run on Opus, the default of every role; the crafter of the phase that finds and removes dead, useless and duplicated cases runs on Fable, since that phase judges meaning across the whole suite and a wrong removal drops a case that pins a rule. Both models hold a context of 1M tokens, so the work's size is met by its phases and not by the model; Fable costs twice Opus per token. On 2026-12-07 the owner took that phase out of this work into #986 (*Judgments of the run*), so every role of this work runs on Opus, and the Fable crafter is #986's.
 
 ## The scope widened, 2026-12-06
 
