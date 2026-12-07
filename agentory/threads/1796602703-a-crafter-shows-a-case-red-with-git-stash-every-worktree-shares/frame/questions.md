@@ -1,0 +1,13 @@
+# Questions for the planner: a crafter shows a case red with git stash, whose list every worktree of the repository shares (#523)
+
+The judgments the issue and the routing left open that the tree and the probes answered, each where its grounds stand:
+
+- Whether the role session's tools refuse `git stash` beside the texts: `frame/plan.md` *Alternatives considered*, the rows that replace the crafter's grant and the row of a permission rule, on `frame/design.md` *Grounding* G2 and G5.
+- Which texts state the rule: `frame/plan.md` *Alternatives considered*, the chosen row of rule 22.
+- Whether a `git worktree add` in the scratch folder is one of the ways: `frame/plan.md` *Alternatives considered*, its row, on `frame/design.md` *Grounding* G3.
+- Whether an AgenticSeal issue is owed beside this one: `frame/design.md` *Scope*, out, on *Grounding* G9.
+
+No question stands open.
+
+| # | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|

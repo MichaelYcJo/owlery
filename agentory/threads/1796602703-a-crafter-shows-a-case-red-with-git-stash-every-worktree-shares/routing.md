@@ -20,7 +20,7 @@ The owner's words that delegate the work. In the one batch of release 0.5.0's re
 - **Planning: a framer**: the issue leaves open whether the role bundle's texts alone name the way to a red run without `git stash`, or the role session's tools also refuse `git stash`, and which texts state the rule.
 - **Implementation: a crafter**; **Review: the review chain**: it changes texts every crafter of the daemon's chain reads, and may change the role session's tool rules.
 - **Destination: a pull request into the release branch**; **Automation: yes**; **Merge: the orchestrator**, from the owner's answers above.
-- **Order:** it touches no file #977 or #67 changes on its branch, as the frame's *Overlap with the release* reads; it merges when it is cleared.
+- **Order:** it touches no file #977, #67 or #619 changes on its branch; #869 changes another paragraph of `apps/desktop/role-bundle/agents/crafter.md`, so this work merges before #869, as the frame's *Overlap with the release* reads.
 - **Branch:** cut from `origin/release/v0.5.0` at `788d64d4` on 2026-12-07.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic*, AgenticSeal 0.51.4.
