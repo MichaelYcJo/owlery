@@ -43,6 +43,11 @@ it("writes the sentence before it takes the machine's turn, in a run that would 
 
 Once the case stands, the fix pass removes the first bullet of `gaps.md` `## Not done`, which then no longer holds.
 
+```iadd
+verdict: fixed 6dd72e91
+answer: Wrote the case as the finding gave it, in `apps/desktop/test/installed-electron.test.ts`, and checked that it reads as the finding says before taking it (the launcher's `launch` carries `OWLERY_TEST_TURN=held`, and `launcherTree` makes no `test/` folder). Shown red with only the guard it names changed: an `await suiteTurn(...)` call put before the check in `main()` of `test-in-electron.mjs` made it fail, and its failing line is the turn's own, `held starts without the machine's turn: port no port could not be bound (ERR_SOCKET_BAD_PORT).` ahead of the sentence; the edit was taken back by hand and the launcher is as it stood. The first bullet of `gaps.md` `## Not done` is removed in the same pass. The fix adds a case and no unit, and no mechanism is replaced. `trail/phases/phase-2.md` line 24 still says no case holds the order, which was true at `df0dd3dae` and is false at HEAD: `installed-electron.test.ts`'s case "writes the sentence before it takes the machine's turn, in a run that would take one" holds it.
+```
+
 ### 2. The command the sentence names breaks where the package's folder holds a space
 
 ```iadd
@@ -78,6 +83,10 @@ expect(electronProblem({}, () => pkg.index, pkg.top)).toBe(`Electron cannot star
 ```
 
 The first launcher case builds its expected sentence from `electronProblem` itself, and the second reads only the binary's path, so neither changes.
+
+```iadd
+verdict: fixed 6dd72e91
+answer: Applied the paste-ready fix after reading it against the code: `shellWord` in `apps/desktop/scripts/installed-electron.mjs` is a body of a module the tree holds and adds a private helper whose name the round gave and `src/daemon/hooks.ts#shellQuote` has in TypeScript, a unit the frame does not name but one only a script in plain Node can hold, so I took it as a part the fix names whole and name it here for the orchestrator. It is read by a POSIX shell, as the finding's precondition says. The two pinned sentences and a third case (a folder `My Projects/it's`, whose sentence reads `'.../My Projects/it'\''s/install.js'`) were seen red against the old code (`names a missing path.txt...`, the new quoting case and `names the binary path.txt names...` failed on the bare path), then green. `agentic mutate` over `shellWord` ran 3 mutants (no escape of the quote, double quotes as the wrapper, `"` in place of `'` in the pattern), 3 red, 0 SURVIVED. The command that lists the places of the form, `git grep -n -e "node <the package" -e "restore them with" -e "restore it with"`, was run again at HEAD with the broader `-e "install.js"`: it prints the module's `restore` line, the cases that pin it, `changelog.md` line 6 (changed to the quoted form), and `frame/design.md` S4, `frame/plan.md` rows and the phase records, which write `node <the package's folder>/install.js` as the command's form and a quoted path is still that command, so they stand; `trail/phases/phase-2.md` line 17 states the sentence at `df0dd3dae` with the bare path, which HEAD changes to the quoted one. The search is a sample, as the finding says. The read of the range ran at `e8b4fcdf`: `agentic range agentory/threads/1796602702-a-new-worktrees-install-leaves-electron-unable-to-start --from 6d2951f6 --out fix-1/range.md --fix-pass` printed `range: 6d2951f6f8f9defc9e6c69c8808172dc3ba6b26b..cc34a2c9ad1d72bf5559c87a73f09c21c43454b4`, `wrote: fix-1/range.md, 311 lines` and `bound: 40 lines, printed hunks cut at it: 0`, and the four frame files and `routing.md` as not printed whole with no hunk of theirs in the range. I read the file to line 311 (a later commit, `e8b4fcdf`, adds one row to `gaps.md` `## Not verified` that the file does not hold; I read that hunk by `git diff`). The statements HEAD leaves standing: `frame/design.md` S4 and S5 and `frame/plan.md`'s `chosen` row of the command write `node <the package's folder>/install.js`, which the quoted path still is; `trail/phases/phase-2.md` lines 17 and 24 state the sentence's bare path and the missing case at `df0dd3dae`, which HEAD changes and which a phase record states at its own commit. The part the sample did not reach: other sentences that name the command in words other than `install.js`.
 
 ## Confirmations
 
