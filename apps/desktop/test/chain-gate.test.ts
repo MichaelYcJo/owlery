@@ -259,15 +259,15 @@ describe("the broad gate of a work item's chain", () => {
     /** A command that fails on its first run in a worktree, once `go` stands in `$OUT`, and passes on every later one, each run leaving a note of its own. */
     const FAILS_ONCE = 'if [ -e "$OUT/$(basename "$PWD").failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$OUT/$(basename "$PWD").failed"; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
 
-    it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended and the load is at or under the cores, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
+    it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended, whatever the load, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
       const out = outside();
       const load = { now: 9 };
-      const stood = await standing(cleanups, ["Cleared work"], { gate: FAILS_ONCE, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4, calm: { waitMs: 20_000, pollMs: 20 } });
+      const stood = await standing(cleanups, ["Cleared work"], { gate: FAILS_ONCE, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4 });
       const { c } = stood;
       const [item] = stood.workItems as [(typeof stood.workItems)[number]];
       expect(await c.startChain(item.id)).toBe("done");
       await c.until(() => (existsSync(join(out, `${basename(item.worktree)}.failed`)) ? true : undefined));
-      // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and then for the load.
+      // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and for nothing else.
       const other = stood.d.turnGiver().ask({ folder: out, name: "test", place: "build", alone: false });
       writeFileSync(join(out, "go"), "");
       const waiting = await c.until(() => {
@@ -279,7 +279,6 @@ describe("the broad gate of a work item's chain", () => {
       expect(c.workItem(item.id)?.chain?.says).toBe(GATE_AGAIN_SAYS);
       const held = await other.turn;
       // A wait that measures time on purpose: the second run holds no turn while the other command does, whatever the load, and a run that took one would have within it.
-      load.now = 3;
       await pause(200, "a run that took a turn while another command holds it");
       expect(kinds(c.workItem(item.id)?.chain as Chain).at(-1)).toEqual(["gate", "working"]);
       expect(existsSync(join(item.worktree, GATE_PATH))).toBe(false);
@@ -290,18 +289,18 @@ describe("the broad gate of a work item's chain", () => {
       expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`iadd\nrun: `);
       expect(record).not.toContain("The first run failed.");
       expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
-      // Each run has its line in the runs' file: the first over the load it started at, and the second alone, which ends too soon for a reading to be sure.
+      // Each run has its line in the runs' file: the first over the load it started at, and the second alone, over the load it started at too: it waited for no load.
       // The first run's memory is a number, or null where it ended before the sampler's first read came back: a loaded run met that (#510).
       expect(readHeavyRuns(stood.runDir).filter((run) => run.name === BROAD_GATE_NAME)).toMatchObject([
         { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakMemory: expect.toSatisfy((peak: unknown) => peak === null || typeof peak === "number", "a number, or null") },
-        { workItemId: item.id, exitCode: 0, load: 3, beside: false, alone: true },
+        { workItemId: item.id, exitCode: 0, load: 9, beside: false, alone: true },
       ]);
     });
 
     it("stops the chain as before where the gate failed with the machine calm, and names both runs where the second run, alone, failed too (scenarios G and H)", async () => {
       const out = outside();
       const load = { now: 1 };
-      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { apart: true, gate: "exit 3", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4, calm: { waitMs: 200, pollMs: 20 } });
+      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { apart: true, gate: "exit 3", gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4 });
       const { c } = stood;
       const [calm, loaded] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
       expect(await c.startChain(calm.id)).toBe("done");
@@ -310,7 +309,7 @@ describe("the broad gate of a work item's chain", () => {
       expect(kinds(once)).toEqual([["round", "finished"], ["gate", "failed"]]);
       expect(await gateEntries(c, calm.id, 11)).toHaveLength(1);
 
-      // A load that stays above the cores holds the second run for the calm wait, and the run then fails whatever the load.
+      // A load above the cores starts the second run on its turn alone at once, and the run fails whatever the load.
       load.now = 9;
       expect(await c.startChain(loaded.id)).toBe("done");
       const twice = await c.chain(loaded.id, "stopped");
@@ -432,11 +431,12 @@ describe("the broad gate of a work item's chain", () => {
   });
 
   it("starts no command where the key lost its command on the branch since the start: the chain stops before the gate, and says so", async () => {
-    const crafter = (cwd: string, prompt: string): void => {
-      fixes(cwd, prompt);
+    const crafter = (cwd: string, prompt: string): string => {
+      const said = fixes(cwd, prompt);
       write(cwd, "agentory/config.json", "{}\n");
       git(cwd, "add", "agentory/config.json");
       git(cwd, "commit", "--quiet", "-m", "chore: name no gate");
+      return said;
     };
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ crafter }) });
     const a = workItems[0]!;

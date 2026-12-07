@@ -69,7 +69,7 @@ export interface WorktreeSize {
   measuredAt: number;
 }
 
-/** A pull request a person's press opened, or tied, under the hotfix exception (H6 of #64): its work item by its id, which the store may no longer hold, its branch, its number and address, and the daemon's clock when the press stored it. */
+/** A pull request a person's press opened, or tied, under the hotfix exception (H6 of #64), or a press of "Merge" merged under it (H5 of #67): its work item by its id, which the store may no longer hold, its branch, its number and address, and the daemon's clock when the press stored it. */
 export interface HotfixPullRequest {
   workItemId: number;
   branch: string;
@@ -102,6 +102,8 @@ export interface StoredRepository {
   personMerges: string[] | null;
   /** The pull requests a press opened or tied under the hotfix exception, the oldest first, each once by its number; absent where none was, and in a store an earlier build wrote. */
   hotfixPullRequests?: HotfixPullRequest[];
+  /** The pull requests a press of "Merge" merged under the hotfix exception, the oldest first, each once by its number; absent where none was, and in a store an earlier build wrote. */
+  hotfixMerges?: HotfixPullRequest[];
 }
 
 /** What a creation hands the store: the repository's folder, and what the work item's branch and worktree are, and whether Owlery made the branch. */
@@ -193,7 +195,8 @@ function isStoredRepository(value: unknown): value is WrittenRepository {
     value.workItems.every(isStoredWorkItem) &&
     (value.accountId === undefined || isNumberOrNull(value.accountId)) &&
     (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges)) &&
-    (value.hotfixPullRequests === undefined || (Array.isArray(value.hotfixPullRequests) && value.hotfixPullRequests.every(isHotfixPullRequest)))
+    (value.hotfixPullRequests === undefined || (Array.isArray(value.hotfixPullRequests) && value.hotfixPullRequests.every(isHotfixPullRequest))) &&
+    (value.hotfixMerges === undefined || (Array.isArray(value.hotfixMerges) && value.hotfixMerges.every(isHotfixPullRequest)))
   );
 }
 
@@ -392,7 +395,7 @@ export class RepositoryStore {
     }
     if (isStored(value)) this.counts = countsOf(value);
     // Only the fields of the store, whatever else the file's entries carry.
-    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests } of repositories) {
+    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges } of repositories) {
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       this.held.push({
         id,
@@ -407,6 +410,7 @@ export class RepositoryStore {
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
+        ...(hotfixMerges === undefined || hotfixMerges.length === 0 ? {} : { hotfixMerges: hotfixMerges.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
       });
     }
     // A file with no counts, and one whose counts stand below an id it holds, gives no id twice either.
@@ -643,6 +647,22 @@ export class RepositoryStore {
     const held = repository.hotfixPullRequests ?? [];
     if (held.some(({ number }) => number === entry.number)) return false;
     repository.hotfixPullRequests = [...held, { ...entry }];
+    this.write();
+    return true;
+  }
+
+  /**
+   * Keeps a pull request a press of "Merge" merged under the hotfix exception
+   * with the repository, after those it holds, and writes the store. It
+   * answers whether it kept it: false where the repository holds one of that
+   * number already. Undefined where no repository has the id.
+   */
+  addHotfixMerge(id: number, entry: HotfixPullRequest): boolean | undefined {
+    const repository = this.repository(id);
+    if (!repository) return undefined;
+    const held = repository.hotfixMerges ?? [];
+    if (held.some(({ number }) => number === entry.number)) return false;
+    repository.hotfixMerges = [...held, { ...entry }];
     this.write();
     return true;
   }

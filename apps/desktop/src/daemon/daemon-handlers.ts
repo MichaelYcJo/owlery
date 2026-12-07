@@ -19,6 +19,7 @@ import type { GateSubject } from "./daemon-gate";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
 import type { MachineSubject } from "./daemon-machine";
+import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
@@ -65,6 +66,7 @@ export interface Subjects {
   chainStart: Pick<ChainStartSubject, "startInspection">;
   reads: ReadsSubject;
   diffs: DiffsSubject;
+  mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
@@ -72,7 +74,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, openPullRequest, chainStart, reads, diffs, lineComments, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, repositories, adoptions, sharedGitHub, workItems, archive, creation, gate, openPullRequest, chainStart, reads, diffs, mergePullRequest, lineComments, handGit, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -135,6 +137,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     restoreWorkItem: (socket, message) => archive.restoreWorkItem(socket, message),
     readLoss: (socket, message) => workItems.readLoss(socket, message),
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
+    mergePullRequest: (socket, message) => mergePullRequest.mergePullRequest(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),

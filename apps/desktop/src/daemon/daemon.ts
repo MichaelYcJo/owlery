@@ -40,6 +40,7 @@ import { HandGitSubject } from "./daemon-hand-git";
 import { TurnBounds } from "./turn-bounds";
 import { snapshotFolder, snapshotWorktree } from "./worktree-snapshot";
 import { PullRequestSubject } from "./daemon-pull-request";
+import { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { ChainStageSubject } from "./daemon-chain-stage";
@@ -71,10 +72,8 @@ export interface DaemonOptions {
   runDir?: string;
   /** The load average of the last minute, read at each call, or null where none is read. A daemon given none reads no load, and reads no check's run as over the machine's load by its load. */
   load?: () => number | null;
-  /** The machine's cores, which a load is compared with. A daemon given none reads no run as over the machine's load by its load, and a second run waits for no load. */
+  /** The machine's cores, which a load is compared with. A daemon given none reads no run as over the machine's load by its load. */
   cores?: number;
-  /** How long a second run of a check waits, at most, for the load to come to the cores or under, and how often it reads the load meanwhile; `CALM_WAIT_MS` and `LOAD_EVERY_MS` of `machine-turns.ts` when absent. */
-  calm?: { waitMs: number; pollMs: number };
   /** How often the daemon reads the load while a heavy command holds or waits for a turn; `LOAD_EVERY_MS` when absent. */
   loadEveryMs?: number;
   /** How the daemon holds the Mac awake. A daemon given none holds nothing, sends no `keepAwake` and takes no choice. */
@@ -214,6 +213,8 @@ export class Daemon {
   private readonly turns: TurnBounds;
   // The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with.
   private readonly pullRequest: PullRequestSubject;
+  // The press of "Merge" in a work item's view: the person's own merge of its pull request.
+  private readonly mergePullRequest: MergePullRequestSubject;
   // A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`).
   private readonly openPullRequest: OpenPullRequestSubject;
   // The chain's start: the start of a work item's chain, after a creation and by a hand-over among it, the resume of a chain that rests, the start again of a chain the daemon's end cut, the hold of a request's batch, why a chain cannot start, and the write of a chain's state.
@@ -628,6 +629,7 @@ export class Daemon {
       chainSet: (workItemId, chain) => this.chainStart.chainSet(workItemId, chain),
       inspectionOf: (item, head) => this.reads.inspectionOf(item, head),
     });
+    this.mergePullRequest = new MergePullRequestSubject(options, { store: this.store, chains: this.chains, branches: this.branches, workItems: this.workItems, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), commandEnvironment: () => this.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => this.pullRequest.githubCli(env, worktree, does), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.openPullRequest = new OpenPullRequestSubject(options, { store: this.store, ledger: this.ledger, chains: this.chains, branches: this.branches, pullRequestDue: this.pullRequestDue, ending: this.ending, isClosed: () => this.closed, workItems: this.workItems, pullRequest: this.pullRequest, inspectionOf: (item, head) => this.reads.inspectionOf(item, head), send: (socket, message) => this.clientsSubject.send(socket, message), broadcastInbox: () => this.clientsSubject.broadcastInbox() });
     this.chainStage = new ChainStageSubject(options, {
       store: this.store,
@@ -685,7 +687,7 @@ export class Daemon {
       runGate: (held, directory, standing, round, base, check) => this.gate.runGate(held, directory, standing, round, base, check),
     });
     // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
+    this.handlers = handlerTable({ machine: this.machine, accounts: this.accountsSubject, panes: this.panes, resume: this.resume, conversations: this.conversations, roleSessions: this.roleSessions, word: this.word, route: this.route, repositories: this.repositories, adoptions: this.adoptions, sharedGitHub: this.sharedGitHub, workItems: this.workItems, archive: this.archive, creation: this.creation, gate: this.gate, openPullRequest: this.openPullRequest, chainStart: this.chainStart, reads: this.reads, diffs: this.diffs, mergePullRequest: this.mergePullRequest, lineComments: this.lineComments, handGit: this.handGit, clients: { looked: () => this.clientsSubject.looked(), readLists: (socket, message) => this.clientsSubject.readLists(socket, message) } });
     // The connection reads, as it is built, what the store did with a file it could not read at its load, which does not change after the load.
     this.clientsSubject = new ClientsSubject(options, {
       store: this.store,
@@ -839,6 +841,8 @@ export class Daemon {
     const fetched = this.fetches.close();
     const sourcesRead = this.sources.close();
     const githubAsked = this.sharedGitHub.close();
+    // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
+    const merging = this.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
     const diffsRead = this.diffs.close();
     const commentsSent = this.lineComments.close();
@@ -854,7 +858,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, the watch's turn and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.pullRequest.watching, ...this.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, diffsRead, commentsSent, snapshotsWritten]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, commentsSent, snapshotsWritten]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.machine.measured();

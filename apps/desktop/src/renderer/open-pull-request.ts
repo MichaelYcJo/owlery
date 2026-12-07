@@ -3,7 +3,11 @@
 // `data-pull-request-says`, the element `data-way-back` after it, which holds
 // a control of #66's way back of its own (./new-inspection), shown where the
 // work item offers an inspection, and the daemon's refusal of a press under
-// them, all in the view's pull request section. Its words stand in
+// them, all in the view's pull request section. The merge button
+// (./merge-pull-request) stands in the same elements, with its own button,
+// where the pull request is open or merged, and draws #66's control through
+// `drawWayBack`; the two never stand at once, and ./column shows the elements
+// where either stands. Its words stand in
 // `./view/open-pull-request.ts`; the daemon's press in
 // `../daemon/daemon-open-pull-request.ts`.
 import type { PullRequestOpened } from "../shared/protocol-open-pull-request";
@@ -16,9 +20,16 @@ const offer = byId("pull-request-offer");
 const says = offer.querySelector<HTMLElement>("[data-pull-request-says]")!;
 const button = offer.querySelector<HTMLButtonElement>('[data-pull-request-act="open"]')!;
 const refused = byId("pull-request-refused");
-// #66's control in the section's place of the way back, drawn with the control for the same work item.
+// #66's control in the section's place of the way back, drawn with the control or the merge button for the same work item.
+const wayBackPlace = offer.querySelector<HTMLElement>("[data-way-back]")!;
 const wayBack = newInspectionIn();
-offer.querySelector<HTMLElement>("[data-way-back]")!.append(wayBack.element);
+wayBackPlace.append(wayBack.element);
+
+/** Draws #66's control in the section's place of the way back for the work item, which hides it where the work item offers no inspection, and shows the place where `shown` holds and hides it otherwise. */
+export function drawWayBack(workItem: WorkItem, shown: boolean): void {
+  wayBackPlace.hidden = !shown;
+  wayBack.draw(workItem);
+}
 
 // The press under way of each work item, by the work item's id: its request's id.
 const pressing = new Map<number, number>();
@@ -42,18 +53,18 @@ export function initOpenPullRequest(drawView: () => void): void {
   });
 }
 
-/** Draws the control for the work item, with #66's control in the place of the way back, and says whether it is shown: it is hidden where the press offers nothing. */
+/** Draws the control for the work item, with #66's control in the place of the way back, and says whether it is shown: its button is hidden where the press offers nothing, and ./column hides the elements it shares with the merge button where neither stands. */
 export function showOpenPullRequest(workItem: WorkItem): boolean {
   shownFor = workItem.id;
   const count = held.repositories.find((repository) => repository.id === workItem.repoId)?.hotfixPullRequests ?? 0;
   const words = openPullRequestWords(workItem, count, { pressing: pressing.has(workItem.id), answer: answers.get(workItem.id) ?? null });
-  offer.hidden = words === null;
+  button.hidden = words === null;
   if (words === null) return false;
   button.textContent = words.label;
   button.disabled = !words.enabled;
   says.textContent = words.says;
   refused.textContent = words.answer;
-  wayBack.draw(workItem);
+  drawWayBack(workItem, true);
   return true;
 }
 

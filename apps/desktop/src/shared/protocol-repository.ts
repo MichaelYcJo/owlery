@@ -95,6 +95,8 @@ export interface Repository {
   accountId?: number | null;
   /** How many pull requests a person's press opened or tied under the hotfix exception in the repository, as the daemon's store keeps them (H6 of #64). The daemon sends none where the store keeps none, and neither does a daemon of an earlier build: a client reads its absence as 0. */
   hotfixPullRequests?: number;
+  /** How many pull requests a person's press of "Merge" merged under the hotfix exception in the repository, as the daemon's store keeps them (H5 of #67), apart from those opened. The daemon sends none where the store keeps none, and neither does a daemon of an earlier build: a client reads its absence as 0. */
+  hotfixMerges?: number;
 }
 
 /**

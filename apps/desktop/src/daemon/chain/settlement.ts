@@ -15,8 +15,9 @@ import type { LedgerEntry } from "../../shared/protocol-ledger";
 import { STATE_TEXT_CHARS } from "../daemon-text";
 import { RECORD_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
-import { ROUND_RECORD, SETTLEMENT_BLOCK, assemble, field } from "../record-blocks";
-import { type Finding, findingSections, readRoundRecord } from "../round-record";
+import { SETTLEMENT_BLOCK, field } from "../record-blocks";
+import { type FindingsRecord, withCloses } from "../record-closes";
+import { type Finding, readRoundRecord } from "../round-record";
 import { blocksOf } from "./answers";
 import { type FindingChain, chainsSaid } from "./finding-chains";
 import { costsOf } from "./judgments";
@@ -277,7 +278,8 @@ export function settlementStands(settlement: Settlement, findings: readonly Pick
 /**
  * The writer of a round record's text with a close block under each finding
  * the settlement `settled` rejects, defers or sends to a follow-up issue,
- * given the id of the settlement's decision: at the end of the finding's
+ * given the id of the settlement's decision, through the one writer of close
+ * blocks (`record-closes.ts#withCloses`): at the end of the finding's
  * section after its last line that is not blank, `verdict: rejected` or
  * `verdict: deferred decision <id>`, with `answer:` the finding's grounds.
  * A finding left to fix gains none. Each other line stays as it stood. It
@@ -289,49 +291,20 @@ export function settlementStands(settlement: Settlement, findings: readonly Pick
  * it writes the same way, so an id other than `1` changes no reading.
  */
 export function withSettlementCloses(text: string, settled: readonly Settled[]): (id: number) => string {
-  const sections = findingSections(text);
-  const before = readRoundRecord(text);
-  // The section nearest the record's end first, so each insertion leaves the indices of the sections above it as they stood.
-  const placed = settled
-    .filter(({ settles }) => settles !== "fix")
-    .map((each) => {
-      const section = sections.get(each.finding);
-      if (section === undefined) throw new ChainStop(`the round's record holds no section of finding ${String(each.finding)}`);
-      if ((before.findings.find(({ number }) => number === each.finding)?.close ?? null) !== null) throw new ChainStop(`finding ${String(each.finding)} of the round's record is closed already`);
-      return { ...each, section };
-    })
-    .sort((a, b) => b.section.first - a.section.first);
-  closedAt(text, placed, 1);
-  return (id) => closedAt(text, placed, id);
+  const closing = settled.filter(({ settles }) => settles !== "fix");
+  const closedAt = (id: number): string =>
+    withCloses(
+      text,
+      closing.map(({ finding, settles, grounds }) => ({ finding, verdict: verdictOf({ settles }, id) ?? "", answer: grounds, location: null })),
+      SETTLED_RECORD,
+      "the settlement's",
+    );
+  closedAt(1);
+  return closedAt;
 }
 
-/** The text with a close block at the end of each placed finding's section, the lowest section first, read back whole. */
-function closedAt(text: string, placed: readonly (Settled & { section: { first: number; stop: number } })[], id: number): string {
-  const lines = text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/gu) ?? [];
-  const end = /\r\n|\r|\n/u.exec(text)?.[0] ?? "\n";
-  for (const { settles, grounds, section } of placed) {
-    const verdict = verdictOf({ settles }, id) ?? "";
-    let last = section.stop - 1;
-    while (last > section.first && (lines[last] ?? "").trim() === "") last -= 1;
-    if (!/[\r\n]$/u.test(lines[last] ?? "")) lines[last] = `${lines[last] ?? ""}${end}`;
-    const block = assemble(
-      [
-        ["verdict:", verdict],
-        ["answer:", grounds],
-      ],
-      ROUND_RECORD,
-    )
-      .split("\n")
-      .slice(0, -1)
-      .map((line) => `${line}${end}`);
-    lines.splice(last + 1, 0, end, ...block);
-  }
-  const written = lines.join("");
-  const read = readRoundRecord(written);
-  const [refused] = read.refusals;
-  if (refused !== undefined) throw new ChainStop(`the reader refuses ${refused.line === 0 ? "" : `line ${String(refused.line)} of `}the round's record with the settlement's close blocks: ${refused.why}`);
-  return written;
-}
+/** The round's record as the settlement's writer reads it, and what its sentences call the record and a finding. */
+const SETTLED_RECORD: FindingsRecord = { read: readRoundRecord, record: "the round's record", item: "finding" };
 
 /**
  * The step a settlement that names a `follow-up` finding leaves the person,

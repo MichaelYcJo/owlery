@@ -1,27 +1,42 @@
 // layer: process
-// The machine's turn a run of the launcher `scripts/test-in-electron.mjs`
-// takes before it starts vitest, where its words can select a `pty` or
-// built-app file (`scripts/suite-turn.mjs`). The sort and the turn's own
-// arms are calls in the case's process. Each case that starts the launcher
-// starts it in a process of its own, with a port of the case's own, an
-// environment that holds no variable of Owlery's but the ones the case
-// names, and a stand-in for Electron in place of vitest, which marks its
-// start and waits for the case.
+// The machine's slots a run of the launcher `scripts/test-in-electron.mjs`
+// takes before it starts vitest, one for each file of the layers `process`,
+// `pty` and `app` it runs at once (`scripts/suite-turn.mjs`). The count a run
+// asks and the slots' own arms are calls in the case's process. Each case
+// that starts the launcher starts it in a process of its own, with a turn's
+// port of the case's own and the slots after it, an environment that holds no
+// variable of Owlery's but the ones the case names, and a stand-in for
+// Electron in place of vitest, which marks its start and waits for the case.
 import { type ChildProcess, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { type AddressInfo, createConnection, createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { createConnection, createServer, type Server, type Socket } from "node:net";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { filesByLayer } from "../scripts/layers.mjs";
-import { TURN_PORT, heavyRun, takeTurn, turnPort } from "../scripts/suite-turn.mjs";
+import { filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
+import { TURN_PORT, slotsAsked, takeSlots, turnPort } from "../scripts/suite-turn.mjs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 import { described, until as untilState } from "./waits";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
 const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
+
+/** The machine's slots, one for each core, which a launcher the case starts counts. */
+const CORES = availableParallelism();
+
+/** The slots a run of the layers `process` and `pty` alone asks, the configuration's count of files at once. */
+const WHOLE = filesAtOnce(CORES);
+
+/** The slots a run of every file asks, the larger of that count and the built-app files' three, at most the cores. */
+const ALL = Math.min(Math.max(WHOLE, 3), CORES);
+
+/** The words of a launcher's run of every file of the layer `pty`, which asks `WHOLE` slots; its sentences call it `--project pty`. */
+const UNIT = ["--project", "pty", "--all"];
+
+/** Whether a run of `UNIT` leaves a slot free and two of them do not fit together, as on a machine of three cores or more. */
+const ROOM = WHOLE < CORES && 2 * WHOLE > CORES;
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -37,13 +52,30 @@ function folder(): string {
 /** Gives `find`'s answer once it gives one, and names the find's source where it never does. */
 const until = <T>(find: () => T | undefined | Promise<T | undefined>): Promise<T> => untilState(find, described(find));
 
-/** A port of the loopback address nothing listened on a moment ago, for the case's own turn. */
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen({ port: 0, host: "127.0.0.1" }, resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
+/**
+ * The first of `count` ports of the loopback address in a row that nothing
+ * listened on a moment ago, for the case's own turn and slots. They stand
+ * above the machine's own turn and slots and under the range a system hands
+ * out for outgoing connections, so no run of the suite and no client socket
+ * holds one by chance.
+ */
+async function freePorts(count: number): Promise<number> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const first = 28_000 + Math.floor(Math.random() * (4_000 - count));
+    const servers: Server[] = [];
+    let free = true;
+    for (let port = first; port < first + count && free; port++) {
+      const server = createServer();
+      free = await new Promise<boolean>((resolve) => {
+        server.once("error", () => resolve(false));
+        server.listen({ port, host: "127.0.0.1", exclusive: true }, () => resolve(true));
+      });
+      if (free) servers.push(server);
+    }
+    await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+    if (free) return first;
+  }
+  throw new Error(`No ${count} ports in a row were free in 50 attempts.`);
 }
 
 /** Listens on `port` of the loopback address, hands each connection to `answer`, and counts the connections; `close` lets the port go. */
@@ -70,6 +102,11 @@ async function occupy(port: number, answer: (socket: Socket) => void = () => {})
   };
   cleanups.push(close);
   return { connections: () => connections, close };
+}
+
+/** Resolves once nothing listens on any of `ports`, each of which the case then binds and lets go. */
+async function free(...ports: number[]): Promise<void> {
+  for (const port of ports) await (await occupy(port)).close();
 }
 
 /** The first line whoever listens on `port` writes to a connection, read as JSON. */
@@ -158,63 +195,83 @@ function withClock(before: string, after: string): RegExp {
 /** The sentence a run of `what` says when the run of `holder` holds the turn. */
 const waits = (what: string, holder: string): RegExp => withClock(`${what} waits for the machine: ${holder} in ${APP_DIR} holds the turn since `, ".");
 
+/** The sentence a run of `what` that asks `asked` of `slots` slots says when the run of `holder` holds `count` of them. */
+const waitsForSlots = (what: string, asked: number, holder: string, count: number, slots = CORES): RegExp => withClock(`${what} waits for ${asked} of the machine's ${slots} slots: ${holder} in ${APP_DIR} holds ${count} of them since `, ".");
+
 /** The sentence a run of `what` says when it starts after a wait. */
 const starts = (what: string): RegExp => new RegExp(`^${what.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} starts after \\d+ s of waiting for the machine\\.$`, "u");
 
-/** A world of launcher runs: a folder `$OUT`, the stand-in for Electron, and a port of the case's own. */
+/** A world of launcher runs: a folder `$OUT`, the stand-in for Electron, and a turn's port of the case's own, with free ports after it for each of the machine's slots and one more. */
 async function runs(): Promise<{ out: string; dist: string; port: number; marked: (name: string) => boolean }> {
   const out = folder();
-  return { out, dist: electronStandIn(), port: await freePort(), marked: (name) => existsSync(join(out, name)) };
+  return { out, dist: electronStandIn(), port: await freePorts(CORES + 2), marked: (name) => existsSync(join(out, name)) };
 }
 
-describe("the sort of a run", () => {
-  it("sorts a run by its words", () => {
+describe("the slots a run asks", () => {
+  it("asks one slot for each file of `process`, `pty` and `app` its words select, at most the configuration's count for those layers and the machine's cores, and none for files of `logic` alone (R9, R12, R14)", () => {
     const files = filesByLayer(APP_DIR);
-    const sort = (words: string[]): boolean => heavyRun(words, files, APP_DIR, APP_DIR);
+    const ask = (words: string[], cores = 12): number => slotsAsked(words, files, APP_DIR, APP_DIR, cores);
     const [logic = "", second = ""] = files.logic;
     const [processFile = ""] = files.process;
-    const [pty = ""] = files.pty;
+    // A `pty` file whose name no other path of a file that takes a slot holds.
+    const slotted = [...files.process, ...files.pty, ...files.app];
+    const pty = files.pty.find((file) => slotted.filter((other) => other.includes(file.slice("test/".length))).length === 1) ?? "";
+    const name = pty.slice("test/".length);
     const [app = ""] = files.app;
     expect([logic, second, processFile, pty, app].every((file) => file !== ""), "the tree holds files of each layer").toBe(true);
-    // The word of W5 is held by the paths of files of the layer `pty` and of a lighter one.
-    const gate = [...files.logic, ...files.process, ...files.pty, ...files.app].filter((file) => file.includes("gate"));
-    expect([gate.some((file) => files.pty.includes(file)), gate.some((file) => files.process.includes(file) || files.logic.includes(file))]).toEqual([true, true]);
-    const rows: [string, string[], boolean][] = [
-      ["W1", [], true],
-      ["W2", [pty], true],
-      ["W2", [logic, pty], true],
-      ["W3", [app], true],
-      ["W4", [logic], false],
-      ["W4", [logic, processFile, second], false],
-      ["W5", ["gate"], true],
-      ["W5", [pty.toUpperCase()], true],
-      ["W5", [`./${pty}`], true],
-      ["W5", [`${pty}:12`], true],
-      ["W5", [join(APP_DIR, pty)], true],
-      ["W5", [join(APP_DIR, "test")], true],
-      ["W5", [APP_DIR.slice(0, -2)], true],
-      ["W5", [`./${logic}`, `${processFile}:3`], false],
-      ["W6", ["no-test-file-holds-this-word"], false],
-      ["W7", ["--project", "logic", "--project", "process"], false],
-      ["W7", ["--project=logic", "--project=process"], false],
-      ["W7", ["--project", "pty"], true],
-      ["W7", ["--project=app"], true],
-      ["W7", ["--project", "logic", "--project", "pty"], true],
-      ["W7", ["--project", "unit"], true],
-      ["W7", ["--project"], true],
-      ["W7", [pty, "--project", "logic"], false],
-      ["W8", ["--reporter=default", logic], false],
-      ["W8", ["--shard=1/3", logic], false],
-      ["W8", ["--shard=1/3", pty], true],
-      ["W8", ["--reporter=default"], true],
-      ["W9", ["-t", "a case", logic], true],
-      ["W9", ["--watch", logic], true],
-      ["W9", ["--", logic], true],
+    const rows: [string, string[], number][] = [
+      ["S1", [], 8],
+      ["S2", [pty], 1],
+      ["S2", [processFile], 1],
+      ["S2", [logic, pty], 1],
+      ["S2", [pty, processFile], 2],
+      ["S3", [app], 1],
+      ["S3", [pty, app], 2],
+      ["S4", [logic], 0],
+      ["S4", [logic, second], 0],
+      ["S5", [name], 1],
+      ["S5", [pty.toUpperCase()], 1],
+      ["S5", [`./${pty}`], 1],
+      ["S5", [`${pty}:12`], 1],
+      ["S5", [join(APP_DIR, pty)], 1],
+      ["S5", [join(APP_DIR, "test")], 8],
+      ["S5", [APP_DIR.slice(0, -2)], 8],
+      ["S5", [`./${logic}`, `${processFile}:3`], 1],
+      ["S6", ["no-test-file-holds-this-word"], 0],
+      ["S7", ["--project", "logic", "--project", "process"], 8],
+      ["S7", ["--project=logic"], 0],
+      ["S7", ["--project", "pty"], 8],
+      ["S7", ["--project=app"], 3],
+      ["S7", ["--project", "logic", "--project", "pty"], 8],
+      ["S7", ["--project", "unit"], 8],
+      ["S7", ["--project"], 8],
+      ["S7", [pty, "--project", "logic"], 0],
+      ["S7", [app, "--project=app"], 1],
+      ["S8", ["--reporter=default", logic], 0],
+      ["S8", ["--shard=1/3", logic], 0],
+      ["S8", ["--shard=1/3", pty], 1],
+      ["S8", ["--reporter=default"], 8],
+      ["S9", ["-t", "a case", logic], 8],
+      ["S9", ["--watch", logic], 8],
+      ["S9", ["--", logic], 8],
     ];
-    expect(rows.map(([row, words]) => [row, words, sort(words)])).toEqual(rows);
+    expect(rows.map(([row, words]) => [row, words, ask(words)])).toEqual(rows);
+    // The count of a run of every file follows the cores as the configuration's does, the built-app files' three where it is larger, and never more than the cores.
+    const cores: [number, number, number][] = [
+      [1, 1, 1],
+      [2, 1, 2],
+      [3, 2, 3],
+      [4, 3, 3],
+      [8, 5, 5],
+      [10, 7, 7],
+      [12, 8, 8],
+      [16, 11, 11],
+    ];
+    expect(cores.map(([count]) => [count, ask(["--project", "pty"], count), ask([], count)])).toEqual(cores);
+    expect([ask(["--project=app"], 2), ask([pty], 1), ask([pty, processFile], 1)]).toEqual([2, 1, 1]);
     // No path of the tree holds a capital, so a tree of the case's own reads that the path is lowercased too.
     const capital = { logic: ["test/Logic.test.ts"], process: [], pty: ["test/Terminal.test.ts"], app: [] };
-    expect([heavyRun(["terminal"], capital, APP_DIR, APP_DIR), heavyRun(["logic"], capital, APP_DIR, APP_DIR)]).toEqual([true, false]);
+    expect([slotsAsked(["terminal"], capital, APP_DIR, APP_DIR, 12), slotsAsked(["logic"], capital, APP_DIR, APP_DIR, 12)]).toEqual([1, 0]);
   });
 });
 
@@ -228,8 +285,8 @@ describe("the port of the turn", () => {
 });
 
 describe("a run that waits", () => {
-  it("names the holder its line names, with the time it took the turn, and says how long it waited once the holder has let the port go", async () => {
-    const port = await freePort();
+  it("names the holder of the turn its line names, with the time it took the turn, and says how long it waited once it holds its slots, which answer with its line, and the turn's port is free (R9)", async () => {
+    const port = await freePorts(3);
     const since = new Date(2026, 10, 30, 9, 5, 7).getTime();
     // The holder closes the first two connections after its line, so the run that waits asks the same holder again, and names it once.
     let answered = 0;
@@ -238,43 +295,116 @@ describe("a run that waits", () => {
       if (answered++ < 2) socket.end();
     });
     const said: string[] = [];
-    const turn = takeTurn({ port, holder: { pid: process.pid, folder: APP_DIR, words: ["test/a.test.ts", "--shard=1/2"] }, say: (line) => said.push(line) });
+    const taking = takeSlots({ port, slots: 2, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: ["test/a.test.ts", "--shard=1/2"] }, say: (line) => said.push(line) });
     // A third connection comes once the second's line has been read.
     await until(() => (holder.connections() > 2 ? true : undefined));
     expect(said).toEqual(["test/a.test.ts --shard=1/2 waits for the machine: the whole suite in /a/worktree/apps/desktop holds the turn since 09:05:07."]);
     await holder.close();
-    const taken = await turn;
+    const taken = await taking;
     cleanups.push(taken.release);
-    expect([taken.held, said.length, said[1]]).toEqual([true, 2, expect.stringMatching(starts("test/a.test.ts --shard=1/2"))]);
-    expect(await lineOn(port)).toEqual({ is: "suite-turn", pid: process.pid, folder: APP_DIR, words: ["test/a.test.ts", "--shard=1/2"], since: expect.any(Number) });
+    expect([taken.held, said.length, said[1]]).toEqual([1, 2, expect.stringMatching(starts("test/a.test.ts --shard=1/2"))]);
+    expect(await lineOn(port + 1)).toEqual({ is: "suite-turn", pid: process.pid, folder: APP_DIR, words: ["test/a.test.ts", "--shard=1/2"], since: expect.any(Number) });
+    // It lets the turn's port go once it holds its slots, and holds no slot it did not ask for.
+    await free(port, port + 2);
   });
 
-  it("takes the turn a run of its own process lets go", async () => {
-    const port = await freePort();
-    const first = await takeTurn({ port, holder: { pid: 1, folder: APP_DIR, words: [] }, say: () => {} });
+  it("waits for the slots a run of its own process holds, says which run holds how many, and takes them when that run lets them go (R10)", async () => {
+    const port = await freePorts(3);
+    const first = await takeSlots({ port, slots: 2, asked: 2, holder: { pid: 1, folder: APP_DIR, words: [] }, say: () => {} });
     const said: string[] = [];
-    const second = takeTurn({ port, holder: { pid: 2, folder: APP_DIR, words: ["--shard=2/2"] }, say: (line) => said.push(line) });
+    const second = takeSlots({ port, slots: 2, asked: 1, holder: { pid: 2, folder: APP_DIR, words: ["--shard=2/2"] }, say: (line) => said.push(line) });
     await until(() => (said.length > 0 ? true : undefined));
     first.release();
     const taken = await second;
     cleanups.push(taken.release);
-    expect([first.held, taken.held, said]).toEqual([true, true, [expect.stringMatching(waits("--shard=2/2", "the whole suite")), expect.stringMatching(starts("--shard=2/2"))]]);
+    expect([first.held, taken.held, said]).toEqual([2, 1, [expect.stringMatching(waitsForSlots("--shard=2/2", 1, "the whole suite", 2, 2)), expect.stringMatching(starts("--shard=2/2"))]]);
+  });
+
+  it("starts at once beside runs that leave it room, and names each run that holds what it waits for, once (R10)", async () => {
+    const port = await freePorts(4);
+    const said: Record<string, string[]> = { one: [], two: [], three: [] };
+    const take = (name: string, pid: number, asked: number, words: string[]): ReturnType<typeof takeSlots> => takeSlots({ port, slots: 3, asked, holder: { pid, folder: APP_DIR, words }, say: (line) => said[name]?.push(line) });
+    const one = await take("one", 1, 1, ["test/one.test.ts"]);
+    const two = await take("two", 2, 1, ["test/two.test.ts"]);
+    cleanups.push(two.release);
+    const three = take("three", 3, 2, []);
+    await until(() => (said.three?.length === 2 ? true : undefined));
+    expect([one.held, two.held, said.one, said.two, said.three]).toEqual([1, 1, [], [], [expect.stringMatching(waitsForSlots("the whole suite", 2, "test/one.test.ts", 1, 3)), expect.stringMatching(waitsForSlots("the whole suite", 2, "test/two.test.ts", 1, 3))]]);
+    one.release();
+    const taken = await three;
+    cleanups.push(taken.release);
+    expect([taken.held, said.three?.length, said.three?.[2]]).toEqual([2, 3, expect.stringMatching(starts("the whole suite"))]);
+  });
+
+  it("holds the turn while it waits for many slots, so a later run that asks fewer waits until it has taken them (R11)", async () => {
+    const port = await freePorts(4);
+    const first = await takeSlots({ port, slots: 3, asked: 2, holder: { pid: 1, folder: APP_DIR, words: ["test/first.test.ts"] }, say: () => {} });
+    const order: string[] = [];
+    const said: Record<string, string[]> = { second: [], third: [] };
+    const take = (name: string, pid: number, asked: number): ReturnType<typeof takeSlots> =>
+      takeSlots({ port, slots: 3, asked, holder: { pid, folder: APP_DIR, words: [`test/${name}.test.ts`] }, say: (line) => said[name]?.push(line) }).then((taken) => {
+        order.push(name);
+        cleanups.push(taken.release);
+        return taken;
+      });
+    const second = take("second", 2, 2);
+    await until(() => (said.second?.length === 1 ? true : undefined));
+    const third = take("third", 3, 1);
+    await until(() => (said.third?.length === 1 ? true : undefined));
+    expect([order, said.second, said.third]).toEqual([[], [expect.stringMatching(waitsForSlots("test/second.test.ts", 2, "test/first.test.ts", 2, 3))], [expect.stringMatching(waits("test/third.test.ts", "test/second.test.ts"))]]);
+    first.release();
+    expect([(await second).held, (await third).held, order]).toEqual([2, 1, ["second", "third"]]);
+    expect(said.third).toEqual([expect.stringMatching(waits("test/third.test.ts", "test/second.test.ts")), expect.stringMatching(starts("test/third.test.ts"))]);
+  });
+
+  it("starts without its slots where a slot's port is held by a program that is no run of this suite, or cannot be bound, and lets go what it took (R13)", async () => {
+    const port = await freePorts(3);
+    const other = await occupy(port + 2, (socket) => socket.write("hello\n"));
+    const said: string[] = [];
+    const taken = await takeSlots({ port, slots: 2, asked: 2, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300 });
+    expect([taken.held, said]).toEqual([0, [`the whole suite starts without the machine's slots: port ${port + 2} is held by a program that is no run of this suite.`]]);
+    await free(port, port + 1);
+    await other.close();
+    // A slot's bind the system refuses with a code of its own, made by the listen the case gives.
+    const refusedSaid: string[] = [];
+    const listen = (server: Server, at: number): void => {
+      if (at === port + 1) server.emit("error", Object.assign(new Error("permission denied"), { code: "EACCES" }));
+      else server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+    };
+    const refused = await takeSlots({ port, slots: 2, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: ["test/pty.test.ts"] }, say: (line) => refusedSaid.push(line), listen });
+    expect([refused.held, refusedSaid]).toEqual([0, [`test/pty.test.ts starts without the machine's slots: port ${port + 1} could not be bound (EACCES).`]]);
+    await free(port);
   });
 });
 
-describe("the launcher's turn", () => {
-  it("holds a free turn and says nothing", async () => {
-    const { out, dist, port, marked } = await runs();
-    const [pty = ""] = filesByLayer(APP_DIR).pty;
-    const run = launch([pty], { port, dist, out, mark: "a", env: { STATUS: "5" } });
-    await until(() => (marked("a.started") ? true : undefined));
-    expect(await lineOn(port)).toEqual({ is: "suite-turn", pid: run.child.pid, folder: APP_DIR, words: [pty], since: expect.any(Number) });
-    writeFileSync(join(out, "a.go"), "");
-    expect(await run.exit).toEqual({ code: 5, signal: null });
-    expect(run.said()).toEqual([]);
+describe("the launcher's slots", () => {
+  it("holds one slot for a file of `process` or `pty`, lets the turn's port go, and says nothing (R9)", async () => {
+    const files = filesByLayer(APP_DIR);
+    for (const file of [files.process[0] ?? "", files.pty[0] ?? ""]) {
+      const { out, dist, port, marked } = await runs();
+      const run = launch([file], { port, dist, out, mark: "a", env: { STATUS: "5" } });
+      await until(() => (marked("a.started") ? true : undefined));
+      expect([file, await lineOn(port + 1)]).toEqual([file, { is: "suite-turn", pid: run.child.pid, folder: APP_DIR, words: [file], since: expect.any(Number) }]);
+      await free(port, port + 2);
+      writeFileSync(join(out, "a.go"), "");
+      expect(await run.exit).toEqual({ code: 5, signal: null });
+      expect(run.said()).toEqual([]);
+    }
   });
 
-  it("takes no turn for a light run", async () => {
+  it("holds the configuration's count for a run of every file, and frees each slot when its process ends (R9, R14)", async () => {
+    const { out, dist, port, marked } = await runs();
+    const run = launch(["--all"], { port, dist, out, mark: "a" });
+    await until(() => (marked("a.started") ? true : undefined));
+    const slots = Array.from({ length: ALL }, (_, at) => port + 1 + at);
+    expect(await Promise.all(slots.map((slot) => lineOn(slot)))).toEqual(slots.map(() => ({ is: "suite-turn", pid: run.child.pid, folder: APP_DIR, words: [], since: expect.any(Number) })));
+    await free(port, port + ALL + 1);
+    writeFileSync(join(out, "a.go"), "");
+    expect(await run.exit).toEqual({ code: 0, signal: null });
+    await free(...slots);
+  });
+
+  it("takes no slot for a run of `logic` files alone (R12)", async () => {
     const { out, dist, port, marked } = await runs();
     const held = await occupy(port);
     const [logic = ""] = filesByLayer(APP_DIR).logic;
@@ -289,7 +419,7 @@ describe("the launcher's turn", () => {
     const { out, dist, port, marked } = await runs();
     // The launcher of a tree whose one test file names no layer.
     const tree = folder();
-    for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs"]) cpSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(tree, "scripts", script));
+    for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs", "installed-electron.mjs"]) cpSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(tree, "scripts", script));
     mkdirSync(join(tree, "test"));
     writeFileSync(join(tree, "test", "unnamed.test.ts"), "export {};\n");
     mkdirSync(join(tree, "node_modules"));
@@ -302,7 +432,7 @@ describe("the launcher's turn", () => {
     expect(await run.exit).toEqual({ code: 0, signal: null });
   });
 
-  it("takes no turn inside a run", async () => {
+  it("takes no slot inside a run (R12)", async () => {
     const { out, dist, port, marked } = await runs();
     const held = await occupy(port);
     const run = launch(["--all"], { port, dist, out, mark: "a", env: { OWLERY_TEST_TURN: "held" } });
@@ -334,33 +464,33 @@ describe("the launcher's turn", () => {
     cleanups.push(() => new Promise<void>((resolve) => daemon.close(() => resolve())));
     const run = launch(["test/pty.test.ts"], { port, dist, out, mark: "a", env: { OWLERY_RUN: join(runDir, "owlery-run"), OWLERY_RUN_DIR: runDir, OWLERY_CHAIN: join(runDir, "owlery-chain") } });
     await until(() => (marked("a.started") ? true : undefined));
-    expect(await lineOn(port)).toMatchObject({ is: "suite-turn", pid: run.child.pid });
+    expect(await lineOn(port + 1)).toMatchObject({ is: "suite-turn", pid: run.child.pid });
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
     expect([asked, run.said()]).toEqual([0, []]);
   });
 
-  it("starts without the turn where the port cannot be bound", async () => {
+  it("starts without its slots where the turn's port cannot be bound (R13)", async () => {
     const { out, dist, marked } = await runs();
     // The launcher's own run, whose variable names no port.
     const run = launch(["--all"], { port: "not-a-port", dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    expect(run.said()).toEqual(["the whole suite starts without the machine's turn: port not-a-port could not be bound (ERR_SOCKET_BAD_PORT)."]);
+    expect(run.said()).toEqual(["the whole suite starts without the machine's slots: port not-a-port could not be bound (ERR_SOCKET_BAD_PORT)."]);
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
     // A bind the system refuses with a code of its own, made by the listen the case gives.
     const said: string[] = [];
-    const port = await freePort();
-    const refused = await takeTurn({ port, holder: { pid: process.pid, folder: APP_DIR, words: ["test/pty.test.ts"] }, say: (line) => said.push(line), listen: (server) => server.emit("error", Object.assign(new Error("permission denied"), { code: "EACCES" })) });
-    expect([refused.held, said]).toEqual([false, [`test/pty.test.ts starts without the machine's turn: port ${port} could not be bound (EACCES).`]]);
+    const port = await freePorts(2);
+    const refused = await takeSlots({ port, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: ["test/pty.test.ts"] }, say: (line) => said.push(line), listen: (server) => server.emit("error", Object.assign(new Error("permission denied"), { code: "EACCES" })) });
+    expect([refused.held, said]).toEqual([0, [`test/pty.test.ts starts without the machine's slots: port ${port} could not be bound (EACCES).`]]);
   });
 
-  it("starts without the turn where another program holds the port", async () => {
+  it("starts without its slots where another program holds the turn's port (R13)", async () => {
     const { out, dist, port, marked } = await runs();
     const other = await occupy(port, (socket) => socket.write("hello\n"));
     const run = launch(["--all"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    expect(run.said()).toEqual([`the whole suite starts without the machine's turn: port ${port} is held by a program that is no run of this suite.`]);
+    expect(run.said()).toEqual([`the whole suite starts without the machine's slots: port ${port} is held by a program that is no run of this suite.`]);
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
     await other.close();
@@ -371,45 +501,72 @@ describe("the launcher's turn", () => {
       ["a close", (socket) => socket.destroy()],
     ];
     for (const [kind, answer] of answers) {
-      const own = await freePort();
+      const own = await freePorts(2);
       const program = await occupy(own, answer);
       const said: string[] = [];
-      const turn = await takeTurn({ port: own, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300 });
-      expect([kind, turn.held, said], kind).toEqual([kind, false, [`the whole suite starts without the machine's turn: port ${own} is held by a program that is no run of this suite.`]]);
+      const taken = await takeSlots({ port: own, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300 });
+      expect([kind, taken.held, said], kind).toEqual([kind, 0, [`the whole suite starts without the machine's slots: port ${own} is held by a program that is no run of this suite.`]]);
       await program.close();
     }
     // A port whose bind is refused as held while nothing listens on it, so each connection is refused.
-    const empty = await freePort();
+    const empty = await freePorts(2);
     const said: string[] = [];
-    const turn = await takeTurn({ port: empty, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300, listen: (server) => server.emit("error", Object.assign(new Error("address in use"), { code: "EADDRINUSE" })) });
-    expect([turn.held, said]).toEqual([false, [`the whole suite starts without the machine's turn: port ${empty} is held by a program that is no run of this suite.`]]);
+    const taken = await takeSlots({ port: empty, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300, listen: (server) => server.emit("error", Object.assign(new Error("address in use"), { code: "EADDRINUSE" })) });
+    expect([taken.held, said]).toEqual([0, [`the whole suite starts without the machine's slots: port ${empty} is held by a program that is no run of this suite.`]]);
   });
 
-  it("waits for the run that holds the turn, says whose it is, and starts when that run has ended", async () => {
+  it.skipIf(!ROOM)("starts a run of one file beside a run of the layer's every file, and a second such run says which runs hold the slots it waits for, waits, and starts once enough are free (R10)", async () => {
     const { out, dist, port, marked } = await runs();
     const [pty = ""] = filesByLayer(APP_DIR).pty;
-    const first = launch([pty], { port, dist, out, mark: "a", env: { STATUS: "3" } });
+    const whole = launch(UNIT, { port, dist, out, mark: "a", env: { STATUS: "3" } });
     await until(() => (marked("a.started") ? true : undefined));
-    const second = launch(["--all"], { port, dist, out, mark: "b", env: { STATUS: "4" } });
-    await until(() => (second.said().length > 0 ? true : undefined));
-    expect(second.said()).toEqual([expect.stringMatching(waits("the whole suite", pty))]);
-    expect(marked("b.started")).toBe(false);
-    writeFileSync(join(out, "a.go"), "");
-    expect(await first.exit).toEqual({ code: 3, signal: null });
+    const one = launch([pty], { port, dist, out, mark: "b" });
     await until(() => (marked("b.started") ? true : undefined));
-    expect(second.said()).toEqual([expect.stringMatching(waits("the whole suite", pty)), expect.stringMatching(starts("the whole suite"))]);
+    const second = launch(UNIT, { port, dist, out, mark: "c", env: { STATUS: "4" } });
+    await until(() => (second.said().length > 1 ? true : undefined));
+    const waiting = [expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE)), expect.stringMatching(waitsForSlots("--project pty", WHOLE, pty, 1))];
+    expect([one.said(), second.said(), marked("c.started")]).toEqual([[], waiting, false]);
+    writeFileSync(join(out, "a.go"), "");
+    expect(await whole.exit).toEqual({ code: 3, signal: null });
+    await until(() => (marked("c.started") ? true : undefined));
+    expect(second.said()).toEqual([...waiting, expect.stringMatching(starts("--project pty"))]);
     writeFileSync(join(out, "b.go"), "");
-    expect(await second.exit).toEqual({ code: 4, signal: null });
-    expect(first.said()).toEqual([]);
+    writeFileSync(join(out, "c.go"), "");
+    expect([await one.exit, await second.exit, whole.said()]).toEqual([{ code: 0, signal: null }, { code: 4, signal: null }, []]);
   });
 
-  it("of the runs started together, one holds the turn and the other waits for it", async () => {
+  it.skipIf(!ROOM)("holds the turn while it waits for many slots, so a later run of one file waits until it has taken them, and starts after it (R11)", async () => {
     const { out, dist, port, marked } = await runs();
-    const both = { a: launch(["--all"], { port, dist, out, mark: "a", env: { STATUS: "3" } }), b: launch(["--all"], { port, dist, out, mark: "b", env: { STATUS: "4" } }) };
+    const [pty = ""] = filesByLayer(APP_DIR).pty;
+    const first = launch(UNIT, { port, dist, out, mark: "a" });
+    await until(() => (marked("a.started") ? true : undefined));
+    const second = launch(UNIT, { port, dist, out, mark: "b" });
+    await until(() => (second.said().length > 0 ? true : undefined));
+    // The run of one file marks whether the second run had started when it started.
+    const later = launch([pty], { port, dist, out, mark: "c", env: { AFTER: "b.started" } });
+    await until(() => (later.said().length > 0 ? true : undefined));
+    expect([second.said(), later.said(), marked("c.started")]).toEqual([[expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE))], [expect.stringMatching(waits(pty, "--project pty"))], false]);
+    writeFileSync(join(out, "a.go"), "");
+    await until(() => (marked("c.started") ? true : undefined));
+    expect([marked("c.after"), later.said()]).toEqual([true, [expect.stringMatching(waits(pty, "--project pty")), expect.stringMatching(starts(pty))]]);
+    for (const mark of ["b", "c"]) writeFileSync(join(out, `${mark}.go`), "");
+    expect([await first.exit, await second.exit, await later.exit]).toEqual([
+      { code: 0, signal: null },
+      { code: 0, signal: null },
+      { code: 0, signal: null },
+    ]);
+  });
+
+  it.skipIf(!ROOM)("of the runs started together, one holds its slots and the other waits for them", async () => {
+    const { out, dist, port, marked } = await runs();
+    const both = { a: launch(UNIT, { port, dist, out, mark: "a", env: { STATUS: "3" } }), b: launch(UNIT, { port, dist, out, mark: "b", env: { STATUS: "4" } }) };
     const holder = await until(() => (marked("a.started") ? "a" : marked("b.started") ? "b" : undefined));
     const waiter = holder === "a" ? "b" : "a";
-    await until(() => (both[waiter].said().length > 0 ? true : undefined));
-    expect([both[holder].said(), both[waiter].said(), marked(`${waiter}.started`)]).toEqual([[], [expect.stringMatching(waits("the whole suite", "the whole suite"))], false]);
+    const slotsLine = waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE);
+    await until(() => (both[waiter].said().some((line) => slotsLine.test(line)) ? true : undefined));
+    // The waiter may have met the holder while it held the turn, before it took its slots.
+    const said = both[waiter].said();
+    expect([both[holder].said(), said.at(-1), said.slice(0, -1).every((line) => waits("--project pty", "--project pty").test(line)), said.length <= 2, marked(`${waiter}.started`)]).toEqual([[], expect.stringMatching(slotsLine), true, true, false]);
     writeFileSync(join(out, `${holder}.go`), "");
     await until(() => (marked(`${waiter}.started`) ? true : undefined));
     writeFileSync(join(out, `${waiter}.go`), "");
@@ -419,18 +576,17 @@ describe("the launcher's turn", () => {
     ]);
   });
 
-  it.skipIf(process.platform !== "darwin")("waits for a holder whose own setup takes longer than a line's wait", async () => {
+  it.skipIf(process.platform !== "darwin" || !ROOM)("waits for a holder whose own setup takes longer than a line's wait", async () => {
     const { out, dist, port, marked } = await runs();
-    const [pty = ""] = filesByLayer(APP_DIR).pty;
     // An `xcrun` that answers after 3 s, longer than the 2 s a run waits for a line, before /usr/bin/git on PATH, so the holder's setup runs it.
     const bin = folder();
     standIn(join(bin, "xcrun"), "sleep 3\nexit 1");
-    const first = launch([pty], { port, dist, out, mark: "a", env: { PATH: `${bin}:/usr/bin:/bin` } });
-    // A connection the holder accepts, whose line the case does not wait for.
+    const first = launch(UNIT, { port, dist, out, mark: "a", env: { PATH: `${bin}:/usr/bin:/bin` } });
+    // A connection the holder accepts on its first slot, whose line the case does not wait for.
     await until(
       () =>
         new Promise<true | undefined>((resolve) => {
-          const socket = createConnection({ port, host: "127.0.0.1" });
+          const socket = createConnection({ port: port + 1, host: "127.0.0.1" });
           socket.on("connect", () => {
             socket.destroy();
             resolve(true);
@@ -438,24 +594,24 @@ describe("the launcher's turn", () => {
           socket.on("error", () => resolve(undefined));
         }),
     );
-    const second = launch(["--all"], { port, dist, out, mark: "b" });
+    const second = launch(UNIT, { port, dist, out, mark: "b" });
     await until(() => (second.said().length > 0 ? true : undefined));
-    expect([second.said(), marked("b.started")]).toEqual([[expect.stringMatching(waits("the whole suite", pty))], false]);
+    const waiting = expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE));
+    expect([second.said(), marked("b.started")]).toEqual([[waiting], false]);
     writeFileSync(join(out, "a.go"), "");
     expect(await first.exit).toEqual({ code: 0, signal: null });
     await until(() => (marked("b.started") ? true : undefined));
-    expect(second.said()).toEqual([expect.stringMatching(waits("the whole suite", pty)), expect.stringMatching(starts("the whole suite"))]);
+    expect(second.said()).toEqual([waiting, expect.stringMatching(starts("--project pty"))]);
     writeFileSync(join(out, "b.go"), "");
     expect(await second.exit).toEqual({ code: 0, signal: null });
     expect(first.said()).toEqual([]);
   });
 
-  it("starts when the holder is killed, whatever the holder left running", async () => {
+  it.skipIf(!ROOM)("starts when the holder is killed, whatever the holder left running", async () => {
     const { out, dist, port, marked } = await runs();
-    const [pty = ""] = filesByLayer(APP_DIR).pty;
-    const first = launch([pty], { port, dist, out, mark: "a" });
+    const first = launch(UNIT, { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    const second = launch(["--all"], { port, dist, out, mark: "b" });
+    const second = launch(UNIT, { port, dist, out, mark: "b" });
     await until(() => (second.said().length > 0 ? true : undefined));
     first.child.kill("SIGKILL");
     expect(await first.exit).toEqual({ code: null, signal: "SIGKILL" });
@@ -463,22 +619,22 @@ describe("the launcher's turn", () => {
     // The first run's vitest still runs.
     const firstVitest = Number(readFileSync(join(out, "a.pid"), "utf8"));
     expect([marked("a.ended"), process.kill(firstVitest, 0)]).toEqual([false, true]);
-    expect(second.said()).toEqual([expect.stringMatching(waits("the whole suite", pty)), expect.stringMatching(starts("the whole suite"))]);
+    expect(second.said()).toEqual([expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE)), expect.stringMatching(starts("--project pty"))]);
     writeFileSync(join(out, "a.go"), "");
     writeFileSync(join(out, "b.go"), "");
     await until(() => (marked("a.ended") ? true : undefined));
     expect(await second.exit).toEqual({ code: 0, signal: null });
   });
 
-  it("ends vitest before the turn frees, at a signal the launcher reads", async () => {
+  it.skipIf(!ROOM)("ends vitest before the slots free, at a signal the launcher reads", async () => {
     for (const signal of ["SIGTERM", "SIGHUP"] as const) {
       const { out, dist, port, marked } = await runs();
       // The first run's folder is made in a folder of the case's own.
       const temporary = folder();
-      const first = launch(["--all"], { port, dist, out, mark: "a", env: { TMPDIR: temporary } });
+      const first = launch(UNIT, { port, dist, out, mark: "a", env: { TMPDIR: temporary } });
       await until(() => (marked("a.started") ? true : undefined));
       // The second run's vitest marks whether the first's had ended when it started.
-      const second = launch(["--all"], { port, dist, out, mark: "b", env: { AFTER: "a.ended" } });
+      const second = launch(UNIT, { port, dist, out, mark: "b", env: { AFTER: "a.ended" } });
       await until(() => (second.said().length > 0 ? true : undefined));
       first.child.kill(signal);
       await until(() => (marked("a.signalled") ? true : undefined));
@@ -493,24 +649,25 @@ describe("the launcher's turn", () => {
     }
   });
 
-  it("of the runs that wait, one takes the turn and the others name the new holder", async () => {
+  it.skipIf(!ROOM)("of the runs that wait, the one that holds the turn names the holder of the slots, the other names it, and each takes the slots in turn", async () => {
     const { out, dist, port, marked } = await runs();
-    const holder = launch(["--all", "--shard=1/3"], { port, dist, out, mark: "a" });
+    const shard = { a: "--project pty --shard=1/3", b: "--project pty --shard=2/3", c: "--project pty --shard=3/3" };
+    const holder = launch([...UNIT, "--shard=1/3"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    const waiting = { b: launch(["--all", "--shard=2/3"], { port, dist, out, mark: "b" }), c: launch(["--all", "--shard=3/3"], { port, dist, out, mark: "c" }) };
+    const waiting = { b: launch([...UNIT, "--shard=2/3"], { port, dist, out, mark: "b" }), c: launch([...UNIT, "--shard=3/3"], { port, dist, out, mark: "c" }) };
     await until(() => (waiting.b.said().length > 0 && waiting.c.said().length > 0 ? true : undefined));
-    expect([waiting.b.said(), waiting.c.said()]).toEqual([[expect.stringMatching(waits("--shard=2/3", "--shard=1/3"))], [expect.stringMatching(waits("--shard=3/3", "--shard=1/3"))]]);
+    const next = waitsForSlots(shard.b, WHOLE, shard.a, WHOLE).test(waiting.b.said()[0] ?? "") ? "b" : "c";
+    const last = next === "b" ? "c" : "b";
+    expect([waiting[next].said(), waiting[last].said()]).toEqual([[expect.stringMatching(waitsForSlots(shard[next], WHOLE, shard.a, WHOLE))], [expect.stringMatching(waits(shard[last], shard[next]))]]);
     writeFileSync(join(out, "a.go"), "");
     expect(await holder.exit).toEqual({ code: 0, signal: null });
-    const next = await until(() => (marked("b.started") ? "b" : marked("c.started") ? "c" : undefined));
-    const last = next === "b" ? "c" : "b";
-    const shard = { b: "--shard=2/3", c: "--shard=3/3" };
+    await until(() => (marked(`${next}.started`) ? true : undefined));
     await until(() => (waiting[last].said().length > 1 ? true : undefined));
-    expect([marked(`${last}.started`), waiting[last].said()]).toEqual([false, [expect.stringMatching(waits(shard[last], "--shard=1/3")), expect.stringMatching(waits(shard[last], shard[next]))]]);
+    expect([marked(`${last}.started`), waiting[last].said()]).toEqual([false, [expect.stringMatching(waits(shard[last], shard[next])), expect.stringMatching(waitsForSlots(shard[last], WHOLE, shard[next], WHOLE))]]);
     writeFileSync(join(out, `${next}.go`), "");
     await until(() => (marked(`${last}.started`) ? true : undefined));
-    expect(waiting[next].said()).toEqual([expect.stringMatching(waits(shard[next], "--shard=1/3")), expect.stringMatching(starts(shard[next]))]);
-    expect(waiting[last].said()).toEqual([expect.stringMatching(waits(shard[last], "--shard=1/3")), expect.stringMatching(waits(shard[last], shard[next])), expect.stringMatching(starts(shard[last]))]);
+    expect(waiting[next].said()).toEqual([expect.stringMatching(waitsForSlots(shard[next], WHOLE, shard.a, WHOLE)), expect.stringMatching(starts(shard[next]))]);
+    expect(waiting[last].said()).toEqual([expect.stringMatching(waits(shard[last], shard[next])), expect.stringMatching(waitsForSlots(shard[last], WHOLE, shard[next], WHOLE)), expect.stringMatching(starts(shard[last]))]);
     writeFileSync(join(out, `${last}.go`), "");
     expect([await waiting.b.exit, await waiting.c.exit]).toEqual([
       { code: 0, signal: null },
@@ -518,14 +675,14 @@ describe("the launcher's turn", () => {
     ]);
   });
 
-  it("leaves nothing where a waiting run is ended", async () => {
+  it.skipIf(!ROOM)("leaves nothing where a waiting run is ended", async () => {
     const { out, dist, port, marked } = await runs();
-    const holder = launch(["--all"], { port, dist, out, mark: "a" });
+    const holder = launch(UNIT, { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
     // An interrupt from the terminal, and a caller's end, each end a run that waits, and its run's folder, made before the wait in a folder of the case's own, is gone.
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       const temporary = folder();
-      const waiter = launch(["--all"], { port, dist, out, mark: `b-${signal}`, env: { TMPDIR: temporary } });
+      const waiter = launch(UNIT, { port, dist, out, mark: `b-${signal}`, env: { TMPDIR: temporary } });
       await until(() => (waiter.said().length > 0 ? true : undefined));
       waiter.child.kill(signal);
       expect(await waiter.exit, signal).toEqual({ code: null, signal });
@@ -533,8 +690,8 @@ describe("the launcher's turn", () => {
     }
     writeFileSync(join(out, "a.go"), "");
     expect(await holder.exit).toEqual({ code: 0, signal: null });
-    // The port is free, and a run that starts now holds it at once and says nothing.
-    await (await occupy(port)).close();
+    // The turn's port and every slot are free, and a run that starts now holds its slots at once and says nothing.
+    await free(...Array.from({ length: CORES + 1 }, (_, at) => port + at));
     const after = launch(["--all"], { port, dist, out, mark: "c" });
     await until(() => (marked("c.started") ? true : undefined));
     writeFileSync(join(out, "c.go"), "");
@@ -542,7 +699,7 @@ describe("the launcher's turn", () => {
     expect(after.said()).toEqual([]);
   });
 
-  it("frees the turn where vitest cannot be started", async () => {
+  it("frees the turn and the slots where vitest cannot be started", async () => {
     const { out, port } = await runs();
     // An Electron that is not there, and a folder of the case's own for the run's folder.
     const nothing = folder();
@@ -550,6 +707,6 @@ describe("the launcher's turn", () => {
     const run = launch(["--all"], { port, dist: nothing, out, mark: "a", env: { TMPDIR: temporary } });
     expect(await run.exit).toEqual({ code: 1, signal: null });
     expect([readdirSync(temporary), run.said()]).toEqual([[], []]);
-    await (await occupy(port)).close();
+    await free(...Array.from({ length: ALL + 1 }, (_, at) => port + at));
   });
 });
