@@ -7,7 +7,7 @@ The tree answered these judgments the ticket left open, so nobody reopens them:
 - Whether a case that waits out a limit of the product is shortened here: `plan.md` *Alternatives considered*, the row on the waits.
 - Whether a case with no window leaves a built-app file where that saves no time: `plan.md` *Alternatives considered*, the row on those cases.
 - What each file's time is expected to become, and how the build measures it: `frame/design.md` G5 and H2.
-- The order against work item (1), #869, #67 and #619: `plan.md` *Overlap with the release*.
+- The base phase 1 stands on, against work item (1), #869, #67, #619 and work items (2) and (3): `plan.md` *Overlap with the release*.
 
 | # | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|
